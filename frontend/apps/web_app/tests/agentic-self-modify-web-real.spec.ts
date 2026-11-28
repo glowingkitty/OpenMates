@@ -207,6 +207,14 @@ test.describe('OpenMates modifies OpenMates on dev (real inference, dev only)', 
       device: 'web-laptop', attach: testInfo.attach.bind(testInfo), captureFrame: () => page.screenshot({ type: 'png' }),
     });
     const approvals: string[] = [];
+    // Project job and page errors explain a stalled turn (e.g. an approval that never shows).
+    page.on('console', (message) => {
+      const line = message.text();
+      if (message.type() === 'error' || /\[ProjectFiles\]|projectFileJob|approval/i.test(line)) {
+        console.log(`[browser] ${new Date().toISOString()} ${message.type()} ${line.slice(0, 500)}`);
+      }
+    });
+    page.on('pageerror', (error) => console.log(`[browser] ${new Date().toISOString()} pageerror ${String(error).slice(0, 500)}`));
     await skipIfFeaturesDisabled(test, page, ['platform:projects']);
     await loginToTestAccount(page);
 

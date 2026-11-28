@@ -1209,6 +1209,58 @@ def test_private_file_history_budget_discards_old_bodies_first(async_skill_conti
 
 @pytest.mark.asyncio
 # contract-test: supporting surface=rest_api assertions=projects.focus.custom-catalog-privacy
+async def test_single_oversized_file_read_reaches_the_model_without_middle_lines(monkeypatch, async_skill_continuation):
+    from backend.apps.ai.skills.ask_skill import AskSkillRequest
+    from backend.shared.python_utils import recent_work_summary_client
+    from backend.shared.python_utils.recent_work_summary_cache import PRIVATE_CONTEXT_FIELDS
+    from backend.shared.python_utils.recent_work_summary_client import restore_async_tool_completion_message
+
+    handoffs = {}
+
+    async def seal(payload, *, request_id):
+        fields = {key: payload[key] for key in PRIVATE_CONTEXT_FIELDS if payload.get(key)}
+        handoffs[request_id] = fields
+        return {key: value for key, value in payload.items() if key not in PRIVATE_CONTEXT_FIELDS} | {
+            "agentic_context_ref": request_id, "agentic_context_request_id": request_id,
+            "agentic_context_turn_id": payload["message_id"],
+        }
+
+    async def restore(payload):
+        return {**payload, **handoffs.get(payload.get("agentic_context_ref"), {})}
+
+    monkeypatch.setattr(recent_work_summary_client, "seal_private_context_payload", seal)
+    cache = _FakeCache()
+    fake_celery_app = _FakeCeleryApp()
+    monkeypatch.setattr(async_skill_continuation, "celery_app", fake_celery_app)
+    request = _request()
+    request.active_project_focus = {"project_id": "11111111-1111-4111-8111-111111111111"}
+    # About 190 KB of Svelte-like lines with quotes: over the 180 KB handoff on its own.
+    content = "".join(f'<div class="row-{n}" data-x="{n}">line {n}</div>\n' for n in range(4_000))
+    base = "a" * 64
+    await async_skill_continuation.cache_async_skill_continuation_context(
+        cache_service=cache, async_task_id="big-read", request_data=request,
+        skill_config_dict=_skill_config_dict(), app_id="system", skill_id="project_read_text",
+        tool_name="project_read_text", tool_arguments={"path": "src/Big.svelte"},
+    )
+    await async_skill_continuation.dispatch_async_skill_continuation(
+        cache_service=cache, async_task_id="big-read",
+        completed_results=[{"status": "completed", "result": {
+            "content": content, "truncated": False, "expected_base": base}}],
+    )
+    payload = fake_celery_app.sent[-1]["kwargs"]["request_data_dict"]
+    assert "big-read" in handoffs, "the private result was sealed, not dropped"
+    worker_request = AskSkillRequest(**payload)
+    restore_async_tool_completion_message(worker_request, await restore(payload))
+    message = worker_request.message_history[-1].content
+    # Start and end of the file stay; whole lines from the middle are left out.
+    assert "line 0<" in message
+    assert "row-3999" in message and "row-2000" not in message
+    assert "omitted to fit the context" in message and "of 4000 are left out" in message
+    assert base in message, "expected_base still names the whole file"
+
+
+@pytest.mark.asyncio
+# contract-test: supporting surface=rest_api assertions=projects.focus.custom-catalog-privacy
 async def test_base_project_instruction_is_metadata_only_in_continuation_queues(monkeypatch, async_skill_continuation):
     cache = _FakeCache()
     fake_celery_app = _FakeCeleryApp()

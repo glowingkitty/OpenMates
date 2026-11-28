@@ -762,6 +762,20 @@ async def dispatch_async_skill_continuation(
             raise RuntimeError("Synthetic async continuation has no original user message")
         user_message.content = f"{user_message.content} {capacity_marker}"
     private_project_completion = _private_project_completion(context)
+    if private_project_completion:
+        from backend.apps.ai.processing.project_read_budget import shorten_reads_to_fit
+
+        # One large file would exceed the private handoff on its own; keep its head instead.
+        def _handoff_size(results: list[dict[str, Any]]) -> int:
+            message = _build_completed_tool_result_message(
+                context=context, completed_results=results,
+                result_status=result_status, request_metadata=request_metadata or {},
+            )
+            return len(json.dumps(message, ensure_ascii=False).encode("utf-8"))
+
+        completed_results = shorten_reads_to_fit(
+            completed_results, _handoff_size, PRIVATE_ASYNC_CONTEXT_BUDGET_BYTES - 4_000,
+        )
     completed_message = _build_completed_tool_result_message(
         context=context, completed_results=completed_results,
         result_status=result_status, request_metadata=request_metadata or {},
