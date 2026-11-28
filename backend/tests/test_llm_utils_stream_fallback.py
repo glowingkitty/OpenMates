@@ -1179,7 +1179,7 @@ def test_mercury_high_deadline_is_not_shortened_by_generic_watchdogs(monkeypatch
     assert observed == [(60., 60.)]
 
 
-def _first_chunk_timeout_for_history(monkeypatch, message_history):
+def _first_chunk_timeout_for_history(monkeypatch, message_history, *, final_model=False, fallback_servers=True):
     """Runs one AI Studio stream and returns the first-chunk timeout it was given."""
     timeouts = []
     real_timeout_stream = llm_utils.stream_with_first_chunk_timeout
@@ -1208,7 +1208,7 @@ def _first_chunk_timeout_for_history(monkeypatch, message_history):
     monkeypatch.setattr(
         llm_utils, "resolve_fallback_servers_from_provider_config",
         lambda model_id, _region="eu": ["google/gemini-3-flash-preview"]
-        if model_id == "google/gemini-3-flash-preview" else [],
+        if model_id == "google/gemini-3-flash-preview" and fallback_servers else [],
     )
     monkeypatch.setattr(llm_utils, "_is_reasoning_model", lambda _model_id: True)
 
@@ -1221,6 +1221,7 @@ def _first_chunk_timeout_for_history(monkeypatch, message_history):
             temperature=0.2,
             tools=[{"type": "function", "function": {"name": "code-run", "parameters": {"type": "object"}}}],
             tool_choice="auto",
+            final_model=final_model,
         )
         return [chunk async for chunk in stream]
 
@@ -1254,3 +1255,23 @@ def test_signed_tool_continuation_with_one_usable_route_waits_longer_for_the_fir
         timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS
     ]
     assert timeout_utils.SOLE_ROUTE_FIRST_CHUNK_TIMEOUT_SECONDS > timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS
+
+
+# contract-test: supporting surface=rest_api assertions=ai-model-routing.defaults.google-tier-profiles
+def test_last_route_of_the_last_model_waits_longer_for_the_first_chunk(monkeypatch):
+    """Self-modify proof runs 8/9: AI Studio was out of quota, every call fell back to the one
+    remaining route, and a 15 s first-chunk cut there ended a pinned-model turn with an error."""
+    from backend.apps.ai.utils import timeout_utils
+
+    first_turn = [{"role": "user", "content": "hi"}]
+    # No other server and no other model: waiting is the only way to an answer.
+    assert _first_chunk_timeout_for_history(
+        monkeypatch, first_turn, final_model=True, fallback_servers=False,
+    ) == [timeout_utils.SOLE_ROUTE_FIRST_CHUNK_TIMEOUT_SECONDS]
+    # Another server or another model is still left: keep the short timeout so it fails over.
+    assert _first_chunk_timeout_for_history(
+        monkeypatch, first_turn, final_model=True, fallback_servers=True,
+    ) == [timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS]
+    assert _first_chunk_timeout_for_history(
+        monkeypatch, first_turn, final_model=False, fallback_servers=False,
+    ) == [timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS]

@@ -7971,6 +7971,7 @@ async def handle_main_processing(
                             tool_inference_iterations == 0 and not answer_recovery.active
                             and _prefer_instant_voice_reasoning(request_data, preprocessing_results, current_model_id)
                         ),
+                        final_model=current_model_index >= len(models_to_try) - 1,
                     )
                 # Stream created successfully - break out of retry loop
                 break

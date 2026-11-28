@@ -2077,6 +2077,7 @@ async def call_main_llm_stream(
     server_region_preference: str = "eu",
     on_reasoning_dispatch: Optional[Callable[[], Awaitable[None]]] = None,
     prefer_instant_voice: bool = False,
+    final_model: bool = False,
 ) -> AsyncIterator[str]:
     # Anonymous accounting reserves one dispatched attempt at a time. Returning
     # failures to its caller preserves ambiguous holds and makes any retry earn
@@ -2763,7 +2764,11 @@ async def call_main_llm_stream(
                 # Success! Wrap stream with timeout for first chunk AND inter-chunk timeout
                 first_chunk_timeout_seconds = get_first_chunk_timeout_seconds(is_reasoning=is_reasoning_model)
                 inter_chunk_timeout_seconds = get_inter_chunk_timeout_seconds(is_reasoning=is_reasoning_model)
-                if sole_signature_route:
+                # The last server of the last model has no failover target either: a
+                # first-chunk timeout there only ends the turn, so wait like a sole route
+                # (seen when the primary route is out of quota and every call falls back).
+                last_route = final_model and len(attempted_servers) >= len(servers_to_try)
+                if sole_signature_route or last_route:
                     first_chunk_timeout_seconds = max(first_chunk_timeout_seconds, SOLE_ROUTE_FIRST_CHUNK_TIMEOUT_SECONDS)
                 if original_model_id == MERCURY_MODEL and first_substantive_timeout_seconds is not None:
                     # The generic idle watchdog must not cut a healthy HIGH
