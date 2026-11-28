@@ -531,6 +531,21 @@ final class NativeComposerTextViewAdapterTests: XCTestCase {
         XCTAssertNil(adapter.lastControllerError)
     }
 
+    /// Launch registration skips faces UIAppFonts already registered (a failed
+    /// re-registration builds a slow localized error) and still leaves every
+    /// Lexend face resolvable, including on a repeated call.
+    // contract-test: supporting surface=gui.apple assertions=message-input.layout.responsive-parity
+    func testFontRegistrationLeavesEveryLexendFaceResolvable() {
+        FontRegistration.registerFonts()
+        FontRegistration.isRegistered = false
+        FontRegistration.registerFonts()
+        XCTAssertTrue(FontRegistration.isRegistered)
+        for face in ["Light", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold"] {
+            XCTAssertTrue(FontRegistration.isAvailable(postScriptName: "LexendDeca-\(face)"), face)
+        }
+        XCTAssertFalse(FontRegistration.isAvailable(postScriptName: "LexendDeca-NoSuchFace"))
+    }
+
     // contract-test: supporting surface=gui.apple assertions=message-input.layout.responsive-parity
     func testTypedTextRetainsWebTypographyAndSemanticForegroundColor() throws {
         FontRegistration.registerFonts()

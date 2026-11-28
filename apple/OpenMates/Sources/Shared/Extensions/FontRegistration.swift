@@ -23,6 +23,15 @@ enum FontRegistration {
         var registeredAnyFont = false
 
         for fontName in fontFiles {
+            // iOS and watchOS already register these through UIAppFonts. A
+            // second registration fails, and CoreText then builds a localized
+            // error by scanning every loaded bundle: seconds of main-thread
+            // time at launch (about 20 s on a busy CI simulator). Skip fonts
+            // the process can already resolve.
+            if isAvailable(postScriptName: fontName) {
+                registeredAnyFont = true
+                continue
+            }
             guard let url = Bundle.main.url(forResource: fontName, withExtension: "ttf", subdirectory: "Fonts")
                 ?? Bundle.main.url(forResource: fontName, withExtension: "ttf") else {
                 print("[Font] Font file not found: \(fontName) — using system font fallback")
@@ -41,7 +50,14 @@ enum FontRegistration {
         isRegistered = registeredAnyFont
     }
 
-    /// The family name used by Font.custom() — matches the font's nameID=1.
+    /// CoreText substitutes a fallback face for an unknown name, so compare
+    /// the resolved PostScript name instead of checking for nil.
+    static func isAvailable(postScriptName: String) -> Bool {
+        let font = CTFontCreateWithName(postScriptName as CFString, 12, nil)
+        return CTFontCopyPostScriptName(font) as String == postScriptName
+    }
+
+    /// The family name used by the custom-font lookup; matches the font's nameID=1.
     static var fontFamily: String {
         isRegistered ? "Lexend Deca" : "SF Pro"
     }
