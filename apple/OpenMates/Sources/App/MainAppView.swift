@@ -788,17 +788,7 @@ struct MainAppView: View {
         }
         .task(id: NativeVoiceCallRootRuntime.identity(auth: authManager)) {
             await nativeVoiceCalls.configure(auth: authManager, store: chatStore, socket: wsManager,
-                ordinaryInferenceActive: { chatID in
-                    if NativeVoiceCallSendAdmission.shared.isPreparing(chatID: chatID) { return true }
-                    // Typed sends run through the core; its turn is the ordinary inference in flight.
-                    if CoreChatActions.shared.hasActiveTurn(in: chatID) { return true }
-                    if sidebarActivity.processingIDs.contains(chatID) || ActiveChatsCoordinator.shared.policy.items[chatID] != nil { return true }
-                    if !chatStore.pendingAssistantRecoveryMessageIds(in: chatID).isEmpty { return true }
-                    if PendingAssistantResponseQueue.shared.all().contains(where: { $0.chatId == chatID }) { return true }
-                    if PendingAssistantResponseQueue.recovery(ownerId: authManager.currentUser?.id ?? "", apiBaseURL: ServerProfile.current().apiBaseURL)
-                        .all().contains(where: { $0.chatId == chatID }) { return true }
-                    return false
-                }, artifacts: { scope, callID, frame in
+                artifacts: { scope, callID, frame in
                     try await routeVoiceCallArtifact(scope: scope, callID: callID, frame: frame)
                 })
         }

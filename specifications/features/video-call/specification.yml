@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.video-call
-version: 28
+version: 29
 status: draft
 title: Chat-bound Voice And Video Calls
 summary: Voxtral transcription and Eleven v4 Turbo speech connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
@@ -132,6 +132,10 @@ assertions:
     A turn spoken while the call's pane is closed or another chat is open is delivered to the call's chat and answered
     aloud there. A turn that still cannot be delivered after its retries is marked failed (never left "Sending") with a
     notice to say it again, and the call keeps running; only the user, the platform or a lost connection ends it.
+    Starting, ending or interrupting a call never cancels work in progress. An answer that is generating when the
+    call ends, or when the user talks over it, finishes and is shown as text in the bound chat, and its running app
+    skills and tool calls complete; only the speech stops. A call can start while an answer is still generating,
+    without cancelling or restarting it.
   depends_on:
   - models.CallSession.chat_id
   - examples.binding

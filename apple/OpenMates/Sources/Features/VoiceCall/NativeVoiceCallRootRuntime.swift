@@ -97,7 +97,6 @@ final class NativeVoiceCallRootRuntime: ObservableObject {
          ChatKeyManager.shared.cacheGeneration.uuidString, String(TeamWorkspaceContext.shared.contextEpoch)].joined(separator: "|")
     }
     func configure(auth: AuthManager, store: ChatStore, socket: WebSocketManager,
-                   ordinaryInferenceActive: @escaping @MainActor (String) -> Bool,
                    artifacts: @escaping ArtifactRouter) async {
         let identity = Self.identity(auth: auth)
         router = artifacts
@@ -109,8 +108,7 @@ final class NativeVoiceCallRootRuntime: ObservableObject {
         self.auth = auth; self.store = store; self.socket = socket
         team = TeamWorkspaceContext.shared.snapshot; keyGeneration = ChatKeyManager.shared.cacheGeneration
         ownerIdentity = identity
-        let factory = NativeVoiceCallAppFactory(auth: auth, store: store, socket: socket,
-            ordinaryInferenceActive: ordinaryInferenceActive)
+        let factory = NativeVoiceCallAppFactory(auth: auth, store: store, socket: socket)
         self.factory = factory
         let coordinator = NativeVoiceCallAppCoordinator(driver: factory,
             accepted: { [weak self] ticket, _ in self?.accept(ticket) },

@@ -30,6 +30,17 @@ final class NativeVoiceCallTests: XCTestCase {
         XCTAssertEqual(state.status, .failed)
     }
 
+    // contract-test: supporting surface=gui.apple assertions=video-call.chat.fixed-binding
+    func testCallAsksForPlaybackOnlyBargeInSoTalkingOverNeverCancelsTheAnswer() async throws {
+        let transport = VoiceCallTransportFixture()
+        let controller = makeController(transport: transport, audio: VoiceCallAudioFixture())
+        try await controller.start(scope: scope)
+        let start = try await transport.frames().first
+        XCTAssertEqual(start?["type"]?.string, "start")
+        XCTAssertEqual(start?["playback_only_barge_in"]?.bool, true)
+        await controller.hangup()
+    }
+
     // contract-test: supporting surface=gui.apple assertions=video-call.audio.startup-buffer,video-call.audio.automatic-idle
     func testStartupAudioAndMuteEndMarkerRemainOrderedWithoutRenewingAllowance() async throws {
         let transport = VoiceCallTransportFixture(), audio = VoiceCallAudioFixture()

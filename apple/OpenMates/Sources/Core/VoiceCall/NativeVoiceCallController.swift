@@ -142,6 +142,9 @@ actor NativeVoiceCallController {
             #if !os(watchOS)
             startFrame["voice_state_cues"] = .bool(true)
             #endif
+            // Talking over the assistant only stops its speech; the answer keeps
+            // generating and stays in the chat as text (feature.video-call, as on web).
+            startFrame["playback_only_barge_in"] = .bool(true)
             guard try NativeVoiceCallWire.encode(startFrame).utf8.count <= 256_000
             else { throw NativeVoiceCallError.contextTooLarge }
             let auth = try await environment.authentication(scope)

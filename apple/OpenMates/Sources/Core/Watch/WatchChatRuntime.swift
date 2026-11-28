@@ -1606,14 +1606,6 @@ final class WatchChatRuntime: ObservableObject {
         }
         try context.check()
     }
-    func voiceCallInterrupt(context: WatchChatRequestContext, chatID: String, taskID: String? = nil) async throws {
-        try context.check()
-        guard let syncSocket, syncSocket.isConnected else { throw WatchChatRuntimeError.socketUnavailable }
-        var fields: [String: Any] = ["chat_id": chatID]
-        if let taskID { fields["task_id"] = taskID }
-        try await syncSocket.sendEvent(type: "cancel_ai_task", payload: fields)
-        try context.check()
-    }
     func voiceCallAcknowledgementData(path: String, context: WatchChatRequestContext) async throws -> Data {
         try context.check()
         guard path.hasPrefix("/audio/assistant-acknowledgements/"), !path.contains(".."),

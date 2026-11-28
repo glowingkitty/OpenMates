@@ -156,7 +156,7 @@ final class NativeVoiceCallWatchFactory {
         chat?.voiceCallSpeechEvent = { [weak self] type, fields in self?.receiveSpeech(type: type, fields: fields) }
     }
     private func interruptAssistant(_ scope: NativeVoiceCallScope, messageID: String?, taskID: String?) async throws {
-        let request = try context(scope)
+        _ = try context(scope)
         guard speechMessageID == messageID, messageID != nil || (taskID != nil && speechTaskID == taskID) else { return }
         if let messageID {
             let active = audio.isSpeechPlaying ? speechPlayingSequence.flatMap { voiceClauseSequences.contains($0) ? $0 : nil } : nil
@@ -170,8 +170,8 @@ final class NativeVoiceCallWatchFactory {
         speechSegments.removeAll(); speechAcknowledgement = nil; playedSpeech.removeAll()
         audio.interruptPlayback()
         speechTaskID = nil; speechUserID = nil; speechMessageID = nil
+        // Playback only: the answer keeps generating and arrives as text (feature.video-call).
         await controller.updateAssistantState(speaking: false, generating: false, messageID: nil, text: "")
-        try await chat?.voiceCallInterrupt(context: request, chatID: scope.chatID, taskID: taskID)
     }
     private func receiveSpeech(type: String, fields: [String: Any]) {
         guard let scope = speechScope, current(scope), fields["chat_id"] as? String == scope.chatID else { return }

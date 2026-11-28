@@ -271,6 +271,78 @@ test.describe('Voice mode through ordinary chat', () => {
     }
   });
 
+  // Slow replayed answer with a web and an image search: the search finishes at
+  // 60% of the stream, so the call can end or start while the skill still runs.
+  const SLOW_SKILL_PROMPT = "Search on the web for 'Berlin weather'";
+  const SLOW_SKILL_START = 'Based on the current date';
+  const SLOW_SKILL_ENDING = 'plan specific activities';
+  // The answer has started streaming and its searches still run (they finish at 60%).
+  const expectAnswerMidSkill = async (page: Page) => {
+    const reply = page.getByTestId('message-assistant').last();
+    await expect(reply).toContainText(SLOW_SKILL_START, { timeout: 60_000 });
+    await expect(reply).not.toContainText(SLOW_SKILL_ENDING);
+  };
+  const expectCompleteSkillAnswer = async (page: Page) => {
+    const reply = page.getByTestId('message-assistant').last();
+    await reply.scrollIntoViewIfNeeded();
+    await expect(reply).toContainText(SLOW_SKILL_ENDING, { timeout: 90_000 });
+    // Search results sit in the folded "Used the … apps" row of the answer.
+    const activity = reply.getByTestId('assistant-activity-toggle');
+    await expect(activity).toBeVisible({ timeout: 10_000 });
+    if ((await activity.getAttribute('aria-expanded')) !== 'true') await activity.click();
+    await expect(page.locator('[data-testid="embed-preview"][data-app-id="web"][data-skill-id="search"][data-status="finished"]').first())
+      .toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('[data-testid="embed-preview"][data-status="processing"]')).toHaveCount(0, { timeout: 30_000 });
+  };
+
+  // contract-test: direct surface=gui.web assertions=video-call.chat.fixed-binding,video-call.chat.skill-integration
+  test('ending the call mid-answer and mid-skill keeps the full text reply and the skill results', async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    await installNativeVoiceInput(page);
+    await loginToTestAccount(page, () => {}, async () => {});
+    await sendMessage(page, withMockMarker('What is the capital of Germany?', 'chat_flow_capital', 'fast'));
+    await waitForAssistantMessage(page, { which: 'last', logCheckpoint: () => {} });
+    const replies = await page.getByTestId('message-assistant').count();
+
+    await page.locator('[data-testid="voice-call-start"]:visible').click();
+    await expect(page.getByTestId('voice-call-status-text')).toContainText('Listening', { timeout: 45_000 });
+    // A typed turn of the call: it is answered in voice mode until the call ends.
+    await page.getByTestId('message-editor').locator('[contenteditable="true"]').click();
+    await page.keyboard.insertText(withMockMarker(SLOW_SKILL_PROMPT, 'voice_call_skill_hangup'));
+    await page.getByTestId('composer-send-button').click();
+    await expect(page.getByTestId('message-assistant')).toHaveCount(replies + 1, { timeout: 45_000 });
+    // Hang up while the search still runs and the answer is still streaming.
+    await expectAnswerMidSkill(page);
+    await page.screenshot({ path: testInfo.outputPath('hangup-mid-skill-before.png') });
+    await page.getByTestId('voice-call-hangup').click();
+    await expect(page.getByTestId('voice-call-hangup')).toHaveCount(0, { timeout: 15_000 });
+
+    // Only the audio stopped: the answer and its search results still arrive as text.
+    await expectCompleteSkillAnswer(page);
+    await expect(page.getByTestId('message-assistant')).toHaveCount(replies + 1);
+    await page.screenshot({ path: testInfo.outputPath('hangup-mid-skill-after.png') });
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.chat.fixed-binding,video-call.chat.skill-integration
+  test('starting a call mid-answer and mid-skill keeps the full text reply and the skill results', async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    await installNativeVoiceInput(page);
+    await loginToTestAccount(page, () => {}, async () => {});
+    await sendMessage(page, withMockMarker(SLOW_SKILL_PROMPT, 'voice_call_skill_hangup'));
+    await expectAnswerMidSkill(page);
+
+    await page.locator('[data-testid="voice-call-start"]:visible').click();
+    const status = page.getByTestId('voice-call-status-text');
+    await expect(status).toContainText(/Listening|Speaking|Thinking/, { timeout: 45_000 });
+    await page.screenshot({ path: testInfo.outputPath('call-started-mid-answer.png') });
+
+    await expectCompleteSkillAnswer(page);
+    await expect(page.getByTestId('message-assistant')).toHaveCount(1);
+    await expect(page.getByTestId('voice-call-ended')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('call-started-mid-answer-after.png') });
+    await page.getByTestId('voice-call-hangup').click();
+  });
+
 });
 
 test.describe('First voice call of a just-signed-up account', () => {

@@ -456,8 +456,8 @@ async def _start_recovery_queued_follower(
 ) -> str:
     """Handoff one epoch-one follow-up with its original preflight and task ID."""
     queued = _validated_recovery_queued_member(queued_lease)
-    from backend.shared.python_utils.voice_call_admission import require_active_voice_dispatch
-    await require_active_voice_dispatch(cache_service, queued)
+    from backend.shared.python_utils.voice_call_admission import voice_dispatch_or_text
+    await voice_dispatch_or_text(cache_service, queued)
     if (queued.chat_id != prior_request.chat_id
             or queued.team_id_hash != prior_request.team_id_hash
             or (queued.user_id != prior_request.user_id and not prior_request.team_id)):
@@ -2903,8 +2903,8 @@ async def _async_process_ai_skill_ask_task(
             )
             logger.info(f"[Task ID: {task_id}] DirectusService initialized.")
 
-        from backend.shared.python_utils.voice_call_admission import require_active_voice_dispatch
-        voice_binding = await require_active_voice_dispatch(cache_service_instance, request_data)
+        from backend.shared.python_utils.voice_call_admission import voice_dispatch_or_text
+        voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)
         request_data._voice_state_cues = bool(voice_binding and voice_binding.state_cues)
 
         if not getattr(request_data, "active_input_parallel_source", None):
@@ -3890,7 +3890,7 @@ async def _async_process_ai_skill_ask_task(
                     if summary_task:
                         await summary_task
 
-                await require_active_voice_dispatch(cache_service_instance, request_data)
+                await voice_dispatch_or_text(cache_service_instance, request_data)
                 # The call turn is accepted: confirm before slow routing starts.
                 # Only a Mate chosen by the user or the request may speak now. A
                 # chat that is still being created has no Mate yet, so a neutral
@@ -4125,7 +4125,7 @@ async def _async_process_ai_skill_ask_task(
             else:
                 logger.info(f"[Task ID: {task_id}] Skipping billing preflight: preprocessing.can_proceed is False (reason: {getattr(preprocessing_result, 'rejection_reason', None)}).")
 
-            await require_active_voice_dispatch(cache_service_instance, request_data)
+            await voice_dispatch_or_text(cache_service_instance, request_data)
 
             # Compress only after the exact answer model is known. Admin overrides still
             # take precedence, and any compression/provider failure remains non-fatal.
@@ -4510,7 +4510,7 @@ async def _async_process_ai_skill_ask_task(
             from backend.apps.ai.processing.main_processor import (
                 _scoped_diffable_embed_prefetch, _scoped_context_summary_barrier,
             )
-            voice_binding = await require_active_voice_dispatch(cache_service_instance, request_data)
+            voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)
             request_data._verified_live_voice_dispatch = voice_binding is not None
             with ai_phase_span("main"):
                 _log_team_ai_pipeline_stage(request_data, task_id, "main", "started")
@@ -4871,9 +4871,9 @@ async def _async_process_ai_skill_ask_task(
                     queued_origin.team_id, queued_origin.user_id,
                     {"owner", "admin", "member"},
                 )
-            from backend.shared.python_utils.voice_call_admission import require_active_voice_dispatch, queued_voice_delivery
+            from backend.shared.python_utils.voice_call_admission import voice_dispatch_or_text, queued_voice_delivery
             for member in queued_messages:
-                await require_active_voice_dispatch(cache_service_instance, member)
+                await voice_dispatch_or_text(cache_service_instance, member)
             combined_message_ids, combined_content_parts = _validated_queued_messages(
                 queued_origin, queued_lease,
             )

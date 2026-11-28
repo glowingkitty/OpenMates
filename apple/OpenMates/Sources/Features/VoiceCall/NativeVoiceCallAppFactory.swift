@@ -47,7 +47,6 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
     private let store: ChatStore
     private let socket: WebSocketManager
     private let profile: ServerProfile
-    private let ordinaryInferenceActive: @MainActor (String) -> Bool
     private var consent: (@MainActor @Sendable () async -> Bool)?
     private var downstream: (@MainActor @Sendable (NativeVoiceCallEvent) async -> Void)?
     private var binding: (scope: NativeVoiceCallScope, team: TeamWorkspaceSnapshot, keyGeneration: UUID)?
@@ -58,10 +57,9 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
     private var pumpID: UUID?
     private let directory: URL
 
-    init(auth: AuthManager, store: ChatStore, socket: WebSocketManager,
-         ordinaryInferenceActive: @escaping @MainActor (String) -> Bool) {
+    init(auth: AuthManager, store: ChatStore, socket: WebSocketManager) {
         self.auth = auth; self.store = store; self.socket = socket
-        self.profile = ServerProfile.current(); self.ordinaryInferenceActive = ordinaryInferenceActive
+        self.profile = ServerProfile.current()
         directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("OpenMates/voice-call", isDirectory: true)
     }
@@ -192,7 +190,8 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
             workspaceGeneration: generation, chatID: chat.id, mateCategory: selectedMate)
         let previousPump = pump; previousPump?.cancel(); await previousPump?.value
         pump = nil; pumpDirty = false
-        guard !ordinaryInferenceActive(scope.chatID) else { throw NativeVoiceCallError.callUnavailable }
+        // A typed answer still streaming in this chat keeps running: starting a call never
+        // waits for or cancels it (feature.video-call, same as web).
         binding = (scope, team, keyGeneration); prepared = nil; metadata = [:]
         do {
             try check(scope)
@@ -409,17 +408,10 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
     }
     private func interruptAssistant(scope: NativeVoiceCallScope, messageID: String?, taskID: String?) async throws {
         try check(scope)
-        guard await AssistantSpeechAppRuntime.shared.interruptLiveCallSpeech(chatID: scope.chatID, messageID: messageID, taskID: taskID) else { return }
+        // Playback only: an interruption never stops the answer itself, which
+        // finishes as text in the chat (feature.video-call, same as web).
+        _ = await AssistantSpeechAppRuntime.shared.interruptLiveCallSpeech(chatID: scope.chatID, messageID: messageID, taskID: taskID)
         try check(scope)
-        do {
-            if let taskID {
-                try await CoreChatActions.shared.stopReply(chatId: scope.chatID, taskId: taskID)
-            } else {
-                try await CoreChatActions.shared.stop(chatId: scope.chatID)
-            }
-        } catch CoreChatActionsError.noCore {
-            throw NativeVoiceCallError.contextUnavailable
-        }
     }
     private func receive(_ event: NativeVoiceCallEvent) async {
         if case .state(let snapshot) = event, snapshot.status == .live {

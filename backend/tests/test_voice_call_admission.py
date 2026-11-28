@@ -11,7 +11,7 @@ import fakeredis.aioredis
 import pytest
 
 from backend.shared.python_utils.voice_call_admission import (
-    admit_voice_call_turn, require_active_voice_dispatch, queued_voice_delivery,
+    admit_voice_call_turn, require_active_voice_dispatch, queued_voice_delivery, voice_dispatch_or_text,
 )
 from backend.shared.python_utils.voice_call_registry import (
     finalize_active_call, issue_message_id, register_active_call, require_active_call,
@@ -195,3 +195,39 @@ async def test_routing_lane_checks_call_before_paid_routing_even_with_ordinary_d
     ordinary.reset_mock()
     assert not await stage_one_task._routing_authority_is_current(cache, object(), request, "task")
     ordinary.assert_not_awaited()
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fixed-binding
+async def test_turn_admitted_before_hangup_keeps_running_as_a_text_turn(admitted):
+    """Ending the call never cancels a turn already in progress; only speech stops."""
+    cache, base, message_id, message, _ = admitted
+    request = {**message, "message_id": message_id, "user_id": base["user_id"], "chat_id": base["chat_id"],
+               "auto_speak_response": True}
+    assert await voice_dispatch_or_text(cache, request) is not None
+    assert request["voice_mode"] is True
+    await finalize_active_call(cache, **base)
+    assert await voice_dispatch_or_text(cache, request) is None
+    assert request["voice_mode"] is False and request["auto_speak_response"] is False
+    assert request["voice_call_id"] is None and request["voice_turn_id"] is None
+    # A later recheck of the now text turn needs no call authority at all.
+    assert await voice_dispatch_or_text(cache, request) is None
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fixed-binding
+async def test_turn_whose_call_registry_expired_continues_as_text(admitted):
+    cache, base, message_id, message, _ = admitted
+    request = {**message, "message_id": message_id, "user_id": base["user_id"], "chat_id": base["chat_id"]}
+    await cache.redis.delete(f"voice:call:{base['call_id']}", f"voice:call:{base['call_id']}:messages")
+    assert await voice_dispatch_or_text(cache, request) is None
+    assert request["voice_mode"] is False
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.privacy
+async def test_degrading_to_text_never_admits_a_foreign_or_unissued_turn(admitted):
+    cache, base, message_id, message, _ = admitted
+    request = {**message, "message_id": message_id, "user_id": base["user_id"], "chat_id": base["chat_id"]}
+    await finalize_active_call(cache, **base)
+    for changed in [{"user_id": "other-owner"}, {"chat_id": "other-chat"},
+                    {"message_id": "unissued", "voice_turn_id": "unissued"}, {"team_id": "team"}]:
+        with pytest.raises(ValueError):
+            await voice_dispatch_or_text(cache, {**request, **changed})
