@@ -293,6 +293,14 @@ pub(crate) fn apply_update_patch(
     }
 }
 
+/// Rebuild an assistant-authored update diff whose `@@` headers are wrong
+/// against `original` ([`patch_repair::repair_patch`]); `None` when its old
+/// lines cannot be located unambiguously. The remote-access host uses it as
+/// the same fallback as [`apply_update_patch`].
+pub(crate) fn repair_update_diff(original: &str, diff: &str) -> Option<String> {
+    patch_repair::repair_patch(original, diff)
+}
+
 /// A whole-file replacement diff from `old` to `next` that
 /// [`apply_exact_patch`] applies exactly (restore and the Workflow writer).
 pub fn replacement_patch(path: &str, old: &str, next: &str) -> String {

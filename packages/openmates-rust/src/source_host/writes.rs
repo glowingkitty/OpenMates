@@ -369,8 +369,19 @@ fn propose(m: &Mutation, current: Option<&Current>) -> HostResult<(String, Strin
         ));
     }
     let patch = m.patch.clone().unwrap_or_default();
-    let content = apply(&current.content, &patch, &m.path)
-        .map_err(|e| HostError::new("invalid_patch", e.0))?;
+    // Models often get `@@` counts or line numbers wrong; like hosted Projects,
+    // rebuild the headers from where the old lines verbatim occur and store
+    // the repaired diff, which applies exactly. An unlocatable hunk is still refused.
+    let (content, patch) = match apply(&current.content, &patch, &m.path) {
+        Ok(content) => (content, patch),
+        Err(exact) => {
+            let repaired = crate::work::repair_update_diff(&current.content, &patch)
+                .ok_or_else(|| HostError::new("invalid_patch", exact.0))?;
+            let content = apply(&current.content, &repaired, &m.path)
+                .map_err(|e| HostError::new("invalid_patch", e.0))?;
+            (content, repaired)
+        }
+    };
     if content.len() > MAX_FILE_BYTES {
         return Err(HostError::new(
             "size_limit_exceeded",

@@ -119,6 +119,9 @@ mod hosted;
 /// Display mutations of an applied cloud-command batch (local diff cards).
 #[cfg(feature = "workflow-yaml")]
 pub(crate) use hosted::applied_change_mutations;
+/// Header repair of an assistant-authored update diff, shared with the remote-access host.
+#[cfg(feature = "workflow-yaml")]
+pub(crate) use hosted::repair_update_diff;
 /// Hosted Project file writer (shares the platform-neutral `path_rules` matcher, so it also builds for the browser).
 #[cfg(feature = "workflow-yaml")]
 pub use hosted::{
