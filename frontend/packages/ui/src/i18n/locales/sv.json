@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Skapa flygblad och bilder",
+        "description": {
+          "text": "Planera och skapa tryckfärdiga flygblad, affischer och presentationsbilder i rätt varumärkes- eller evenemangsstil, efterforskad åt dig, med fungerande QR-koder och en PDF för tryck."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Planera ett konferensföredrag",
@@ -11096,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "Du är en programmeringsexpert."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Skapa flygblad och bilder",
+      "description": {
+        "text": "Planera och skapa tryckfärdiga flygblad, affischer och presentationsbilder i rätt varumärkes- eller evenemangsstil, efterforskad åt dig, med fungerande QR-koder och en PDF för tryck."
+      },
+      "process": {
+        "text": "- Hittar först rätt designriktlinjer: de du nämner eller delar, eller för ett igenkänt evenemang, en förening eller ett varumärke den officiella stilguiden på nätet (färger, typsnitt, logotypregler)\n- Visar på några rader vilka riktlinjer den använder och var de kommer ifrån\n- Frågar bara om det som verkligen saknas, som format (A4, A3, bilder), språk eller vart QR-koden ska leda\n- Skapar designen på ett rent raster med en tydlig rubrik, lättläst text och riktiga, skanningsbara QR-koder\n- Granskar som en designer: hierarki, justering, överlapp, kontrast, marginaler och tryckfärdighet, och rättar det den hittar\n- Berättar hur du trycker: PDF i 300 dpi med 3 mm utfall för tryckeriet"
       }
     },
     "events_plan_conference_talk": {

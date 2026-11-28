@@ -10,7 +10,8 @@ inherits:
 scope:
   includes:
     - Design creation and follow-up edits in an authenticated chat.
-    - Typed output validation, Jev visual review, and one bounded correction.
+    - Typed output validation, deterministic print checks, Jev visual review, and up to two bounded corrections.
+    - Brand palettes and scannable QR codes for print and social designs.
     - Client-side encrypted persistence and rechecking the base revision when applying a follow-up edit.
   excludes:
     - HTML or script input, simultaneous multi-user editing, and export.
@@ -24,8 +25,23 @@ assertions:
     type: behavior
     must: >-
       Jev reviews the rendered draft for required copy, clipping, and readability.
-      One correction may address invalid output or unmet requirements. If the corrected draft still fails,
-      report the failure without saving it.
+      Up to two corrections may address invalid output or unmet requirements. A draft that is valid, has all
+      required copy and no clipping but still has print or review findings is returned with those findings
+      listed as print issues; a draft without valid copy, or one the reviewer could not check, is not saved.
+  - id: design-editor.assistant.print
+    type: behavior
+    must: >-
+      Before the visual review, the draft is checked on its typed scene: on paper sizes (A6 to A1, Letter)
+      no text within 5 mm of the trim edge, no text smaller than 12 units (9 pt), no text overlapping other
+      text or covered by a later layer, and WCAG text contrast against what is painted behind it
+      (3:1 for large text, 4.5:1 otherwise). Findings are sent back to the author model as repair notes.
+  - id: design-editor.assistant.qr
+    type: behavior
+    must: >-
+      For each requested QR address (at most two; https, mailto or tel) the author reserves a square shape
+      `qr-1`/`qr-2`; the server replaces it with a QR code (error correction M, 4-module quiet zone, black on
+      white) as vector paths that encode exactly that address. On paper a code smaller than 25 mm, a code in
+      the margin or a code over text is reported.
   - id: design-editor.assistant.apply
     type: security
     must: >-

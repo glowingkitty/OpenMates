@@ -65,7 +65,8 @@ def get_skill_timeout(app_id: str, skill_id: str, arguments: Dict[str, Any]) -> 
     # Public page reads include robots checks, bounded source retrieval and the
     # inherited output-safety scan before delivery of complete extracted text.
     if (app_id, skill_id) == ("design", "author"):
-        return 135.0
+        # Three author rounds with MEDIUM reasoning plus review fit AUTHOR_TIMEOUT_SECONDS (240).
+        return 255.0
     if (app_id, skill_id) == ("web", "read"):
         return 75.0
     # The assistant calls PDF skills while the upload's OCR task may still be

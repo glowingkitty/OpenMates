@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Flyers en dia's maken",
+        "description": {
+          "text": "Plan en maak drukklare flyers, posters en dia's in de juiste merk- of evenementstijl, voor je uitgezocht, met werkende QR-codes en een pdf om te drukken."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Een conferentietalk plannen",
@@ -11096,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "U bent een programmeerexpert."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Flyers en dia's maken",
+      "description": {
+        "text": "Plan en maak drukklare flyers, posters en dia's in de juiste merk- of evenementstijl, voor je uitgezocht, met werkende QR-codes en een pdf om te drukken."
+      },
+      "process": {
+        "text": "- Zoekt eerst de juiste ontwerprichtlijnen: die je noemt of deelt, of voor een herkend evenement, vereniging of merk de officiële stijlgids online (kleuren, lettertypen, logoregels)\n- Laat in een paar regels zien welke richtlijnen het gebruikt en waar ze vandaan komen\n- Vraagt alleen wat echt ontbreekt, zoals het formaat (A4, A3, dia's), de taal of waar de QR-code naartoe moet leiden\n- Maakt het ontwerp op een strak raster met één duidelijke kop, goed leesbare tekst en echte, scanbare QR-codes\n- Controleert als een ontwerper: hiërarchie, uitlijning, overlap, contrast, marges en drukklaarheid, en verbetert wat het vindt\n- Vertelt hoe je drukt: pdf met 300 dpi en 3 mm afloop voor de drukker"
       }
     },
     "events_plan_conference_talk": {

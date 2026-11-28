@@ -23,6 +23,9 @@ assertions:
     type: behavior
     must: >-
       Export one PDF page per artboard in document order, retaining page sizes and appearance.
+      Pages are rendered at up to 300 dpi (about 16 megapixels per page at most). Artboards that match a
+      paper size (A6 to A1, Letter) get 3 mm bleed on every side, with full-bleed backgrounds and edge
+      shapes extended into it, and the PDF page carries a TrimBox of the paper size and a BleedBox.
   - id: design-editor.export.local
     type: security
     must: >-

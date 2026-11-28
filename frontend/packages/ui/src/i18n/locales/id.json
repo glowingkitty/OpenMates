@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Buat flyer dan slide",
+        "description": {
+          "text": "Rencanakan dan buat flyer, poster, dan slide siap cetak dengan gaya merek atau acara yang tepat, diriset untukmu, dengan kode QR yang berfungsi dan PDF untuk dicetak."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Rencanakan presentasi konferensi",
@@ -11096,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "Anda adalah ahli pemrograman."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Buat flyer dan slide",
+      "description": {
+        "text": "Rencanakan dan buat flyer, poster, dan slide siap cetak dengan gaya merek atau acara yang tepat, diriset untukmu, dengan kode QR yang berfungsi dan PDF untuk dicetak."
+      },
+      "process": {
+        "text": "- Pertama mencari panduan desain yang tepat: yang kamu sebut atau bagikan, atau untuk acara, klub, atau merek yang dikenali, panduan gaya resmi secara online (warna, font, aturan logo)\n- Menunjukkan dalam beberapa baris panduan mana yang dipakai dan sumbernya\n- Hanya menanyakan yang benar-benar kurang, seperti ukuran (A4, A3, slide), bahasa, atau tujuan kode QR\n- Membuat desain di atas grid yang rapi dengan satu judul jelas, teks mudah dibaca, dan kode QR asli yang bisa dipindai\n- Memeriksa seperti desainer: hierarki, perataan, tumpang tindih, kontras, margin, dan kesiapan cetak, lalu memperbaiki temuan\n- Memberi tahu cara mencetak: PDF 300 dpi dengan bleed 3 mm untuk percetakan"
       }
     },
     "events_plan_conference_talk": {

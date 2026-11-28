@@ -806,6 +806,12 @@ features:
         description: "Local SVG and PNG artboards and PDF documents."
         assertions: ["design-editor.export.*"]
         surfaces: {web: in_progress, apple: planned}
+        notes: "PDF pages at up to 300 dpi; paper-sized artboards get 3 mm bleed with TrimBox and BleedBox."
+      - id: create-visual-design-focus
+        name: "Create flyers and slides focus mode"
+        description: "Looks up the named or recognised brand or event guidelines online, asks only for missing facts, creates print-ready flyers and posters with deterministic print checks and real QR codes, or a short slide deck in the event's style."
+        surfaces: {web: in_progress, cli: in_progress, apple: planned}
+        notes: "backend/apps/design/focus_modes/create-visual-design/SKILL.md; print checks and QR in backend/apps/design/scene_layout.py."
   - id: diagrams
     name: "Diagrams"
     kind: app

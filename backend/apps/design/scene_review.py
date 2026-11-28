@@ -16,7 +16,8 @@ def _element(parent: Element, tag: str, **attrs: str | float) -> Element:
     return SubElement(parent, tag, {key.replace("_", "-"): str(value) for key, value in attrs.items()})
 
 
-def _text_lines(layer: TextLayer) -> tuple[list[str], bool]:
+def text_block(layer: TextLayer) -> tuple[list[str], float, float, bool]:
+    """Wrap text like the web renderer and return lines, used width, used height and overflow."""
     import cairocffi as cairo
 
     context = cairo.Context(cairo.ImageSurface(cairo.FORMAT_A8, 1, 1))
@@ -38,7 +39,13 @@ def _text_lines(layer: TextLayer) -> tuple[list[str], bool]:
         lines.append(line)
     descent = layer.font_size * 0.12
     baseline = layer.font_size * (1 + (len(lines) - 1) * 1.13)
-    overflow = baseline + descent > layer.height or any(context.text_extents(line)[4] > layer.width for line in lines)
+    used_width = max((context.text_extents(line)[4] for line in lines), default=0.0)
+    overflow = baseline + descent > layer.height or used_width > layer.width
+    return lines, used_width, baseline + descent, overflow
+
+
+def _text_lines(layer: TextLayer) -> tuple[list[str], bool]:
+    lines, _, _, overflow = text_block(layer)
     return lines, overflow
 
 

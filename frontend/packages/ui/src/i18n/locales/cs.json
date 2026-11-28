@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Vytvořit letáky a snímky",
+        "description": {
+          "text": "Naplánujte a vytvořte letáky, plakáty a snímky připravené k tisku ve správném stylu značky nebo akce, dohledaném za vás, s funkčními QR kódy a PDF pro tisk."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Naplánovat přednášku na konferenci",
@@ -11096,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "Jste odborník na programování."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Vytvořit letáky a snímky",
+      "description": {
+        "text": "Naplánujte a vytvořte letáky, plakáty a snímky připravené k tisku ve správném stylu značky nebo akce, dohledaném za vás, s funkčními QR kódy a PDF pro tisk."
+      },
+      "process": {
+        "text": "- Nejprve najde správná pravidla designu: ta, která uvedete nebo sdílíte, nebo pro rozpoznanou akci, klub či značku oficiální stylový manuál online (barvy, písma, pravidla loga)\n- V několika řádcích ukáže, jaká pravidla používá a odkud pocházejí\n- Ptá se jen na to, co opravdu chybí, například formát (A4, A3, snímky), jazyk nebo kam má vést QR kód\n- Vytvoří návrh na čisté mřížce s jedním jasným nadpisem, čitelným písmem a skutečnými, skenovatelnými QR kódy\n- Zkontroluje ho jako designér: hierarchii, zarovnání, překryvy, kontrast, okraje a připravenost k tisku, a opraví, co najde\n- Poradí, jak tisknout: PDF ve 300 dpi se spadávkou 3 mm pro tiskárnu"
       }
     },
     "events_plan_conference_talk": {

@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Crear folletos y diapositivas",
+        "description": {
+          "text": "Planifica y crea folletos, carteles y diapositivas listos para imprimir con el estilo adecuado de la marca o del evento, investigado por ti, con códigos QR que funcionan y un PDF para imprimir."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Planificar una charla para una conferencia",
@@ -11123,6 +11131,15 @@
       },
       "systemprompt": {
         "text": "Eres un experto en programación."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Crear folletos y diapositivas",
+      "description": {
+        "text": "Planifica y crea folletos, carteles y diapositivas listos para imprimir con el estilo adecuado de la marca o del evento, investigado por ti, con códigos QR que funcionan y un PDF para imprimir."
+      },
+      "process": {
+        "text": "- Primero busca las pautas de diseño adecuadas: las que nombras o compartes o, para un evento, club o marca que reconoce, la guía de estilo oficial en línea (colores, fuentes, reglas del logotipo)\n- Muestra en pocas líneas qué pautas usa y de dónde provienen\n- Pregunta solo lo que realmente falta, como el tamaño (A4, A3, diapositivas), el idioma o adónde debe llevar el código QR\n- Crea el diseño sobre una retícula limpia con un titular claro, tipografía legible y códigos QR reales y escaneables\n- Lo revisa como un diseñador: jerarquía, alineación, solapamientos, contraste, márgenes y preparación para imprenta, y corrige lo que encuentra\n- Te dice cómo imprimirlo: PDF a 300 ppp con 3 mm de sangrado para la imprenta"
       }
     },
     "events_plan_conference_talk": {

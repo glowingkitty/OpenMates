@@ -12416,7 +12416,7 @@ features:
     - app:design
     dev: enabled
     prod: enabled
-  assertions: 42
+  assertions: 44
   surfaces:
     web:
       status: partial
@@ -12425,9 +12425,9 @@ features:
       assertions:
         passing: 5
         failing: 0
-        not_run: 21
+        not_run: 23
         missing: 20
-        counted: 46
+        counted: 48
       key_tests:
       - frontend/apps/web_app/tests/components/design-editor.spec.ts
       - frontend/apps/web_app/tests/components/design-editor-performance.spec.ts
@@ -12445,10 +12445,10 @@ features:
       key_unit_tests:
       - backend/tests/test_design_scene.py
       - backend/tests/test_design_embroidery_skill.py
+      - backend/tests/test_design_scene_layout.py
       - frontend/packages/ui/src/data/__tests__/designEmbroideryText.test.ts
       - backend/core/directus/extensions/embed-version-transaction/test/user-revisions.test.js
-      - backend/tests/test_generated_media_graph.py
-      unit_test_files: 8
+      unit_test_files: 10
     apple:
       status: partial
       source: tests
@@ -12478,8 +12478,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 35
-        counted: 35
+        missing: 37
+        counted: 37
       key_tests: []
       evidence: openmates apps design search_icons|export-icon
       e2e_tests: []
@@ -12800,6 +12800,8 @@ features:
     description: Dedicated authoring model and visual review for editable, client-side encrypted Design documents.
     assertion_ids:
     - design-editor.assistant.apply
+    - design-editor.assistant.print
+    - design-editor.assistant.qr
     - design-editor.assistant.review
     - design-editor.assistant.route
     surfaces:
@@ -12810,9 +12812,9 @@ features:
         assertions:
           passing: 0
           failing: 0
-          not_run: 3
+          not_run: 5
           missing: 0
-          counted: 3
+          counted: 5
       apple:
         status: planned
         source: intent
@@ -12831,8 +12833,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 3
-          counted: 3
+          missing: 5
+          counted: 5
       tui:
         status: unverified
         source: intent
@@ -12951,6 +12953,84 @@ features:
           not_run: 0
           missing: 0
           counted: 0
+    notes: PDF pages at up to 300 dpi; paper-sized artboards get 3 mm bleed with TrimBox and BleedBox.
+  - id: create-visual-design-focus
+    name: Create flyers and slides focus mode
+    description: Looks up the named or recognised brand or event guidelines online, asks only for missing facts, creates print-ready
+      flyers and posters with deterministic print checks and real QR codes, or a short slide deck in the event's style.
+    assertion_ids: []
+    surfaces:
+      web:
+        status: in_progress
+        source: intent
+        intent: in_progress
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      apple:
+        status: planned
+        source: intent
+        intent: planned
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      cli:
+        status: in_progress
+        source: intent
+        intent: in_progress
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      tui:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      rest_api:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      sdk_npm:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      sdk_pypi:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+    notes: backend/apps/design/focus_modes/create-visual-design/SKILL.md; print checks and QR in backend/apps/design/scene_layout.py.
 - id: diagrams
   name: Diagrams
   kind: app

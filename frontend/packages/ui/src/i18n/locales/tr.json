@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "El ilanı ve slayt oluştur",
+        "description": {
+          "text": "Doğru marka veya etkinlik stilinde, senin için araştırılmış, çalışan QR kodları ve baskı için PDF içeren baskıya hazır el ilanları, posterler ve slaytlar planla ve oluştur."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Konferans konuşması planla",
@@ -11096,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "Programlama konusunda uzmansınız."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "El ilanı ve slayt oluştur",
+      "description": {
+        "text": "Doğru marka veya etkinlik stilinde, senin için araştırılmış, çalışan QR kodları ve baskı için PDF içeren baskıya hazır el ilanları, posterler ve slaytlar planla ve oluştur."
+      },
+      "process": {
+        "text": "- Önce doğru tasarım kurallarını bulur: senin belirttiğin veya paylaştığın kuralları ya da tanıdığı bir etkinlik, kulüp veya marka için çevrimiçi resmi stil rehberini (renkler, yazı tipleri, logo kuralları)\n- Hangi kuralları kullandığını ve kaynağını birkaç satırda gösterir\n- Yalnızca gerçekten eksik olanı sorar: boyut (A4, A3, slayt), dil veya QR kodun nereye gideceği gibi\n- Tasarımı net bir başlık, okunaklı yazı ve gerçek, taranabilir QR kodlarıyla düzenli bir ızgara üzerinde oluşturur\n- Bir tasarımcı gibi kontrol eder: hiyerarşi, hizalama, çakışma, kontrast, kenar boşlukları ve baskıya hazırlık; bulduğunu düzeltir\n- Nasıl basacağını söyler: matbaa için 300 dpi ve 3 mm taşma payıyla PDF"
       }
     },
     "events_plan_conference_talk": {

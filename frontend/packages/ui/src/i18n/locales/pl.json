@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Twórz ulotki i slajdy",
+        "description": {
+          "text": "Zaplanuj i stwórz gotowe do druku ulotki, plakaty i slajdy we właściwym stylu marki lub wydarzenia, wyszukanym za Ciebie, z działającymi kodami QR i plikiem PDF do druku."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Zaplanuj wystąpienie na konferencji",
@@ -11096,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "Jesteś ekspertem programistycznym."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Twórz ulotki i slajdy",
+      "description": {
+        "text": "Zaplanuj i stwórz gotowe do druku ulotki, plakaty i slajdy we właściwym stylu marki lub wydarzenia, wyszukanym za Ciebie, z działającymi kodami QR i plikiem PDF do druku."
+      },
+      "process": {
+        "text": "- Najpierw znajduje właściwe wytyczne projektowe: te, które podajesz lub udostępniasz, albo dla rozpoznanego wydarzenia, klubu czy marki oficjalny przewodnik stylu online (kolory, fonty, zasady logo)\n- Pokazuje w kilku linijkach, z jakich wytycznych korzysta i skąd pochodzą\n- Pyta tylko o to, czego naprawdę brakuje, np. format (A4, A3, slajdy), język lub dokąd ma prowadzić kod QR\n- Tworzy projekt na czystej siatce z jednym wyraźnym nagłówkiem, czytelną typografią i prawdziwymi, skanowalnymi kodami QR\n- Sprawdza jak projektant: hierarchię, wyrównanie, nakładanie się, kontrast, marginesy i gotowość do druku, oraz poprawia to, co znajdzie\n- Podpowiada, jak drukować: PDF 300 dpi ze spadem 3 mm dla drukarni"
       }
     },
     "events_plan_conference_talk": {

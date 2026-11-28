@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Criar flyers e slides",
+        "description": {
+          "text": "Planeje e crie flyers, cartazes e slides prontos para impressão no estilo certo da marca ou do evento, pesquisado para você, com QR codes que funcionam e um PDF para impressão."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Planejar uma palestra em conferência",
@@ -11123,6 +11131,15 @@
       },
       "systemprompt": {
         "text": "Você é um especialista em programação."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Criar flyers e slides",
+      "description": {
+        "text": "Planeje e crie flyers, cartazes e slides prontos para impressão no estilo certo da marca ou do evento, pesquisado para você, com QR codes que funcionam e um PDF para impressão."
+      },
+      "process": {
+        "text": "- Primeiro encontra as diretrizes de design certas: as que você indica ou compartilha ou, para um evento, clube ou marca que reconhece, o guia de estilo oficial online (cores, fontes, regras do logotipo)\n- Mostra em poucas linhas quais diretrizes usa e de onde vêm\n- Pergunta apenas o que realmente falta, como o tamanho (A4, A3, slides), o idioma ou para onde o QR code deve levar\n- Cria o design numa grade limpa com um título claro, tipografia legível e QR codes reais e escaneáveis\n- Revisa como um designer: hierarquia, alinhamento, sobreposições, contraste, margens e prontidão para impressão, e corrige o que encontra\n- Diz como imprimir: PDF a 300 dpi com 3 mm de sangria para a gráfica"
       }
     },
     "events_plan_conference_talk": {

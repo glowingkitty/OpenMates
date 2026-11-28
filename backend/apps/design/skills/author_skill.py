@@ -20,12 +20,24 @@ logger = logging.getLogger(__name__)
 Requirement = Annotated[str, Field(min_length=1, max_length=300)]
 
 
+class PaletteColour(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hex: Annotated[str, Field(pattern=r"^#[A-Fa-f0-9]{6}$")]
+    role: Annotated[str, Field(min_length=1, max_length=60)]
+
+
+QrTarget = Annotated[str, Field(min_length=4, max_length=300, pattern=r"^(https?://|mailto:|tel:)\S+$")]
+
+
 class AuthorDesignRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     brief: Annotated[str, Field(min_length=1, max_length=2000)]
     requirements: list[Requirement] = Field(default_factory=list, max_length=5)
     exact_copy: list[Requirement] = Field(default_factory=list, max_length=8)
+    palette: list[PaletteColour] = Field(default_factory=list, max_length=8)
+    qr_codes: list[QrTarget] = Field(default_factory=list, max_length=2)
     source: DesignSource | None = None
 
 
@@ -39,6 +51,7 @@ class AuthorDesignResponse(BaseModel):
     elapsed_ms: int = 0
     usage: list[dict[str, Any]] = Field(default_factory=list)
     error: str | None = None
+    print_issues: list[str] = Field(default_factory=list)
     credits_charged: int = 0
 
 
@@ -47,6 +60,7 @@ class AuthorSkill(BaseSkill):
 
     async def execute(
         self, brief: str, requirements: list[str] | None = None, exact_copy: list[str] | None = None,
+        palette: list[dict[str, str]] | None = None, qr_codes: list[str] | None = None,
         revise: bool = False, design_source: DesignSource | None = None,
         user_id: str | None = None, chat_id: str | None = None, team_id: str | None = None,
         message_id: str | None = None,
@@ -59,13 +73,16 @@ class AuthorSkill(BaseSkill):
             return AuthorDesignResponse(error="design_current_attachment_required")
         try:
             request = AuthorDesignRequest(brief=brief.strip(), requirements=requirements or [],
-                                          exact_copy=exact_copy or [], source=design_source)
+                                          exact_copy=exact_copy or [], palette=palette or [],
+                                          qr_codes=qr_codes or [], source=design_source)
         except ValidationError:
             return AuthorDesignResponse(error="design_request_invalid")
         result = await author_design(
             task_id=skill_task_id or message_id or "design_author", brief=request.brief,
             requirements=tuple(request.requirements), exact_copy=tuple(request.exact_copy),
             source=request.source.scene if request.source else None,
+            palette=tuple(colour.model_dump() for colour in request.palette),
+            qr_codes=tuple(request.qr_codes),
             secrets_manager=secrets_manager, policy=policy_from_skill_kwargs(context),
         )
         credits = 0
@@ -86,4 +103,5 @@ class AuthorSkill(BaseSkill):
             base_version=request.source.base_version if request.source else None,
             model_id=result.model_id, attempts=result.attempts, elapsed_ms=result.elapsed_ms,
             usage=[asdict(meter) for meter in result.usage], error=result.error,
+            print_issues=list(result.issues),
         )

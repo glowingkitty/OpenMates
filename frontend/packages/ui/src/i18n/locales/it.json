@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Crea volantini e slide",
+        "description": {
+          "text": "Pianifica e crea volantini, poster e slide pronti per la stampa nello stile giusto del marchio o dell'evento, ricercato per te, con codici QR funzionanti e un PDF per la stampa."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Pianifica un talk per una conferenza",
@@ -11123,6 +11131,15 @@
       },
       "systemprompt": {
         "text": "Sei un esperto di programmazione."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Crea volantini e slide",
+      "description": {
+        "text": "Pianifica e crea volantini, poster e slide pronti per la stampa nello stile giusto del marchio o dell'evento, ricercato per te, con codici QR funzionanti e un PDF per la stampa."
+      },
+      "process": {
+        "text": "- Prima trova le linee guida di design giuste: quelle che indichi o condividi oppure, per un evento, un club o un marchio riconosciuto, la guida di stile ufficiale online (colori, font, regole del logo)\n- Mostra in poche righe quali linee guida usa e da dove provengono\n- Chiede solo ciò che manca davvero, come il formato (A4, A3, slide), la lingua o dove deve portare il codice QR\n- Crea il design su una griglia pulita con un titolo chiaro, testo leggibile e codici QR reali e scansionabili\n- Lo controlla come un designer: gerarchia, allineamento, sovrapposizioni, contrasto, margini e prontezza per la stampa, e corregge ciò che trova\n- Ti dice come stamparlo: PDF a 300 dpi con 3 mm di abbondanza per la tipografia"
       }
     },
     "events_plan_conference_talk": {

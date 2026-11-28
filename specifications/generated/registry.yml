@@ -787,7 +787,7 @@ specifications:
     version: 1
     status: draft
     path: features/design-editor-assistant
-    fingerprint: 74863375667090504b44bbe7e17cce7497efd346c3311af73b54e048c41c6904
+    fingerprint: 28c1c9c9b2b75292497a807f3d13bf594ba4c4e5ad008e4d48ddde798bceaca1
     required_applies_to:
     - cli
     - gui.web
@@ -803,7 +803,7 @@ specifications:
     version: 1
     status: draft
     path: features/design-editor-export
-    fingerprint: 6b44cba254985e5e6eaed1c488658f06b6e9f8606626e173538807b77f240b3c
+    fingerprint: 4f8092eca509bd89d951b0c31ab40c9c7b3e5d05859a6ed12a82a1ec2e05c9e9
     required_applies_to:
     - gui.web
     - gui.apple
@@ -10844,7 +10844,23 @@ assertions:
     specification: feature.design-editor-assistant@1
     specification_id: feature.design-editor-assistant
     type: behavior
-    fingerprint: ff22a42b4364220c53ef514e471db3d15e4ef932defafbdc2dc4a0678f1fadfb
+    fingerprint: f82b3716308872e4d5c531e073dc373ccbb5f96231fc018c808783c1bbaa43ff
+    required_applies_to:
+    - cli
+    - gui.web
+  design-editor.assistant.print:
+    specification: feature.design-editor-assistant@1
+    specification_id: feature.design-editor-assistant
+    type: behavior
+    fingerprint: 0ceae1cd58474893e57c6d27272a5e08faef75204a8d0d2f042e996335d49cfd
+    required_applies_to:
+    - cli
+    - gui.web
+  design-editor.assistant.qr:
+    specification: feature.design-editor-assistant@1
+    specification_id: feature.design-editor-assistant
+    type: behavior
+    fingerprint: 37e4ea4a1efbb6e2e407ab040da7b4e76fa59c230cd4aba9a780d5e9ba5b130e
     required_applies_to:
     - cli
     - gui.web
@@ -10884,7 +10900,7 @@ assertions:
     specification: feature.design-editor-export@1
     specification_id: feature.design-editor-export
     type: behavior
-    fingerprint: 490fb16d92781be5c04e69259d176ab6af0700f2e2008e9bf2222e8acbc56df2
+    fingerprint: 73e14f7ab769985b4686326d7c117440dd6f10b6eb3204119290c0279b6b8031
     required_applies_to:
     - gui.web
     - gui.apple

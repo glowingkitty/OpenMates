@@ -7,7 +7,14 @@ import { designFont, designTextLines } from './designText';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
-const MAX_PDF_PIXELS = 32 * 1024 * 1024;
+// One page raster stays below the iOS Safari canvas area limit (16,777,216 pixels).
+const MAX_PDF_PAGE_PIXELS = 16 * 1000 * 1000;
+const PRINT_SCALE = 300 / 96; // scene units are CSS px at 96 dpi; print at 300 dpi
+const UNITS_PER_MM = 96 / 25.4;
+const BLEED_MM = 3;
+const PAPER_MM: ReadonlyArray<readonly [number, number]> = [
+  [105, 148], [148, 210], [210, 297], [297, 420], [420, 594], [594, 841], [215.9, 279.4]
+];
 const MAX_IMAGE_PIXELS = 16 * 1024 * 1024;
 export type DesignExportFormat = 'svg' | 'png' | 'pdf';
 interface PageImages {
@@ -48,11 +55,37 @@ function canvasAt(width: number, height: number): CanvasRenderingContext2D {
   return context;
 }
 
-function pageRaster(page: DesignPage, source: PageImages, scale = 1): Promise<HTMLCanvasElement> {
+/** Bleed in scene units for artboards that match a paper size (either orientation), else 0. */
+export function printBleed(page: DesignPage): number {
+  const sides = [page.width, page.height].sort((a, b) => a - b);
+  const paper = PAPER_MM.some(([short, long]) =>
+    Math.abs(sides[0] - short * UNITS_PER_MM) <= 4 && Math.abs(sides[1] - long * UNITS_PER_MM) <= 4);
+  return paper ? BLEED_MM * UNITS_PER_MM : 0;
+}
+
+/** Extend unrotated shapes and images that touch a trim edge into the bleed, so no white line shows after cutting. */
+export function withBleed(page: DesignPage, bleed: number): DesignPage {
+  if (!bleed) return page;
+  const layers = page.layers.map((layer) => {
+    if (layer.rotation || (layer.kind !== 'shape' && layer.kind !== 'image')
+      || (layer.kind === 'shape' && layer.shape !== 'rectangle')) return layer;
+    const left = layer.x <= 0.5 ? bleed : 0;
+    const top = layer.y <= 0.5 ? bleed : 0;
+    const right = layer.x + layer.width >= page.width - 0.5 ? bleed : 0;
+    const bottom = layer.y + layer.height >= page.height - 0.5 ? bleed : 0;
+    if (!left && !top && !right && !bottom) return layer;
+    return { ...layer, x: layer.x - left, y: layer.y - top, width: layer.width + left + right,
+      height: layer.height + top + bottom };
+  });
+  return { ...page, layers };
+}
+
+function pageRaster(page: DesignPage, source: PageImages, scale = 1, bleed = 0): Promise<HTMLCanvasElement> {
   return withPageImages(page, source, (images) => {
-    const context = canvasAt(page.width * scale, page.height * scale);
-    context.scale(context.canvas.width / page.width, context.canvas.height / page.height);
-    drawDesignPage(context, page, images);
+    const context = canvasAt((page.width + 2 * bleed) * scale, (page.height + 2 * bleed) * scale);
+    context.scale(context.canvas.width / (page.width + 2 * bleed), context.canvas.height / (page.height + 2 * bleed));
+    context.translate(bleed, bleed);
+    drawDesignPage(context, withBleed(page, bleed), images, null, bleed);
     return context.canvas;
   });
 }
@@ -139,21 +172,30 @@ function appendSvgText(node: SVGElement, layer: Extract<DesignLayer, { kind: 'te
 }
 
 async function pdfPages(design: DesignDocument, source: PageImages, signal: AbortSignal): Promise<Blob> {
-  // Keep the working raster and document payload bounded on phones. The physical
-  // size of each PDF page remains tied to the original artboard.
-  const pixels = design.pages.reduce((total, page) => total + page.width * page.height, 0);
-  const scale = Math.min(1, Math.sqrt(MAX_PDF_PIXELS / pixels));
-  const format = (page: DesignPage): [number, number] => [page.width * 0.75, page.height * 0.75];
+  // Each page is rasterised at up to 300 dpi, one page at a time, and capped so phones can
+  // draw it. Paper-sized pages get a 3 mm bleed with TrimBox and BleedBox for print shops.
+  const box = (page: DesignPage) => {
+    const bleed = printBleed(page);
+    return { bleed, width: (page.width + 2 * bleed) * 0.75, height: (page.height + 2 * bleed) * 0.75 };
+  };
   const orientation = (page: DesignPage) => page.width > page.height ? 'landscape' as const : 'portrait' as const;
-  const first = design.pages[0];
-  const pdf = new jsPDF({ unit: 'pt', format: format(first), orientation: orientation(first), compress: true });
+  const first = box(design.pages[0]);
+  const pdf = new jsPDF({ unit: 'pt', format: [first.width, first.height], orientation: orientation(design.pages[0]), compress: true });
   pdf.setProperties({ title: design.title });
   for (const [index, page] of design.pages.entries()) {
     signal.throwIfAborted();
-    if (index) pdf.addPage(format(page), orientation(page));
-    const canvas = await pageRaster(page, source, scale);
+    const { bleed, width, height } = box(page);
+    if (index) pdf.addPage([width, height], orientation(page));
+    const area = (page.width + 2 * bleed) * (page.height + 2 * bleed);
+    const scale = Math.min(PRINT_SCALE, Math.sqrt(MAX_PDF_PAGE_PIXELS / area));
+    if (bleed) {
+      const context = pdf.getCurrentPageInfo().pageContext as Record<string, unknown>;
+      const inset = bleed * 0.75;
+      context.trimBox = { bottomLeftX: inset, bottomLeftY: inset, topRightX: width - inset, topRightY: height - inset };
+      context.bleedBox = { bottomLeftX: 0, bottomLeftY: 0, topRightX: width, topRightY: height };
+    }
+    const canvas = await pageRaster(page, source, scale, bleed);
     try {
-      const [width, height] = format(page);
       pdf.addImage(canvas, 'PNG', 0, 0, width, height, `artboard-${index}`, 'FAST');
     } finally {
       canvas.width = 0;

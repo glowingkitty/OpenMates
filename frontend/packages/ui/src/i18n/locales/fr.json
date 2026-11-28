@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Créer des flyers et des diapositives",
+        "description": {
+          "text": "Planifiez et créez des flyers, affiches et diapositives prêts à imprimer dans le style de la marque ou de l'événement, recherché pour vous, avec des QR codes fonctionnels et un PDF pour l'impression."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Préparer une conférence",
@@ -11123,6 +11131,15 @@
       },
       "systemprompt": {
         "text": "Vous êtes un expert en programmation."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Créer des flyers et des diapositives",
+      "description": {
+        "text": "Planifiez et créez des flyers, affiches et diapositives prêts à imprimer dans le style de la marque ou de l'événement, recherché pour vous, avec des QR codes fonctionnels et un PDF pour l'impression."
+      },
+      "process": {
+        "text": "- Trouve d'abord les bonnes règles de design : celles que vous nommez ou partagez ou, pour un événement, un club ou une marque reconnus, la charte graphique officielle en ligne (couleurs, polices, règles du logo)\n- Indique en quelques lignes quelles règles il utilise et d'où elles viennent\n- Ne demande que ce qui manque vraiment, comme le format (A4, A3, diapositives), la langue ou la destination du QR code\n- Crée le design sur une grille nette avec un titre clair, une typographie lisible et de vrais QR codes scannables\n- Le vérifie comme un designer : hiérarchie, alignement, chevauchements, contraste, marges et préparation à l'impression, et corrige ce qu'il trouve\n- Vous explique comment l'imprimer : PDF à 300 dpi avec 3 mm de fond perdu pour l'imprimeur"
       }
     },
     "events_plan_conference_talk": {

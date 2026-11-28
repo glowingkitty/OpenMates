@@ -199,3 +199,33 @@ async def test_delivery_uses_the_existing_personal_root_identity_and_client_encr
     assert "finished_cache_data" not in payload
     assert json.loads(reference)["embed_id"] == payload["embed_id"]
     assert result["credits_charged"] == 22 and "scene_json" not in result
+
+
+@pytest.mark.asyncio
+# contract-test: supporting surface=gui.web assertions=design-editor.assistant.print
+async def test_print_issues_are_repaired_and_reported_when_they_remain(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    from backend.apps.design import scene_author
+    from backend.apps.images.vector_author import VectorUsage
+
+    meter = VectorUsage("author", "google/test-model", 1000, 600)
+    policy = SimpleNamespace(
+        author_routes=lambda *args, **kwargs: [SimpleNamespace(model_id="google/test-model")],
+        stream_options=lambda route: {},
+    )
+    tiny = _scene()
+    tiny["pages"][0]["layers"][0]["fontSize"] = 9
+    draft = AsyncMock(return_value=(json.dumps(tiny), meter))
+    review = AsyncMock()
+    monkeypatch.setattr(scene_author, "_draft", draft)
+    monkeypatch.setattr(scene_author, "review_preview", lambda scene: ("<svg/>", ()))
+    monkeypatch.setattr(scene_author, "review_with_jev", review)
+
+    result = await scene_author.author_design(task_id="test-design", brief="Make a flyer", policy=policy)
+    assert result.scene is not None and result.error is None
+    assert draft.await_count == scene_author.MAX_AUTHOR_ATTEMPTS
+    assert review.await_count == 0
+    assert any("too small to read" in issue for issue in result.issues)
+    assert "printIssues" in draft.await_args.kwargs["messages"][-1]["content"]

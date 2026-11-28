@@ -103,13 +103,17 @@ function drawLayer(ctx: Context, layer: DesignLayer, images: DecodedImages) {
   ctx.restore();
 }
 
-/** Paint only the supplied page. Thumbnails reuse the same drawing at small resolution. */
-export function drawDesignPage(ctx: Context, page: DesignPage, images: DecodedImages, draft?: DesignLayer | null) {
+/**
+ * Paint only the supplied page. Thumbnails reuse the same drawing at small resolution.
+ * A print export passes `bleed` to paint that far past each edge (the caller shifts the origin).
+ */
+export function drawDesignPage(ctx: Context, page: DesignPage, images: DecodedImages, draft?: DesignLayer | null,
+  bleed = 0) {
   ctx.save();
   ctx.fillStyle = page.background;
-  ctx.fillRect(0, 0, page.width, page.height);
+  ctx.fillRect(-bleed, -bleed, page.width + 2 * bleed, page.height + 2 * bleed);
   ctx.beginPath();
-  ctx.rect(0, 0, page.width, page.height);
+  ctx.rect(-bleed, -bleed, page.width + 2 * bleed, page.height + 2 * bleed);
   ctx.clip();
   for (const original of page.layers) {
     if (!original.hidden) drawLayer(ctx, draft?.id === original.id ? draft : original, images);

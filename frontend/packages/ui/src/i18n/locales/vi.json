@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Tạo tờ rơi và trang chiếu",
+        "description": {
+          "text": "Lên kế hoạch và tạo tờ rơi, áp phích và trang chiếu sẵn sàng in theo đúng phong cách thương hiệu hoặc sự kiện, được tìm hiểu giúp bạn, có mã QR hoạt động và tệp PDF để in."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Lên kế hoạch bài nói tại hội nghị",
@@ -11096,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "Bạn là chuyên gia lập trình."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Tạo tờ rơi và trang chiếu",
+      "description": {
+        "text": "Lên kế hoạch và tạo tờ rơi, áp phích và trang chiếu sẵn sàng in theo đúng phong cách thương hiệu hoặc sự kiện, được tìm hiểu giúp bạn, có mã QR hoạt động và tệp PDF để in."
+      },
+      "process": {
+        "text": "- Trước tiên tìm đúng hướng dẫn thiết kế: hướng dẫn bạn nêu hoặc chia sẻ, hoặc với sự kiện, câu lạc bộ hay thương hiệu nhận ra được, bộ hướng dẫn phong cách chính thức trên mạng (màu, phông chữ, quy tắc logo)\n- Cho biết trong vài dòng đang dùng hướng dẫn nào và lấy từ đâu\n- Chỉ hỏi những gì thực sự còn thiếu, như kích thước (A4, A3, trang chiếu), ngôn ngữ hoặc mã QR dẫn tới đâu\n- Tạo thiết kế trên lưới gọn gàng với một tiêu đề rõ ràng, chữ dễ đọc và mã QR thật, quét được\n- Kiểm tra như một nhà thiết kế: thứ bậc, căn chỉnh, chồng lấn, độ tương phản, lề và mức sẵn sàng để in, rồi sửa những gì tìm thấy\n- Hướng dẫn cách in: PDF 300 dpi với lề tràn 3 mm cho nhà in"
       }
     },
     "events_plan_conference_talk": {

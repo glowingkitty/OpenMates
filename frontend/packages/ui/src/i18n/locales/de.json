@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Flyer und Folien gestalten",
+        "description": {
+          "text": "Plane und gestalte druckfertige Flyer, Poster und Folien im passenden Marken- oder Event-Stil, für dich recherchiert, mit funktionierenden QR-Codes und einem PDF für den Druck."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Konferenzvortrag planen",
@@ -13591,6 +13599,15 @@
       },
       "systemprompt": {
         "text": "Du bist ein Programmierexperte."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Flyer und Folien gestalten",
+      "description": {
+        "text": "Plane und gestalte druckfertige Flyer, Poster und Folien im passenden Marken- oder Event-Stil, für dich recherchiert, mit funktionierenden QR-Codes und einem PDF für den Druck."
+      },
+      "process": {
+        "text": "- Findet zuerst die passenden Gestaltungsrichtlinien: die, die du nennst oder teilst, oder für ein erkanntes Event, einen Verein oder eine Marke den offiziellen Styleguide online (Farben, Schriften, Logo-Regeln)\n- Zeigt in wenigen Zeilen, welche Richtlinien es nutzt und woher sie stammen\n- Fragt nur, was wirklich fehlt, etwa das Format (A4, A3, Folien), die Sprache oder wohin der QR-Code führen soll\n- Gestaltet auf einem sauberen Raster mit einer klaren Überschrift, gut lesbarer Schrift und echten, scannbaren QR-Codes\n- Prüft wie ein Designer: Hierarchie, Ausrichtung, Überlappungen, Kontrast, Ränder und Druckreife, und behebt, was es findet\n- Sagt dir, wie du druckst: PDF mit 300 dpi und 3 mm Beschnitt für die Druckerei"
       }
     },
     "events_plan_conference_talk": {
