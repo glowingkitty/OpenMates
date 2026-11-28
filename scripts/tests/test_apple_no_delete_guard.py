@@ -104,7 +104,7 @@ def test_preflight_blocks_helper_before_config_credentials_or_dispatch(guard, mo
     calls = []
     monkeypatch.setattr(remote, 'load_local_config', lambda: calls.append('config'))
     with pytest.raises((guard.MacDeletionStop, guard.UnsupportedRemoteOperation)):
-        remote.main(['test-ios'])
+        remote.main(['build-ios'])
     assert calls == []
 
 

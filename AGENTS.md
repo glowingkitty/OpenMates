@@ -33,7 +33,7 @@ when a skill or this file points to it.
 ## Repository
 - Web: Svelte 5/TypeScript in `frontend/apps/web_app`, `frontend/packages/ui`.
 - Backend: Python/FastAPI in `backend/apps`, `backend/core`, `backend/shared`.
-- Apple: SwiftUI in `apple/`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
+- Apple: SwiftUI in `apple/`. The Mac is TestFlight only: no Apple tests there (GitHub CI runs them); one global queue shared with the host's other Apple projects, `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`, then wait on the waiter it registers. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
 - Notes: `vaults/memory/`. Marketing lives in the sibling `openmates-marketing` repo.
 
 ## Client core

@@ -394,8 +394,12 @@ def cmd_monitor() -> int:
 
 
 def top_process_groups(proc: Path = Path("/proc"), limit: int = 8) -> list[dict]:
-    """Aggregate RSS by command name so overload logs show who is responsible."""
+    """Aggregate RSS by command name so overload logs show who is responsible.
+
+    Each group also names its largest process's command line: on 2026-11-28 the OOM log only
+    said "48 python, 11.9 GiB", so nobody could tell which run caused it."""
     totals: dict[str, list[int]] = {}
+    largest: dict[str, tuple[int, str]] = {}
     for entry in proc.iterdir():
         if not entry.name.isdigit():
             continue
@@ -411,8 +415,15 @@ def top_process_groups(proc: Path = Path("/proc"), limit: int = 8) -> list[dict]
         bucket = totals.setdefault(comm, [0, 0])
         bucket[0] += 1
         bucket[1] += rss_kb
+        if rss_kb > largest.get(comm, (-1, ""))[0]:
+            try:
+                command = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace").strip()
+            except OSError:
+                command = ""
+            largest[comm] = (rss_kb, command[:160])
     ranked = sorted(totals.items(), key=lambda item: item[1][1], reverse=True)[:limit]
-    return [{"comm": name, "count": count, "rss_mib": rss // 1024} for name, (count, rss) in ranked]
+    return [{"comm": name, "count": count, "rss_mib": rss // 1024, "largest": largest.get(name, (0, ""))[1]}
+            for name, (count, rss) in ranked]
 
 
 def main(argv: list[str]) -> int:

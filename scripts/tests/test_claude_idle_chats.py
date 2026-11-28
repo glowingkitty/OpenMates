@@ -6,6 +6,7 @@ Run: python3 -m pytest scripts/tests/test_claude_idle_chats.py
 
 import json
 import os
+import time
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -27,6 +28,15 @@ def no_host_usage_state(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage-guard"))
 
 
+REAL_COMMAND_USAGE = lc.command_usage
+
+
+@pytest.fixture(autouse=True)
+def commands_count_as_busy(monkeypatch):
+    """Test chats have fake pids: their commands count as work unless a test measures them."""
+    monkeypatch.setattr(lc, "command_usage", lambda pid: None)
+
+
 def chat(**overrides) -> lc.Chat:
     values = dict(pid=1, session_id="chat-a", name="openmates-aa", status="idle", kind="pane",
                   last_activity=NOW - 2 * HOUR, children=list(MCP), last_speaker="assistant",
@@ -44,7 +54,10 @@ def test_a_finished_turn_releases_its_slot_within_minutes_only_when_done_asked_o
     closed only when it reported done, asked or registered a waiter; any other turn end is woken."""
     done = dict(pushed_done="done")
     assert lc.decide(chat(**done), NOW, CONFIG, "other").action == "archive"
-    assert lc.decide(chat(last_activity=NOW - 5 * 60, **done), NOW, CONFIG, "other").action == "archive"
+    assert lc.decide(chat(last_activity=NOW - 11 * 60, **done), NOW, CONFIG, "other").action == "archive"
+    # Owner, 2026-11-28: archived after 10 quiet minutes (was 24 h); before that it holds no slot.
+    quiet = chat(last_activity=NOW - 5 * 60, **done)
+    assert lc.decide(quiet, NOW, CONFIG, "other").action == "keep" and not lc.slot_reason(quiet, NOW, CONFIG)
     assert lc.decide(chat(last_activity=NOW - 2 * 60, **done), NOW, CONFIG, "other").action == "keep"  # just ended
     assert lc.decide(chat(), NOW, CONFIG, "other").action == "continue"  # no ✅: never closed
     assert lc.decide(chat(last_activity=NOW - 30 * HOUR), NOW, CONFIG, "other").action == "continue"
@@ -201,7 +214,7 @@ def test_counts_split_working_idle_stopped_done_and_archived(monkeypatch):
     assert (summary["idle_stopped"], summary["done_to_archive"], summary["archived"]) == (1, 1, 1)
     assert summary["queued_new_chats"] == 2 and summary["max_running"] == 20
     assert summary["slots_held"] == 3  # the idle c2 holds none
-    assert "3 of 16 slots held by chats at work, 4 processes running" in lc.status_line(summary)
+    assert "3 of 11 slots held by chats at work, 4 processes running" in lc.status_line(summary)
 
 
 def test_config_file_overrides_defaults_and_rejects_unknown_keys(tmp_path):
@@ -753,7 +766,8 @@ def test_admission_reserves_last_slot_for_production(monkeypatch):
     monkeypatch.setattr(lc, "load_config", lambda: dict(CONFIG))
     monkeypatch.setattr(lc.os, "cpu_count", lambda: 16)
     monkeypatch.setattr(lc.host_load_guard, "gate", lambda _: None)
-    monkeypatch.setattr(lc.codex_chats, "live", lambda: {str(i): {} for i in range(15)})
+    # Owner, 2026-11-28: 10 chats at work, all projects on the host together; a release may take an 11th.
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: {str(i): {} for i in range(10)})
     monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW, "working"))
     requests = []
 
@@ -764,7 +778,7 @@ def test_admission_reserves_last_slot_for_production(monkeypatch):
     monkeypatch.setattr(lc, "run_cycle", reap)
     assert lc.main(["admit"]) == lc.EXIT_NO_ROOM
     assert lc.main(["admit", "--production"]) == 0
-    assert requests == [6, 5]
+    assert requests == [1, 1]
 
 
 def test_chat_admission_holds_for_load_before_reaping(monkeypatch, capsys):
@@ -777,7 +791,7 @@ def test_chat_admission_holds_for_load_before_reaping(monkeypatch, capsys):
 
 def test_only_production_waiter_may_use_last_free_slot(tmp_path, monkeypatch):
     monkeypatch.setattr(lc.os, "cpu_count", lambda: 16)
-    running = {str(i): {} for i in range(15)}
+    running = {str(i): {} for i in range(10)}
     monkeypatch.setattr(lc.codex_chats, "live", lambda: running)
     monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW, "working"))
     observed = []
@@ -821,7 +835,7 @@ def test_admission_counts_only_chats_at_work_and_lists_them(tmp_path, monkeypatc
     left = at_work + [chat(session_id=f"busy-{n}", status="busy") for n in range(11)] + idle
     assert lc.main(["admit"]) == lc.EXIT_NO_ROOM
     out = capsys.readouterr().out
-    assert out.startswith("no room: 15 chats hold a slot (admission limit 15); counted:")
+    assert out.startswith("no room: 15 chats hold a slot (admission limit 10); counted:")
     assert "busy claude/pane 'Apple notifications': state is busy" in out
     assert "codex-wo codex/codex '(untitled)': turn running" in out
     assert "running but idle, not counted (15):" in out and "asks claude/pane" in out
@@ -848,3 +862,89 @@ def test_codex_chats_that_reported_done_are_archived_without_a_reopen():
     assert registry["done"]["state"] == registry["old"]["state"] == "archived"
     assert registry["asked"]["state"] == "done"  # waits on Marco: left for him
     assert registry["claude"]["state"] == "done"
+
+
+CI_WAIT = "/bin/bash -c source snapshot.sh && eval 'python3 scripts/ci_coordinator.py wait 4f2a91'"
+
+
+def test_a_chat_that_only_waits_on_ci_or_a_mac_lock_holds_no_slot(monkeypatch):
+    """Owner, 2026-11-28: start_chat was refused at 15 of 15 while 00794807 waited 108 min on a Mac
+    run and 3da3c4ff on CI reruns. Waiting is not work: a quiet command or a CI waiter frees the slot."""
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.01, 60.0))
+    job = waiters.Waiter("chat-a", "ci", "ci:4f2a91", "CI e2e job 4f2a91 (running)", NOW - HOUR, NOW + HOUR)
+    foreground = chat(status="shell", last_activity=NOW - 30, children=[*MCP, CI_WAIT])
+    mac_lock = chat(children=[*MCP, "/bin/bash -c python3 scripts/apple_remote.py build --wait-lock"])
+    registered = chat(waiters=[job])
+    for waiting in (foreground, mac_lock, registered):
+        assert lc.slot_reason(waiting, NOW, CONFIG) == ""
+        assert lc.passive_wait(waiting, NOW, CONFIG)
+    assert lc.hard_blocker(foreground, NOW), "a waiting chat is still never stopped"
+    assert lc.hard_blocker(registered, NOW)
+
+
+def test_a_chat_whose_commands_really_work_keeps_its_slot(monkeypatch):
+    building = chat(status="shell", last_activity=NOW - 30, children=[*MCP, "/bin/bash -c cargo test"])
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.9, 120.0))
+    assert lc.slot_reason(building, NOW, CONFIG)
+    assert not lc.passive_wait(building, NOW, CONFIG)
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.01, 2500.0))  # a quiet server holding memory
+    assert lc.slot_reason(building, NOW, CONFIG)
+    monkeypatch.setattr(lc, "command_usage", lambda pid: None)  # tree not readable: counted
+    assert lc.slot_reason(building, NOW, CONFIG)
+
+
+def test_waiting_chat_with_work_due_or_a_question_keeps_its_slot(monkeypatch):
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.0, 10.0))
+    ready = waiters.Waiter("chat-a", "ci", "ci:1", "CI job 1 (success)", NOW - HOUR, NOW + HOUR, ready=True)
+    assert lc.slot_reason(chat(waiters=[ready]), NOW, CONFIG).startswith("waits on ci")
+    asked = chat(status="shell", children=[*MCP, CI_WAIT], last_speaker="user")
+    assert lc.slot_reason(asked, NOW, CONFIG)
+    permission = chat(status="waiting", waiting_for="permission", children=[*MCP, CI_WAIT])
+    assert lc.slot_reason(permission, NOW, CONFIG)
+
+
+def test_command_usage_measures_a_real_quiet_child():
+    import subprocess
+    import sys as _sys
+    child = subprocess.Popen([_sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        usage = None
+        for _ in range(100):
+            usage = REAL_COMMAND_USAGE(os.getpid())
+            if usage is not None:
+                break
+            time.sleep(0.02)
+        assert usage is not None
+        share, rss = usage
+        assert share < 0.5 and 0 < rss < 400
+    finally:
+        child.kill()
+        child.wait()
+    assert REAL_COMMAND_USAGE(2**22 + 7) is None  # no such process: not measurable, so counted
+
+
+def test_full_house_queues_until_a_finished_chat_is_archived_then_admits(tmp_path, monkeypatch):
+    """Owner, 2026-11-28: at most 10 chats at work across all projects on the host; a new chat waits
+    in the start queue (exit 3 = queued by the connector) until auto-archive frees a slot."""
+    monkeypatch.setenv("OPENMATES_CHAT_LIFECYCLE_DIR", str(tmp_path))
+    monkeypatch.setattr(lc, "load_config", lambda: dict(CONFIG))
+    monkeypatch.setattr(lc.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(lc.host_load_guard, "gate", lambda _: None)
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: {})
+    clock = {"now": NOW}
+    monkeypatch.setattr(lc.time, "time", lambda: clock["now"])
+    working = [chat(session_id=f"w{n}", pid=100 + n, status="busy") for n in range(9)]
+    finishing = chat(session_id="done", pid=200, status="busy")
+    left = working + [finishing]
+    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room: (left, 0))
+    assert lc.main(["admit"]) == lc.EXIT_NO_ROOM  # 10 of 10: the new chat is queued
+
+    finished = chat(session_id="done", pid=200, pushed_done="done", last_activity=NOW)
+    left[-1] = finished
+    clock["now"] = NOW + 5 * 60
+    assert lc.decide(finished, clock["now"], CONFIG, "").action == "keep"
+    assert lc.main(["admit"]) == 0, "a ✅ chat holds no slot even before it is archived"
+    clock["now"] = NOW + 11 * 60
+    assert lc.decide(finished, clock["now"], CONFIG, "").action == "archive"
+    left.pop()  # archived with /exit
+    assert lc.main(["admit"]) == 0

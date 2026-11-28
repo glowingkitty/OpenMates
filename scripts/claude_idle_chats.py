@@ -35,7 +35,8 @@ starve the host-resources guard. This script keeps them in check:
                 app's session limit.
 
 Admission (`admit`, the dev connector's start_chat): a new chat needs a free slot of
-`admission_limit` (min(max_running, CPUs), less one kept for production releases). Only a chat
+`admission_limit` (max_working, 10 since 2026-11-28, shared by every project on this host; a
+production release may take one more). Waiting is not work (passive_wait). Only a chat
 at work holds a slot (slot_reason / codex_slot_reason); an idle running chat does not, and the
 refusal lists every chat it counted with why. 2026-11-27: 11 idle Codex chats, refused for
 Codex's usage limit, counted as running and blocked start_chat with 2 chats at work.
@@ -136,8 +137,10 @@ import worktree_wip  # noqa: E402  (path set above)
 
 DEFAULTS = {
     "idle_stop_minutes": 3.0,  # a finished turn releases its slot this long after its last step
-    "done_hours": 24.0,
-    "max_running": 20,
+    "done_hours": 24.0,  # a chat stopped without ✅ is listed as done (to archive) after this
+    "archive_quiet_minutes": 10.0,  # a ✅ chat with nothing open is closed with /exit (archived) after this
+    "max_running": 20,  # chat processes (memory); idle ones beyond it are suspended
+    "max_working": 10,  # owner, 2026-11-28: chats at work, all projects on this host together
     "cap_min_idle_minutes": 1.0,
     "wake_batch": 3,  # closed chats reopened per cycle when their wait is over
     "free_slots": 4,  # slots the wake leaves free for new chats
@@ -147,6 +150,10 @@ DEFAULTS = {
     "protected_chat_ids": [],  # operator pin, including across reap and capacity checks
     "production_chat_ids": [],  # owner-registered release chats may take the last slot
     "zellij_sessions": ["claude"],  # more via config.json
+    # A chat whose commands together average less than this share of one CPU and hold less
+    # than passive_rss_mb only waits (CI, deploy, a Mac lock, a remote build) and holds no slot.
+    "passive_cpu_share": 0.05,
+    "passive_rss_mb": 400.0,
 }
 TERM_WAIT_SECONDS = 20.0
 TAIL_BYTES = 512 * 1024
@@ -196,9 +203,14 @@ def load_config(path: Path | None = None) -> dict:
 
 
 def admission_limit(config: dict, *, production: bool = False) -> int:
-    """Keep the last running-chat slot available for production releases."""
-    limit = min(int(config["max_running"]), os.cpu_count() or 1)
-    return limit if production or limit <= 1 else limit - 1
+    """Chats at work that start_chat admits: `max_working` (owner, 2026-11-28: 10 for OpenMates
+    and the host's other projects together, they share its memory), never more than the CPUs. A
+    production release may take one slot beyond it so a release never waits.
+
+    Until 2026-11-28 this was min(max_running=20, 16 CPUs) - 1 = 15, which is why start_chat
+    said "admission limit 15" while the process cap said 20."""
+    limit = min(int(config["max_working"]), os.cpu_count() or 1)
+    return limit + 1 if production else limit
 
 
 @dataclass
@@ -310,6 +322,10 @@ def decide(chat: Chat, now: float, config: dict, own_session_id: str, idle_minut
         return Decision("stop", BILLING_QUESTION)
     if chat.pushed_done and not chat.pushed_question and not ends_with_question(chat.last_text):
         if chat.pushed_done == "done" and not chat.waiters:
+            # Owner, 2026-11-28: a finished chat is archived soon, not after 24 h; until then it
+            # holds no slot (slot_reason) and an answer from the owner keeps it open.
+            if idle < config["archive_quiet_minutes"] * 60:
+                return Decision("keep", f"reported done, archived after {config['archive_quiet_minutes']:.0f} min quiet")
             return Decision("archive", "reported done with a ✅ push, nothing open")
         if chat.pushed_done == "parked":
             return Decision("stop", "parked itself (✅ with a resume date)")
@@ -759,15 +775,76 @@ CODEX_RESET_MESSAGE = ("[chat lifecycle] Codex usage has reset. Your last turn w
 CODEX_UNKNOWN_RESET_HOURS = 6.0  # retry then when Codex reports no reset time
 
 
+def command_usage(pid: int) -> tuple[float, float] | None:
+    """(average CPU share of one core, RSS in MB) of a chat's commands: its non-tool-server
+    descendants, each over its own lifetime. None when they cannot be read (counted as busy)."""
+    try:
+        ticks, page = os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE")
+        uptime = float(_read(Path("/proc/uptime")).split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+    share = rss = 0.0
+    measured = False
+    todo = _read(Path(f"/proc/{pid}/task/{pid}/children")).split()
+    seen: set[str] = set()
+    while todo:
+        child = todo.pop()
+        if child in seen:
+            continue
+        seen.add(child)
+        if TOOL_SERVER_MARKER in " ".join(_cmdline_args(child)).lower():
+            continue  # MCP servers live as long as the chat; they are not its work
+        fields = _read(Path(f"/proc/{child}/stat")).rsplit(")", 1)[-1].split()
+        if len(fields) < 22:
+            continue
+        cpu = (int(fields[11]) + int(fields[12])) / ticks
+        share += cpu / max(1.0, uptime - int(fields[19]) / ticks)
+        rss += int(fields[21]) * page / 2**20
+        measured = True
+        todo += _read(Path(f"/proc/{child}/task/{child}/children")).split()
+    return (share, rss) if measured else None
+
+
+def passive_wait(chat: Chat, now: float, config: dict) -> str:
+    """What a chat only waits on, or '' when it works or asks (owner, 2026-11-28).
+
+    A chat that runs `ci_coordinator.py wait`, waits on a deploy, a Mac build lock or a
+    registered CI waiter uses almost no CPU or memory here, so it holds no admission slot
+    (00794807 waited 108 min on a Mac run, 3da3c4ff on CI reruns, and start_chat was refused).
+    It is still never stopped while it waits (hard_blocker)."""
+    if chat.status not in {"idle", "shell"} or chat.waiting_for or chat.agents or chat.last_speaker == "user":
+        return ""
+    if chat.undelivered or any(waiter.ready for waiter in chat.waiters):
+        return ""  # a result is due: the chat is about to work
+    commands = [command for command in chat.children if TOOL_SERVER_MARKER not in command.lower()]
+    if commands:
+        usage = command_usage(chat.pid)
+        if usage is None:
+            return ""
+        share, rss = usage
+        if share >= config["passive_cpu_share"] or rss >= config["passive_rss_mb"]:
+            return ""
+    waiting = [waiter for waiter in chat.waiters if waiter.blocks_stop(now)]
+    if waiting:
+        return "waits on " + waiting[0].label(now)
+    if commands:
+        return f"waits on a quiet command ({share * 100:.0f}% CPU, {rss:.0f} MB)"
+    return ""
+
+
 def slot_reason(chat: Chat, now: float, config: dict) -> str:
     """Why this running Claude chat holds an admission slot, or '' when it is idle.
 
     Owner rule 2026-11-20, enforced for admission on 2026-11-27: only a chat at work holds a
-    slot (working, waiting on a permission, a background command, sub-agent or job, an
-    unanswered message, or active within `idle_stop_minutes`). An idle chat that waits on the
-    owner, is protected, started by hand or between continue prompts uses memory, which the
-    host-resources guard checks, but no slot.
+    slot (working, waiting on a permission, a busy command or sub-agent, an unanswered message,
+    or active within `idle_stop_minutes`). An idle chat that waits on the owner, is protected,
+    started by hand or between continue prompts uses memory, which the host-resources guard
+    checks, but no slot. Since 2026-11-28 neither does a chat that only waits (passive_wait):
+    a registered CI waiter, a quiet foreground or background command (CI wait, deploy wait,
+    Mac lock, remote build).
     """
+    if passive_wait(chat, now, config):
+        return ""
     if chat.status != "idle":
         return state_label(chat)
     if chat.waiting_for:
@@ -776,7 +853,7 @@ def slot_reason(chat: Chat, now: float, config: dict) -> str:
         return f"background process: {busy[0][:50]}"
     if chat.agents:
         return f"background sub-agent: {chat.agents[0][:50]}"
-    if waiting := [waiter for waiter in chat.waiters if waiter.blocks_stop(now)]:
+    if waiting := [waiter for waiter in chat.waiters if waiter.ready]:
         return "waits on " + waiting[0].label(now)
     if chat.undelivered and not waiting_on_billing(chat):
         return "a finished job's result has not reached it"
@@ -1403,8 +1480,7 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
         if args.dry_run:
             print(f"would stop {label}: {decision.reason}")
             continue
-        exited = (decision.action == "archive" and now - chat.last_activity >= 86400
-                  and exit_cleanly(chat))
+        exited = decision.action == "archive" and exit_cleanly(chat)
         ok = exited or stop(chat)
         failed += 0 if ok else 1
         print(f"{'archived' if exited else 'stopped' if ok else 'STILL RUNNING'} {label}: {decision.reason}")
@@ -1642,7 +1718,9 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_NO_ROOM
         args.command = "reap"
         limit = admission_limit(config, production=args.production)
-        left, _ = run_cycle(args, config, room=1 + int(config["max_running"]) - limit)
+        # One free process for the new chat: the working limit (10) is far below the process cap
+        # (20), so `1 + max_running - limit` would now suspend idle chats down to 9 processes.
+        left, _ = run_cycle(args, config, room=1)
         now = time.time()
         holding, idle = slot_holders(left, now, config, state_dir())
         if len(holding) < limit:

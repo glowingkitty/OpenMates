@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 import apple_no_delete_guard as no_delete_guard
+import mac_testflight_queue
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -4890,6 +4891,13 @@ def validated_native_request(path: str, bundle: str | None) -> dict[str, str]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        mac_testflight_queue.refuse_mac_test(
+            args.command, shell_join(strip_command_separator(getattr(args, "remote_command", None) or getattr(args, "repo_command", None) or [])))
+        mac_testflight_queue.require_queue_worker(args.command)
+    except mac_testflight_queue.QueueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     no_delete_guard.require_safe_operation(args.command)
     if args.command == "run":
         no_delete_guard.require_safe_command(shell_join(strip_command_separator(args.remote_command)))
