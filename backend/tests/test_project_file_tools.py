@@ -86,11 +86,15 @@ def test_a_new_app_is_written_with_the_file_tools_in_every_project() -> None:
     prompt = build_project_focus_prompt(focus, [machine])
     assert "do not emit an application_preview block" in prompt
     assert "folder on the user's machine" in prompt
+    # A plain change request ends in check, commit and an approved apply, not in the chat worktree.
+    assert "Finish every request that changes files" in prompt
+    assert "project_commit" in prompt and "project_apply" in prompt
     # Hosted Projects also write a new app with the file tools, so its files are Project files.
     hosted = build_project_focus_prompt(focus, [])
     assert "do not emit an application_preview block" in hosted
     assert "create each of its files with the Project file tools" in hosted
     assert "folder on the user's machine" not in hosted
+    assert "project_apply" not in hosted
     # The Project rule explicitly overrides the base "runnable web apps" fence rule in both
     # kinds of Project, since the model otherwise writes the files and adds the fence too.
     for text in (prompt, hosted):

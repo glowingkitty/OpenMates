@@ -449,10 +449,12 @@ def build_project_focus_prompt(
             "runnable web application, do not emit an application_preview block; create each of its files "
             "with the Project file tools in the application's folder (web-app/ unless Project creation "
             "named another subfolder), so they land in that folder. "
-            "Your edits live in this chat's own worktree of that folder. When the user asks for a change to be "
-            "applied, committed or made visible, first run a quick check of the changed files as a command, "
-            "then call project_commit with one short line, then project_apply, and report the short commit id "
-            "and whether it was pushed. "
+            "Your edits live in this chat's own worktree of that folder, so the user's folder does not change "
+            "until you apply them. Finish every request that changes files (also a follow-up that undoes an "
+            "earlier change) in the same reply: run a quick check of the changed files as a command, call "
+            "project_commit with one short line, then project_apply (the user approves it on the machine "
+            "before it lands), and report the short commit id and whether it was pushed. Stop before the "
+            "commit only when the user says not to apply the change yet. "
         )
     else:
         # projects.files.application-via-file-tools: an application_preview block
