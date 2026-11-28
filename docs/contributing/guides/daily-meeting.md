@@ -75,6 +75,20 @@ To inspect scheduling without sending, run
 `--preview-push` sends one labeled evening sample through the real webhook
 without marking the scheduled check-in delivered.
 
+## Weekday focus message
+`scripts/daily_focus_message.py` sends the owner one short focus reminder (3-6
+lines, one concrete action) Monday to Friday at 11:00 Berlin
+(`openmates-daily-focus.timer`); nothing on weekends. On Sunday at 19:00
+(`openmates-daily-focus-refresh.timer`) it writes next week's five messages
+with one headless model call from the private priorities file, the week goals
+in `FOCUS.md` and the last week's finished agent work. Priorities and prepared
+messages stay outside the repository in `~/.config/openmates/daily-focus/`
+(`priorities.md`, `week-YYYY-Www.json`); edit `priorities.md` to change the
+focus, then `refresh --week this` or `--week next`. Pause with
+`daily_focus_message.py pause --until YYYY-MM-DD` (or disable the timer),
+resume with `resume`; `show` prints the prepared week and `send --dry-run`
+prints today's message without sending.
+
 ## Apple Reminders
 `scripts/mac_reminders.py` (`sync`, `overview`, `list`, `create`, `complete`,
 `set-due`, `update`, `move`, `batch`) → `apple_remote.py reminders-op` over

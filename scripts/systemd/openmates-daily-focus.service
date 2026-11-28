@@ -1,0 +1,10 @@
+[Unit]
+Description=Send the OpenMates weekday focus message on Discord
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/OpenMates
+Environment=PATH=%h/.npm-global/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+TimeoutStartSec=10min
+ExecStart=/usr/bin/python3 scripts/daily_focus_message.py send

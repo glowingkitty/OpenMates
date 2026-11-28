@@ -1,0 +1,12 @@
+[Unit]
+Description=Prepare next week's OpenMates focus messages
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/OpenMates
+Environment=PATH=%h/.npm-global/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+UMask=0077
+TimeoutStartSec=15min
+Restart=on-failure
+RestartSec=10min
+ExecStart=/usr/bin/python3 scripts/daily_focus_message.py refresh --week next
