@@ -393,6 +393,7 @@ fn hosted(r: &Repo) -> HostedSource {
             policy_source: None,
         },
         target_branch: None,
+        publish_landed: false,
     }
 }
 

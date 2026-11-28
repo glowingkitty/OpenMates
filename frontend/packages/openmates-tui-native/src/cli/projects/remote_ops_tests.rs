@@ -283,6 +283,8 @@ fn git_formatting_lists_changes_and_land_conflicts_exit_nonzero() {
         commits: 2,
         target_branch: "main".into(),
         checked_out: false,
+        published: false,
+        upstream: None,
     };
     let out = land_output(&i, &landed).ok_or_panic();
     assert_eq!(out.exit_code, 0);

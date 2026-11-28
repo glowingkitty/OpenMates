@@ -81,6 +81,7 @@ impl Fixture {
                 policy_source: None,
             },
             target_branch: None,
+            publish_landed: false,
         }
     }
 }

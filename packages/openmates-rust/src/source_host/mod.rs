@@ -21,6 +21,7 @@ mod creation_host;
 mod dispatch;
 mod fs_safe;
 pub(crate) mod git_ops;
+mod git_publish;
 pub(crate) mod job;
 mod patch;
 pub(crate) mod path_policy;
@@ -44,6 +45,8 @@ mod create_source_tests;
 mod creation_host_tests;
 #[cfg(test)]
 mod git_ops_tests;
+#[cfg(test)]
+mod git_publish_tests;
 #[cfg(test)]
 mod host_capability_tests;
 #[cfg(test)]

@@ -59,6 +59,8 @@ pub(crate) struct HostState {
     /// Set while the session must be registered fresh from this state because
     /// its stored bindings are stale (a reconnect would reuse them).
     pub(crate) rebind_needed: bool,
+    /// The run's `publish_landed` setting, copied to every hosted source.
+    pub(crate) publish_landed: bool,
 }
 
 impl HostState {
@@ -68,6 +70,7 @@ impl HostState {
             sources: run.sources.clone(),
             placeholders: BTreeSet::new(),
             rebind_needed: false,
+            publish_landed: run.publish_landed,
         }
     }
 
@@ -96,6 +99,7 @@ impl HostState {
                 // The per-source target-branch setting is not stored yet; chat
                 // worktrees default to the branch checked out in the source root.
                 target_branch: None,
+                publish_landed: self.publish_landed,
             })
             .collect()
     }
@@ -409,6 +413,8 @@ pub(crate) async fn finish_creation<C: CompleteCreation>(
             policy_source: None,
         },
         target_branch: None,
+        // A newly created folder has no upstream to publish to.
+        publish_landed: false,
     };
     Ok((created.to_json(), served))
 }

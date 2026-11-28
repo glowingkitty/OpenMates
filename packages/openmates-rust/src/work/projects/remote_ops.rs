@@ -287,6 +287,13 @@ pub enum GitLandOutcome {
         commits: u64,
         target_branch: String,
         checked_out: bool,
+        /// `true` when a `--publish-landed` host also pushed the commits to
+        /// the target's upstream (absent from hosts that never publish).
+        #[serde(default)]
+        published: bool,
+        /// The upstream it pushed to (`origin/dev`), when published.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        upstream: Option<String>,
     },
     /// `code == "land_conflict"`; resolve in the worktree and retry.
     Conflict {

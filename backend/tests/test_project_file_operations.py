@@ -715,3 +715,25 @@ def test_project_commit_tool_is_client_executed_with_a_one_line_message() -> Non
     for arguments in ({}, {"message": ""}, {"message": "a\nb"}, {"message": "x" * 201}, {"message": "ok", "x": 1}):
         with pytest.raises(ProjectFileOperationError, match="invalid_commit_arguments"):
             ProjectFileOperationService._validate_arguments("commit", arguments)
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sources.chat-worktrees
+def test_project_apply_tool_lands_on_a_machine_source_without_arguments() -> None:
+    from backend.apps.ai.processing.project_file_tools import (
+        PROJECT_FILE_TOOL_TO_OPERATION,
+        build_project_file_tools,
+    )
+    from backend.core.api.app.services.project_file_operation_service import (
+        PROJECT_FILE_MUTATIONS,
+        PROJECT_FILE_OPERATIONS,
+    )
+
+    tools = {tool["function"]["name"]: tool["function"] for tool in build_project_file_tools()}
+    assert PROJECT_FILE_TOOL_TO_OPERATION["project_apply"] == "apply"
+    assert tools["project_apply"]["parameters"]["required"] == []
+    assert set(tools["project_apply"]["parameters"]["properties"]) == {"source_id"}
+    assert "apply" in PROJECT_FILE_OPERATIONS
+    assert "apply" not in PROJECT_FILE_MUTATIONS
+    ProjectFileOperationService._validate_arguments("apply", {})
+    with pytest.raises(ProjectFileOperationError, match="invalid_apply_arguments"):
+        ProjectFileOperationService._validate_arguments("apply", {"force": True})

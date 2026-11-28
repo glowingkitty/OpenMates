@@ -51,6 +51,10 @@ pub struct SourceHostRun {
     /// Serve the server's remote-command job protocol (`--enable-commands`).
     /// Off: the host never reads or sends `remote_command_*` frames.
     pub enable_commands: bool,
+    /// `--publish-landed`: a `git_land` of an assistant chat also pushes the
+    /// landed commits to the target branch's upstream (no force). Off: landing
+    /// only moves the local branch.
+    pub publish_landed: bool,
 }
 
 /// Future returned by a [`CredentialSync`] call.

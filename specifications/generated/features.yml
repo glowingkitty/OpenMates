@@ -16938,8 +16938,8 @@ features:
       assertions:
         passing: 21
         failing: 14
-        not_run: 12
-        missing: 28
+        not_run: 13
+        missing: 27
         counted: 75
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
@@ -16961,6 +16961,7 @@ features:
       e2e_tests:
       - frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
+      - frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
       - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
       - frontend/apps/web_app/tests/components/code-editor.spec.ts
@@ -17085,10 +17086,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 27
+        passing: 28
         failing: 0
         not_run: 17
-        missing: 31
+        missing: 30
         counted: 75
       key_tests: []
       e2e_tests:
@@ -17757,8 +17758,8 @@ features:
         assertions:
           passing: 3
           failing: 0
-          not_run: 1
-          missing: 6
+          not_run: 2
+          missing: 5
           counted: 10
       apple:
         status: partial
@@ -17795,10 +17796,10 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 2
+          passing: 3
           failing: 0
           not_run: 4
-          missing: 4
+          missing: 3
           counted: 10
       sdk_npm:
         status: unverified

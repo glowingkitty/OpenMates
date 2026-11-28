@@ -20,7 +20,11 @@ const COMMIT_MESSAGE_MAX_CHARS: usize = 200;
 /// Wire name of the read-only `snapshot` job: all text files of the Project,
 /// see [`super::snapshot`].
 const SNAPSHOT_OPERATION: &str = "snapshot";
-const OPERATIONS: [&str; 10] = [
+/// Wire name of the `apply` job (`project_apply`): land the chat's commits on
+/// the target branch of a machine source (`git_land`), see
+/// [`JobRunner::land_remote`]. Hosted Project files have no branch to land on.
+const APPLY_OPERATION: &str = "apply";
+const OPERATIONS: [&str; 11] = [
     "list",
     "search",
     "read_text",
@@ -31,6 +35,7 @@ const OPERATIONS: [&str; 10] = [
     "apply_changes",
     COMMIT_OPERATION,
     SNAPSHOT_OPERATION,
+    APPLY_OPERATION,
 ];
 
 /// The chat's active Project focus: the authority a job is resolved against.
@@ -81,6 +86,14 @@ pub(super) trait JobRunner {
         chat: &str,
         operation_id: &str,
         message: &str,
+    ) -> std::result::Result<Value, ProjectRequesterError>;
+    /// Land the chat's commits on the remote source's target branch.
+    async fn land_remote(
+        &mut self,
+        focus: &Focus,
+        source_id: &str,
+        chat: &str,
+        operation_id: &str,
     ) -> std::result::Result<Value, ProjectRequesterError>;
 }
 
@@ -179,6 +192,94 @@ async fn remote_commit_frames<R: JobRunner>(
         state
             .notices
             .push(format!("Project commit recorded on the machine: {message}"));
+    }
+    Ok(frames)
+}
+
+/// What the approval card of an `apply` job shows (path line, then detail).
+const APPLY_PROMPT_TITLE: &str = "Apply this chat's commits on the machine";
+const APPLY_PROMPT_DETAIL: &str = "Lands this chat's commits on the machine's working branch. \
+If the machine was started with --publish-landed, they are also pushed to that branch's upstream.";
+
+/// The approval commitment of one `apply` job: SHA-256 over its identity, so
+/// an accept grants exactly this operation of this chat and Project.
+fn apply_commitment(job: &Value) -> String {
+    use sha2::{Digest, Sha256};
+    let identity = json!([
+        "openmates-apply-approval-v1",
+        job["project_id"],
+        job["source_id"],
+        job["chat_id"],
+        job["operation_id"]
+    ]);
+    Sha256::digest(identity.to_string().as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Result frames of an `apply` job of a remote source: the host lands (and on
+/// a publishing host pushes) the chat's commits; a rebase conflict completes
+/// with `landed:false` so the assistant can resolve it and apply again.
+async fn remote_apply_frames<R: JobRunner>(
+    runner: &mut R,
+    job: &Value,
+    focus: &Focus,
+    chat: &str,
+    source: &str,
+    remaining: Duration,
+    state: &mut FileJobState,
+) -> Result<Vec<(&'static str, Value)>> {
+    let operation = job["operation_id"].as_str().unwrap_or_default().to_owned();
+    if job["arguments"].as_object().is_none_or(|a| !a.is_empty()) {
+        state.finish(&operation);
+        return Ok(vec![error_frame(
+            job,
+            &HostedFileError::Refused("invalid_apply_arguments"),
+        )]);
+    }
+    // Landing can push the machine's branch, and a push always needs explicit
+    // approval of that exact action (projects.sources.chat-worktrees), so an
+    // apply asks in every write mode; `--auto-approve` shells pre-approve.
+    let digest = apply_commitment(job);
+    if !state.approve_writes && !state.approvals.write_approved(&operation, &digest) {
+        let shown = json!({"operation": APPLY_OPERATION, "operation_id": operation,
+            "path": APPLY_PROMPT_TITLE, "content": APPLY_PROMPT_DETAIL});
+        let waiting = result_frame(
+            job,
+            "awaiting_approval",
+            json!({"proposal_commitment": digest, "proposal": shown}),
+        );
+        if state.approvals.interactive {
+            state
+                .approvals
+                .prompt_write(job, scope(job), &digest, shown);
+            return Ok(vec![waiting]);
+        }
+        state.finish(&operation);
+        state
+            .notices
+            .push("Changes not applied (approval required, use --auto-approve)".to_owned());
+        return Ok(vec![waiting, ("project_file_operation_reject", scope(job))]);
+    }
+    let outcome = crate::platform::time::timeout(
+        remaining,
+        runner.land_remote(focus, source, chat, &operation),
+    )
+    .await;
+    let frames = remote_frames(job, source, outcome, None, state, &operation)?;
+    if let Some((_, frame)) = frames.first()
+        && frame["status"] == "completed"
+        && frame["result"]["landed"] == true
+    {
+        let commit = frame["result"]["commit"].as_str().unwrap_or_default();
+        let short: String = commit.chars().take(7).collect();
+        state
+            .notices
+            .push(match frame["result"]["upstream"].as_str() {
+                Some(upstream) => format!("Changes applied and pushed to {upstream}: {short}"),
+                None => format!("Changes applied on the machine: {short}"),
+            });
     }
     Ok(frames)
 }
@@ -446,6 +547,14 @@ pub(super) async fn job_frames<R: JobRunner>(
     let remote_source = job["source_id"].as_str().map(str::to_owned);
     let is_commit = job["operation"] == COMMIT_OPERATION;
     let is_snapshot = job["operation"] == SNAPSHOT_OPERATION;
+    let is_apply = job["operation"] == APPLY_OPERATION;
+    if remote_source.is_none() && is_apply {
+        state.finish(&operation);
+        return Ok(vec![error_frame(
+            job,
+            &HostedFileError::Refused("apply_requires_machine_source"),
+        )]);
+    }
     if remote_source.is_some() && is_snapshot {
         // Snapshots of a machine source belong to its own executor.
         return Ok(vec![result_frame(
@@ -454,7 +563,7 @@ pub(super) async fn job_frames<R: JobRunner>(
             json!({"reason": "source_offline"}),
         )]);
     }
-    let hosted = if is_commit || is_snapshot {
+    let hosted = if is_commit || is_snapshot || is_apply {
         None
     } else {
         job_of(job)
@@ -473,7 +582,7 @@ pub(super) async fn job_frames<R: JobRunner>(
         Some(Ok(h)) => Some(h),
         None => None,
     };
-    if hosted.is_none() && !is_commit && !is_snapshot {
+    if hosted.is_none() && !is_commit && !is_snapshot && !is_apply {
         return Ok(Vec::new());
     }
     let focus = match runner.focus(chat).await {
@@ -494,6 +603,9 @@ pub(super) async fn job_frames<R: JobRunner>(
     let Some(hosted) = hosted else {
         if is_snapshot {
             return snapshot_frames(runner, job, &focus, remaining, state).await;
+        }
+        if let (true, Some(source)) = (is_apply, remote_source.as_deref()) {
+            return remote_apply_frames(runner, job, &focus, chat, source, remaining, state).await;
         }
         if let Some(source) = remote_source {
             return remote_commit_frames(runner, job, &focus, chat, &source, remaining, state)
@@ -794,6 +906,19 @@ impl JobRunner for Client {
         self.projects()
             .with_filters(filters(focus))
             .remote_commit_job(&focus.project_id, source_id, chat, operation_id, message)
+            .await
+    }
+
+    async fn land_remote(
+        &mut self,
+        focus: &Focus,
+        source_id: &str,
+        chat: &str,
+        operation_id: &str,
+    ) -> std::result::Result<Value, ProjectRequesterError> {
+        self.projects()
+            .with_filters(filters(focus))
+            .remote_land_job(&focus.project_id, source_id, chat, operation_id)
             .await
     }
 

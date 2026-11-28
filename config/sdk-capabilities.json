@@ -13619,6 +13619,7 @@
             "source_host.runner.SourceHostRun.confirmed_takeover",
             "source_host.runner.SourceHostRun.credential_sync",
             "source_host.runner.SourceHostRun.enable_commands",
+            "source_host.runner.SourceHostRun.publish_landed",
             "source_host.runner.SourceHostRun.source_session_id",
             "source_host.runner.SourceHostRun.sources",
             "source_host.runner.SourceHostRun.state_dir",

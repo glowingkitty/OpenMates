@@ -19,6 +19,7 @@ PROJECT_FILE_TOOL_TO_OPERATION = {
     "project_rename_file": "rename_file",
     "project_delete_file": "delete_file",
     "project_commit": "commit",
+    "project_apply": "apply",
 }
 
 PROJECT_SOURCE_TYPES = {
@@ -407,6 +408,26 @@ def _project_file_tools() -> list[dict[str, Any]]:
                 },
             },
         },
+        {
+            "type": "function",
+            "function": {
+                "name": "project_apply",
+                "description": (
+                    "Apply this chat's committed changes to the Project folder on the user's machine: the "
+                    "machine lands the chat's commits on its working branch and, when its owner allows "
+                    "publishing, pushes them to that branch's upstream so they deploy. Only for a Project "
+                    "folder on a machine (remote source), and only after project_commit succeeded and the "
+                    "user asked for the change to be applied or made visible. The result has landed, commit "
+                    "and, when pushed, published:true with the upstream branch. On landed:false with "
+                    "code land_conflict, read the conflicting_paths, fix them, commit and apply again."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"source_id": source_property},
+                    "required": [],
+                },
+            },
+        },
     ]
 
 
@@ -428,6 +449,10 @@ def build_project_focus_prompt(
             "runnable web application, do not emit an application_preview block; create each of its files "
             "with the Project file tools in the application's folder (web-app/ unless Project creation "
             "named another subfolder), so they land in that folder. "
+            "Your edits live in this chat's own worktree of that folder. When the user asks for a change to be "
+            "applied, committed or made visible, first run a quick check of the changed files as a command, "
+            "then call project_commit with one short line, then project_apply, and report the short commit id "
+            "and whether it was pushed. "
         )
     else:
         # projects.files.application-via-file-tools: an application_preview block

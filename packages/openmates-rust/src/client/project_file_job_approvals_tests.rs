@@ -108,6 +108,15 @@ impl JobRunner for Runner {
     ) -> std::result::Result<Value, ProjectRequesterError> {
         Err(ProjectRequesterError::Core(Error::Cancelled))
     }
+    async fn land_remote(
+        &mut self,
+        _: &Focus,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> std::result::Result<Value, ProjectRequesterError> {
+        Err(ProjectRequesterError::Core(Error::Cancelled))
+    }
 }
 
 pub(super) fn request(operation: &str) -> Value {

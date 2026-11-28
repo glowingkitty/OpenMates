@@ -5,7 +5,7 @@
   "source_snapshots": [
     {
       "path": "frontend/packages/openmates-cli/src/cli.ts",
-      "sha256": "019c5baecc7732edf356b8098f51bf0fd10c87befe5e9e2498ed747670d1d0b6"
+      "sha256": "3bcfa41237c3a632e63ebc62e10bbc2b91d87e434c71525681ee75298f6a9c26"
     },
     {
       "path": "frontend/packages/openmates-cli/src/server.ts",
@@ -21,7 +21,7 @@
     },
     {
       "path": "frontend/packages/openmates-cli/src/generated/appSkills.ts",
-      "sha256": "eb1ce8ac11c12e2a52ff82e8d02cfa7b8a99ddcc199a067f34fc8185111aa2c6"
+      "sha256": "3c0c6655f483ac81183a2958be868dc43157a27fc9277ac9d0e6c7a89010d083"
     },
     {
       "path": "frontend/packages/openmates-cli/src/generatedFiles.ts",
@@ -29,7 +29,7 @@
     },
     {
       "path": "frontend/packages/openmates-cli/src/tasksCli.ts",
-      "sha256": "d02fcb23b955cfb1456e9a1feb3c1f91ed33a608356572b20c931649e7ac0077"
+      "sha256": "fa54269510d667c0a9218472e2b11fbcb4b41dd1129d6a4ec53a0a8734cadb10"
     },
     {
       "path": "frontend/packages/openmates-cli/src/taskActivityHistory.ts",
@@ -5209,6 +5209,18 @@
           "path": "frontend/packages/openmates-cli/src/cli.ts",
           "line": 14633,
           "symbol": "printRemoteAccessHelp"
+        }
+      ]
+    },
+    {
+      "long": "publish-landed",
+      "arity": "switch",
+      "repeatable": true,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/remote_access.rs",
+          "symbol": "FLAGS"
         }
       ]
     },
@@ -50525,7 +50537,7 @@
       "summary": "remote-access",
       "usages": [
         "remote-access [--path <folder>] [--enable-commands]",
-        "remote-access [--path <folder>]... [--project <slug|id|new>] [--write-policy apply_and_show|always_ask] [--task-cache <folder>] [--enable-commands] [--json]",
+        "remote-access [--path <folder>]... [--project <slug|id|new>] [--write-policy apply_and_show|always_ask] [--task-cache <folder>] [--enable-commands] [--publish-landed] [--json]",
         "remote-access"
       ],
       "positionals": [],
@@ -50539,6 +50551,7 @@
         "personal",
         "profile",
         "project",
+        "publish-landed",
         "task-cache",
         "team",
         "team-id",

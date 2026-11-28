@@ -109,6 +109,20 @@ impl JobRunner for Fake {
         ));
         self.remote.clone()
     }
+    async fn land_remote(
+        &mut self,
+        _: &Focus,
+        source_id: &str,
+        _: &str,
+        operation_id: &str,
+    ) -> std::result::Result<Value, ProjectRequesterError> {
+        self.relayed.push((
+            source_id.to_owned(),
+            operation_id.to_owned(),
+            Some("apply".to_owned()),
+        ));
+        self.remote.clone()
+    }
 }
 
 /// In-memory snapshot source: `(path, text)`; a `None` text is binary.
@@ -306,6 +320,15 @@ async fn a_lease_that_runs_out_during_execution_is_failed() {
         ) -> std::result::Result<Value, ProjectRequesterError> {
             Ok(json!({}))
         }
+        async fn land_remote(
+            &mut self,
+            _: &Focus,
+            _: &str,
+            _: &str,
+            _: &str,
+        ) -> std::result::Result<Value, ProjectRequesterError> {
+            Ok(json!({}))
+        }
     }
     let sent = job_frames(
         &mut Slow,
@@ -475,6 +498,76 @@ async fn an_always_ask_remote_write_is_declined_without_relaying_when_not_approv
     .await;
     assert_eq!(sent[0].1["status"], "awaiting_approval");
     assert_eq!(sent[1].0, "project_file_operation_reject");
+    assert!(fake.relayed.is_empty());
+}
+
+// contract-test: supporting surface=web assertions=projects.sources.chat-worktrees
+#[tokio::test]
+async fn a_remote_source_apply_lands_on_the_machine_and_reports_the_push() {
+    let (mut fake, mut state) = (Fake::new(false), FileJobState::default());
+    state.approve_writes = true;
+    fake.remote = Ok(json!({"landed": true, "commit": "abcdef1234", "commits": 1,
+        "target_branch": "dev", "checked_out": true, "published": true, "upstream": "origin/dev"}));
+    let mut event = remote_request("apply");
+    event["arguments"] = json!({});
+    let sent = run(&mut fake, REQUEST, &event, &mut state).await;
+    assert_eq!(sent[0].1["status"], "completed");
+    assert_eq!(sent[0].1["result"]["commit"], "abcdef1234");
+    assert_eq!(sent[0].1["result"]["source_id"], "source-1");
+    assert_eq!(fake.relayed[0].2.as_deref(), Some("apply"));
+    assert_eq!(
+        state.notices,
+        vec!["Changes applied and pushed to origin/dev: abcdef1".to_owned()]
+    );
+    assert!(fake.executed.is_empty(), "never a hosted operation");
+}
+
+// contract-test: supporting surface=web assertions=projects.sources.chat-worktrees
+#[tokio::test]
+async fn apply_waits_for_explicit_approval_in_every_write_mode() {
+    let (mut fake, mut state) = (Fake::new(false), FileJobState::default());
+    let mut event = remote_request("apply");
+    event["arguments"] = json!({});
+    let sent = run(&mut fake, REQUEST, &event, &mut state).await;
+    assert_eq!(sent[0].1["status"], "awaiting_approval");
+    assert_eq!(sent[1].0, "project_file_operation_reject");
+    assert!(fake.relayed.is_empty(), "nothing lands without approval");
+
+    let mut state = FileJobState::default();
+    state.approvals.interactive = true;
+    event["operation_id"] = json!("op-2");
+    let sent = run(&mut fake, REQUEST, &event, &mut state).await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1["status"], "awaiting_approval");
+    let prompts = state.approvals.take_prompts();
+    assert_eq!(prompts[0]["mutation"]["operation"], "apply");
+    assert!(fake.relayed.is_empty());
+    state
+        .approvals
+        .decide("op-2", true)
+        .expect("pending prompt");
+    fake.remote = Ok(json!({"landed": true, "commit": "abcdef1234", "commits": 1,
+        "target_branch": "dev", "checked_out": true}));
+    let sent = run(&mut fake, REQUEST, &event, &mut state).await;
+    assert_eq!(sent[0].1["status"], "completed");
+    assert_eq!(fake.relayed[0].2.as_deref(), Some("apply"));
+}
+
+// contract-test: supporting surface=web assertions=projects.sources.chat-worktrees
+#[tokio::test]
+async fn apply_is_refused_for_hosted_files_and_unexpected_arguments() {
+    let (mut fake, mut state) = (Fake::new(false), FileJobState::default());
+    let mut hosted = request("apply", NOW + 90);
+    hosted["arguments"] = json!({});
+    let sent = run(&mut fake, REQUEST, &hosted, &mut state).await;
+    assert_eq!(sent[0].1["status"], "failed");
+    assert_eq!(sent[0].1["result"]["code"], "apply_requires_machine_source");
+
+    let mut extra = remote_request("apply");
+    extra["operation_id"] = json!("op-2");
+    let sent = run(&mut fake, REQUEST, &extra, &mut state).await;
+    assert_eq!(sent[0].1["status"], "failed");
+    assert_eq!(sent[0].1["result"]["code"], "invalid_apply_arguments");
     assert!(fake.relayed.is_empty());
 }
 
