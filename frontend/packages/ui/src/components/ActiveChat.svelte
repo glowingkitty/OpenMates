@@ -10621,7 +10621,11 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                         }
                     } else if (latestWindowIsShort || latestWindowMayBePartial) {
                         const repairChatId = currentChat.chat_id;
-                        const existingRepair = backgroundMessageWindowRepairs.get(repairChatId);
+                        // A Rust reconcile belongs to its own read: a newer read of the same
+                        // chat cancels the older one, so joining the older repair would apply
+                        // nothing and leave the stale cached page (a voice turn spoken from
+                        // another chat then vanished on return, TASK-5052).
+                        const existingRepair = rustReconcile ? undefined : backgroundMessageWindowRepairs.get(repairChatId);
                         const repairRequest = existingRepair ?? (rustReconcile ? rustReconcile() : fetchAuthenticatedMessageWindow(repairChatId, {
                                 direction: options?.messageId ? 'around' : 'latest',
                                 anchorMessageId: options?.messageId ?? undefined,

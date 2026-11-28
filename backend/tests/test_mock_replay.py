@@ -29,6 +29,14 @@ except ImportError as _exc:
 class _StubCacheService:
     def __init__(self) -> None:
         self.events = []
+        self.values = {}
+
+    async def get(self, key: str):
+        return self.values.get(key)
+
+    async def set(self, key: str, value, ttl: int | None = None) -> bool:
+        self.values[key] = value
+        return True
 
     async def publish_event(self, channel: str, payload: dict) -> None:
         self.events.append((channel, payload))
@@ -95,6 +103,7 @@ def test_mock_focus_activation_context_uses_deferred_production_contract() -> No
         user_id="11111111-1111-4111-8111-111111111111",
         user_id_hash="owner-hash",
         message_history=[AIHistoryMessage(role="user", content="career help", created_at=1)],
+        legacy_cutover_task_id="legacy-root-identity",
     )
 
     context = _build_mock_pending_focus_activation_context(
@@ -108,6 +117,10 @@ def test_mock_focus_activation_context_uses_deferred_production_contract() -> No
     assert context["chat_id"] == request_data.chat_id
     assert context["message_id"] == request_data.message_id
     assert context["embed_id"] == "33333333-3333-4333-8333-333333333333"
+    # Like main_processor's pending context: a legacy-admitted turn's focus
+    # continuation inherits the root admission, or the worker refuses it.
+    assert context["legacy_cutover_task_id"] == "legacy-root-identity"
+    assert context["focus_authority_task_id"] == "66666666-6666-4666-8666-666666666666"
 
 
 def test_mock_focus_activation_parent_defers_recovery_seal(monkeypatch) -> None:
@@ -145,7 +158,7 @@ def test_mock_focus_activation_parent_defers_recovery_seal(monkeypatch) -> None:
     monkeypatch.setattr(mock_replay, "_recreate_fixture_embeds", keep_fixture_response)
     monkeypatch.setenv("INTERNAL_API_SHARED_TOKEN", "test-token")
 
-    asyncio.run(
+    result = asyncio.run(
         replay_fixture(
             fixture_id="focus_activation",
             task_id=task_id,
@@ -155,6 +168,10 @@ def test_mock_focus_activation_parent_defers_recovery_seal(monkeypatch) -> None:
         )
     )
 
+    # The activation is kept so the continuation's sealed row leads with it,
+    # and the worker keeps the turn's authority for that continuation.
+    assert fixture["response"] in cache_service.values.values()
+    assert result["main_processor_debug_metadata"]["awaiting_focus_mode_continuation"] is True
     final_chunks = [
         payload
         for _channel, payload in cache_service.events
@@ -266,7 +283,9 @@ def test_replay_fixture_recovery_final_chunk_includes_sealed_job_metadata(
     final_chunk = final_chunks[0]
     assert final_chunk["recovery_provisional"] is False
     assert final_chunk["recovery_turn_id"] == "33333333-3333-4333-8333-333333333333"
-    assert final_chunk["created_at"] == 2
+    # A focus continuation is stamped one second after its activation row, so
+    # the two rows of one turn never share a created_at second (TASK-5052).
+    assert final_chunk["created_at"] == (3 if recovery_fields.get("is_focus_mode_continuation") else 2)
     assert all(payload["created_at"] == final_chunk["created_at"] for _channel, payload
                in cache_service.events if payload.get("type") == "ai_message_chunk")
     assert final_chunk["chat_key_version"] == 7
@@ -554,3 +573,15 @@ def test_memory_request_fixture_issues_request_and_ends_turn_without_reply(monke
     assert [call["missing_keys"] for call in calls] == [["memory:career-1"]]
     assert result["aggregated_final_response"] == ""
     assert result["main_processor_debug_metadata"]["user_task_blocked_reason_code"] == "permission_required"
+
+
+@pytest.mark.parametrize("fixture_id", ["focus_career_1", "focus_career_1_continuation", "focus_career_followup"])
+def test_focus_fixtures_commit_answer_safety_scores(fixture_id: str) -> None:
+    # A focus turn pauses for its continuation: a finished-answer safety call
+    # without a provider key would fail the paused task and release the chat's
+    # admitted authority, so the continuation could never answer (TASK-5052).
+    from backend.apps.ai.processing.answer_safety import ANSWER_SAFETY_QUESTIONS
+
+    result = mock_replay.build_fixture_postprocessing_result(mock_replay.load_fixture(fixture_id))
+    assert result is not None
+    assert set(result.answer_safety_scores or {}) == set(ANSWER_SAFETY_QUESTIONS)

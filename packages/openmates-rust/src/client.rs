@@ -202,6 +202,7 @@ mod send_attachments;
 mod send_observations;
 mod send_options;
 mod voice_turn_public;
+mod pending_storage_rows;
 pub use voice_turn_public::{VoiceTurnCommit, VoiceTurnFrame, VoiceTurnPrepared};
 // Caller-reserved chat and message ids of a turn (Apple and web shells).
 mod send_reserved_ids;
@@ -713,6 +714,10 @@ pub struct Client {
     cache_clock: Option<std::sync::Arc<dyn Fn() -> Option<CacheClockEvidence> + Send + Sync>>,
     wrappers: Vec<Value>,
     history: BTreeMap<String, Vec<Value>>,
+    /// Per chat: ids of `history` rows this client received live (reply frame,
+    /// spoken turn) that no server page has returned yet. Only these rows are
+    /// kept when a server page or reload lacks them (`pending_storage_rows`).
+    unstored_rows: BTreeMap<String, std::collections::BTreeSet<String>>,
     sync_message_windows: BTreeMap<String, sync_windows::CiphertextMessageWindow>,
     selected_first_pages: BTreeMap<String, selected_first_page::SelectedFirstPage>,
     // Ephemeral cursor context only; never cache/recovery/persistence authority.
@@ -869,6 +874,7 @@ impl Client {
             cache_clock: None,
             wrappers: vec![],
             history: BTreeMap::new(),
+            unstored_rows: BTreeMap::new(),
             sync_message_windows: BTreeMap::new(),
             selected_first_pages: BTreeMap::new(),
             message_window_nonce: uuid::Uuid::new_v4().to_string(),

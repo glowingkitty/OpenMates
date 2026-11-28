@@ -315,6 +315,45 @@ def _assistant_message_id(task_id: str, request_data: AskSkillRequest) -> str:
     return getattr(request_data, "continuation_message_id", None) or task_id
 
 
+# An epoch-1 turn owns one preflight and so one sealed assistant row. A focus
+# activation pauses that turn: its embed-only reply is never sealed, and the
+# continuation that resumes the same preflight seals the turn's row. The
+# continuation therefore carries the activation embed in front of its answer,
+# so the stored reply keeps the activation inside the first assistant message
+# after reload and sync (TASK-5052, video-call.chat.transcripts).
+FOCUS_ACTIVATION_PREFIX_TTL_SECONDS = 3600
+
+
+def _focus_activation_prefix_key(request_data: AskSkillRequest) -> Optional[str]:
+    turn_id = getattr(request_data, "recovery_turn_id", None)
+    if not turn_id or not _recovery_inference_task_id(request_data):
+        return None
+    return f"focus_activation_prefix:{request_data.user_id}:{request_data.chat_id}:{turn_id}"
+
+
+async def _remember_focus_activation_prefix(
+    cache_service: Optional[CacheService], request_data: AskSkillRequest, content: str,
+) -> None:
+    key = _focus_activation_prefix_key(request_data)
+    if cache_service is None or key is None or not content.strip():
+        return
+    if await cache_service.set(key, content, ttl=FOCUS_ACTIVATION_PREFIX_TTL_SECONDS) is False:
+        raise RuntimeError("Focus activation reply could not be kept for its continuation")
+
+
+async def _sealed_reply_content(
+    cache_service: Optional[CacheService], request_data: AskSkillRequest, content: str,
+) -> str:
+    """The content the turn's sealed row stores: a focus continuation leads with its activation."""
+    if not getattr(request_data, "is_focus_mode_continuation", False) or cache_service is None:
+        return content
+    key = _focus_activation_prefix_key(request_data)
+    prefix = await cache_service.get(key) if key else None
+    if not isinstance(prefix, str) or not prefix.strip() or content.startswith(prefix.strip()):
+        return content
+    return f"{prefix.strip()}\n\n{content}" if content else prefix.strip()
+
+
 # Messages whose instant call acknowledgement already went out, so the later
 # speech setup does not play a second one. Bounded: entries are consumed per turn.
 _INSTANT_ACK_SENT: dict[str, None] = {}
@@ -3931,7 +3970,15 @@ def _assistant_response_created_at(request_data: AskSkillRequest, fallback_times
                 anchor_timestamp = max(anchor_timestamp, int(getattr(later_message, "created_at")))
             except (AttributeError, TypeError, ValueError):
                 continue
-        return anchor_timestamp + ASSISTANT_RESPONSE_TIMESTAMP_OFFSET_SECONDS
+        offset = ASSISTANT_RESPONSE_TIMESTAMP_OFFSET_SECONDS
+        # A focus-mode continuation is a second assistant row for the same user
+        # turn. The activation row was anchored at the same user turn, so without
+        # a further step both rows share one second and every client's
+        # (created_at, message_id) order may put the continuation first, which
+        # splits the activation out of its answer (TASK-5052).
+        if getattr(request_data, "is_focus_mode_continuation", False):
+            offset += ASSISTANT_RESPONSE_TIMESTAMP_OFFSET_SECONDS
+        return anchor_timestamp + offset
     return fallback_timestamp
 
 
@@ -11729,6 +11776,8 @@ async def _consume_main_processing_stream(
         # Publish a final chunk with the embed content so the client:
         # 1. Transitions the message from 'streaming' to 'synced'
         # 2. Persists it to IndexedDB (embed survives page reload)
+        if aggregated_response and _recovery_inference_task_id(request_data):
+            await _remember_focus_activation_prefix(cache_service, request_data, aggregated_response)
         if cache_service and aggregated_response:
             focus_final_payload = _create_redis_payload(
                 task_id, request_data, aggregated_response, stream_chunk_count + 1,
@@ -11764,7 +11813,8 @@ async def _consume_main_processing_stream(
                     model_name=stream_model_name
                 )
                 logger.info(
-                    f"{log_prefix} Focus mode activation message saved to AI cache and messages_v incremented."
+                    f"{log_prefix} Focus mode activation message saved for AI history"
+                    + (" (its continuation seals it with the turn's row)" if _recovery_inference_task_id(request_data) else "")
                 )
             except Exception as e_save:
                 logger.error(
@@ -12631,7 +12681,7 @@ async def _consume_main_processing_stream(
                 directus_service=directus_service,
                 request_data=request_data,
                 task_id=task_id,
-                content=aggregated_response,
+                content=await _sealed_reply_content(cache_service, request_data, aggregated_response),
                 category=preprocessing_result.category or "general_knowledge",
                 model_name=stream_model_name,
                 cache_service=cache_service,

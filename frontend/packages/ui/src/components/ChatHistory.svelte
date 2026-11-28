@@ -3,6 +3,7 @@ import { storageArchiveFetch } from "../config/api";
   import { memoryResponseMappings } from '../services/rustCore/memory/memoryResponseMappings';
 
   import { searchResultImageUrl } from '../utils/searchPreviewImages';
+  import { isRawChatErrorMessage, mergeAssistantContinuationsForDisplay } from './chatHistoryFocusMerge';
   import { collectHeaderImageRefs } from './embeds/embedPreviewHydration';
   import { embedStore, embedRefIndexVersion } from '../services/embedStore';
   import { publishChatMessageOrder } from '../services/rustCore/embeds/messageEmbedVersion';
@@ -275,51 +276,8 @@ import { storageArchiveFetch } from "../config/api";
     return cumulativeMappings;
   }
 
-  /**
-   * Returns true if the message content (markdown string) contains a focus_mode_activation embed reference.
-   */
-  function hasFocusModeActivationEmbed(content: unknown): boolean {
-    if (typeof content !== 'string') return false;
-    return content.includes('"type":"focus_mode_activation"') || content.includes('"type": "focus_mode_activation"');
-  }
-
-  const RAW_CHAT_ERROR_KEYS = new Set(['chat.an_error_occured', 'chat.an_error_occurred']);
-
-  function isRawChatErrorMessage(content: unknown): boolean {
-    return typeof content === 'string' && RAW_CHAT_ERROR_KEYS.has(content.trim());
-  }
-
   function normalizeRawChatErrorMessage(content: string): string {
     return isRawChatErrorMessage(content) ? $text('chat.an_error_occured') : content;
-  }
-
-  /** Merge only explicit focus-mode assistant continuations for display. */
-  function mergeAssistantContinuationsForDisplay(incoming: GlobalMessage[]): GlobalMessage[] {
-    const result: GlobalMessage[] = [];
-    for (let i = 0; i < incoming.length; i++) {
-      const prev = result[result.length - 1];
-      const curr = incoming[i];
-      const isAssistantContinuation = Boolean(
-        prev?.role === 'assistant' &&
-        curr.role === 'assistant' &&
-        !isRawChatErrorMessage(curr.content) &&
-        hasFocusModeActivationEmbed(prev.content)
-      );
-      if (
-        isAssistantContinuation
-      ) {
-        const prevContent = typeof prev.content === 'string' ? prev.content : '';
-        const currContent = typeof curr.content === 'string' ? curr.content : '';
-        result[result.length - 1] = {
-          ...curr,
-          message_id: prev.message_id,
-          content: prevContent + (prevContent && currContent ? '\n\n' : '') + currContent,
-        };
-      } else {
-        result.push(curr);
-      }
-    }
-    return result;
   }
 
   /**

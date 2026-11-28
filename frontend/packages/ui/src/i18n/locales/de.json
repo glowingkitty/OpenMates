@@ -28226,6 +28226,9 @@
     "transcript_save_failed": {
       "text": "Das Transkript konnte nicht gespeichert werden. Der Anruf wurde beendet."
     },
+    "turn_not_sent": {
+      "text": "Deine letzte gesprochene Nachricht konnte nicht gesendet werden. Bitte sag sie noch einmal. Der Anruf läuft weiter."
+    },
     "unsupported_content": {
       "text": "Anhänge und App-Auswahlen im Eingabefeld werden während eines Anrufs noch nicht unterstützt. Bitte in deiner Nachricht darum, eine App zu nutzen. Dein Entwurf bleibt erhalten."
     },

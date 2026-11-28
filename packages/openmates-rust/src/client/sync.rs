@@ -1074,9 +1074,10 @@ impl Client {
                 crypto_scope.check_chat(self,id)?;
             }
             if history.append_page(decoded)? {
-                let(messages,encrypted_history,explicit_terminal)=history.into_parts()?;
+                let(messages,mut encrypted_history,explicit_terminal)=history.into_parts()?;
                 let complete = coverage.is_some()
                     && explicit_terminal && expected_count == Some(encrypted_history.len() as u64);
+                self.carry_pending_rows(id,&mut encrypted_history);
                 self.history.insert(id.to_owned(),encrypted_history);
                 let mut chat=Plain::new(Chat{id:id.to_owned(),title:std::mem::take(&mut item.title),category:std::mem::take(&mut item.category),messages:messages.into_inner()});
                 self.restore_chat_tokens(&mut chat,&key)?;

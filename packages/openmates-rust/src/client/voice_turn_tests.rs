@@ -380,3 +380,57 @@ async fn commit_keeps_the_page_row_time_on_the_admitted_message() {
         1_700_000_123
     );
 }
+
+/// Serves one fixed JSON reply per accepted connection, in order.
+async fn serve(replies: Vec<Value>) -> (String, tokio::task::JoinHandle<()>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        for body in replies {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = vec![0u8; 16384];
+            let mut seen = 0;
+            while !buffer[..seen].windows(4).any(|w| w == b"\r\n\r\n") {
+                seen += socket.read(&mut buffer[seen..]).await.unwrap();
+            }
+            let body = body.to_string();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(body.as_bytes()).await.unwrap();
+        }
+    });
+    (api, task)
+}
+
+#[tokio::test]
+async fn commit_from_state_readmits_a_call_chat_dropped_by_navigation() {
+    // TASK-5052: after the user opened another chat, the client no longer
+    // held the call chat's row. The turn re-admits it from the server's own
+    // row (stored key wrapper) instead of failing with voice_turn_chat_unknown.
+    let (_, wrapped) = keys();
+    let row = json!({"id": CHAT, "user_id": OWNER, "messages_v": 0, "encrypted_chat_key": wrapped});
+    let (api, server) = serve(vec![
+        json!({"chats": [row]}),
+        json!({"chat_id": CHAT, "messages": [], "has_more_before": false, "payload_bytes": 0}),
+    ])
+    .await;
+    let mut c = client(&api);
+    let other = "44444444-4444-4444-8444-444444444444";
+    c.active_chat = Some(other.into());
+    assert!(!c.chats.contains_key(CHAT));
+    let turn = prepared(&c).await;
+    let outcome = c
+        .commit_voice_turn_from_state(turn, "hello again", None, &options())
+        .await;
+    assert!(
+        !matches!(outcome, Err(Error::Unavailable { code: "voice_turn_chat_unknown", .. })),
+        "the dropped call chat must be re-admitted"
+    );
+    assert_eq!(c.chats[CHAT]["encrypted_chat_key"], json!(wrapped), "the stored wrapper is reused");
+    assert_eq!(c.active_chat.as_deref(), Some(other), "the chat the user reads stays active");
+    server.await.unwrap();
+}

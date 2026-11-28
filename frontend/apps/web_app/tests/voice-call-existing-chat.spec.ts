@@ -180,6 +180,97 @@ test.describe('Voice mode through ordinary chat', () => {
     }
   });
 
+  // contract-test: direct surface=gui.web assertions=video-call.chat.fixed-binding,video-call.chat.transcripts,video-call.audio.single-owner
+  test('delivers a turn spoken while another chat is open to the call chat, speaks the reply and keeps the call live', async ({ page }, testInfo) => {
+    test.setTimeout(240_000);
+    await installNativeVoiceInput(page);
+    // Count real reply playback (not the silent autoplay grant) while the call chat is hidden.
+    await page.addInitScript(() => {
+      const plays: string[] = [];
+      Object.assign(window, { __replyPlays: plays });
+      const nativePlay = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function(...args: Parameters<HTMLMediaElement['play']>) {
+        if (this instanceof HTMLAudioElement && this.src && !this.src.startsWith('data:')) plays.push(location.hash);
+        return nativePlay.apply(this, args);
+      };
+    });
+    const voiceStarts: (string | undefined)[] = [];
+    page.on('websocket', socket => {
+      if (new URL(socket.url()).pathname !== '/v1/voice-call') return;
+      socket.on('framesent', ({ payload }) => {
+        if (typeof payload !== 'string') return;
+        const frame = JSON.parse(payload);
+        if (frame.type === 'start') voiceStarts.push(frame.chat_id);
+      });
+    });
+    // Chat-load and voice-delivery console lines, attached for diagnosis.
+    const loadLog: string[] = [];
+    page.on('console', message => {
+      const text = message.text();
+      if (/ActiveChat|rustCore|RustHistory|history|voiceCall|voice turn|chatSync/i.test(text)) loadLog.push(`[${message.type()}] ${text}`.slice(0, 600));
+    });
+    await loginToTestAccount(page, () => {}, async () => {});
+    const openedChat = page.getByTestId('active-chat-container');
+    const createChat = async (prompt: string) => {
+      await sendMessage(page, withMockMarker(prompt, 'chat_flow_capital', 'fast'));
+      await waitForAssistantMessage(page, { which: 'last', logCheckpoint: () => {} });
+      await expect(openedChat).toHaveAttribute('data-current-chat-id', /^[a-f0-9-]{36}$/i);
+      return (await openedChat.getAttribute('data-current-chat-id'))!;
+    };
+    const otherChat = await createChat('What is the capital of Germany?');
+    await startNewChat(page);
+    const callChat = await createChat('What is the capital of France?');
+    const callReplies = await page.getByTestId('message-assistant').count();
+
+    await page.locator('[data-testid="voice-call-start"]:visible').click();
+    const status = page.getByTestId('voice-call-status-text');
+    await expect(status).toContainText('Listening', { timeout: 45_000 });
+    try {
+      // Read another chat, as the user did, then speak.
+      await page.evaluate(chatId => { window.location.hash = 'chat-id=' + chatId; }, otherChat);
+      await expect(openedChat).toHaveAttribute('data-current-chat-id', otherChat);
+      await expect(page.getByTestId('voice-call-pill')).toBeVisible();
+      // The other chat holds exactly its one capital answer; wait until it has rendered before counting.
+      await expect(page.getByTestId('message-assistant')).toHaveCount(1, { timeout: 30_000 });
+      await expect(page.getByTestId('message-assistant').first()).toContainText('Berlin');
+      const otherReplies = 1;
+      const playsBefore = await page.evaluate(() => (window as unknown as { __replyPlays: string[] }).__replyPlays.length);
+      await expect.poll(async () => (await nativeVoiceInput(page)).speechReady).toBe(true);
+      await page.evaluate(() => (window as unknown as { __nativeVoiceInput: { play: (short: boolean) => void } }).__nativeVoiceInput.play(false));
+
+      // The reply is spoken while the other chat stays open, and nothing lands there.
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __replyPlays: string[] }).__replyPlays.length),
+        { timeout: 90_000, message: 'The reply to a turn spoken in the background must be played' }).toBeGreaterThan(playsBefore);
+      await expect(openedChat).toHaveAttribute('data-current-chat-id', otherChat);
+      await expect(page.getByTestId('message-user').filter({ hasText: 'ramen' })).toHaveCount(0);
+      expect(await page.getByTestId('message-assistant').count()).toBe(otherReplies);
+      await expect(page.getByTestId('voice-call-pill')).toBeVisible();
+      await expect(page.getByTestId('notification').filter({ hasText: /could not be sent|call was stopped/i })).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath('background-turn-other-chat.png') });
+
+      // Back in the call chat: the turn and its answer are there, the turn is sent, the call is still live.
+      await page.getByTestId('voice-call-pill').click();
+      await expect(openedChat).toHaveAttribute('data-current-chat-id', callChat);
+      loadLog.push('[test] reopened call chat');
+      await expect(page.getByTestId('message-assistant')).toHaveCount(callReplies + 1, { timeout: 30_000 });
+      // Message text renders only once a row enters the viewport (ReadOnlyMessage
+      // lazy editor), so look at the newest rows the way the user would.
+      await page.getByTestId('message-assistant').last().scrollIntoViewIfNeeded();
+      await expect(page.getByTestId('message-user').filter({ hasText: 'ramen' })).toHaveCount(1, { timeout: 30_000 });
+      await expect(page.getByTestId('message-assistant').last()).toContainText('ramen');
+      await expect(page.getByText('Sending…')).toHaveCount(0);
+      await expect(page.getByTestId('voice-call-ended')).toHaveCount(0);
+      // Live call: listening, speaking, or input paused after the test voice's silence (resumes on speech).
+      await expect(status).toContainText(/Listening|Speaking|Speak to resume call\./);
+      expect(voiceStarts).toEqual([callChat]);
+      await page.screenshot({ path: testInfo.outputPath('background-turn-call-chat.png') });
+    } finally {
+      await testInfo.attach('chat-load-log', { body: loadLog.join('\n'), contentType: 'text/plain' });
+      const hangup = page.getByTestId('voice-call-hangup');
+      if (await hangup.isVisible()) await hangup.click();
+    }
+  });
+
 });
 
 test.describe('First voice call of a just-signed-up account', () => {

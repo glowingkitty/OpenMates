@@ -161,8 +161,11 @@ export async function publishSelectedColdSavedChat<P extends SavedReadWitness>(
     } finally {
       await effects.close();
     }
-  }, supportedView, error => input.selectionSignal?.aborted === true && !input.signal.aborted &&
-    error instanceof DrainedSelectedColdReadCancellation && error.message === "cancelled");
+  }, supportedView, error => !input.signal.aborted && (
+    input.selectionSignal?.aborted === true && error instanceof DrainedSelectedColdReadCancellation && error.message === "cancelled"
+    // The core refused this one chat's cold page without denying the session
+    // (TASK-5052): the session and its live rows stay for the saved read.
+    || error instanceof Error && error.message === "chat_unavailable"));
 }
 
 /** Existing shared canonical paging; no local/raw/TS fallback on refusal. */

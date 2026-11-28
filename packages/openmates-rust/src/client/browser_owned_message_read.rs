@@ -472,6 +472,13 @@ impl OwnedBrowserReadPublication {
                 output["coldLivePage"] = page.clone();
             }
         }
+        if self.local.is_none()&&matches!(&self.context.mode,Mode::Cold) {
+            // Cold view = retained rows of the latest network page; rows this
+            // client holds but the server had not stored yet stay in it.
+            if let (Some(held),Some(unstored))=(client.history.get(&self.context.chat),client.unstored_rows.get(&self.context.chat)) {
+                crate::client::pending_storage_rows::merge_into_cold_view(&mut output,held,unstored,&self.context.chat,&self.data.key,crate::client::message_window::MAX_MESSAGES)?;
+            }
+        }
         let encoded=Zeroizing::new(serde_json::to_string(&*output)?);local_json::validate(&encoded)?;
         self.context.check(client)?;self.selected_taken=true;Ok(encoded)
     }

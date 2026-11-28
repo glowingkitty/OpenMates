@@ -369,6 +369,67 @@ def test_assistant_response_created_at_follows_existing_continuation_messages() 
     assert stream_consumer._assistant_response_created_at(request_data, 999) == 103
 
 
+class _DictCache:
+    def __init__(self) -> None:
+        self.values: dict[str, object] = {}
+
+    async def set(self, key: str, value: object, ttl: int | None = None) -> bool:
+        self.values[key] = value
+        return True
+
+    async def get(self, key: str) -> object:
+        return self.values.get(key)
+
+
+def _recovery_request(*, continuation: bool) -> AskSkillRequest:
+    request = _ask_request()
+    request.recovery_turn_id = "55555555-5555-4555-8555-555555555555"
+    request.recovery_inference_task_id = "66666666-6666-4666-8666-666666666666"
+    if not continuation:
+        # The activation is the turn's first task; it resolves its recovery id from recovery_task_id.
+        request.recovery_task_id = request.recovery_inference_task_id
+    request.is_focus_mode_continuation = continuation
+    return request
+
+
+def test_focus_continuation_seals_the_turn_row_with_its_activation_first() -> None:
+    """An epoch-1 turn seals one row: the continuation's row leads with the activation embed."""
+    activation = '```json\n{"type": "focus_mode_activation", "embed_id": "f1"}\n```'
+    cache = _DictCache()
+
+    async def run() -> tuple[str, str, str]:
+        await stream_consumer._remember_focus_activation_prefix(
+            cache, _recovery_request(continuation=False), activation,
+        )
+        sealed = await stream_consumer._sealed_reply_content(
+            cache, _recovery_request(continuation=True), "Gerne! Ich helfe dir.",
+        )
+        again = await stream_consumer._sealed_reply_content(
+            cache, _recovery_request(continuation=True), sealed,
+        )
+        plain = await stream_consumer._sealed_reply_content(
+            cache, _recovery_request(continuation=False), "Other turn",
+        )
+        return sealed, again, plain
+
+    sealed, again, plain = asyncio.run(run())
+    assert sealed == f"{activation}\n\nGerne! Ich helfe dir."
+    assert again == sealed
+    assert plain == "Other turn"
+
+
+def test_focus_continuation_is_stamped_after_its_activation_reply() -> None:
+    history = [AIHistoryMessage(role="user", content="learn Japanese", created_at=100)]
+    activation = stream_consumer._assistant_response_created_at(_ask_request(history), 999)
+    continuation_request = _ask_request(history)
+    continuation_request.is_focus_mode_continuation = True
+    continuation = stream_consumer._assistant_response_created_at(continuation_request, 999)
+    # Same-second rows sort by message id on every client; a strictly later
+    # continuation keeps the activation inside the first answer.
+    assert activation == 101
+    assert continuation > activation
+
+
 def test_persisted_ai_message_broadcast_preserves_parent_user_message_id_and_created_at() -> None:
     request_data = _ask_request()
     cache = _PersistCache()

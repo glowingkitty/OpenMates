@@ -5203,8 +5203,8 @@ features:
       assertions:
         passing: 8
         failing: 0
-        not_run: 1
-        missing: 22
+        not_run: 2
+        missing: 21
         counted: 31
       key_tests: []
       e2e_tests:
@@ -5215,8 +5215,9 @@ features:
       - apple/OpenMatesTests/FocusPhaseTests.swift
       - apple/OpenMatesTests/ProjectsWorkspaceTests.swift
       - apple/OpenMatesTests/AppDeepLinkRoutingTests.swift
+      - apple/OpenMatesTests/ChatFocusActivationMergeTests.swift
       - apple/OpenMatesTests/SettingsMemoriesMatesParityTests.swift
-      unit_test_files: 4
+      unit_test_files: 5
       platforms:
       - ios
       - ipados
@@ -10428,8 +10429,8 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 34
-        failing: 6
+        passing: 33
+        failing: 7
         not_run: 16
         missing: 10
         counted: 66
@@ -10446,6 +10447,7 @@ features:
         actions while saving
       - frontend/apps/web_app/tests/components/voice-call-privacy.spec.ts › uses the shared global notification and cancels
         without saving
+      - frontend/apps/web_app/tests/focus-mode-ui-after-activation.spec.ts › focus mode UI elements work correctly after activation
       key_tests:
       - frontend/apps/web_app/tests/voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-call-existing-chat.spec.ts
@@ -10478,6 +10480,7 @@ features:
       - frontend/apps/web_app/tests/components/voice-call-screen-share.spec.ts
       - frontend/apps/web_app/tests/components/voice-call-speech-rendering.spec.ts
       - frontend/apps/web_app/tests/components/voice-call-waiting.spec.ts
+      - frontend/apps/web_app/tests/focus-mode-ui-after-activation.spec.ts
       - frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
       - frontend/apps/web_app/tests/voice-call-ambient-sounds.spec.ts
       - frontend/apps/web_app/tests/voice-call-existing-chat.spec.ts
@@ -10494,7 +10497,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/voiceCallMessages.test.ts
       - frontend/packages/ui/src/components/videocall/callAudio.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
-      unit_test_files: 78
+      unit_test_files: 79
     apple:
       status: partial
       source: tests

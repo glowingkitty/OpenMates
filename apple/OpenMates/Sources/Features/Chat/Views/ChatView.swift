@@ -1417,7 +1417,7 @@ struct ChatView: View {
         #endif
         guard viewModel.chat?.id == chatId else { return [] }
         let attachedReceiptIDs = viewModel.attachedMemoryReceiptIDs
-        return viewModel.messages.filter { !attachedReceiptIDs.contains($0.id) }
+        return ChatFocusActivationMerge.merged(viewModel.messages.filter { !attachedReceiptIDs.contains($0.id) })
     }
 
     private func isDraftOnlyChat(_ chat: Chat) -> Bool {

@@ -290,3 +290,18 @@ export async function sendVoiceCallTurn(turn: VoiceCallTurn): Promise<boolean> {
     }
   }
 }
+
+/**
+ * A spoken turn that could not be delivered after every retry stays in the
+ * call's chat as a failed, retryable message instead of "Sending…" (TASK-5052).
+ * Only a row still waiting for delivery changes; an accepted row is never touched.
+ */
+export async function markVoiceTurnUndelivered(chatId: string, turnId: string): Promise<void> {
+  const stored = await chatDB.getMessage(turnId);
+  if (!stored || stored.chat_id !== chatId || stored.status !== 'sending') return;
+  await chatDB.updateMessageStatus(turnId, 'failed');
+  const { chatSyncService } = await import('./chatSyncService');
+  chatSyncService.dispatchEvent(new CustomEvent('messageStatusChanged', {
+    detail: { chatId, messageId: turnId, status: 'failed' },
+  }));
+}

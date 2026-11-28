@@ -446,20 +446,34 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
                     if frames.isEmpty { return }
                     for frame in frames {
                         var accepted = false
-                        for attempt in 0..<3 {
-                            do {
-                                let ack = try await request(scope, frame: frame, response: "call_message_confirmed")
-                                guard try await outbox.acknowledge(scope: scope, frame: ack) else { throw NativeVoiceCallError.persistenceFailed }
-                                accepted = true; break
-                            } catch {
+                        // Same retry spacing as the web call (TURN_WRITE_RETRY_DELAYS_MS).
+                        for (attempt, delay) in [1_500, 4_000, 8_000, 0].enumerated() {
+                            let ack: NativeVoiceCallFrame
+                            do { ack = try await request(scope, frame: frame, response: "call_message_confirmed") }
+                            catch {
                                 guard !Task.isCancelled, current(scope) else { throw CancellationError() }
-                                if attempt < 2 { try await Task.sleep(for: .milliseconds(250 * (attempt + 1))) }
+                                if attempt < 3 { try await Task.sleep(for: .milliseconds(delay)) }
+                                continue
                             }
+                            // A local storage failure is unrecoverable; delivery failures are not.
+                            guard try await outbox.acknowledge(scope: scope, frame: ack) else { throw NativeVoiceCallError.persistenceFailed }
+                            accepted = true; break
                         }
-                        guard accepted else { throw NativeVoiceCallError.persistenceFailed }
+                        // The turn stays in the durable outbox. The call keeps
+                        // running and the pump delivers it later (TASK-5052,
+                        // video-call.chat.fixed-binding): an undelivered turn
+                        // never ends the call.
+                        guard accepted else { retryPumpLater(scope); return }
                     }
                 }
             } catch { pumpDirty = false; if !Task.isCancelled, current(scope) { await controller.persistenceFailed() } }
+        }
+    }
+    private func retryPumpLater(_ scope: NativeVoiceCallScope) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self, !Task.isCancelled, current(scope) else { return }
+            startPump(scope)
         }
     }
     /// Root calls only after the same shared embed coordinator confirms canonical

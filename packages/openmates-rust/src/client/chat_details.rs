@@ -1008,10 +1008,9 @@ impl Client {
             }
         }
         if limit.is_none() {
-            self.history.insert(
-                id.into(),
-                encrypted_pages.into_iter().rev().flatten().collect(),
-            );
+            let mut rows: Vec<Value> = encrypted_pages.into_iter().rev().flatten().collect();
+            self.carry_pending_rows(id, &mut rows);
+            self.history.insert(id.into(), rows);
             self.sync_message_windows.remove(id);
             self.selected_first_pages.remove(id);
         }

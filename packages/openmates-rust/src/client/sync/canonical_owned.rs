@@ -140,6 +140,8 @@ impl Context {
         }
         // Genuine canonical result only. Never touch active_chat or restore a
         // global focus/cache snapshot around this owned sibling operation.
+        let mut history = history;
+        client.carry_pending_rows(&self.id, &mut history);
         client.history.insert(self.id.clone(), history);
         client.sync_message_windows.remove(&self.id);
         client.selected_first_pages.remove(&self.id);

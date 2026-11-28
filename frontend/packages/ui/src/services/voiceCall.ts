@@ -12,7 +12,7 @@ import { websocketTokenNeedsRefresh } from './audioRealtimeTranscription';
 import { assistantSpeechController } from './assistantSpeechController';
 import { supportsAssistantSpeechStream } from './assistantSpeechStream';
 import { ownVoiceTurnErrors, prepareVoiceCallChat, VoiceCallContextError } from './voiceCallMessages';
-import { admitVoiceCallChat, reportVoiceCallTurnDelivery, sendVoiceCallTurn } from './voiceCallTurns';
+import { admitVoiceCallChat, markVoiceTurnUndelivered, reportVoiceCallTurnDelivery, sendVoiceCallTurn } from './voiceCallTurns';
 import { VoiceCallEarlyTurns } from './voiceCallEarlyTurns';
 import { VoiceCallBackground } from './voiceCallBackground';
 import { VoiceCallAmbientSounds } from './voiceCallAmbientSounds';
@@ -317,7 +317,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
     const known = camera
       ? ['camera_denied', 'camera_missing', 'camera_failed', 'screen_failed', 'source_frame_failed', 'media_unavailable']
       : ['microphone_denied', 'microphone_missing', 'microphone_failed', 'session_expired',
-        'connection_failed', 'connection_lost', 'invalid_response', 'transcript_save_failed', 'transcript_limit',
+        'connection_failed', 'connection_lost', 'invalid_response', 'transcript_save_failed', 'turn_not_sent', 'transcript_limit',
         'context_too_large', 'context_unavailable', 'insufficient_credits'];
     const key = known.includes(code) ? code : camera ? 'camera_failed' : 'call_unavailable';
     notificationStore.addNotificationWithOptions('error', {
@@ -964,11 +964,11 @@ export class VoiceCallController implements VoiceCallControllerLike {
           return accepted;
         }).then(accepted => {
           void this.settleTyped(id, accepted);
-          if (!accepted && generation === this.generation) this.fail('transcript_save_failed');
+          if (!accepted) this.turnUndelivered(generation, chatId, id);
           return accepted;
         }).catch(() => {
           void this.settleTyped(id, false);
-          if (generation === this.generation) this.fail('transcript_save_failed');
+          this.turnUndelivered(generation, chatId, id);
           return false;
         }).finally(() => { this.sourceReferences.delete(id); clearLive(); });
         this.turnWrites.set(id, pending);
@@ -1333,6 +1333,19 @@ export class VoiceCallController implements VoiceCallControllerLike {
   }
 
   private fail(key: string): void { this.finish('error', key); }
+
+  /**
+   * One spoken turn could not be delivered after its retries. The call keeps
+   * listening (the user may be reading another chat): the turn becomes a failed,
+   * retryable message in the call's chat and an error notice names the cause,
+   * never a stuck "Sending…" row or a call that silently ends (TASK-5052).
+   */
+  private turnUndelivered(generation: number, chatId: string, turnId: string): void {
+    void markVoiceTurnUndelivered(chatId, turnId).catch((error: unknown) => {
+      console.error('[VoiceCall] Could not mark the undelivered turn as failed', error instanceof Error ? error.name : typeof error);
+    });
+    if (generation === this.generation && this.state.status === 'live') this.notifyError('turn_not_sent');
+  }
 
   private finish(status: 'ended' | 'error', error: string | null): void {
     this.refreshClock();

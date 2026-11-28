@@ -119,6 +119,21 @@ final class NativeVoiceCallControlsUITests: XCTestCase {
         let returned = XCTAttachment(screenshot: app.screenshot())
         returned.name = "parity-header-pill-returned-390"; returned.lifetime = .keepAlways; add(returned)
     }
+    // contract-test: direct surface=gui.apple assertions=video-call.chat.fixed-binding
+    func testCallStaysLiveAndTurnLandsInCallChatWhileAnotherChatIsOpen() {
+        let app = launch(variant: "native-voice-call-header-pill")
+        let pill = app.buttons["voice-call-pill"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 10), "call is live while another chat is open")
+        let deliver = app.buttons["fixture-deliver-turn"]
+        XCTAssertTrue(deliver.waitForExistence(timeout: 5))
+        deliver.tap()
+        XCTAssertTrue(pill.exists, "delivering a turn never ends the call")
+        pill.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["fixture-call-chat-turn"].waitForExistence(timeout: 5),
+                      "the turn spoken while away is in the call's chat")
+        XCTAssertTrue(app.otherElements["voice-call-bar"].waitForExistence(timeout: 5), "call still live in its chat")
+        XCTAssertFalse(app.buttons["voice-call-return"].label.isEmpty)
+    }
     // contract-test: supporting surface=gui.apple assertions=video-call.privacy.first-call-warning
     func testConsentBlocksCallControlsUntilExplicitContinue() {
         let app = launch(variant: "native-voice-call-consent")

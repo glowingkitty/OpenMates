@@ -29202,6 +29202,9 @@
     "transcript_save_failed": {
       "text": "The transcript could not be saved. The call was stopped."
     },
+    "turn_not_sent": {
+      "text": "Your last spoken message could not be sent. Please say it again. The call continues."
+    },
     "unsupported_content": {
       "text": "Attachments and app selections from the composer are not supported during calls yet. Ask to use an app in your message. Your draft is saved."
     },

@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.video-call
-version: 27
+version: 28
 status: draft
 title: Chat-bound Voice And Video Calls
 summary: Voxtral transcription and Eleven v4 Turbo speech connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
@@ -129,6 +129,9 @@ assertions:
     retains its ordinary messaging behavior. Microphone capture and assistant playback continue while the call's pane
     is closed or another chat is visible. Starting a call in a different eligible saved chat ends the previous call
     before opening the replacement. The connected call remains single-owner throughout these navigation and layout changes.
+    A turn spoken while the call's pane is closed or another chat is open is delivered to the call's chat and answered
+    aloud there. A turn that still cannot be delivered after its retries is marked failed (never left "Sending") with a
+    notice to say it again, and the call keeps running; only the user, the platform or a lost connection ends it.
   depends_on:
   - models.CallSession.chat_id
   - examples.binding
@@ -196,7 +199,9 @@ assertions:
   type: behavior
   must: Call turns reuse ordinary memory and focus selection, permission and activation policy. Already authorized content
     can be loaded; missing access uses the existing sharing UI. Accepted focus changes and memory usage retain normal
-    encrypted persistence and chat UI, with no separate live-model continuation or bypass of cancellation.
+    encrypted persistence and chat UI, with no separate live-model continuation or bypass of cancellation. A focus
+    activation stays inside the first assistant message of its turn, in front of the answer, during streaming and after
+    reload or sync on every client.
   depends_on:
   - examples.memories_and_focus
 - id: video-call.chat.permission-prompt

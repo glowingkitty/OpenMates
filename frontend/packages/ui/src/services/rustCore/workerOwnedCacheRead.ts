@@ -11,7 +11,7 @@ import { noOwnedDriver,ownedIdentity,project,retainOriginalClient,runClientPhase
 import type { OwnedCacheRequest,OwnedCacheSlot,RustOwnedCacheHandle,RustOwnedCacheTerminal } from "./workerRuntimeTypes";
 
 /** Owned cache read driver of the Rust core Worker dispatcher. */
-export const runOwnedCacheRead = async (rt: WorkerRuntimeState, input:OwnedCacheRequest, fail:(error:'unavailable'|'session_expired'|'cancelled')=>void) => {
+export const runOwnedCacheRead = async (rt: WorkerRuntimeState, input:OwnedCacheRequest, fail:(error:'unavailable'|'session_expired'|'cancelled'|'chat_unavailable')=>void) => {
     const owned=rt.client;
     if(!owned||rt.busy||rt.cacheRead||input.id<=rt.lastCacheReadId||rt.ownedCacheReads.size>=MAX_PENDING_REQUESTS){fail('unavailable');noOwnedDriver(rt, input);return;}
     const incoming=input.operation==='read_cache_monitor_update',monitor=incoming?rt.cacheMonitor:null;
@@ -244,6 +244,12 @@ export const runOwnedCacheRead = async (rt: WorkerRuntimeState, input:OwnedCache
       const coldDenial = ordinaryCold && (error === 'session_expired' ||
         error instanceof Error && error.message === 'session_expired');
       const coldStopped = ordinaryCold && slot.stopped && (error === stoppedRead || error === 'cancelled');
+      // The core's own non-authority refusal of this one chat (e.g. the server
+      // page lags this client's live state). It grants nothing and denies no
+      // session, so it stays distinct from `unavailable` and the selected read
+      // keeps the session (and the rows it holds) for the saved read.
+      const coldMiss = ordinaryCold && !slot.stopped && (error === 'chat_unavailable' ||
+        error instanceof Error && error.message === 'chat_unavailable');
       // A failed/retired B read owns no parent/session retirement authority.
       // Existing native root/parent/master/denial guards still refuse every
       // operation/output; actual global disposal remains authoritative.
@@ -255,7 +261,7 @@ export const runOwnedCacheRead = async (rt: WorkerRuntimeState, input:OwnedCache
           observedAbsence=true;
         });}catch{/* No absence from error labels, cancellation, Drop or unknown IO. */}
       }
-      if(!observedAbsence)fail(coldDenial ? 'session_expired' : coldStopped ? 'cancelled' : 'unavailable');
+      if(!observedAbsence)fail(coldDenial ? 'session_expired' : coldStopped ? 'cancelled' : coldMiss ? 'chat_unavailable' : 'unavailable');
     }finally{
       // Settlement runs in a nested function so its early returns do not
       // override the try/catch completion (no-unsafe-finally); try/catch never throws.

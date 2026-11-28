@@ -475,6 +475,9 @@ impl Client {
             };
         }
         let mut all = aggregate.ok_or(Error::Protocol)?;
+        if !forward && !around && options.before.is_none() {
+            self.keep_pending_storage_rows(id, &mut all, options.limit).await?;
+        }
         if options.content_mode == SavedChatContentMode::PageLocal {
             let mappings = Plain::new(
                 all.window

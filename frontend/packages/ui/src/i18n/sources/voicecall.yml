@@ -171,6 +171,11 @@ transcript_save_failed:
   en: The transcript could not be saved. The call was stopped.
   de: Das Transkript konnte nicht gespeichert werden. Der Anruf wurde beendet.
   verified_by_human: []
+turn_not_sent:
+  context: One spoken call turn could not be delivered after its retries; the call itself keeps running
+  en: Your last spoken message could not be sent. Please say it again. The call continues.
+  de: Deine letzte gesprochene Nachricht konnte nicht gesendet werden. Bitte sag sie noch einmal. Der Anruf läuft weiter.
+  verified_by_human: []
 unsupported_content:
   context: Bound call composer has an attachment or an explicit app selection that is not supported by live text submission
   en: Attachments and app selections from the composer are not supported during calls yet. Ask to use an app in your message.

@@ -249,7 +249,10 @@ export function installRustChatHistory(): () => void {
 			} catch (error) {
 				// The compatibility view is an independently authorized read. It never
 				// retries a rejected storage plan or consumes its data.
-				if (!isRecoverableSelectedHistoryFailure(error)) throw error;
+				// A core refusal of this chat's cold page keeps the session (and the
+				// live rows it holds); the saved read below answers instead.
+				if (!isRecoverableSelectedHistoryFailure(error) &&
+					!(error instanceof Error && error.message === 'chat_unavailable')) throw error;
 			} finally {
 				if (activeColdRead === cold) activeColdRead = null;
 			}
@@ -275,7 +278,8 @@ export function installRustChatHistory(): () => void {
 		const published = page as SavedChatReadback | LocalChatReadback | null;
 		if (!published || !isSavedRead(published)) throw new Error('protocol');
 		markRustStage('server-read-end');
-		return savedReadToMessageWindow(published, chatId, anchorMessageId !== null);
+		const window = savedReadToMessageWindow(published, chatId, anchorMessageId !== null);
+		return window;
 	};
 
 	/** Canonical Rust page for a chained selector (cursor from the previous Rust window). */
