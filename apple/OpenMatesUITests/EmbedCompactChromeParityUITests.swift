@@ -39,6 +39,60 @@ final class EmbedCompactChromeParityUITests: XCTestCase {
         attach("Design canvas fills viewport|design-document")
     }
 
+    // contract-test: direct surface=gui.apple assertions=design-editor.edit.typed-layers,design-editor.edit.revision
+    func testDesignEditAddsTextUndoesAndSavesTheNextVersion() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--dev-preview", "embeds", "--dev-preview-app", "web", "--dev-preview-theme", "light",
+            "--embed-registry-key", "design-document", "--embed-surface", "fullscreen",
+            "--ui-test-code-edit-versions", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"
+        ]
+        app.launch()
+        let workspace = app.descendants(matching: .any)["design-workspace"].firstMatch
+        XCTAssertTrue(workspace.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(workspace.value as? String, "view")
+        attach("Design editing|1 view")
+
+        let edit = app.buttons["embed-design-mode-button"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(edit.isEnabled, "Edit must be available for a stored personal design")
+        edit.tap()
+        XCTAssertTrue(app.buttons["design-add-text"].waitForExistence(timeout: 5))
+        XCTAssertEqual(workspace.value as? String, "edit")
+        XCTAssertFalse(app.buttons["design-undo"].isEnabled, "Nothing to undo before the first change")
+
+        app.buttons["design-add-text"].tap()
+        XCTAssertTrue(app.buttons["design-undo"].isEnabled, "Add text must create a layer")
+        let text = app.textFields["design-text-field"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 5), "A new text layer is selected and editable\n\(app.debugDescription)")
+        text.tap()
+        text.typeText(" Sunset tours")
+        // The keyboard must not squeeze the canvas away while typing: the page
+        // chooser (canvas top) and zoom controls (canvas bottom) stay apart.
+        // The page view's own frame ignores its scale, so measure the viewport.
+        let chooser = app.descendants(matching: .any)["design-page-chooser"].firstMatch
+        let zoom = app.buttons["design-zoom-reset"].firstMatch
+        XCTAssertTrue(chooser.exists && zoom.exists, "Canvas must stay visible while typing")
+        XCTAssertGreaterThan(zoom.frame.minY - chooser.frame.maxY, 120, "Keyboard collapsed the Design canvas")
+        XCTAssertFalse(app.descendants(matching: .any)["embed-followup-composer"].firstMatch.exists,
+                       "The follow-up composer steps aside while a Design text layer is edited")
+        attach("Design editing|2 text added")
+
+        app.buttons["design-add-rectangle"].tap()
+        XCTAssertTrue(app.buttons["design-undo"].isEnabled)
+        app.buttons["design-undo"].tap()
+        XCTAssertTrue(app.buttons["design-redo"].isEnabled, "Undo of the rectangle can be redone")
+        attach("Design editing|3 after undo")
+
+        // Save commits the next version (local preview client) and returns to view mode.
+        edit.tap()
+        let viewMode = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "view"), object: workspace)
+        XCTAssertEqual(XCTWaiter.wait(for: [viewMode], timeout: 8), .completed, app.debugDescription)
+        XCTAssertFalse(app.staticTexts["design-save-error"].exists, "Save must succeed")
+        XCTAssertTrue(app.descendants(matching: .any)["embed-followup-composer"].firstMatch.exists)
+        attach("Design editing|4 saved")
+    }
+
     // contract-test: direct surface=gui.apple assertions=shared-embed-fullscreen.content
     func testWebsiteUsesCornerTileAndCompactBar() { checkContentChrome("web-website") }
 

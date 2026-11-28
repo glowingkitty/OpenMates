@@ -85,6 +85,9 @@ struct EmbedFullscreenContainer: View {
     @State private var quoteAnchor: SourceQuoteHighlightAnchor?
     @State private var quoteContentSize: CGSize = .zero
     @State private var presentationReady = false
+    /// True while the user types into the embed itself (a Design text layer):
+    /// the follow-up composer steps aside so the keyboard leaves room for the canvas.
+    @State private var contentTextEditing = false
 
     private struct QuoteContentSizeKey: PreferenceKey {
         static let defaultValue: CGSize = .zero
@@ -339,11 +342,15 @@ struct EmbedFullscreenContainer: View {
                         // otherwise mounts the complete sheet on the main actor.
                         VStack(spacing: 0) {
                             contentHeader(for: embed, viewportWidth: proxy.size.width, topInset: safeAreaInsets.top)
+                            // With the follow-up composer below, the composer owns the
+                            // bottom inset (home indicator or keyboard); counting it here
+                            // too collapsed the canvas while typing.
+                            let contentBottomInset = showsFollowup ? 0 : safeAreaInsets.bottom
                             GeometryReader { contentViewport in
                                 fullscreenEmbedContent(for: embed)
                                     .environment(\.embedSheetViewportHeight,
-                                                 max(1, contentViewport.size.height - safeAreaInsets.bottom))
-                                    .padding(.bottom, safeAreaInsets.bottom)
+                                                 max(1, contentViewport.size.height - contentBottomInset))
+                                    .padding(.bottom, contentBottomInset)
                             }
                             if shouldShowVersionTimeline(for: embed) {
                                 ScrollView { versionTimeline(for: embed) }
@@ -477,6 +484,7 @@ struct EmbedFullscreenContainer: View {
             }
             .onPreferenceChange(EmbedChromeContributionKey.self) { chromeContribution = $0 }
             .onPreferenceChange(EmbedArticleHeadingBottomKey.self) { articleHeadingBottom = $0 }
+            .onPreferenceChange(EmbedContentTextEditingKey.self) { contentTextEditing = $0 }
             .offset(y: isSidePanel || isPresented ? 0 : proxy.size.height)
         }
         .ignoresSafeArea()
@@ -505,7 +513,7 @@ struct EmbedFullscreenContainer: View {
     }
 
     /// Web shows the follow-up input everywhere except the Apps catalog presentation.
-    private var showsFollowup: Bool { onFollowup != nil && headerPresentation == nil }
+    private var showsFollowup: Bool { onFollowup != nil && headerPresentation == nil && !contentTextEditing }
 
     @ViewBuilder
     private func contentHeader(for embed: EmbedRecord, viewportWidth: CGFloat, topInset: CGFloat) -> some View {

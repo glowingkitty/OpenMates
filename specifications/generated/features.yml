@@ -12463,7 +12463,8 @@ features:
         counted: 24
       key_tests: []
       evidence: apple/OpenMates/Sources/Features/Embeds/Renderers/DesignEmbroideryEmbedRenderer.swift, app:design:search_icons
-      e2e_tests: []
+      e2e_tests:
+      - apple/OpenMatesUITests/EmbedCompactChromeParityUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/DesignDocumentTests.swift
       - apple/OpenMatesTests/HostingEmbedModelTests.swift

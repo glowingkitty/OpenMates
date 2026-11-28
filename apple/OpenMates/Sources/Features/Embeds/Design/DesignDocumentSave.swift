@@ -33,11 +33,17 @@ enum DesignDocumentSave {
     /// Commits `document` as the revision after `baseVersion`; returns the new head version.
     static func save(_ document: DesignDocument, embedId: String, place: EmbedEditPlace,
                      baseVersion: Int64) async throws -> Int64 {
-        guard case .available(let scope) = place.availability, let session = CoreSession.shared else {
-            throw DesignSaveError.unavailable
-        }
+        guard case .available(let scope) = place.availability else { throw DesignSaveError.unavailable }
         guard DesignDocumentValidation.isValid(document) else { throw DesignSaveError.invalid }
         let content = try document.serialized()
+        #if DEBUG
+        // `--ui-test-code-edit-versions` commits to the in-memory preview client, never the server.
+        if DevPreviewEmbedVersions.enabled {
+            return try await DevPreviewEmbedVersions.shared.commitEdit(embedId: embedId, scope: scope,
+                                                                       baseVersion: baseVersion, content: content).version
+        }
+        #endif
+        guard let session = CoreSession.shared else { throw DesignSaveError.unavailable }
         let operationId = UUID().uuidString
         let outcome = try await session.perform { core, cancellation in
             try await core.commitEmbedEdit(embedId: embedId, scope: scope, content: content, textPreview: nil,

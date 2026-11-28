@@ -26,6 +26,9 @@ Rendered screenshots come from the Apple XCUITest runs on GitHub `macos-26`
   inset 48pt past the 44pt corner tile, facts row inside the card), travel
   connection More menu at narrow and wide sizes.
 - `CodeEmbedEditUITests`: Code edit and save from the compact bar.
+- `EmbedCompactChromeParityUITests.testDesignEditAddsTextUndoesAndSavesTheNextVersion`:
+  Design edit from the compact bar (add text, type, add rectangle, undo,
+  save the next version, back to view), recorded on screen.
 
 ## Layout rules carried over from web
 
@@ -36,7 +39,9 @@ Rendered screenshots come from the Apple XCUITest runs on GitHub `macos-26`
   bottom-right corner rounded, title and optional subtitle, More / Edit /
   Close on the right, fixed at the top, titles truncate.
 - Sheets and Design own their viewport (they scroll and zoom themselves); the
-  follow-up composer sits below them instead of over them.
+  follow-up composer sits below them instead of over them and owns the bottom
+  inset. While a Design text layer is being typed into, the composer steps
+  aside so the keyboard leaves room for the canvas.
 
 ## Accepted differences
 
@@ -45,7 +50,7 @@ Rendered screenshots come from the Apple XCUITest runs on GitHub `macos-26`
 - Design: image layers render as placeholders, only text content is editable,
   PNG export covers the current page only, and editing is available in chats
   only.
-- Design fullscreen leaves a small grey strip between the canvas and the
-  follow-up composer.
+- Design: a new text or shape layer is placed in the page centre and can
+  overlap existing content; the web app has no Design editor to compare with.
 - Website fullscreen in the dev fixture has no image, so the image slot of the
   article order is proven by frame order only when an image is present.

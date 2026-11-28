@@ -278,6 +278,13 @@ struct EmbedCompactMoreMenu: View {
 
 // MARK: - Follow-up composer
 
+/// Set by embed content while its own text input has focus (Design text layer),
+/// so the fullscreen hides the follow-up composer for that time.
+struct EmbedContentTextEditingKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// EmbedFollowupComposer: the sticky "Ask a follow-up" input at the bottom of
 /// every content fullscreen. Sending hands the text plus a reference to this
 /// embed to the chat composer, which runs the normal PII-checked send.

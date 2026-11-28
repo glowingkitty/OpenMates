@@ -64,10 +64,12 @@ private struct DesignEditorBody: View {
     }
 
     private var place: EmbedEditPlace {
-        guard let chatId, !chatId.isEmpty else { return EmbedEditPlace(readOnly: true) }
         #if DEBUG
+        // UI-test runs with the local fake version client edit a stored personal Project design.
+        if DevPreviewEmbedVersions.enabled { return EmbedEditPlace(projectId: DevPreviewEmbedVersions.projectId) }
         if chatId == "dev-embed-preview-chat" { return EmbedEditPlace(readOnly: true) }
         #endif
+        guard let chatId, !chatId.isEmpty else { return EmbedEditPlace(readOnly: true) }
         return EmbedEditPlace(chatId: chatId, chatTeamId: OfflineStore.shared.loadChat(id: chatId)?.teamId)
     }
 
@@ -95,6 +97,7 @@ private struct DesignEditorBody: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("design-workspace")
         .accessibilityValue(editing ? "edit" : "view")
+        .preference(key: EmbedContentTextEditingKey.self, value: editing && textFocused)
         .embedChrome(chrome)
         .onDisappear { exporter.cancel() }
     }
@@ -317,6 +320,8 @@ private struct DesignEditorBody: View {
         }
         .padding(.horizontal, .spacing4).padding(.vertical, .spacing3)
         .background(Color.grey0)
+        // Container, so the text field and tools keep their own identifiers.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("design-clipboard-controls")
     }
 
