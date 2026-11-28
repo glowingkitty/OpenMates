@@ -257,6 +257,18 @@ def ends_with_question(text: str) -> bool:
     return bool(lines) and lines[-1].rstrip(" *_)\"'").endswith("?")
 
 
+def state_label(chat: Chat) -> str:
+    """Why a non-idle chat holds its slot, in words: Claude Code's `shell` status means a
+    foreground shell command is running (e.g. a CI wait), not that the chat exited (2026-11-28)."""
+    if chat.status == "shell":
+        busy = [command for command in chat.children if TOOL_SERVER_MARKER not in command.lower()]
+        if not busy:
+            return "running a shell command"
+        shown = re.search(r"\beval '(.+?)' < /dev/null", busy[0]) or re.search(r"\beval (.+)", busy[0])
+        return f"running a shell command: {(shown.group(1) if shown else busy[0]).strip()[:60]}"
+    return f"state is {chat.status or 'unknown'}"
+
+
 def hard_blocker(chat: Chat, own_session_id: str, now: float | None = None) -> str | None:
     if chat.protected:
         return "protected by operator"
@@ -265,7 +277,7 @@ def hard_blocker(chat: Chat, own_session_id: str, now: float | None = None) -> s
     if own_session_id and chat.session_id == own_session_id:
         return "this chat runs the script"
     if chat.status != "idle":
-        return f"state is {chat.status or 'unknown'}"
+        return state_label(chat)
     if chat.waiting_for:
         return f"waits for {chat.waiting_for}"
     busy = [command for command in chat.children if TOOL_SERVER_MARKER not in command.lower()]
@@ -757,7 +769,7 @@ def slot_reason(chat: Chat, now: float, config: dict) -> str:
     host-resources guard checks, but no slot.
     """
     if chat.status != "idle":
-        return f"state is {chat.status or 'unknown'}"
+        return state_label(chat)
     if chat.waiting_for:
         return f"waits for {chat.waiting_for}"
     if busy := [command for command in chat.children if TOOL_SERVER_MARKER not in command.lower()]:

@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_question
 import chat_compaction_handoff as handoff
+import chat_crash_watch as crash_watch
 import chat_usage_watch
 import claude_chat_waiters as waiters
 import claude_idle_chats as lifecycle
@@ -519,6 +520,8 @@ def cycle(directory: Path, now: float, *, dry_run: bool = False, notify: bool = 
         task_status.update({key: states[0] for key, states in short_ids.items() if len(states) == 1})
         waiters.settle_external_waits(directory, now, task_status, protected)
     registry = lifecycle.load_registry(directory)
+    # Chats whose process died mid-turn (2026-11-28 mass chat stop): resume and report them once.
+    crash_watch.run_live(directory, now, list(live.values()), notify=notify, dry_run=dry_run)
     cases = problems(directory, now, live, codex, status, protected, tasks)
     cases = current_cases(cases, directory, now, live, status, protected, tasks, registry)
     if dry_run:

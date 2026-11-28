@@ -97,6 +97,8 @@ chat_changes.
 python3 scripts/chat_recovery_watchdog.py --dry-run
 ```
 
+Each pass also runs the crash watch (`scripts/chat_crash_watch.py`). A pane chat seen at work whose process is gone on the next pass is marked crashed. It counts only when the lifecycle did not stop or archive it, there is no ✅ push for its last prompt and no /exit was typed. A crashed chat in this repository is resumed once with a check-state-first message. Chats of other projects are listed for a manual resume. Marco gets one Discord message per pass listing them. In the admission list, Claude Code's `shell` status reads as "running a shell command: <command>": the chat is alive and waits on that command. It has not exited.
+
 The recovery watchdog checks every minute. It compares meaningful transcript steps
 with the clock. Recovery starts after 30 minutes without a step, 10 minutes for
 production release work, or 10 minutes when a connector message stays unseen.
