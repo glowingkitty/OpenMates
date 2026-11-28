@@ -59,7 +59,8 @@ Facts (date, time, place, duration, what to bring) are easiest to scan as a shor
 QR codes: when qrCodes are given, reserve each as a square shape layer with id qr-1, qr-2 in that
 order, at least 132 units (35 mm) on A4 print, inside the margin, with a short label text next to it
 saying where it leads. The square becomes a real QR code automatically; do not draw modules yourself.
-Do not invent logos, sponsor marks or facts that the brief does not give.
+Do not invent logos, sponsor marks or facts that the brief does not give. No placeholder or filler text
+(such as "logo space", bracketed labels or decorative jargon): every line says something the reader needs.
 """
 Progress = Callable[[str, int], Awaitable[None]]
 

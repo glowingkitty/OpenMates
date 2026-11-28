@@ -12436,6 +12436,7 @@ features:
       e2e_tests:
       - frontend/apps/web_app/tests/components/content-image-gestures.spec.ts
       - frontend/apps/web_app/tests/components/design-document.spec.ts
+      - frontend/apps/web_app/tests/components/design-editor.spec.ts
       - frontend/apps/web_app/tests/components/design-embroidery-embed.spec.ts
       - frontend/apps/web_app/tests/components/design-embroidery-progress-card.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-header.spec.ts
@@ -12449,7 +12450,7 @@ features:
       - backend/tests/test_design_scene_layout.py
       - frontend/packages/ui/src/data/__tests__/designEmbroideryText.test.ts
       - backend/core/directus/extensions/embed-version-transaction/test/user-revisions.test.js
-      unit_test_files: 10
+      unit_test_files: 11
     apple:
       status: partial
       source: tests

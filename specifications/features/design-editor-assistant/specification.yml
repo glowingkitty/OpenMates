@@ -32,9 +32,14 @@ assertions:
     type: behavior
     must: >-
       Before the visual review, the draft is checked on its typed scene: on paper sizes (A6 to A1, Letter)
-      no text within 5 mm of the trim edge, no text smaller than 12 units (9 pt), no text overlapping other
-      text or covered by a later layer, and WCAG text contrast against what is painted behind it
-      (3:1 for large text, 4.5:1 otherwise). Findings are sent back to the author model as repair notes.
+      no text within 5 mm of the trim edge, no text smaller than 14 units (10.5 pt), no text box far taller
+      than its text, no text overlapping other text or covered by a later layer, and WCAG text contrast
+      against what is painted behind it (3:1 for large text, 4.5:1 otherwise). Findings are sent back to the
+      author model as repair notes. The visual review also rejects statements that the brief or its
+      guidelines do not give and placeholder or filler text. Privacy placeholders in the saved design
+      (names the chat's PII detection replaced) are shown and exported as the original when the chat
+      reveals them and as a short label such as [PERSON_NAME_1] otherwise; the saved and edited design
+      keeps the placeholder.
   - id: design-editor.assistant.qr
     type: behavior
     must: >-

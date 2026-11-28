@@ -11,6 +11,8 @@
   import DesignLayers from './DesignLayers.svelte';
   import DesignProperties from './DesignProperties.svelte';
   import DesignPageThumbnail from './DesignPageThumbnail.svelte';
+  import { displayDesign, displayDesignPage } from './designPII';
+  import { embedPIIStore } from '../../../../stores/embedPIIStore';
   import { DesignExportImageError, exportDesign, type DesignExportFormat } from './designExport';
   import { DEFAULT_LAYER_COLOR, DESIGN_PAGE_CAP, PREVIEW_LAYER_CAP, type DesignDocument, type DesignLayer } from './designDocument';
 
@@ -65,6 +67,8 @@
   }
 
   const activePage = $derived(document.pages[pageIndex]);
+  // Viewing and export show the chat's privacy placeholders as originals or short labels; editing keeps the saved text.
+  const shownPage = $derived(editing ? activePage : displayDesignPage(activePage, $embedPIIStore.mappings, $embedPIIStore.revealed));
   const selected = $derived(activePage.layers.find((layer) => layer.id === selectedId) ?? null);
   const canPaste = $derived(copied !== null && activePage.layers.length < PREVIEW_LAYER_CAP);
   const canAddLayer = $derived(revision && activePage.layers.length < PREVIEW_LAYER_CAP);
@@ -234,8 +238,8 @@
     if (exportTask || editing || !allowExport) return;
     const controller = new AbortController();
     const epoch = getWorkspaceCacheEpoch();
-    const design = document;
-    const page = activePage;
+    const design = displayDesign(document, $embedPIIStore.mappings, $embedPIIStore.revealed);
+    const page = design.pages[pageIndex];
     const imageSource = { readAsset: readExportImage, previewImages: canvas?.decodedPreviewImages() };
     exportTask = controller;
     exportOpen = false;
@@ -340,7 +344,7 @@
 
       <div class="canvas-area">
         {#key activePage.id}
-          <DesignCanvas bind:this={canvas} page={activePage} {editing} selection={selected} bind:zoom
+          <DesignCanvas bind:this={canvas} page={shownPage} {editing} selection={selected} bind:zoom
             onSelect={select} onCommit={changeLayer} onDoubleClick={editText} {readImage} />
         {/key}
 
@@ -354,7 +358,7 @@
               <div class="page-menu" id="design-pages" aria-label="Design pages">
                 {#each document.pages as page, index (page.id)}
                   <button type="button" aria-current={pageIndex === index ? 'page' : undefined} data-testid={`design-page-${page.id}`} onclick={() => openPage(index)}>
-                    <DesignPageThumbnail {page} />
+                    <DesignPageThumbnail page={displayDesignPage(page, $embedPIIStore.mappings, $embedPIIStore.revealed)} />
                     {page.name}
                   </button>
                 {/each}

@@ -1,6 +1,8 @@
 // figma-visual-proof: not-required. Original sample documents.
 import { collage, flyer, mockup, social, stressDesign } from './designExamples';
 import type { DesignDocument } from './designDocument';
+import { setEmbedPIIState } from '../../../../stores/embedPIIStore';
+import type { PIIMapping } from '../../../../types/chat';
 
 export const layout = 'fill';
 
@@ -21,8 +23,28 @@ function stressFixture(count: number) {
 
 export default fixture(flyer);
 
+// The tagline names a person the chat's privacy detection replaced before sending.
+const personPlaceholder = '[PERSON_NAME_1_db744ecf012e430f]';
+const privateFlyer: DesignDocument = {
+  ...flyer,
+  pages: flyer.pages.map((page) => ({
+    ...page,
+    layers: page.layers.map((layer) => layer.id === 'tagline' && layer.kind === 'text'
+      ? { ...layer, text: `Hosted by ${personPlaceholder}` }
+      : layer)
+  }))
+};
+const personMappings: PIIMapping[] = [{ placeholder: personPlaceholder, original: 'Claude', type: 'PERSON_NAME' }];
+
+function privacyFixture(revealed: boolean) {
+  setEmbedPIIState(personMappings, revealed);
+  return fixture(privateFlyer);
+}
+
 export const variants = {
   'flyer-edit': fixture(flyer, 'edit'),
+  get 'privacy-hidden'() { return privacyFixture(false); },
+  get 'privacy-revealed'() { return privacyFixture(true); },
   'saved-edit': { ...fixture(flyer), revision: { version: 1, save: async () => {} } },
   collage: fixture(collage),
   'social-post': fixture(social),

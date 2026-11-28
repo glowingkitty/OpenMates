@@ -45,6 +45,16 @@ def test_title_blocked_by_body_shrinks_to_fit():
 
 
 # contract-test: supporting surface=gui.web assertions=slides.fit.text
+def test_text_below_the_room_readable_size_is_raised_and_still_fits():
+    deck = normalise_slides_markup(_deck(
+        '<slide layout="content"><text x="64" y="300" w="1792" h="40" role="body" size="16">'
+        'Bring your laptop and an OpenRouter key</text><notes>n</notes></slide>'))
+    fitted, report = fit_deck_text(deck)
+    assert report.enlarged == ["s1/e1"] and not report.still_overflowing
+    assert 'size="24"' in fitted.markup and 'size="16"' not in fitted.markup
+
+
+# contract-test: supporting surface=gui.web assertions=slides.fit.text
 def test_long_list_moves_remaining_items_to_a_continuation_slide():
     deck = normalise_slides_markup(_deck(
         f'<slide layout="content"><text x="64" y="64" w="1792" h="120" role="title" size="64">Prepare</text>'

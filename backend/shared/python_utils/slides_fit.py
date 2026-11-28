@@ -48,13 +48,14 @@ class FitReport:
     """What the fit pass changed, for logs and the assistant's follow-up."""
 
     grown: list[str] = field(default_factory=list)
+    enlarged: list[str] = field(default_factory=list)
     shrunk: list[str] = field(default_factory=list)
     split: list[str] = field(default_factory=list)
     still_overflowing: list[str] = field(default_factory=list)
 
     @property
     def changed(self) -> bool:
-        return bool(self.grown or self.shrunk or self.split)
+        return bool(self.grown or self.enlarged or self.shrunk or self.split)
 
 
 def _attrs(source: str) -> dict[str, str]:
@@ -201,6 +202,13 @@ def _fit_slide(lines: list[str], fonts: dict[str, str], canvas_height: int, slid
         weight = text.attrs.get("weight", "normal")
         bold = weight == "bold" or (weight.isdigit() and int(weight) >= 600) or "<b>" in text.content
         size = float(text.attrs.get("size", DEFAULT_SIZE))
+        if size < MIN_SIZE:
+            # Text below the room-readable size is raised to it; the steps below then grow,
+            # split or (down to this floor) shrink it like any other text.
+            size = MIN_SIZE
+            text.attrs["size"] = str(MIN_SIZE)
+            lines[index] = _serialise(text)
+            report.enlarged.append(label)
         if _fits(text, size, box[3], face, bold):
             continue
         bottom = _room_below(lines, text, box, canvas_height)

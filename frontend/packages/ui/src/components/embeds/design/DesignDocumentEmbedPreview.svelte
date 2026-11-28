@@ -5,6 +5,8 @@
   import ResultEmbedCard from '../ResultEmbedCard.svelte';
   import DesignPageThumbnail from './editor/DesignPageThumbnail.svelte';
   import type { DesignDocument } from './editor/designDocument';
+  import { displayDesignPage } from './editor/designPII';
+  import { embedPIIStore } from '../../../stores/embedPIIStore';
 
   interface Props {
     id: string;
@@ -23,7 +25,7 @@
       <ResultEmbedCard {title}>
         {#snippet media()}
           <div class="thumbnail" data-testid="design-embed-thumbnail">
-            <DesignPageThumbnail page={design.pages[0]} card />
+            <DesignPageThumbnail page={displayDesignPage(design.pages[0], $embedPIIStore.mappings, $embedPIIStore.revealed)} card />
           </div>
         {/snippet}
       </ResultEmbedCard>

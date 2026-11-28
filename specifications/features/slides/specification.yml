@@ -223,8 +223,9 @@ assertions:
     type: behavior
     must: >
       Slide text is never silently cut off at its box. When an assistant deck
-      or edit is saved, each positioned text that does not fit is fixed in
-      this order: its box grows into free space below it, its type shrinks
+      or edit is saved, text set below 24 units (too small to read in a room)
+      is first raised to 24, and each positioned text that does not fit is
+      fixed in this order: its box grows into free space below it, its type shrinks
       (lists to 85 percent, other text to 70 percent of the chosen size, never
       below 24 units), and a list that still does not fit moves its remaining
       items onto a continuation slide with the same layout. The web renderer

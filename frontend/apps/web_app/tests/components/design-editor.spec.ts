@@ -1,5 +1,6 @@
 // playwright-account: not_required reason=isolated_component_preview
 // contract-test-file: tooling
+import { readFileSync } from 'node:fs';
 import type { Page, TestInfo } from '@playwright/test';
 import { test, expect } from '../helpers/cookie-audit';
 import { waitForComponentPreview } from '../helpers/component-preview';
@@ -144,6 +145,32 @@ test.describe('desktop design preview', () => {
     await expect(workspace(page)).toHaveAttribute('data-layers', '1000');
     await expect(page.locator('[data-testid^="design-layer-"]')).toHaveCount(40);
     await shot(page, info, 'desktop-light-stress');
+  });
+});
+
+test.describe('design privacy placeholders', () => {
+  test.use({ viewport: { width: 1280, height: 860 }, reducedMotion: 'reduce' });
+
+  // contract-test: supporting surface=gui.web assertions=design-editor.assistant.print
+  test('shows and exports the original when the chat reveals it, a short label otherwise', async ({ page }, info) => {
+    const exported = async () => {
+      await page.getByTestId('design-export-toggle').click();
+      const download = page.waitForEvent('download');
+      await page.getByTestId('design-export-svg').click();
+      const file = await (await download).path();
+      return readFileSync(file, 'utf8');
+    };
+    await openDesign(page, 'dark', 1280, 'privacy-revealed');
+    await shot(page, info, 'desktop-dark-privacy-revealed');
+    const revealed = await exported();
+    expect(revealed).toContain('Hosted by Claude');
+    expect(revealed).not.toContain('PERSON_NAME');
+    await openDesign(page, 'dark', 1280, 'privacy-hidden');
+    await shot(page, info, 'desktop-dark-privacy-hidden');
+    const hidden = await exported();
+    expect(hidden).toContain('Hosted by [PERSON_NAME_1]');
+    expect(hidden).not.toContain('db744ecf');
+    expect(hidden).not.toContain('Claude');
   });
 });
 

@@ -787,7 +787,7 @@ specifications:
     version: 1
     status: draft
     path: features/design-editor-assistant
-    fingerprint: 28c1c9c9b2b75292497a807f3d13bf594ba4c4e5ad008e4d48ddde798bceaca1
+    fingerprint: 8cc329f72d2d084c7f11a020238d38cc98fcef3c49da5b816704b5cab7f65581
     required_applies_to:
     - cli
     - gui.web
@@ -1074,7 +1074,7 @@ specifications:
     version: 2
     status: draft
     path: features/slides
-    fingerprint: e02bf7d6933e601c01aef507883edf5bae86c5d77364e1f263392e822b85b891
+    fingerprint: 82effd7e402b97d581840677f4d90c57a2e8fbdc947e8540dec8012048bd9bd6
     required_applies_to:
     - rest_api
     - cli
@@ -10852,7 +10852,7 @@ assertions:
     specification: feature.design-editor-assistant@1
     specification_id: feature.design-editor-assistant
     type: behavior
-    fingerprint: 0ceae1cd58474893e57c6d27272a5e08faef75204a8d0d2f042e996335d49cfd
+    fingerprint: 72a8b1b81d52bcd69083ad3b734a41dbdc612d86205e945212a5ddbc3f60af15
     required_applies_to:
     - cli
     - gui.web
@@ -15028,7 +15028,7 @@ assertions:
     specification: feature.slides@2
     specification_id: feature.slides
     type: behavior
-    fingerprint: bb6fec0468f5f4aa62f7ba9e777083ad92440425e872b271582bea006ea7f510
+    fingerprint: ef16eaa27f5ce284f2379b22e4c5f57e3c435c4396fb2d477cc77af468e688fc
     required_applies_to:
     - rest_api
     - cli
