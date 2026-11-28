@@ -173,6 +173,19 @@ def default_operation_source_id(
 FENCE_WRITTEN_TOOLS = frozenset({"project_create_file", "project_update_file"})
 
 
+def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
+    """`code-run` when a connected source of the focused Project may run commands.
+
+    Machine-folder Project chats are told to check a change before committing it;
+    without this the preprocessor's shortlist often leaves the command tool out.
+    Each command still waits for approval on the machine.
+    """
+    for source in sources or []:
+        if source.get("status") == "connected" and "run_command" in (source.get("capabilities") or []):
+            return {"code-run"}
+    return set()
+
+
 def build_project_file_tools(*, code_fences: bool = False) -> list[dict[str, Any]]:
     """The Project file tools; with ``code_fences`` files are written as reply code fences instead."""
     tools = _project_file_tools()
@@ -451,7 +464,8 @@ def build_project_focus_prompt(
             "named another subfolder), so they land in that folder. "
             "Your edits live in this chat's own worktree of that folder, so the user's folder does not change "
             "until you apply them. Finish every request that changes files (also a follow-up that undoes an "
-            "earlier change) in the same reply: run a quick check of the changed files as a command, call "
+            "earlier change) in the same reply: run a quick check of the changed files as a code-run command "
+            "(target remote_source, argv; e.g. git diff --check), call "
             "project_commit with one short line, then project_apply (the user approves it on the machine "
             "before it lands), and report the short commit id and whether it was pushed. Stop before the "
             "commit only when the user says not to apply the change yet. "

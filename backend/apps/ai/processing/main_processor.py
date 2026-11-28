@@ -194,6 +194,7 @@ from backend.apps.ai.processing.task_runtime_tools import build_task_runtime_too
 from backend.apps.ai.processing.project_file_tools import (
     PROJECT_FILE_TOOL_TO_OPERATION,
     build_project_file_tools,
+    project_command_skills,
     build_project_focus_prompt,
     build_project_source_routing_context,
     default_operation_source_id,
@@ -5057,6 +5058,13 @@ async def handle_main_processing(
             logger.warning("%s Project source discovery failed closed", log_prefix, exc_info=True)
             active_project_sources = []
     request_data.active_project_focus = active_project_focus
+    command_skills = project_command_skills(active_project_sources) if active_project_focus else set()
+    if command_skills and not user_requested_skills_only:
+        preselected_skills = (preselected_skills or set()) | command_skills
+        if selected_app_ids is not None:
+            selected_app_ids.add("code")
+        logger.info("%s Added Project command skill(s) for a connected machine source: %s",
+                    log_prefix, sorted(command_skills))
     request_data.current_project = (
         {
             **{

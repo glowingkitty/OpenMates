@@ -89,6 +89,7 @@ def test_a_new_app_is_written_with_the_file_tools_in_every_project() -> None:
     # A plain change request ends in check, commit and an approved apply, not in the chat worktree.
     assert "Finish every request that changes files" in prompt
     assert "project_commit" in prompt and "project_apply" in prompt
+    assert "target remote_source" in prompt
     # Hosted Projects also write a new app with the file tools, so its files are Project files.
     hosted = build_project_focus_prompt(focus, [])
     assert "do not emit an application_preview block" in hosted
@@ -100,3 +101,16 @@ def test_a_new_app_is_written_with_the_file_tools_in_every_project() -> None:
     for text in (prompt, hosted):
         assert "replaces the general runnable-web-app rule" in text
         assert "not even after the files are written" in text
+
+
+# contract-test: supporting surface=rest_api assertions=projects.creation.machine-folder
+def test_a_connected_machine_source_that_runs_commands_offers_code_run() -> None:
+    from backend.apps.ai.processing.project_file_tools import project_command_skills
+
+    machine = {"source_id": "machine-folder", "status": "connected",
+               "capabilities": ["read", "run_command", "write_request"]}
+    assert project_command_skills([machine]) == {"code-run"}
+    # Offline machines or sources without the command capability add nothing.
+    assert project_command_skills([{**machine, "status": "offline"}]) == set()
+    assert project_command_skills([{**machine, "capabilities": ["read", "write_request"]}]) == set()
+    assert project_command_skills(None) == set()

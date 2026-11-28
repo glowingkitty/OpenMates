@@ -180,7 +180,9 @@ async function waitForDeployedSettings(page: Page, done: (lines: string[]) => bo
   while (Date.now() - started < DEPLOY_TIMEOUT) {
     await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
     const profile = page.locator('[data-testid="profile-container"][role="button"]');
-    if (!(await profile.isVisible({ timeout: 30_000 }).catch(() => false))) await loginToTestAccount(page);
+    // isVisible() never waits: give the stored session time to restore before logging in again.
+    const signedIn = await profile.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false);
+    if (!signedIn) await loginToTestAccount(page);
     lines = await settingsLines(page);
     if (done(lines)) return lines;
     await closeSettings(page);
