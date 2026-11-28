@@ -146,6 +146,18 @@ jobs:
           $CLI server start --path "$NATIVE_SOURCE_INSTALL_PATH"
           python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_chat_readiness.py" --mode source --milestone restart --output "$GITHUB_WORKSPACE/test-results/selfhost-chat-readiness-source-restart.json"
           $CLI server stop --path "$NATIVE_SOURCE_INSTALL_PATH"
+          # Name the container-created (root-owned) paths that block uninstall.
+          for candidate in .env .openmates .openmates/app-packages .openmates/runtime-health .cursor test-results; do
+            if [ -e "$NATIVE_SOURCE_INSTALL_PATH/$candidate" ]; then
+              echo "candidate $candidate: owner $(stat -c %u "$NATIVE_SOURCE_INSTALL_PATH/$candidate") type $(stat -c %F "$NATIVE_SOURCE_INSTALL_PATH/$candidate")"
+            fi
+          done
+          echo "root-owned entries at top level: $(find "$NATIVE_SOURCE_INSTALL_PATH" -mindepth 1 -maxdepth 1 -user 0 | wc -l)"
+          for top in backend frontend packages shared docs scripts specifications tests .openmates .cursor test-results; do
+            count=$(find "$NATIVE_SOURCE_INSTALL_PATH/$top" -user 0 2>/dev/null | wc -l)
+            [ "$count" -gt 0 ] && echo "root-owned under $top: $count (min depth $(find "$NATIVE_SOURCE_INSTALL_PATH/$top" -user 0 -printf '%d\n' 2>/dev/null | sort -n | head -1))"
+          done
+          echo "root-owned anywhere: $(find "$NATIVE_SOURCE_INSTALL_PATH" -user 0 2>/dev/null | wc -l)"
           $CLI server uninstall --path "$NATIVE_SOURCE_INSTALL_PATH" --yes
           test -z "$(docker ps -aq --filter label=com.docker.compose.project)"
 
@@ -304,6 +316,8 @@ jobs:
           OPENMATES_NATIVE_STATE_DIR: ${{ env.NATIVE_STATE_DIR }}
         run: |
           mkdir -p "$GITHUB_WORKSPACE/test-results"
+          # Video is always on in CI; system Chrome does not ship Playwright's ffmpeg.
+          npx playwright install ffmpeg
           npx playwright test tests/selfhost-smoke.spec.ts --reporter=json > "$GITHUB_WORKSPACE/test-results/selfhost-smoke-playwright.json"
 
       - name: Show self-hosted status and logs

@@ -1,8 +1,8 @@
 """
 Local OpenAI-compatible LLM provider adapters.
 
-Supports self-hosted Ollama, LM Studio, and custom OpenAI-compatible servers
-configured through provider overlay YAML files. The model creator remains the
+Supports self-hosted Ollama, llama.cpp (llama-server), vLLM, LM Studio and custom
+OpenAI-compatible servers configured through provider overlay YAML files. The model creator remains the
 normal provider namespace (for example alibaba/qwen3-8b-local), while the
 server entry routes the request to a local runtime such as ollama or lm_studio.
 """
@@ -42,12 +42,50 @@ LOCAL_SERVER_DEFAULTS = {
         "base_url": "http://host.docker.internal:1234/v1",
         "api_key": "lm-studio",
     },
+    "llama_cpp": {
+        "name": "llama.cpp server",
+        "base_url": "http://host.docker.internal:8080/v1",
+        "api_key": "llama-cpp",
+    },
+    "vllm": {
+        "name": "vLLM",
+        "base_url": "http://host.docker.internal:8100/v1",
+        "api_key": "vllm",
+    },
     "custom_openai_compatible": {
         "name": "Custom OpenAI-compatible API",
         "base_url": "",
         "api_key": "local",
     },
 }
+
+
+# Slow CPU inference can take minutes before the first token; callers may raise or
+# lower this per server with `timeout_seconds` in the local model overlay.
+DEFAULT_LOCAL_TIMEOUT_SECONDS = 600.0
+
+
+def _friendly_error(exc: Exception, server_name: str, base_url: str) -> str:
+    """Explain unreachable endpoints and missing capabilities in user-readable terms."""
+    if AsyncOpenAI is not None:
+        import openai  # type: ignore
+
+        if isinstance(exc, openai.APIConnectionError):
+            return (
+                f"Cannot reach {server_name} at {base_url}. Check that the server is running, "
+                "listens on an address reachable from the Docker containers (not only 127.0.0.1), "
+                "and that the base URL is correct. From Docker use host.docker.internal for the host machine."
+            )
+        if isinstance(exc, openai.AuthenticationError):
+            return f"{server_name} rejected the API key. Set the matching api_key for this local model."
+        if isinstance(exc, openai.NotFoundError):
+            return f"{server_name} does not know this model id (404). List valid ids at {base_url}/models."
+        if isinstance(exc, openai.BadRequestError):
+            return (
+                f"{server_name} rejected the request: {exc}. If it mentions tools, images or a chat template, "
+                "the model or server does not support that capability."
+            )
+    return str(exc)
 
 
 def _find_server_config(server_id: str, model_id: str) -> Dict[str, Any]:
@@ -72,9 +110,14 @@ def _resolve_server_settings(server_id: str, model_id: str) -> Dict[str, Any]:
         raise ValueError(f"Local server '{server_id}' for model '{model_id}' has no base_url configured.")
 
     api_key = server.get("api_key") or defaults.get("api_key") or "local"
+    timeout_seconds = DEFAULT_LOCAL_TIMEOUT_SECONDS
+    raw_timeout = server.get("timeout_seconds")
+    if isinstance(raw_timeout, (int, float)) and not isinstance(raw_timeout, bool) and raw_timeout > 0:
+        timeout_seconds = float(raw_timeout)
     return {
         "base_url": base_url,
         "api_key": str(api_key),
+        "timeout_seconds": timeout_seconds,
         "supports_tools": bool(server.get("supports_tools", False)),
         "server_name": server.get("name") or defaults.get("name") or server_id,
     }
@@ -149,7 +192,17 @@ async def _invoke_local_openai_compatible_chat_completions(
         return UnifiedOpenAIResponse(task_id=task_id, model_id=model_id, success=False, error_message=error_msg)
 
     settings = _resolve_server_settings(server_id, model_id)
-    client = AsyncOpenAI(api_key=settings["api_key"], base_url=settings["base_url"])
+    client = AsyncOpenAI(
+        api_key=settings["api_key"],
+        base_url=settings["base_url"],
+        timeout=settings["timeout_seconds"],
+        max_retries=0,
+    )
+    if tools and not settings["supports_tools"]:
+        logger.warning(
+            "[%s] %s model %s is not marked supports_tools; sending the request without tools.",
+            task_id, settings["server_name"], model_id,
+        )
     mapped_tools = _map_tools_to_openai_format(tools) if tools and settings["supports_tools"] else None
     token_breakdown = calculate_token_breakdown(messages, model_id, tools=mapped_tools)
 
@@ -204,9 +257,13 @@ async def _invoke_local_openai_compatible_chat_completions(
 
                 if delta is not None and getattr(delta, "tool_calls", None):
                     for tc_delta in delta.tool_calls:
-                        tc_id = getattr(tc_delta, "id", None) or str(getattr(tc_delta, "index", 0))
+                        # vLLM and llama.cpp send the id only in the first delta of a call;
+                        # later argument deltas carry just the index, so key by index.
+                        tc_id = str(getattr(tc_delta, "index", None) if getattr(tc_delta, "index", None) is not None else getattr(tc_delta, "id", "0"))
                         if tc_id not in tool_calls_buffer:
-                            tool_calls_buffer[tc_id] = {"id": tc_id, "function": {"name": "", "arguments": ""}}
+                            tool_calls_buffer[tc_id] = {"id": getattr(tc_delta, "id", None) or tc_id, "function": {"name": "", "arguments": ""}}
+                        elif getattr(tc_delta, "id", None):
+                            tool_calls_buffer[tc_id]["id"] = tc_delta.id
                         function_obj = getattr(tc_delta, "function", None)
                         if function_obj is not None:
                             fn_name = getattr(function_obj, "name", None)
@@ -229,7 +286,7 @@ async def _invoke_local_openai_compatible_chat_completions(
                         except Exception as exc:
                             parsing_error = f"Failed to parse tool args: {exc}"
                         yield ParsedOpenAIToolCall(
-                            tool_call_id=str(finished_id),
+                            tool_call_id=str(finished_tc["id"]),
                             function_name=finished_tc["function"].get("name", ""),
                             function_arguments_raw=str(args_raw or ""),
                             function_arguments_parsed=parsed_args,
@@ -260,7 +317,7 @@ async def _invoke_local_openai_compatible_chat_completions(
             )
         except Exception as exc:
             logger.error("[%s] Local OpenAI-compatible streaming error: %s", task_id, exc, exc_info=True)
-            yield f"[ERROR: Local OpenAI-compatible streaming error: {exc}]"
+            yield f"[ERROR: {_friendly_error(exc, settings['server_name'], settings['base_url'])}]"
 
     if stream:
         return _iterate_stream()
@@ -293,7 +350,7 @@ async def _invoke_local_openai_compatible_chat_completions(
         )
     except Exception as exc:
         logger.error("[%s] Local OpenAI-compatible API error: %s", task_id, exc, exc_info=True)
-        return UnifiedOpenAIResponse(task_id=task_id, model_id=model_id, success=False, error_message=str(exc))
+        return UnifiedOpenAIResponse(task_id=task_id, model_id=model_id, success=False, error_message=_friendly_error(exc, settings["server_name"], settings["base_url"]))
 
 
 async def invoke_ollama_chat_completions(**kwargs: Any) -> Union[UnifiedOpenAIResponse, AsyncIterator[Union[str, ParsedOpenAIToolCall, OpenAIUsageMetadata]]]:
@@ -306,3 +363,11 @@ async def invoke_lm_studio_chat_completions(**kwargs: Any) -> Union[UnifiedOpenA
 
 async def invoke_custom_openai_compatible_chat_completions(**kwargs: Any) -> Union[UnifiedOpenAIResponse, AsyncIterator[Union[str, ParsedOpenAIToolCall, OpenAIUsageMetadata]]]:
     return await _invoke_local_openai_compatible_chat_completions(server_id="custom_openai_compatible", **kwargs)
+
+
+async def invoke_llama_cpp_chat_completions(**kwargs: Any) -> Union[UnifiedOpenAIResponse, AsyncIterator[Union[str, ParsedOpenAIToolCall, OpenAIUsageMetadata]]]:
+    return await _invoke_local_openai_compatible_chat_completions(server_id="llama_cpp", **kwargs)
+
+
+async def invoke_vllm_chat_completions(**kwargs: Any) -> Union[UnifiedOpenAIResponse, AsyncIterator[Union[str, ParsedOpenAIToolCall, OpenAIUsageMetadata]]]:
+    return await _invoke_local_openai_compatible_chat_completions(server_id="vllm", **kwargs)

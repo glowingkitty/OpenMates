@@ -74,7 +74,7 @@
     {
       "path": "assets/selfhost/core/docker-compose.selfhost.yml",
       "source": "backend/core/docker-compose.selfhost.yml",
-      "sha256": "4f9f39e3e4f71478907041a73b5b3bc694c80bd52114d1c1d535d2d9af4f0f77"
+      "sha256": "70b945273087fa1b5b91588b83fedb39c2beee4c4e68e0f71c6eaf9dfe9d6ba6"
     },
     {
       "path": "assets/selfhost/core/monitoring/alertmanager/alertmanager.yml",

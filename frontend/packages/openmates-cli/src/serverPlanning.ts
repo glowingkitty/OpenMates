@@ -511,6 +511,35 @@ export function resolveServiceSelection(roleValue: ServerRole | string | undefin
   return base.filter((service) => !excluded.has(service));
 }
 
+/**
+ * Service names defined under top-level `services:` in Compose YAML texts.
+ * The installed Compose file belongs to the installed image release, which can
+ * be older than the CLI (the stable channel trails npm releases), so the CLI
+ * must never ask Compose to start a service that this file does not define.
+ */
+export function composeDefinedServices(composeTexts: string[]): Set<string> {
+  const names = new Set<string>();
+  for (const text of composeTexts) {
+    let inServices = false;
+    for (const line of text.split("\n")) {
+      if (/^services:\s*$/.test(line)) { inServices = true; continue; }
+      if (/^\S/.test(line)) { inServices = false; continue; }
+      const match = inServices ? /^ {2}([A-Za-z0-9][A-Za-z0-9_.-]*):\s*$/.exec(line) : null;
+      if (match) names.add(match[1]);
+    }
+  }
+  return names;
+}
+
+/** Split default services into those the installed Compose files define and those they lack. */
+export function partitionDefinedServices(services: string[], defined: Set<string>): { kept: string[]; missing: string[] } {
+  if (!defined.size) return { kept: [...services], missing: [] };
+  return {
+    kept: services.filter((service) => defined.has(service)),
+    missing: services.filter((service) => !defined.has(service)),
+  };
+}
+
 export function appendSelectedServices(args: string[], selectedServices: string[], filterRequested: boolean): string[] {
   return filterRequested ? [...args, ...selectedServices] : args;
 }

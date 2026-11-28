@@ -114,7 +114,7 @@ LLM_PROVIDER_VAULT_PATHS = (
     "kv/data/providers/inception_labs",
 )
 
-LOCAL_LLM_SERVER_IDS = {"ollama", "lm_studio", "custom_openai_compatible"}
+LOCAL_LLM_SERVER_IDS = {"ollama", "lm_studio", "llama_cpp", "vllm", "custom_openai_compatible"}
 
 
 def _has_configured_secret_value(value: Optional[str]) -> bool:

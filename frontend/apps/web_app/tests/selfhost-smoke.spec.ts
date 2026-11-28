@@ -15,7 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { openSignupInterface, loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { openSignupInterface, loginToTestAccount, startNewChat, sendMessage, waitForAssistantMessage } = require('./helpers/chat-test-helpers');
 const { getE2EDebugUrl, setToggleChecked } = require('./signup-flow-helpers');
 
 const SELFHOST_API_URL = process.env.SELFHOST_API_URL || 'http://localhost:8000';
@@ -27,6 +27,15 @@ const SELFHOST_INSTALL_PATH = process.env.SELFHOST_INSTALL_PATH || '/tmp/openmat
 const OPENMATES_CLI_PATH = process.env.OPENMATES_CLI_PATH || '';
 
 test.describe.configure({ retries: 0 });
+// Keep browser warnings so a missing invite field names its cause.
+test.beforeEach(({ page }) => recordBrowserConsole(page));
+// A failed self-host test prints the browser's last errors and send/sync lines, so a
+// broken client path is named in the CI log instead of only a timeout.
+test.afterEach(async ({ page }: { page: any }, testInfo: any) => {
+ if (testInfo.status === testInfo.expectedStatus) return;
+ const lines = browserConsole.get(page) ?? [];
+ console.log(`Browser console for "${testInfo.title}" (${lines.length} lines, last 60):\n${lines.slice(-60).join('\n')}`);
+});
 
 function readInstallEnv(name: string): string {
  const envPath = path.join(SELFHOST_INSTALL_PATH, '.env');
@@ -79,12 +88,36 @@ function readRecoveryCode(email: string): string {
  }).trim();
 }
 
-async function completeRequiredInvite(page: any, inviteCode: string): Promise<void> {
+const browserConsole = new WeakMap<object, string[]>();
+
+function recordBrowserConsole(page: any): void {
+ if (browserConsole.has(page)) return;
+ const lines: string[] = [];
+ browserConsole.set(page, lines);
+ page.on('console', (m: any) => {
+  if (['error', 'warning'].includes(m.type()) || /AuthSession|requireInviteCode|rust|worker|send|websocket|sync/i.test(m.text())) lines.push(`${m.type()}: ${m.text().slice(0, 300)}`);
+ });
+ page.on('pageerror', (e: Error) => lines.push(`pageerror: ${String(e).slice(0, 300)}`));
+}
+
+async function expectInviteInput(page: any, timeout: number): Promise<any> {
  const inviteInput = page.locator('input[maxlength="14"]').first();
+ try {
+  await expect(inviteInput).toBeVisible({ timeout });
+ } catch (error) {
+  // Name the cause: the session answer decides whether the invite field shows.
+  const session = await getBrowserSession(page).catch((e: Error) => ({ error: String(e) }));
+  const logs = (browserConsole.get(page) || []).slice(-25).join('\n');
+  throw new Error(`Invite field missing; /v1/auth/session returned ${JSON.stringify(session).slice(0, 600)}.\nBrowser console:\n${logs}\n${error}`);
+ }
+ return inviteInput;
+}
+
+async function completeRequiredInvite(page: any, inviteCode: string): Promise<void> {
  const signupForm = page.locator('form').filter({ has: page.locator('input[autocomplete="username"]') });
  // The self-host fixture stays in invite_only mode after admin promotion.
  // Its form can briefly appear before the session response supplies that rule.
- await expect(inviteInput).toBeVisible({ timeout: 15000 });
+ const inviteInput = await expectInviteInput(page, 15000);
  await inviteInput.fill(inviteCode);
  // The invite screen also renders a newsletter email input; wait for the
  // account form after real invite validation.
@@ -92,8 +125,10 @@ async function completeRequiredInvite(page: any, inviteCode: string): Promise<vo
 }
 
 function assertCliDefaultsToInstalledSelfHost(): void {
- const serverConfigPath = path.join(os.homedir(), '.openmates', 'server.json');
- expect(fs.existsSync(serverConfigPath), 'server install should persist ~/.openmates/server.json').toBe(true);
+ // The native CLI keeps its profile in the --state-dir it was given; the npm
+ // CLI uses ~/.openmates.
+ const serverConfigPath = path.join(process.env.NATIVE_STATE_DIR || path.join(os.homedir(), '.openmates'), 'server.json');
+ expect(fs.existsSync(serverConfigPath), 'server install should persist server.json in the CLI state directory').toBe(true);
  expect(readInstallEnv('VITE_API_URL'), 'the installer fixture must omit an API URL override').toBe('');
 
  const serverConfig = JSON.parse(fs.readFileSync(serverConfigPath, 'utf-8'));
@@ -256,7 +291,8 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
 	expect(status.is_self_hosted).toBe(true);
 	expect(status).not.toHaveProperty('payment_enabled');
 	expect(status).not.toHaveProperty('free_testing_credits');
-	expect(status.ai_models_configured).toBe(false);
+	// Keyless CI installs have no AI models; the live OpenRouter run (SELFHOST_LIVE_AI=1) has one key.
+	expect(status.ai_models_configured).toBe(process.env.SELFHOST_LIVE_AI === '1');
 
  const sessionResponse = await request.post(`${SELFHOST_API_URL}/v1/auth/session`);
  expect(sessionResponse.ok(), 'unauthenticated session endpoint should respond').toBe(true);
@@ -283,13 +319,11 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
  await expect(loginTabs).toBeVisible({ timeout: 15000 });
 	await loginTabs.getByRole('button', { name: /sign up/i }).click();
 	await expect(page.getByTestId('tab-signup')).toHaveClass(/active/);
-	await page.getByRole('button', { name: /continue/i }).click();
 	await expect(page.getByText('Free credits for testing')).toHaveCount(0);
 
- const inviteInput = page.locator('input[maxlength="14"]').first();
- await expect(inviteInput).toBeVisible({ timeout: 10000 });
- await inviteInput.fill(firstInviteCode);
- await expect(page.locator('input[autocomplete="email"]')).toBeVisible({ timeout: 15000 });
+ // The invite screen also has a newsletter email input; wait for the account
+ // form itself, or the fields get filled before validation re-renders them.
+ await completeRequiredInvite(page, firstInviteCode);
 
  await page.locator('input[autocomplete="email"]').fill(signupEmail);
  await page.locator('input[autocomplete="username"]').fill(signupUsername);
@@ -316,6 +350,10 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
 	expect(signedUpSession.ok, `session after signup failed with ${signedUpSession.status}`).toBe(true);
 	expect(signedUpSession.json.success).toBe(true);
 	expect(signedUpSession.json.user?.is_admin).toBe(false);
+
+	// docAssert('a self-hosted user with zero credits can still send messages')
+	await startNewChat(page);
+	await expect(page.locator('[data-action="buy-credits"]'), 'self-hosted instances have no credits to buy').toHaveCount(0);
 
 	const authMethodRoutes = await page.evaluate(async (apiUrl: string) => {
 		const [authResponse, legacyPaymentResponse] = await Promise.all([
@@ -538,11 +576,7 @@ test('self-hosted passkey signup and fresh local passkey login unwrap the same a
   await openSignupInterface(page, 30000);
   await page.getByTestId('tab-signup').click();
   await expect(page.getByTestId('tab-signup')).toHaveClass(/active/);
-  const basicsStatusResponse = page.waitForResponse((response: any) =>
-   response.url().endsWith('/v1/settings/server-status') && response.request().method() === 'GET'
-  );
-  await page.getByRole('button', { name: /continue/i }).click();
-  expect((await basicsStatusResponse).ok()).toBe(true);
+  // Signup opens directly on the basics form (no intro Continue step since 13 Nov).
   await completeRequiredInvite(page, inviteCode);
   const emailInput = page.locator('input[autocomplete="email"]');
   await emailInput.fill(signupEmail);
@@ -750,11 +784,7 @@ test('self-hosted account recovery schedules and cancels a reset while the old p
  await openSignupInterface(page, 30000);
  await page.getByTestId('tab-signup').click();
  await expect(page.getByTestId('tab-signup')).toHaveClass(/active/);
- const basicsStatusResponse = page.waitForResponse((response: any) =>
-  response.url().endsWith('/v1/settings/server-status') && response.request().method() === 'GET'
- );
- await page.getByRole('button', { name: /continue/i }).click();
- expect((await basicsStatusResponse).ok()).toBe(true);
+ // Signup opens directly on the basics form (no intro Continue step since 13 Nov).
  await completeRequiredInvite(page, inviteCode);
  const basicsEmailInput = page.locator('input[autocomplete="email"]');
  await basicsEmailInput.fill(email);
@@ -944,3 +974,80 @@ test('self-hosted account recovery schedules and cancels a reset while the old p
   await recoveryContext.close();
  }
 });
+
+// Live check for an instance whose only AI key is OpenRouter. It spends real
+// credit, so it is registered only when the operator sets SELFHOST_LIVE_AI=1 on
+// a throwaway install. Keyless CI never registers it, so the self-host contract
+// still sees exactly its four tests and nothing skipped.
+if (process.env.SELFHOST_LIVE_AI === '1') {
+// contract-test: direct surface=gui.web assertions=billing.self-host.cloud-guard
+test('self-hosted instance with only an OpenRouter key answers real chat turns', async ({ page }: { page: any }) => {
+ test.slow();
+ test.setTimeout(600000);
+ test.skip(!fs.existsSync(path.join(SELFHOST_INSTALL_PATH, '.env')), 'Self-hosted install fixture is required.');
+
+ // docAssert('an instance with only an OpenRouter key routes every AI step through OpenRouter')
+ // The first start moves keys into Vault and leaves this marker in .env.
+ const openRouterKey = readInstallEnv('SECRET__OPENROUTER__API_KEY');
+ expect(openRouterKey === 'IMPORTED_TO_VAULT' || openRouterKey.length > 20, 'OpenRouter key must be configured').toBe(true);
+ for (const other of ['MISTRAL_AI', 'CEREBRAS', 'GROQ', 'OPENAI', 'ANTHROPIC', 'GOOGLE_AI_STUDIO', 'TOGETHER']) {
+  expect(readInstallEnv(`SECRET__${other}__API_KEY`), `${other} key must stay empty for this check`).toBe('');
+ }
+
+ const timestamp = Date.now();
+ const email = `selfhost-openrouter-${timestamp}@example.test`;
+ const username = `or_${timestamp.toString(36).slice(-8)}`;
+ // A fresh passphrase per run; the account is thrown away with the install.
+ const password = `OpenRouterOnly-${timestamp}-Aa!`;
+ const inviteCode = `${String(timestamp).slice(-4)}-${String(timestamp + 3).slice(-4)}-${String(timestamp + 5).slice(-4)}`;
+ runDatabaseSql(`INSERT INTO invite_codes (id, code, remaining_uses) VALUES (gen_random_uuid(), ${sqlString(inviteCode)}, 1)`);
+
+ await page.goto(getE2EDebugUrl('/'));
+ await openSignupInterface(page, 30000);
+ await page.getByTestId('tab-signup').click();
+ await completeRequiredInvite(page, inviteCode);
+ await page.locator('input[autocomplete="email"]').fill(email);
+ await page.locator('input[autocomplete="username"]').fill(username);
+ await setToggleChecked(page.locator('#terms-agreed-toggle'), true);
+ await setToggleChecked(page.locator('#privacy-agreed-toggle'), true);
+ await setToggleChecked(page.locator('#stayLoggedIn'), true);
+ const createAccountButton = page.getByRole('button', { name: /create new account/i });
+ await expect(createAccountButton).toBeEnabled({ timeout: 20000 });
+ await createAccountButton.click();
+ await page.locator('#signup-password-option').click({ timeout: 15000 });
+ const passwordInputs = page.locator('input[autocomplete="new-password"]');
+ await expect(passwordInputs).toHaveCount(2, { timeout: 10000 });
+ await passwordInputs.nth(0).fill(password);
+ await passwordInputs.nth(1).fill(password);
+ const setupResponse = page.waitForResponse((response: any) =>
+  response.url().endsWith('/v1/auth/setup_password') && response.request().method() === 'POST', { timeout: 60000 });
+ await page.locator('#signup-password-continue').click({ timeout: 10000 });
+ const setupBody = await (await setupResponse).json();
+ expect(setupBody.success, JSON.stringify(setupBody)).toBe(true);
+ await waitForUserSession(page, setupBody.user?.id);
+ await expect(page.getByTestId('profile-container')).toBeVisible({ timeout: 45000 });
+
+ // Two short real turns: the second proves the follow-up keeps chat context.
+ await startNewChat(page);
+ await expect(page.locator('[data-action="buy-credits"]'), 'self-hosted instances have no credits to buy').toHaveCount(0);
+ const firstQuestion = 'What is 17 times 23? Reply with the number only.';
+ await sendMessage(page, firstQuestion);
+ await waitForAssistantMessage(page, { which: 'last', contains: /391/, timeout: 180000 });
+ await sendMessage(page, 'Now add 9 to that number. Reply with the number only.');
+ await waitForAssistantMessage(page, { which: 'last', contains: /400/, timeout: 180000 });
+
+ // docAssert('self-hosted chat messages are stored only as client-side ciphertext')
+ const stored = runDatabaseSql(`SELECT encrypted_content FROM messages WHERE created_at > extract(epoch from now() - interval '15 minutes')::bigint`);
+ expect(stored.split('\n').filter(Boolean).length, 'chat messages must be stored').toBeGreaterThanOrEqual(4);
+ expect(stored).not.toContain('17 times 23');
+ expect(stored).not.toContain('add 9');
+
+ // Every AI step must have gone through OpenRouter, with no provider errors.
+ const workerLogs = ['app-ai-worker', 'api']
+  // Containers log to stderr too; read both streams.
+  .map((service) => execFileSync('sh', ['-c', `docker logs --since 20m ${service} 2>&1`], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 }))
+  .join('\n');
+ expect(workerLogs).toMatch(/routed through OpenRouter|credentials: \['openrouter'\]/);
+ expect(workerLogs).not.toMatch(/no_api_key|No API key configured|429 Too Many Requests|insufficient credits/i);
+});
+}

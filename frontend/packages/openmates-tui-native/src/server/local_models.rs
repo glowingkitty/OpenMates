@@ -155,7 +155,7 @@ async fn request(base: &str, key: &str, model: Option<&str>) -> Result<Value> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30))
+        .timeout(std::time::Duration::from_secs(120))
         .build()?;
     let auth = if key.is_empty() { "local" } else { key };
     let mut response = if let Some(model) = model {
@@ -218,7 +218,7 @@ pub(super) fn execute(
             let runtime = ask(
                 flags,
                 "runtime",
-                "Runtime (ollama/lm-studio/custom)",
+                "Runtime (ollama/lm-studio/llama-cpp/vllm/custom)",
                 Some("ollama"),
             )?;
             let (runtime_id, label, default_url, default_key) =
@@ -234,6 +234,18 @@ pub(super) fn execute(
                         "LM Studio",
                         Some("http://host.docker.internal:1234/v1"),
                         "lm-studio",
+                    ),
+                    "llamacpp" | "llama-cpp" | "llama.cpp" | "llama-server" => (
+                        "llama_cpp",
+                        "llama.cpp server",
+                        Some("http://host.docker.internal:8080/v1"),
+                        "llama-cpp",
+                    ),
+                    "vllm" => (
+                        "vllm",
+                        "vLLM",
+                        Some("http://host.docker.internal:8100/v1"),
+                        "vllm",
                     ),
                     _ => (
                         "custom_openai_compatible",
@@ -312,6 +324,17 @@ pub(super) fn execute(
                     "Context window must be a positive token count.",
                 ));
             }
+            // Slow CPU inference may need minutes per reply: `--timeout <seconds>` lifts the backend request timeout.
+            let timeout = text(flags, "timeout")
+                .map(|s| {
+                    s.parse::<u64>()
+                        .ok()
+                        .filter(|v| *v > 0)
+                        .ok_or(Error::Invalid(
+                            "--timeout must be a positive number of seconds.",
+                        ))
+                })
+                .transpose()?;
             if !boolean(flags, "skip-test") {
                 let mut output = probe(&base, &key, &model)?;
                 output.zeroize();
@@ -319,7 +342,7 @@ pub(super) fn execute(
             let tools = boolean(flags, "tools") || boolean(flags, "tool-use");
             let images =
                 boolean(flags, "images") || boolean(flags, "image") || boolean(flags, "vision");
-            let model = json!({"id":id,"name":display,"description":format!("{display} served locally through {label}."),"country_origin":"local","for_app_skill":"ai.ask","allow_auto_select":false,"local":true,"self_hosted":true,"input_types":if images{vec!["text","image"]}else{vec!["text"]},"output_types":["text"],"default_server":runtime_id,"servers":[{"id":runtime_id,"name":label,"model_id":model.as_str(),"region":"local","base_url":base.trim_end_matches('/'),"api_key":key.as_str(),"supports_tools":tools}],"pricing":{"fixed":{"credits":0}},"costs":{"input_per_million_token":{"price":0,"currency":"USD","max_context":context},"output_per_million_token":{"price":0,"currency":"USD","max_context":context}},"features":{"streaming":true,"tool_use":tools,"max_context":context}});
+            let model = json!({"id":id,"name":display,"description":format!("{display} served locally through {label}."),"country_origin":"local","for_app_skill":"ai.ask","allow_auto_select":false,"local":true,"self_hosted":true,"input_types":if images{vec!["text","image"]}else{vec!["text"]},"output_types":["text"],"default_server":runtime_id,"servers":[{"id":runtime_id,"name":label,"model_id":model.as_str(),"region":"local","base_url":base.trim_end_matches('/'),"api_key":key.as_str(),"supports_tools":tools,"timeout_seconds":timeout}],"pricing":{"fixed":{"credits":0}},"costs":{"input_per_million_token":{"price":0,"currency":"USD","max_context":context},"output_per_million_token":{"price":0,"currency":"USD","max_context":context}},"features":{"streaming":true,"tool_use":tools,"max_context":context}});
             let providers = overlay.0["providers"].as_array_mut().unwrap();
             let index=providers.iter().position(|p|p["provider_id"]==provider).unwrap_or_else(||{providers.push(json!({"provider_id":provider,"name":provider_name,"description":format!("Local self-hosted models for {provider_name}."),"models":[]}));providers.len()-1});
             let models = providers[index]["models"].as_array_mut().unwrap();

@@ -1628,6 +1628,7 @@ features:
       - frontend/apps/web_app/tests/provider-temporary-pricing.spec.ts
       - frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
       - frontend/apps/web_app/tests/saved-payment-invoice-flow.spec.ts
+      - frontend/apps/web_app/tests/selfhost-smoke.spec.ts
       - frontend/apps/web_app/tests/settings-buy-credits-bank-transfer.spec.ts
       - frontend/apps/web_app/tests/settings-buy-credits-stripe-eu.spec.ts
       - frontend/apps/web_app/tests/settings-buy-credits-stripe-managed.spec.ts

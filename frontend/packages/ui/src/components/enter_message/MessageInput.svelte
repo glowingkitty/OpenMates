@@ -56,7 +56,7 @@
     import { panelState } from '../../stores/panelStateStore'; // For opening settings panel
     import { notificationStore } from '../../stores/notificationStore';
     import { demoMode } from '../../stores/demoModeStore';
-    import { anonymousFreeUsageStatus, refreshAnonymousFreeUsageStatus, markAnonymousFreeUsageExhausted } from '../../stores/serverStatusStore';
+    import { anonymousFreeUsageStatus, refreshAnonymousFreeUsageStatus, markAnonymousFreeUsageExhausted, isSelfHosted } from '../../stores/serverStatusStore';
     import { externalLinks } from '../../config/links';
     import { composerFocusRequested, composerDismissRequested } from '../../stores/composerFocusStore';
 
@@ -1196,7 +1196,9 @@
     // --- Credits State ---
     // True when the user is authenticated but has zero or negative credits.
     // Checked client-side against the synced userProfile store — no server request needed.
-    let hasNoCredits = $derived($authStore.isAuthenticated && $userProfile.credits <= 0 && !$demoMode);
+    // Self-hosted instances have no payments: the backend never charges there, so
+    // a zero balance must not replace Send with "Buy credits".
+    let hasNoCredits = $derived($authStore.isAuthenticated && $userProfile.credits <= 0 && !$demoMode && !$isSelfHosted);
 
     // --- AI Task State ---
     let activeAITaskId = $state<string | null>(null);

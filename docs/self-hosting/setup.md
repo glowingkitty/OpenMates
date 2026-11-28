@@ -3,7 +3,7 @@ status: active
 doc_type: how-to
 audience:
   - technical-users
-last_verified: 2026-07-16
+last_verified: 2026-11-28
 claims:
   - id: self-hosting-cli-detects-openmates-installation-path
     type: unit
@@ -21,6 +21,18 @@ claims:
     type: e2e
     file: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
     assertion: invite signup creates a normal user and make-admin promotes that user
+  - id: self-hosting-zero-credits-can-send
+    type: e2e
+    file: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
+    assertion: a self-hosted user with zero credits can still send messages
+  - id: self-hosting-openrouter-only-chat
+    type: e2e
+    file: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
+    assertion: an instance with only an OpenRouter key routes every AI step through OpenRouter
+  - id: self-hosting-chat-stored-encrypted
+    type: e2e
+    file: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
+    assertion: self-hosted chat messages are stored only as client-side ciphertext
 coverage:
   policy: assertion-backed
   reviewed_context:
@@ -31,63 +43,69 @@ coverage:
 
 # Self-Host OpenMates
 
-This guide is for people running their own OpenMates instance outside the official OpenMates cloud. You control the server, Docker stack, `.env` file, domains, provider keys, and backups.
+This guide sets up your own OpenMates instance with the `openmates` CLI and prebuilt Docker images. You control the server, the Docker stack, the `.env` file, provider keys and backups. It also works as a hands-on handout: every command below is meant to be copied exactly as written.
 
-The default setup uses the `openmates` CLI and prebuilt Docker images. You do not need Git or an OpenMates source checkout unless you choose source mode.
+The setup has two parts:
 
-## What You Get
+1. **Install** (`openmates server install`): creates the instance, asks for your OpenRouter key, and downloads every Docker image (about 7 GB on disk for the `minimal` profile). Do this at home, on a good connection.
+2. **Start** (`openmates server start`): starts OpenMates from the downloaded images. It needs no big download.
 
-- Web app: `http://localhost:5173`
-- Backend API: `http://localhost:8000`
-- Invite-only signup by default
-- Local secrets generated during install
-- Optional API-based or local AI models
-- CLI commands for start, stop, logs, status, updates, backups, and reset
+## Before the workshop
 
-OpenMates can start without AI provider keys. The app and backend will run, but chat and model features stay unavailable until you add an LLM provider key or a local OpenAI-compatible model.
+Do this at home, at least a day before. It takes about 45-75 minutes, mostly waiting for the download and the one-time database setup.
+
+- [ ] A Linux machine (Ubuntu or Debian recommended) or a Linux VM with **16 GB RAM** (at least 8 GB free for OpenMates) and **30 GB free disk**. See [Requirements](#requirements).
+- [ ] Docker installed and running: `docker info` prints server details.
+- [ ] Node.js 20 or newer: `node --version`.
+- [ ] An **OpenRouter account with a key and at least 5 USD credit**. This is the only key you need. See [One OpenRouter key](#one-openrouter-key).
+- [ ] The CLI installed: `npm install -g openmates`.
+- [ ] The instance installed, with your key and all images: `openmates server install --profile minimal --path ~/openmates`.
+- [ ] The final installation check is all green: `openmates server check --path ~/openmates`.
+- [ ] One first start, then stop: `openmates server start --path ~/openmates`, wait until it prints `Server started.` (15-20 minutes the first time, for the database setup), then `openmates server stop --path ~/openmates`. Later starts take a few minutes.
+
+Bring the invite code the installer printed (it is also in `~/openmates/.env` as `SELF_HOST_FIRST_INVITE_CODE`).
+
+At the workshop you only run `openmates server start --path ~/openmates`. If you could not finish the download at home, ask for the USB stick and see [No download at home](#no-download-at-home).
+
+For daily use beyond the workshop, separate keys per provider (Google AI Studio, OpenAI, Anthropic, ...) give you more control over models and costs. For the workshop, the single OpenRouter key is enough.
 
 ## Requirements
 
-- Linux server or workstation with systemd and host administrator access. Ubuntu/Debian is recommended.
-- Docker with Docker Compose support.
-- Node.js/npm for the `openmates` CLI.
-- 4 GB RAM minimum. 8 GB or more is recommended.
-- 20 GB or more free disk space.
-- Internet access to download npm packages and Docker images.
+- Linux with systemd and an administrator (root) shell. Ubuntu 24.04 or Debian 12 are tested.
+- Docker Engine with the Compose plugin. Install it with Docker's script:
 
-Provider API keys are optional for installation. Add them later when you want AI chat, model processing, or provider-backed skills. Provider-backed features that require a missing API key are hidden or disabled by default until the key is configured.
+  ```bash
+  curl -fsSL https://get.docker.com | sh
+  ```
 
-The runtime uses one canonical `.env` file. To avoid editing a large file by hand, use the CLI env commands:
+- Node.js 20 or newer with npm, available in the root shell.
+- 16 GB RAM, with at least 8 GB free for OpenMates. The `minimal` profile used below starts about 22 containers that together use more than 6 GB once they are all running; with less memory, Linux stops containers and `openmates server start` reports `container api is unhealthy`. The default `production` profile adds monitoring containers and needs more. In a VM, give it at least 10 GB.
+- 30 GB free disk. The `minimal` images take about 7 GB; the rest is room for the database, logs and updates.
+- Internet access during install. Starting and using OpenMates later only needs access to your AI provider.
 
-```
-openmates server env list providers
-openmates server env set SECRET__OPENAI__API_KEY
-openmates server env check
-openmates server env doctor
-```
+macOS and Windows: run OpenMates in a Linux VM (for example UTM, Multipass, or WSL2 with systemd enabled), with the resources above.
 
-Copy selected keys into `.env` manually, or prefer `openmates server env set <KEY>` so the CLI backs up `.env`, writes restricted permissions, and redacts secret values in output. Provider setup guidance should come from provider metadata rather than extra env files.
+## One OpenRouter key
 
-### Task processing capacity
+OpenMates uses several AI steps per message: request checks, preprocessing, the answer itself, safety checks, and the follow-up suggestions and title. With only an OpenRouter key set, a self-hosted instance routes every one of those steps through OpenRouter, so this single key gives a fully working chat.
 
-Self-hosted instances can tune concurrent AI-assigned user Tasks independently
-for personal and Team workspaces:
+1. Sign up at <https://openrouter.ai>.
+2. Create a key at <https://openrouter.ai/keys>.
+3. Add credits at <https://openrouter.ai/settings/credits>. 5 USD is the smallest top-up and lasts a long time: a chat message costs about 3-4 US cents with the default models, including the internal steps (classification, follow-up suggestions) that also run through OpenRouter. A workshop session of 20-30 messages costs about 1 USD.
 
-```env
-OPENMATES_PERSONAL_TASK_CONCURRENCY=5
-OPENMATES_PERSONAL_TASK_URGENT_RESERVE=2
-OPENMATES_TEAM_TASK_CONCURRENCY=8
-OPENMATES_TEAM_TASK_URGENT_RESERVE=2
+The installer asks for the key and checks it with OpenRouter before saving it. The input is hidden. You can skip it and add it later:
+
+```bash
+openmates server ai key openrouter --path ~/openmates
 ```
 
-The hard maximum is the normal capacity plus the urgent reserve. Normal Tasks
-cannot consume reserved slots, while urgent Tasks may use any available slot.
-These limits apply only to user Tasks; Workflow runs use separate execution and
-are not counted. Invalid or negative values fail visibly during Task admission.
+The key is stored in `~/openmates/.env` as `SECRET__OPENROUTER__API_KEY`, readable only by its owner.
 
-## Quick Start
+Not covered by the OpenRouter key: web search (needs a Brave Search key) and image generation. Chat, writing, code and the other text features work.
 
-Run this fresh-install sequence in a root shell, for example after `sudo -i`. Node.js/npm and the global `openmates` executable must be available in that shell; a Node installation belonging only to another user is insufficient. The installer writes and enables systemd monitoring units automatically, so Docker access alone is insufficient. The paths below use that administrator account's home directory.
+## Install
+
+Run everything in a root shell, for example after `sudo -i`.
 
 Install the CLI:
 
@@ -95,155 +113,204 @@ Install the CLI:
 npm install -g openmates
 ```
 
-Create a self-hosted runtime directory:
+Install the instance:
 
 ```bash
-openmates server install --path ~/openmates
+openmates server install --profile minimal --path ~/openmates
 ```
 
-Start OpenMates:
+The installer:
+
+- creates `~/openmates` with a generated `.env` and secrets,
+- prints your first invite code,
+- asks whether you have an OpenRouter account, shows the sign-up steps if not, and asks for the key (hidden),
+- downloads all Docker images with progress output (about 7 GB on disk for `minimal`),
+- ends with an installation check and the next command.
+
+Non-interactive install (scripts, CI):
+
+```bash
+openmates server install --profile minimal --path ~/openmates --openrouter-key "$OPENROUTER_API_KEY" --yes
+```
+
+If the download breaks off, resume it:
+
+```bash
+openmates server images pull --path ~/openmates
+```
+
+Check that everything is ready:
+
+```bash
+openmates server check --path ~/openmates
+```
+
+## Start
 
 ```bash
 openmates server start --path ~/openmates
 ```
 
-Open the web app in your browser:
+The first start sets up the database once. It prints `First start: setting up the database` and takes 15 to 20 minutes on a laptop; later starts take a few minutes. When it prints `Server started.`:
 
-```text
-http://localhost:5173
-```
+- Web app: <http://localhost:5173>
+- Backend health: `curl http://localhost:8000/v1/health`
 
-Check the backend:
+## Create your first account
 
-```bash
-curl http://localhost:8000/health
-```
+1. Open <http://localhost:5173>.
+2. Sign up with the invite code from the installer.
+3. Make your account an admin:
 
-The first start downloads several GB of Docker images from `ghcr.io/glowingkitty`. Later starts and updates reuse Docker's image cache.
+   ```bash
+   openmates server make-admin your@email.com --path ~/openmates
+   ```
 
-## Create Your First User
+4. Refresh the page. The `Server` and `Logs` settings appear.
 
-The installer prints the first signup invite code. It is also saved in `~/openmates/.env` as `SELF_HOST_FIRST_INVITE_CODE`.
+## First chat
 
-1. Open `http://localhost:5173`.
-2. Sign up with the invite code.
-3. Promote your account from the server terminal:
+Send a message in the web app, for example "Explain what a reverse proxy does in three sentences." The answer streams in, the chat gets a title, and follow-up suggestions appear below the answer.
 
-```bash
-openmates server make-admin your@email.com --path ~/openmates
-```
+## Check the encryption
 
-The first signup creates a normal user, not an admin. After promotion, refresh the app. The `Server` and `Logs` settings entries should appear after the next auth check.
-
-You are done with the base setup when:
-
-- `http://localhost:5173` loads.
-- `curl http://localhost:8000/health` returns healthy.
-- You can sign in.
-- Admin settings appear after `make-admin`.
-
-## Optional: Enable AI
-
-### API Provider Keys
-
-Edit the generated `.env` file:
+Chats are encrypted in your browser before they reach the server. Check that the database never sees your text. Send a message with a word you will recognise, for example `pineapple`, then run:
 
 ```bash
-nano ~/openmates/.env
+docker exec cms-database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t -c "SELECT count(*) FROM messages WHERE encrypted_content ILIKE '"'"'%pineapple%'"'"';"'
 ```
 
-Add at least one real LLM provider key:
-
-```env
-SECRET__OPENAI__API_KEY=sk-...
-SECRET__ANTHROPIC__API_KEY=sk-ant-...
-SECRET__GOOGLE_AI_STUDIO__API_KEY=...
-```
-
-Restart OpenMates:
+It prints `0`: the word is not stored in plain text. To see what is stored instead:
 
 ```bash
+docker exec cms-database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -t -c "SELECT left(encrypted_content, 60) FROM messages LIMIT 3;"'
+```
+
+You see encrypted, unreadable data.
+
+## No download at home
+
+The images can be copied from a prepared machine instead of downloaded.
+
+On a machine where `openmates server check` is green:
+
+```bash
+openmates server images export --path ~/openmates --output openmates-images.tar
+```
+
+On the unprepared machine, after `npm install -g openmates` and `openmates server install --profile minimal --path ~/openmates --no-pull`:
+
+```bash
+openmates server images import openmates-images.tar --path ~/openmates
+```
+
+The import ends with the installation check.
+
+## Other AI providers
+
+Any provider key you add is used first for the models it serves; OpenRouter covers the rest. Set keys with the env helper, which backs up `.env`, keeps restricted permissions and hides values:
+
+```bash
+openmates server env set SECRET__GOOGLE_AI_STUDIO__API_KEY --path ~/openmates
 openmates server restart --path ~/openmates
 ```
 
-Provider keys for search, mail, or other non-model integrations enable only those integrations. They do not make AI model processing available.
+`openmates server env list providers` lists all supported keys.
 
-### Local AI Models
+## Local models (experimental)
 
-OpenMates can use Ollama, LM Studio, or another OpenAI-compatible local runtime:
+OpenMates can call a local OpenAI-compatible server. Local models are experimental: they are selectable for the answer, while the internal steps (preprocessing, safety, title) still need a cloud key such as OpenRouter. Small models also often fail at tool calls.
+
+Add a model interactively, or with flags:
 
 ```bash
-openmates server ai models add
+openmates server ai models add --path ~/openmates
 openmates server restart --path ~/openmates
 ```
 
-The setup prompts for runtime, base URL, installed model ID, model creator, display name, context window, and model capabilities. It tests the model before saving it.
+The CLI tests the model before saving it. `openmates server ai models list|test|remove` manage saved models. The containers reach your host as `host.docker.internal`, so the local server must listen on all interfaces, not only `127.0.0.1`.
 
-Common local runtime URLs:
+### Ollama
 
-| Runtime | Default base URL |
-| --- | --- |
-| Ollama | `http://host.docker.internal:11434/v1` |
-| LM Studio | `http://host.docker.internal:1234/v1` |
+```bash
+OLLAMA_HOST=0.0.0.0 ollama serve
+ollama pull qwen3:0.6b
+openmates server ai models add --runtime ollama --model qwen3:0.6b --creator alibaba --name "Qwen3 0.6B (local)" --context-window 8192 --timeout 900 --path ~/openmates
+```
 
-Use `openmates server ai models list|test|remove` to manage saved local models. Local self-hosted models charge `0` credits.
+Base URL: `http://host.docker.internal:11434/v1`.
 
-## Common Commands
+### llama.cpp server
+
+```bash
+llama-server -m ./model.gguf --host 0.0.0.0 --port 8080 --jinja
+openmates server ai models add --runtime llama-cpp --model model --creator meta --name "Local llama.cpp" --context-window 8192 --path ~/openmates
+```
+
+Base URL: `http://host.docker.internal:8080/v1`. `--jinja` enables tool calls.
+
+### vLLM
+
+```bash
+vllm serve Qwen/Qwen3-0.6B --host 0.0.0.0 --port 8100 --enable-auto-tool-choice --tool-call-parser hermes
+openmates server ai models add --runtime vllm --model Qwen/Qwen3-0.6B --creator alibaba --name "Qwen3 0.6B (vLLM)" --context-window 8192 --path ~/openmates
+```
+
+Base URL: `http://host.docker.internal:8100/v1`. Port 8000 and 8001 are taken by OpenMates.
+
+### LM Studio
+
+Start the server in LM Studio (Developer tab) with "Serve on Local Network" enabled, then:
+
+```bash
+openmates server ai models add --runtime lm-studio --model qwen3-0.6b --creator alibaba --name "Qwen3 0.6B (LM Studio)" --context-window 8192 --path ~/openmates
+```
+
+Base URL: `http://host.docker.internal:1234/v1`.
+
+### Any OpenAI-compatible endpoint
+
+```bash
+openmates server ai models add --runtime custom --base-url http://host.docker.internal:9000/v1 --model my-model --creator example --name "My model" --context-window 8192 --path ~/openmates
+```
+
+Slow CPU models: raise `--timeout` (seconds, default 600).
+
+## Updating
+
+```bash
+openmates server update --path ~/openmates --dry-run
+openmates server update --path ~/openmates
+```
+
+Updates pull new images, restart the containers and run a runtime check before reporting success.
+
+## Backups
+
+```bash
+openmates server backup --path ~/openmates --role core
+openmates server backup list --path ~/openmates
+```
+
+Backups contain secrets. Keep them on an encrypted disk.
+
+## Common commands
 
 | Task | Command |
 | --- | --- |
+| Installation check | `openmates server check --path ~/openmates` |
 | Status | `openmates server status --path ~/openmates` |
 | Logs | `openmates server logs --path ~/openmates --tail 200` |
 | Follow API logs | `openmates server logs --path ~/openmates --container api --follow` |
 | Restart | `openmates server restart --path ~/openmates` |
 | Stop | `openmates server stop --path ~/openmates` |
-| Preview update | `openmates server update --path ~/openmates --dry-run` |
-| Update | `openmates server update --path ~/openmates` |
-| Verify runtime | `openmates server verify --path ~/openmates --role core` |
-| Monitoring status | `openmates server monitoring status --path ~/openmates --role core` |
-| Test notifications | `openmates server notifications test --channel all --path ~/openmates --json` |
-| Backup | `openmates server backup --path ~/openmates --role core` |
 | Uninstall | `openmates server uninstall --path ~/openmates --yes` |
 
-Backups contain secrets. Store them on encrypted disks or move them to a secure backup location.
+See [CLI server management](../user-guide/cli/server-management.md) for every command.
 
-Install and update automatically install or refresh the one-minute runtime monitor and independent stale watchdog. Run updates with host administrator privileges, retaining the existing installation path and registered CLI state (`OPENMATES_STATE_DIR` when configured). No separate monitoring command is required after a successful standard install or update.
+## Public server
 
-To repair the monitor, run this from the same administrator shell with Node.js and `openmates` available:
-
-```bash
-openmates server monitoring install-service --role core --path ~/openmates
-```
-
-Each monitor run renews the complete source-bound API inventory, whose lease expires after 180 seconds. A failed monitor installation makes the install or update report failure/degraded state. Failed renewal pauses archive advancement when the lease expires; it does not delete source data. Missing signed release eligibility also pauses advancement and retries automatically.
-
-Every update runs the same provider-free runtime verifier before reporting success. A failed required check leaves updated containers running, records degraded state, and offers a restore command only when a verified backup exists. Self-hosted servers omit billing checks entirely.
-
-See [CLI server management](../user-guide/cli/server-management.md) for the full command reference.
-
-## Images And Runtime Containers
-
-OpenMates publishes a smaller set of GHCR images than the number of runtime containers in the generated Compose file. Several worker containers reuse the `openmates-api` image with different commands and queues.
-
-| Runtime container | Image |
-| --- | --- |
-| `api` | `ghcr.io/glowingkitty/openmates-api` |
-| `task-worker` | `ghcr.io/glowingkitty/openmates-api` |
-| `app-ai-worker` | `ghcr.io/glowingkitty/openmates-api` |
-| `app-images-worker` | `ghcr.io/glowingkitty/openmates-api` |
-| `openmates-docs-worker` | `ghcr.io/glowingkitty/openmates-docs-worker` |
-| `webapp` | `ghcr.io/glowingkitty/openmates-webapp` |
-| `directus` | `ghcr.io/glowingkitty/openmates-directus` |
-| `uploads` | `ghcr.io/glowingkitty/openmates-uploads` |
-| `preview` | `ghcr.io/glowingkitty/openmates-preview` |
-
-Install, start, update, and backup through the `openmates server` commands so the CLI can keep container names, image tags, secrets, and generated Compose files in sync.
-
-## Production Setup
-
-For a public server, put OpenMates behind a reverse proxy such as Caddy, Traefik, or Nginx and use HTTPS.
-
-Example Caddy shape:
+For a server reachable from the internet, put OpenMates behind a reverse proxy with HTTPS:
 
 ```caddyfile
 api.example.com {
@@ -255,111 +322,47 @@ app.example.com {
 }
 ```
 
-Set your public web app origin in `~/openmates/.env` before restarting:
+Set the public web app origin in `~/openmates/.env`, then restart:
 
 ```env
 PRODUCTION_URL="https://app.example.com"
 ```
 
-Use comma-separated origins if you have more than one trusted web origin.
-
-### Signup Modes
-
-The default install uses invite codes only. Change signup mode in `~/openmates/.env`, then restart.
+Signup modes (`~/openmates/.env`):
 
 | Mode | Best for | Required |
 | --- | --- | --- |
-| `invite_only` | Private servers | Valid invite code |
+| `invite_only` | Private servers (default) | Valid invite code |
 | `domain_allowlist` | Teams with one email domain | Allowed email domain |
 | `invite_and_domain` | Restricted teams | Invite code and allowed email domain |
 
-### Security Checklist
+Use the `production` profile (`--profile production`) for monitoring with OpenObserve, Promtail, Prometheus and cAdvisor, and read [Server Hardening](server-hardening.md).
 
-- Keep Docker and the host OS updated.
-- Do not commit or share `~/openmates/.env`.
-- Restrict database, Redis, Directus, and monitoring ports to trusted networks.
-- Back up Docker volumes before updates.
-- Configure at least two independent runtime-health notification destinations on public production hosts.
-- Confirm `openmates server monitoring status --role core` is fresh after installation and updates.
-- Rotate provider API keys if `.env` is exposed.
-- Configure a small swap file on production hosts to reduce the chance of abrupt OOM kills during short memory spikes.
-
-See [Server Hardening](server-hardening.md) for public-facing server recommendations.
-
-## Advanced Installs
-
-Most self-hosters should use the default install command from Quick Start. Use the options below only when you need a specific deployment shape.
-
-### Observability Profile
-
-The default `core` role supports `minimal`, `standard`, and `production` profiles. Use `production` when you want OpenObserve, Promtail, Prometheus, and cAdvisor:
-
-```bash
-openmates server install --role core --profile production --path ~/openmates
-```
-
-Use `--with-alerts` to add Alertmanager.
-
-### Satellite Roles
-
-Install only a specific role when you split services across VMs:
-
-```bash
-openmates server install --role upload --path /opt/openmates-upload
-openmates server install --role preview --path /opt/openmates-preview
-```
-
-### Source Mode
-
-Source mode is for contributors testing an existing checkout or rebuilding Docker images locally:
-
-```bash
-openmates server install --from-source --path ~/openmates-source
-openmates server install --source-path /path/to/OpenMates --path /tmp/openmates-selfhost
-```
-
-Source mode requires Git for clone-based installs and updates.
-
-### Admin UIs
-
-To include admin UIs such as Directus CMS and Grafana, start with overrides:
-
-```bash
-openmates server start --path ~/openmates --with-overrides
-```
+Source mode (contributors): `openmates server install --from-source --path ~/openmates-source`.
 
 ## Troubleshooting
 
-### Server Does Not Start
+**Install fails with `Could not resolve the stable OpenMates release from GitHub`.** GitHub limits anonymous requests per network address, which a shared network (an event, an office) reaches quickly. The CLI then falls back to the public release feed. If that also fails, set a GitHub token (`export GITHUB_TOKEN=<token>`, no scopes needed) or pass the release directly: `openmates server install --image-tag v0.31.0 --profile minimal --path ~/openmates`.
 
-- Check Docker is running: `docker info`.
-- Check port conflicts: `lsof -i :5173` and `lsof -i :8000`.
-- Inspect logs: `openmates server logs --path ~/openmates --tail 200`.
+**The first start fails with `dependency failed to start: container cms is unhealthy`.** The database setup did not finish in time. Run `openmates server start --path ~/openmates` again; it continues the setup. `docker logs cms-setup` shows its progress.
 
-### AI Chat Does Not Work
+**`openmates server check` shows missing images.** Run `openmates server images pull --path ~/openmates`, or import the USB bundle.
 
-- Check server status: `curl http://localhost:8000/v1/settings/server-status`.
-- If `ai_models_configured` is `false`, add an LLM provider API key or local model and restart.
-- Placeholder values such as `IMPORTED_TO_VAULT` do not count as runnable LLM keys.
+**The server does not start.** Check Docker: `docker info`. Check ports 5173, 8000 and 8001: `ss -ltnp | grep -E ':(5173|8000|8001) '`. Read the logs: `openmates server logs --path ~/openmates --tail 200`.
 
-### Backend Is Unreachable From The Browser
+**Chat accepts messages but never answers, after `server start` printed `Skipping app-ai-routing-worker`.** The installed release is older than the CLI. Run `openmates server update --path ~/openmates`, then start again; `docker ps` must list `app-ai-routing-worker`.
 
-- Confirm the API health endpoint: `curl http://localhost:8000/health`.
-- If serving from another domain, configure your reverse proxy, frontend API URL, and `PRODUCTION_URL` consistently.
-- Check browser console errors for blocked CORS or mixed-content requests.
+**Chat does not answer.** Run `curl http://localhost:8000/v1/settings/server-status`. If `ai_models_configured` is `false`, add the key with `openmates server ai key openrouter --path ~/openmates` and restart. An OpenRouter error about credits means the balance is empty: top up at <https://openrouter.ai/settings/credits>.
 
-### Complete Reset
+**The browser cannot reach the backend.** Check `curl http://localhost:8000/v1/health`. On a remote machine, open the app through an SSH tunnel (`ssh -L 5173:localhost:5173 -L 8000:localhost:8000 user@host`) or set up the reverse proxy above.
 
-This deletes server data unless `--keep-data` is used during uninstall:
+**Start over.** This deletes the instance data:
 
 ```bash
 openmates server uninstall --path ~/openmates --yes
-openmates server install --path ~/openmates
-openmates server start --path ~/openmates
+openmates server install --profile minimal --path ~/openmates
 ```
 
-## Getting Help
+## Getting help
 
-- GitHub Issues: report bugs and feature requests.
-- Logs: include relevant `openmates server logs` output when asking for help.
-- Documentation: see the rest of `docs/self-hosting/` and [CLI server management](../user-guide/cli/server-management.md).
+Open a GitHub issue with the output of `openmates server check --path ~/openmates` and `openmates server logs --path ~/openmates --tail 200`. Remove keys and email addresses before posting.

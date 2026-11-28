@@ -36,6 +36,31 @@ RUN corepack enable && corepack prepare pnpm@10.23.0 --activate
 # Set working directory
 WORKDIR /app
 
+# Rust toolchain and wasm-bindgen for the web client core. Sign-in and signup run
+# only through the Rust core, so an image built without it cannot sign anyone in.
+# Same pins as scripts/vercel-build.mjs (production web build).
+ARG RUST_TOOLCHAIN=1.98.1
+ARG WASM_BINDGEN_VERSION=0.2.129
+ARG WASM_BINDGEN_MUSL_SHA256=82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH RUSTUP_TOOLCHAIN=${RUST_TOOLCHAIN}
+RUN apk add --no-cache curl build-base clang lld && \
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none && \
+    rustup toolchain install "${RUST_TOOLCHAIN}" --profile minimal --target wasm32-unknown-unknown && \
+    if [ "$(uname -m)" = "x86_64" ]; then \
+      archive="wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl"; \
+      curl --proto '=https' --tlsv1.2 -sSfL -o /tmp/wb.tar.gz "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/${archive}.tar.gz" && \
+      echo "${WASM_BINDGEN_MUSL_SHA256}  /tmp/wb.tar.gz" | sha256sum -c - && \
+      tar -xzf /tmp/wb.tar.gz -C /tmp && install -m 0755 "/tmp/${archive}/wasm-bindgen" /opt/cargo/bin/wasm-bindgen && \
+      rm -rf /tmp/wb.tar.gz "/tmp/${archive}"; \
+    else \
+      cargo install wasm-bindgen-cli --version "${WASM_BINDGEN_VERSION}" --locked; \
+    fi && \
+    wasm-bindgen --version
+
+# Rust workspace for the client core (members live in packages/ and frontend/packages/)
+COPY Cargo.toml Cargo.lock ./
+COPY packages ./packages
+
 # Copy workspace configuration files
 COPY pnpm-workspace.yaml ./
 COPY package.json ./
@@ -70,6 +95,10 @@ RUN cp svelte.config.docker.js svelte.config.js
 # VITE_API_URL will be embedded into the JavaScript bundle during this step
 # serve compresses responses at runtime; avoid the static adapter's unbounded
 # parallel gzip/Brotli precompression after the memory-intensive Vite build.
+# Build the Rust client core package and turn the core on for this build.
+RUN node scripts/build-rust-core-web.mjs /app/target/web-rust-core-pkg
+ENV OPENMATES_RUST_CORE_PKG=/app/target/web-rust-core-pkg VITE_OPENMATES_RUST_CORE=1
+
 RUN OPENMATES_CI_PRECOMPRESS=0 pnpm build
 
 # Stage 2: Serve the built application with a simple HTTP server

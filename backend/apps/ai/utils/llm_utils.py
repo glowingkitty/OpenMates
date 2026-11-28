@@ -57,6 +57,7 @@ from backend.apps.ai.utils.preprocessing_history import (
     normalize_preprocessing_message_history,
 )
 from backend.core.api.app.utils.secrets_manager import SecretsManager
+from backend.apps.ai.utils import self_host_routes
 from backend.core.api.app.utils.text_sanitization import (
     sanitize_text_payload_for_ascii_smuggling,
     sanitize_text_simple,
@@ -1915,7 +1916,13 @@ async def call_preprocessing_llm(
     # Try primary provider once, then configured fallbacks. The bounded chain owns
     # recovery; repeating the same provider would spend extra RPM and delay a known
     # independent fallback.
-    providers_to_try = [model_id]
+    # Self-hosted instances route hosts without a credential through OpenRouter
+    # when that is the key they have (backend/apps/ai/utils/self_host_routes.py).
+    await self_host_routes.refresh_configured_servers(secrets_manager)
+    primary_route, fallback_models = self_host_routes.adapt_primary_and_fallbacks(
+        model_id, fallback_models, log_prefix=f"[{task_id}] LLM Utils:",
+    )
+    providers_to_try = [primary_route]
     if fallback_models:
         providers_to_try.extend(fallback_models)
 
@@ -2193,10 +2200,14 @@ async def call_main_llm_stream(
     if fallback_servers:
         servers_to_try.extend(fallback_servers)
         logger.info(f"{log_prefix} Will try {len(servers_to_try)} server(s): primary='{servers_to_try[0]}', fallbacks={servers_to_try[1:]}")
-    if allowed_server_ids is not None:
-        servers_to_try = [server for server in servers_to_try if server.split("/", 1)[0] in allowed_server_ids]
-        if not servers_to_try:
-            raise AllServersFailedError(original_model_id, [], "No permitted hosting route is available")
+    # Permitted hosts filter the catalog routes first; a self-hosted instance then
+    # carries the permitted ones over to OpenRouter (self_host_routes.py).
+    await self_host_routes.refresh_configured_servers(secrets_manager)
+    servers_to_try = self_host_routes.permit_then_adapt(
+        original_model_id, servers_to_try, allowed_server_ids, log_prefix,
+    )
+    if not servers_to_try:
+        raise AllServersFailedError(original_model_id, [], "No permitted hosting route is available")
     if failed_servers_in_turn:
         skipped = [server for server in servers_to_try if server in failed_servers_in_turn]
         servers_to_try = [server for server in servers_to_try if server not in failed_servers_in_turn]
