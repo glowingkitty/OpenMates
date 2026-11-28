@@ -31,7 +31,7 @@ final class EmbedShareSettingsParityUITests: XCTestCase {
     func testFullscreenShareAfterSiblingNavigationUsesCurrentEmbed() {
         let app = launch()
         card("first", in: app).tap()
-        let next = app.buttons["embed-next"]
+        let next = app.embedAction("embed-next")
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         XCTAssertTrue(next.isHittable)
         next.tap()
@@ -108,7 +108,7 @@ final class EmbedShareSettingsParityUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
     private func tapHeaderShare(in app: XCUIApplication) {
-        let share = app.buttons["embed-share-button"]
+        let share = app.embedAction("embed-share-button")
         if !share.waitForExistence(timeout: 3) {
             let more = app.buttons["embed-more-button"]
             XCTAssertTrue(more.isHittable)

@@ -19,10 +19,10 @@ summary:
       tested: 13
       partial: 37
       failing: 5
-      not_run: 2
+      not_run: 3
       implemented: 39
       in_progress: 7
-      planned: 6
+      planned: 5
       not_planned: 23
     watchos:
       tested: 7
@@ -1814,17 +1814,18 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     apple:
-      status: planned
-      source: intent
+      status: not_run
+      source: tests
       intent: planned
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
+        not_run: 4
         missing: 0
-        counted: 0
+        counted: 4
       key_tests: []
-      e2e_tests: []
+      e2e_tests:
+      - apple/OpenMatesUITests/EmbedCompactChromeParityUITests.swift
       key_unit_tests: []
       unit_test_files: 0
       platforms:
@@ -12452,15 +12453,16 @@ features:
       assertions:
         passing: 1
         failing: 0
-        not_run: 0
+        not_run: 6
         missing: 17
-        counted: 18
+        counted: 24
       key_tests: []
       evidence: apple/OpenMates/Sources/Features/Embeds/Renderers/DesignEmbroideryEmbedRenderer.swift, app:design:search_icons
       e2e_tests: []
       key_unit_tests:
+      - apple/OpenMatesTests/DesignDocumentTests.swift
       - apple/OpenMatesTests/HostingEmbedModelTests.swift
-      unit_test_files: 1
+      unit_test_files: 2
       platforms:
       - ios
       - ipados
@@ -12731,15 +12733,15 @@ features:
           missing: 0
           counted: 2
       apple:
-        status: planned
-        source: intent
+        status: not_run
+        source: tests
         intent: planned
         assertions:
           passing: 0
           failing: 0
-          not_run: 0
+          not_run: 1
           missing: 0
-          counted: 0
+          counted: 1
       cli:
         status: unverified
         source: intent
@@ -12887,15 +12889,15 @@ features:
           missing: 0
           counted: 3
       apple:
-        status: planned
-        source: intent
+        status: not_run
+        source: tests
         intent: planned
         assertions:
           passing: 0
           failing: 0
-          not_run: 0
+          not_run: 3
           missing: 0
-          counted: 0
+          counted: 3
       cli:
         status: unverified
         source: intent

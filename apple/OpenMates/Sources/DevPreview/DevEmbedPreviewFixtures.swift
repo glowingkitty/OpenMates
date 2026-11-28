@@ -830,7 +830,7 @@ enum DevEmbedPreviewFixtures {
         case .code:
             return [codeEmbed, codeNotebook, fileArtifact, codeRepoSearch, codeRepo, codeApplication, codeGetDocs]
         case .design:
-            return [designSearchIcons, designIconResult]
+            return [designSearchIcons, designIconResult, designDocument]
         case .diagrams:
             return [diagramsMermaid]
         case .docs:
@@ -1737,6 +1737,12 @@ enum DevEmbedPreviewFixtures {
         )
         let parent = appSkill(id: "preview-design-search-icons-1", type: EmbedType.designSearchIcons.rawValue, appId: "design", skillId: "search_icons", data: ["query": "calendar check icon", "provider": "Iconify", "result_count": 1], embedIds: child.id)
         return skill(id: "design-search-icons", label: "Search Icons", primary: parent, children: [child])
+    }
+
+    private static var designDocument: DevEmbedPreviewSkill {
+        let embed = record(id: "preview-design-document-1", type: EmbedType.designDocument.rawValue, appId: "design",
+                           skillId: "document", data: DevDesignDocumentFixture.scene)
+        return skill(id: "design-document", label: "Design document", primary: embed)
     }
 
     private static var designIconResult: DevEmbedPreviewSkill {

@@ -886,6 +886,7 @@ enum EmbedType: String, CaseIterable {
     case codeTestResult = "code-test-result"
     case designIconResult = "design-icon-result"
     case designEmbroidery = "design-embroidery"
+    case designDocument = "design-document"
     case slidesDeck = "slides-deck"
     case docsDoc = "docs-doc"
     case diagramsMermaid = "diagrams-mermaid"
@@ -1000,6 +1001,7 @@ enum EmbedType: String, CaseIterable {
         case "code-block", "code_embed": return .codeCode
         case "icon_result": return .designIconResult
         case "app:design:embroidery", "embroidery": return .designEmbroidery
+        case "app:design:document", "design_document": return .designDocument
         case "deck": return .slidesDeck
         case "document": return .docsDoc
         case "pcb_schematic": return .electronicsPcbSchematic
@@ -1100,7 +1102,7 @@ enum EmbedType: String, CaseIterable {
         guard raw.hasPrefix("app:") else {
             switch self {
             case .codeRepo, .codeCode, .codeNotebook, .codeApplication, .codeTestResult: return "code"
-            case .designIconResult, .designEmbroidery: return "design"
+            case .designIconResult, .designEmbroidery, .designDocument: return "design"
             case .slidesDeck: return "slides"
             case .docsDoc: return "docs"
             case .diagramsMermaid: return "diagrams"
@@ -1157,6 +1159,7 @@ enum EmbedType: String, CaseIterable {
         case .designSearchIcons: return "Icon Search"
         case .designIconResult: return "Icon"
         case .designEmbroidery: return "Embroidery"
+        case .designDocument: return "Design"
         case .slidesDeck: return "Slides"
         case .docsDoc: return "Document"
         case .diagramsMermaid: return "Diagram"

@@ -11173,6 +11173,47 @@
         "failed": {
           "text": "Could not download the design. Try again."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Edit design"
+        },
+        "save": {
+          "text": "Save design"
+        },
+        "view": {
+          "text": "View design"
+        },
+        "add_page": {
+          "text": "Add page"
+        },
+        "remove_page": {
+          "text": "Remove page"
+        },
+        "add_text": {
+          "text": "Add text"
+        },
+        "add_rectangle": {
+          "text": "Add rectangle"
+        },
+        "remove_layer": {
+          "text": "Remove layer"
+        },
+        "undo": {
+          "text": "Undo"
+        },
+        "redo": {
+          "text": "Redo"
+        },
+        "text_field": {
+          "text": "Text"
+        },
+        "save_failed": {
+          "text": "The design could not be saved."
+        },
+        "unsupported": {
+          "text": "This design cannot be shown."
+        }
       }
     }
   },

@@ -11114,6 +11114,47 @@
         "failed": {
           "text": "Das Design konnte nicht heruntergeladen werden. Versuche es erneut."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Design bearbeiten"
+        },
+        "save": {
+          "text": "Design speichern"
+        },
+        "view": {
+          "text": "Design ansehen"
+        },
+        "add_page": {
+          "text": "Seite hinzufügen"
+        },
+        "remove_page": {
+          "text": "Seite entfernen"
+        },
+        "add_text": {
+          "text": "Text hinzufügen"
+        },
+        "add_rectangle": {
+          "text": "Rechteck hinzufügen"
+        },
+        "remove_layer": {
+          "text": "Ebene entfernen"
+        },
+        "undo": {
+          "text": "Rückgängig"
+        },
+        "redo": {
+          "text": "Wiederholen"
+        },
+        "text_field": {
+          "text": "Text"
+        },
+        "save_failed": {
+          "text": "Das Design konnte nicht gespeichert werden."
+        },
+        "unsupported": {
+          "text": "Dieses Design kann nicht angezeigt werden."
+        }
       }
     }
   },

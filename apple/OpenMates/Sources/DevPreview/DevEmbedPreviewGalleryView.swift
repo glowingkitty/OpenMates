@@ -596,7 +596,9 @@ struct DevEmbedPreviewGalleryView: View {
                     embeds: [openedSkill.primaryEmbed], initialEmbedId: openedSkill.primaryEmbed.id,
                     allEmbedRecords: openedSkill.allRecords, chatId: nil,
                     onClose: { self.openedSkill = nil; openedQuote = nil },
-                    highlightQuoteText: openedQuote
+                    onReportEmbedIssue: { _ in },
+                    highlightQuoteText: openedQuote,
+                    onFollowup: { _, _ in }
                 )
                 .accessibilityIdentifier("dev-embed-opened-fullscreen")
             }
@@ -658,7 +660,9 @@ struct DevEmbedPreviewGalleryView: View {
                             hasPIIMappings: !previewPIIMappings.isEmpty, piiMappings: previewPIIMappings,
                             isPIIRevealed: isPreviewPIIRevealed,
                             onTogglePII: { isPreviewPIIRevealed.toggle() },
-                            onClose: { canonicalFullscreenOpen = false }
+                            onClose: { canonicalFullscreenOpen = false },
+                            onReportEmbedIssue: { _ in },
+                            onFollowup: { _, _ in }
                         )
                     } else {
                         Button("Reopen fullscreen embed") { canonicalFullscreenOpen = true }

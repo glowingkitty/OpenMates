@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "Nie udało się pobrać projektu. Spróbuj ponownie."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Edytuj projekt"
+        },
+        "save": {
+          "text": "Zapisz projekt"
+        },
+        "view": {
+          "text": "Wyświetl projekt"
+        },
+        "add_page": {
+          "text": "Dodaj stronę"
+        },
+        "remove_page": {
+          "text": "Usuń stronę"
+        },
+        "add_text": {
+          "text": "Dodaj tekst"
+        },
+        "add_rectangle": {
+          "text": "Dodaj prostokąt"
+        },
+        "remove_layer": {
+          "text": "Usuń warstwę"
+        },
+        "undo": {
+          "text": "Cofnij"
+        },
+        "redo": {
+          "text": "Ponów"
+        },
+        "text_field": {
+          "text": "Tekst"
+        },
+        "save_failed": {
+          "text": "Nie udało się zapisać projektu."
+        },
+        "unsupported": {
+          "text": "Nie można wyświetlić tego projektu."
+        }
       }
     }
   },

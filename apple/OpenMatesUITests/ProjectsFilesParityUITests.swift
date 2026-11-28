@@ -217,7 +217,7 @@ final class ProjectsFilesParityUITests: XCTestCase {
         XCTAssertTrue(download.waitForExistence(timeout: 5))
         XCTAssertTrue(download.isHittable)
         XCTAssertTrue(download.label.lowercased().contains("original"))
-        XCTAssertFalse(app.buttons["embed-share-button"].exists,
+        XCTAssertFalse(app.embedAction("embed-share-button").exists,
                        "Transient connected files cannot create a chat embed share link")
         XCTAssertFalse(app.buttons["embed-run-button"].exists)
         download.tap()

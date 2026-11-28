@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "Návrh se nepodařilo stáhnout. Zkuste to znovu."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Upravit návrh"
+        },
+        "save": {
+          "text": "Uložit návrh"
+        },
+        "view": {
+          "text": "Zobrazit návrh"
+        },
+        "add_page": {
+          "text": "Přidat stránku"
+        },
+        "remove_page": {
+          "text": "Odebrat stránku"
+        },
+        "add_text": {
+          "text": "Přidat text"
+        },
+        "add_rectangle": {
+          "text": "Přidat obdélník"
+        },
+        "remove_layer": {
+          "text": "Odebrat vrstvu"
+        },
+        "undo": {
+          "text": "Zpět"
+        },
+        "redo": {
+          "text": "Znovu"
+        },
+        "text_field": {
+          "text": "Text"
+        },
+        "save_failed": {
+          "text": "Návrh se nepodařilo uložit."
+        },
+        "unsupported": {
+          "text": "Tento návrh nelze zobrazit."
+        }
       }
     }
   },

@@ -5,11 +5,14 @@
 //          frontend/packages/ui/src/components/embeds/web/WebsiteEmbedFullscreen.svelte
 //          frontend/packages/ui/src/components/embeds/UnifiedEmbedPreview.svelte
 //          frontend/packages/ui/src/components/embeds/BasicInfosBar.svelte
+//          frontend/packages/ui/src/components/embeds/ResultEmbedFullscreen.svelte (article order)
 // Tokens:  ColorTokens.generated.swift, SpacingTokens.generated.swift,
 //          TypographyTokens.generated.swift
 // ────────────────────────────────────────────────────────────────────
 // Specification: specifications/features/chats/specification.yml
 // Assertions: chats.surface.semantic-parity, chats.rendering.image-gestures
+// Specification: specifications/features/shared-embed-fullscreen/specification.yml
+// Assertions: shared-embed-fullscreen.article
 
 import SwiftUI
 
@@ -39,59 +42,41 @@ struct WebsiteEmbedRenderer: View {
     var body: some View {
         switch mode {
         case .preview:
-            VStack(alignment: .leading, spacing: .spacing2) {
-                if let description {
-                    GeometryReader { proxy in
-                        HStack(alignment: .top, spacing: 0) {
-                            Text(description)
-                                .font(.omSmall)
-                                .fontWeight(.medium)
-                                .foregroundStyle(Color.grey70)
-                                // 14pt Lexend has a 17.5pt native line box;
-                                // web uses 19.6pt, including outer half-leading.
-                                .lineSpacing(2.1)
-                                .padding(.vertical, 1.05)
-                                .lineLimit(6)
-                                .multilineTextAlignment(.leading)
-                                .frame(width: WebsitePreviewLayout.descriptionWidth(
-                                    containerWidth: proxy.size.width, hasLoadedImageSlot: previewImageURL != nil
-                                ), alignment: .topLeading)
-                                .padding(.top, .spacing5)
-                                .accessibilityIdentifier("website-preview-description")
-
-                            if let previewImageURL {
-                                CachedRemoteImage(url: previewImageURL, onFailure: {
-                                    previewImageLoaded = false
-                                    previewImageFailed = true
-                                }, onSuccess: { previewImageLoaded = true }) { image in
-                                    image
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fill)
-                                        .accessibilityIdentifier("website-preview-image-loaded")
-                                } placeholder: { Color.grey20 }
-                                .frame(width: proxy.size.width * 0.6)
-                                .frame(height: 171)
-                                .clipped()
-                                .offset(x: 20)
-                                .accessibilityIdentifier("website-preview-image")
-                                .accessibilityValue(previewImageLoaded ? "loaded" : "loading")
-                            }
+            // ResultEmbedCard compact (<=400pt): with media only the image shows
+            // (`.has-media p { display: none }`); without it the description
+            // takes the media area, clamped to three lines.
+            Group {
+                if let previewImageURL {
+                    // The clear box takes the media area; the aspect-fill image
+                    // is an overlay, so it can never widen the card's insets.
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay {
+                            CachedRemoteImage(url: previewImageURL, onFailure: {
+                                previewImageLoaded = false
+                                previewImageFailed = true
+                            }, onSuccess: { previewImageLoaded = true }) { image in
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            } placeholder: { Color.grey20 }
                         }
-                    }
-                } else if let previewImageURL {
-                    CachedRemoteImage(url: previewImageURL, onFailure: {
-                        previewImageLoaded = false
-                        previewImageFailed = true
-                    }, onSuccess: { previewImageLoaded = true }) { image in
-                        image
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .accessibilityIdentifier("website-preview-image-loaded")
-                    } placeholder: { Color.grey20 }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                    .accessibilityIdentifier("website-preview-image")
-                    .accessibilityValue(previewImageLoaded ? "loaded" : "loading")
+                        .clipped()
+                        .contentShape(Rectangle())
+                        // One element with the clipped viewport's frame.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(title)
+                        .accessibilityIdentifier("website-preview-image")
+                        .accessibilityValue(previewImageLoaded ? "loaded" : "loading")
+                } else if let description {
+                    Text(description)
+                        .font(.omXs)
+                        .foregroundStyle(Color.fontSecondary)
+                        .lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.top, .spacing2)
+                        .accessibilityIdentifier("website-preview-description")
                 } else {
                     Text(hostFrom(url))
                         .font(.omSmall)
@@ -107,6 +92,20 @@ struct WebsiteEmbedRenderer: View {
 
         case .fullscreen:
             VStack(alignment: .center, spacing: 0) {
+                // ResultEmbedFullscreen `article`: large heading, image, source
+                // action, then text. The compact bar fades its title in once
+                // this heading scrolled under it.
+                Text(title)
+                    .font(.custom("Lexend Deca", size: metrics.articleHeadingSize).weight(.bold))
+                    .lineSpacing(metrics.articleHeadingSize * 0.18)
+                    .foregroundStyle(Color.fontPrimary)
+                    .frame(maxWidth: 544, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.bottom, .spacing10)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("embed-article-heading")
+                    .embedArticleHeading()
+
                 if let fullscreenImageURL {
                     WebsiteRemoteImage(
                         primaryURLString: fullscreenImageURL,
@@ -118,7 +117,13 @@ struct WebsiteEmbedRenderer: View {
                     .clipShape(RoundedRectangle(cornerRadius: metrics.imageRadius))
                     .accessibilityLabel(title)
                     .accessibilityIdentifier("website-fullscreen-image")
-                    .padding(.bottom, .spacing12)
+                    .padding(.bottom, .spacing10)
+                }
+
+                if URL(string: url) != nil, !url.isEmpty {
+                    EmbedCompactCTAButton(cta: EmbedHeaderCTA(title: fullscreenHeaderButtonTitle,
+                                                              accessibilityIdentifier: "embed-article-source-action") { openWebsite() })
+                        .padding(.bottom, .spacing10)
                 }
 
                 if let description {
@@ -311,12 +316,6 @@ struct WebsiteEmbedRenderer: View {
     }
 }
 
-enum WebsitePreviewLayout {
-    static func descriptionWidth(containerWidth: CGFloat, hasLoadedImageSlot: Bool) -> CGFloat {
-        hasLoadedImageSlot ? containerWidth * 0.4 : containerWidth
-    }
-}
-
 private struct WebsiteRemoteImage: View {
     let primaryURLString: String
     let fallbackURLString: String?
@@ -395,6 +394,8 @@ struct WebsiteFullscreenMetrics {
     var imageMaxHeight: CGFloat { width <= 400 ? 180 : 250 }
     var imageRadius: CGFloat { width <= 600 ? 24 : 30 }
     var titleSize: CGFloat { width <= 600 ? 18 : 22 }
+    /// `.article-heading`: font-size-h2 (30), h2-mobile (24) at <=520px.
+    var articleHeadingSize: CGFloat { width <= 520 ? 24 : 30 }
     var snippetRadius: CGFloat { width <= 600 ? 24 : DS.SnippetCard.radius }
     var snippetPaddingY: CGFloat { width <= 400 ? .spacing8 : width <= 600 ? 20 : DS.SnippetCard.paddingY }
     var snippetPaddingX: CGFloat { width <= 400 ? .spacing20 : width <= 600 ? 50 : DS.SnippetCard.paddingX }

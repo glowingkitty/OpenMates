@@ -25,7 +25,7 @@ applies_to:
     required: true
     implementations:
       web: {required: true, role: Design editor, save and version history.}
-      apple: {required: false, role: Follows the web editor.}
+      apple: {required: true, role: Native editor with undo, encrypted revision saves and the shared compact chrome.}
 examples:
   file: examples.yml
   required_groups: [edit]

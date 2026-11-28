@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "Tasarım indirilemedi. Tekrar deneyin."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Tasarımı düzenle"
+        },
+        "save": {
+          "text": "Tasarımı kaydet"
+        },
+        "view": {
+          "text": "Tasarımı görüntüle"
+        },
+        "add_page": {
+          "text": "Sayfa ekle"
+        },
+        "remove_page": {
+          "text": "Sayfayı kaldır"
+        },
+        "add_text": {
+          "text": "Metin ekle"
+        },
+        "add_rectangle": {
+          "text": "Dikdörtgen ekle"
+        },
+        "remove_layer": {
+          "text": "Katmanı kaldır"
+        },
+        "undo": {
+          "text": "Geri al"
+        },
+        "redo": {
+          "text": "Yinele"
+        },
+        "text_field": {
+          "text": "Metin"
+        },
+        "save_failed": {
+          "text": "Tasarım kaydedilemedi."
+        },
+        "unsupported": {
+          "text": "Bu tasarım gösterilemiyor."
+        }
       }
     }
   },

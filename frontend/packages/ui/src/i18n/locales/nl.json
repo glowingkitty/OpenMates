@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "Het ontwerp kon niet worden gedownload. Probeer het opnieuw."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Ontwerp bewerken"
+        },
+        "save": {
+          "text": "Ontwerp opslaan"
+        },
+        "view": {
+          "text": "Ontwerp bekijken"
+        },
+        "add_page": {
+          "text": "Pagina toevoegen"
+        },
+        "remove_page": {
+          "text": "Pagina verwijderen"
+        },
+        "add_text": {
+          "text": "Tekst toevoegen"
+        },
+        "add_rectangle": {
+          "text": "Rechthoek toevoegen"
+        },
+        "remove_layer": {
+          "text": "Laag verwijderen"
+        },
+        "undo": {
+          "text": "Ongedaan maken"
+        },
+        "redo": {
+          "text": "Opnieuw"
+        },
+        "text_field": {
+          "text": "Tekst"
+        },
+        "save_failed": {
+          "text": "Het ontwerp kon niet worden opgeslagen."
+        },
+        "unsupported": {
+          "text": "Dit ontwerp kan niet worden weergegeven."
+        }
       }
     }
   },

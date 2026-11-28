@@ -1595,7 +1595,13 @@ struct ChatView: View {
             showChat: chatWorkspaceWidth >= 1024 && hideSplitChat,
             onShowChat: { hideSplitChat = false },
             onReportEmbedIssue: onReportIssue.map { callback in { _ in callback(.init(title: "", category: "bug")) } },
-            highlightQuoteText: sourceQuoteTarget?.embedID == displayedSelectedEmbed.id ? sourceQuoteTarget?.text : nil
+            highlightQuoteText: sourceQuoteTarget?.embedID == displayedSelectedEmbed.id ? sourceQuoteTarget?.text : nil,
+            onFollowup: { text, embed in
+                // Web EmbedFollowupComposer: the question plus a reference to the
+                // embed goes through this chat's normal PII-checked composer send.
+                messageText = EmbedFollowupComposer.message(text: text, embed: embed)
+                sendMessage()
+            }
         )
     }
 

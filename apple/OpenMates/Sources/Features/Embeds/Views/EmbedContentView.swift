@@ -164,6 +164,9 @@ struct EmbedContentView: View {
                 DesignIconResultEmbedRenderer(data: rawData, mode: mode)
             case .designEmbroidery:
                 DesignEmbroideryEmbedRenderer(data: rawData, mode: mode, embedID: embed.id)
+            case .designDocument:
+                DesignDocumentEmbedRenderer(data: rawData, mode: mode, embedID: embed.id, chatId: chatId,
+                                            headVersion: DesignDocumentSave.headVersion(embed.versionNumber, data: rawData))
 
             // Slides
             case .slidesDeck:

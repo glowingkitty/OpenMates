@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "デザインをダウンロードできませんでした。もう一度お試しください。"
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "デザインを編集"
+        },
+        "save": {
+          "text": "デザインを保存"
+        },
+        "view": {
+          "text": "デザインを表示"
+        },
+        "add_page": {
+          "text": "ページを追加"
+        },
+        "remove_page": {
+          "text": "ページを削除"
+        },
+        "add_text": {
+          "text": "テキストを追加"
+        },
+        "add_rectangle": {
+          "text": "長方形を追加"
+        },
+        "remove_layer": {
+          "text": "レイヤーを削除"
+        },
+        "undo": {
+          "text": "元に戻す"
+        },
+        "redo": {
+          "text": "やり直す"
+        },
+        "text_field": {
+          "text": "テキスト"
+        },
+        "save_failed": {
+          "text": "デザインを保存できませんでした。"
+        },
+        "unsupported": {
+          "text": "このデザインは表示できません。"
+        }
       }
     }
   },

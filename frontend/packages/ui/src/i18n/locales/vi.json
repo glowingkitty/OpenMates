@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "Không tải được thiết kế xuống. Hãy thử lại."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Chỉnh sửa thiết kế"
+        },
+        "save": {
+          "text": "Lưu thiết kế"
+        },
+        "view": {
+          "text": "Xem thiết kế"
+        },
+        "add_page": {
+          "text": "Thêm trang"
+        },
+        "remove_page": {
+          "text": "Xóa trang"
+        },
+        "add_text": {
+          "text": "Thêm văn bản"
+        },
+        "add_rectangle": {
+          "text": "Thêm hình chữ nhật"
+        },
+        "remove_layer": {
+          "text": "Xóa lớp"
+        },
+        "undo": {
+          "text": "Hoàn tác"
+        },
+        "redo": {
+          "text": "Làm lại"
+        },
+        "text_field": {
+          "text": "Văn bản"
+        },
+        "save_failed": {
+          "text": "Không thể lưu thiết kế."
+        },
+        "unsupported": {
+          "text": "Không thể hiển thị thiết kế này."
+        }
       }
     }
   },

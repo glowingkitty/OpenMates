@@ -30,7 +30,7 @@ applies_to:
     required: true
     implementations:
       web: {required: true, role: Shared browser fullscreen for results and content.}
-      apple: {required: false, role: Parity follows the dev web release.}
+      apple: {required: true, role: Native compact fullscreen chrome, content preview cards and follow-up composer shared by all content embeds.}
 examples:
   file: examples.yml
   required_groups: [fullscreen]

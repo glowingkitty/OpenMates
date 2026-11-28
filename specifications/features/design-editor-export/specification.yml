@@ -34,7 +34,7 @@ applies_to:
     required: true
     implementations:
       web: {required: true, role: Artboard export controls.}
-      apple: {required: false, role: Follows the web export flow.}
+      apple: {required: true, role: Native SVG, PNG and multipage PDF export through the platform file export.}
 examples:
   file: examples.yml
   required_groups: [exports]

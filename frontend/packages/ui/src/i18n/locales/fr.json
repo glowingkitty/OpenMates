@@ -8677,6 +8677,47 @@
         "failed": {
           "text": "Impossible de télécharger le design. Réessayez."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Modifier le design"
+        },
+        "save": {
+          "text": "Enregistrer le design"
+        },
+        "view": {
+          "text": "Voir le design"
+        },
+        "add_page": {
+          "text": "Ajouter une page"
+        },
+        "remove_page": {
+          "text": "Supprimer la page"
+        },
+        "add_text": {
+          "text": "Ajouter du texte"
+        },
+        "add_rectangle": {
+          "text": "Ajouter un rectangle"
+        },
+        "remove_layer": {
+          "text": "Supprimer le calque"
+        },
+        "undo": {
+          "text": "Annuler"
+        },
+        "redo": {
+          "text": "Rétablir"
+        },
+        "text_field": {
+          "text": "Texte"
+        },
+        "save_failed": {
+          "text": "Le design n’a pas pu être enregistré."
+        },
+        "unsupported": {
+          "text": "Ce design ne peut pas être affiché."
+        }
       }
     }
   },

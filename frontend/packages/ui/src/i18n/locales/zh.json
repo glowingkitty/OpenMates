@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "无法下载设计。请重试。"
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "编辑设计"
+        },
+        "save": {
+          "text": "保存设计"
+        },
+        "view": {
+          "text": "查看设计"
+        },
+        "add_page": {
+          "text": "添加页面"
+        },
+        "remove_page": {
+          "text": "删除页面"
+        },
+        "add_text": {
+          "text": "添加文本"
+        },
+        "add_rectangle": {
+          "text": "添加矩形"
+        },
+        "remove_layer": {
+          "text": "删除图层"
+        },
+        "undo": {
+          "text": "撤销"
+        },
+        "redo": {
+          "text": "重做"
+        },
+        "text_field": {
+          "text": "文本"
+        },
+        "save_failed": {
+          "text": "无法保存设计。"
+        },
+        "unsupported": {
+          "text": "无法显示此设计。"
+        }
       }
     }
   },

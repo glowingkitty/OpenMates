@@ -19,7 +19,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Web | 4 | 0 | 21 | 54 | 14 | 19 | 0 | 0 | 0 | 20 |
-| Apple | 0 | 13 | 37 | 5 | 2 | 39 | 7 | 6 | 0 | 23 |
+| Apple | 0 | 13 | 37 | 5 | 3 | 39 | 7 | 5 | 0 | 23 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 0 |
 | CLI | 0 | 0 | 19 | 8 | 28 | 40 | 2 | 2 | 0 | 33 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 48 |
@@ -103,7 +103,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Chat share settings | **FAIL** 1/4 | partial 2/4 | tested 1/1 | not run 0/1 | ? | not run 0/1 | — | — | | | |
 | &nbsp;&nbsp;↳ Notification settings | **FAIL** 4/5 | partial 3/5 | ? | — | ? | partial 1/5 | — | — | | | |
 | &nbsp;&nbsp;↳ Language settings | **FAIL** 1/2 | ? | ? | — | ? | not run 0/2 | — | — | | | |
-| [Shared content embed fullscreen](#shared-embed-fullscreen) | not run 0/4 | planned |  | — | — | — | — | — | on (no flag) | on (no flag) | unreleased |
+| [Shared content embed fullscreen](#shared-embed-fullscreen) | not run 0/4 | not run 0/4 |  | — | — | — | — | — | on (no flag) | on (no flag) | unreleased |
 | [Signed-out Web Welcome](#landing-onboarding) | **FAIL** 2/12 | partial 3/12 |  | — | — | not run 0/1 | — | — | on (no flag) | on (no flag) | v0.7.0-alpha |
 | [Teams](#teams) | **FAIL** 12/21 | tested 4/4 |  | **FAIL** 1/21 | **FAIL** 0/8 | partial 9/21 | not run 0/21 | not run 0/21 | on | off | unreleased |
 | [Webhooks](#webhooks) | impl | impl |  | impl | impl | impl | — | — | on (no flag) | on (no flag) | unverified |
@@ -127,12 +127,12 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Create, update and delete | ? | ? |  | ? | ? | **live** 4/4 | ? | ? | | | |
 | &nbsp;&nbsp;↳ Workflows | ? | ? |  | ? | ? | ? | ? | ? | | | |
 | [Code](#code) | **FAIL** 7/41 | partial 9/39 |  | partial 9/39 | impl | partial 17/39 | not run 0/39 | impl | on | on | v0.1-alpha-1 |
-| [Design](#design) | partial 5/46 | partial 1/18 |  | impl | impl | partial 23/30 | impl | impl | on | on | v0.19.0 |
+| [Design](#design) | partial 5/46 | partial 1/24 |  | impl | impl | partial 23/30 | impl | impl | on | on | v0.19.0 |
 | &nbsp;&nbsp;↳ Figma and Penpot designs | not run 0/14 | planned |  | wip | ? | partial 7/14 | wip | wip | | | |
 | &nbsp;&nbsp;↳ Design editor preview | wip | ? |  | ? | ? | ? | ? | ? | | | |
-| &nbsp;&nbsp;↳ View a saved design | not run 0/2 | planned |  | ? | ? | ? | ? | ? | | | |
+| &nbsp;&nbsp;↳ View a saved design | not run 0/2 | not run 0/1 |  | ? | ? | ? | ? | ? | | | |
 | &nbsp;&nbsp;↳ Create and revise with the assistant | not run 0/3 | planned |  | wip | ? | ? | ? | ? | | | |
-| &nbsp;&nbsp;↳ Export Design artboards | not run 0/3 | planned |  | ? | ? | ? | ? | ? | | | |
+| &nbsp;&nbsp;↳ Export Design artboards | not run 0/3 | not run 0/3 |  | ? | ? | ? | ? | ? | | | |
 | [Diagrams](#diagrams) | impl | impl |  | wip | wip | — | impl | wip | on | on | untagged-main |
 | [Docs](#docs) | partial 2/5 | impl |  | — | — | not run 0/1 | impl | impl | on | on | v0.5.0-alpha |
 | [Electronics](#electronics) | not run 0/1 | impl |  | impl | impl | impl | impl | impl | on | on | v0.11.0-alpha |
@@ -1382,7 +1382,7 @@ Find icons and visual assets, and read your Figma or Penpot designs to build the
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
 | Web | partial 5/46 | 5 pass · 0 fail · 21 not run · 20 no test | [design-editor.spec.ts](../../frontend/apps/web_app/tests/components/design-editor.spec.ts)<br>[design-editor-performance.spec.ts](../../frontend/apps/web_app/tests/components/design-editor-performance.spec.ts)<br>[design-document.spec.ts](../../frontend/apps/web_app/tests/components/design-document.spec.ts)<br>[design-document-view.spec.ts](../../frontend/apps/web_app/tests/design-document-view.spec.ts)<br>[content-image-gestures.spec.ts](../../frontend/apps/web_app/tests/components/content-image-gestures.spec.ts)<br>[design-document.spec.ts](../../frontend/apps/web_app/tests/components/design-document.spec.ts)<br>[design-embroidery-embed.spec.ts](../../frontend/apps/web_app/tests/components/design-embroidery-embed.spec.ts)<br>[design-embroidery-progress-card.spec.ts](../../frontend/apps/web_app/tests/components/design-embroidery-progress-card.spec.ts)<br>[embed-fullscreen-header.spec.ts](../../frontend/apps/web_app/tests/components/embed-fullscreen-header.spec.ts)<br>[design-document-view.spec.ts](../../frontend/apps/web_app/tests/design-document-view.spec.ts)<br>[design-embroidery-chat.spec.ts](../../frontend/apps/web_app/tests/design-embroidery-chat.spec.ts)<br>[real-inference-design-editor.spec.ts](../../frontend/apps/web_app/tests/real-inference-design-editor.spec.ts)<br>8 unit test file(s), e.g. [test_design_scene.py](../../backend/tests/test_design_scene.py), [test_design_embroidery_skill.py](../../backend/tests/test_design_embroidery_skill.py) |
-| Apple | partial 1/18 | 1 pass · 0 fail · 0 not run · 17 no test | 1 unit test file(s), e.g. [HostingEmbedModelTests.swift](../../apple/OpenMatesTests/HostingEmbedModelTests.swift) |
+| Apple | partial 1/24 | 1 pass · 0 fail · 6 not run · 17 no test | 2 unit test file(s), e.g. [DesignDocumentTests.swift](../../apple/OpenMatesTests/DesignDocumentTests.swift), [HostingEmbedModelTests.swift](../../apple/OpenMatesTests/HostingEmbedModelTests.swift) |
 | CLI | impl | 0 pass · 0 fail · 0 not run · 35 no test | — |
 | TUI | impl | — | — |
 | REST API | partial 23/30 | 23 pass · 0 fail · 0 not run · 7 no test | 11 unit test file(s), e.g. [test_design_embroidery_task.py](../../backend/tests/test_design_embroidery_task.py), [test_design_embroidery_skill.py](../../backend/tests/test_design_embroidery_skill.py) |
@@ -2761,7 +2761,7 @@ Compact identity, shared controls, and an embed-scoped follow-up composer.
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
 | Web | not run 0/4 | 0 pass · 0 fail · 4 not run · 0 no test | [design-document.spec.ts](../../frontend/apps/web_app/tests/components/design-document.spec.ts)<br>[embed-fullscreen-header.spec.ts](../../frontend/apps/web_app/tests/components/embed-fullscreen-header.spec.ts)<br>[embed-fullscreen-followup.spec.ts](../../frontend/apps/web_app/tests/embed-fullscreen-followup.spec.ts) |
-| Apple | planned | — | — |
+| Apple | not run 0/4 | 0 pass · 0 fail · 4 not run · 0 no test | [EmbedCompactChromeParityUITests.swift](../../apple/OpenMatesUITests/EmbedCompactChromeParityUITests.swift) |
 | CLI | — | — | — |
 | TUI | — | — | — |
 | REST API | — | — | — |

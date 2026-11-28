@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "Det gick inte att ladda ner designen. Försök igen."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Redigera designen"
+        },
+        "save": {
+          "text": "Spara designen"
+        },
+        "view": {
+          "text": "Visa designen"
+        },
+        "add_page": {
+          "text": "Lägg till sida"
+        },
+        "remove_page": {
+          "text": "Ta bort sida"
+        },
+        "add_text": {
+          "text": "Lägg till text"
+        },
+        "add_rectangle": {
+          "text": "Lägg till rektangel"
+        },
+        "remove_layer": {
+          "text": "Ta bort lager"
+        },
+        "undo": {
+          "text": "Ångra"
+        },
+        "redo": {
+          "text": "Gör om"
+        },
+        "text_field": {
+          "text": "Text"
+        },
+        "save_failed": {
+          "text": "Designen kunde inte sparas."
+        },
+        "unsupported": {
+          "text": "Den här designen kan inte visas."
+        }
       }
     }
   },

@@ -795,16 +795,18 @@ specifications:
     version: 1
     status: draft
     path: features/design-editor-edit
-    fingerprint: 1ae092c3725c8f9bc6ad18f8721f670700edd8468795474c7bf48e4352f74227
+    fingerprint: c9554ff5e1c67498116aae1e498458d1b94cfcad4512f32da3eb285ffcb9a5a1
     required_applies_to:
     - gui.web
+    - gui.apple
   feature.design-editor-export:
     version: 1
     status: draft
     path: features/design-editor-export
-    fingerprint: 732a814b94880edc01d3305cd9b71825f3489a498a8b9fc46bb0b613f036c9ce
+    fingerprint: 6b44cba254985e5e6eaed1c488658f06b6e9f8606626e173538807b77f240b3c
     required_applies_to:
     - gui.web
+    - gui.apple
   feature.doc-editor:
     version: 1
     status: draft
@@ -1064,9 +1066,10 @@ specifications:
     version: 1
     status: draft
     path: features/shared-embed-fullscreen
-    fingerprint: 1eadc1c5dfe18423f7786e39ddea126529f2fa646d4b8922806127cb19d5794b
+    fingerprint: 64002b1b8b55ca966bcfb716eaf71ba95a5127692a75b42050fa60ecf79b2c45
     required_applies_to:
     - gui.web
+    - gui.apple
   feature.slides:
     version: 2
     status: draft
@@ -10857,37 +10860,42 @@ assertions:
     specification: feature.design-editor-edit@1
     specification_id: feature.design-editor-edit
     type: behavior
-    fingerprint: 2eb15599016cd24ac5aab39720c33524b51a01ce3318f0f0fa485085e424e091
+    fingerprint: 7ce89c8e3aeedfe2623bad2e7928cd667fe48f84e81024c98d6c08ce9dda1371
     required_applies_to:
     - gui.web
+    - gui.apple
   design-editor.edit.revision:
     specification: feature.design-editor-edit@1
     specification_id: feature.design-editor-edit
     type: security
-    fingerprint: c91b2008492d925e3ad84908aa5360988276ac293ab62fd29cb0f9347773ddc8
+    fingerprint: 3132da34929470e60ad7fc63b7ab4e2ef0193d39e2a5a53244bc596cfd7d3d3b
     required_applies_to:
     - gui.web
+    - gui.apple
   design-editor.export.artboard:
     specification: feature.design-editor-export@1
     specification_id: feature.design-editor-export
     type: behavior
-    fingerprint: d1d865945113dfd3464d03fb2507de59c7ad0f9faa6e075f6a06dd4f1fd080ee
+    fingerprint: 3b9bc3a58692f6738106c4abbe8c155e487108591c3f48fffb3bc1172ba190c4
     required_applies_to:
     - gui.web
+    - gui.apple
   design-editor.export.pdf:
     specification: feature.design-editor-export@1
     specification_id: feature.design-editor-export
     type: behavior
-    fingerprint: 1b7a6e13ea53daafdb915bd503690b92336f74f843fb8617a4e4acf78eab70ed
+    fingerprint: 490fb16d92781be5c04e69259d176ab6af0700f2e2008e9bf2222e8acbc56df2
     required_applies_to:
     - gui.web
+    - gui.apple
   design-editor.export.local:
     specification: feature.design-editor-export@1
     specification_id: feature.design-editor-export
     type: security
-    fingerprint: c8e44d6b7feb316dfd34e54a551f4f16cb4bbaa17b44dbe22e604a8665e4b4ea
+    fingerprint: 7a25f1dacd18314b39d9fe84505ab9da4aeda3c63e079d722a6879f89d3c34ad
     required_applies_to:
     - gui.web
+    - gui.apple
   doc-editor.edit.rich-text:
     specification: feature.doc-editor@1
     specification_id: feature.doc-editor
@@ -14832,30 +14840,34 @@ assertions:
     specification: feature.shared-embed-fullscreen@1
     specification_id: feature.shared-embed-fullscreen
     type: behavior
-    fingerprint: 96bd8a57fa492cd788d78fc58c0efc5837ff8baaab7ba7a4dd1d7b32f5d7d2e4
+    fingerprint: 94710def2b39f912f3aece63df9107cf9bbf74f443e349820a3e8074bad76388
     required_applies_to:
     - gui.web
+    - gui.apple
   shared-embed-fullscreen.article:
     specification: feature.shared-embed-fullscreen@1
     specification_id: feature.shared-embed-fullscreen
     type: behavior
-    fingerprint: 4f3497e87f4c22c28ffbbf665dc82e4c692fd1da5e68b1c962ee3c9f52492216
+    fingerprint: 78bc095ed9683899dc4202a394eaa0837bd289e840b4b2f2ed49ab18e9247c3c
     required_applies_to:
     - gui.web
+    - gui.apple
   shared-embed-fullscreen.menu:
     specification: feature.shared-embed-fullscreen@1
     specification_id: feature.shared-embed-fullscreen
     type: behavior
-    fingerprint: a06a9972ef9e69f93a6be7fdbb52e389dfcc89e8b1c070616f0151541a718ee3
+    fingerprint: 7b99b2547407ec9fb673977735c876df642b9f5d279584a6629d05988a7d9d1d
     required_applies_to:
     - gui.web
+    - gui.apple
   shared-embed-fullscreen.followup:
     specification: feature.shared-embed-fullscreen@1
     specification_id: feature.shared-embed-fullscreen
     type: security
-    fingerprint: cbb22f9af2de0eb46fe6c5a9e1be96bb2b99913080c226e60426d5706dfb3d22
+    fingerprint: 81c685a4427267075f820016edd9da868d03a7b0d4c18aae1e742f4dd220808d
     required_applies_to:
     - gui.web
+    - gui.apple
   slides.format.positioned-elements:
     specification: feature.slides@2
     specification_id: feature.slides

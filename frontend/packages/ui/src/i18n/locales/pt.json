@@ -8677,6 +8677,47 @@
         "failed": {
           "text": "Não foi possível baixar o design. Tente novamente."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Editar design"
+        },
+        "save": {
+          "text": "Salvar design"
+        },
+        "view": {
+          "text": "Ver design"
+        },
+        "add_page": {
+          "text": "Adicionar página"
+        },
+        "remove_page": {
+          "text": "Remover página"
+        },
+        "add_text": {
+          "text": "Adicionar texto"
+        },
+        "add_rectangle": {
+          "text": "Adicionar retângulo"
+        },
+        "remove_layer": {
+          "text": "Remover camada"
+        },
+        "undo": {
+          "text": "Desfazer"
+        },
+        "redo": {
+          "text": "Refazer"
+        },
+        "text_field": {
+          "text": "Texto"
+        },
+        "save_failed": {
+          "text": "Não foi possível salvar o design."
+        },
+        "unsupported": {
+          "text": "Este design não pode ser exibido."
+        }
       }
     }
   },

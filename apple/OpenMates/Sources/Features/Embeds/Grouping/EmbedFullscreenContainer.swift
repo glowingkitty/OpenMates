@@ -78,6 +78,9 @@ struct EmbedFullscreenContainer: View {
     var headerPresentation: EmbedFullscreenHeaderPresentation? = nil
     var contentOverride: AnyView? = nil
     var loadVersionHistory: ((EmbedRecord) async -> EmbedVersionHistorySession?)? = nil
+    /// Sends a follow-up question about the shown embed (web EmbedFollowupComposer).
+    /// Hosts without a chat composer pass nil and show no follow-up input.
+    var onFollowup: ((String, EmbedRecord) -> Void)? = nil
 
     @State private var quoteAnchor: SourceQuoteHighlightAnchor?
     @State private var quoteContentSize: CGSize = .zero
@@ -108,6 +111,9 @@ struct EmbedFullscreenContainer: View {
     @State private var isSavingRunOutput = false
     @State private var headerFrame: CGRect = .zero
     @State private var moreActionsOpen = false
+    @State private var chromeContribution = EmbedChromeContribution()
+    @State private var articleHeadingBottom: CGFloat?
+    @State private var followupHeight: CGFloat = 0
     @State private var hostingViews: [String: HostingDomainView] = [:]
     @StateObject private var versionHistory = EmbedVersionHistoryController()
     @StateObject private var versionEdits = EmbedVersionEditModel(client: EmbedFullscreenContainer.versionsClient())
@@ -163,6 +169,7 @@ struct EmbedFullscreenContainer: View {
 
     private func resetPerEmbedState() {
         quoteAnchor = nil
+        articleHeadingBottom = nil
         codePreviewActive = false
         sheetDisplayedRows = nil
         lastSavedRunEventTimestamp = nil
@@ -211,6 +218,12 @@ struct EmbedFullscreenContainer: View {
 
     private var isSheetEmbed: Bool {
         currentEmbedType == .sheetsSheet
+    }
+
+    /// Sheets and Design canvases scroll and zoom themselves, so they get the
+    /// remaining viewport height instead of an unbounded parent ScrollView.
+    private var ownsViewport: Bool {
+        isSheetEmbed || currentEmbedType == .designDocument
     }
 
     private var usesEdgeToEdgeContent: Bool {
@@ -320,12 +333,12 @@ struct EmbedFullscreenContainer: View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
                 if let embed = currentEmbed {
-                    if isSheetEmbed {
+                    if ownsViewport {
                         // The table owns vertical scrolling and cell reuse. A
                         // parent ScrollView proposes an unbounded height and
                         // otherwise mounts the complete sheet on the main actor.
                         VStack(spacing: 0) {
-                            fullscreenHeader(for: embed, viewportWidth: proxy.size.width, topInset: safeAreaInsets.top)
+                            contentHeader(for: embed, viewportWidth: proxy.size.width, topInset: safeAreaInsets.top)
                             GeometryReader { contentViewport in
                                 fullscreenEmbedContent(for: embed)
                                     .environment(\.embedSheetViewportHeight,
@@ -340,6 +353,7 @@ struct EmbedFullscreenContainer: View {
                                 ScrollView { childEmbedSection }
                                     .frame(maxHeight: 140)
                             }
+                            followupComposer(for: embed, bottomInset: safeAreaInsets.bottom)
                         }
                         .background(Color.grey20)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -349,7 +363,7 @@ struct EmbedFullscreenContainer: View {
                     ScrollViewReader { scroll in
                     ScrollView {
                         VStack(spacing: 0) {
-                            fullscreenHeader(for: embed, viewportWidth: proxy.size.width, topInset: safeAreaInsets.top)
+                            contentHeader(for: embed, viewportWidth: proxy.size.width, topInset: safeAreaInsets.top)
                             originalFileStatus
                             fullscreenEmbedContent(for: embed)
                                 .environment(\.mapsMapViewportHeight, max(150,
@@ -367,6 +381,7 @@ struct EmbedFullscreenContainer: View {
                             if !embed.isAppSkillUse && !HostingEmbedKind.isSearch(embed) && currentEmbedType != .webSearch && !childEmbeds.isEmpty {
                                 childEmbedSection
                             }
+                            if showsFollowup { Color.clear.frame(height: followupHeight) }
                         }
                         .id("embed-fullscreen-quote-content")
                         .coordinateSpace(name: "embed-fullscreen-source-content")
@@ -412,16 +427,21 @@ struct EmbedFullscreenContainer: View {
                         }
                             .accessibilityHidden(true)
                     }
+                    if !ownsViewport && showsFollowup {
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            followupComposer(for: embed, bottomInset: safeAreaInsets.bottom)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { followupHeight = $0 }
+                        }
+                    }
+                    if usesCompactHeader(embed) {
+                        compactTopBar(for: embed, safeAreaInsets: safeAreaInsets)
+                    } else {
                     EmbedFullscreenTopBar(
                         embed: embed,
-                        showCopy: HostingEmbedKind.isDomain(embed) || currentEmbedType == .mailEmail || (currentEmbedType == .designIconResult && designIconExport.svg != nil) || NativeEmbedDownload.hasCopySource(embed) || isCodeEmbed || isSheetEmbed || currentEmbedType == .videosVideo || currentEmbedType == .travelConnection
-                            || ((currentEmbedType == .maps || currentEmbedType == .mapsPlace)
-                                && MapsEmbedModel(embed.rawData).osmURL != nil),
+                        showCopy: showsCopy(for: embed),
                         showShare: showsHeaderShare(for: embed),
-                        showDownload: !versionHistory.requiresVersionContent && (originalFileActions != nil || isCodeEmbed || isSheetEmbed || currentEmbedType == .mindmapsMindmap
-                            || (currentEmbedType == .designIconResult && designIconExport.svg != nil)
-                            || NativeEmbedDownload.hasSource(embed)
-                            || ImageOriginalDownloadController.canDownload(data: imageDownloadData(for: embed))),
+                        showDownload: showsDownload(for: embed),
                         showRun: isCodeRunnable,
                         edit: codeEditAction(for: embed),
                         runActive: codeRunViewModel.isActive,
@@ -434,26 +454,7 @@ struct EmbedFullscreenContainer: View {
                         onClose: closeWithAnimation,
                         onShare: { shareEmbed(embed) },
                         onCopy: { copyEmbedContent(embed) },
-                        onDownload: {
-                            if currentEmbedType == .designIconResult, let source = designIconExport.svg.flatMap({ StaticSVGImageSource(data: $0) }) {
-                                let size = designIconExport.size
-                                let name = NativeDesignIconActions.filename(data: embed.rawData, extension: "png")
-                                let recipient = recipientMediaContext
-                                nativeActionController.download(load: {
-                                    .init(filename: name, bytes: try await NativeDesignIconActions.png(source, size: size), mimeType: "image/png")
-                                }, validate: { try recipient?.checkCurrent() })
-                            } else if let originalFileActions {
-                                originalFileActions.onDownload()
-                            } else if currentEmbedType == .mindmapsMindmap {
-                                downloadMindMapFile(embed)
-                            } else if isCodeEmbed || isSheetEmbed {
-                                downloadCodeFile(embed)
-                            } else if let imageData = imageDownloadData(for: embed), recipientMediaContext == nil {
-                                imageDownloadController.download(data: imageData)
-                            } else {
-                                downloadOriginalFile(embed)
-                            }
-                        },
+                        onDownload: { performDownload(embed) },
                         onRun: { runCode(embed) },
                         onTogglePreview: { codePreviewActive.toggle() },
                         onCalendar: { downloadCalendarFile(embed) },
@@ -469,10 +470,13 @@ struct EmbedFullscreenContainer: View {
                     .padding(.top, safeAreaInsets.top)
                     .padding(.leading, safeAreaInsets.leading)
                     .padding(.trailing, safeAreaInsets.trailing)
+                    }
                 }
 
 
             }
+            .onPreferenceChange(EmbedChromeContributionKey.self) { chromeContribution = $0 }
+            .onPreferenceChange(EmbedArticleHeadingBottomKey.self) { articleHeadingBottom = $0 }
             .offset(y: isSidePanel || isPresented ? 0 : proxy.size.height)
         }
         .ignoresSafeArea()
@@ -491,6 +495,147 @@ struct EmbedFullscreenContainer: View {
                     .allowsHitTesting(false)
             }
             #endif
+        }
+    }
+
+    // MARK: Shared compact chrome (EmbedCompactChrome.swift)
+
+    private func usesCompactHeader(_ embed: EmbedRecord) -> Bool {
+        EmbedChromeKind.usesCompactHeader(embed, hasCustomPresentation: headerPresentation != nil)
+    }
+
+    /// Web shows the follow-up input everywhere except the Apps catalog presentation.
+    private var showsFollowup: Bool { onFollowup != nil && headerPresentation == nil }
+
+    @ViewBuilder
+    private func contentHeader(for embed: EmbedRecord, viewportWidth: CGFloat, topInset: CGFloat) -> some View {
+        if usesCompactHeader(embed) {
+            Color.clear.frame(height: EmbedCompactTopBar.height + topInset)
+            // Articles place their source action after the image themselves.
+            if !EmbedChromeKind.isArticle(embed), let cta = headerCTA(for: embed) {
+                EmbedCompactCTAButton(cta: cta).padding(.top, .spacing8)
+            }
+        } else {
+            fullscreenHeader(for: embed, viewportWidth: viewportWidth, topInset: topInset)
+        }
+    }
+
+    @ViewBuilder
+    private func followupComposer(for embed: EmbedRecord, bottomInset: CGFloat) -> some View {
+        if showsFollowup, let onFollowup {
+            EmbedFollowupComposer(embedID: embed.id) { text in
+                onFollowup(text, embed)
+                closeWithAnimation()
+            }
+            .padding(.bottom, bottomInset)
+            .background(Color.grey20)
+        }
+    }
+
+    private func compactTopBar(for embed: EmbedRecord, safeAreaInsets: EdgeInsets) -> some View {
+        let identity = EmbedFullscreenHeader(embed: embed, presentation: travelHeaderPresentation(for: embed),
+                                             mailPIIMappings: currentPIIMappings, mailPIIRevealed: isPIIRevealed,
+                                             savedCodeLineCount: savedCode[embed.id].map {
+                                                 $0.code.split(separator: "\n", omittingEmptySubsequences: false).count
+                                             })
+        let barBottom = EmbedCompactTopBar.height + safeAreaInsets.top
+        let titleVisible = !EmbedChromeKind.isArticle(embed) || (articleHeadingBottom.map { $0 <= barBottom } ?? true)
+        let actions = compactMenuActions(for: embed)
+        return VStack(alignment: .trailing, spacing: 0) {
+            EmbedCompactTopBar(appId: identity.appId, icon: AppIconView.iconName(forAppId: identity.appId), title: identity.headerTitle,
+                               subtitle: identity.headerSubtitle, titleVisible: titleVisible,
+                               menuActions: actions, edit: chromeContribution.edit ?? codeChromeEdit(for: embed),
+                               moreOpen: $moreActionsOpen, onClose: closeWithAnimation)
+                .padding(.trailing, safeAreaInsets.trailing)
+                .padding(.top, safeAreaInsets.top)
+                .background(Color.grey0)
+                .accessibilityValue(embed.id)
+                .accessibilityIdentifier("embed-fullscreen-header")
+            if moreActionsOpen {
+                EmbedCompactMoreMenu(actions: actions, moreOpen: $moreActionsOpen)
+                    .padding(.trailing, .spacing6 + safeAreaInsets.trailing)
+                    .transition(.offset(y: -8).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: moreActionsOpen)
+        .zIndex(3)
+    }
+
+    /// Web compact More order: Report issue, Share embed, Enhance, navigation,
+    /// then the type's own actions (renderer exports, Copy, Download, ...).
+    private func compactMenuActions(for embed: EmbedRecord) -> [EmbedChromeAction] {
+        var actions: [EmbedChromeAction] = []
+        if onReportEmbedIssue != nil || reportIssueAction != nil {
+            actions.append(.init(id: "report", icon: "bug", label: LocalizationManager.shared.text("header.report_issue")) { reportIssue(embed) })
+        }
+        if showsHeaderShare(for: embed) && !chromeContribution.hidesShare {
+            actions.append(.init(id: "share", icon: "share", label: AppStrings.shareEmbed) { shareEmbed(embed) })
+        }
+        if let enhance = enhanceAction(for: embed) {
+            actions.append(.init(id: "enhance", icon: "sparkles", label: enhance.label, active: enhance.running,
+                                 disabled: enhance.disabled, busy: enhance.running, perform: enhance.perform))
+        }
+        // Web compactHeaderActions: renderer header actions, then embed navigation.
+        actions += chromeContribution.menuActions
+        if currentIndex > 0 {
+            actions.append(.init(id: "previous", icon: "back", label: AppStrings.back) { withAnimation { navigateFullscreen(by: -1) } })
+        }
+        if currentIndex < navigationEmbeds.count - 1 {
+            actions.append(.init(id: "next", icon: "back", label: AppStrings.next, flipsIcon: true) { withAnimation { navigateFullscreen(by: 1) } })
+        }
+        if showsCopy(for: embed) { actions.append(.init(id: "copy", icon: "copy", label: AppStrings.copy) { copyEmbedContent(embed) }) }
+        if showsDownload(for: embed) {
+            let busy = originalFileActions?.isDownloading ?? (nativeActionController.isDownloading || imageDownloadController.isDownloading)
+            actions.append(.init(id: "download", icon: "download", label: originalFileActions?.downloadLabel ?? AppStrings.download,
+                                 disabled: busy) { performDownload(embed) })
+        }
+        if calendarFile(for: embed) != nil {
+            actions.append(.init(id: "calendar", icon: "calendar", label: AppStrings.embedAddToCalendar) { downloadCalendarFile(embed) })
+        }
+        if isCodeRunnable {
+            actions.append(.init(id: "run", icon: "play", label: AppStrings.codeRun, active: codeRunViewModel.isActive) { runCode(embed) })
+        }
+        if isCodePreviewable {
+            actions.append(.init(id: "preview", icon: "preview", label: AppStrings.preview, active: codePreviewActive) { codePreviewActive.toggle() })
+        }
+        if showChat {
+            actions.append(.init(id: "show-chat", icon: "chat", label: LocalizationManager.shared.text("chat.show_chat"), perform: onShowChat))
+        }
+        return actions
+    }
+
+    private func showsCopy(for embed: EmbedRecord) -> Bool {
+        HostingEmbedKind.isDomain(embed) || currentEmbedType == .mailEmail || (currentEmbedType == .designIconResult && designIconExport.svg != nil)
+            || NativeEmbedDownload.hasCopySource(embed) || isCodeEmbed || isSheetEmbed || currentEmbedType == .videosVideo
+            || currentEmbedType == .travelConnection
+            || ((currentEmbedType == .maps || currentEmbedType == .mapsPlace) && MapsEmbedModel(embed.rawData).osmURL != nil)
+    }
+
+    private func showsDownload(for embed: EmbedRecord) -> Bool {
+        !versionHistory.requiresVersionContent && (originalFileActions != nil || isCodeEmbed || isSheetEmbed || currentEmbedType == .mindmapsMindmap
+            || (currentEmbedType == .designIconResult && designIconExport.svg != nil)
+            || NativeEmbedDownload.hasSource(embed)
+            || ImageOriginalDownloadController.canDownload(data: imageDownloadData(for: embed)))
+    }
+
+    private func performDownload(_ embed: EmbedRecord) {
+        if currentEmbedType == .designIconResult, let source = designIconExport.svg.flatMap({ StaticSVGImageSource(data: $0) }) {
+            let size = designIconExport.size
+            let name = NativeDesignIconActions.filename(data: embed.rawData, extension: "png")
+            let recipient = recipientMediaContext
+            nativeActionController.download(load: {
+                .init(filename: name, bytes: try await NativeDesignIconActions.png(source, size: size), mimeType: "image/png")
+            }, validate: { try recipient?.checkCurrent() })
+        } else if let originalFileActions {
+            originalFileActions.onDownload()
+        } else if currentEmbedType == .mindmapsMindmap {
+            downloadMindMapFile(embed)
+        } else if isCodeEmbed || isSheetEmbed {
+            downloadCodeFile(embed)
+        } else if let imageData = imageDownloadData(for: embed), recipientMediaContext == nil {
+            imageDownloadController.download(data: imageData)
+        } else {
+            downloadOriginalFile(embed)
         }
     }
 
@@ -794,6 +939,14 @@ struct EmbedFullscreenContainer: View {
             if let filename = payload.filename { data["filename"] = AnyCodable(filename) }
         }
         return data
+    }
+
+    /// The code Edit/Save action in the compact bar's Edit slot (web `onEdit`).
+    private func codeChromeEdit(for embed: EmbedRecord) -> EmbedChromeAction? {
+        guard let edit = codeEditAction(for: embed) else { return nil }
+        return EmbedChromeAction(id: "edit", icon: edit.isEditing ? "check" : "edit",
+                                 label: edit.isEditing ? AppStrings.save : AppStrings.edit,
+                                 active: edit.isEditing, busy: edit.isSaving, perform: edit.perform)
     }
 
     /// Web `canEdit` for a stored Project code file; nil hides the header button.
@@ -1263,7 +1416,7 @@ private struct EmbedFullscreenTopBar: View {
         var active = false
         let perform: () -> Void
     }
-    private var share: Action { .init(id: "share", icon: "share", label: AppStrings.shareChat, perform: onShare) }
+    private var share: Action { .init(id: "share", icon: "share", label: AppStrings.shareEmbed, perform: onShare) }
     private var actions: [Action] {
         var values: [Action] = []
         if let enhance {
@@ -1275,7 +1428,7 @@ private struct EmbedFullscreenTopBar: View {
         }
         if showCopy { values.append(.init(id: "copy", icon: "copy", label: AppStrings.copy, perform: onCopy)) }
         if showDownload { values.append(.init(id: "download", icon: "download", label: downloadLabel, perform: onDownload)) }
-        if showCalendar { values.append(.init(id: "calendar", icon: "calendar", label: "Add to calendar", perform: onCalendar)) }
+        if showCalendar { values.append(.init(id: "calendar", icon: "calendar", label: AppStrings.embedAddToCalendar, perform: onCalendar)) }
         if showRun { values.append(.init(id: "run", icon: "play", label: AppStrings.codeRun, active: runActive, perform: onRun)) }
         if showPreview { values.append(.init(id: "preview", icon: "preview", label: AppStrings.preview, active: previewActive, perform: onTogglePreview)) }
         values += hostingActions.map { .init(id: $0.id, icon: "search", label: $0.label, active: $0.active, perform: $0.perform) }
@@ -1377,7 +1530,7 @@ private struct EmbedFullscreenTopBar: View {
     }
 }
 
-private struct EmbedHeaderActionPill: View {
+struct EmbedHeaderActionPill: View {
     let icon: String
     let label: String
     let showsLabel: Bool
@@ -1386,6 +1539,8 @@ private struct EmbedHeaderActionPill: View {
     let inMenu: Bool
     /// Shows progress in place of the icon (running Enhance).
     var busy = false
+    /// Mirrors the glyph (web EmbedIconButton `flip`, e.g. Next embed).
+    var flipsIcon = false
     let action: () -> Void
     @State private var frame: CGRect = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1399,6 +1554,7 @@ private struct EmbedHeaderActionPill: View {
                 } else {
                     Icon(icon, size: 25)
                         .foregroundStyle(overHeader ? AnyShapeStyle(Color.white) : AnyShapeStyle(LinearGradient.primary))
+                        .scaleEffect(x: flipsIcon ? -1 : 1)
                 }
                 if showsLabel {
                     Text(label).font(.custom("Lexend Deca", size: 16).weight(.semibold))
@@ -1510,7 +1666,7 @@ struct EmbedFullscreenHeader: View {
         )
     }
     private var embedType: EmbedType? { EmbedType.normalized(rawValue: embed.type) }
-    private var appId: String {
+    var appId: String {
         if embedType == .focusModeActivation {
             return FocusModeRenderer.iconAppID(data: embed.rawData, appID: embed.appId, fullscreen: true)
         }

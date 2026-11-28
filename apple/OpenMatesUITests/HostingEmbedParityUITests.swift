@@ -36,8 +36,8 @@ final class HostingEmbedParityUITests: XCTestCase {
         cards.firstMatch.tap()
         waitUntilReady(app)
         XCTAssertTrue(app.descendants(matching: .any)["hosting-domain-ascii"].firstMatch.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["hosting-open-ExampleRegistrar"].isHittable)
-        let next = app.buttons["embed-next"]
+        XCTAssertTrue(app.scrolledIntoFullscreenView(app.buttons["hosting-open-ExampleRegistrar"]).isHittable)
+        let next = app.embedAction("embed-next")
         XCTAssertTrue(next.isHittable)
         next.tap()
         XCTAssertTrue(app.staticTexts["cedarcomet.co"].firstMatch.waitForExistence(timeout: 10))
@@ -83,11 +83,11 @@ final class HostingEmbedParityUITests: XCTestCase {
             let app = launch(key: "hosting-domain", surface: "fullscreen", variant: variant)
             waitUntilReady(app)
             XCTAssertTrue(app.descendants(matching: .any)["hosting-domain-details"].firstMatch.waitForExistence(timeout: 10))
-            XCTAssertTrue(app.buttons["hosting-open-ExampleRegistrar"].isHittable)
+            XCTAssertTrue(app.scrolledIntoFullscreenView(app.buttons["hosting-open-ExampleRegistrar"]).isHittable)
             XCTAssertTrue(app.buttons["embed-more-button"].isHittable)
             app.buttons["embed-more-button"].tap()
-            XCTAssertTrue(app.buttons["embed-copy-button"].isHittable)
-            app.buttons["embed-copy-button"].tap()
+            XCTAssertTrue(app.embedAction("embed-copy-button").isHittable)
+            app.embedAction("embed-copy-button").tap()
             // Copy displays the production three-second notification over the
             // header. Wait for that transient overlay to release the close
             // control instead of asserting during its presentation.

@@ -80,8 +80,6 @@ final class SearchDomainRenderersTests: XCTestCase {
         XCTAssertEqual(article.id, child.id)
         XCTAssertEqual(article.appId, "news")
         XCTAssertEqual(article.rawData?["thumbnail_original"]?.value as? String, "/images/og-image.jpg")
-        XCTAssertEqual(NewsPreviewLayout.descriptionWidth(containerWidth: 280, hasImage: true), 130)
-        XCTAssertEqual(NewsPreviewLayout.descriptionWidth(containerWidth: 260, hasImage: false), 260)
         let generic = EmbedRecord(id: "parent", type: "app-skill-use", status: .finished,
                                  data: .raw([:]), parentEmbedId: nil, appId: "news", skillId: "search",
                                  embedIds: nil, createdAt: nil)

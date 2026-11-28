@@ -23,5 +23,5 @@ surface_parity:
     required: 1488
     proven: 0
   gui.apple:
-    required: 1005
+    required: 1014
     proven: 0

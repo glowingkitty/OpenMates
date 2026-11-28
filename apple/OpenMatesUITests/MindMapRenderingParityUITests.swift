@@ -100,7 +100,7 @@ import UIKit
         let more = app.buttons["embed-more-button"]
         XCTAssertTrue(more.waitForExistence(timeout: 5))
         more.tap()
-        let download = app.buttons["embed-download-button"]
+        let download = app.embedAction("embed-download-button")
         XCTAssertTrue(download.waitForExistence(timeout: 5))
         XCTAssertTrue(download.isHittable)
         capture("MindMap narrow More canonical download action")

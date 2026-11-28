@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "Desain tidak dapat diunduh. Coba lagi."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "Edit desain"
+        },
+        "save": {
+          "text": "Simpan desain"
+        },
+        "view": {
+          "text": "Lihat desain"
+        },
+        "add_page": {
+          "text": "Tambah halaman"
+        },
+        "remove_page": {
+          "text": "Hapus halaman"
+        },
+        "add_text": {
+          "text": "Tambah teks"
+        },
+        "add_rectangle": {
+          "text": "Tambah persegi panjang"
+        },
+        "remove_layer": {
+          "text": "Hapus lapisan"
+        },
+        "undo": {
+          "text": "Urungkan"
+        },
+        "redo": {
+          "text": "Ulangi"
+        },
+        "text_field": {
+          "text": "Teks"
+        },
+        "save_failed": {
+          "text": "Desain tidak dapat disimpan."
+        },
+        "unsupported": {
+          "text": "Desain ini tidak dapat ditampilkan."
+        }
       }
     }
   },

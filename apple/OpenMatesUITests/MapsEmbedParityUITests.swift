@@ -165,7 +165,7 @@ final class MapsEmbedParityUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(address.frame.minX, map.frame.minX + 24)
             XCTAssertLessThanOrEqual(address.frame.maxX, map.frame.minX + 369)
         }
-        let copy = app.buttons["embed-copy-button"]
+        let copy = app.embedAction("embed-copy-button")
         if !copy.exists {
             let more = app.buttons["embed-more-button"]
             XCTAssertTrue(more.isHittable)

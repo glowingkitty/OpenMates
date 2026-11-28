@@ -8650,6 +8650,47 @@
         "failed": {
           "text": "디자인을 다운로드하지 못했습니다. 다시 시도하세요."
         }
+      },
+      "editor": {
+        "edit": {
+          "text": "디자인 편집"
+        },
+        "save": {
+          "text": "디자인 저장"
+        },
+        "view": {
+          "text": "디자인 보기"
+        },
+        "add_page": {
+          "text": "페이지 추가"
+        },
+        "remove_page": {
+          "text": "페이지 삭제"
+        },
+        "add_text": {
+          "text": "텍스트 추가"
+        },
+        "add_rectangle": {
+          "text": "사각형 추가"
+        },
+        "remove_layer": {
+          "text": "레이어 삭제"
+        },
+        "undo": {
+          "text": "실행 취소"
+        },
+        "redo": {
+          "text": "다시 실행"
+        },
+        "text_field": {
+          "text": "텍스트"
+        },
+        "save_failed": {
+          "text": "디자인을 저장할 수 없습니다."
+        },
+        "unsupported": {
+          "text": "이 디자인을 표시할 수 없습니다."
+        }
       }
     }
   },
