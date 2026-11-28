@@ -69,7 +69,12 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
               event: @escaping @MainActor @Sendable (NativeVoiceCallEvent) async -> Void) {
         self.consent = consent; downstream = event
     }
-    func bindMeter(_ sink: @escaping @MainActor @Sendable ([Float]) -> Void) { audio.levelSink = sink }
+    // Binding the meter at launch must not build the call's audio graph: its
+    // node constructors look up audio units over XPC on the main thread.
+    func bindMeter(_ sink: @escaping @MainActor @Sendable ([Float]) -> Void) {
+        meterSink = sink
+        builtAudio?.levelSink = sink
+    }
     private func check(_ scope: NativeVoiceCallScope) throws {
         guard !Task.isCancelled, let binding, binding.scope == scope,
               auth.state == .authenticated, auth.currentUser?.id == scope.accountID,
@@ -104,9 +109,16 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
             guard let self else { throw NativeVoiceCallError.scopeChanged }
             return try await self.canonical.persist(scope: scope, callID: callID, frame: frame)
         })
-    private lazy var audio: NativeVoiceCallAppleAudio = NativeVoiceCallAppleAudio(invalidated: { [weak self] in
-        await self?.audioInvalidated()
-    })
+    private var meterSink: (@MainActor @Sendable ([Float]) -> Void)?
+    private var builtAudio: NativeVoiceCallAppleAudio?
+    /// Built on first use by the call controller, never at launch.
+    private var audio: NativeVoiceCallAppleAudio {
+        if let builtAudio { return builtAudio }
+        let made = NativeVoiceCallAppleAudio(invalidated: { [weak self] in await self?.audioInvalidated() })
+        made.levelSink = meterSink
+        builtAudio = made
+        return made
+    }
     private lazy var environment: NativeVoiceCallEnvironment = {
         let base = NativeVoiceCallAppleEnvironment.make(authManager: auth, profile: profile,
             consentDecision: { [weak self] in await self?.consent?() ?? false },

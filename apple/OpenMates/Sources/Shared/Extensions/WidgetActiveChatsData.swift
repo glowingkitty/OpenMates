@@ -163,6 +163,7 @@ final class WidgetActiveChatsStorage {
         return try? WidgetActiveChatsSnapshotCodec.open(bytes, owner: owner, key: key)
     }
     func setLanguage(_ language: String) { defaults?.set(language, forKey: Self.languageKey) }
+    func discardSnapshot() { defaults?.removeObject(forKey: Self.snapshotKey) }
     func clear() {
         defaults?.removeObject(forKey: Self.ownerKey); defaults?.removeObject(forKey: Self.snapshotKey); deleteKey()
     }

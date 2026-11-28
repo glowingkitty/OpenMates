@@ -3036,6 +3036,28 @@ extension Notification.Name {
 func traceNativeStartupSync(_ message: @autoclosure () -> String) {
     #if DEBUG
     guard ProcessInfo.processInfo.arguments.contains("--ui-test-expose-chat-ids") else { return }
-    NativeSyncPerfLog.info(message())
+    let text = message()
+    NativeSyncPerfLog.info(text)
+    NativeStartupSyncTrace.shared.add(text)
     #endif
 }
+
+#if DEBUG
+/// The last startup sync phases (names and counts only) for UI tests that
+/// must say where a returning launch's phased sync stopped.
+final class NativeStartupSyncTrace: @unchecked Sendable {
+    static let shared = NativeStartupSyncTrace()
+    private let lock = NSLock()
+    private var entries: [String] = []
+    func add(_ entry: String) {
+        let uptime = Int(ProcessInfo.processInfo.systemUptime * 1_000)
+        lock.lock(); defer { lock.unlock() }
+        entries.append("\(uptime) \(entry)")
+        if entries.count > 40 { entries.removeFirst(entries.count - 40) }
+    }
+    var summary: String {
+        lock.lock(); defer { lock.unlock() }
+        return entries.joined(separator: "; ")
+    }
+}
+#endif

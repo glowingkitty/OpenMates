@@ -816,11 +816,28 @@ struct MainAppView: View {
             }
         }
         #endif
+        #if DEBUG
+        .overlay(alignment: .topLeading) {
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-expose-chat-ids") {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .accessibilityElement()
+                        .accessibilityIdentifier("startup-sync-trace")
+                        .accessibilityLabel(NativeStartupSyncTrace.shared.summary)
+                }
+            }
+        }
+        #endif
         .overlay(alignment: .topLeading) {
             Color.clear
                 .frame(width: 1, height: 1)
+                // A bare clear colour is not an accessibility element on macOS,
+                // and macOS XCTest does not read this element's value: the
+                // label carries the state as well.
+                .accessibilityElement()
                 .accessibilityIdentifier("chat-sync-complete")
-                .accessibilityLabel("Chat sync complete")
+                .accessibilityLabel(appSession.isInitialSyncComplete ? "Chat sync complete" : "Chat sync pending")
                 .accessibilityValue(appSession.isInitialSyncComplete ? "true" : "false")
         }
         #if DEBUG && os(macOS)
@@ -10662,7 +10679,8 @@ struct NewChatWelcomeView: View {
             Color.clear.frame(width: 1, height: 1)
                 .accessibilityElement()
                 .accessibilityIdentifier("welcome-continuation-diagnostics")
-                .accessibilityValue(continuationDiagnostics)
+                // The label, not the value: macOS exposes no value for this element.
+                .accessibilityLabel(continuationDiagnostics)
         }
     }
 

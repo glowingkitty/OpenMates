@@ -98,6 +98,16 @@ final class ActiveChatsWidgetTests: XCTestCase {
         XCTAssertNil(storage.load()); XCTAssertNil(defaults.data(forKey: WidgetActiveChatsStorage.snapshotKey))
         XCTAssertNil(defaults.string(forKey: WidgetActiveChatsStorage.ownerKey))
         XCTAssertGreaterThan(deletions, 0); XCTAssertGreaterThan(reloads, 0)
+        // A relaunch for the same owner drops the old snapshot but keeps the key.
+        coordinator.configure(accountID: "account", server: .development, scope: runtime, team: team, authenticated: true)
+        coordinator.started(chatID: "kept", turnID: "kept-turn", scope: coordinator.currentScope!, now: now)
+        XCTAssertEqual(storage.load()?.chats.map(\.id), ["kept"])
+        let relaunchDeletions = deletions
+        let relaunched = ActiveChatsWidgetBridge(storage: storage, reload: {}, currentScope: { coordinator.currentScope })
+        relaunched.publish(coordinator.policy, scope: coordinator.currentScope, authoritative: false, now: now)
+        XCTAssertEqual(deletions, relaunchDeletions, "A same-owner relaunch must not delete the widget key")
+        XCTAssertNil(defaults.data(forKey: WidgetActiveChatsStorage.snapshotKey))
+        XCTAssertNotNil(defaults.string(forKey: WidgetActiveChatsStorage.ownerKey))
     }
     // contract-test: supporting surface=gui.apple assertions=apple-live-activities.lifecycle.isolation
     func testTeamEpochRuntimeAndServerChangesClearAcceptedInventoryAndFenceLateWrites() throws {

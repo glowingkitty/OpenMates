@@ -461,6 +461,11 @@ struct OpenMatesApp: App {
         if NativeStartupBenchmark.isEnabled {
             _ = NativeStartupBenchmark.appEntryUptimeMS
             _ = NativeStartupBenchmark.processStartUptimeMS
+            #if os(iOS) || os(macOS)
+            #if arch(arm64)
+            NativeMainThreadSampler.start(appEntryMS: NativeStartupBenchmark.appEntryUptimeMS)
+            #endif
+            #endif
         }
         defer { NativeStartupBenchmark.mark(.appInitFinished) }
         #endif

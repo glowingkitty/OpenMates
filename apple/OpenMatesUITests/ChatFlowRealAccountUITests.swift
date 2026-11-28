@@ -819,6 +819,18 @@ final class ChatFlowRealAccountUITests: XCTestCase {
                           XCTMemoryMetric(application: app)], options: options) {
             Thread.sleep(forTimeInterval: 15)
         }
+
+        // The Continue row as a returning user sees it: one more cached
+        // relaunch onto the welcome screen, read at once and after settling.
+        app.terminate()
+        app.launchArguments.append("--ui-test-fresh-new-chat")
+        app.launch()
+        if authenticatedProbe.waitForExistence(timeout: 15) {
+            try attachContinuationDiagnostics(in: app, name: "Personal DevTest continue row on relaunch", settle: 0)
+            try attachContinuationDiagnostics(in: app, name: "Personal DevTest continue row on relaunch settled")
+        } else {
+            XCTFail("The welcome relaunch must restore the signed-in development account")
+        }
     }
 
     #if os(iOS)
@@ -1120,15 +1132,16 @@ final class ChatFlowRealAccountUITests: XCTestCase {
 
     /// Device report: the start screen's Continue row showed 2 cards. The app's
     /// DEBUG probe reports, as counts only, which candidates each filter dropped.
-    private func attachContinuationDiagnostics(in app: XCUIApplication, name: String) throws {
+    private func attachContinuationDiagnostics(in app: XCUIApplication, name: String,
+                                               settle: TimeInterval = 5) throws {
         let probe = app.descendants(matching: .any).matching(identifier: "welcome-continuation-diagnostics").firstMatch
         guard probe.waitForExistence(timeout: 10) else {
             try attachStartupTimings(name, ["continue_probe_missing": [1]])
             return
         }
-        Thread.sleep(forTimeInterval: 5) // let visible metadata decryption settle
+        Thread.sleep(forTimeInterval: settle) // let visible metadata decryption settle
         var metrics: [String: [Int]] = [:]
-        for pair in ((probe.value as? String) ?? "").split(separator: " ") {
+        for pair in probe.label.split(separator: " ") {
             let parts = pair.split(separator: "=")
             if parts.count == 2, let value = Int(parts[1]) { metrics["continue_\(parts[0])"] = [value] }
         }
@@ -1259,6 +1272,12 @@ final class ChatFlowRealAccountUITests: XCTestCase {
                 "cached_process_launch_to_visible_settings_ms": [startupElapsedMS(since: start)],
             ])
             guard waitForInitialSyncComplete(in: app, timeout: 60) else {
+                // Phase names and counts only: where the returning launch's sync stopped.
+                let trace = app.descendants(matching: .any).matching(identifier: "startup-sync-trace").firstMatch
+                let attachment = XCTAttachment(string: trace.exists ? trace.label : "startup sync trace unavailable")
+                attachment.name = "Personal DevTest startup sync trace \(sample)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
                 XCTFail("Phased sync must independently settle after a returning launch")
                 continue
             }
@@ -1300,7 +1319,11 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         return false
         #else
         let settings = try NativeUITestElementResolution.requireVisible(controls, in: app, timeout: 45)
-        NativeUITestElementResolution.activate(settings)
+        // The index-bound match can re-resolve to the closed drawer's copy
+        // after a re-render; tap the on-screen frame that was just resolved.
+        let frame = settings.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
         return true
         #endif
     }
@@ -1324,7 +1347,8 @@ final class ChatFlowRealAccountUITests: XCTestCase {
 
     private func waitForInitialSyncComplete(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
         let marker = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == %@ AND value == %@", "chat-sync-complete", "true"))
+            .matching(NSPredicate(format: "identifier == %@ AND (value == %@ OR label == %@)",
+                                  "chat-sync-complete", "true", "Chat sync complete"))
             .firstMatch
         return marker.waitForExistence(timeout: timeout)
     }

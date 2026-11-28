@@ -27458,7 +27458,7 @@ assertions:
     supporting_tests:
     - &id3501
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1220
+      line: 1233
       name: testPersonalAccountColdLaunchToInteractive
       surface: gui.apple
     - &id3502
@@ -28976,7 +28976,7 @@ assertions:
       surface: gui.apple
     - &id3783
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1837
+      line: 1861
       name: testPasswordOtpLoginLoadsRecentChatsForWebParityManifest
       surface: gui.apple
     - &id3784
@@ -29422,7 +29422,7 @@ assertions:
       surface: gui.apple
     - &id3782
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1334
+      line: 1358
       name: testPersonalAccountResumesConnectivityThroughRepeatedBackgrounding
       surface: gui.apple
     - &id3785
@@ -61014,7 +61014,7 @@ assertions:
       surface: gui.apple
     - &id7545
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1425
+      line: 1449
       name: testPasswordOtpWebSearchStreamsChildrenAndPersistsAfterRelaunch
       surface: gui.apple
     - &id7558
@@ -62158,22 +62158,22 @@ assertions:
       surface: gui.apple
     - &id7671
       path: apple/OpenMatesTests/ActiveChatsWidgetTests.swift
-      line: 103
+      line: 113
       name: testTeamEpochRuntimeAndServerChangesClearAcceptedInventoryAndFenceLateWrites
       surface: gui.apple
     - &id7672
       path: apple/OpenMatesTests/ActiveChatsWidgetTests.swift
-      line: 131
+      line: 141
       name: testProgressReloadIsBoundedButTitlesTurnReplacementAndCompletionPublishImmediately
       surface: gui.apple
     - &id7673
       path: apple/OpenMatesTests/ActiveChatsWidgetTests.swift
-      line: 169
+      line: 179
       name: testPersonalOfflineRouteDoesNotRequireTeamInventoryAndTeamRoutesDo
       surface: gui.apple
     - &id7674
       path: apple/OpenMatesTests/ActiveChatsWidgetTests.swift
-      line: 182
+      line: 192
       name: testTypedLinksKeepOwnerFenceAndNeverBypassOrdinaryChatRoute
       surface: gui.apple
     - &id7675
@@ -62381,17 +62381,17 @@ assertions:
       surface: gui.apple
     - &id7708
       path: apple/OpenMatesTests/ActiveChatsWidgetTests.swift
-      line: 131
+      line: 141
       name: testProgressReloadIsBoundedButTitlesTurnReplacementAndCompletionPublishImmediately
       surface: gui.apple
     - &id7709
       path: apple/OpenMatesTests/ActiveChatsWidgetTests.swift
-      line: 169
+      line: 179
       name: testPersonalOfflineRouteDoesNotRequireTeamInventoryAndTeamRoutesDo
       surface: gui.apple
     - &id7710
       path: apple/OpenMatesTests/ActiveChatsWidgetTests.swift
-      line: 182
+      line: 192
       name: testTypedLinksKeepOwnerFenceAndNeverBypassOrdinaryChatRoute
       surface: gui.apple
     - &id7711
@@ -82461,22 +82461,22 @@ assertions:
       surface: gui.apple
     - &id10306
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1355
+      line: 1379
       name: testPasswordOtpLoginCreatesChatAndReceivesAssistantResponse
       surface: gui.apple
     - &id10307
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1425
+      line: 1449
       name: testPasswordOtpWebSearchStreamsChildrenAndPersistsAfterRelaunch
       surface: gui.apple
     - &id10308
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1562
+      line: 1586
       name: testPasswordOtpPhotoAttachmentSendsAndPersistsAfterRelaunch
       surface: gui.apple
     - &id10309
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1672
+      line: 1696
       name: testAppleCoreParityProof
       surface: gui.apple
     - &id10323
@@ -82673,7 +82673,7 @@ assertions:
       surface: gui.apple
     - &id10310
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1677
+      line: 1701
       name: testPersonalDevSendToAuthoritativeMateWithin1500Milliseconds
       surface: gui.apple
     - &id10311
@@ -85294,12 +85294,12 @@ assertions:
       surface: gui.apple
     - &id10602
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1220
+      line: 1233
       name: testPersonalAccountColdLaunchToInteractive
       surface: gui.apple
     - &id10603
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1334
+      line: 1358
       name: testPersonalAccountResumesConnectivityThroughRepeatedBackgrounding
       surface: gui.apple
     - &id10604
@@ -88834,7 +88834,7 @@ assertions:
       surface: gui.apple
     - &id11123
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1863
+      line: 1887
       name: testSignedOutAnonymousWelcomePromptCreatesChatAndReceivesAssistantResponse
       surface: gui.apple
     - &id11124
@@ -97849,7 +97849,7 @@ assertions:
       surface: gui.apple
     - &id12276
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1837
+      line: 1861
       name: testPasswordOtpLoginLoadsRecentChatsForWebParityManifest
       surface: gui.apple
     - &id12277
@@ -99002,7 +99002,7 @@ assertions:
       surface: gui.apple
     - &id12390
       path: apple/OpenMatesTests/ActiveChatsWidgetTests.swift
-      line: 182
+      line: 192
       name: testTypedLinksKeepOwnerFenceAndNeverBypassOrdinaryChatRoute
       surface: gui.apple
     - &id12391
@@ -105922,17 +105922,17 @@ assertions:
       surface: gui.apple
     - &id13395
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1355
+      line: 1379
       name: testPasswordOtpLoginCreatesChatAndReceivesAssistantResponse
       surface: gui.apple
     - &id13396
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1425
+      line: 1449
       name: testPasswordOtpWebSearchStreamsChildrenAndPersistsAfterRelaunch
       surface: gui.apple
     - &id13397
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1562
+      line: 1586
       name: testPasswordOtpPhotoAttachmentSendsAndPersistsAfterRelaunch
       surface: gui.apple
     - &id13398
@@ -119619,7 +119619,7 @@ assertions:
       surface: gui.apple
     - &id15133
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1425
+      line: 1449
       name: testPasswordOtpWebSearchStreamsChildrenAndPersistsAfterRelaunch
       surface: gui.apple
     - &id15135
@@ -119792,7 +119792,7 @@ assertions:
       surface: gui.apple
     - &id15134
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1677
+      line: 1701
       name: testPersonalDevSendToAuthoritativeMateWithin1500Milliseconds
       surface: gui.apple
     - &id15136
@@ -120233,7 +120233,7 @@ assertions:
       surface: gui.apple
     - &id15252
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1425
+      line: 1449
       name: testPasswordOtpWebSearchStreamsChildrenAndPersistsAfterRelaunch
       surface: gui.apple
     - &id15253
@@ -122932,12 +122932,12 @@ assertions:
       surface: gui.apple
     - &id15601
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1425
+      line: 1449
       name: testPasswordOtpWebSearchStreamsChildrenAndPersistsAfterRelaunch
       surface: gui.apple
     - &id15602
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1562
+      line: 1586
       name: testPasswordOtpPhotoAttachmentSendsAndPersistsAfterRelaunch
       surface: gui.apple
     - &id15603
@@ -126258,7 +126258,7 @@ assertions:
       surface: gui.apple
     - &id16456
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1672
+      line: 1696
       name: testAppleCoreParityProof
       surface: gui.apple
     - &id16459
@@ -128689,12 +128689,12 @@ assertions:
       surface: gui.apple
     - &id16457
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1677
+      line: 1701
       name: testPersonalDevSendToAuthoritativeMateWithin1500Milliseconds
       surface: gui.apple
     - &id16458
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1863
+      line: 1887
       name: testSignedOutAnonymousWelcomePromptCreatesChatAndReceivesAssistantResponse
       surface: gui.apple
     - &id16461
@@ -148423,7 +148423,7 @@ assertions:
       surface: gui.apple
     - &id18820
       path: apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
-      line: 1562
+      line: 1586
       name: testPasswordOtpPhotoAttachmentSendsAndPersistsAfterRelaunch
       surface: gui.apple
     - &id18822
