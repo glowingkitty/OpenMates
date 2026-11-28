@@ -134495,7 +134495,7 @@ assertions:
     direct_tests:
     - &id17088
       path: frontend/apps/web_app/tests/real-inference-design-print-focus.spec.ts
-      line: 165
+      line: 172
       name: 'visual design focus: ${entry.name} for a 40C3 workshop (real inference)'
       surface: gui.web
     supporting_tests:

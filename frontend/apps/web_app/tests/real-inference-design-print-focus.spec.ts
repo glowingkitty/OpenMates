@@ -121,6 +121,13 @@ async function runUntilResult(page: any, log: any, screenshot: any, entry: (type
 async function checkFlyer(page: any, log: any, screenshot: any, name: string, testInfo: any) {
 	const card = page.locator(DESIGN_CARD).last();
 	await expect(card.getByTestId('design-embed-thumbnail')).toBeVisible({ timeout: 180_000 });
+	// Before printing, a person shows the chat's hidden details so the PDF carries the real names, not privacy labels.
+	const piiToggle = page.getByTestId('chat-pii-toggle');
+	if ((await piiToggle.count()) > 0 && (await piiToggle.getAttribute('data-pii-revealed')) === 'false') {
+		await piiToggle.click();
+		await expect(piiToggle).toHaveAttribute('data-pii-revealed', 'true');
+		log('privacy details revealed for printing');
+	}
 	await card.scrollIntoViewIfNeeded();
 	await screenshot(page, `${name}-card`, { fullPage: false });
 	await card.getByTestId('result-preview-expand').click();
