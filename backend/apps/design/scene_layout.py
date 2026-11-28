@@ -23,7 +23,7 @@ PAPER_MM = {
     "A2": (420, 594), "A1": (594, 841), "Letter": (215.9, 279.4),
 }
 PRINT_MARGIN_MM = 5
-PRINT_MIN_FONT = 12  # 9 pt, the smallest comfortable reading size on paper
+PRINT_MIN_FONT = 14  # 10.5 pt: the design rules' smallest print size; 9 pt read as fine print on a flyer
 SCREEN_MIN_FONT_SHARE = 0.022  # of the short side: 24 units on a 1080 high slide
 QR_MIN_MM = 25
 QR_SCREEN_MIN_SHARE = 0.15
@@ -137,6 +137,10 @@ def page_issues(page: DesignPage) -> list[str]:
                 break
         if layer.rotation:
             continue
+        if layer.height > max(2 * ink.height, ink.height + 3 * layer.font_size):
+            issues.append(f"{page.id}/{layer.id}: box is {layer.height:.0f} units high but its text needs only "
+                          f"{ink.height:.0f}; set the box to the text height and place it where it belongs, "
+                          "for example centred in its row.")
         needed = 3.0 if layer.font_size >= 24 or (layer.font_size >= 18.66 and layer.weight >= 700) else 4.5
         samples = [(ink.x + ink.width * fx, ink.y + ink.height * fy) for fx in (0.05, 0.5, 0.95) for fy in (0.2, 0.8)]
         worst = min(contrast(layer.color, colour) for x, y in samples for colour in _colours_below(page, index, x, y))

@@ -418,6 +418,19 @@ def test_active_visual_design_focus_offers_guideline_reading_and_the_author() ->
         "images-generate", "web-search", "web-read", "design-author"]
 
 
+def test_focus_confirmation_continuation_adds_the_focus_skills_to_reused_decisions() -> None:
+    from backend.apps.ai.processing.focus_mode_routing import with_active_focus_skills
+    from backend.apps.ai.processing.preprocessor import PreprocessingResult
+
+    # The flyer brief was routed before the focus was confirmed: only search and the author.
+    before = PreprocessingResult(can_proceed=True, relevant_app_skills=["web-search", "design-author"])
+    after = with_active_focus_skills(before, "design-create_visual_design")
+    assert after.relevant_app_skills == ["web-search", "design-author", "web-read"]
+    assert with_active_focus_skills(before, None) is before
+    exact = PreprocessingResult(can_proceed=True, relevant_app_skills=["web-search"], user_requested_skills_only=True)
+    assert with_active_focus_skills(exact, "design-create_visual_design") is exact
+
+
 def test_spent_search_budget_removes_only_search_tools() -> None:
     from backend.apps.ai.processing.main_processor import _non_search_app_skills, _without_answer_search_tools
 

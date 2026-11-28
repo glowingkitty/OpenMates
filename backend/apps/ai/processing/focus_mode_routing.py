@@ -111,6 +111,25 @@ def focus_offered_skill_scope(
     return [*selected_skills, *added]
 
 
+def with_active_focus_skills(result, active_focus_id: str | None):
+    """Add the active focus's offered skills to preprocessing decisions reused after it was confirmed.
+
+    A focus confirmation continues the same turn with the decisions made before
+    the focus was active, so the skills its instructions rely on (a visual
+    design's guideline reading) were missing. Skills without a healthy provider
+    are dropped later, when tools are built from the available skills.
+    """
+    selected = list(result.relevant_app_skills or [])
+    offered = FOCUS_OFFERED_SKILLS.get(active_focus_id or "", ())
+    scoped = focus_offered_skill_scope(
+        active_focus_id=active_focus_id, selected_skills=selected,
+        available_skills=set(offered), exact_request=result.user_requested_skills_only,
+    )
+    if scoped == selected:
+        return result
+    return result.model_copy(update={"relevant_app_skills": scoped})
+
+
 def workflow_clarification_skill_scope(
     *, active_focus_id: str | None, relevant_focus_modes: list[str], explicit_focus_mention: bool,
 ) -> set[str] | None:

@@ -35,6 +35,7 @@ REVIEW_CHECKS = (
     "There is one clear focal point and an obvious reading order from headline to details.",
     "Elements are aligned to a consistent grid with even spacing, and nothing overlaps by accident.",
     "The design looks professional and follows the brief, including its colours and style.",
+    "Every statement on it comes from the brief or its guidelines: no invented features, claims or slogans.",
 )
 DESIGN_RULES = """
 Units: 1 unit = 1 CSS px at 96 dpi. Print sizes (portrait): A6 397x559, A5 559x794, A4 794x1123,

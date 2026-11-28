@@ -3843,6 +3843,10 @@ async def _async_process_ai_skill_ask_task(
                     encryption_service_instance,
                 )
                 preprocessing_result = credit_rejection or resume[0]
+                if credit_rejection is None:
+                    # Decisions made before a focus was confirmed lack the skills it relies on.
+                    from backend.apps.ai.processing.focus_mode_routing import with_active_focus_skills
+                    preprocessing_result = with_active_focus_skills(preprocessing_result, request_data.active_focus_id)
                 request_data._preselected_rule_project_activation = (
                     (request_data.active_project_focus or {}).get("activation_id")
                 )

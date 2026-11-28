@@ -12442,6 +12442,7 @@ features:
       - frontend/apps/web_app/tests/design-document-view.spec.ts
       - frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
       - frontend/apps/web_app/tests/real-inference-design-editor.spec.ts
+      - frontend/apps/web_app/tests/real-inference-design-print-focus.spec.ts
       key_unit_tests:
       - backend/tests/test_design_scene.py
       - backend/tests/test_design_embroidery_skill.py

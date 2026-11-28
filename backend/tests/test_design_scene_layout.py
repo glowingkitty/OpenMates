@@ -42,6 +42,15 @@ def test_margin_size_overlap_cover_and_contrast_are_reported():
     assert "front/pale: text contrast" in issues
 
 
+# contract-test: supporting surface=gui.web assertions=design-editor.assistant.print
+def test_fine_print_and_text_stuck_at_the_top_of_a_tall_box_are_reported():
+    row = {**_text("row", 57, 300), "height": 120}  # one line of 24 units in a 120 unit row
+    issues = "\n".join(page_issues(_a4(_text("fine", 57, 200, size=12), row).pages[0]))
+    # 12 units is 9 pt: fine print on a flyer, not body text.
+    assert "front/fine: fontSize 12 is too small" in issues
+    assert "front/row: box is 120 units high but its text needs only" in issues
+
+
 # contract-test: supporting surface=gui.web assertions=design-editor.assistant.qr
 def test_qr_placeholder_becomes_vector_modules_for_the_exact_target():
     placeholder = {"kind": "shape", "id": "qr-1", "name": "QR", "x": 600, "y": 900, "width": 140, "height": 140,
