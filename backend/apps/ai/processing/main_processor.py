@@ -1340,6 +1340,21 @@ _ANSWER_SEARCH_TOOLS = frozenset({
 _MEDIA_SEARCH_TOOLS = frozenset({"images-search", "videos-search"})
 
 
+def _tool_name(tool: dict) -> str | None:
+    return tool.get("function", {}).get("name")
+
+
+def _without_answer_search_tools(tools: list[dict]) -> list[dict]:
+    """The round's tools without the budgeted discovery searches."""
+    return [tool for tool in tools if _tool_name(tool) not in _ANSWER_SEARCH_TOOLS]
+
+
+def _non_search_app_skills(tools: list[dict], app_skill_names: set[str]) -> set[str]:
+    """App skills still offered that are not budgeted discovery searches."""
+    return {name for tool in tools if (name := _tool_name(tool)) in app_skill_names
+            and name not in _ANSWER_SEARCH_TOOLS}
+
+
 def _expanded_answer_search_scope(content: str, focus_id: str | None) -> bool:
     return focus_id == "web-research" or bool(re.search(
         r"\b(?:compar(?:e|ison|isons)|research|in[- ]depth|comprehensive|multiple|"
@@ -6933,6 +6948,9 @@ async def handle_main_processing(
     images_search_executed = False  # Track whether images-search ran, to inject embed preview instruction
     force_no_tools = False  # When True, force tool_choice="none" to make LLM answer with gathered info
     search_budget_refused_this_round = False  # Reset per round; set when the search budget refuses a call
+    # Set once the search budget is spent while other app skills remain: later rounds keep
+    # those skills (for example design-author after a guideline search) and drop only search.
+    search_tools_spent = False
     # Specialised skills that found nothing and web-search runs of this turn: the next iteration
     # must call web-search as the fallback unless web search already ran.
     empty_specialised_skills: set[str] = set()
@@ -7417,6 +7435,8 @@ async def handle_main_processing(
             )
         
         iteration_tools = available_tools_for_llm if not force_no_tools else None
+        if iteration_tools and search_tools_spent:
+            iteration_tools = _without_answer_search_tools(iteration_tools)
         if not force_no_tools:
             iteration_tools, current_tool_choice = delegated_primary_read.select_tools(
                 iteration_tools, current_tool_choice, HARD_LIMIT_SKILL_CALLS - total_skill_calls,
@@ -13634,14 +13654,22 @@ async def handle_main_processing(
         # force the next (final) iteration to generate an answer without tools.
         # This ensures the user ALWAYS gets an answer based on gathered information.
         if search_budget_refused_this_round and not force_no_tools:
-            # A refused search cannot succeed on retry; another tool round would
-            # only stream one more lead-in sentence before being refused again.
-            force_no_tools = True
-            budget_warning_injected = True
-            logger.info(
-                f"{log_prefix} [SKILL_BUDGET] Search budget refused a call - "
-                f"next iteration is answer-only."
-            )
+            # A refused search cannot succeed on retry, so search tools leave the
+            # round. Other app skills stay when the answer still needs them (a
+            # flyer after its guideline search); without any, answer now.
+            if _non_search_app_skills(available_tools_for_llm, generated_app_skill_names):
+                search_tools_spent = True
+                logger.info(
+                    f"{log_prefix} [SKILL_BUDGET] Search budget refused a call - "
+                    f"search tools removed, other app skills stay available."
+                )
+            else:
+                force_no_tools = True
+                budget_warning_injected = True
+                logger.info(
+                    f"{log_prefix} [SKILL_BUDGET] Search budget refused a call - "
+                    f"next iteration is answer-only."
+                )
         if budget_iteration == MAX_TOOL_CALL_ITERATIONS - 2:
             # We're on the second-to-last iteration - force the final iteration to answer
             force_no_tools = True

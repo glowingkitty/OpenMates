@@ -62,6 +62,7 @@ def brand_naming_research_skill_scope(
 
 SPEC_AUTHORING_FOCUS_ID = "code-write_specification"
 LIFE_COMPASS_FOCUS_ID = "life_coaching-life_compass"
+VISUAL_DESIGN_FOCUS_ID = "design-create_visual_design"
 # Skills an active focus keeps offered on every turn, because its instructions
 # call them at moments preprocessing does not recognise as tool turns.
 FOCUS_OFFERED_SKILLS: dict[str, tuple[str, ...]] = {
@@ -69,6 +70,8 @@ FOCUS_OFFERED_SKILLS: dict[str, tuple[str, ...]] = {
     # Agreed next steps become Tasks (reminders where Tasks are off). tasks-search is not offered:
     # no client answers its pending search yet, so follow-ups recall steps from the approved Memory.
     LIFE_COMPASS_FOCUS_ID: ("reminder-set-reminder",),
+    # Guidelines first: find and read the official style guide, then author the design.
+    VISUAL_DESIGN_FOCUS_ID: ("web-search", "web-read", "design-author"),
 }
 # Apps whose instructions an active focus keeps in the prompt although no tool of theirs
 # is offered: Tasks are created with inline openmates_task blocks, not a skill.

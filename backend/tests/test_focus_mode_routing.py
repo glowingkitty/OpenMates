@@ -409,6 +409,27 @@ def test_active_spec_authoring_focus_keeps_plans_and_tasks_skills_offered() -> N
                                       available_skills={"plans-check"}, exact_request=False) == ["plans-check"]
 
 
+# contract-test: supporting surface=cli assertions=design-editor.assistant.print
+def test_active_visual_design_focus_offers_guideline_reading_and_the_author() -> None:
+    available = {"web-search", "web-read", "design-author", "images-generate"}
+    # Preprocessing picked image generation; the focus still offers search, read and the author.
+    assert focus_offered_skill_scope(active_focus_id="design-create_visual_design", selected_skills=["images-generate"],
+                                      available_skills=available, exact_request=False) == [
+        "images-generate", "web-search", "web-read", "design-author"]
+
+
+def test_spent_search_budget_removes_only_search_tools() -> None:
+    from backend.apps.ai.processing.main_processor import _non_search_app_skills, _without_answer_search_tools
+
+    tools = [{"function": {"name": name}} for name in ("web-search", "images-search", "design-author", "activate_focus_mode")]
+    app_skills = {"web-search", "images-search", "design-author"}
+    # The flyer still gets authored after its guideline search used the budget.
+    assert [t["function"]["name"] for t in _without_answer_search_tools(tools)] == ["design-author", "activate_focus_mode"]
+    assert _non_search_app_skills(tools, app_skills) == {"design-author"}
+    # Only searches offered: nothing else to call, so the round answers.
+    assert _non_search_app_skills(tools[:2], app_skills) == set()
+
+
 # contract-test: supporting surface=cli assertions=life-compass.next-steps
 def test_active_life_compass_focus_keeps_tasks_and_reminder_skills_offered() -> None:
     available = {"tasks-search", "reminder-set-reminder", "web-search"}
