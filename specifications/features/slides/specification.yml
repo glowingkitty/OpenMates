@@ -219,6 +219,17 @@ assertions:
       set by hand are preserved by later assistant edits unless the user asks
       to change them.
     depends_on: [examples.assistant]
+  - id: slides.fit.text
+    type: behavior
+    must: >
+      Slide text is never silently cut off at its box. When an assistant deck
+      or edit is saved, each positioned text that does not fit is fixed in
+      this order: its box grows into free space below it, its type shrinks
+      (lists to 85 percent, other text to 70 percent of the chosen size, never
+      below 24 units), and a list that still does not fit moves its remaining
+      items onto a continuation slide with the same layout. The web renderer
+      shrinks any remaining overflow down to 60 percent and shows text that
+      still does not fit instead of clipping it.
   - id: slides.editor.direct-manipulation
     type: behavior
     must: >

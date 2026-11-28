@@ -177,7 +177,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Reminder](#reminder) | **FAIL** 0/1 | impl |  | impl | impl | impl | impl | impl | on | on | v0.5.0-alpha |
 | [Rich Formatted Sheets](#rich-sheets) | partial 5/9 | — |  | — | — | — | — | — | on | on | unverified |
 | [Shopping](#shopping) | partial 1/10 | impl |  | impl | impl | partial 4/9 | impl | impl | on | on | v0.5.0-alpha |
-| [Slides](#slides) | partial 15/24 | tested 3/3 |  | — | wip | partial 11/24 | impl | — | on | on | untagged-main |
+| [Slides](#slides) | partial 16/25 | tested 3/3 |  | — | wip | partial 11/25 | impl | — | on | on | untagged-main |
 | &nbsp;&nbsp;↳ Presentation remote | **live** 3/3 | tested 2/2 |  | — | ? | partial 1/3 | ? | — | | | |
 | &nbsp;&nbsp;↳ Animated SVG images | **live** 1/1 | ? |  | — | ? | **live** 1/1 | ? | — | | | |
 | [Social Media](#social-media) | impl | impl |  | impl | impl | impl | impl | impl | on | on | v0.5.0-alpha |
@@ -2821,21 +2821,21 @@ Signed-out web and Apple main-app visitors use the ordinary new-chat welcome wit
 
 Create, edit and present slide decks; templates with built-in designs and an account or Team library; Design a template and Plan a presentation focus modes.
 
-- Specifications: [feature.slides](../../specifications/features/slides/specification.yml) (draft) · 24 assertion(s)
+- Specifications: [feature.slides](../../specifications/features/slides/specification.yml) (draft) · 25 assertion(s)
 - Apps: `slides`
 - Flags: `app:slides` · dev on · prod on · release untagged-main
 - Notes: Templates and both focus modes are web only; Apple renders template themes only after its own slides lane. The presentation remote ships on web and Apple.
-- Check intent: CLI: marked not_planned, but 24 required assertion(s) apply to cli
+- Check intent: CLI: marked not_planned, but 25 required assertion(s) apply to cli
 
 <details><summary>Tests per surface</summary>
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | partial 15/24 | 15 pass · 0 fail · 0 not run · 9 no test | [slides-deck-embed.spec.ts](../../frontend/apps/web_app/tests/components/slides-deck-embed.spec.ts)<br>[slides-editor.spec.ts](../../frontend/apps/web_app/tests/components/slides-editor.spec.ts)<br>[slides-present-remote.spec.ts](../../frontend/apps/web_app/tests/components/slides-present-remote.spec.ts)<br>[slides-presenter.spec.ts](../../frontend/apps/web_app/tests/components/slides-presenter.spec.ts)<br>[slides-svg-animation.spec.ts](../../frontend/apps/web_app/tests/components/slides-svg-animation.spec.ts)<br>[slides-template-embed.spec.ts](../../frontend/apps/web_app/tests/components/slides-template-embed.spec.ts)<br>[real-inference-slides-focus-modes.spec.ts](../../frontend/apps/web_app/tests/real-inference-slides-focus-modes.spec.ts)<br>[slides-focus-presentation-planner.spec.ts](../../frontend/apps/web_app/tests/slides-focus-presentation-planner.spec.ts)<br>[slides-focus-template-designer.spec.ts](../../frontend/apps/web_app/tests/slides-focus-template-designer.spec.ts)<br>[slides-manual-edit.spec.ts](../../frontend/apps/web_app/tests/slides-manual-edit.spec.ts)<br>[slides-present-remote.spec.ts](../../frontend/apps/web_app/tests/slides-present-remote.spec.ts)<br>12 unit test file(s), e.g. [slidesMarkup.test.ts](../../frontend/packages/ui/src/components/embeds/slides/slidesMarkup.test.ts), [slidesDeckVersion.test.ts](../../frontend/packages/ui/src/components/embeds/slides/slidesDeckVersion.test.ts) |
+| Web | partial 16/25 | 16 pass · 0 fail · 0 not run · 9 no test | [slides-deck-embed.spec.ts](../../frontend/apps/web_app/tests/components/slides-deck-embed.spec.ts)<br>[slides-editor.spec.ts](../../frontend/apps/web_app/tests/components/slides-editor.spec.ts)<br>[slides-present-remote.spec.ts](../../frontend/apps/web_app/tests/components/slides-present-remote.spec.ts)<br>[slides-presenter.spec.ts](../../frontend/apps/web_app/tests/components/slides-presenter.spec.ts)<br>[slides-svg-animation.spec.ts](../../frontend/apps/web_app/tests/components/slides-svg-animation.spec.ts)<br>[slides-template-embed.spec.ts](../../frontend/apps/web_app/tests/components/slides-template-embed.spec.ts)<br>[real-inference-slides-focus-modes.spec.ts](../../frontend/apps/web_app/tests/real-inference-slides-focus-modes.spec.ts)<br>[slides-focus-presentation-planner.spec.ts](../../frontend/apps/web_app/tests/slides-focus-presentation-planner.spec.ts)<br>[slides-focus-template-designer.spec.ts](../../frontend/apps/web_app/tests/slides-focus-template-designer.spec.ts)<br>[slides-manual-edit.spec.ts](../../frontend/apps/web_app/tests/slides-manual-edit.spec.ts)<br>[slides-present-remote.spec.ts](../../frontend/apps/web_app/tests/slides-present-remote.spec.ts)<br>13 unit test file(s), e.g. [slidesMarkup.test.ts](../../frontend/packages/ui/src/components/embeds/slides/slidesMarkup.test.ts), [slidesDeckVersion.test.ts](../../frontend/packages/ui/src/components/embeds/slides/slidesDeckVersion.test.ts) |
 | Apple | tested 3/3 | 3 pass · 0 fail · 0 not run · 0 no test | 2 unit test file(s), e.g. [SlidesPresentRemoteTests.swift](../../apple/OpenMatesTests/SlidesPresentRemoteTests.swift), [SlidesDeckRendererTests.swift](../../apple/OpenMatesTests/SlidesDeckRendererTests.swift) |
-| CLI | — | 0 pass · 0 fail · 0 not run · 24 no test | — |
+| CLI | — | 0 pass · 0 fail · 0 not run · 25 no test | — |
 | TUI | wip | — | — |
-| REST API | partial 11/24 | 11 pass · 0 fail · 1 not run · 12 no test | 9 unit test file(s), e.g. [test_slides_markup.py](../../backend/tests/test_slides_markup.py), [test_slides_stream_consumer.py](../../backend/tests/test_slides_stream_consumer.py) |
+| REST API | partial 11/25 | 11 pass · 0 fail · 1 not run · 13 no test | 9 unit test file(s), e.g. [test_slides_markup.py](../../backend/tests/test_slides_markup.py), [test_slides_stream_consumer.py](../../backend/tests/test_slides_stream_consumer.py) |
 | npm SDK | impl | — | — |
 | PyPI SDK | — | — | — |
 

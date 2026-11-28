@@ -112,6 +112,7 @@ from backend.apps.ai.utils.app_skill_json_cleanup import (
     canonicalize_app_skill_json_blocks,
 )
 from backend.apps.ai.utils.slides_fences import _is_slides_fence
+from backend.shared.python_utils.slides_fit import fit_deck_text
 from backend.shared.python_utils.slides_markup import SlidesMarkupError, normalise_slides_markup
 from backend.apps.ai.utils.pcb_schematic_fences import (
     _extract_pcb_schematic_metadata,
@@ -2750,6 +2751,9 @@ async def _apply_diff_block_to_existing_embed(
         except SlidesMarkupError as exc:
             logger.warning(f"{log_prefix} [DIFF_BLOCK] Patched deck is invalid: {exc}")
             return _render_diff_visual_card(resolved_ref, diff_content, "result is not a valid deck")
+        new_deck, fit_report = fit_deck_text(new_deck)
+        if fit_report.changed or fit_report.still_overflowing:
+            logger.info(f"{log_prefix} [DIFF_BLOCK] Slide text fitted: {fit_report}")
         version_history_rows[-1]["patch"] = build_committed_version_patch(current_content, new_deck.markup)
         if new_version % 32 == 0:
             version_history_rows[-1]["snapshot"] = new_deck.markup
@@ -6614,6 +6618,9 @@ async def _create_slides_deck_embed_reference(
     except SlidesMarkupError as exc:
         logger.warning("%s Slides fence rejected: %s", log_prefix, exc)
         return f"```slides\n{source}```\n\n"
+    deck, fit_report = fit_deck_text(deck)
+    if fit_report.changed or fit_report.still_overflowing:
+        logger.info("%s Slide text fitted: %s", log_prefix, fit_report)
     embed_data = await embed_service.create_deck_embed(
         chat_id=request_data.chat_id,
         message_id=request_data.message_id,

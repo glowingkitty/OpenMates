@@ -268,7 +268,7 @@ skills:
     icon_image: design.svg
     class_path: backend.apps.design.skills.author_skill.AuthorSkill
     full_model_reference: google/gemini-3.8-flash
-    providers: [Google]
+    providers: [Google, OpenAI, Anthropic]
     api_config:
       expose_get: false
       expose_post: false

@@ -7,6 +7,22 @@ const preview = (component: string, variant = '', width = 900) =>
   `/dev/preview/embeds/slides/${component}?${new URLSearchParams({ variant, width: String(width), chrome: '0' })}`;
 
 test.describe('Slides deck embed (read-only rendering)', () => {
+  // contract-test: direct surface=gui.web assertions=slides.fit.text
+  test('text that does not fit its box shrinks, and what still does not fit stays visible', async ({ page }, testInfo) => {
+    await page.goto(preview('SlideCanvas', 'overflow', 900));
+    await waitForComponentPreview(page);
+    const canvas = page.getByTestId('slide-canvas');
+    const title = canvas.locator('[data-element-id="e1"] [data-testid="slide-text"]');
+    const body = canvas.locator('[data-element-id="e2"] [data-testid="slide-text"]');
+    await expect(title).toBeVisible();
+    await expect.poll(() => title.evaluate((node) => Number(getComputedStyle(node).getPropertyValue('--slide-text-fit') || 1))).toBeLessThan(1);
+    await expect.poll(() => title.evaluate((node) => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
+    await expect(title).not.toHaveAttribute('data-overflow', 'true');
+    await expect(body).toHaveAttribute('data-overflow', 'true');
+    await expect(canvas.locator('[data-element-id="e2"]')).toHaveCSS('overflow', 'visible');
+    testInfo.attach('slide-text-fit', { body: await canvas.screenshot(), contentType: 'image/png' });
+  });
+
   // contract-test: direct surface=gui.web assertions=slides.format.positioned-elements
   test('card shows the first slide, title and slide count', async ({ page }) => {
     await page.goto(preview('SlidesDeckEmbedPreview', '', 420));

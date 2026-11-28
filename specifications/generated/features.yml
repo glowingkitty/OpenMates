@@ -18490,18 +18490,18 @@ features:
     - app:slides
     dev: enabled
     prod: enabled
-  assertions: 24
+  assertions: 25
   surfaces:
     web:
       status: partial
       source: tests
       intent: implemented
       assertions:
-        passing: 15
+        passing: 16
         failing: 0
         not_run: 0
         missing: 9
-        counted: 24
+        counted: 25
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/components/slides-deck-embed.spec.ts
@@ -18520,8 +18520,8 @@ features:
       - frontend/packages/ui/src/components/embeds/slides/slidesDeckVersion.test.ts
       - frontend/packages/ui/src/components/embeds/slides/slidesTemplates.test.ts
       - frontend/packages/ui/src/services/rustCore/presentRemote/__tests__/presentRemoteUnit.test.ts
-      - backend/tests/test_tool_protocol_guard.py
-      unit_test_files: 12
+      - backend/tests/test_slides_fit.py
+      unit_test_files: 13
     apple:
       status: tested
       source: tests
@@ -18550,9 +18550,9 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 24
-        counted: 24
-      conflict: marked not_planned, but 24 required assertion(s) apply to cli
+        missing: 25
+        counted: 25
+      conflict: marked not_planned, but 25 required assertion(s) apply to cli
       key_tests: []
       e2e_tests: []
       key_unit_tests: []
@@ -18580,8 +18580,8 @@ features:
         passing: 11
         failing: 0
         not_run: 1
-        missing: 12
-        counted: 24
+        missing: 13
+        counted: 25
       key_tests: []
       e2e_tests: []
       key_unit_tests:

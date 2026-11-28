@@ -66,3 +66,18 @@ def test_missing_or_too_small_qr_placeholder_is_reported():
              "rotation": 0, "shape": "rectangle", "color": "#cccccc"}
     _, issues = insert_qr_codes(_a4(small), ("https://example.org",))
     assert issues and "make it at least 94 square" in issues[0]
+
+
+# contract-test: supporting surface=gui.web assertions=design-editor.assistant.print
+def test_author_skill_declares_every_provider_of_its_model_chain():
+    """A capped or failing lead provider must not hide the skill while its fallbacks are healthy."""
+    from pathlib import Path
+
+    import yaml
+
+    from backend.apps.images.vector_author import VECTOR_AUTHOR_MODELS
+
+    app = yaml.safe_load((Path(__file__).resolve().parents[1] / "apps" / "design" / "app.yml").read_text())
+    author = next(skill for skill in app["skills"] if skill["id"] == "author")
+    declared = {name.lower() for name in author["providers"]}
+    assert {model.split("/")[0] for model in VECTOR_AUTHOR_MODELS} <= declared

@@ -1074,7 +1074,7 @@ specifications:
     version: 2
     status: draft
     path: features/slides
-    fingerprint: 3f8ed75ce0b7522072ba1d41c864d0b9a3be71d16733183674d82e6ca39b7fcc
+    fingerprint: e02bf7d6933e601c01aef507883edf5bae86c5d77364e1f263392e822b85b891
     required_applies_to:
     - rest_api
     - cli
@@ -15019,6 +15019,16 @@ assertions:
     specification_id: feature.slides
     type: behavior
     fingerprint: b008b23436142632264270606d87ac798348cdc4742b128ea392882b6ff43b42
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.rust
+    - gui.web
+  slides.fit.text:
+    specification: feature.slides@2
+    specification_id: feature.slides
+    type: behavior
+    fingerprint: bb6fec0468f5f4aa62f7ba9e777083ad92440425e872b271582bea006ea7f510
     required_applies_to:
     - rest_api
     - cli

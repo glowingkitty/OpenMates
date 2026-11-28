@@ -4,7 +4,8 @@
   Read-only rendering of one slide. The slide lives on a fixed 1920-unit-wide
   canvas (height 1080/1200/1440 by aspect) that is scaled uniformly with a CSS
   transform to fit its container. Elements are absolutely positioned; text is
-  rebuilt from the parsed model as real nodes (never HTML strings), blocks run
+  rebuilt from the parsed model as real nodes (never HTML strings) and fitted to
+  its box by slideTextFit (shrinks, never clips silently), blocks run
   in the existing sandboxed InteractiveHtmlFrame, images use the encrypted image
   pipeline, videos are placeholders until the media phase.
   Animations/transitions are plain CSS and disabled under prefers-reduced-motion.
@@ -12,6 +13,7 @@
 <script lang="ts">
   import InteractiveHtmlFrame from '../code/InteractiveHtmlFrame.svelte';
   import SlideImageElement from './SlideImageElement.svelte';
+  import { slideTextFit } from './slideTextFit';
   import { placeElements, resolveTemplate, resolveColor, resolveFont, templateStyleVars } from './slidesTemplates';
   import type { DeckTheme, InlineNode, Slide, SlideElement } from './slidesMarkup';
 
@@ -58,7 +60,7 @@
     const isHeading = element.role === 'title';
     const color = resolveColor(template, element.color ?? slot?.colorToken);
     const parts = [
-      `font-size:${element.size ?? slot?.size ?? 40}px`,
+      `font-size:calc(${element.size ?? slot?.size ?? 40}px * var(--slide-text-fit, 1))`,
       `font-weight:${element.weight ?? slot?.weight ?? 'normal'}`,
       `text-align:${element.align ?? slot?.align ?? 'left'}`,
       `font-family:${resolveFont(template, element.font, isHeading ? 'heading' : 'body')}`
@@ -117,7 +119,12 @@
           data-element-id={element.id}
         >
           {#if element.type === 'text'}
-            <div class="text-body" data-testid="slide-text" style={textStyle(entry)}>{@render inline(element.content)}</div>
+            <div
+              class="text-body"
+              data-testid="slide-text"
+              style={textStyle(entry)}
+              use:slideTextFit={[textStyle(entry), element.content, entry.box.w, entry.box.h]}
+            >{@render inline(element.content)}</div>
           {:else if element.type === 'image'}
             <SlideImageElement embedRef={element.ref} alt={element.alt} fit={element.fit} {motion} />
           {:else if element.type === 'video'}
@@ -194,6 +201,12 @@
 
   .el-block,
   .el-shape {
+    overflow: visible;
+  }
+
+  /* Text that still does not fit after the fit guard stays visible instead of being cut off.
+     :global because data-overflow is set at runtime, so Svelte would prune a scoped selector. */
+  .el-text:has(> :global(.text-body[data-overflow='true'])) {
     overflow: visible;
   }
 

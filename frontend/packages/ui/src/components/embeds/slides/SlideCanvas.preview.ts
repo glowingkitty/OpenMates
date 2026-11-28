@@ -24,6 +24,15 @@ Line two</notepad>
 </deck>
 `;
 
+/** Text boxes too small for their text: a slight overflow (shrinks to fit) and a heavy one (stays visible). */
+const overflowDeck = `<deck title="Overflow" aspect="16:9" template="builtin:plain">
+  <slide id="s1">
+    <text id="e1" x="80" y="80" w="1760" h="100" role="title" size="72">A workshop title that is a little too long for one line</text>
+    <text id="e2" x="80" y="400" w="700" h="100" role="body" size="40">Far too much text for this small box: bring a laptop, install the command line tool, run the server setup with your key and ask questions at any time. We set up the assistant together, connect your own model key, try the first chats, look at how the data stays private on your server and finish with an open round of questions and next steps for your own setup at home.</text>
+  </slide>
+</deck>
+`;
+
 /** Default props: a 16:9 content slide */
 const defaultProps = props(sampleDeck('16:9'));
 export default defaultProps;
@@ -35,5 +44,6 @@ export const variants = {
   twoColumn: props(sampleDeck('16:9'), 2),
   quote: props(sampleDeck('16:9'), 3),
   hostile: props(hostileDeck, 0),
-  interactive: props(interactiveDeck, 0)
+  interactive: props(interactiveDeck, 0),
+  overflow: props(overflowDeck, 0)
 };
