@@ -81,6 +81,8 @@ RETRY_DELAYS = (2.0, 5.0)
 MAX_CHARS = 1900  # per Discord message (limit 2000); longer pushes go out as several parts
 MAX_PARTS = 4
 DONE, ASK = "✅", "❓"
+NOTICE = "🗒️"  # informational only: neither done nor a question
+DETAILS_MAX = 3600  # at most two Discord messages
 SHORTEN_MODEL = "haiku"  # fallback shortener: cheapest Claude model; benchmark in dev-host-resources.md
 SHORTEN_BUDGET_USD = "0.25"
 SHORTEN_TIMEOUT = 120
@@ -493,6 +495,9 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
         raise
     validate_rendered(args.command, body)
     message = build_message(kind, title, body)
+    if details := (getattr(args, "details", None) or "").strip():
+        # The lock screen shows the short line; the full question sits below it (owner, 29 Nov).
+        message += "\n" + "\n".join(scrub(line) for line in details.splitlines())[:DETAILS_MAX]
     attach, links = getattr(args, "attach", None) or [], getattr(args, "link", None) or []
     no_proof = (getattr(args, "no_proof", None) or "").strip()
     reasons = push_proof.proof_reasons(root, chat_id)
@@ -598,6 +603,21 @@ def send_with_loop_brake(args: argparse.Namespace, root: Path, chat_id: str) -> 
         return send(args, root, chat_id, time.time())
 
 
+def send_notice(root: Path, text: str, now: float, post: Callable[..., dict | None] = discord_webhook.post_message,
+                sleep: Callable[[float], None] = time.sleep) -> str:
+    """An informational message that is neither done nor a question, such as the digest of questions the
+    connector answered by itself (owner, 29 Nov). It sets no chat marker, so no chat counts as having pushed."""
+    body = "\n".join(scrub(line) for line in text.splitlines()).strip()
+    if not body:
+        raise QuestionError("A notice needs text.")
+    if body.startswith((DONE, ASK)) or done_asks_user(body.splitlines()[0]):
+        raise QuestionError("A notice informs only; send questions with ask and results with done.")
+    message = f"{NOTICE} {body[:DETAILS_MAX]}"
+    deliver(webhook(root), message, post, sleep)
+    record_push(root, message, now, source="agent_question_notice", kind="notice")
+    return message
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -610,6 +630,11 @@ def main(argv: list[str] | None = None) -> int:
     ask_parser.add_argument("--question", required=True, help="the decision as one short question; question plus recommendation under 120 characters")
     ask_parser.add_argument("--recommendation")
     ask_parser.add_argument("--option", action="append", help="logged for the connector; not sent")
+    ask_parser.add_argument("--details", help="the full question below the short line: options, what is "
+                            "blocked, how to answer (for the connector's escalations; not counted in the limit)")
+    notice_parser = sub.add_parser("notice", help="informational message, neither done nor a question "
+                                   "(the connector's digest of auto-answered questions)")
+    notice_parser.add_argument("--text", required=True)
     for each in (done_parser, ask_parser):
         each.add_argument("--attach", action="append", metavar="FILE",
                           help="screenshot, video or output file (zip, machine files, pdf, svg, stl, csv) sent as a "
@@ -625,6 +650,14 @@ def main(argv: list[str] | None = None) -> int:
         each.add_argument("--urgent", action="store_true",
                           help="production outage or release step: never held by the 20-minute limit")
     args = parser.parse_args(argv)
+    if args.command == "notice":
+        try:
+            send_notice(canonical_root(), args.text, time.time())
+        except QuestionError as error:
+            print(f"agent_question: {error}", file=sys.stderr)
+            return 1
+        print("Notice sent.")
+        return 0
     if args.command == "flush":
         try:
             for line in flush(canonical_root(), time.time()):
