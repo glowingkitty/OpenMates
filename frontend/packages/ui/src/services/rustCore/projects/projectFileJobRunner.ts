@@ -86,6 +86,8 @@ export function createProjectFileJobRunner(deps: ProjectFileJobRunnerDeps) {
 	}
 
 	async function prompt(item: ProjectFileJobPrompt): Promise<void> {
+		// Shows which device asked: an approval waiting on another device is otherwise invisible here.
+		console.info('[ProjectFiles] Approval requested', item.kind, item.operation_id);
 		let accepted: boolean;
 		if (item.kind === 'write') {
 			const mutation = item.mutation as ProjectFileMutation;
@@ -130,7 +132,12 @@ export function createProjectFileJobRunner(deps: ProjectFileJobRunnerDeps) {
 
 	function handle(kind: ProjectFileJobEventKind, payload: unknown): Promise<void> {
 		if (!isRecord(payload) || typeof payload.chat_id !== 'string' || !payload.chat_id
-			|| typeof payload.project_id !== 'string' || !payload.project_id || !active(payload.chat_id)) {
+			|| typeof payload.project_id !== 'string' || !payload.project_id) {
+			return Promise.resolve();
+		}
+		if (!active(payload.chat_id)) {
+			// Another open chat or device handles it; logged so a job nobody runs can be traced.
+			console.info('[ProjectFiles] Job skipped: its chat is not open here', kind);
 			return Promise.resolve();
 		}
 		const { chat_id: chatId, project_id: projectId } = payload as { chat_id: string; project_id: string };
