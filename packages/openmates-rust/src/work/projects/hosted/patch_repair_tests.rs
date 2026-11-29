@@ -74,3 +74,34 @@ fn a_pure_deletion_hunk_is_repaired_with_its_zero_count_start() {
     assert_eq!(apply_exact_patch(file, &stored, "f.svelte").unwrap(), next);
     assert!(stored.contains("@@ -9,4 +7,0 @@"), "{stored}");
 }
+
+const STYLED: &str = "<div>\n    <Footer\n        x\n    />\n</div>\n\n<style>\n    .a {\n        display: none;\n    }\n\n\n</style>\n";
+
+#[test]
+fn context_that_leaves_out_blank_lines_is_repaired_keeping_them() {
+    // Self-modify proof run 21: the model wrote `}` directly followed by
+    // `</style>`, but the file has two blank lines between them.
+    let model = "--- f.svelte\n+++ f.svelte\n@@ -2,4 +2,5 @@\n     <Footer\n         x\n     />\n+    <p>Test message</p>\n </div>\n@@ -40,3 +41,6 @@\n     .a {\n         display: none;\n     }\n+\n+    .t {\n+    }\n </style>\n";
+    let (next, stored) = apply_update_patch(STYLED, model, "f.svelte").unwrap();
+    assert_eq!(
+        next,
+        "<div>\n    <Footer\n        x\n    />\n    <p>Test message</p>\n</div>\n\n<style>\n    .a {\n        display: none;\n    }\n\n    .t {\n    }\n\n\n</style>\n"
+    );
+    assert_eq!(
+        apply_exact_patch(STYLED, &stored, "f.svelte").unwrap(),
+        next
+    );
+}
+
+#[test]
+fn blank_tolerance_never_excuses_a_changed_non_blank_line() {
+    let refused = Err(HostedFileError::Refused("invalid_patch"));
+    let wrong = "--- f.svelte\n+++ f.svelte\n@@ -8,3 +8,4 @@\n     .a {\n         display: block;\n     }\n+    .t {}\n </style>\n";
+    assert_eq!(apply_update_patch(STYLED, wrong, "f.svelte"), refused);
+    // Removing a blank line that is not there stays refused too.
+    let missing_blank = "--- f.svelte\n+++ f.svelte\n@@ -3,2 +3,1 @@\n         x\n-\n     />\n";
+    assert_eq!(
+        apply_update_patch(STYLED, missing_blank, "f.svelte"),
+        refused
+    );
+}

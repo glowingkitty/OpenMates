@@ -30,32 +30,24 @@ pub(super) fn repair_patch(original: &str, diff: &str) -> Option<String> {
     let hunks = parse_hunks(&rows[2..])?;
     let source: Vec<&str> = original.split_inclusive('\n').collect();
     let ends_with_newline = original.is_empty() || original.ends_with('\n');
-    let line = |index: usize| source[index].strip_suffix('\n').unwrap_or(source[index]);
+    let lines: Vec<&str> = source
+        .iter()
+        .map(|row| row.strip_suffix('\n').unwrap_or(row))
+        .collect();
 
     let mut out = format!("{old_header}\n{new_header}\n");
     let (mut cursor, mut offset) = (0usize, 0isize);
     for hunk in hunks {
-        let old: Vec<&str> = hunk
-            .rows
-            .iter()
-            .filter(|(k, _)| *k != b'+')
-            .map(|(_, v)| *v)
-            .collect();
-        let new_count = hunk.rows.iter().filter(|(k, _)| *k != b'-').count();
         // A pure insertion has no anchor to verify; only exact diffs may add one.
-        if old.is_empty() {
+        if hunk.rows.iter().all(|(k, _)| *k == b'+') {
             return None;
         }
-        let candidates: Vec<usize> = (cursor..=source.len().saturating_sub(old.len()))
-            .filter(|&at| at + old.len() <= source.len())
-            .filter(|&at| {
-                old.iter()
-                    .enumerate()
-                    .all(|(i, value)| line(at + i) == *value)
-            })
-            .collect();
-        let at = closest(&candidates, hunk.stated_old_start.saturating_sub(1))?;
-        if !ends_with_newline && at + old.len() == source.len() {
+        let stated = hunk.stated_old_start.saturating_sub(1);
+        let (at, rows) = locate_exact(&hunk.rows, &lines, cursor, stated)
+            .or_else(|| locate_blank_tolerant(&hunk.rows, &lines, cursor, stated))?;
+        let old_count = rows.iter().filter(|(k, _)| *k != b'+').count();
+        let new_count = rows.iter().filter(|(k, _)| *k != b'-').count();
+        if !ends_with_newline && at + old_count == lines.len() {
             return None;
         }
         // A hunk that removes everything it names (new count 0) is numbered
@@ -64,19 +56,112 @@ pub(super) fn repair_patch(original: &str, diff: &str) -> Option<String> {
         out.push_str(&format!(
             "@@ -{},{} +{},{} @@\n",
             at + 1,
-            old.len(),
+            old_count,
             new_start,
             new_count
         ));
-        for (kind, value) in &hunk.rows {
+        for (kind, value) in &rows {
             out.push(char::from(*kind));
             out.push_str(value);
             out.push('\n');
         }
-        offset += new_count as isize - old.len() as isize;
-        cursor = at + old.len();
+        offset += new_count as isize - old_count as isize;
+        cursor = at + old_count;
     }
     Some(out)
+}
+
+/// Where the hunk's old lines (context and removals) occur verbatim, nearest
+/// to the stated start; the rows are kept as written.
+fn locate_exact<'a>(
+    rows: &[(u8, &'a str)],
+    lines: &[&'a str],
+    cursor: usize,
+    stated: usize,
+) -> Option<(usize, Vec<(u8, &'a str)>)> {
+    let old: Vec<&str> = rows
+        .iter()
+        .filter(|(k, _)| *k != b'+')
+        .map(|(_, v)| *v)
+        .collect();
+    let candidates: Vec<usize> = (cursor..=lines.len().saturating_sub(old.len()))
+        .filter(|&at| at + old.len() <= lines.len())
+        .filter(|&at| {
+            old.iter()
+                .enumerate()
+                .all(|(i, value)| lines[at + i] == *value)
+        })
+        .collect();
+    Some((closest(&candidates, stated)?, rows.to_vec()))
+}
+
+/// Fallback for the other common model slip: context that drops or adds blank
+/// lines (e.g. two blank lines before `</style>` written as none). Every
+/// non-blank old line and every removed line must still match the file
+/// exactly and in order; only blank *context* may differ. The rebuilt rows use
+/// the file's own lines, so blank lines the model left out are kept (placed
+/// before the next matched line) and extra blank context is dropped.
+fn locate_blank_tolerant<'a>(
+    rows: &[(u8, &'a str)],
+    lines: &[&'a str],
+    cursor: usize,
+    stated: usize,
+) -> Option<(usize, Vec<(u8, &'a str)>)> {
+    let matches: Vec<(usize, Vec<(u8, &'a str)>)> = (cursor..lines.len())
+        .filter_map(|at| align_blank_tolerant(rows, lines, at).map(|rebuilt| (at, rebuilt)))
+        .collect();
+    let starts: Vec<usize> = matches.iter().map(|(at, _)| *at).collect();
+    let at = closest(&starts, stated)?;
+    matches.into_iter().find(|(start, _)| *start == at)
+}
+
+/// Align `rows` with the file from line `at`, or `None` when they diverge.
+fn align_blank_tolerant<'a>(
+    rows: &[(u8, &'a str)],
+    lines: &[&'a str],
+    at: usize,
+) -> Option<Vec<(u8, &'a str)>> {
+    let blank = |value: &str| value.trim().is_empty();
+    let mut out = Vec::with_capacity(rows.len() + 2);
+    let mut next = at;
+    for (kind, value) in rows {
+        // The first old line must sit exactly at `at`, so each start is unique.
+        let first = next == at;
+        match *kind {
+            b'+' => out.push((b'+', *value)),
+            b' ' if blank(value) => {
+                // Blank context the file has here is taken as written; one it lacks is dropped.
+                if next < lines.len() && blank(lines[next]) {
+                    out.push((b' ', lines[next]));
+                    next += 1;
+                } else if first {
+                    return None;
+                }
+            }
+            b'-' if blank(value) => {
+                // Removing a blank line needs one exactly here.
+                if next >= lines.len() || lines[next] != *value {
+                    return None;
+                }
+                out.push((b'-', lines[next]));
+                next += 1;
+            }
+            kind => {
+                // The model left out blank lines before this one: keep them as context,
+                // but never before the hunk's first line (that start would be ambiguous).
+                while !first && next < lines.len() && blank(lines[next]) && lines[next] != *value {
+                    out.push((b' ', lines[next]));
+                    next += 1;
+                }
+                if next >= lines.len() || lines[next] != *value {
+                    return None;
+                }
+                out.push((kind, lines[next]));
+                next += 1;
+            }
+        }
+    }
+    (next > at).then_some(out)
 }
 
 /// Split the rows after the file headers into hunks; a bare empty row is a
