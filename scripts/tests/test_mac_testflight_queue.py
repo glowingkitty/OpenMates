@@ -21,8 +21,10 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("MAC_TESTFLIGHT_APPS", str(apps))
 
 
+NOTES = "\n".join(f"line {i}" for i in range(5))
+
 def add(app, sha, chat="c"):
-    return q.enqueue(app, sha, "dev", chat)
+    return q.enqueue(app, sha, "dev", chat, NOTES if app == "openmates" else "")
 
 
 def test_newest_commit_of_same_app_wins_and_older_are_superseded():
@@ -56,6 +58,8 @@ def test_work_runs_clean_step_before_build_and_stops_on_failure():
     assert q.work(runner, lambda *a: None) == 1
     assert "sync-repo" in calls[0] and "--commit" in calls[0]
     assert "deploy-latest-testflight" in calls[1]
+    notes = Path(calls[1][calls[1].index("--whats-new-file") + 1])
+    assert notes.read_text().strip() == NOTES
     add("openmates", "c" * 40)
     q.work(lambda a, e, o: 3, lambda *a: None)
     assert q._load()[-1]["status"] == "failed"
@@ -89,3 +93,12 @@ def test_other_apps_come_from_operator_config_and_ship_the_exact_commit(tmp_path
     (tmp_path / "apps.json").write_text('{"bad": {"repo": "/x", "release": "../evil.sh"}}')
     with pytest.raises(q.QueueError, match="relative release script"):
         q.other_apps()
+
+
+# contract-test: tooling
+def test_openmates_requests_need_what_to_test_text():
+    with pytest.raises(q.QueueError, match="whats-new-file"):
+        q.enqueue("openmates", "a" * 40, "dev", "c")
+    with pytest.raises(q.QueueError, match="5 non-empty lines"):
+        q.enqueue("openmates", "a" * 40, "dev", "c", "one\ntwo")
+    assert q._load() == []

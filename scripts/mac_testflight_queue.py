@@ -7,7 +7,8 @@ run on GitHub CI later); exactly one build/upload runs at a time across all proj
 Chats push code and enqueue a request; they register a waiter (claude_chat_waiters) and
 end their turn instead of holding a slot.
 
-  enqueue --app A --commit SHA [--branch B] [--chat ID]   queue a request, print position
+  enqueue --app A --commit SHA [--branch B] [--chat ID] [--whats-new-file F]
+                                                          queue a request, print position
   status                                                  list the queue
   work                                                    worker loop (started detached by enqueue)
 
@@ -45,6 +46,9 @@ REFUSAL = ("Apple tests are skipped: the Mac is TestFlight only and Apple tests 
            "`python3 scripts/mac_testflight_queue.py enqueue --app <app> --commit <sha>`.")
 ENQUEUE_REFUSAL = ("TestFlight uploads go through the global queue: run `python3 scripts/"
                    "mac_testflight_queue.py enqueue --app openmates --commit <sha>` and wait via the waiter it registers.")
+
+
+MIN_WHATS_NEW_LINES = 5  # matches apple_remote.MIN_TESTFLIGHT_WHATS_NEW_LINES
 
 
 class QueueError(RuntimeError):
@@ -92,12 +96,17 @@ def _save(entries: list[dict]) -> None:
     tmp.replace(path)
 
 
-def build_steps(app: str, commit: str, branch: str) -> list[list[str]]:
+def build_steps(app: str, commit: str, branch: str, whats_new_file: str = "") -> list[list[str]]:
     """Clean checkout step, then the build/upload step, per app (argv lists)."""
     py = sys.executable
     if app == "openmates":
+        # The OpenMates upload refuses to run without TestFlight "What to Test" text.
+        if not whats_new_file:
+            raise QueueError("openmates needs --whats-new-file (TestFlight What to Test text, at least "
+                             f"{MIN_WHATS_NEW_LINES} non-empty lines)")
         return [[py, str(SCRIPTS / "apple_remote.py"), "sync-repo", "--branch", branch, "--commit", commit],
-                [py, str(SCRIPTS / "apple_remote.py"), "deploy-latest-testflight", "--branch", branch]]
+                [py, str(SCRIPTS / "apple_remote.py"), "deploy-latest-testflight", "--branch", branch,
+                 "--whats-new-file", whats_new_file]]
     if app in (extra := other_apps()):
         # Another project on this host, configured by the operator outside this repository
         # (other_apps). Its release script ships its own checkout's HEAD and moves the Mac
@@ -146,13 +155,20 @@ def register_waiter(chat: str, key: str, request_id: str, app: str, commit: str)
                        check=False, capture_output=True)
 
 
-def enqueue(app: str, commit: str, branch: str, chat: str) -> dict:
+def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "") -> dict:
     if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
         raise QueueError("commit must be a hex sha")
-    build_steps(app, commit, branch)  # validates the app and branch inputs early
     entry = {"id": uuid.uuid4().hex[:8], "app": app, "commit": commit, "branch": branch, "chat": chat,
              "status": "waiting", "enqueued_at": time.time()}
     entry["key"] = f"mac-testflight-{entry['id']}"
+    if whats_new.strip():
+        if len([line for line in whats_new.splitlines() if line.strip()]) < MIN_WHATS_NEW_LINES:
+            raise QueueError(f"What to Test text needs at least {MIN_WHATS_NEW_LINES} non-empty lines")
+        # Copied into the queue state so the request survives the caller's scratch files.
+        notes = state_dir() / f"{entry['id']}-whats-new.txt"
+        notes.write_text(whats_new.strip() + "\n", encoding="utf-8")
+        entry["whats_new_file"] = str(notes)
+    build_steps(app, commit, branch, entry.get("whats_new_file", ""))  # validates inputs early
     with _locked("queue.lock"):
         entries = _load()
         entries.append(entry)
@@ -210,7 +226,7 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
     env = {**os.environ, WORKER_ENV: "1"}
     log = state_dir() / f"{entry['id']}.log"
     with open(log, "ab") as out:
-        for argv in build_steps(entry["app"], entry["commit"], entry["branch"]):
+        for argv in build_steps(entry["app"], entry["commit"], entry["branch"], entry.get("whats_new_file", "")):
             code = (runner or (lambda a, e, o: subprocess.run(a, env=e, stdout=o, stderr=subprocess.STDOUT,
                                                               check=False).returncode))(argv, env, out)
             if code:
@@ -243,12 +259,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     enq.add_argument("--commit", required=True)
     enq.add_argument("--branch", default="dev")
     enq.add_argument("--chat", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    enq.add_argument("--whats-new-file", default="", help="TestFlight What to Test text (required for openmates)")
     sub.add_parser("status")
     sub.add_parser("work")
     args = parser.parse_args(argv)
     try:
         if args.cmd == "enqueue":
-            entry = enqueue(args.app, args.commit, args.branch, args.chat)
+            notes = Path(args.whats_new_file).read_text(encoding="utf-8") if args.whats_new_file else ""
+            entry = enqueue(args.app, args.commit, args.branch, args.chat, notes)
             start_worker_detached()
             print(f"queued {entry['id']} position {entry['position']}; a waiter is registered, end your turn "
                   f"(the chat is woken when it is built, superseded or failed)")
