@@ -975,7 +975,8 @@ def test_only_chats_at_work_hold_slots_owner_2026_11_29(monkeypatch):
     assert lc.slot_reason(finished, NOW, CONFIG), "before the fix the stale timer held a slot"
     dropped = lc.drop_spent_timers(found, [finished, unfinished], {"gone": {"state": "done"}}, NOW, CONFIG)
     assert sorted(chat_id for chat_id, _ in dropped) == ["done", "gone"]
-    assert found == {"done": [], "busy": [working_old], "gone": []} and finished.waiters == []
+    assert found == {"busy": [working_old]} and finished.waiters == []
+    assert lc.claude_chat_waiters.status_entries(found, {"busy": unfinished}, {}, NOW, live_codex=set())
     assert lc.slot_reason(finished, NOW, CONFIG) == ""
     assert lc.decide(finished, NOW, CONFIG, "").action == "archive", "✅ and nothing open: archived"
 

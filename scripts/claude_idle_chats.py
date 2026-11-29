@@ -862,7 +862,10 @@ def drop_spent_timers(waiters: dict[str, list], live: list[Chat], registry: dict
             else:
                 keep.append(waiter)
         if len(keep) != len(items):
-            waiters[chat_id] = keep
+            if keep:
+                waiters[chat_id] = keep
+            else:
+                del waiters[chat_id]  # status_entries and wake_waiting expect a non-empty list per chat
             if chat:
                 chat.waiters = keep
     return dropped
