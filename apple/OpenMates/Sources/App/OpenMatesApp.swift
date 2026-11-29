@@ -478,6 +478,10 @@ struct OpenMatesApp: App {
         if NativeStartupBenchmark.isEnabled {
             _ = NativeStartupBenchmark.appEntryUptimeMS
             _ = NativeStartupBenchmark.processStartUptimeMS
+        }
+        // Seeded UI performance runs sample the main thread too (synthetic data,
+        // symbol-only stacks); CI keeps the files beside the run's results.
+        if NativeStartupBenchmark.isEnabled || ProcessInfo.processInfo.arguments.contains("--ui-test-main-thread-samples") {
             #if os(iOS) || os(macOS)
             #if arch(arm64)
             NativeMainThreadSampler.start(appEntryMS: NativeStartupBenchmark.appEntryUptimeMS)

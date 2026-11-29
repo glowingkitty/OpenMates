@@ -85,7 +85,7 @@ final class ChatOpeningScalabilityUITests: XCTestCase {
     // contract-test: supporting surface=gui.apple assertions=chats.surface.semantic-parity
     func testSeededLargeChatCapturesFrameMetricsAndInputReactionTime() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--dev-preview", "chat-opening", "--ui-test-performance-metrics"]
+        app.launchArguments = ["--dev-preview", "chat-opening", "--ui-test-performance-metrics", "--ui-test-main-thread-samples"]
         app.launchEnvironment["DEV_PREVIEW"] = "chat-opening"
         app.launchEnvironment["UI_TEST_PERFORMANCE_METRICS"] = "1"
         app.launchEnvironment["UI_TEST_CHAT_MESSAGE_COUNT"] = "1000"

@@ -37,12 +37,14 @@ final class OfflineEmbedPersistLoggingTests: XCTestCase {
 
         // Warm-up: first insert creates the store files and schema.
         store.persistEmbedsBatch(batch(0))
+        store.waitForPendingEmbedWrites()
 
         let logStore = try OSLogStore(scope: .currentProcessIdentifier)
         let since = logStore.position(date: Date())
         let start = Date()
         store.persistEmbedsBatch(batch(1)) // update path
         store.persistEmbedsBatch(batch(2)) // second update path
+        store.waitForPendingEmbedWrites()
         let elapsedMs = Date().timeIntervalSince(start) * 1000
 
         let entries = try logStore.getEntries(at: since).compactMap { $0 as? OSLogEntryLog }.filter {
@@ -82,6 +84,52 @@ final class OfflineEmbedPersistLoggingTests: XCTestCase {
         XCTAssertLessThan(large.elapsedMs, 400, "Embed batch persistence took \(large.elapsedMs) ms for \(large.embeds) embeds")
     }
 
+    /// Synced embed batches are written off the main thread, yet a read, a chat
+    /// deletion and a wipe on the main thread still see writes queued before them.
+    // contract-test: tooling
+    func testSyncedEmbedBatchWritesLeaveTheMainThreadAndKeepOrder() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("OfflineEmbedPersistOffMain-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try OfflineStore(directory: root, userId: "owner-a", apiBaseURL: server)
+        func embeds(_ prefix: String, _ count: Int) -> [EmbedRecord] {
+            (0..<count).map {
+                EmbedRecord(id: "\(prefix)-\($0)", type: "web-website", status: .finished,
+                            data: .raw(["url": AnyCodable("https://example.org/\($0)")]),
+                            parentEmbedId: nil, appId: "web", skillId: "search", embedIds: nil, createdAt: "r1")
+            }
+        }
+        store.persistEmbedsBatch(["chat-a": embeds("warm", 1)])
+        store.waitForPendingEmbedWrites()
+
+        let start = Date()
+        store.persistEmbedsBatch(["chat-a": embeds("a", 300), "chat-b": embeds("b", 300)])
+        let enqueueMs = Date().timeIntervalSince(start) * 1000
+        let waitStart = Date()
+        store.waitForPendingEmbedWrites()
+        let writeMs = Date().timeIntervalSince(waitStart) * 1000
+        print("APPLE_PERF phase=embedPersistOffMain embeds=600 mainThreadMs=\(Int(enqueueMs)) backgroundWriteMs=\(Int(writeMs))")
+        // The main thread only enqueues; the write itself happens elsewhere.
+        XCTAssertLessThan(enqueueMs, 20, "Embed batch persistence still blocks the main thread")
+
+        // A read right after a queued write sees it.
+        store.persistEmbedsBatch(["chat-c": embeds("c", 5)])
+        XCTAssertEqual(store.loadEmbeds(chatId: "chat-c").count, 5)
+        XCTAssertEqual(store.loadEmbeds(chatId: "chat-a").count, 301)
+
+        // A deletion right after a queued write removes that write too.
+        store.persistEmbedsBatch(["chat-b": embeds("b-late", 3)])
+        store.deleteChat("chat-b")
+        XCTAssertEqual(store.loadEmbeds(chatId: "chat-b").count, 0)
+
+        // A wipe right after a queued write leaves nothing behind.
+        store.persistEmbedsBatch(["chat-d": embeds("d", 4)])
+        store.clearAll()
+        XCTAssertEqual(store.loadEmbeds(chatId: "chat-d").count, 0)
+        XCTAssertEqual(store.loadEmbeds(chatId: "chat-a").count, 0)
+    }
+
     private func measureSyncShapedBatches(embedsPerChat: Int) throws -> (embeds: Int, lines: Int, elapsedMs: Int) {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("OfflineEmbedPersistLoggingSync-\(UUID().uuidString)", isDirectory: true)
@@ -109,6 +157,7 @@ final class OfflineEmbedPersistLoggingTests: XCTestCase {
             }
         }
         store.persistEmbedsBatch(["chat-a": embeds(0, 0)])
+        store.waitForPendingEmbedWrites()
 
         let logStore = try OSLogStore(scope: .currentProcessIdentifier)
         let since = logStore.position(date: Date())
@@ -118,6 +167,7 @@ final class OfflineEmbedPersistLoggingTests: XCTestCase {
         let start = Date()
         store.persistEmbedsBatch(["chat-a": embeds(0, 1), "chat-b": embeds(1, 1)])
         store.persistEmbedsBatch(["chat-a": embeds(0, 2), "chat-b": embeds(1, 2)])
+        store.waitForPendingEmbedWrites()
         let elapsedMs = Int(Date().timeIntervalSince(start) * 1000)
         fflush(stderr)
         dup2(savedStderr, STDERR_FILENO)

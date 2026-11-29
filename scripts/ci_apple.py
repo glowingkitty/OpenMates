@@ -670,6 +670,10 @@ def execute(
                     os.environ.pop(key, None)
                 else:
                     os.environ[key] = value
+        if mode == "apple-ui" and command[:2] == ["xcodebuild", "test-without-building"]:
+            # Seeded runs started with --ui-test-main-thread-samples leave
+            # symbol-only main-thread stacks of synthetic data; keep them.
+            collect_app_samples(out / "rows" / "app-samples")
         row = checks.load_rows()[-1]
         failures = [line[:300] for line in row["excerpt"][:40]]
         if name in BUILD_STEPS and code != 0:
