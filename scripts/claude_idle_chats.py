@@ -138,7 +138,8 @@ import worktree_wip  # noqa: E402  (path set above)
 DEFAULTS = {
     "idle_stop_minutes": 3.0,  # a finished turn releases its slot this long after its last step
     "done_hours": 24.0,  # a chat stopped without ✅ is listed as done (to archive) after this
-    "archive_quiet_minutes": 10.0,  # a ✅ chat with nothing open is closed with /exit (archived) after this
+    "archive_quiet_minutes": 10.0,
+    "spent_timer_minutes": 30.0,  # a ✅ chat with nothing open is closed with /exit (archived) after this
     "max_running": 20,  # chat processes (memory); idle ones beyond it are suspended
     "max_working": 10,  # owner, 2026-11-28: chats at work, all projects on this host together
     "cap_min_idle_minutes": 1.0,
@@ -812,11 +813,15 @@ def passive_wait(chat: Chat, now: float, config: dict) -> str:
     registered CI waiter uses almost no CPU or memory here, so it holds no admission slot
     (00794807 waited 108 min on a Mac run, 3da3c4ff on CI reruns, and start_chat was refused).
     It is still never stopped while it waits (hard_blocker)."""
-    if chat.status not in {"idle", "shell"} or chat.waiting_for or chat.agents or chat.last_speaker == "user":
+    commands = [command for command in chat.children if TOOL_SERVER_MARKER not in command.lower()]
+    # A busy turn whose only work is a quiet foreground command (a CI or deploy wait, a lock wait)
+    # waits too (owner, 2026-11-29: 47267d9b held a slot while it only waited for a reply).
+    busy_waiting = chat.status == "busy" and bool(commands) and chat.last_speaker != "user"
+    if (chat.status not in {"idle", "shell"} and not busy_waiting) or chat.waiting_for or chat.agents \
+            or (chat.last_speaker == "user" and not busy_waiting):
         return ""
     if chat.undelivered or any(waiter.ready for waiter in chat.waiters):
         return ""  # a result is due: the chat is about to work
-    commands = [command for command in chat.children if TOOL_SERVER_MARKER not in command.lower()]
     if commands:
         usage = command_usage(chat.pid)
         if usage is None:
@@ -832,6 +837,37 @@ def passive_wait(chat: Chat, now: float, config: dict) -> str:
     return ""
 
 
+def drop_spent_timers(waiters: dict[str, list], live: list[Chat], registry: dict[str, dict], now: float,
+                      config: dict) -> list[tuple[str, str]]:
+    """Forget timers of finished chats that fired long ago and were never taken up.
+
+    Owner, 2026-11-29: 882c3018 and d4eede3d reported done with a ✅ push, but timers that had
+    fired 26 to 29 hours earlier ("check round-10 CI results") kept them holding admission slots
+    and blocked their archiving. A timer of a finished chat (✅ push, or registry state done)
+    that has been due for more than `spent_timer_minutes` is spent. Returns (chat id, label)."""
+    limit = float(config["spent_timer_minutes"]) * 60
+    by_id = {chat.session_id: chat for chat in live}
+    dropped: list[tuple[str, str]] = []
+    for chat_id, items in list(waiters.items()):
+        chat = by_id.get(chat_id)
+        finished = (chat.pushed_done == "done" and not chat.pushed_question) if chat else \
+            registry.get(chat_id, {}).get("state") in {"done", "archived"}
+        if not finished:
+            continue
+        keep = []
+        for waiter in items:
+            due = waiter.ready_at or waiter.timeout_at
+            if waiter.kind == "timer" and waiter.ready and now - due > limit:
+                dropped.append((chat_id, waiter.label(now)))
+            else:
+                keep.append(waiter)
+        if len(keep) != len(items):
+            waiters[chat_id] = keep
+            if chat:
+                chat.waiters = keep
+    return dropped
+
+
 def slot_reason(chat: Chat, now: float, config: dict) -> str:
     """Why this running Claude chat holds an admission slot, or '' when it is idle.
 
@@ -844,6 +880,10 @@ def slot_reason(chat: Chat, now: float, config: dict) -> str:
     Mac lock, remote build).
     """
     if passive_wait(chat, now, config):
+        return ""
+    if chat.status == "waiting":
+        # Owner, 2026-11-29: a chat stuck at a question, permission or other dialog (3d0fd39f,
+        # 18 h at "input needed") does no work until someone answers; it holds no slot.
         return ""
     if chat.status != "idle":
         return state_label(chat)
@@ -1420,6 +1460,9 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
     live = sorted(live_chats(args.claude_home, config, waiters), key=lambda item: item.last_activity)
     registry = load_registry(directory)
     refresh_registry(registry, live, now, config)
+    for chat_id, label in drop_spent_timers(waiters, live, registry, now, config):
+        if not args.dry_run and args.command != "list":
+            log_event(directory, {"event": "spent_timer_ignored", "session_id": chat_id, "waiter": label[:200]})
     live_ids = {chat.session_id for chat in live}
     for chat_id in load_marks(directory, "handed_off.json"):
         if chat_id not in live_ids and registry.get(chat_id, {}).get("state") != "archived":
@@ -1700,6 +1743,7 @@ def main(argv: list[str] | None = None) -> int:
         registry = load_registry(directory)
         refresh_registry(registry, live, now, config)
         save_registry(directory, registry)
+        drop_spent_timers(waiters, live, registry, now, config)
         live_map = {chat.session_id: chat for chat in live}
         waiting = claude_chat_waiters.status_entries(waiters, live_map, registry, now,
                                                      live_codex=set(codex_chats.live()))

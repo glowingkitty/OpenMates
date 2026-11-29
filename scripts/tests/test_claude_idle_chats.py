@@ -900,7 +900,9 @@ def test_waiting_chat_with_work_due_or_a_question_keeps_its_slot(monkeypatch):
     asked = chat(status="shell", children=[*MCP, CI_WAIT], last_speaker="user")
     assert lc.slot_reason(asked, NOW, CONFIG)
     permission = chat(status="waiting", waiting_for="permission", children=[*MCP, CI_WAIT])
-    assert lc.slot_reason(permission, NOW, CONFIG)
+    # Owner, 2026-11-29: a chat at a dialog waits on someone and holds no slot; it is never stopped.
+    assert lc.slot_reason(permission, NOW, CONFIG) == ""
+    assert lc.hard_blocker(permission, "", NOW)
 
 
 def test_command_usage_measures_a_real_quiet_child():
@@ -948,3 +950,44 @@ def test_full_house_queues_until_a_finished_chat_is_archived_then_admits(tmp_pat
     assert lc.decide(finished, clock["now"], CONFIG, "").action == "archive"
     left.pop()  # archived with /exit
     assert lc.main(["admit"]) == 0
+
+
+# contract-test: tooling
+def test_only_chats_at_work_hold_slots_owner_2026_11_29(monkeypatch):
+    """Owner, 2026-11-29: start_chat was refused at "10 of 10" while about 6 chats worked. A chat
+    stuck at a dialog (3d0fd39f, 18 h at "input needed"), finished chats with timers that fired a
+    day ago (882c3018, d4eede3d) and a chat only waiting on a quiet command held slots."""
+    dialog = chat(session_id="dialog", status="waiting", waiting_for="input needed", last_activity=NOW - 18 * HOUR)
+    assert lc.slot_reason(dialog, NOW, CONFIG) == ""
+    assert lc.hard_blocker(dialog, "", NOW), "a chat at a dialog is still never stopped"
+
+    old = waiters.Waiter("done", "timer", "reg:r10", "Check round-10 CI results", NOW - 27 * HOUR, NOW - 26 * HOUR,
+                         ready=True, ready_at=NOW - 26 * HOUR)
+    fresh = waiters.Waiter("done", "timer", "reg:new", "Check again", NOW - HOUR, NOW - 5 * 60,
+                           ready=True, ready_at=NOW - 5 * 60)
+    finished = chat(session_id="done", pushed_done="done", last_activity=NOW - 26 * HOUR, waiters=[old])
+    working_old = waiters.Waiter("busy", "timer", "reg:x", "x", NOW - 27 * HOUR, NOW - 26 * HOUR,
+                                 ready=True, ready_at=NOW - 26 * HOUR)
+    unfinished = chat(session_id="busy", waiters=[working_old])
+    stopped_old = waiters.Waiter("gone", "timer", "reg:g", "g", NOW - 27 * HOUR, NOW - 26 * HOUR, ready=True,
+                                 ready_at=NOW - 26 * HOUR)
+    found = {"done": [old], "busy": [working_old], "gone": [stopped_old]}
+    assert lc.slot_reason(finished, NOW, CONFIG), "before the fix the stale timer held a slot"
+    dropped = lc.drop_spent_timers(found, [finished, unfinished], {"gone": {"state": "done"}}, NOW, CONFIG)
+    assert sorted(chat_id for chat_id, _ in dropped) == ["done", "gone"]
+    assert found == {"done": [], "busy": [working_old], "gone": []} and finished.waiters == []
+    assert lc.slot_reason(finished, NOW, CONFIG) == ""
+    assert lc.decide(finished, NOW, CONFIG, "").action == "archive", "✅ and nothing open: archived"
+
+    due_now = chat(session_id="done", pushed_done="done", last_activity=NOW - HOUR, waiters=[fresh])
+    lc.drop_spent_timers({"done": [fresh]}, [due_now], {}, NOW, CONFIG)
+    assert due_now.waiters == [fresh], "a timer that just fired still wakes its chat"
+
+    waiting = chat(session_id="wait", status="busy", children=[*MCP, "python3 scripts/ci_coordinator.py wait 1a2b"],
+                   last_activity=NOW)
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.0, 40.0))
+    assert lc.slot_reason(waiting, NOW, CONFIG) == ""
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.9, 2500.0))
+    assert lc.slot_reason(waiting, NOW, CONFIG), "a busy build holds its slot"
+    thinking = chat(session_id="think", status="busy", last_activity=NOW)
+    assert lc.slot_reason(thinking, NOW, CONFIG), "a turn without a command is at work"
