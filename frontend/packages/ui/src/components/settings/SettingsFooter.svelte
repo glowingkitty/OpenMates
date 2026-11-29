@@ -179,6 +179,7 @@
             >{$text('common.terms_and_conditions')}</a>
         </div>
     {/if}
+    <p class="test-message" data-testid="settings-test-message">Test message</p>
 </div>
 
 <style>
@@ -210,5 +211,11 @@
 
     .submenu-link:hover {
         color: var(--color-primary);
+    }
+
+    .test-message {
+        font-size: var(--font-size-small);
+        color: var(--color-grey-50);
+        margin-top: var(--spacing-4);
     }
 </style>
