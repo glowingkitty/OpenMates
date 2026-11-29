@@ -19,6 +19,13 @@ import agent_question
 import chat_compaction_handoff as handoff
 import chat_crash_watch as crash_watch
 import chat_usage_watch
+import chat_coordinator_checks as coordinator_checks
+import chat_coordinator_model as coordinator_model
+import chat_coordinator_observe as observe
+import chat_coordinator_state as coordinator_state
+import claude_chat_continue
+import claude_chat_pending
+import claude_dispatch
 import claude_chat_waiters as waiters
 import claude_idle_chats as lifecycle
 import codex_chats
@@ -34,6 +41,8 @@ WAKE_GRACE = 120
 ORDINARY_WAKE_GRACE = 300
 MAX_WAKE_ATTEMPTS = 2
 RELEASE_STALL = 10 * 60
+EXACT_WAIT_KINDS = {"wait_ready", "wait_expired"}
+DELIVERY_ESCALATION = 45 * 60
 # A chat held by the disk coordinator is waiting, not stalled: queue the
 # coordinator's cleanup instead of waking it or alerting Marco, and alert only
 # when the wait outlasts DISK_WAIT_ALERT (cleanup could not free enough).
@@ -42,9 +51,8 @@ DISK_WAIT = re.compile(r"\bdisk (?:space|capacity|reserve|full)\b|\bwaiting for 
 DISK_WAIT_ALERT = 2 * 3600
 DISK_CLEANUP_KINDS = ("host", "docker", "worktrees", "managed", "proof")
 USER_PAUSE = re.compile(r"owner(?:-requested)? pause|(?:paused|withdrawn) by (?:marco|owner)|owner authoriz|three-failure", re.I)
-PROMPT = ("The dev-host watchdog found unfinished work in this chat. Verify the current Task and worktree. "
-          "Continue the authorized dev work and preserve any pending owner decisions. "
-          "If this session is clean and has no work left, reply: This session has no unfinished work.")
+PROMPT = ("Continue your work. You stopped without a result. If you are done, say so in one line "
+          "and send the done push.")
 
 
 def cached_tasks(now: float) -> list[dict]:
@@ -64,7 +72,7 @@ def protected_chats(directory: Path, registered: dict, live: dict, now: float) -
     for entry in registered.values():
         if not entry.get("fired_at") and entry.get("kind") != "timer":
             pending.setdefault(entry["chat_id"], []).append(entry["on"])
-    protected.update(chat for chat, reasons in pending.items() if all(OWNER_WAIT.search(reason) for reason in reasons))
+    protected.update(chat for chat, reasons in pending.items() if any(OWNER_WAIT.search(reason) for reason in reasons))
     for chat_id, entry in lifecycle.load_registry(directory).items():
         if entry.get("open_question") or "waits on your answer" in entry.get("reason", ""):
             protected.add(chat_id)
@@ -78,6 +86,10 @@ def protected_chats(directory: Path, registered: dict, live: dict, now: float) -
 def codex_age(chat_id: str, now: float) -> tuple[float, bool]:
     activity, state = codex_chats.turn_activity(chat_id)
     return now - activity if activity else 0, state == "working"
+
+
+def recovery_prompt(text: str) -> bool:
+    return text.startswith((PROMPT, "The dev-host watchdog found", waiters.WAKE_PREFIX))
 
 
 def transcript_step(rows: list[dict]) -> tuple[float, float, str]:
@@ -97,7 +109,7 @@ def transcript_step(rows: list[dict]) -> tuple[float, float, str]:
                 if event.endswith("_call"):
                     command = str(payload.get("arguments") or payload.get("action") or payload.get("input") or "")
         elif kind == "event_msg" and payload.get("type") == "user_message":
-            if not str(payload.get("message") or "").startswith("The dev-host watchdog found"):
+            if not recovery_prompt(str(payload.get("message") or "")):
                 prompt = max(prompt, at)
         elif kind == "assistant":
             step = max(step, at)
@@ -108,7 +120,7 @@ def transcript_step(rows: list[dict]) -> tuple[float, float, str]:
         elif kind == "user":
             if row.get("isMeta") or row.get("toolUseResult") is not None:
                 step = max(step, at)
-            elif not lifecycle._text(row).startswith("The dev-host watchdog found"):
+            elif not recovery_prompt(lifecycle._text(row)):
                 prompt = max(prompt, at)
     label = "the current turn"
     if re.search(r"\binstall(?:er|ing)?\b|[_-]install\b", command, re.I):
@@ -132,7 +144,7 @@ def active_stalls(now: float, live: dict, codex: dict, status: dict, registry: d
         external = [line for line in reasons if not OWNER_WAIT.search(line)]
         if reasons and not external:
             continue
-        if external and not wait.get("ready") and all(line.startswith("ci:") for line in external):
+        if external and not wait.get("ready") and not (wait.get("stalled") or wait.get("timed_out")) and all(line.startswith("ci:") for line in external):
             continue  # The CI coordinator owns a live job and retains its final result.
         chat = live.get(chat_id)
         codex_record = (codex_chats.load(chat_id) or {}) if chat_id in codex else {}
@@ -193,7 +205,8 @@ def delivery_stalls(directory: Path, now: float) -> dict[str, dict]:
         if chat_id not in cases or sent < cases[chat_id]["since"]:
             cases[chat_id] = {"kind": "unseen_delivery", "title": entry.get("title"),
                               "reason": "a message unseen for ten minutes", "since": sent,
-                              "topic": delivery_topic(entry)}
+                              "topic": delivery_topic(entry), "receipt": key,
+                              "alert_only": bool(entry.get("engine") or entry.get("needle"))}
     return cases
 
 
@@ -292,9 +305,9 @@ def task_scope(directory: Path, tasks: list[dict]) -> tuple[dict, dict, dict]:
         old = session.get("archived_agent_task_id")
         link(cid, old)
         label = str(session.get("task") or "")
-        matches = set(re.findall(r"\bTASK-\d+\b", label))
-        if len(matches) == 1:
-            task_ids = short_ids.get(next(iter(matches)), set())
+        match = re.search(r"\((TASK-\d+)\)\s*$", label)
+        if match:
+            task_ids = short_ids.get(match[1], set())
             if len(task_ids) == 1:
                 task_id = next(iter(task_ids))
                 own(task_id, cid)
@@ -361,7 +374,7 @@ def current_cases(cases: dict, directory: Path, now: float, live: dict, status: 
     edges, owners, records = task_scope(directory, tasks)
     task_rows = {task["task_id"]: task for task in tasks if task.get("task_id")}
     active_ci = {row["session_id"] for row in status.get("waiting") or []
-                 if any(reason.startswith("ci:") and re.search(r"\((?:running|queued|preparing)\)", reason)
+                 if not row.get("stalled") and any(reason.startswith("ci:") and re.search(r"\((?:running|queued|preparing)\)", reason)
                         for reason in row.get("waits_on") or [])}
     observed = {}
     current = {}
@@ -372,23 +385,29 @@ def current_cases(cases: dict, directory: Path, now: float, live: dict, status: 
         choices = direct or related
         open_choices = {tid for tid in choices if task_rows.get(tid, {}).get("status")
                         not in (None, "done", "cancelled", "blocked")}
-        if choices and not open_choices:
+        if choices and not open_choices and incident["kind"] != "missing_push":
             continue
-        task_id = next(iter(open_choices)) if len(open_choices) == 1 else ""
+        eligible = open_choices or choices
+        task_id = next(iter(eligible)) if len(eligible) == 1 else ""
         if task_id:
             group = connected(group | owners[task_id], edges)
         for member in group:
             if member not in observed:
                 observed[member] = progress(member, records, live, registry)
-        if observed[cid][1] or group & (protected | active_ci):
+        if (observed[cid][1] and incident["kind"] not in {"missing_push", "unseen_delivery"}) or group & (protected | active_ci):
+            continue
+        if any(observed[member][1] and observed[member][0] > observed[cid][0] for member in group - {cid}):
             continue
         latest = max((observed[chat][0] for chat in group), default=0)
-        latest = max(latest, incident.get("since") or 0)
+        if incident["kind"] in EXACT_WAIT_KINDS | {"missing_push", "unseen_delivery"}:
+            latest = incident.get("since") or latest
+        else:
+            latest = max(latest, incident.get("since") or 0)
         delay = RELEASE_STALL if incident.get("release") else lifecycle.STALLED_MINUTES * 60
-        if latest and now - latest < delay and incident["kind"] != "unseen_delivery":
+        if latest and now - latest < delay and incident["kind"] not in EXACT_WAIT_KINDS | {"unseen_delivery", "missing_push"}:
             continue
         case = {**incident, "task": task_id, "task_title": task_rows.get(task_id, {}).get("title"),
-                "scope_step": latest, "alertable": bool(task_id and latest and now - latest >= delay)}
+                "scope_step": latest, "alertable": bool(latest and now - latest >= delay)}
         key = task_id or cid
         previous = current.get(key)
         if previous is None or observed[cid][0] > observed[previous[0]][0]:
@@ -431,21 +450,29 @@ def queue_disk_cleanup(coordinator=None) -> bool:
     return True
 
 
+def pane_screen(chat) -> str:
+    """The visible screen of a zellij pane chat ('' for other chats or when it cannot be read)."""
+    if chat.kind != "pane" or not chat.pane_id:
+        return ""
+    shown = lifecycle.zellij(chat.zellij_session, "dump-screen", "--pane-id", f"terminal_{chat.pane_id}")
+    return "" if shown.returncode else shown.stdout
+
+
 def attempt(chat_id: str, incident: dict, live: dict, codex: dict) -> str:
     prompt = PROMPT
-    if incident.get("fresh_context"):
-        reason = friendly_reason(incident)
-        prompt += f" A prior wake did not move this work forward. The latest check found {reason}."
-        prompt += " Check the current Task, wait, and recorded result before retrying any operation."
+    if incident["kind"] == "wait_ready":
+        prompt = waiters.wake_text(incident["waiters"])
+    elif incident["kind"] == "wait_expired":
+        prompt += " Check the expired wait before retrying its operation."
+    if incident.get("tailored"):
+        prompt += "\nRecovery suggestion (keep the current Task scope and approvals): " + incident["tailored"]
     if chat_id in codex:
         return codex_chats.type_into(chat_id, prompt, preserve_input=True)
     if chat := live.get(chat_id):
         if not OWNER_WAIT.search(chat.waiting_for or "") and lifecycle.wake(chat, prompt, preserve_input=True):
             return "ok"
         return "The active chat could not accept a safe wake"
-    if codex_chats.is_codex_chat(chat_id) and not incident.get("fresh_context"):
-        import claude_dispatch
-
+    if codex_chats.is_codex_chat(chat_id):
         return claude_dispatch.resume_codex_chat(chat_id, prompt, title=incident.get("title") or "")
     return handoff.resume_on_codex(chat_id, prompt, task_id=incident.get("task") or "")
 
@@ -456,8 +483,12 @@ def friendly_reason(incident: dict) -> str:
         return f"a message about {incident['topic']} that the chat had not read after ten minutes"
     if incident["kind"] == "handoff":
         return "a transfer of unfinished work"
-    if incident["kind"] == "waiter":
+    if incident["kind"] in EXACT_WAIT_KINDS | {"waiter"}:
         return "work that was ready to continue"
+    if incident["kind"] == "missing_push":
+        return "finished work with no confirmed done push"
+    if incident["kind"] == "queued_start":
+        return "an extended wait for a chat slot"
     if incident["kind"] == "parked":
         return "unfinished work"
     if reason in {"an installer", "a deployment command", "a running command", "the current turn"}:
@@ -482,6 +513,16 @@ def alert_text(incident: dict, mark: dict) -> str:
                 "Automatic cleanup ran but did not free enough space for its next step yet. "
                 "The chat continues by itself once space is free.")
     reason = friendly_reason(incident)
+    task = incident.get("task_title") or incident.get("title") or ""
+    task_handle = re.search(r"\bTASK-\d+\b", str(incident.get("task") or task))
+    if task_handle:
+        title += f" ({task_handle[0]})"
+    if incident["kind"] == "queued_start":
+        return f"{title} has waited for a chat slot for over 45 minutes. Free a slot or run the queued start now if urgent."
+    if incident["kind"] == "missing_push":
+        return f"{title} appears finished but no done push reached Discord. Check the Task if you need the result."
+    if incident.get("alert_only"):
+        return f"{title} still has an unread message about {incident['topic']}. Check the chat draft and the connector delivery status."
     result = "got no new step" if mark.get("outcome") == "ok" else "could not reach it safely"
     action = ("Check with the release team before continuing the rollout."
               if incident.get("release") else "Nothing needed unless this Task should take priority.")
@@ -490,17 +531,20 @@ def alert_text(incident: dict, mark: dict) -> str:
     if incident["kind"] == "unseen_delivery":
         first = f"{title} still has an unread message about {incident['topic']}."
     return (first + "\n"
-            f"Last step or wait: {reason}. We tried waking it again with fresh context and {result}. "
+            f"Last step or wait: {reason}. We tried waking it again with a continuation prompt and {result}. "
             f"{affected} {action}")
 
 
-def daily_list(directory: Path, now: float, cases: dict, protected: set[str], status: dict) -> None:
+def daily_list(directory: Path, now: float, cases: dict, protected: set[str], status: dict, stats: dict) -> None:
     """Keep a short daily list on the dev host, independent of Discord pushes."""
     day = datetime.fromtimestamp(now, timezone.utc).date().isoformat()
     rows = [f"{display_title(case.get('title') or '')} — {friendly_reason(case)}" for case in cases.values()]
     rows.extend(f"{display_title(entry.get('title') or '')} — needs Marco's answer"
                 for entry in status.get("waiting", []) if entry.get("session_id") in protected)
-    waiters._write_json(directory / "watchdog-daily-list.json", {"date": day, "items": rows[:12]})
+    waiters._write_json(directory / "watchdog-daily-list.json", {"date": day, "items": rows[:12], "coordinator": {
+        "checked": len(stats.get("checked_chats", [])), "pushed": stats.get("pushed", 0),
+        "alerts": stats.get("alerts", 0), "estimated_usd": stats.get("estimated_usd", 0.0),
+    }})
 
 
 def cycle(directory: Path, now: float, *, dry_run: bool = False, notify: bool = True) -> dict:
@@ -519,45 +563,179 @@ def cycle(directory: Path, now: float, *, dry_run: bool = False, notify: bool = 
                 short_ids.setdefault(task["short_id"], []).append(task["status"])
         task_status.update({key: states[0] for key, states in short_ids.items() if len(states) == 1})
         waiters.settle_external_waits(directory, now, task_status, protected)
+    root = lifecycle.canonical_root()
+    private = coordinator_state.directory()
+    snapshot_path = private / "status.json"
+    try:
+        requests = coordinator_state.read(snapshot_path).get("requests", {})
+    except (OSError, ValueError, AttributeError) as error:
+        print(f"chat coordinator request status unavailable: {type(error).__name__}", file=sys.stderr)
+        requests, snapshot_path = {}, None
     registry = lifecycle.load_registry(directory)
+    records = {row["chat_id"]: row for row in codex_chats.records()}
+    sessions = handoff._load(worktree_wip.sessions_file()).get("sessions") or {}
+    sources = waiters.Sources(root=root, state=directory, sessions=claude_chat_pending.session_ids_by_chat(root))
+    try:
+        waits = waiters.collect(sources, now, settle=False)
+    except RuntimeError as error:
+        print(f"chat coordinator skipped recovery: {error}", file=sys.stderr)
+        return {}
+    successors, _ = observe.next_chats(directory, records, sessions, requests)
+    for source in list(waits):
+        target = observe.chain(source, successors)[-1]
+        if target != source:
+            waits.setdefault(target, []).extend(waits.pop(source))
+    # Chats that need Marco (dialog, safety guard, unanswered question) or are finished: never nudged.
+    coordinated = coordinator_checks.collect(
+        live, now, tasks, lifecycle._tail_records(root / agent_question.PUSH_LOG), waits=waits,
+        lifecycle=lifecycle, screen=pane_screen, continue_prompt=claude_chat_continue.CONTINUE_PROMPT,
+        claude_home=Path.home() / ".claude")
+    protected.update(coordinated)
+    snapshot, detected, transcripts, moved = observe.observations(
+        directory, now, live, codex, tasks, waits, requests, records, sessions,
+        transcript_step, protected, root,
+    )
     # Chats whose process died mid-turn (2026-11-28 mass chat stop): resume and report them once.
     crash_watch.run_live(directory, now, list(live.values()), notify=notify, dry_run=dry_run)
     cases = problems(directory, now, live, codex, status, protected, tasks)
-    cases = current_cases(cases, directory, now, live, status, protected, tasks, registry)
+    for cid, incident in detected.items():
+        if incident["kind"] != "inactive_work" or cid not in cases:
+            cases[cid] = incident
+    for cid in moved:
+        cases.pop(cid, None)
+    fresh_status = {**status, "waiting": waiters.status_entries(waits, live, registry, now)}
+    cases = current_cases(cases, directory, now, live, fresh_status, protected, tasks, registry)
+    cases.update(coordinated)
+    broker_queue = root.parent / "openmates-dev-mcp" / "run" / "build-gate-queue.json"
+    cases.update(observe.queued_cases(directory, now, claude_dispatch.PENDING_DIR, broker_queue))
     if dry_run:
-        return cases
-    task_titles = {}
-    for task in tasks:
-        link = task.get("external_chat") or {}
-        if link.get("id"):
-            task_titles.setdefault(link["id"], []).append(task)
+        return public_cases(cases)
+    if snapshot_path is not None:
+        try:
+            refresh_status(snapshot_path, directory, now, snapshot)
+        except (OSError, ValueError, TypeError) as error:
+            print(f"chat coordinator status update failed: {type(error).__name__}", file=sys.stderr)
+    meter_path = private / "model-usage.json"
+    try:
+        meter = coordinator_model.Meter(coordinator_state.read(meter_path), now,
+                                        lambda data: coordinator_state.write(meter_path, data))
+    except (OSError, ValueError, TypeError) as error:
+        print(f"chat coordinator model budget unavailable: {type(error).__name__}", file=sys.stderr)
+        meter = None
+    if meter:
+        checked = set(meter.today.get("checked_chats", [])) | set(snapshot)
+        meter.today["checked_chats"] = sorted(checked)
+    recover_cases(cases, directory, now, live, codex, records, transcripts, snapshot, meter, notify)
+    if meter:
+        day = meter.today
+        if meter.capped and notify and not day.get("cap_alerted") and day.get("cap_alert_attempts", 0) < 2:
+            day["cap_alert_attempts"] = day.get("cap_alert_attempts", 0) + 1
+            meter.save(meter.data)
+            day["cap_alerted"] = chat_usage_watch.send("Chat coordinator reached its daily model cap. Deterministic recovery stays on.")
+            day["alerts"] = day.get("alerts", 0) + int(day["cap_alerted"])
+        meter.save(meter.data)
+    daily_list(directory, now, cases, protected, status, meter.today if meter else {})
+    return public_cases(cases)
+
+
+def refresh_status(path: Path, directory: Path, now: float, snapshot: dict) -> None:
+    deliveries = handoff._load(directory / "connector-deliveries.json")
+    by_receipt = {entry.get("needle"): entry for entry in deliveries.values() if entry.get("needle")}
+    launched = {row["file"]: row for row in lifecycle._tail_records(claude_dispatch.LAUNCH_LOG)
+                if row.get("kind") == "pending" and row.get("status") == "launched" and row.get("file")}
+    with coordinator_state.update(path) as state:
+        state["observed_at"], state["chats"] = now, snapshot
+        for rid, row in state.get("requests", {}).items():
+            if row["requested_at"] > now:
+                continue
+            if rid in launched and row["state"] == "queued":
+                launch = launched[rid]
+                match = coordinator_state.START_ID.search(launch.get("session") or "")
+                candidates = [cid for cid, chat in snapshot.items() if chat["title"] == launch.get("title")
+                              and (chat.get("last_step_at") or 0) >= lifecycle._iso(launch.get("at")) - 2]
+                row["state"] = "accepted"
+                row["chat_id"] = match[1] if match else candidates[0] if len(candidates) == 1 else ""
+            if delivery := by_receipt.get(rid):
+                row["delivery_state"] = delivery.get("state")
+            if chat := snapshot.get(row["chat_id"]):
+                row.update(continuation_chain=chat["continuation_chain"], last_step_at=chat["last_step_at"],
+                           last_push=chat["last_push"], observed_state=chat["state"])
+                if row.get("delivery_state") != "pending":
+                    row["expected_next_signal"] = chat["expected_next_signal"]
+                row["task"] = row["task"] or chat["task"]
+
+
+def public_cases(cases: dict) -> dict:
+    return {key: {field: value for field, value in case.items() if field not in {"waiters", "tailored"}}
+            for key, case in cases.items()}
+
+
+def coordinate(cid, incident, marks, marks_path, now, live, meter, notify) -> None:
+    """A coordinator case: archive a finished loop, else alert Marco once per occurrence.
+
+    Nothing is typed into a chat here except /exit for a finished loop, through the lifecycle's
+    clean exit, which refuses a pane that shows a dialog or has text in its prompt box."""
+    kind = incident["kind"]
+    key = f"coordinator:{kind}:{cid}"
+    mark = marks.get(key) or {}
+    if mark.get("scope_step") != incident["scope_step"]:
+        mark = {"kind": kind, "scope_step": incident["scope_step"], "chat": cid}
+    marks[key] = mark
+    if kind == "finished_loop" and not mark.get("archive_tried"):
+        mark["archive_tried"] = now
+        waiters._write_json(marks_path, marks)
+        chat = live.get(cid)
+        archived = bool(chat) and lifecycle.exit_cleanly(chat)
+        incident["outcome"] = mark["outcome"] = "Archived the finished chat" if archived else "Archive failed"
+        lifecycle.log_event(lifecycle.state_dir(), {"event": "coordinator_archive", "session_id": cid,
+                                                    "title": incident.get("title") or "", "archived": archived})
+        waiters._write_json(marks_path, marks)
+        return
+    if kind == "finished_loop" and mark.get("outcome") == "Archived the finished chat":
+        incident["outcome"] = mark["outcome"]
+        return
+    if mark.get("alerted") or mark.get("alert_attempts", 0) >= 2 or not notify:
+        incident["outcome"] = "Marco alerted" if mark.get("alerted") else "Alert not sent"
+        return
+    title = display_title(incident.get("task_title") or incident.get("title") or "")
+    message = coordinator_checks.alert(incident, now, title)
+    mark["alert_attempts"] = mark.get("alert_attempts", 0) + 1
+    waiters._write_json(marks_path, marks)
+    mark["alerted"] = chat_usage_watch.send(message, chats=[cid])
+    if mark["alerted"]:
+        if meter:
+            meter.today["alerts"] = meter.today.get("alerts", 0) + 1
+        agent_question.record_push(lifecycle.canonical_root(), message, now, chat_id=cid, title=title,
+                                   task_id=incident.get("task", ""), source="chat-coordinator")
+    incident["outcome"] = "Marco alerted" if mark["alerted"] else "Alert failed"
+    waiters._write_json(marks_path, marks)
+
+
+def recover_cases(cases, directory, now, live, codex, records, transcripts, snapshot, meter, notify):
     marks_path = directory / "watchdog-incidents.json"
-    old = handoff._load(marks_path)
-    marks = dict(old)
-    order = sorted(cases, key=lambda cid: (not cases[cid].get("release"),
-                   old.get(cases[cid].get("task") or cid, {}).get("attempted_at", 0), cid))
+    marks = handoff._load(marks_path)
     attempted = 0
-    seen = set()
-    for chat_id in order:
-        incident = cases[chat_id]
-        linked = task_titles.get(chat_id, [])
-        if len(linked) == 1:
-            incident.setdefault("task", linked[0].get("task_id"))
-        if not incident.get("title"):
-            native = (codex_chats.load(chat_id) or {}).get("title")
-            chat = live.get(chat_id)
-            incident["title"] = (native or (chat.title if chat else "") or (registry.get(chat_id) or {}).get("title")
-                                 or (linked[0].get("title") if len(linked) == 1 else "") or "A work chat")
-        mark_key = incident.get("task") or chat_id
-        seen.add(mark_key)
-        mark = dict(old.get(mark_key) or {})
-        if not mark or "attempts" not in mark:
-            mark = {"kind": incident["kind"], "since": incident.get("since")}
-        if (mark.get("kind") != incident["kind"] or mark.get("scope_step") != incident["scope_step"]
-                or mark.get("task") != incident.get("task")):
-            mark = {"kind": incident["kind"], "since": incident.get("since"),
-                    "scope_step": incident["scope_step"], "task": incident.get("task")}
-        marks[mark_key] = mark
+    initial_calls = meter.today["calls"] if meter else 0
+    order = sorted(cases, key=lambda cid: (not cases[cid].get("release"),
+                   marks.get(cases[cid].get("task") or cid, {}).get("attempted_at", 0), cid))
+    for cid in order:
+        incident = cases[cid]
+        incident["title"] = incident.get("title") or (snapshot.get(cid) or {}).get("title") or "A work chat"
+        kind = incident["kind"]
+        if incident.get("coordinator"):
+            coordinate(cid, incident, marks, marks_path, now, live, meter, notify)
+            continue
+        alert_only = kind == "queued_start" or incident.get("alert_only")
+        if kind == "unseen_delivery" and alert_only and now - incident["since"] < DELIVERY_ESCALATION:
+            incident["outcome"] = "Connector owns delivery retries"
+            continue
+        key = cid if kind == "queued_start" else (incident.get("task") or cid)
+        fingerprint = {"kind": kind, "scope_step": incident.get("scope_step") or incident.get("since"),
+                       "receipt": incident.get("receipt"), "chat": cid}
+        mark = marks.get(key) or {}
+        if any(mark.get(field) != value for field, value in fingerprint.items()):
+            mark = {**fingerprint}
+        marks[key] = mark
         if disk_wait(incident):
             # Waiting for disk space is not a stall: trigger cleanup, never wake or count attempts.
             mark.setdefault("attempts", 0)  # keeps the mark (and the wait start) across passes
@@ -571,50 +749,89 @@ def cycle(directory: Path, now: float, *, dry_run: bool = False, notify: bool = 
                 mark["disk_cleanup_at"] = now
                 mark["disk_cleanup_queued"] = queued
             incident["outcome"] = "Waiting for disk space; cleanup queued"
-            if (notify and incident["alertable"] and not mark.get("alerted")
+            if (notify and incident.get("alertable") and not mark.get("alerted")
                     and now - mark["disk_wait"] >= DISK_WAIT_ALERT):
                 message = alert_text(incident, mark)
-                mark["alerted"] = chat_usage_watch.send(message, chats=[chat_id])
+                mark["alerted"] = chat_usage_watch.send(message, chats=[cid])
                 if mark["alerted"]:
-                    agent_question.record_push(lifecycle.canonical_root(), message, now, chat_id=chat_id,
-                                               title=incident["task_title"] or incident["title"],
-                                               task_id=incident["task"], source="chat-recovery-watchdog")
+                    agent_question.record_push(lifecycle.canonical_root(), message, now, chat_id=cid,
+                                               title=incident.get("task_title") or incident["title"],
+                                               task_id=incident.get("task", ""), source="chat-recovery-watchdog")
             waiters._write_json(marks_path, marks)
             continue
         mark.pop("disk_wait", None)
-        grace = WAKE_GRACE if incident.get("release") else ORDINARY_WAKE_GRACE
-        last = mark.get("attempted_at")
-        if last is not None and now - last < grace:
-            incident["outcome"] = "Waiting for a new step"
-            continue
         count = mark.get("attempts", 0)
-        if count >= MAX_WAKE_ATTEMPTS:
-            incident["outcome"] = "Still stalled after two attempts"
-            if notify and incident["alertable"] and not mark.get("alerted"):
-                message = alert_text(incident, mark)
-                mark["alerted"] = chat_usage_watch.send(message, chats=[chat_id])
-                waiters._write_json(marks_path, marks)
-                if mark["alerted"]:
-                    agent_question.record_push(lifecycle.canonical_root(), message, now, chat_id=chat_id,
-                                               title=incident["task_title"] or incident["title"],
-                                               task_id=incident["task"], source="chat-recovery-watchdog")
+        grace = WAKE_GRACE if incident.get("release") else ORDINARY_WAKE_GRACE
+        if mark.get("attempted_at") is not None and now - mark["attempted_at"] < grace:
             continue
-        if attempted >= 4:
-            incident["outcome"] = "Recovery scheduled for the next check"
+        if mark.get("alerted") or attempted >= 4:
+            continue
+        rows = transcripts[cid] if cid in transcripts else (
+            observe.transcript(cid, live, records) if coordinator_state.CHAT_ID.fullmatch(cid) else [])
+        data = observe.case_context(incident, rows, snapshot.get(cid) or {}, count)
+        verdict = mark.get("verdict", "") if meter and not meter.capped else ""
+        if (meter and meter.today["calls"] - initial_calls < 2 and not alert_only and kind not in EXACT_WAIT_KINDS
+                and not incident.get("intent")):
+            if not verdict or (count >= MAX_WAKE_ATTEMPTS and mark.get("classified_at") is not None
+                               and now - mark["classified_at"] >= coordinator_model.COOLDOWN):
+                verdict = meter.call(key, data) or verdict
+                if verdict:
+                    mark.update(verdict=verdict, classified_at=now)
+        if verdict == "waiting" and now - mark["classified_at"] < coordinator_model.COOLDOWN:
+            continue
+        if verdict == "done" and kind not in {"missing_push", "unseen_delivery"}:
+            incident["kind"] = "missing_push"
+        # A handoff or a new step can land while a model request is in flight.
+        if coordinator_state.CHAT_ID.fullmatch(cid):
+            if cid in handoff._load(directory / "handed_off.json"):
+                continue
+            step, prompt, _ = transcript_step(observe.transcript(cid, live, records))
+            old_step, old_prompt, _ = transcript_step(rows)
+            if step > old_step or prompt > old_prompt or lifecycle.pushed(cid, prompt).get("kind") == "❓":
+                continue
+        if (meter and not meter.capped and not alert_only and count == MAX_WAKE_ATTEMPTS
+                and verdict in {"waiting", "stuck", "done"} and now - mark["classified_at"] < coordinator_model.COOLDOWN):
+            continue
+        if not alert_only and count == MAX_WAKE_ATTEMPTS and verdict == "tailor" and meter:
+            incident["tailored"] = meter.call(key, data, strong=True)
+        if alert_only or (count >= MAX_WAKE_ATTEMPTS and not incident.get("tailored")):
+            incident["outcome"] = "Recovery limit reached" if not alert_only else "Queue operator action may be needed"
+            if notify and (alert_only or incident.get("alertable")) and mark.get("alert_attempts", 0) < 2:
+                attempted += 1
+                mark["alert_attempts"] = mark.get("alert_attempts", 0) + 1
+                waiters._write_json(marks_path, marks)
+                message = alert_text(incident, mark)
+                mark["alerted"] = chat_usage_watch.send(message, chats=[cid] if not kind == "queued_start" else [])
+                if mark["alerted"]:
+                    if meter:
+                        meter.today["alerts"] = meter.today.get("alerts", 0) + 1
+                    agent_question.record_push(lifecycle.canonical_root(), message, now,
+                                               chat_id=cid if kind != "queued_start" else "",
+                                               title=incident.get("task_title") or incident["title"],
+                                               task_id=incident.get("task", ""), source="chat-recovery-watchdog")
             continue
         attempted += 1
         incident["fresh_context"] = bool(count)
         mark.update(attempts=count + 1, attempted_at=now)
         waiters._write_json(marks_path, marks)
         try:
-            outcome = attempt(chat_id, incident, live, codex)
+            outcome = attempt(cid, incident, live, codex)
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
             outcome = f"Recovery failed ({type(error).__name__})"
         incident["outcome"] = mark["outcome"] = outcome
+        if outcome == "ok":
+            if meter:
+                meter.today["pushed"] = meter.today.get("pushed", 0) + 1
+            if kind == "wait_ready":
+                path = directory / "waiter_wakes.json"
+                wakes = handoff._load(path)
+                for item in incident["waiters"]:
+                    wakes[f"{item.key} {item.since:.6f}"] = lifecycle._utc(now)
+                waiters._write_json(path, wakes)
         waiters._write_json(marks_path, marks)
-    waiters._write_json(marks_path, {key: marks[key] for key in sorted(seen)})
-    daily_list(directory, now, cases, protected, status)
-    return cases
+    # Retain recent resolved incidents so brief disappearance cannot reset an alert.
+    waiters._write_json(marks_path, {key: mark for key, mark in marks.items()
+                                   if now - (mark.get("scope_step") or now) <= 7 * 86400})
 
 
 def main() -> int:

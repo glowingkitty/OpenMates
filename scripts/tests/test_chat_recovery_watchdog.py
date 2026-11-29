@@ -23,6 +23,12 @@ def task(title, chat=CHAT):
 @pytest.fixture(autouse=True)
 def local_state(tmp_path, monkeypatch):
     monkeypatch.setattr(watchdog.agent_question, "record_push", lambda *a, **k: None)
+    monkeypatch.setattr(watchdog.coordinator_state, "directory", lambda: tmp_path / "private")
+    monkeypatch.setattr(watchdog.coordinator_model, "classify", lambda *_: ("", 0, 0.0))
+    monkeypatch.setattr(watchdog.lifecycle, "canonical_root", lambda *args: tmp_path)
+    monkeypatch.setattr(watchdog.waiters, "collect", lambda *args, **kwargs: {})
+    monkeypatch.setattr(watchdog.claude_dispatch, "PENDING_DIR", tmp_path / "launches")
+    monkeypatch.setattr(watchdog.observe, "delivered_pushes", lambda *args: ({}, set(), {}))
     monkeypatch.setattr(watchdog.codex_chats, "records", lambda: [])
     monkeypatch.setattr(watchdog.worktree_wip, "sessions_file", lambda: tmp_path / "sessions.json")
 
@@ -92,7 +98,7 @@ def test_release_wakes_at_ten_minutes_then_alerts_once_if_quiet(tmp_path, fake_r
     assert not messages
     watchdog.cycle(tmp_path, START + 720)
     assert len(wakes) == 2 and not messages
-    assert "prior wake" in wakes[-1][1]
+    assert wakes[-1][1] == wakes[0][1] == watchdog.PROMPT
     watchdog.cycle(tmp_path, START + 840)
     watchdog.cycle(tmp_path, START + 900)
     assert len(messages) == 1
@@ -203,6 +209,8 @@ def test_clean_reply_closes_stale_workspace_incident(tmp_path, fake_release, mon
                                  "payload": {"type": "task_complete", "last_agent_message": (
                                      "Session d262 is clean, and the composer fix is live on dev.")}}) + "\n")
     monkeypatch.setattr(watchdog, "problems", lambda *a: {CHAT: {"kind": "parked", "since": START}})
+    monkeypatch.setattr(watchdog.observe, "delivered_pushes",
+                        lambda *args: ({CHAT: {"kind": "done"}}, set(), {CHAT: START + 31}))
     assert watchdog.cycle(tmp_path, START + 3600) == {}
     assert not messages and not wakes
 

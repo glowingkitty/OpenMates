@@ -25,10 +25,11 @@ async def main() -> dict:
         except (OSError, ValueError, RuntimeError):
             pass  # the client falls back to the environment key, as the product does
         client = JevDecisionClient(secrets_manager=manager, provider="typesafe",
-                                   timeout_seconds=float(request.get("timeout", 10)), accounting=accounting)
+                                   timeout_seconds=float(request.get("timeout", 10)), accounting=accounting,
+                                   **({"max_retries": 0, "allow_gemini": False} if request.get("no_retry") else {}))
         try:
             response = await client.evaluate(state=request["state"], questions=request["questions"])
-            out = {"answers": {key: answer.score for key, answer in response.answers.items()},
+            out = {"answers": {key: getattr(answer, "choice", getattr(answer, "score", None)) for key, answer in response.answers.items()},
                    "input_tokens": response.usage.input_tokens}
         except DecisionProviderError as exc:
             out = {"error": type(exc).__name__}

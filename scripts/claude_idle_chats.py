@@ -337,6 +337,12 @@ def decide(chat: Chat, now: float, config: dict, own_session_id: str, idle_minut
     # Owner rule 2026-11-21 (TASK-7707): no ✅, no question, no waiter means the chat is still at
     # work ("Next: fix the foreground reconnect"); it is woken to continue, never closed. Only a
     # host short on memory may stop it, and then a timer waiter reopens it.
+    import chat_coordinator_checks
+
+    if chat.transcript and chat_coordinator_checks.guard_stop(chat.transcript, _iso)[0]:
+        # A safety guard's stop (MAC_NO_DELETE_STOP) is not cleared by a continue prompt; the
+        # recovery watchdog alerts the owner once instead of this chat being woken again and again.
+        return Decision("keep", "locked by a safety guard: waits on the owner")
     if idle_minutes is not None:
         return Decision("stop", f"idle {idle / 60:.0f} min, host short on memory; reopens in "
                         f"{claude_chat_continue.REOPEN_MINUTES:.0f} min to continue", reopen=True)
@@ -1205,7 +1211,14 @@ def submit_block_reason(transcript: str) -> str:
 
 
 def accepts_chat_prompt(screen: str) -> bool:
-    """A chat composer is present and Claude is outside its agent/session picker."""
+    """A chat composer is present and Claude is outside its agent/session picker and any dialog.
+
+    A question dialog's selected option also starts with `❯` ("❯ 1. Yes"), so a dialog is ruled
+    out first: nothing may ever be typed into a question or permission prompt (owner, 29 Nov)."""
+    import chat_coordinator_checks  # imports nothing from here; kept local like claude_chat_inputs
+
+    if chat_coordinator_checks.screen_blocker(screen):
+        return False
     tail = "\n".join(screen.splitlines()[-12:]).casefold()
     return any(line.lstrip().startswith("❯") for line in tail.splitlines()) and not any(
         marker in tail for marker in ("describe a task for a new session", "enter to open", "space to reply")

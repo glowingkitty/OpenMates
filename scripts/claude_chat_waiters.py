@@ -339,9 +339,10 @@ def registered_waiters(state: Path) -> list[Waiter]:
     return found
 
 
-def collect(sources: Sources, now: float) -> dict[str, list[Waiter]]:
+def collect(sources: Sources, now: float, *, settle: bool = True) -> dict[str, list[Waiter]]:
     """chat id -> its waiters now, with CI jobs that ended since last cycle as ready waiters."""
-    settle_timers(sources.state, now, sources.usage)
+    if settle:
+        settle_timers(sources.state, now, sources.usage)
     current = (disk_waiters(sources.ledger or default_ledger(), now)
                + ci_waiters(sources.root, sources.sessions, now) + registered_waiters(sources.state))
     seen = {waiter.key for waiter in current}

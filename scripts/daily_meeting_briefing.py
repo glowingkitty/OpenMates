@@ -496,6 +496,9 @@ def _chat_lifecycle_line(path: Path | None = None) -> list[str]:
         recovery = json.loads(path.with_name("watchdog-daily-list.json").read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
         return lines
+    if stats := recovery.get("coordinator"):
+        lines.extend([f"_Chat coordinator checked {stats['checked']} chats, pushed {stats['pushed']}, "
+                      f"sent {stats['alerts']} alerts, and used about {stats['estimated_usd']:.4f} USD in model calls._", ""])
     if recovery.get("items"):
         lines.extend(["**Work chats to check**", "", *[f"- {item}" for item in recovery["items"]], ""])
     return lines
