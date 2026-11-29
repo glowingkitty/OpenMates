@@ -121,6 +121,9 @@ struct EmbedFullscreenContainer: View {
     @StateObject private var versionHistory = EmbedVersionHistoryController()
     @StateObject private var versionEdits = EmbedVersionEditModel(client: EmbedFullscreenContainer.versionsClient())
     @StateObject private var codeEdit = CodeEmbedEditModel(client: EmbedFullscreenContainer.versionsClient())
+    @StateObject private var sheetEdit = SheetEmbedEditModel(client: EmbedFullscreenContainer.versionsClient())
+    @StateObject private var docsEdit = DocsEmbedEditModel(client: EmbedFullscreenContainer.versionsClient())
+    @StateObject private var slidesEdit = SlidesDeckEditModel(client: EmbedFullscreenContainer.versionsClient())
     /// The code saved by an edit in this fullscreen, shown until the embed record is refreshed.
     @State private var savedCode: [String: (code: String, version: Int64)] = [:]
     @ObservedObject private var historyWorkspace = TeamWorkspaceContext.shared
@@ -450,7 +453,8 @@ struct EmbedFullscreenContainer: View {
                         showShare: showsHeaderShare(for: embed),
                         showDownload: showsDownload(for: embed),
                         showRun: isCodeRunnable,
-                        edit: codeEditAction(for: embed),
+                        edit: codeEditAction(for: embed) ?? sheetEditAction(for: embed) ?? docsEditAction(for: embed)
+                            ?? slidesEditAction(for: embed),
                         runActive: codeRunViewModel.isActive,
                         showPreview: isCodePreviewable,
                         previewActive: codePreviewActive,
@@ -717,6 +721,14 @@ struct EmbedFullscreenContainer: View {
                 contentOverride
             } else if codeEdit.isEditing, isCodeEmbed {
                 CodeEmbedEditor(model: codeEdit)
+            } else if currentEmbedType == .slidesDeck,
+                      slidesEdit.isEditing || slidesEdit.savedMarkup(for: embed.id) != nil {
+                slidesEditContent(for: embed)
+            } else if currentEmbedType == .docsDoc, docsEdit.isEditing || docsEdit.savedHtml(for: embed.id) != nil {
+                docsEditContent(for: embed)
+            } else if isSheetEmbed, case .available(let scope) = versionEdits.availability,
+                      sheetEdit.isEditing || sheetEdit.savedTable(for: embed.id) != nil {
+                sheetEditContent(for: embed, scope: scope)
             } else if let saved = savedCode[embed.id] {
                 // The saved version renders through the regular highlighted code view.
                 CodeEmbedRenderer(data: savedCodeData(saved.code, for: embed), embed: embed, embedId: embed.id,
@@ -949,9 +961,11 @@ struct EmbedFullscreenContainer: View {
         return data
     }
 
-    /// The code Edit/Save action in the compact bar's Edit slot (web `onEdit`).
+    /// The code, sheet, document or deck Edit/Save action in the compact bar's
+    /// Edit slot (web `onEdit`).
     private func codeChromeEdit(for embed: EmbedRecord) -> EmbedChromeAction? {
-        guard let edit = codeEditAction(for: embed) else { return nil }
+        guard let edit = codeEditAction(for: embed) ?? sheetEditAction(for: embed) ?? docsEditAction(for: embed)
+            ?? slidesEditAction(for: embed) else { return nil }
         return EmbedChromeAction(id: "edit", icon: edit.isEditing ? "check" : "edit",
                                  label: edit.isEditing ? AppStrings.save : AppStrings.edit,
                                  active: edit.isEditing, busy: edit.isSaving, perform: edit.perform)
@@ -977,6 +991,139 @@ struct EmbedFullscreenContainer: View {
                 NotificationCenter.default.post(name: .embedVersionHeadChanged, object: nil, userInfo: ["embedId": embed.id])
             }
         }
+    }
+
+    /// Web sheet `canEdit` + `toggleEditMode`; nil hides the header button.
+    private func sheetEditAction(for embed: EmbedRecord) -> CodeEmbedEditHeaderAction? {
+        guard isSheetEmbed,
+              SheetEmbedEditModel.canEdit(availability: versionEdits.availability, finished: embed.status == .finished,
+                                          isRemotePreview: originalFileActions != nil,
+                                          hasPII: !currentPIIMappings.isEmpty || hasPIIMappings,
+                                          viewingHistory: versionHistory.requiresVersionContent),
+              case .available(let scope) = versionEdits.availability else { return nil }
+        return CodeEmbedEditHeaderAction(isEditing: sheetEdit.isEditing, isSaving: sheetEdit.isSaving) {
+            if !sheetEdit.isEditing {
+                let data = rawData(for: embed) ?? [:]
+                let table = sheetEdit.savedTable(for: embed.id) ?? ParsedSheetTable.rawTable(data)
+                sheetEdit.begin(embedId: embed.id, table: table, content: data.mapValues { $0.value },
+                                version: Int64(currentVersionNumber(for: embed)))
+                return
+            }
+            let raw = sheetEdit.active.flatMap { address in
+                ParsedSheetTable(data: ["table": AnyCodable(sheetEdit.table ?? "")]).cell(address)
+            }
+            Task { await sheetEdit.finish(embedId: embed.id, scope: scope, raw: raw) }
+        }
+    }
+
+    /// Web docs `canEdit` + `toggleDocsEdit`; nil hides the header button.
+    private func docsEditAction(for embed: EmbedRecord) -> CodeEmbedEditHeaderAction? {
+        guard currentEmbedType == .docsDoc,
+              DocsEmbedEditModel.canEdit(availability: versionEdits.availability, finished: embed.status == .finished,
+                                         isRemotePreview: originalFileActions != nil,
+                                         hasPII: !currentPIIMappings.isEmpty || hasPIIMappings,
+                                         viewingHistory: versionHistory.requiresVersionContent),
+              case .available(let scope) = versionEdits.availability else { return nil }
+        return CodeEmbedEditHeaderAction(isEditing: docsEdit.isEditing, isSaving: docsEdit.isSaving) {
+            if !docsEdit.isEditing {
+                let data = rawData(for: embed) ?? [:]
+                docsEdit.begin(embedId: embed.id, html: DocumentCanvasSource(data: data).html,
+                               content: data.mapValues { $0.value }, version: Int64(currentVersionNumber(for: embed)))
+                return
+            }
+            Task {
+                let html = await docsEdit.bridge.html()
+                await docsEdit.save(embedId: embed.id, scope: scope, pageHtml: html)
+            }
+        }
+    }
+
+    /// Web SlidesDeckEmbedFullscreen `canEdit` + `toggleSlidesEdit`; nil hides the header button.
+    private func slidesEditAction(for embed: EmbedRecord) -> CodeEmbedEditHeaderAction? {
+        guard currentEmbedType == .slidesDeck,
+              SlidesDeckEditModel.canEdit(availability: versionEdits.availability, finished: embed.status == .finished,
+                                          isRemotePreview: originalFileActions != nil,
+                                          hasPII: !currentPIIMappings.isEmpty || hasPIIMappings,
+                                          viewingHistory: versionHistory.requiresVersionContent),
+              case .available(let scope) = versionEdits.availability else { return nil }
+        return CodeEmbedEditHeaderAction(isEditing: slidesEdit.isEditing, isSaving: slidesEdit.isSaving) {
+            if !slidesEdit.isEditing {
+                let data = rawData(for: embed) ?? [:]
+                slidesEdit.begin(embedId: embed.id, scope: scope, markup: SlidesDeckContent.markup(data: data),
+                                 content: data.mapValues { $0.value }, version: Int64(currentVersionNumber(for: embed)))
+                return
+            }
+            Task { await slidesEdit.save() }
+        }
+    }
+
+    @ViewBuilder
+    private func slidesEditContent(for embed: EmbedRecord) -> some View {
+        if slidesEdit.isEditing {
+            SlidesDeckEditor(model: slidesEdit) { Task { await slidesEdit.save() } }
+        } else if let markup = slidesEdit.savedMarkup(for: embed.id) {
+            let data: [String: AnyCodable] = ["slides_markup": AnyCodable(markup)]
+            let deck = SlidesDeckContent.deck(data: data)
+            SlidesDeckFullscreenView(deck: deck, title: SlidesDeckContent.title(data: rawData(for: embed), deck: deck),
+                                     embedID: embed.id)
+                .id(markup)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("slides-saved-deck")
+        }
+    }
+
+    @ViewBuilder
+    private func docsEditContent(for embed: EmbedRecord) -> some View {
+        if docsEdit.isEditing {
+            DocsEmbedEditor(model: docsEdit) { docsEditAction(for: embed)?.perform() }
+        } else if let html = docsEdit.savedHtml(for: embed.id) {
+            // The saved version renders through the regular document view (the old page images are dropped).
+            DocsRenderer(data: ["html": AnyCodable(html)], mode: .fullscreen)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("docs-saved-document")
+        }
+    }
+
+    @ViewBuilder
+    private func sheetEditContent(for embed: EmbedRecord, scope: EmbedScopeRecord) -> some View {
+        if let table = sheetEdit.savedTable(for: embed.id) {
+            // The regular fullscreen sheet; while editing its cells open in place.
+            SheetRenderer(data: (rawData(for: embed) ?? [:]).merging(["table": AnyCodable(table)]) { $1 },
+                          mode: .fullscreen, onDisplayedRowsChange: { sheetDisplayedRows = $0 },
+                          edit: sheetEdit.isEditing ? sheetEditSession(for: embed, scope: scope) : nil)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier(sheetEdit.isEditing ? "sheet-editor" : "sheet-saved-table")
+                .overlay(alignment: .topTrailing) { sheetSaveStatus }
+                .onChange(of: sheetEdit.failure) { _, failure in
+                    if let failure { ToastManager.shared.show(failure.message, type: .error) }
+                }
+        }
+    }
+
+    /// Web `sheet-save-status` (top right; data-state saving or saved).
+    private var sheetSaveStatus: some View {
+        Text(sheetEdit.isSaving ? "\(AppStrings.save)…" : "")
+            .font(.omXxs).foregroundStyle(Color.fontSecondary)
+            .padding(.top, .spacing2).padding(.trailing, .spacing6)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("sheet-save-status")
+            .accessibilityValue(sheetEdit.isSaving ? "saving" : "saved")
+    }
+
+    private func sheetEditSession(for embed: EmbedRecord, scope: EmbedScopeRecord) -> SheetEditSession {
+        let model = sheetEdit
+        return SheetEditSession(
+            active: model.active,
+            begin: { address, raw in model.startCell(address, raw: raw) },
+            setDraft: { model.draft = $0 },
+            commit: { address, text in
+                // A stale blur of a closed input must not write into another cell.
+                guard model.active == address else { return }
+                model.draft = text
+                let raw = ParsedSheetTable(data: ["table": AnyCodable(model.table ?? "")]).cell(address) ?? ""
+                model.commitCell(embedId: embed.id, scope: scope, raw: raw)
+            },
+            cancel: { model.cancelCell() })
     }
 
     private func openVersionEdits(for embed: EmbedRecord) async {

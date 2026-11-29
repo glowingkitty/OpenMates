@@ -1563,6 +1563,260 @@ public func FfiConverterTypeCredentialStore_lower(_ value: CredentialStore) -> U
 
 
 /**
+ * The open decks of one editor screen. The replicas hold non-`Send` Yjs observers, so one
+ * worker thread owns the table and every call runs there (calls are serialised).
+ */
+public protocol DeckEditSessionProtocol: AnyObject, Sendable {
+    
+    /**
+     * Applies one `DeckOperation` JSON; answers `{"outcome","view"}` JSON.
+     */
+    func apply(handle: UInt32, operationJson: String) throws  -> String
+    
+    /**
+     * Closes the replica; false when the handle was not open.
+     */
+    func close(handle: UInt32)  -> Bool
+    
+    /**
+     * Normalised slides markup to save.
+     */
+    func markup(handle: UInt32) throws  -> String
+    
+    /**
+     * Opens normalised slides markup and answers the handle; read the first view with
+     * `view_json`.
+     */
+    func `open`(markup: String) throws  -> UInt32
+    
+    /**
+     * Re-applies the latest undone operation; answers `{"changed","view"}` JSON.
+     */
+    func redo(handle: UInt32) throws  -> String
+    
+    /**
+     * Reverts the latest operation; answers `{"changed","view"}` JSON.
+     */
+    func undo(handle: UInt32) throws  -> String
+    
+    /**
+     * The render view model; answers `{"view"}` JSON.
+     */
+    func viewJson(handle: UInt32) throws  -> String
+    
+}
+/**
+ * The open decks of one editor screen. The replicas hold non-`Send` Yjs observers, so one
+ * worker thread owns the table and every call runs there (calls are serialised).
+ */
+open class DeckEditSession: DeckEditSessionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openmates_apple_bindings_fn_clone_deckeditsession(self.handle, $0) }
+    }
+    /**
+     * An empty session.
+     */
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_constructor_deckeditsession_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openmates_apple_bindings_fn_free_deckeditsession(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Applies one `DeckOperation` JSON; answers `{"outcome","view"}` JSON.
+     */
+open func apply(handle: UInt32, operationJson: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeDeckEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_deckeditsession_apply(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(handle),
+        FfiConverterString.lower(operationJson),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Closes the replica; false when the handle was not open.
+     */
+open func close(handle: UInt32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_deckeditsession_close(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(handle),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Normalised slides markup to save.
+     */
+open func markup(handle: UInt32)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeDeckEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_deckeditsession_markup(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(handle),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Opens normalised slides markup and answers the handle; read the first view with
+     * `view_json`.
+     */
+open func `open`(markup: String)throws  -> UInt32  {
+    return try  FfiConverterUInt32.lift(try rustCallWithError(FfiConverterTypeDeckEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_deckeditsession_open(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(markup),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Re-applies the latest undone operation; answers `{"changed","view"}` JSON.
+     */
+open func redo(handle: UInt32)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeDeckEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_deckeditsession_redo(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(handle),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reverts the latest operation; answers `{"changed","view"}` JSON.
+     */
+open func undo(handle: UInt32)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeDeckEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_deckeditsession_undo(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(handle),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The render view model; answers `{"view"}` JSON.
+     */
+open func viewJson(handle: UInt32)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeDeckEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_deckeditsession_view_json(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt32.lower(handle),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeckEditSession: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = DeckEditSession
+
+    public static func lift(_ handle: UInt64) throws -> DeckEditSession {
+        return DeckEditSession(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: DeckEditSession) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeckEditSession {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: DeckEditSession, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeckEditSession_lift(_ handle: UInt64) throws -> DeckEditSession {
+    return try FfiConverterTypeDeckEditSession.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeckEditSession_lower(_ value: DeckEditSession) -> UInt64 {
+    return FfiConverterTypeDeckEditSession.lower(value)
+}
+
+
+
+
+
+
+/**
  * Forwards Enhance WebSocket frames into a running `waitImageEnhance` or
  * `enhanceImage`, so the next job read happens at once. Create one per
  * Enhance and feed it the `unownedSocketFrame` events (`type`, payload
@@ -18499,6 +18753,87 @@ public func FfiConverterTypeSessionInfoRecord_lower(_ value: SessionInfoRecord) 
 
 
 /**
+ * The evaluated cells of a sheet table: what web `evaluateSheet` returns.
+ */
+public struct SheetEvaluatedRecord: Equatable, Hashable {
+    /**
+     * Display text per cell, same shape as the input grid; failed formulas
+     * show their error code (`#DIV/0!`, `#REF!`, ...).
+     */
+    public var values: [[String]]
+    /**
+     * The error code of a failed formula cell, else `None`.
+     */
+    public var errors: [[String?]]
+    /**
+     * Whether the raw cell is a formula (show its source when editing).
+     */
+    public var formulas: [[Bool]]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Display text per cell, same shape as the input grid; failed formulas
+         * show their error code (`#DIV/0!`, `#REF!`, ...).
+         */values: [[String]], 
+        /**
+         * The error code of a failed formula cell, else `None`.
+         */errors: [[String?]], 
+        /**
+         * Whether the raw cell is a formula (show its source when editing).
+         */formulas: [[Bool]]) {
+        self.values = values
+        self.errors = errors
+        self.formulas = formulas
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SheetEvaluatedRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSheetEvaluatedRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SheetEvaluatedRecord {
+        return
+            try SheetEvaluatedRecord(
+                values: FfiConverterSequenceSequenceString.read(from: &buf), 
+                errors: FfiConverterSequenceSequenceOptionString.read(from: &buf), 
+                formulas: FfiConverterSequenceSequenceBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SheetEvaluatedRecord, into buf: inout [UInt8]) {
+        FfiConverterSequenceSequenceString.write(value.values, into: &buf)
+        FfiConverterSequenceSequenceOptionString.write(value.errors, into: &buf)
+        FfiConverterSequenceSequenceBool.write(value.formulas, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSheetEvaluatedRecord_lift(_ buf: RustBuffer) throws -> SheetEvaluatedRecord {
+    return try FfiConverterTypeSheetEvaluatedRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSheetEvaluatedRecord_lower(_ value: SheetEvaluatedRecord) -> RustBuffer {
+    return FfiConverterTypeSheetEvaluatedRecord.lower(value)
+}
+
+
+/**
  * Whole deck.
  */
 public struct SlideDeckRecord: Equatable, Hashable {
@@ -21813,6 +22148,85 @@ public func FfiConverterTypeCoreError_lift(_ buf: RustBuffer) throws -> CoreErro
 #endif
 public func FfiConverterTypeCoreError_lower(_ value: CoreError) -> RustBuffer {
     return FfiConverterTypeCoreError.lower(value)
+}
+
+
+/**
+ * A deck call failed; `code` is the core's stable code (`slides_invalid_operation`,
+ * `shared_item_unknown_handle`, `slides_last_slide`, ...).
+ */
+public 
+enum DeckEditError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Failed(code: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension DeckEditError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeckEditError: FfiConverterRustBuffer {
+    typealias SwiftType = DeckEditError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeckEditError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Failed(
+            code: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DeckEditError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Failed(code):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(code, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeckEditError_lift(_ buf: RustBuffer) throws -> DeckEditError {
+    return try FfiConverterTypeDeckEditError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeckEditError_lower(_ value: DeckEditError) -> RustBuffer {
+    return FfiConverterTypeDeckEditError.lower(value)
 }
 
 
@@ -28525,6 +28939,31 @@ fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceBool: FfiConverterRustBuffer {
+    typealias SwiftType = [Bool]
+
+    public static func write(_ value: [Bool], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterBool.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Bool] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Bool]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterBool.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -30075,6 +30514,81 @@ fileprivate struct FfiConverterSequenceTypeEmbedTimelineItemRecord: FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = [String?]
+
+    public static func write(_ value: [String?], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterOptionString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String?] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [String?]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterOptionString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceBool: FfiConverterRustBuffer {
+    typealias SwiftType = [[Bool]]
+
+    public static func write(_ value: [[Bool]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceBool.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[Bool]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[Bool]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceBool.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [[String]]
+
+    public static func write(_ value: [[String]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[String]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[String]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceSequenceTypeBodyEmbedRefRecord: FfiConverterRustBuffer {
     typealias SwiftType = [[BodyEmbedRefRecord]]
 
@@ -30117,6 +30631,31 @@ fileprivate struct FfiConverterSequenceSequenceTypeBodyEmbedSlotRecord: FfiConve
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterSequenceTypeBodyEmbedSlotRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = [[String?]]
+
+    public static func write(_ value: [[String?]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceOptionString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[String?]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[String?]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceOptionString.read(from: &buf))
         }
         return seq
     }
@@ -30470,6 +31009,92 @@ public func codeEmbedEditContent(currentContent: String, code: String, versionNu
 })
 }
 /**
+ * The edited document `html` cleaned and sanitized for saving (contenteditable
+ * output normalised to the viewer's tags; scripts, handlers and unsafe URLs
+ * removed). Call it before `doc_embed_edit_content`, which stays pure.
+ */
+public func docEmbedCleanHtml(html: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_func_doc_embed_clean_html(
+        FfiConverterString.lower(html),uniffiCallStatus
+    )
+})
+}
+/**
+ * The TOON string to save when the document embed `current_content` gets the
+ * edited `html`, as version `version_number` (stale page/export artifacts are
+ * dropped, the word count recomputed).
+ *
+ * # Errors
+ * `Validation { invalid_head }` when `current_content` is not an object,
+ * `version_number` is below 1, or the encoder refuses a field.
+ */
+public func docEmbedEditContent(currentContent: String, html: String, versionNumber: Int64)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeEmbedEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_func_doc_embed_edit_content(
+        FfiConverterString.lower(currentContent),
+        FfiConverterString.lower(html),
+        FfiConverterInt64.lower(versionNumber),uniffiCallStatus
+    )
+})
+}
+/**
+ * The TOON string to save when cell (`data_row`, `col`; 0-based, data rows
+ * after the header) of the sheet embed `current_content` becomes `value`, as
+ * version `version_number`.
+ *
+ * # Errors
+ * `Validation { invalid_cell }` for a value with a pipe or line break or a
+ * cell outside the table; `Validation { invalid_head }` when the content is
+ * not a sheet object or `version_number` is below 1.
+ */
+public func sheetEmbedEditContent(currentContent: String, dataRow: UInt32, col: UInt32, value: String, versionNumber: Int64)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeEmbedEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_func_sheet_embed_edit_content(
+        FfiConverterString.lower(currentContent),
+        FfiConverterUInt32.lower(dataRow),
+        FfiConverterUInt32.lower(col),
+        FfiConverterString.lower(value),
+        FfiConverterInt64.lower(versionNumber),uniffiCallStatus
+    )
+})
+}
+/**
+ * Evaluate the formulas of a sheet table. `raw_grid` holds the DATA rows
+ * only (the first row below the header is row 1), exactly as web passes
+ * them to `evaluateSheet`.
+ */
+public func sheetEvaluate(rawGrid: [[String]]) -> SheetEvaluatedRecord  {
+    return try!  FfiConverterTypeSheetEvaluatedRecord_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_func_sheet_evaluate(
+        FfiConverterSequenceSequenceString.lower(rawGrid),uniffiCallStatus
+    )
+})
+}
+/**
+ * `table` (markdown) with data cell (`data_row`, `col`; 0-based after the
+ * header) replaced by `value`, for showing an edit before it is saved.
+ *
+ * # Errors
+ * `Validation { invalid_cell }` for a value with a pipe or line break or a
+ * cell outside the table.
+ */
+public func sheetTableSetCell(table: String, dataRow: UInt32, col: UInt32, value: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeEmbedEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_func_sheet_table_set_cell(
+        FfiConverterString.lower(table),
+        FfiConverterUInt32.lower(dataRow),
+        FfiConverterUInt32.lower(col),
+        FfiConverterString.lower(value),uniffiCallStatus
+    )
+})
+}
+/**
  * Merge plan of an update that adds an app to an existing account row
  * (`merge_account_update_json`): the plaintext texts to re-encrypt.
  *
@@ -30511,6 +31136,37 @@ public func connectedAccountStorageGuard(serialized: String)throws  -> String  {
         uniffiCallStatus in
     uniffi_openmates_apple_bindings_fn_func_connected_account_storage_guard(
         FfiConverterString.lower(serialized),uniffiCallStatus
+    )
+})
+}
+/**
+ * The TOON string to save when the edited deck `markup` becomes version
+ * `version_number` of the deck embed whose content object is `current_content`.
+ *
+ * # Errors
+ * `Validation { invalid_head }` when the content is not an object, the markup is not a
+ * normalised deck or `version_number` is below 1.
+ */
+public func deckEmbedEditContent(currentContent: String, markup: String, versionNumber: Int64)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeEmbedEditError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_func_deck_embed_edit_content(
+        FfiConverterString.lower(currentContent),
+        FfiConverterString.lower(markup),
+        FfiConverterInt64.lower(versionNumber),uniffiCallStatus
+    )
+})
+}
+/**
+ * Core inline markup of the edited slides text box (its contenteditable innerHTML): browser
+ * tags mapped to the inline subset, Enter lines as `<br/>`, text escaped. Same output as
+ * web `editableToMarkup`.
+ */
+public func deckInlineMarkupFromHtml(html: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_func_deck_inline_markup_from_html(
+        FfiConverterString.lower(html),uniffiCallStatus
     )
 })
 }
@@ -30986,6 +31642,21 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openmates_apple_bindings_checksum_func_code_embed_edit_content() != 34129) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openmates_apple_bindings_checksum_func_doc_embed_clean_html() != 532) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_func_doc_embed_edit_content() != 43285) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_func_sheet_embed_edit_content() != 21005) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_func_sheet_evaluate() != 31371) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_func_sheet_table_set_cell() != 43526) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openmates_apple_bindings_checksum_func_connected_account_merge_update() != 60805) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -30993,6 +31664,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_func_connected_account_storage_guard() != 49538) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_func_deck_embed_edit_content() != 41) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_func_deck_inline_markup_from_html() != 29625) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_func_embed_versions_by_message() != 51637) {
@@ -31430,6 +32107,27 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_upload_file() != 50705) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openmates_apple_bindings_checksum_method_deckeditsession_apply() != 51443) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_deckeditsession_close() != 60251) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_deckeditsession_markup() != 21123) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_deckeditsession_open() != 4711) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_deckeditsession_redo() != 12854) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_deckeditsession_undo() != 37800) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_deckeditsession_view_json() != 53737) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openmates_apple_bindings_checksum_method_imageenhancewaker_notify_frame() != 22400) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -31518,6 +32216,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_constructor_viewmodelcore_new() != 44060) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_constructor_deckeditsession_new() != 54808) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_constructor_imageenhancewaker_new() != 49111) {

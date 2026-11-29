@@ -12,6 +12,7 @@
 // Tokens:  ColorTokens.generated.swift, TypographyTokens.generated.swift
 // ────────────────────────────────────────────────────────────────────
 
+import CoreText
 import SwiftUI
 
 /// Maps template colour tokens (`plain` template) to design tokens.
@@ -107,10 +108,12 @@ enum SlideTemplateColors {
         var attributed = AttributedString()
         for run in element.runs {
             var piece = AttributedString(run.text)
-            var intent: InlinePresentationIntent = []
-            if run.bold { intent.insert(.stronglyEmphasized) }
-            if run.italic || element.italic { intent.insert(.emphasized) }
-            if !intent.isEmpty { piece.inlinePresentationIntent = intent }
+            if run.italic || element.italic {
+                piece.font = Self.obliqueFont(family: element.fontFamily ?? "Lexend Deca", size: CGFloat(element.fontSize),
+                                              bold: run.bold || element.bold)
+            } else if run.bold {
+                piece.inlinePresentationIntent = .stronglyEmphasized
+            }
             if run.underline { piece.underlineStyle = .single }
             if run.strike { piece.strikethroughStyle = .single }
             attributed.append(piece)
@@ -124,6 +127,18 @@ enum SlideTemplateColors {
             .lineSpacing(CGFloat(element.fontSize) * 0.25)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frameAlignment)
             .accessibilityIdentifier("slide-text")
+    }
+
+    /// Italic as the browser draws it for a family without an italic face (Lexend Deca):
+    /// the upright face slanted (CSS synthetic oblique, about 14 degrees).
+    static func obliqueFont(family: String, size: CGFloat, bold: Bool) -> Font {
+        var skew = CGAffineTransform(a: 1, b: 0, c: tan(14 * .pi / 180), d: 1, tx: 0, ty: 0)
+        let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
+        let upright = CTFontCreateWithFontDescriptor(descriptor, size, &skew)
+        if bold, let heavy = CTFontCreateCopyWithSymbolicTraits(upright, size, &skew, .traitBold, .traitBold) {
+            return Font(heavy)
+        }
+        return Font(upright)
     }
 
     private var alignment: TextAlignment {

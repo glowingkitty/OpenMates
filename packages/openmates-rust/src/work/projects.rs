@@ -94,8 +94,21 @@ pub(crate) use assistant_request_tests::{
 mod commits;
 pub use commits::*;
 mod commit_history;
+mod doc_html;
+pub use doc_html::{clean_edited_document_html, sanitize_document_html};
 mod file_text_content;
-pub use file_text_content::code_edit_content;
+mod sheet_formula_calc;
+mod sheet_formula_eval;
+pub use sheet_formula_eval::{
+    EvaluatedSheet, FormulaError, column_letters_to_index, evaluate_sheet, format_number, is_formula_text,
+    parse_numeric_text,
+};
+mod sheet_formula_parse;
+#[cfg(test)]
+mod sheet_formula_eval_tests;
+pub use file_text_content::{
+    code_edit_content, deck_edit_content, doc_edit_content, set_markdown_table_cell, sheet_cell_edit_content,
+};
 pub(crate) use file_text_content::{
     content_with_text, decode_content_fields, line_count, version_text,
 };

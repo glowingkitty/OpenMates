@@ -157,6 +157,233 @@ pub fn code_edit_content(head_plain: &str, code: &str, version: u64) -> Result<Z
     toon_encode::encode_fields(&ordered).map(Zeroizing::new)
 }
 
+/// The head content a user edit of a slides deck saves as version `version`
+/// (web `deckVersionContent` + `status: "finished"`): the current content
+/// object (`head_plain`, TOON or JSON) with `slides_markup`, `title`,
+/// `slide_count`, `aspect`, `version_number` and `status` set, other fields
+/// kept in stored order, TOON-encoded. Title, count and aspect come from the
+/// normalised `markup`.
+///
+/// # Errors
+/// `Protocol` when the head content is not an object; `Invalid` when the
+/// markup is not a normalised deck; the TOON encoder's errors.
+pub fn deck_edit_content(head_plain: &str, markup: &str, version: u64) -> Result<Zeroizing<String>> {
+    let mut fields = decode_content_fields(head_plain).ok_or(Error::Protocol)?;
+    let model = crate::client::shared_items::parse_deck_markup(markup)
+        .map_err(|error| Error::Invalid(error.code()))?;
+    upsert(
+        &mut fields,
+        vec![
+            ("slides_markup", json!(markup)),
+            ("title", json!(model.title)),
+            ("slide_count", json!(model.slides.len())),
+            ("aspect", json!(model.aspect.as_str())),
+            ("version_number", json!(version)),
+            ("status", json!("finished")),
+        ],
+    );
+    encode_all(&fields)
+}
+
+/// Set `names` on `fields` in order: replace in place, else append.
+fn upsert(fields: &mut Vec<(String, Value)>, entries: Vec<(&str, Value)>) {
+    for (key, value) in entries {
+        match fields.iter_mut().find(|(existing, _)| existing == key) {
+            Some(entry) => entry.1 = value,
+            None => fields.push((key.to_owned(), value)),
+        }
+    }
+}
+
+fn encode_all(fields: &[(String, Value)]) -> Result<Zeroizing<String>> {
+    let ordered: Vec<(&str, Value)> = fields
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.clone()))
+        .collect();
+    toon_encode::encode_fields(&ordered).map(Zeroizing::new)
+}
+
+/// JS `String.prototype.trim` whitespace (Unicode whitespace plus BOM).
+fn js_trim(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+/// Cells of one table line between its optional outer pipes (web
+/// `parseTableRow` width and `setMarkdownTableCell` inner split).
+fn table_line_cells(line: &str) -> Vec<String> {
+    let trimmed = js_trim(line);
+    let has_lead = trimmed.starts_with('|');
+    let has_trail = trimmed.ends_with('|') && trimmed.len() > 1;
+    let start = usize::from(has_lead);
+    let end = if has_trail { trimmed.len() - 1 } else { trimmed.len() };
+    let inner = if start <= end { &trimmed[start..end] } else { "" };
+    inner.split('|').map(|cell| js_trim(cell).to_owned()).collect()
+}
+
+/// `table` with one data cell replaced by `value`
+/// (`spec: specifications/features/embed-user-edits`, `edit.next-version`).
+/// Exact port of web `setMarkdownTableCell`: `data_row` is 0-based after the
+/// header and separator lines, short rows are padded to the header width, the
+/// edited line is rewritten as `| a | b |`, every other line stays verbatim.
+///
+/// # Errors
+/// `Invalid` when `value` contains `|` or a line break, or the row or column
+/// is outside the table.
+pub fn set_markdown_table_cell(
+    table: &str,
+    data_row: usize,
+    col: usize,
+    value: &str,
+) -> Result<String> {
+    if value.contains('|') || value.contains('\n') {
+        return Err(Error::Invalid("Cell values cannot contain pipes or line breaks"));
+    }
+    let mut lines: Vec<String> = table.split('\n').map(str::to_owned).collect();
+    let table_lines: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| !js_trim(line).is_empty() && line.contains('|'))
+        .map(|(index, _)| index)
+        .collect();
+    let line_index = *table_lines
+        .get(data_row.saturating_add(2))
+        .ok_or(Error::Invalid("Row is outside the table"))?;
+    let mut cells = table_line_cells(&lines[line_index]);
+    let width = table_line_cells(&lines[table_lines[0]]).len();
+    while cells.len() < width {
+        cells.push(String::new());
+    }
+    if col >= width {
+        return Err(Error::Invalid("Column is outside the table"));
+    }
+    cells[col] = js_trim(value).to_owned();
+    lines[line_index] = format!("| {} |", cells.join(" | "));
+    Ok(lines.join("\n"))
+}
+
+/// The head content a user edit of one sheet cell saves as version `version`
+/// (`spec: specifications/features/embed-user-edits`, `edit.next-version`):
+/// the current object with the markdown table (`table`, else `code`) edited by
+/// [`set_markdown_table_cell`], `table` set, `code` mirrored only when the
+/// object has a `code` string, and `version_number` replaced; other fields
+/// keep their order. Mirrors web `SheetEmbedFullscreen.svelte` `saveRevision`.
+///
+/// # Errors
+/// `Protocol` when the head is not an object or holds no table text;
+/// `Invalid` for a bad cell (see [`set_markdown_table_cell`]); encoder errors.
+pub fn sheet_cell_edit_content(
+    head_plain: &str,
+    data_row: usize,
+    col: usize,
+    value: &str,
+    version: u64,
+) -> Result<Zeroizing<String>> {
+    let mut fields = decode_content_fields(head_plain).ok_or(Error::Protocol)?;
+    let text_of = |name: &str| {
+        fields
+            .iter()
+            .find(|(key, _)| key == name)
+            .and_then(|(_, value)| value.as_str())
+            .map(str::to_owned)
+    };
+    let current = text_of("table").or_else(|| text_of("code")).ok_or(Error::Protocol)?;
+    let has_code = text_of("code").is_some();
+    let table = set_markdown_table_cell(&current, data_row, col, value)?;
+    let mut entries = vec![("table", json!(table))];
+    if has_code {
+        entries.push(("code", json!(table)));
+    }
+    entries.push(("version_number", json!(version)));
+    upsert(&mut fields, entries);
+    encode_all(&fields)
+}
+
+/// Web `stripHtmlTags` (`docsEmbedContent.ts`): comments dropped, tags become
+/// a space, common entities decoded, whitespace collapsed.
+fn strip_html_tags(html: &str) -> String {
+    let mut text = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find("<!--") {
+        match rest[start + 4..].find("-->") {
+            Some(end) => {
+                text.push_str(&rest[..start]);
+                rest = &rest[start + 4 + end + 3..];
+            }
+            None => break,
+        }
+    }
+    text.push_str(rest);
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text.as_str();
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('>') {
+            Some(end) if end > 0 => {
+                out.push(' ');
+                rest = &after[end + 1..];
+            }
+            _ => {
+                out.push('<');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    let decoded = out
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#039;", "'")
+        .replace("&nbsp;", " ");
+    decoded
+        .split(|c: char| c.is_whitespace() || c == '\u{feff}')
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Web `countDocWords`: words of the tag-stripped text.
+fn count_doc_words(html: &str) -> usize {
+    strip_html_tags(html)
+        .split(' ')
+        .filter(|word| !word.is_empty())
+        .count()
+}
+
+/// The head content a user edit of a document saves as version `version`
+/// (`spec: specifications/features/embed-user-edits`, `edit.next-version`):
+/// the current object without the artifacts of the old text
+/// (`screenshot_s3_keys`, `preview_page_urls`, `docx_s3_key`, `pdf_s3_key`,
+/// `aes_key`, `docx_model`, `page_count`), with `html`, `word_count` and
+/// `version_number` set. Mirrors web `buildEditedContent`.
+///
+/// # Errors
+/// `Protocol` when the head content is not an object; encoder errors.
+pub fn doc_edit_content(head_plain: &str, html: &str, version: u64) -> Result<Zeroizing<String>> {
+    const STALE: [&str; 7] = [
+        "screenshot_s3_keys",
+        "preview_page_urls",
+        "docx_s3_key",
+        "pdf_s3_key",
+        "aes_key",
+        "docx_model",
+        "page_count",
+    ];
+    let mut fields = decode_content_fields(head_plain).ok_or(Error::Protocol)?;
+    fields.retain(|(key, _)| !STALE.contains(&key.as_str()));
+    upsert(
+        &mut fields,
+        vec![
+            ("html", json!(html)),
+            ("word_count", json!(count_doc_words(html))),
+            ("version_number", json!(version)),
+        ],
+    );
+    encode_all(&fields)
+}
+
 #[cfg(test)]
 #[path = "file_text_content_tests.rs"]
 mod file_text_content_tests;

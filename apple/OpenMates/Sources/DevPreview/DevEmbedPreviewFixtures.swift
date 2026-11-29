@@ -654,6 +654,7 @@ enum DevEmbedPreviewFixtures {
         if registryKey == EmbedType.fileFile.rawValue { return fileArtifact }
         if registryKey == EmbedType.codeCode.rawValue { return codeFullscreen }
         if registryKey == EmbedType.sheetsSheet.rawValue { return sheetFullscreen }
+        if registryKey == EmbedType.slidesDeck.rawValue, DevPreviewEmbedVersions.enabled { return slidesDeckEditable }
         if registryKey == EmbedType.healthSearch.rawValue { return healthSearchFullscreen }
         if registryKey == EmbedType.healthAppointment.rawValue { return healthAppointmentFullscreen }
         if registryKey == EmbedType.fitnessClass.rawValue { return fitnessClassFullscreen }
@@ -1865,6 +1866,18 @@ enum DevEmbedPreviewFixtures {
         <h2>4. Infrastructure</h2>
         <p>The application is deployed using Docker containers orchestrated with Docker Compose. Each service runs in its own container for isolation and scalability.</p>
         """#
+    }
+
+    /// A saved deck for the slides editor UI test (`--ui-test-code-edit-versions`).
+    private static var slidesDeckEditable: DevEmbedPreviewSkill {
+        let markup = "<deck title=\"Launch plan\" aspect=\"16:9\" template=\"builtin:plain\">\n"
+            + "  <slide id=\"s1\">\n    <text id=\"e1\" x=\"80\" y=\"60\" w=\"1200\" h=\"120\"><b>Launch</b> <i>plan</i></text>\n"
+            + "    <text id=\"e3\" x=\"80\" y=\"400\" w=\"900\" h=\"160\">Ship in spring</text>\n  </slide>\n"
+            + "  <slide id=\"s2\">\n    <text id=\"e2\" x=\"80\" y=\"60\" w=\"1200\" h=\"120\">Timeline</text>\n  </slide>\n</deck>\n"
+        let embed = record(id: "preview-slides-deck-1", type: EmbedType.slidesDeck.rawValue, appId: "slides", data: [
+            "title": "Launch plan", "slides_markup": markup, "slide_count": 2, "aspect": "16:9"
+        ], versionNumber: 1)
+        return skill(id: "slides-deck", label: "Slides", primary: embed)
     }
 
     private static var docsDocument: DevEmbedPreviewSkill {

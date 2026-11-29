@@ -10,6 +10,7 @@ mod deck_apply;
 pub mod deck_error;
 pub mod deck_handles;
 mod deck_inline;
+pub mod deck_inline_html;
 pub mod deck_markup;
 pub mod deck_operations;
 mod deck_store;
@@ -33,6 +34,8 @@ pub use deck_values::{DeckAspect, ElementKind};
 mod deck_convergence_tests;
 #[cfg(test)]
 mod deck_handles_tests;
+#[cfg(test)]
+mod deck_inline_html_tests;
 #[cfg(test)]
 mod deck_markup_tests;
 #[cfg(test)]

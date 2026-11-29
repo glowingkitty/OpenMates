@@ -10,9 +10,9 @@
 import Foundation
 
 final class DevPreviewEmbedVersions: EmbedVersionsCoreClient {
-    static let launchArgument = "--ui-test-code-edit-versions"
+    nonisolated static let launchArgument = "--ui-test-code-edit-versions"
     static let projectId = "dev-preview-project"
-    static var enabled: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
+    nonisolated static var enabled: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
     static let shared = DevPreviewEmbedVersions()
 
     private var heads: [String: Int64] = [:]

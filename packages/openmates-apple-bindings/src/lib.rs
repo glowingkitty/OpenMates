@@ -44,6 +44,7 @@ mod view_body_embeds;
 mod view_search;
 mod view_embed_progress;
 mod view_code_embed_edit;
+mod view_deck_edit;
 mod view_connected_accounts;
 mod view_embed_version_content;
 mod view_memory_draft_diff;
@@ -248,3 +249,5 @@ mod view_remote_commands_tests;
 mod view_search_tests;
 #[cfg(test)]
 mod view_slides_remote_tests;
+#[cfg(test)]
+mod view_deck_edit_tests;

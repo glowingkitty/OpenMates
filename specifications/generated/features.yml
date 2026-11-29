@@ -5057,10 +5057,16 @@ features:
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/CodeEmbedEditUITests.swift
+      - apple/OpenMatesUITests/DocsEmbedEditUITests.swift
+      - apple/OpenMatesUITests/SheetEmbedEditUITests.swift
+      - apple/OpenMatesUITests/SlidesDeckEditUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/CoreEmbedVersionsTests.swift
       - apple/OpenMatesTests/CodeEmbedEditModelTests.swift
-      unit_test_files: 2
+      - apple/OpenMatesTests/DocsEmbedEditModelTests.swift
+      - apple/OpenMatesTests/SheetEmbedEditModelTests.swift
+      - apple/OpenMatesTests/SlidesDeckEditModelTests.swift
+      unit_test_files: 5
       platforms:
       - ios
       - ipados
