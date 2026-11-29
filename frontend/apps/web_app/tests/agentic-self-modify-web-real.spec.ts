@@ -99,7 +99,8 @@ async function settingsLines(page: Page): Promise<string[]> {
     await expect(footer).toBeInViewport({ timeout: 30_000 });
   }
   const text = await menu.innerText();
-  return text.split('\n').map((line) => line.trim()).filter(Boolean);
+  // The credits balance changes on its own while the chat runs; it is never the added message.
+  return text.split('\n').map((line) => line.trim()).filter((line) => line && !/\bcredits?\b/i.test(line));
 }
 
 async function closeSettings(page: Page): Promise<void> {

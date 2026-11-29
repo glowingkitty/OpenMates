@@ -58,7 +58,9 @@ pub(super) fn repair_patch(original: &str, diff: &str) -> Option<String> {
         if !ends_with_newline && at + old.len() == source.len() {
             return None;
         }
-        let new_start = at as isize + 1 + offset;
+        // A hunk that removes everything it names (new count 0) is numbered
+        // from the line before it, as unified diff and the exact applier expect.
+        let new_start = at as isize + 1 + offset - isize::from(new_count == 0);
         out.push_str(&format!(
             "@@ -{},{} +{},{} @@\n",
             at + 1,

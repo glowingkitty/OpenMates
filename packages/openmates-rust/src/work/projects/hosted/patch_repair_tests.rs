@@ -62,3 +62,15 @@ fn unlocatable_or_ambiguous_hunks_stay_refused() {
     let other = "--- a/other.js\n+++ b/other.js\n@@ -9,1 +9,1 @@\n-  await page.goto('/');\n+  await page.goto('/x');\n";
     assert_eq!(apply_update_patch(TEST, other, PATH), refused);
 }
+
+#[test]
+fn a_pure_deletion_hunk_is_repaired_with_its_zero_count_start() {
+    // Removing a whole block (new count 0) after another hunk: the model's
+    // starts are wrong; the repaired diff must still apply exactly.
+    let file = "<a>\n  <b/>\n  <i>Test</i>\n</a>\n\n.x {\n  c: 1;\n}\n.t {\n  p: 2;\n}\n\n";
+    let model = "--- f.svelte\n+++ f.svelte\n@@ -9,3 +9,2 @@\n   <b/>\n-  <i>Test</i>\n </a>\n@@ -40,4 +39,0 @@\n-.t {\n-  p: 2;\n-}\n-\n";
+    let (next, stored) = apply_update_patch(file, model, "f.svelte").unwrap();
+    assert_eq!(next, "<a>\n  <b/>\n</a>\n\n.x {\n  c: 1;\n}\n");
+    assert_eq!(apply_exact_patch(file, &stored, "f.svelte").unwrap(), next);
+    assert!(stored.contains("@@ -9,4 +7,0 @@"), "{stored}");
+}
