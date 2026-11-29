@@ -3298,6 +3298,8 @@ changes to the documentation (to keep the documentation up to date).
                 panelState.closeSettings();
             }}
         />
+
+        <div class="settings-test-message" data-testid="settings-test-message">Test message</div>
     </div>
 </div>
 
