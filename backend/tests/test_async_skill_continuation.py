@@ -1208,8 +1208,12 @@ def test_private_file_history_budget_discards_old_bodies_first(async_skill_conti
 
 
 @pytest.mark.asyncio
+# Proof run 10: restored Project documents shared the handoff, so the shortened read alone no longer fit.
+@pytest.mark.parametrize("restored_private_bytes", [0, 40_000])
 # contract-test: supporting surface=rest_api assertions=projects.focus.custom-catalog-privacy
-async def test_single_oversized_file_read_reaches_the_model_without_middle_lines(monkeypatch, async_skill_continuation):
+async def test_single_oversized_file_read_reaches_the_model_without_middle_lines(
+    monkeypatch, async_skill_continuation, restored_private_bytes,
+):
     from backend.apps.ai.skills.ask_skill import AskSkillRequest
     from backend.shared.python_utils import recent_work_summary_client
     from backend.shared.python_utils.recent_work_summary_cache import PRIVATE_CONTEXT_FIELDS
@@ -1229,6 +1233,12 @@ async def test_single_oversized_file_read_reaches_the_model_without_middle_lines
         return {**payload, **handoffs.get(payload.get("agentic_context_ref"), {})}
 
     monkeypatch.setattr(recent_work_summary_client, "seal_private_context_payload", seal)
+
+    async def restore_earlier_context(payload):
+        earlier = [{"path": "README.md", "text": "x" * restored_private_bytes}] if restored_private_bytes else None
+        return {**payload, "project_context_documents": earlier}
+
+    monkeypatch.setattr(recent_work_summary_client, "restore_private_context_payload", restore_earlier_context)
     cache = _FakeCache()
     fake_celery_app = _FakeCeleryApp()
     monkeypatch.setattr(async_skill_continuation, "celery_app", fake_celery_app)

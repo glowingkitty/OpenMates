@@ -57,17 +57,22 @@ def _private_project_completion(context: dict[str, Any]) -> bool:
             and context.get("skill_id") in PROJECT_FILE_TOOL_TO_OPERATION)
 
 
+def _private_fields_size(payload: dict[str, Any], private_fields: frozenset[str]) -> int:
+    """Serialized size of the private fields that go into the transient handoff."""
+    fields = {key: payload[key] for key in private_fields if payload.get(key)}
+    try:
+        return len(json.dumps(fields, ensure_ascii=False).encode("utf-8"))
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Private continuation context is not serializable") from exc
+
+
 def _fit_private_async_tool_history(payload: dict[str, Any], private_fields: frozenset[str]) -> None:
     """Keep the current file result; expire older bodies before the IPC size limit."""
     history = payload.get("async_tool_history")
     if not isinstance(history, list):
         return
     while True:
-        fields = {key: payload[key] for key in private_fields if payload.get(key)}
-        try:
-            size = len(json.dumps(fields, ensure_ascii=False).encode("utf-8"))
-        except (TypeError, ValueError) as exc:
-            raise RuntimeError("Private continuation context is not serializable") from exc
+        size = _private_fields_size(payload, private_fields)
         if size <= PRIVATE_ASYNC_CONTEXT_BUDGET_BYTES:
             return
         if len(history) <= 1:
@@ -773,6 +778,7 @@ async def dispatch_async_skill_continuation(
             )
             return len(json.dumps(message, ensure_ascii=False).encode("utf-8"))
 
+        full_results = completed_results
         completed_results = shorten_reads_to_fit(
             completed_results, _handoff_size, PRIVATE_ASYNC_CONTEXT_BUDGET_BYTES - 4_000,
         )
@@ -937,7 +943,23 @@ async def dispatch_async_skill_continuation(
             if private_project_completion and not project_id:
                 raise RuntimeError("Project binding unavailable")
             if private_project_completion:
-                _fit_private_async_tool_history(request_payload, PRIVATE_CONTEXT_FIELDS)
+                try:
+                    _fit_private_async_tool_history(request_payload, PRIVATE_CONTEXT_FIELDS)
+                except RuntimeError:
+                    # Other restored private context shares the handoff budget: cut the
+                    # current read again from the full file so only what is left fits.
+                    others = _private_fields_size(
+                        request_payload, PRIVATE_CONTEXT_FIELDS - {"async_tool_history"},
+                    )
+                    completed_results = shorten_reads_to_fit(
+                        full_results, _handoff_size, PRIVATE_ASYNC_CONTEXT_BUDGET_BYTES - others - 8_000,
+                    )
+                    completed_message = _build_completed_tool_result_message(
+                        context=context, completed_results=completed_results,
+                        result_status=result_status, request_metadata=request_metadata or {},
+                    )
+                    request_payload["async_tool_history"][-1]["content"] = completed_message
+                    _fit_private_async_tool_history(request_payload, PRIVATE_CONTEXT_FIELDS)
             request_payload = await seal_private_context_payload(request_payload, request_id=async_task_id)
         except RuntimeError:
             logger.warning("Private Project continuation context could not be sealed; continuing without private content")

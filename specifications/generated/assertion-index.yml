@@ -41267,7 +41267,7 @@ assertions:
     supporting_tests:
     - &id5193
       path: backend/tests/test_async_skill_continuation.py
-      line: 1508
+      line: 1518
       name: test_continuation_carries_cloud_command_embed_ids_across_rewrites
       surface: rest_api
     - &id5194
@@ -43231,7 +43231,7 @@ assertions:
     supporting_tests:
     - &id5443
       path: backend/tests/test_async_skill_continuation.py
-      line: 1405
+      line: 1415
       name: test_continue_mode_defers_completion_until_initial_response_finishes
       surface: cli
     - &id5444
@@ -101446,7 +101446,7 @@ assertions:
       surface: rest_api
     - &id12684
       path: backend/tests/test_async_skill_continuation.py
-      line: 1451
+      line: 1461
       name: test_queued_followup_becomes_latest_turn_only_when_dispatched
       surface: rest_api
     - &id12688
@@ -166867,7 +166867,7 @@ assertions:
     supporting_tests:
     - &id21091
       path: backend/tests/test_async_skill_continuation.py
-      line: 1482
+      line: 1492
       name: test_failed_project_file_result_tells_model_to_stop_retrying
       surface: gui.web
     - &id21092
@@ -173910,12 +173910,12 @@ assertions:
       surface: rest_api
     - &id21971
       path: backend/tests/test_async_skill_continuation.py
-      line: 1212
+      line: 1214
       name: test_single_oversized_file_read_reaches_the_model_without_middle_lines
       surface: rest_api
     - &id21972
       path: backend/tests/test_async_skill_continuation.py
-      line: 1264
+      line: 1274
       name: test_base_project_instruction_is_metadata_only_in_continuation_queues
       surface: rest_api
     - &id21973
@@ -176280,12 +176280,12 @@ assertions:
     supporting_tests:
     - &id22223
       path: backend/tests/test_async_skill_continuation.py
-      line: 1296
+      line: 1306
       name: test_async_embed_instruction_omits_results_view_for_non_visual_skill
       surface: gui.web
     - &id22224
       path: backend/tests/test_async_skill_continuation.py
-      line: 1314
+      line: 1324
       name: test_async_embed_instruction_includes_results_view_for_visual_skill
       surface: gui.web
     - &id22225
@@ -177486,12 +177486,12 @@ assertions:
     supporting_tests:
     - &id22390
       path: backend/tests/test_async_skill_continuation.py
-      line: 1296
+      line: 1306
       name: test_async_embed_instruction_omits_results_view_for_non_visual_skill
       surface: gui.web
     - &id22391
       path: backend/tests/test_async_skill_continuation.py
-      line: 1314
+      line: 1324
       name: test_async_embed_instruction_includes_results_view_for_visual_skill
       surface: gui.web
     - &id22392
