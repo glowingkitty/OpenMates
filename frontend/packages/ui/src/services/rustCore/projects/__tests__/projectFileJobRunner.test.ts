@@ -65,7 +65,9 @@ describe('projectFileJobRunner', () => {
 		await vi.waitFor(() => expect(deps.send).toHaveBeenCalledWith('project_file_operation_claim', { operation_id: 'op1' }));
 		expect(deps.requestWrite).toHaveBeenCalledWith({ projectId: 'p1', chatId: 'c1', mutation });
 		expect(deps.decide).toHaveBeenCalledWith('c1', 'op1', true,
-			{ projectId: 'p1', enabled: true, memories: [], sealed: null, mappings: [{ placeholder: 'x' }] });
+			{ projectId: 'p1', enabled: true, memories: [], sealed: null, mappings: [{ placeholder: 'x' }] },
+			// The answered prompt travels back so a core client that lost it can still act on it.
+			expect.objectContaining({ kind: 'write', operation_id: 'op1', chat_id: 'c1' }));
 		expect(deps.onApplied).toHaveBeenCalledWith({ projectId: 'p1', chatId: 'c1', mutation });
 		expect(deps.onFilesChanged).toHaveBeenCalledWith('p1');
 	});
@@ -76,7 +78,8 @@ describe('projectFileJobRunner', () => {
 			requestRead: vi.fn(async () => false)
 		});
 		await runner.request(EVENT);
-		await vi.waitFor(() => expect(deps.decide).toHaveBeenCalledWith('c1', 'op1', false, expect.objectContaining({ projectId: 'p1' })));
+		await vi.waitFor(() => expect(deps.decide).toHaveBeenCalledWith('c1', 'op1', false, expect.objectContaining({ projectId: 'p1' }),
+			expect.objectContaining({ kind: 'read', path: '.env' })));
 		expect(deps.requestRead).toHaveBeenCalledWith({ projectId: 'p1', sourceId: 's1', chatId: 'c1', operationId: 'op1', path: '.env' });
 	});
 

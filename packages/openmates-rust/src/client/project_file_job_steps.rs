@@ -101,7 +101,9 @@ impl Client {
 
     /// Apply the user's answer to a pending prompt. Accept returns a `claim`
     /// (a new lease is mandatory), decline a `reject`; an unknown operation
-    /// yields an empty step.
+    /// yields an empty step. `shown` is the prompt the shell displayed: when
+    /// this Client lost the pending prompt (another or a replaced Client ran
+    /// the step), it is re-recorded from it, for this chat and operation only.
     ///
     /// # Errors
     /// None today; kept fallible for the binding contract.
@@ -110,8 +112,12 @@ impl Client {
         chat_id: &str,
         operation_id: &str,
         accept: bool,
+        shown: Option<&Value>,
     ) -> Result<ProjectFileJobStep> {
         let mut state = self.file_job_chats.take(chat_id, true);
+        if let Some(prompt) = shown.filter(|p| p["chat_id"] == chat_id && p["operation_id"] == operation_id) {
+            state.approvals.restore_shown(prompt);
+        }
         let mut step = ProjectFileJobStep::default();
         if let Some((name, scope_value, finished)) = state.approvals.decide(operation_id, accept) {
             if finished {

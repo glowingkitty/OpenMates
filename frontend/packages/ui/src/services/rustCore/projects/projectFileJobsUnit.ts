@@ -31,7 +31,7 @@ const AFFINITY_CHATS = 32;
 /** BrowserCoreClient export of browser_project_file_jobs.rs (steps resolve to JSON). */
 export interface ProjectFileJobsClient {
 	project_file_job_step(handle: string, generation: number, kind: string, eventJson: string, interactive: boolean): Promise<string>;
-	project_file_job_decide(handle: string, generation: number, chatId: string, operationId: string, accept: boolean): Promise<string>;
+	project_file_job_decide(handle: string, generation: number, chatId: string, operationId: string, accept: boolean, shownJson: string | null): Promise<string>;
 	project_file_job_set_privacy(handle: string, generation: number, chatId: string, projectId: string, enabled: boolean, memoriesJson: string, sealed: string | null): Promise<void>;
 	project_file_job_set_mappings(handle: string, generation: number, chatId: string, mappingsJson: string): void | Promise<void>;
 	project_create_step(handle: string, generation: number, kind: string, eventJson: string): Promise<string>;
@@ -219,7 +219,7 @@ export function createProjectFileJobsHandlers(principal: string, deps: ProjectFi
 			});
 		},
 		async decide(payload) {
-			const request = payload as { chatId?: unknown; operationId?: unknown; accept?: unknown; privacy?: unknown } | null;
+			const request = payload as { chatId?: unknown; operationId?: unknown; accept?: unknown; privacy?: unknown; shown?: unknown } | null;
 			if (typeof request?.chatId !== 'string' || !request.chatId) throw new UnitRefusal('project_file_jobs_bad_chat');
 			if (typeof request.operationId !== 'string' || !request.operationId) throw new UnitRefusal('project_file_jobs_bad_operation');
 			if (typeof request.accept !== 'boolean') throw new UnitRefusal('project_file_jobs_bad_accept');
@@ -227,7 +227,8 @@ export function createProjectFileJobsHandlers(principal: string, deps: ProjectFi
 			const { chatId, operationId, accept } = request as { chatId: string; operationId: string; accept: boolean };
 			return withClient(chatId, async (client, handle, generation) => {
 				const privacyError = await installPrivacy(client, handle, generation, chatId, privacy);
-				const step = parseProjectFileJobStep(await client.project_file_job_decide(handle, generation, chatId, operationId, accept));
+				const step = parseProjectFileJobStep(await client.project_file_job_decide(handle, generation, chatId, operationId, accept,
+					isRecord(request.shown) ? JSON.stringify(request.shown) : null));
 				return privacyError ? { ...step, privacyError } : step;
 			});
 		},

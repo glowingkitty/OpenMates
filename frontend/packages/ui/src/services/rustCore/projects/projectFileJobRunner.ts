@@ -18,7 +18,9 @@ export interface ProjectFileJobRunnerDeps {
 	send: (event: string, payload: Record<string, unknown>) => void | Promise<void>;
 	isActiveChat: (chatId: string) => boolean;
 	step: (kind: ProjectFileJobEventKind, event: Record<string, unknown>, interactive: boolean, privacy: ProjectFileJobPrivacyInputs) => Promise<ProjectFileJobStep>;
-	decide: (chatId: string, operationId: string, accept: boolean, privacy: ProjectFileJobPrivacyInputs) => Promise<ProjectFileJobStep>;
+	/** `shown` is the prompt the user answered: the core re-records it if the answering client lost it. */
+	decide: (chatId: string, operationId: string, accept: boolean, privacy: ProjectFileJobPrivacyInputs,
+		shown: Record<string, unknown> | null) => Promise<ProjectFileJobStep>;
 	chatMappings: (chatId: string) => Promise<unknown[]>;
 	privacyMemories: () => unknown[];
 	privacyEnabled: () => boolean;
@@ -108,7 +110,8 @@ export function createProjectFileJobRunner(deps: ProjectFileJobRunnerDeps) {
 			return;
 		}
 		await enqueue(item.chat_id, async () => {
-			const step = await deps.decide(item.chat_id, item.operation_id, accepted, await privacyInputs(item.chat_id, item.project_id));
+			const step = await deps.decide(item.chat_id, item.operation_id, accepted, await privacyInputs(item.chat_id, item.project_id),
+				item);
 			console.info('[ProjectFiles] Decision answered', step.frames.length, 'frame(s)', step.prompts.length, 'prompt(s)');
 			await process(step);
 		});

@@ -60,7 +60,7 @@ export type ProjectFileJobsProtocol = {
 		response: ProjectFileJobStep;
 	};
 	decide: {
-		request: { chatId: string; operationId: string; accept: boolean; privacy: ProjectFileJobPrivacyInputs };
+		request: { chatId: string; operationId: string; accept: boolean; privacy: ProjectFileJobPrivacyInputs; shown?: Record<string, unknown> | null };
 		response: ProjectFileJobStep;
 	};
 	createStep: {

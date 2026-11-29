@@ -231,6 +231,30 @@ async fn ignored_read_prompts_then_accept_reclaims_and_executes_with_the_read_fl
 }
 
 #[tokio::test]
+async fn an_accept_on_a_client_that_lost_the_prompt_uses_the_shown_prompt() {
+    let (mut r, mut state) = (Runner::new(), interactive());
+    run(&mut r, &request("create_file"), &mut state).await;
+    let shown = state.approvals.take_prompts().remove(0);
+    // Another (or a replaced) core Client answers: no pending prompt there.
+    let mut other = interactive();
+    assert!(other.approvals.decide("op-1", true).is_none());
+    other.approvals.restore_shown(&shown);
+    let (name, scope, finished) = other.approvals.decide("op-1", true).unwrap();
+    assert_eq!((name, finished), ("project_file_operation_claim", false));
+    assert_eq!(scope["project_id"], PROJECT);
+    // Only the shown digest is granted: the next lease executes that proposal.
+    let frames = run(&mut r, &request("create_file"), &mut other).await;
+    assert_eq!(frames[0].1["status"], "completed");
+    let mut changed = shown.clone();
+    changed["proposal_commitment"] = json!("b".repeat(64));
+    let mut third = interactive();
+    third.approvals.restore_shown(&changed);
+    third.approvals.decide("op-1", true).unwrap();
+    let frames = run(&mut Runner::new(), &request("create_file"), &mut third).await;
+    assert_eq!(frames[0].1["status"], "awaiting_approval");
+}
+
+#[tokio::test]
 async fn non_interactive_frames_stay_awaiting_then_reject() {
     let (mut r, mut state) = (Runner::new(), FileJobState::default());
     let frames = run(&mut r, &request("create_file"), &mut state).await;
