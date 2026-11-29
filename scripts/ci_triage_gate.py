@@ -14,13 +14,22 @@ means the same spec and chat, since retries normally carry small tweaks.
 The daily batch is exempt. Switch: `logs/ci-coordinator/triage-gate.json`
 `{"enabled": true}` (missing or unreadable = off).
 
-Loop brake (owner decision, 23 Nov, receipt 5096e6d1abf8b55f): once a target
-failed LOOP_BRAKE_AT times in a row for this chat (since its last success,
-triage notes do not reset this count), a triage note no longer opens it. The
-chat stops and sends the owner ONE question push (the failure in one sentence
-and its recommendation). Only `--after-owner-answer <receipt>`, a dev-connector
-receipt that `owner_message.py` verifies for this chat, opens it again; the
-answer is recorded like a note and starts the count over.
+Loop brake (owner decisions 23 Nov, receipt 5096e6d1abf8b55f, and 29 Nov):
+once a target failed LOOP_BRAKE_AT times in a row with the same diagnostics for
+this chat, a triage note no longer opens it and retrying the same attempt is
+refused. The chat does NOT ask the owner whether to keep going: it writes down
+what it learned and switches to a genuinely different approach (more
+diagnostics, a different hypothesis, a smaller reproduction), passed as
+`--new-approach "<what was learned; what is different now>"`. The text must be
+new for this target (an approach already tried is refused); it is recorded as
+a note of kind "approach" and starts the identical-failure count over.
+
+Cost cap: once a target failed ATTEMPT_CAP times in total for this chat since
+its last success (different diagnostics, triage and approach notes do not
+reset this count), the chat stops and sends the owner ONE plain question push
+with the cause and the options. Only `--after-owner-answer <receipt>`, a
+dev-connector receipt that `owner_message.py` verifies for this chat, opens it
+again; the answer is recorded and starts both counts over.
 """
 
 from __future__ import annotations
@@ -35,6 +44,8 @@ from pathlib import Path
 
 FAILURES_BEFORE_TRIAGE = 2
 LOOP_BRAKE_AT = 3
+ATTEMPT_CAP = 10
+MIN_APPROACH_LENGTH = 40
 MIN_CAUSE_LENGTH = 20
 GATED_MODES = frozenset({"e2e", "component", "pytest", "vitest", "visual-smoke", "artifact"})
 EXEMPT_OWNERS = frozenset({"daily"})
@@ -66,7 +77,7 @@ def read_notes(path: Path):
             yield note
 
 
-def _notes(path: Path, owner: str, mode: str, kinds: frozenset[str] = frozenset({"triage", "owner"})) -> dict[str, float]:
+def _notes(path: Path, owner: str, mode: str, kinds: frozenset[str] = frozenset({"triage", "owner", "approach"})) -> dict[str, float]:
     """Latest note time per target for this owner and mode (notes without a kind are triage notes)."""
     latest: dict[str, float] = {}
     for note in read_notes(path):
@@ -130,10 +141,11 @@ def blocked_targets(queue_path: Path, owner: str, mode: str, targets: list[str])
 
 
 def braked_targets(queue_path: Path, owner: str, mode: str, targets: list[str], *, signature=None) -> dict[str, list[str]]:
-    """Targets at the loop brake: LOOP_BRAKE_AT+ failures in a row since the last success or owner answer."""
+    """Targets needing a new approach: LOOP_BRAKE_AT+ identical failures in a row since the last
+    success, owner answer or recorded new approach."""
     if not _active(queue_path, owner, mode, targets):
         return {}
-    answered = _notes(notes_path(queue_path), owner, mode, kinds=frozenset({"owner"}))
+    answered = _notes(notes_path(queue_path), owner, mode, kinds=frozenset({"owner", "approach"}))
     rows = _rows(queue_path, owner, mode)
     runs = _failure_runs(rows, targets, answered)
     candidates = {target for target, jobs in runs.items() if len(jobs) >= LOOP_BRAKE_AT}
@@ -180,10 +192,26 @@ def evidence_candidates(queue_path: Path, owner: str, mode: str, targets: list[s
     """Recent jobs whose evidence can establish a three-failure streak."""
     if not _active(queue_path, owner, mode, targets):
         return set()
-    answered = _notes(notes_path(queue_path), owner, mode, kinds=frozenset({"owner"}))
+    answered = _notes(notes_path(queue_path), owner, mode, kinds=frozenset({"owner", "approach"}))
     runs = _failure_runs(_rows(queue_path, owner, mode), targets, answered)
     return {job for jobs in runs.values() if len(jobs) >= LOOP_BRAKE_AT for job in jobs[-LOOP_BRAKE_AT:]}
 
+
+def capped_targets(queue_path: Path, owner: str, mode: str, targets: list[str]) -> dict[str, list[str]]:
+    """Targets at the cost cap: ATTEMPT_CAP+ failures since the last success or owner answer."""
+    if not _active(queue_path, owner, mode, targets):
+        return {}
+    answered = _notes(notes_path(queue_path), owner, mode, kinds=frozenset({"owner"}))
+    runs = _failure_runs(_rows(queue_path, owner, mode), targets, answered)
+    return {target: failed for target, failed in runs.items() if len(failed) >= ATTEMPT_CAP}
+
+def tried_approaches(queue_path: Path, owner: str, mode: str, target: str) -> set[str]:
+    return {_normal(note.get("approach", "")) for note in read_notes(notes_path(queue_path))
+            if note.get("kind") == "approach" and note.get("owner") == owner and note.get("mode") == mode
+            and target in (note.get("targets") or [])}
+
+def _normal(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", (text or "").casefold()))
 
 def brake_path(root: Path, chat_id: str) -> Path:
     return root / "logs" / "ci-coordinator" / "loop-brakes" / f"{chat_id}.json"
@@ -227,20 +255,33 @@ def already_asked(root: Path, chat_id: str, brake: dict) -> bool:
     return marker.get("kind") == "❓" and float(marker.get("ts", 0)) >= float(brake.get("started", 0))
 
 
-def brake_refusal(braked: dict[str, list[str]], *, asked: bool = False) -> str:
+def switch_refusal(braked: dict[str, list[str]]) -> str:
     ids = [job_id for failed in braked.values() for job_id in failed[-LOOP_BRAKE_AT:]]
-    listed = ", ".join(f"{target} ({len(failed)} failures in a row)" for target, failed in braked.items())
-    if asked:
-        return (f"Loop brake: {listed}. The owner was already asked. Wait for the answer and resubmit "
-                "with --after-owner-answer <receipt>.")
+    listed = ", ".join(f"{target} ({len(failed)} identical failures in a row)" for target, failed in braked.items())
     return (
-        f"Loop brake: {listed}. Stop retrying. Read the failures once (`python3 scripts/ci_coordinator.py "
-        f"failures {' '.join(ids)}`), then send Marco ONE question push with the failure in one sentence and "
-        "your recommendation: `python3 scripts/agent_question.py ask --question \"<failure in one sentence>?\" "
-        "--recommendation \"<what you recommend>\"`, and end your turn without further retries. When his "
-        "answer arrives through the dev connector, resubmit with --after-owner-answer <its receipt>."
+        f"Loop brake: {listed}. Do not retry the same attempt and do not ask Marco whether to keep going. "
+        f"Read the failures (`python3 scripts/ci_coordinator.py failures {' '.join(ids)}`), write down what "
+        "you learned, and switch to a genuinely different approach: more diagnostics, a different "
+        "hypothesis, or a smaller reproduction. Resubmit with --new-approach \"<what you learned; what is "
+        "different now>\". Ask Marco only for a real decision (product choice, money, credentials, something "
+        f"only he can do, or a risk). After {ATTEMPT_CAP} failed attempts the cost cap stops the target."
     )
 
+def brake_refusal(braked: dict[str, list[str]], *, asked: bool = False) -> str:
+    """Refusal at the cost cap: the one case where the chat stops and asks the owner."""
+    ids = [job_id for failed in braked.values() for job_id in failed[-LOOP_BRAKE_AT:]]
+    listed = ", ".join(f"{target} ({len(failed)} failed attempts)" for target, failed in braked.items())
+    if asked:
+        return (f"Cost cap: {listed}. The owner was already asked. Wait for the answer and resubmit "
+                "with --after-owner-answer <receipt>.")
+    return (
+        f"Cost cap: {listed}, the limit is {ATTEMPT_CAP}. Stop. Read the latest failures (`python3 "
+        f"scripts/ci_coordinator.py failures {' '.join(ids)}`), note what you tried and learned in the Task, "
+        "then send Marco ONE plain question push with the cause and the options: `python3 "
+        "scripts/agent_question.py ask --question \"<cause in one sentence; which option?>\" --option "
+        "\"<option 1>\" --option \"<option 2>\"` (or --recommendation), and end your turn. When his answer "
+        "arrives through the dev connector, resubmit with --after-owner-answer <its receipt>."
+    )
 
 def verify_owner_answer(receipt: str, chat_id: str) -> tuple[bool, str]:
     """(verified, reason) for a dev-connector receipt issued for this chat."""
@@ -273,24 +314,42 @@ def _append_note(queue_path: Path, note: dict) -> None:
 
 
 def check(queue_path: Path, owner: str, mode: str, targets: list[str], cause: str, *, owner_answer: str = "",
-          chat_id: str = "", clock=time.time, verify=verify_owner_answer) -> None:
-    """Raise ValueError when the loop brake holds or triage is missing; record notes and answers."""
-    braked = braked_targets(queue_path, owner, mode, targets)
-    if braked:
+          chat_id: str = "", new_approach: str = "", clock=time.time, verify=verify_owner_answer) -> None:
+    """Raise ValueError at the cost cap, the loop brake or missing triage; record notes and answers."""
+    root = queue_path.parent.parent.parent
+    capped = capped_targets(queue_path, owner, mode, targets)
+    if capped:
         receipt = (owner_answer or "").strip()
         if not receipt:
-            brake = register_brake(queue_path, chat_id, braked)
-            raise ValueError(brake_refusal(braked, asked=already_asked(queue_path.parent.parent.parent, chat_id, brake)))
+            brake = register_brake(queue_path, chat_id, capped)
+            raise ValueError(brake_refusal(capped, asked=already_asked(root, chat_id, brake)))
         if any(note.get("receipt") == receipt for note in read_notes(notes_path(queue_path))):
-            raise ValueError("The owner receipt was already used for a previous loop brake.")
+            raise ValueError("The owner receipt was already used for a previous cost cap.")
         verified, reason = verify(receipt, chat_id)
         if not verified:
             raise ValueError(f"--after-owner-answer {receipt}: not the owner's answer to this chat ({reason}).")
         _append_note(queue_path, {"created": clock(), "owner": owner, "mode": mode, "kind": "owner",
-                                  "targets": sorted(braked), "receipt": receipt,
+                                  "targets": sorted(capped), "receipt": receipt,
+                                  "failed_jobs": {target: failed for target, failed in capped.items()}})
+        if active_brake(root, chat_id):
+            brake_path(root, chat_id).unlink(missing_ok=True)
+        return
+    braked = braked_targets(queue_path, owner, mode, targets)
+    if braked:
+        approach = (new_approach or "").strip()
+        if not approach:
+            raise ValueError(switch_refusal(braked))
+        if len(approach) < MIN_APPROACH_LENGTH:
+            raise ValueError(f"--new-approach needs what you learned and what is different now "
+                             f"(at least {MIN_APPROACH_LENGTH} characters).")
+        repeated = [target for target in braked
+                    if _normal(approach) in tried_approaches(queue_path, owner, mode, target)]
+        if repeated:
+            raise ValueError(f"--new-approach was already tried for {', '.join(repeated)}. Retrying the same "
+                             "attempt is refused: pick a genuinely different approach.")
+        _append_note(queue_path, {"created": clock(), "owner": owner, "mode": mode, "kind": "approach",
+                                  "targets": sorted(braked), "approach": approach[:2000],
                                   "failed_jobs": {target: failed for target, failed in braked.items()}})
-        if active_brake(queue_path.parent.parent.parent, chat_id):
-            brake_path(queue_path.parent.parent.parent, chat_id).unlink(missing_ok=True)
         return
     blocked = blocked_targets(queue_path, owner, mode, targets)
     if not blocked:

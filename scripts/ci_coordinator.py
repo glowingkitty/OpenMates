@@ -2297,7 +2297,12 @@ def main():
     submit.add_argument(
         "--after-owner-answer",
         default="",
-        help="dev-connector receipt of the owner's answer, required after the loop brake (3 failures in a row)",
+        help="dev-connector receipt of the owner's answer, required at the cost cap (10 failed attempts of a target)",
+    )
+    submit.add_argument(
+        "--new-approach",
+        default="",
+        help="what you learned and the genuinely different approach, required after 3 identical failures in a row",
     )
     submit.add_argument(
         "--keep-queued-generations",
@@ -2482,7 +2487,7 @@ def main():
         try:
             loop_brake_evidence(queue, root, args.session, args.mode, args.spec)
             ci_triage_gate.check(queue.path, args.session, args.mode, args.spec, args.after_triage,
-                                 owner_answer=args.after_owner_answer,
+                                 owner_answer=args.after_owner_answer, new_approach=args.new_approach,
                                  chat_id=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
         except ValueError as refusal:
             print(str(refusal), file=sys.stderr)
@@ -2635,18 +2640,21 @@ def main():
             print_set_summary(args.ids, states, receipts, as_json=args.json)
         import ci_triage_gate
 
-        brakes = {}
+        brakes, capped = {}, {}
         for row in rows:
             if row["state"] == "failure":
                 targets = row["specs"]
                 if isinstance(targets, str):
                     targets = json.loads(targets)
+                capped.update(ci_triage_gate.capped_targets(queue.path, row["owner"], row["mode"], targets))
                 brakes.update(loop_brake_evidence(queue, root, row["owner"], row["mode"], targets))
-        if brakes:
+        if capped:
             chat_id = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-            brake = ci_triage_gate.register_brake(queue.path, chat_id, brakes)
+            brake = ci_triage_gate.register_brake(queue.path, chat_id, capped)
             asked = ci_triage_gate.already_asked(root, chat_id, brake)
-            print(ci_triage_gate.brake_refusal(brakes, asked=asked), file=sys.stderr)
+            print(ci_triage_gate.brake_refusal(capped, asked=asked), file=sys.stderr)
+        elif brakes:
+            print(ci_triage_gate.switch_refusal(brakes), file=sys.stderr)
         return 0 if all(state == "success" for state in states) else 1
     elif args.action == "failures":
         from ci_failures import collect, render

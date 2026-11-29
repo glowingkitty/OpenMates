@@ -584,7 +584,7 @@ def _durable(root: Path, attach: list[str], chat_id: str, now: float) -> list[st
 
 
 def send_with_loop_brake(args: argparse.Namespace, root: Path, chat_id: str) -> str | None:
-    """Send at most one question for an active loop brake, including queued delivery."""
+    """Send at most one question for an active cost cap (ci_triage_gate), including queued delivery."""
     import ci_triage_gate
 
     brake = ci_triage_gate.active_brake(root, chat_id)

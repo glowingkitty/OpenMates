@@ -74,35 +74,79 @@ def test_gate_is_off_without_the_switch(tmp_path):
     gate.check(queue, "s1", "e2e", ["a.spec.ts"], "")
 
 
-def test_loop_brake_after_three_failures_a_triage_note_does_not_open_it(tmp_path):
-    """Owner decision 23 Nov (receipt 5096e6d1abf8b55f): third failure in a row stops the chat."""
-    queue = make_queue(tmp_path, [job("j1", "failure", 1), job("j2", "failure", 2)])
-    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "the selector waited for a stale toast; now waits for the row",
-               clock=lambda: 3)
+def chat_queue(tmp_path, jobs):
+    """Queue inside tmp_path/logs/ci-coordinator so brake records stay inside tmp_path."""
+    path = tmp_path / "logs/ci-coordinator"
+    path.mkdir(parents=True)
+    return make_queue(path, jobs)
+
+
+def add_failure(queue, key, created):
     db = sqlite3.connect(queue)
-    db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?)", job("j3", "failure", 4))
+    db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,?,?)", job(key, "failure", created))
     db.commit()
     db.close()
+
+
+def test_loop_brake_after_three_failures_asks_for_a_new_approach_not_the_owner(tmp_path):
+    """Owner decision 29 Nov: three identical failures switch the approach; they never ask "keep going?"."""
+    queue = chat_queue(tmp_path, [job("j1", "failure", 1), job("j2", "failure", 2)])
+    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "the selector waited for a stale toast; now waits for the row",
+               clock=lambda: 3)
+    add_failure(queue, "j3", 4)
     with pytest.raises(ValueError) as refused:
         gate.check(queue, "s1", "e2e", ["a.spec.ts"], "another long enough cause for the next try")
     text = str(refused.value)
-    assert "Loop brake" in text and "agent_question.py ask" in text and "failures j1 j2 j3" in text
-    assert "--after-owner-answer" in text
+    assert "Loop brake" in text and "failures j1 j2 j3" in text and "--new-approach" in text
+    assert "do not ask Marco whether to keep going" in text
+    assert "agent_question.py ask" not in text and "--after-owner-answer" not in text
+    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "", chat_id="0e18f632-6225-4c90-a83d-dd2ee0ae089d",
+               new_approach="Different hypothesis: the worker is never started, check its startup log first.")
+    assert not gate.active_brake(tmp_path, "0e18f632-6225-4c90-a83d-dd2ee0ae089d")
 
 
-def test_only_a_verified_owner_answer_opens_the_brake_and_restarts_the_count(tmp_path):
+def test_a_new_approach_opens_the_brake_once_and_cannot_be_reused(tmp_path):
     queue = make_queue(tmp_path, [job("j1", "failure", 1), job("j2", "failure", 2), job("j3", "failure", 3)])
+    with pytest.raises(ValueError, match="at least"):
+        gate.check(queue, "s1", "e2e", ["a.spec.ts"], "", new_approach="retry")
+    approach = "Same timeout each run; add worker logs and reproduce with one message instead of the full flow."
+    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "", new_approach=approach, clock=lambda: 3.5)
+    note = json.loads(gate.notes_path(queue).read_text().splitlines()[-1])
+    assert note["kind"] == "approach" and note["approach"] == approach
+    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "")  # the identical streak and triage count start over
+    for n, key in enumerate(("j4", "j5", "j6"), 4):
+        add_failure(queue, key, n)
+    with pytest.raises(ValueError, match="already tried"):
+        gate.check(queue, "s1", "e2e", ["a.spec.ts"], "", new_approach=approach.upper() + "!")
+    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "",
+               new_approach="Logs show the worker never gets the job; test the queue routing in isolation now.",
+               clock=lambda: 7)
+
+
+def test_cost_cap_stops_after_ten_failures_and_needs_the_owner(tmp_path):
+    queue = chat_queue(tmp_path, [job(f"j{n}", "failure", n) for n in range(1, gate.ATTEMPT_CAP + 1)])
+    chat = "0e18f632-6225-4c90-a83d-dd2ee0ae089d"
+    with pytest.raises(ValueError) as refused:
+        gate.check(queue, "s1", "e2e", ["a.spec.ts"], "", chat_id=chat,
+                   new_approach="A completely different hypothesis that would normally open the brake.")
+    text = str(refused.value)
+    assert "Cost cap" in text and "agent_question.py ask" in text and "--after-owner-answer" in text
+    assert gate.active_brake(tmp_path, chat)["targets"] == {"a.spec.ts": [f"j{n}" for n in range(1, 11)]}
+
+
+def test_only_a_verified_owner_answer_opens_the_cost_cap_and_restarts_the_count(tmp_path):
+    queue = make_queue(tmp_path, [job(f"j{n}", "failure", n) for n in range(1, gate.ATTEMPT_CAP + 1)])
     with pytest.raises(ValueError) as refused:
         gate.check(queue, "s1", "e2e", ["a.spec.ts"], "", owner_answer="abc", chat_id="c1",
                    verify=lambda receipt, chat: (False, "issued for another chat"))
     assert "not the owner's answer" in str(refused.value)
     seen = []
-    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "", owner_answer="abc", chat_id="c1", clock=lambda: 10,
+    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "", owner_answer="abc", chat_id="c1", clock=lambda: 20,
                verify=lambda receipt, chat: seen.append((receipt, chat)) or (True, "VERIFIED"))
     assert seen == [("abc", "c1")]
     notes = [json.loads(line) for line in (tmp_path / "triage-notes.jsonl").read_text().splitlines()]
     assert notes[-1]["kind"] == "owner" and notes[-1]["receipt"] == "abc"
-    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "")  # after the answer: no brake and no triage due
+    gate.check(queue, "s1", "e2e", ["a.spec.ts"], "")  # after the answer: no cap, brake or triage due
 
 
 def test_brake_is_off_with_the_gate_switch_off(tmp_path):

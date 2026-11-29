@@ -161,15 +161,24 @@ it until you diagnose the cause (`ci_coordinator.py failures <ids>`,
 `test-failure-triager`, `e2e-test-investigator`) and pass
 `--after-triage "<cause found and what this run changes>"`
 (`scripts/ci_triage_gate.py`, notes in `logs/ci-coordinator/triage-notes.jsonl`,
-switch `logs/ci-coordinator/triage-gate.json`). Loop brake (owner, 23 Nov): at
-the third identical failure in a row, Claude and Codex stop retrying. For
-coordinated CI, `wait` reports the brake and `submit` refuses even with
-`--after-triage`. For proofs outside the coordinator, compare the failure
-diagnostics yourself. Send Marco ONE ❓
-push (`agent_question.py ask`, the failure in one sentence plus your
-recommendation) and end the turn; resubmit only with `--after-owner-answer
-<receipt>` of his dev-connector answer, which `owner_message.py` must verify
-for this chat. Ask before unrelated infrastructure repair, uncertain expected
+switch `logs/ci-coordinator/triage-gate.json`). Loop brake (owner, 23 and 29 Nov): at
+the third identical failure in a row, Claude and Codex stop repeating that
+attempt but do NOT ask Marco whether to keep going. They write down what they
+learned (Task activity or the chat) and switch to a genuinely different
+approach: more diagnostics, a different hypothesis, or a smaller reproduction.
+For coordinated CI, `wait` reports the brake and `submit` refuses even with
+`--after-triage` until it carries `--new-approach "<what you learned; what is
+different now>"`; an approach already tried for that target is refused. For
+proofs outside the coordinator, compare the failure diagnostics yourself and
+apply the same rule. `agent_question.py ask` refuses "keep going?" questions
+whose recommendation is yes: ask Marco only for a real decision (product
+choice, money, credentials, something only he can do, or a risk). Cost cap:
+after 10 failed attempts of one target since its last success (new approaches
+do not reset it), `submit` stops; send Marco ONE plain ❓ push with the cause
+and the options (`agent_question.py ask`) and end the turn; resubmit only with
+`--after-owner-answer <receipt>` of his dev-connector answer, which
+`owner_message.py` must verify for this chat. The existing E2B and spend guards
+stay as they are. Ask before unrelated infrastructure repair, uncertain expected
 behavior or material scope growth; keep the patch and evidence.
 
 ## E2E recording delivery (web, component, CLI)

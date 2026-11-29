@@ -185,10 +185,16 @@ when a skill or this file points to it.
 - Existing logs/screenshots/failures are enough to start a fix. After two
   failed attempts with the same approach, reassess; after two failures in a row
   of one spec, submit refuses it until you diagnose the cause and pass
-  `--after-triage "<cause>"`. Loop brake: after three identical failures of the same proof or test, stop and send Marco one ❓
-  push (the failure in one sentence plus your recommendation); only his answer's
-  receipt (`--after-owner-answer <receipt>`) reopens it. Ask before unrelated
-  infrastructure repair or material scope growth.
+  `--after-triage "<cause>"`. Loop brake (owner, 29 Nov): after three identical
+  failures of the same proof or test, never ask Marco "keep going?". Stop
+  repeating that attempt, write down what you learned and switch to a genuinely
+  different approach (more diagnostics, another hypothesis, a smaller repro):
+  `--new-approach "<learned; what differs>"`; an unchanged retry is refused.
+  Ask Marco only for a real decision (product choice, money, credentials,
+  something only he can do, a risk). Cost cap: after 10 failed attempts of one
+  target, stop and send ONE plain ❓ with the cause and options; only his
+  answer's receipt (`--after-owner-answer <receipt>`) reopens it. Ask before
+  unrelated infrastructure repair or material scope growth.
 - Final reply shows proof for the exact deployed commit: per requested flow, the
   latest successful E2E video link plus 1-3 screenshots attached with
   `SendUserFile` (view them first and name visible defects). Never substitute

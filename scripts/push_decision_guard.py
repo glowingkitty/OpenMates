@@ -23,6 +23,19 @@ ANSWER = re.compile(
     r"no need to ask|approval is already given|do not (?:deploy|run|ship|merge|continue)|"
     r"skip (?:the )?(?:tests?|proof|verification)|make sure|please (?:run|deploy|ship|retry|requeue))\b"
 )
+# Owner, 29 Nov: a "keep going?" push the chat would answer yes itself cost 13 idle hours.
+CONTINUE = re.compile(
+    r"(?i)\b(?:keep (?:going|debugging|trying|working|investigating|digging|retrying|at it)|"
+    r"continue(?: (?:debugging|working|investigating|trying|retrying|digging|with (?:the |this )?"
+    r"(?:fix|debugging|investigation|work|attempts?)))?\s*\?|"
+    r"continue (?:debugging|working|investigating|trying|retrying|digging)|"
+    r"carry on|try again|retry|another (?:attempt|try|round)|stop (?:debugging|trying|here)|give up)"
+)
+RISK = re.compile(r"(?i)\b(?:production|prod|money|paid|pay|cost|budget|spend|credentials?|password|token|"
+                  r"api key|delete|drop|merge|release|account|customer|user data)\b")
+YES = re.compile(r"(?i)^\W*(?:yes|yep|yeah|continue|keep (?:going|debugging|trying)|proceed|retry|go on|"
+                 r"carry on|try again|resume)\b")
+NO_LIST = {"no", "stop", "give up", "pause"}
 BARE_ANSWER = re.compile(r"(?i)^\s*(?:yes|no|approved|go ahead|do it|waived)[.!\s]*$")
 WAIVER = re.compile(r"(?i)\b(?:waiv\w*|skip\w*|without (?:a |the )?(?:test|proof|verification))\b")
 APPROVAL = re.compile(r"(?i)\b(?:approve\w*|waiv\w*|permission|may (?:i|we)|go-ahead|sign[- ]off)\b")
@@ -43,6 +56,13 @@ def shape_error(question: str, recommendation: str, options: list[str]) -> str:
         return "An ask push needs one clear question ending in a question mark."
     if INVITATION.fullmatch(question):
         return "An ask push needs a decision Marco must make."
+    choices = {option.strip(" .").casefold() for option in options}
+    if CONTINUE.search(question) and not RISK.search(question) and (YES.match(recommendation) or (
+            not recommendation.strip() and choices and all(YES.match(c) or c in NO_LIST for c in choices))):
+        return ("Do not ask Marco whether to keep going: when your answer is yes, write down what you learned "
+                "and switch to a genuinely different approach (more diagnostics, a different hypothesis, a "
+                "smaller reproduction). Ask only for a real decision: product choice, money, credentials, "
+                "something only Marco can do, or a risk.")
     generic = {"open the chat and answer", "your choice", "you decide", "none", "n/a"}
     suggestion = recommendation.strip(" .").casefold()
     if (not suggestion or suggestion in generic or "?" in suggestion) and len(set(options)) < 2:

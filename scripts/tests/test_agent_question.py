@@ -407,12 +407,26 @@ def test_loop_brake_questions_are_deduplicated(root, monkeypatch):
     ("Deploy now?", "", [], "recommendation or two"),
     ("Deploy now?", "open the chat and answer", [], "recommendation or two"),
     ("Deploy now?", "", ["yes", "yes"], "recommendation or two"),
+    # Owner, 29 Nov: "keep going?" with the chat's own yes is not a decision for Marco.
+    ("Keep debugging the remote-access flow?", "yes", [], "whether to keep going"),
+    ("Should I continue?", "yes, continue", [], "whether to keep going"),
+    ("Retry the preview spec?", "", ["yes", "no"], "whether to keep going"),
 ])
 def test_invalid_ask_never_posts(root, question, recommendation, options, error):
     with pytest.raises(aq.QuestionError, match=error):
         aq.send(args(question=question, recommendation=recommendation, option=options),
                 root, "chat-1", 1000, post=lambda **_: pytest.fail("posted"))
     assert not aq.marker_path(root, "chat-1").exists()
+
+
+@pytest.mark.parametrize(("question", "recommendation"), [
+    ("Proceed with the migration on production?", "yes"),
+    ("Retry the paid provider call, it costs money?", "yes"),
+    ("Keep debugging or drop the flaky spec?", "drop the spec"),
+])
+def test_real_decisions_about_continuing_still_go_out(root, question, recommendation):
+    message = aq.send(args(question=question, recommendation=recommendation, dry_run=True), root, "chat-1", 1000)
+    assert message.startswith("❓")
 
 
 def test_options_are_visible_when_they_are_the_basis_for_the_decision(root):
