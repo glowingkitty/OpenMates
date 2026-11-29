@@ -385,6 +385,19 @@ enum NativeStartupBenchmark {
     private static var tappedChatID: String?
     private static var tapUptimeMS = 0
     private static var tapReadableUptimeMS = 0
+    /// After a tap: the chat view's history task began, then its `loadChat` call.
+    private static var tapHistoryTaskUptimeMS = 0
+    private static var tapLoadChatUptimeMS = 0
+
+    static func historyTaskStarted(chatID: String) {
+        guard isEnabled, tappedChatID == chatID, tapHistoryTaskUptimeMS == 0 else { return }
+        tapHistoryTaskUptimeMS = nowMS
+    }
+
+    static func loadChatStarted(chatID: String) {
+        guard isEnabled, tappedChatID == chatID, tapLoadChatUptimeMS == 0 else { return }
+        tapLoadChatUptimeMS = nowMS
+    }
 
     static func rowAppeared() {
         guard isEnabled, firstRowFrameUptimeMS == 0 else { return }
@@ -408,6 +421,8 @@ enum NativeStartupBenchmark {
         tappedChatID = chatID
         tapUptimeMS = nowMS
         tapReadableUptimeMS = 0
+        tapHistoryTaskUptimeMS = 0
+        tapLoadChatUptimeMS = 0
     }
 
     private static var nowMS: Int { Int(ProcessInfo.processInfo.systemUptime * 1_000) }
@@ -419,6 +434,8 @@ enum NativeStartupBenchmark {
             "first-message-frame-uptime-ms=\(firstMessageFrameUptimeMS)",
             "tap-uptime-ms=\(tapUptimeMS)",
             "tap-readable-uptime-ms=\(tapReadableUptimeMS)",
+            "tap-history-task-uptime-ms=\(tapHistoryTaskUptimeMS)",
+            "tap-load-chat-uptime-ms=\(tapLoadChatUptimeMS)",
         ]).joined(separator: ";")
     }
 }

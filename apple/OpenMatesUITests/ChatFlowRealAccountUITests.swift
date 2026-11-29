@@ -889,6 +889,14 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         }, object: app)
         let result = XCTWaiter.wait(for: [readableMessage], timeout: 20)
         guard result == .completed else {
+            // Counts and flags only (no message text): why the rows are missing.
+            let state = app.descendants(matching: .any).matching(identifier: "startup-chat-history-state").firstMatch
+            let window = app.descendants(matching: .any).matching(identifier: "startup-selected-window-metrics").firstMatch
+            let diagnostics = XCTAttachment(string: "history: \(state.exists ? state.label : "missing")\n"
+                + "window: \(window.exists ? window.label : "missing")\n")
+            diagnostics.name = "Personal DevTest missing transcript state \(sample)"
+            diagnostics.lifetime = .keepAlways
+            add(diagnostics)
             XCTFail("The selected transcript must show a readable on-screen message. "
                     + "Message rows: \(messages.count), transcript present: \(transcript.exists)")
             return nil
@@ -905,6 +913,12 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         if tap >= selectionMS {
             firstContent["select_to_app_tap_ms"] = [tap - selectionMS]
             if readable >= tap { firstContent["app_tap_to_readable_frame_ms"] = [readable - tap] }
+            // Where the tap-to-open time goes: presentation gate, then the
+            // history task's preparation before loadChat.
+            let historyTask = Self.startupProbeInteger("tap-history-task-uptime-ms", probe: probe)
+            let loadChat = Self.startupProbeInteger("tap-load-chat-uptime-ms", probe: probe)
+            if historyTask >= tap { firstContent["app_tap_to_history_task_ms"] = [historyTask - tap] }
+            if loadChat >= historyTask, historyTask >= tap { firstContent["app_history_task_to_load_chat_ms"] = [loadChat - historyTask] }
         }
         try attachStartupTimings("Personal DevTest first-content timings \(sample)", firstContent)
         try recordCoreWindowStartupTimings(in: app, since: selection, name: "Personal DevTest selected window \(sample)",

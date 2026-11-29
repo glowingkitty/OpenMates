@@ -694,6 +694,23 @@ struct ChatView: View {
                 if ProcessInfo.processInfo.arguments.contains("--ui-test-startup-chat-readiness") {
                     NativeStartupSelectedWindowProbe(window: viewModel.coreWindow, chatId: chatId)
                         .id(chatId)
+                    // Why a selected transcript has no rows: counts and flags only.
+                    Color.clear.frame(width: 1, height: 1)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityIdentifier("startup-chat-history-state")
+                        .accessibilityLabel([
+                            "rendered=\(viewModel.messages.count)",
+                            "loading=\(viewModel.isLoading)",
+                            "error=\(viewModel.error != nil)",
+                            "presentation-ready=\(historyPresentationReady)",
+                            "core-during-presentation=\(startsCoreHistoryDuringPresentation)",
+                            "loaded-route=\(loadedRouteID == chatId)",
+                            "bound=\(viewModel.ownsCoreWindow(chatId))",
+                            "painted=\(viewModel.coreBinding.painted)",
+                            "window-chat=\(viewModel.coreWindow.chatId == chatId)",
+                            "window-attached=\(viewModel.coreWindow.isAttached)",
+                        ].joined(separator: ";") + ";")
+                        .allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -1008,6 +1025,9 @@ struct ChatView: View {
         }
         .task(id: "\(chatId):\(mayStartHistory)") {
             guard mayStartHistory else { return }
+            #if DEBUG
+            NativeStartupBenchmark.historyTaskStarted(chatID: chatId)
+            #endif
             await handleChatTask()
         }
         .task(id: authManager.currentUser?.id) {
@@ -1214,6 +1234,9 @@ struct ChatView: View {
         resetComposerForChatLoad()
         isPIIRevealed = false
         viewModel.configure(wsManager: wsManager, chatStore: chatStore)
+        #if DEBUG
+        NativeStartupBenchmark.loadChatStarted(chatID: chatId)
+        #endif
         await viewModel.loadChat(id: chatId, initialChat: initialChat, initialMessages: initialMessages, initialEmbeds: initialEmbeds)
         await catchUpNotificationCompletion()
         openInitialEmbedIfReady()
