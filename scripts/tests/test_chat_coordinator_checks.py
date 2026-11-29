@@ -156,6 +156,11 @@ def test_finished_chat_answering_continue_prompts_is_archived_not_woken(tmp_path
         user(prompt, -400), reply("This session has no unfinished work.", -390)])
     case = collect({CHAT: chat(transcript=str(path), last_activity=NOW - 390)})[CHAT]
     assert case["kind"] == "finished_loop" and not case["alert_only"]
+    watchdog_prompt = "The dev-host watchdog found unfinished work in this chat. Verify the current Task."
+    write(path, [user(prompt, -700), reply("Both self-tests are finished.", -690),
+                 user(watchdog_prompt, -400), reply("This session has no unfinished work.", -390)])
+    assert checks.finished_replies(path, (prompt, watchdog_prompt)) == 2  # both automated prompts count
+    assert checks.finished_replies(path, prompt) == 0
     write(path, [user(prompt, -700), reply("This chat is finished.", -690),
                  user(prompt, -400), reply("Not deployed yet; I will continue after the check.", -390)])
     assert collect({CHAT: chat(transcript=str(path), last_activity=NOW - 390)}) == {}

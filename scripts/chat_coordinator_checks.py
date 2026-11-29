@@ -161,8 +161,10 @@ def human_prompt_after(transcript: str | Path, since: float, iso) -> bool:
     return False
 
 
-def finished_replies(transcript: str | Path, continue_prompt: str) -> int:
-    """How many of the latest lifecycle continue prompts in a row were answered with 'finished'."""
+def finished_replies(transcript: str | Path, continue_prompt: str | tuple[str, ...]) -> int:
+    """How many of the latest automated continue prompts (lifecycle or watchdog) in a row were
+    answered with 'finished'."""
+    prefixes = tuple(text[:40] for text in ((continue_prompt,) if isinstance(continue_prompt, str) else continue_prompt))
     turns: list[tuple[str, str]] = []  # (prompt, final reply text)
     for row in _records(transcript) if transcript else []:
         text = " ".join(str(block.get("text", "")) for block in _content(row)
@@ -173,7 +175,7 @@ def finished_replies(transcript: str | Path, continue_prompt: str) -> int:
             turns[-1] = (turns[-1][0], text)
     count = 0
     for prompt, reply in reversed(turns):
-        if not prompt.startswith(continue_prompt[:40]) or not reply:
+        if not prompt.startswith(prefixes) or not reply:
             break
         if not FINISHED.search(reply) or UNFINISHED.search(reply):
             break
@@ -235,7 +237,7 @@ def age_text(seconds: float) -> str:
 
 
 def collect(live: dict, now: float, tasks: list[dict], push_rows: list[dict], *, waits: dict, lifecycle, screen,
-            continue_prompt: str, claude_home: Path) -> dict[str, dict]:
+            continue_prompt: str | tuple[str, ...], claude_home: Path) -> dict[str, dict]:
     """Coordinator incidents by chat id (see the module doc); `screen(chat)` dumps a pane ('' if none)."""
     bridges = bridge_ids(claude_home)
     config = lifecycle.load_config()

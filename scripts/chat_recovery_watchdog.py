@@ -588,7 +588,7 @@ def cycle(directory: Path, now: float, *, dry_run: bool = False, notify: bool = 
     # Chats that need Marco (dialog, safety guard, unanswered question) or are finished: never nudged.
     coordinated = coordinator_checks.collect(
         live, now, tasks, lifecycle._tail_records(root / agent_question.PUSH_LOG), waits=waits,
-        lifecycle=lifecycle, screen=pane_screen, continue_prompt=claude_chat_continue.CONTINUE_PROMPT,
+        lifecycle=lifecycle, screen=pane_screen, continue_prompt=(claude_chat_continue.CONTINUE_PROMPT, PROMPT, "The dev-host watchdog found"),
         claude_home=Path.home() / ".claude")
     protected.update(coordinated)
     snapshot, detected, transcripts, moved = observe.observations(
