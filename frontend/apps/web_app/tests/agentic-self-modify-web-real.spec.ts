@@ -127,6 +127,7 @@ async function approvePending(page: Page, testInfo: any, approvals: string[]): P
   while (pending > 0) {
     const card = writes.last();
     approvals.push(((await card.innerText().catch(() => '')) || '').split('\n').slice(0, 2).join(' | '));
+    console.log(`[self-modify] ${new Date().toISOString()} approving file card: ${approvals[approvals.length - 1]}`);
     await card.getByTestId('project-file-approve').click();
     await expect(writes).toHaveCount(pending - 1, { timeout: 60_000 });
     pending = await writes.count();

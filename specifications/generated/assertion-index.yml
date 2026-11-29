@@ -175394,7 +175394,7 @@ assertions:
     direct_tests:
     - &id22155
       path: frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
-      line: 204
+      line: 205
       name: 'laptop: add the Settings test message, see it on dev, remove it again'
       surface: gui.web
     supporting_tests:
