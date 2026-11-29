@@ -98,6 +98,7 @@ import { storageArchiveFetch } from "../config/api";
   import RemoteCommandReviewCard from './projects/RemoteCommandReviewCard.svelte';
   import { remoteCommandEntries, resolveRemoteCommandApproval, requestRemoteCommandStop } from '../stores/remoteCommandApprovalStore';
   import { projectFileApprovals, resolveProjectFileApproval } from '../stores/projectFileApprovalStore';
+  import { activeChatStore } from '../stores/activeChatStore';
   import { 
     appSettingsMemoriesPermissionStore,
     isPermissionDialogVisible,
@@ -389,6 +390,19 @@ import { storageArchiveFetch } from "../config/api";
   let messages = $state<InternalMessage[]>([]);
   // Image cards show the version valid at their message (core rule; no-op without the Rust core).
   $effect(() => publishChatMessageOrder(currentChatId, messages));
+
+  // The file job runner claims jobs for the active chat, so its approval card
+  // shows for that chat too (a new Project chat can lag behind in currentChatId).
+  let pendingProjectFileApprovals = $derived($projectFileApprovals.filter((entry) => entry.status === 'pending'
+    && (entry.request.chatId === currentChatId || entry.request.chatId === $activeChatStore)));
+  $effect(() => {
+    const waiting = $projectFileApprovals.filter((entry) => entry.status === 'pending');
+    if (waiting.length > 0) {
+      console.info('[ProjectFiles] Approval cards', pendingProjectFileApprovals.length, 'of', waiting.length,
+        'shown; chat', String(currentChatId ?? '-').slice(0, 8), 'active', String($activeChatStore ?? '-').slice(0, 8),
+        'requests', waiting.map((entry) => entry.request.chatId.slice(0, 8)).join(','));
+    }
+  });
 
   // Chat orchestration: a chat another chat started links back to its creator.
   let creatorChatId = $state<string | null>(null);
@@ -3751,7 +3765,7 @@ import { storageArchiveFetch } from "../config/api";
                 </div>
             {/if}
 
-            {#each $projectFileApprovals.filter((entry) => entry.status === 'pending' && entry.request.chatId === currentChatId) as entry (entry.id)}
+            {#each pendingProjectFileApprovals as entry (entry.id)}
                 <div class="permission-dialog-wrapper">
                     <ProjectFileApprovalCard {entry} onDecision={resolveProjectFileApproval} />
                 </div>
