@@ -224,6 +224,8 @@ test.describe('OpenMates modifies OpenMates on dev (real inference, dev only)', 
 
     // Before.
     const before = await settingsLines(page);
+    // A leftover message from an earlier failed run would hide the new one: start from a clean menu.
+    expect(before.filter((line) => /test message/i.test(line)), 'Settings already shows a test message on dev').toEqual([]);
     await proof.checkpoint('settings-before');
     await shot(page, testInfo, '00-settings-before');
     await closeSettings(page);
