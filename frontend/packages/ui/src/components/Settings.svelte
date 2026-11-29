@@ -3298,6 +3298,7 @@ changes to the documentation (to keep the documentation up to date).
                 panelState.closeSettings();
             }}
         />
+        <div class="settings-test-message" data-testid="settings-test-message">Test message</div>
     </div>
 </div>
 
@@ -3951,6 +3952,13 @@ changes to the documentation (to keep the documentation up to date).
 
     .settings-content-wrapper :global(.login-container > .icon-grid) {
         display: none;
+    }
+
+    .settings-test-message {
+        text-align: center;
+        font-size: var(--font-size-small, 12px);
+        color: var(--color-grey-60, #888);
+        padding: var(--spacing-2, 8px) 0;
     }
 
 
