@@ -36,6 +36,6 @@ decisions:
   - LazyVStack is not reused; it was removed in 9fbba00 for a scroll hang with estimated heights.
 checks:
   required:
-    - OpenMatesUITests/ChatOpenTapToReadableUITests green - median tap-to-readable under 1,000 ms for 12, 1,000 and 10,000 messages.
+    - OpenMatesUITests/RealisticChatOpenBenchUITests green - median tap-to-readable from the sidebar under 1,000 ms for realistic encrypted chats of 100, 1,000 and 10,000 messages (answers, embeds of all types with images, focus activations, system lines, markdown, code, tables), no layout shift after the first readable frame, no scroll frame over 100 ms.
     - Apple vs web side-by-side screenshots of the same seeded chat (messages, embeds, header, composer).
     - Chat-open benchmark (tap to readable) and long-chat scroll frame metrics before and after.

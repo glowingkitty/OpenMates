@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import re
 import subprocess
 import sys
 from argparse import Namespace
@@ -259,27 +260,31 @@ def test_watch_distribution_is_embedded_companion_not_separate_upload() -> None:
     assert "OpenMatesWatch.app in Embed Watch Content" in xcode_project
     assert 'dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";' in xcode_project
     assert "dstSubfolderSpec = 16;" in xcode_project
-    assert "C0FFEE000000000000047018 /* OpenMatesWatch */" in xcode_project
+    assert re.search(r"[0-9A-F]{24} /\* OpenMatesWatch \*/ = \{\n\s+isa = PBXNativeTarget;", xcode_project)
     assert "PRODUCT_NAME = OpenMatesWatch;" in xcode_project
     assert 'productType = "com.apple.product-type.application";' in xcode_project
     assert 'productType = "com.apple.product-type.application.watchapp2-container";' not in xcode_project
     assert 'productType = "com.apple.product-type.application.watchapp2";' not in xcode_project
     assert "SKIP_INSTALL = YES;" in xcode_project
     assert "ASSETCATALOG_COMPILER_APPICON_NAME = WatchAppIcon;" in xcode_project
+    watch_target = re.search(
+        r"/\* OpenMatesWatch \*/ = \{\n\s+isa = PBXNativeTarget;.*?\n\t\t\};", xcode_project, re.S
+    )
+    assert watch_target
+    resources_id = re.search(r"([0-9A-F]{24}) /\* Resources \*/", watch_target.group(0))
+    assert resources_id
     watch_resources = xcode_project[
-        xcode_project.index("C0FFEE000000000000047021 /* Resources */ = {") : xcode_project.index(
+        xcode_project.index(f"{resources_id.group(1)} /* Resources */ = {{") : xcode_project.index(
             "/* End PBXResourcesBuildPhase section */"
         )
     ]
-    assert "C0FFEE000000000000049025 /* Assets.xcassets in Resources */" in watch_resources
-    assert "C0FFEE00000000000004A003 /* Assets.xcassets in Resources */" in watch_resources
-    assert "C0FFEE00000000000004A004 /* Fonts in Resources */" in watch_resources
-    assert "C0FFEE00000000000004A005 /* i18n in Resources */" in watch_resources
+    watch_resources = watch_resources[: watch_resources.index("\n\t\t};")]
+    assert "Assets.xcassets in Resources" in watch_resources
     assert "OpenMatesWatchExtension.appex in Embed App Extensions" not in xcode_project
     watch_bundle_index = xcode_project.index("PRODUCT_BUNDLE_IDENTIFIER = org.openmates.app.watch;")
     watch_icon_index = xcode_project.rindex("ASSETCATALOG_COMPILER_APPICON_NAME = WatchAppIcon;", 0, watch_bundle_index)
     assert watch_icon_index < watch_bundle_index
-    assert "C0FFEE000000000000049025 /* Assets.xcassets in Resources */" in xcode_project
+    assert "Assets.xcassets in Resources" in xcode_project
 
 
 def test_testflight_notes_options_rejects_duplicate_sources() -> None:

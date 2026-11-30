@@ -60,6 +60,8 @@ mod view_fixture;
 #[cfg(any(test, feature = "test-support"))]
 mod view_fixture_ffi;
 #[cfg(any(test, feature = "test-support"))]
+mod view_fixture_embeds;
+#[cfg(any(test, feature = "test-support"))]
 mod view_fixture_rows;
 mod view_http;
 mod view_inspiration_snapshot;

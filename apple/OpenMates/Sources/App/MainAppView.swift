@@ -4812,6 +4812,20 @@ struct MainAppView: View {
         #endif
     }
 
+    #if OPENMATES_CORE_TEST_SUPPORT
+    /// Realistic chat-open bench (with the chat-navigation fixture's offline
+    /// account): the core holds the encrypted chats; the embeds go into the
+    /// app's embed store, where synced embeds live.
+    private func seedRealisticChatBenchEmbedsIfNeeded() {
+        guard ProcessInfo.processInfo.arguments.contains("--ui-test-realistic-chat-bench"),
+              let fixtureUser = authManager.currentUser, fixtureUser.id == "ui-test-chat-navigation-user" else { return }
+        let records = CoreUITestRealisticChats.embedRecords(now: Int64(Date().timeIntervalSince1970))
+        for (chatId, embeds) in records { chatStore.upsertEmbeds(embeds, for: chatId) }
+        NativeDiagnostics.info("realistic_bench_embeds chats=\(records.count) embeds=\(records.values.map(\.count).reduce(0, +))",
+                               category: "core_bridge")
+    }
+    #endif
+
     private func seedChatNavigationUITestState() async {
         #if DEBUG
         guard isChatNavigationUITestEnabled else { return }
@@ -5189,6 +5203,9 @@ struct MainAppView: View {
 
         if isChatNavigationUITestEnabled {
             await seedChatNavigationUITestState()
+            #if OPENMATES_CORE_TEST_SUPPORT
+            seedRealisticChatBenchEmbedsIfNeeded()
+            #endif
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--ui-test-rejected-native-session") {
                 await authManager.ensureAdmitted(forceReadmit: true)

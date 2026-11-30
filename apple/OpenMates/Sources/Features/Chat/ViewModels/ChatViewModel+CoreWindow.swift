@@ -44,6 +44,9 @@ struct ChatCoreWindowBinding {
     var waitsForAdoptedHeader = false
     /// Embed ids already handed to embed hydration for this bind.
     var hydratedEmbedIDs = Set<String>()
+    /// The window placement in flight (decrypting its embeds first) and its sequence number.
+    var placementTask: Task<Void, Never>?
+    var placementSequence = 0
 }
 
 extension ChatViewModel {
@@ -252,6 +255,7 @@ extension ChatViewModel {
         let binding = coreBinding
         coreBinding = ChatCoreWindowBinding()
         binding.openTask?.cancel()
+        binding.placementTask?.cancel()
         binding.firstWindowWaiter?.resume(returning: .cancelled)
         guard closing, let chatID = binding.chatID else { return }
         let window = coreWindow
@@ -264,7 +268,7 @@ extension ChatViewModel {
         switch change {
         case .window(let chatId, let reason):
             guard chatId == coreBinding.chatID else { return }
-            placeCoreWindow(chatId: chatId, reason: reason)
+            placeCoreWindowWithEmbeds(chatId: chatId, reason: reason)
         case .message(let chatId, let messageId):
             guard chatId == coreBinding.chatID, let message = coreWindow.message(id: messageId) else { return }
             patchCoreMessage(message, chatId: chatId)
@@ -281,6 +285,55 @@ extension ChatViewModel {
             emptyCoreRows()
             isLoading = false
             resumeFirstWindowWaiter(.cancelled)
+        }
+    }
+
+    /// Local embed records of the given rows that still need decryption.
+    func embedRecordsNeedingDecryption(for rows: [Message], chatId: String) -> [EmbedRecord] {
+        let embedded = PublicChatContent.attachEmbeds(to: rows)
+        let referenced = Set(embedded.messages.flatMap { $0.embedRefs?.map(\.id) ?? [] })
+        guard !referenced.isEmpty else { return [] }
+        return relatedEmbedRecords(referencedIds: referenced, from: chatStore?.embeds(for: chatId) ?? [])
+            .filter { record in
+                guard Self.embedRecordRequiresHydration(record) else { return false }
+                guard let current = embedRecords[record.id] else { return true }
+                return Self.embedRecordRequiresHydration(current)
+            }
+    }
+
+    /// Decrypts the embeds the given rows reference (same keys and code as the
+    /// delayed hydration) and merges them, so the rows paint with their previews.
+    func prehydrateEmbeds(for rows: [Message], chatId: String) async {
+        let pending = embedRecordsNeedingDecryption(for: rows, chatId: chatId)
+        guard !pending.isEmpty else { return }
+        let start = NativeSyncPerfLog.now()
+        let decrypted = await decryptEmbedRecords(pending, chatId: chatId, existingRecords: embedRecords)
+        embedRecords = PublicChatContent.mergingHydratedRecords(
+            existing: embedRecords,
+            inline: EmbedRecord.dictionaryById(decrypted, context: "chatViewModel.prePaintHydration"))
+        NativeSyncPerfLog.info(
+            "phase=core.window.prePaintEmbeds chat=\(chatId.prefix(8)) embeds=\(pending.count) decrypted=\(decrypted.filter { $0.rawData != nil }.count) elapsedMs=\(NativeSyncPerfLog.ms(since: start))")
+    }
+
+    /// Places a core window; rows referencing locally stored encrypted embeds
+    /// wait for their decryption so no preview pops in after the first paint.
+    private func placeCoreWindowWithEmbeds(chatId: String, reason: CoreChatWindowChange.Reason) {
+        let rows = coreWindow.messages
+        let previous = coreBinding.placementTask
+        if previous == nil, embedRecordsNeedingDecryption(for: rows, chatId: chatId).isEmpty {
+            placeCoreWindow(chatId: chatId, reason: reason)
+            return
+        }
+        let token = coreBinding.token
+        coreBinding.placementSequence += 1
+        let sequence = coreBinding.placementSequence
+        coreBinding.placementTask = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self, self.coreBinding.token == token, self.coreBinding.chatID == chatId else { return }
+            await self.prehydrateEmbeds(for: self.coreWindow.messages, chatId: chatId)
+            guard !Task.isCancelled, self.coreBinding.token == token, self.coreBinding.chatID == chatId else { return }
+            self.placeCoreWindow(chatId: chatId, reason: reason)
+            if self.coreBinding.placementSequence == sequence { self.coreBinding.placementTask = nil }
         }
     }
 

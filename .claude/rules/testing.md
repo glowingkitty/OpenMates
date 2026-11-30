@@ -34,6 +34,20 @@ paths:
   `frontend/apps/web_app/tests/helpers/project-names.ts` (adds a word nickname,
   not digits). Digits only when the check is about digits, e.g. a reference
   number in a name for a privacy regression.
+- Performance tests use realistic chats only (owner, 30 Nov). Apple and web
+  chat-open, scroll and streaming benchmarks never use plain-text-only chats.
+  Every fixture mixes assistant answers, embed previews of all types with
+  images, focus-mode activations, system events (voice call lines, app skill
+  status) and long markdown with code blocks and tables. Apple seeds them
+  through the Rust core's encrypted cache (`CoreUITestSeed` realistic bench).
+  A plain-text fixture may stay only in a functional test, never as
+  performance proof.
+- Chat open shows no embed pop-in (owner, 30 Nov). An opened chat is fully
+  rendered: messages appear with their embed previews in place, or with a
+  placeholder of the final size. Text first and embed previews inserted
+  later, shifting the layout, is a failure. The open benchmarks assert that
+  no layout shift and no late embed insertion happens after the first
+  readable frame.
 
 ## Where checks run
 - Locally in the worktree: lint, `tsc`, `cargo

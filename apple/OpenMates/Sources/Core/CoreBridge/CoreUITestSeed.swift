@@ -18,7 +18,8 @@
 // feature fails the link on the missing symbol.
 // Fixtures: --ui-test-authenticated-chat-navigation (MainAppView
 // `seedChatNavigationUITestState`), --ui-test-shell-performance-fixture
-// (`seedShellPerformanceUITestStateIfNeeded`); same ids, titles, times and pins.
+// (`seedShellPerformanceUITestStateIfNeeded`); same ids, titles, times and pins;
+// --ui-test-realistic-chat-bench (CoreUITestRealisticChats).
 // Specification: specifications/architecture/client-core/specification.yml
 // Assertions: client-core.viewmodel.capability-contract
 
@@ -95,7 +96,7 @@ enum CoreUITestSeed {
             "api_url": apiURL, "cache_container": cacheContainer,
             "cache_directory_name": cacheDirectoryName, "chats": chats,
         ])
-        var out = [UInt8](repeating: 0, count: 64 * 1024)
+        var out = [UInt8](repeating: 0, count: 64 * 1024)  // credential payload only
         var length = 0
         let code: Int32 = request.withUnsafeBytes { raw in
             out.withUnsafeMutableBufferPointer { buffer in
@@ -116,6 +117,12 @@ enum CoreUITestSeed {
         let arguments = ProcessInfo.processInfo.arguments
         let environment = ProcessInfo.processInfo.environment
         let now = Int64(Date().timeIntervalSince1970)
+        // Checked first: the bench also passes the chat-navigation flag for its
+        // offline account, but seeds its own chats.
+        if arguments.contains("--ui-test-realistic-chat-bench")
+            || environment["UI_TEST_REALISTIC_CHAT_BENCH"] == "1" {
+            return CoreUITestRealisticChats.chats(now: now)
+        }
         if arguments.contains("--ui-test-authenticated-chat-navigation")
             || environment["UI_TEST_AUTHENTICATED_CHAT_NAVIGATION"] == "1" {
             return chatNavigationChats(now: now)

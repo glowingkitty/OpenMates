@@ -58,6 +58,11 @@ SIMULATOR = "iPhone 17"
 UNIT_TARGET = "OpenMatesTests"
 UNIT_SPEC = re.compile(r"OpenMatesTests(?:/[A-Za-z_][A-Za-z0-9_]*){0,2}")
 UI_SPEC = re.compile(r"OpenMatesUITests(?:/[A-Za-z_][A-Za-z0-9_]*){1,2}")
+WATCH_UI_SPEC = re.compile(r"OpenMatesWatchUITests(?:/[A-Za-z_][A-Za-z0-9_]*){1,2}")
+# The Watch UI tests run on a watchOS simulator through their own scheme (it builds the Watch
+# app and the Watch UI test bundle); the iOS scheme never contains them.
+WATCH_SCHEME = "OpenMatesWatchUITests"
+WATCH_SIMULATOR = "Apple Watch Series 11 (46mm)"
 MAX_UI_SPECS = 40
 # Focused UI runs keep every screen recording (the result video of a UI change); a large
 # run would upload hundreds of megabytes of passing-test video nobody watches.
@@ -131,6 +136,11 @@ def startup_benchmark_platform(specs: list[str]) -> str | None:
     return None
 
 
+def is_watch_ui(specs: list[str]) -> bool:
+    """True when the first selector names the Watch UI test target (a Watch run never mixes)."""
+    return bool(specs) and isinstance(specs[0], str) and specs[0].startswith("OpenMatesWatchUITests/")
+
+
 def validate_specs(mode: str, specs: list[str]) -> list[str]:
     """Return the admitted selectors for the Apple mode or refuse the request."""
     if mode == "apple-core":
@@ -155,13 +165,15 @@ def validate_specs(mode: str, specs: list[str]) -> list[str]:
     if mode == "apple-ui":
         if startup_benchmark_platform(specs) == "macOS":
             return list(specs)
+        pattern = WATCH_UI_SPEC if is_watch_ui(specs) else UI_SPEC
         if (
             not specs
             or len(specs) > MAX_UI_SPECS
-            or not all(isinstance(spec, str) and UI_SPEC.fullmatch(spec) for spec in specs)
+            or not all(isinstance(spec, str) and pattern.fullmatch(spec) for spec in specs)
         ):
             raise ValueError(
-                f"apple-ui targets must be 1-{MAX_UI_SPECS} OpenMatesUITests/<Class>[/<test>] selectors"
+                f"apple-ui targets must be 1-{MAX_UI_SPECS} OpenMatesUITests/<Class>[/<test>] selectors "
+                "or, without mixing, OpenMatesWatchUITests/<Class>[/<test>] selectors"
             )
         return list(specs)
     raise ValueError("Unknown Apple CI mode")
@@ -235,8 +247,13 @@ def xcode_plan(
     startup_platform = startup_benchmark_platform(specs) if benchmark and mode == "apple-ui" else None
     mac_startup = startup_platform == "macOS"
     allowance = STARTUP_TEST_ALLOWANCE_SECONDS if startup_platform else TEST_ALLOWANCE_SECONDS
-    scheme = "OpenMates_macOS" if mac_startup else "OpenMates_iOS"
-    destination = "platform=macOS" if mac_startup else f"platform=iOS Simulator,name={SIMULATOR}"
+    watch = mode == "apple-ui" and is_watch_ui(specs)
+    scheme = "OpenMates_macOS" if mac_startup else WATCH_SCHEME if watch else "OpenMates_iOS"
+    destination = (
+        "platform=macOS" if mac_startup
+        else f"platform=watchOS Simulator,name={WATCH_SIMULATOR}" if watch
+        else f"platform=iOS Simulator,name={SIMULATOR}"
+    )
     shared = [
         "-project", "apple/OpenMates.xcodeproj",
         "-scheme", scheme,

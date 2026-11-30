@@ -2227,12 +2227,12 @@ features:
       - apple/OpenMatesUITests/ChatFlowParityUITests.swift
       - apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
       - apple/OpenMatesUITests/ChatNavigationParityUITests.swift
-      - apple/OpenMatesUITests/ChatOpenTapToReadableUITests.swift
       - apple/OpenMatesUITests/ChatOpeningScalabilityUITests.swift
       - apple/OpenMatesUITests/CrossClientChatSyncUITests.swift
       - apple/OpenMatesUITests/HistoryWelcomeComponentUITests.swift
       - apple/OpenMatesUITests/MacMenuBarQuickCaptureUITests.swift
       - apple/OpenMatesUITests/ProjectsFilesParityUITests.swift
+      - apple/OpenMatesUITests/RealisticChatOpenBenchUITests.swift
       - apple/OpenMatesUITests/WorkspaceContinuationLayoutUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/ChatSidebarDisplayPolicyTests.swift
@@ -2240,7 +2240,7 @@ features:
       - apple/OpenMatesTests/ProjectsWorkspaceTests.swift
       - apple/OpenMatesTests/AuthSessionReauthenticationTests.swift
       - apple/OpenMatesTests/CoreChatWindowTests.swift
-      unit_test_files: 8
+      unit_test_files: 9
       platforms:
       - ios
       - ipados

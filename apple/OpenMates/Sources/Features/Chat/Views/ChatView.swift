@@ -115,11 +115,6 @@ struct ChatTranscriptDisplayProjection {
     }
 }
 
-private enum ChatScrollSentinelEdge: Hashable {
-    case top
-    case bottom
-}
-
 private enum ComposerOverlay: Equatable {
     case location
     case sketch
@@ -150,14 +145,6 @@ private enum ComposerDeferredSendError: Error {
     case missingEmbed
     case transportUnavailable
     case sendFailed
-}
-
-private struct ChatScrollSentinelPreferenceKey: PreferenceKey {
-    static let defaultValue: [ChatScrollSentinelEdge: CGFloat] = [:]
-
-    static func reduce(value: inout [ChatScrollSentinelEdge: CGFloat], nextValue: () -> [ChatScrollSentinelEdge: CGFloat]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
 }
 
 private enum ChatMoreLeadingAlignment: AlignmentID {
@@ -234,48 +221,6 @@ private struct ChatMessageVisibilityTracking: ViewModifier {
                         value: frame.maxY > 0 && frame.minY < viewportHeight ? [messageId] : [])
                 }
             }
-        }
-    }
-}
-
-private struct ChatTranscriptScrollTracking: ViewModifier {
-    let scrollState: ChatTranscriptScrollState
-    let bannerHeight: CGFloat
-    let viewportHeight: CGFloat
-    let onBoundariesChanged: (ChatScrollBoundaries) -> Void
-    let onVisibleMessagesChanged: (Set<String>) -> Void
-    let onUserScroll: () -> Void
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, macOS 15.0, *) {
-            content
-                .onScrollPhaseChange { _, phase in
-                    if phase == .interacting || phase == .decelerating { onUserScroll() }
-                }
-                .onScrollGeometryChange(for: ChatScrollBoundaries.self) { geometry in
-                    let contentOffsetY = max(0, geometry.contentOffset.y + geometry.contentInsets.top)
-                    return scrollState.record(contentOffsetY: contentOffsetY,
-                        isAtBottom: geometry.contentSize.height + geometry.contentInsets.bottom
-                            - geometry.contentOffset.y <= geometry.containerSize.height + 8,
-                        bannerHeight: bannerHeight)
-                } action: { _, boundaries in
-                    onBoundariesChanged(boundaries)
-                }
-                // A tiny positive fraction includes even the edge of a very tall
-                // answer, while excluding completely offscreen targets (zero).
-                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.000001) { ids in
-                    onVisibleMessagesChanged(Set(ids))
-                }
-        } else {
-            content
-                .onPreferenceChange(ChatScrollSentinelPreferenceKey.self) { values in
-                    let contentOffsetY = max(0, -(values[.top] ?? 0))
-                    onBoundariesChanged(scrollState.record(contentOffsetY: contentOffsetY,
-                        isAtBottom: values[.bottom].map { $0 <= viewportHeight + 8 } ?? false,
-                        bannerHeight: bannerHeight))
-                }
-                .onPreferenceChange(ChatVisibleMessagePreferenceKey.self, perform: onVisibleMessagesChanged)
         }
     }
 }
@@ -523,9 +468,7 @@ struct ChatView: View {
     @State private var chatHeaderActionsOverlapBanner = true
     @State private var chatBannerHeight: CGFloat = 0
     @State private var transcriptScrollState = ChatTranscriptScrollState()
-    #if os(iOS)
     @State private var transcriptList = ChatTranscriptListController()
-    #endif
     @State private var isPIIRevealed = false
     @State private var showAttachmentMenu = false
     @State private var showCameraCapture = false
@@ -1832,17 +1775,13 @@ struct ChatView: View {
     private func transcriptScrollReader<Content: View>(
         @ViewBuilder _ content: @escaping (ChatTranscriptScrollProxy) -> Content
     ) -> some View {
-        #if os(iOS)
         content(ChatTranscriptScrollProxy { [transcriptList] id, anchor in
             transcriptList.scrollTo(id, anchor: anchor)
         })
-        #else
-        ScrollViewReader { reader in content(ChatTranscriptScrollProxy(reader)) }
-        #endif
     }
 
-    /// The scrolling transcript: a native list on iOS, a SwiftUI stack on macOS.
-    /// Both show the same rows from `transcriptRow`.
+    /// The scrolling transcript: a native list (UICollectionView on iOS,
+    /// NSCollectionView on macOS) hosting the rows from `transcriptRow`.
     @ViewBuilder
     private func transcriptScrollSurface(scrollGeo: GeometryProxy, projection: ChatTranscriptDisplayProjection,
                                          proxy: ChatTranscriptScrollProxy) -> some View {
@@ -1851,7 +1790,6 @@ struct ChatView: View {
             width: scrollGeo.size.width, height: scrollGeo.size.height, projection: projection,
             messagesByID: Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
             chrome: transcriptChromeRowIDs, rows: transcriptRowIDs(messages: messages), proxy: proxy)
-        #if os(iOS)
         ChatTranscriptNativeList(
             sections: ChatTranscriptListSections(chrome: context.chrome, rows: context.rows),
             controller: transcriptList,
@@ -1883,65 +1821,6 @@ struct ChatView: View {
                     ChatOpenTiming.shared.finishReadable(chatId: chatId, rows: rowCount)
                 }))
         .overlay(alignment: .topLeading) { transcriptContentProbe }
-        #else
-            ScrollView {
-                VStack(spacing: 0) {
-                    scrollSentinel(id: "scroll-top", edge: .top)
-
-                    ForEach(context.chrome, id: \.self) { id in transcriptChromeRow(id) }
-
-                    // The initial history window is capped by the model.
-                    // Realize that window with stable measured heights:
-                    // lazy placement repeatedly invalidates its estimated
-                    // extent when scrolling past tall markdown answers.
-                    VStack(spacing: .spacing4) {
-                        ForEach(context.rows, id: \.self) { id in
-                            transcriptRow(id, context).id(id)
-                        }
-                    }
-                    .scrollTargetLayout()
-                    .padding(.horizontal, .spacing4)
-                    .padding(.vertical, .spacing4)
-                    // Cap message area width on iPad/Mac, centered
-                    .frame(maxWidth: ChatResponsiveLayoutPolicy.contentMaximumWidth)
-                    .frame(maxWidth: .infinity)
-                    // Own the transcript identifier; do not let VStack
-                    // propagate it over user/assistant row identifiers.
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("chat-history-content")
-                    #if DEBUG
-                    .accessibilityValue(isUITestHistoryWindowMetricsEnabled
-                        ? viewModel.historyWindowAccessibilityValue : "")
-                    #endif
-
-                    scrollSentinel(id: "scroll-bottom", edge: .bottom)
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .coordinateSpace(name: "chat-scroll")
-            .contentShape(Rectangle())
-            .accessibilityIdentifier("chat-history-container")
-            .scrollDismissesKeyboard(.interactively)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 4).onChanged { value in
-                    handleTranscriptDrag(value.translation.height, proxy: proxy)
-                }
-            )
-            // Keyboard dismissal observes transcript taps without
-            // consuming the open action of an inline embed button.
-            .simultaneousGesture(
-                TapGesture().onEnded {
-                    dismissInputIfNeeded()
-                }
-            )
-            .modifier(ChatTranscriptScrollTracking(
-                scrollState: transcriptScrollState,
-                bannerHeight: chatBannerHeight,
-                viewportHeight: context.height,
-                onBoundariesChanged: { handleTranscriptBoundaries($0, proxy: proxy) },
-                onVisibleMessagesChanged: trackVisibleMessage,
-                onUserScroll: { handleTranscriptUserScroll() }))
-        #endif
     }
 
     /// Full-width rows above the history (web ChatHeader banner, call strip).
@@ -2161,6 +2040,9 @@ struct ChatView: View {
                         onSpeak: canSpeakAssistantMessage(message) ? {
                             speakAssistantMessage(message)
                         } : nil,
+                        onCopy: message.role == .assistant ? { copyMessage(message) } : nil,
+                        onReport: message.role == .assistant && onReportIssue != nil
+                            ? { onReportIssue?(.assistantResponseQuality()) } : nil,
                         onShowActions: {
                             actionMessage = message
                         },
@@ -2669,26 +2551,6 @@ struct ChatView: View {
         streamingScrollTask?.cancel()
         streamingScrollTask = nil
         followsStreamingResponse = false
-    }
-
-    private func scrollSentinel(id: String, edge: ChatScrollSentinelEdge) -> some View {
-        Group {
-            if #available(iOS 18.0, macOS 15.0, *) {
-                Color.clear
-            } else {
-                GeometryReader { geo in
-                    Color.clear.preference(
-                        key: ChatScrollSentinelPreferenceKey.self,
-                        value: [edge: edge == .top
-                            ? geo.frame(in: .named("chat-scroll")).minY
-                            : geo.frame(in: .named("chat-scroll")).maxY
-                        ]
-                    )
-                }
-            }
-        }
-        .frame(height: 1)
-        .id(id)
     }
 
     private func resetScrollRestoration() {
@@ -5929,6 +5791,9 @@ struct MessageBubble: View {
     var onOpenModelSettings: ((String) -> Void)? = nil
     var timingBinding: NativeChatSendTimingBinding? = nil
     var onSpeak: (() -> Void)? = nil
+    /// Under-answer action row (ChatMessage.svelte generated-by container).
+    var onCopy: (() -> Void)? = nil
+    var onReport: (() -> Void)? = nil
     let onShowActions: (() -> Void)?
     var accessibilityIdentifier: String? = nil
     var responseActive = false
@@ -6236,14 +6101,17 @@ struct MessageBubble: View {
     }
 
     private func assistantIdentity(_ placement: AssistantMessageIdentityView.Placement) -> AssistantMessageIdentityView {
-        AssistantMessageIdentityView(
+        let showsActions = placement == .modelAttribution && !responseActive && message.isStreaming != true
+        return AssistantMessageIdentityView(
             placement: placement,
             displayName: assistantDisplayName,
             category: assistantCategory,
             modelName: message.modelName,
             onOpenMateSettings: onOpenMateSettings,
             onOpenModelSettings: onOpenModelSettings,
-            timingBinding: timingBinding
+            timingBinding: timingBinding,
+            onCopy: showsActions ? onCopy : nil,
+            onReport: showsActions ? onReport : nil
         )
     }
 

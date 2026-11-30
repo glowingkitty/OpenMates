@@ -1328,6 +1328,7 @@ enum AppStrings {
     static var pcbSchematicLogs: String { L("embeds.electronics.pcb_schematic.logs") }
     static var pcbSchematicSafetyNote: String { L("embeds.electronics.pcb_schematic.safety_note") }
     static var reportBadAnswer: String { L("chat.report_bad_answer.button_text") }
+    static var copyMessageAction: String { L("chat.copy_message") }
     static var fitnessSearchLocations: String { L("app_skills.fitness.search_locations") }
     static var fitnessSearchClasses: String { L("app_skills.fitness.search_classes") }
     static var businessCompanyFinancials: String { L("app_skills.business.company_financials") }

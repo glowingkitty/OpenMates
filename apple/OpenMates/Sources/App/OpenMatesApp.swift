@@ -512,6 +512,10 @@ struct OpenMatesApp: App {
         #if OPENMATES_CORE_TEST_SUPPORT
         CoreUITestSeed.startIfLaunched()
         #endif
+        #if DEBUG && os(iOS)
+        // Realistic chat-open benchmark probe; waits for the first window itself.
+        Task { @MainActor in DevChatOpenProbe.shared.installIfRequested() }
+        #endif
         NativeMetricKitReporter.shared.start()
     }
 

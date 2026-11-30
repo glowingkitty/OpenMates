@@ -3840,6 +3840,15 @@ final class ChatViewModel: ObservableObject {
         ))
     }
 
+    func relatedEmbedRecords(referencedIds: Set<String>, from embeds: [EmbedRecord]) -> [EmbedRecord] {
+        relatedEmbeds(referencedIds: referencedIds, from: embeds)
+    }
+
+    func decryptEmbedRecords(_ embeds: [EmbedRecord], chatId: String,
+                             existingRecords: [String: EmbedRecord]) async -> [EmbedRecord] {
+        await decryptEmbeds(embeds, chatId: chatId, existingRecords: existingRecords)
+    }
+
     private func relatedEmbeds(referencedIds: Set<String>, from embeds: [EmbedRecord]) -> [EmbedRecord] {
         EmbedRecord.relatedRecords(
             referencedIds: referencedIds,
