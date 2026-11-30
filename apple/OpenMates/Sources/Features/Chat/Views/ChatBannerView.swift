@@ -605,19 +605,6 @@ struct ChatBannerView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("chat-header-title")
 
-            if isExampleChat || isDraftOnly {
-                Text(isDraftOnly ? AppStrings.draftBadge : AppStrings.exampleChatBadge)
-                    .font(.omXs)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, .spacing6)
-                    .padding(.vertical, .spacing2)
-                    .background(Color.white.opacity(0.20))
-                    .clipShape(RoundedRectangle(cornerRadius: .radiusFull))
-                    .padding(.top, .spacing1)
-                    .accessibilityIdentifier(isDraftOnly ? "draft-chat-badge" : "example-chat-badge")
-            }
-
             if let summary, !summary.isEmpty {
                 Text(summary)
                     .font(.omSmall)
@@ -630,17 +617,35 @@ struct ChatBannerView: View {
                     .accessibilityIdentifier("chat-header-summary")
             }
 
-            if let createdAt {
+            // Web order (ChatHeader.svelte): a draft shows its badge before the
+            // last-saved time; an example chat shows its badge after the summary
+            // and no start time.
+            if isDraftOnly { chatKindBadge(isDraftOnly: true) }
+            if let createdAt, !isExampleChat {
                 Text(relativeTime(from: createdAt))
                     .font(.omSmall)
                     .fontWeight(.medium)
                     .foregroundStyle(.white.opacity(0.85))
                     .padding(.top, (isExampleChat || isDraftOnly) ? .spacing1 : 0)
             }
+            if isExampleChat && !isDraftOnly { chatKindBadge(isDraftOnly: false) }
         }
         .frame(maxWidth: isMobileHeader ? 360 : 480)
         .padding(.horizontal, isMobileHeader ? .spacing10 : .spacing12)
         .padding(.vertical, isMobileHeader ? .spacing6 : .spacing8)
+    }
+
+    private func chatKindBadge(isDraftOnly: Bool) -> some View {
+        Text(isDraftOnly ? AppStrings.draftBadge : AppStrings.exampleChatBadge)
+            .font(.omXs)
+            .fontWeight(.semibold)
+            .foregroundStyle(.white)
+            .padding(.horizontal, .spacing6)
+            .padding(.vertical, .spacing2)
+            .background(Color.white.opacity(0.20))
+            .clipShape(RoundedRectangle(cornerRadius: .radiusFull))
+            .padding(.top, .spacing1)
+            .accessibilityIdentifier(isDraftOnly ? "draft-chat-badge" : "example-chat-badge")
     }
 
     /// Web description line-height is 21px at the shared 14px medium font.

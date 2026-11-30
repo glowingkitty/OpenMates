@@ -2227,6 +2227,7 @@ features:
       - apple/OpenMatesUITests/ChatFlowParityUITests.swift
       - apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
       - apple/OpenMatesUITests/ChatNavigationParityUITests.swift
+      - apple/OpenMatesUITests/ChatOpenTapToReadableUITests.swift
       - apple/OpenMatesUITests/ChatOpeningScalabilityUITests.swift
       - apple/OpenMatesUITests/CrossClientChatSyncUITests.swift
       - apple/OpenMatesUITests/HistoryWelcomeComponentUITests.swift
@@ -3473,6 +3474,7 @@ features:
       - apple/OpenMatesUITests/EmbedRenderingParityUITests.swift
       - apple/OpenMatesUITests/EmbedResponsiveGeometryUITests.swift
       - apple/OpenMatesUITests/EmbedShareSettingsParityUITests.swift
+      - apple/OpenMatesUITests/ExampleChatVisualParityUITests.swift
       - apple/OpenMatesUITests/FocusPhaseNativeUITests.swift
       - apple/OpenMatesUITests/HistoryWelcomeComponentUITests.swift
       - apple/OpenMatesUITests/InteractiveQuestionCardParityUITests.swift

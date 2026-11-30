@@ -117,7 +117,7 @@ final class ChatOpeningScalabilityUITests: XCTestCase {
                         "Performance proof requires real frame samples from the preview host")
 
         // Capture a real bounded scroll phase separately from launch/input.
-        let history = app.scrollViews["chat-history-container"]
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: interactionLimit))
         XCTAssertTrue(history.isHittable)
         let metricsBeforeSwipe = metrics.label
@@ -169,7 +169,7 @@ final class ChatOpeningScalabilityUITests: XCTestCase {
         app.launchEnvironment["UI_TEST_CHAT_MESSAGE_COUNT"] = "120"
         app.launchEnvironment["UI_TEST_CHAT_ANCHOR_INDEX"] = "60"
         app.launch()
-        let history = app.scrollViews["chat-history-container"]
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         let content = app.descendants(matching: .any)["chat-history-content"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 15))
         XCTAssertTrue(waitUntil(timeout: 5) { self.windowValues(content)["first"] == "seeded-message-52" })
@@ -237,7 +237,15 @@ final class ChatOpeningScalabilityUITests: XCTestCase {
         let rowIDs = Set(app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "chat-history-message-")
         ).allElementsBoundByIndex.map(\.identifier))
+        // The native iOS list mounts only the rows on screen, so mounted rows are
+        // a non-empty subset of the committed window, never more than it holds.
+        #if os(iOS)
+        XCTAssertTrue((1...max(count, 1)).contains(rowIDs.count),
+                      "Mounted message rows (\(rowIDs.count)) must stay within the committed window (\(count))",
+                      file: file, line: line)
+        #else
         XCTAssertEqual(rowIDs.count, count, "Metrics must describe actual mounted message rows", file: file, line: line)
+        #endif
     }
 
     @MainActor

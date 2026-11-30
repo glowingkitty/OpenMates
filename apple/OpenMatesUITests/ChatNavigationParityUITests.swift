@@ -421,7 +421,7 @@ final class ChatNavigationParityUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"), object: loading)], timeout: 20), .completed)
-        let history = app.scrollViews["chat-history-container"].firstMatch
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 5))
         // The selectable user text exposes its stable message identity even when
         // SwiftUI flattens the single row's containing accessibility element.

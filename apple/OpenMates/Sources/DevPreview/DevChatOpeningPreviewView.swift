@@ -42,7 +42,9 @@ struct DevChatOpeningPreviewView: View {
 
     var body: some View {
         Group {
-            if isUITestMessageEditFixtureEnabled {
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-chat-open-bench") {
+                DevChatOpenBenchView()
+            } else if isUITestMessageEditFixtureEnabled {
                 DevMessageEditFixtureView()
             } else if isUITestPIIComposerBannerFixtureEnabled {
                 DevPIIComposerBannerFixtureView()
@@ -54,6 +56,7 @@ struct DevChatOpeningPreviewView: View {
         }
         .background(Color.grey0.ignoresSafeArea())
         .onAppear {
+            guard !ProcessInfo.processInfo.arguments.contains("--ui-test-chat-open-bench") else { return }
             DevChatOpenTimer.markStart()
             seedIfNeeded()
         }

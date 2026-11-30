@@ -154,7 +154,7 @@ final class ChatFlowRealAccountUITests: XCTestCase {
                             app.descendants(matching: .any).matching(identifier: "chat-view-\(chatID)"),
                             in: app, timeout: 20, actionable: false)
                         let history = try NativeUITestElementResolution.requireVisible(
-                            app.scrollViews.matching(identifier: "chat-history-container"), in: app, timeout: 20)
+                            app.descendants(matching: .any).matching(identifier: "chat-history-container"), in: app, timeout: 20)
                         // A saved message anchor can restore below the banner. Resolve
                         // the rendered title in this visible transcript without moving it.
                         let headerQuery = history.descendants(matching: .any).matching(identifier: "chat-header-title")
@@ -431,7 +431,7 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         _ = try NativeUITestElementResolution.requireVisible(
             app.buttons.matching(identifier: "sidebar-toggle"), in: app)
         let history = try NativeUITestElementResolution.requireVisible(
-            app.scrollViews.matching(identifier: "chat-history-container"), in: app, timeout: 20)
+            app.descendants(matching: .any).matching(identifier: "chat-history-container"), in: app, timeout: 20)
         XCTAssertTrue(history.descendants(matching: .any).matching(identifier: "message-assistant").firstMatch.waitForExistence(timeout: 20))
         // Scroll navigation is an overlay sibling of the history container.
         if let toTop = NativeUITestElementResolution.visible(
@@ -643,7 +643,7 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 45))
         XCTAssertTrue(result.label.localizedCaseInsensitiveContains(query))
         result.tap()
-        let history = app.scrollViews.matching(identifier: "chat-history-container").firstMatch
+        let history = app.descendants(matching: .any).matching(identifier: "chat-history-container").firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 20))
         let oldest = app.descendants(matching: .any)["chat-history-message-" + firstMessageID].firstMatch
         let latest = app.descendants(matching: .any)["chat-history-message-" + lastMessageID].firstMatch
@@ -839,7 +839,7 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         // The open compact drawer shifts the actual transcript offscreen and
         // removes its accessibility subtree. Check the resumed route first.
         let resumed = app.descendants(matching: .any).matching(identifier: "chat-view-\(chatID)").firstMatch
-        let transcript = app.scrollViews["chat-history-container"]
+        let transcript = app.descendants(matching: .any)["chat-history-container"].firstMatch
         let messages = transcript.descendants(matching: .any).matching(
             NSPredicate(format: "identifier IN %@", ["message-user", "message-assistant"]))
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -880,7 +880,7 @@ final class ChatFlowRealAccountUITests: XCTestCase {
             "select_to_visible_chat_shell_ms": [startupElapsedMS(since: selection)],
         ])
 
-        let transcript = app.scrollViews["chat-history-container"]
+        let transcript = app.descendants(matching: .any)["chat-history-container"].firstMatch
         let messages = transcript.descendants(matching: .any).matching(
             NSPredicate(format: "identifier IN %@", ["message-user", "message-assistant"])
         )
@@ -1838,7 +1838,7 @@ final class ChatFlowRealAccountUITests: XCTestCase {
     }
 
     private func assertAssistantUsesTranscriptWidth(in app: XCUIApplication) {
-        let history = app.otherElements["chat-history-container"]
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         let assistantContent = app.descendants(matching: .any)["assistant-message-content"]
         let senderName = app.descendants(matching: .any)["message-sender-name"]
         XCTAssertTrue(history.exists)

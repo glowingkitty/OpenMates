@@ -1838,6 +1838,8 @@ struct MainAppView: View {
             selectedChatId = nil; showNewChat = true; pendingHistoryPresentationChatID = nil
             return
         }
+        // Tap-to-readable timing starts with the selection; the transcript ends it.
+        if let chatId, chatId != oldValue { ChatOpenTiming.shared.begin(chatId: chatId, label: "select") }
         #if DEBUG
         if isFixtureNavigationDiagnosticEnabled {
             fixtureSelectionChangeCount += 1

@@ -187,6 +187,11 @@ struct ChatScrollBoundaries: Equatable {
     let stripPinned: Bool
 }
 
+/// Message rows currently on screen, updated on every scroll step.
+final class ChatVisibleMessageIDs {
+    var ids: Set<String> = []
+}
+
 /// Retains exact geometry without invalidating ChatView on every scroll pixel.
 /// SwiftUI compares the returned projection before invoking the geometry action.
 final class ChatTranscriptScrollState {
@@ -518,6 +523,9 @@ struct ChatView: View {
     @State private var chatHeaderActionsOverlapBanner = true
     @State private var chatBannerHeight: CGFloat = 0
     @State private var transcriptScrollState = ChatTranscriptScrollState()
+    #if os(iOS)
+    @State private var transcriptList = ChatTranscriptListController()
+    #endif
     @State private var isPIIRevealed = false
     @State private var showAttachmentMenu = false
     @State private var showCameraCapture = false
@@ -573,7 +581,9 @@ struct ChatView: View {
     @State private var handledInputFocusRequest = 0
     @State private var handledCameraCaptureRequest = 0
     @State private var lastReportedVisibleMessageId: String?
-    @State private var latestVisibleMessageIds: Set<String> = []
+    /// Read only from callbacks, never from `body`: a reference keeps
+    /// visibility changes from re-rendering the whole transcript.
+    @State private var visibleMessageIDs = ChatVisibleMessageIDs()
     @State private var reportedVisibleReceiptIds: Set<String> = []
     @State private var pendingVisibleReceiptIds: Set<String> = []
     @State private var inFlightVisibleReceiptIds: Set<String> = []
@@ -1110,11 +1120,11 @@ struct ChatView: View {
             else {
                 visibleReceiptAttemptID = UUID()
                 inFlightVisibleReceiptIds = []
-                reportFinalVisibleMessages(latestVisibleMessageIds)
+                reportFinalVisibleMessages(visibleMessageIDs.ids)
             }
         }
         .onReceive(Self.lifecycleHeartbeat) { _ in
-            reportFinalVisibleMessages(latestVisibleMessageIds)
+            reportFinalVisibleMessages(visibleMessageIDs.ids)
         }
         .onDisappear(perform: handleDisappear)
         .onChange(of: piiPrivacySettingsStore.settings) { _, _ in
@@ -1143,7 +1153,7 @@ struct ChatView: View {
             guard state == .connected else { return }
             visibleReceiptAttemptID = UUID()
             inFlightVisibleReceiptIds = []
-            reportFinalVisibleMessages(latestVisibleMessageIds)
+            reportFinalVisibleMessages(visibleMessageIDs.ids)
             deferredSocketConnectedEpoch += 1
             Task { @MainActor in
                 await retryDeferredComposerSendsAfterReconnect()
@@ -1216,6 +1226,7 @@ struct ChatView: View {
     }
 
     private func handleChatTask() async {
+        ChatOpenTiming.shared.mark("viewTask", chatId: chatId)
         if let loadedRouteID, loadedRouteID != chatId {
             // ChatView retains its identity across selection; overlays belong to
             // the old chat, while transcript restoration belongs to each record.
@@ -1237,7 +1248,9 @@ struct ChatView: View {
         #if DEBUG
         NativeStartupBenchmark.loadChatStarted(chatID: chatId)
         #endif
+        ChatOpenTiming.shared.mark("loadStart", chatId: chatId)
         await viewModel.loadChat(id: chatId, initialChat: initialChat, initialMessages: initialMessages, initialEmbeds: initialEmbeds)
+        ChatOpenTiming.shared.mark("loadEnd", chatId: chatId)
         await catchUpNotificationCompletion()
         openInitialEmbedIfReady()
         await restoreEncryptedDraft()
@@ -1710,290 +1723,9 @@ struct ChatView: View {
             let displayProjection = ChatTranscriptDisplayProjection(
                 messages: viewModel.messages, embedRecords: viewModel.embedRecords,
                 isPIIRevealed: isPIIRevealed)
-            ScrollViewReader { proxy in
+            transcriptScrollReader { proxy in
                 ZStack {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            scrollSentinel(id: "scroll-top", edge: .top)
-
-                            // Gradient banner — shown for demo/example chats (ChatHeader.svelte equivalent)
-                            if let banner = effectiveBannerState {
-                                ChatBannerView(
-                                    state: banner,
-                                    createdAt: effectiveBannerCreatedAt,
-                                    isExampleChat: chatId.hasPrefix("example-"),
-                                    isIntroChat: false,
-                                    teaserVideoURL: nil,
-                                    fullVideoURL: nil,
-                                    iconName: publicChatIconName(for: chatId) ?? presentedChat?.icon,
-                                    isSettingsOpen: isSettingsOpen,
-                                    viewportHeight: chatViewportHeight,
-                                    onPrevious: onPreviousChat,
-                                    onNext: onNextChat
-                                )
-                                    .id("banner")
-                                    .onGeometryChange(for: CGFloat.self) { geometry in
-                                        geometry.size.height
-                                    } action: { height in
-                                        guard height != chatBannerHeight else { return }
-                                        chatBannerHeight = height
-                                        updateChatHeaderBannerOverlap(transcriptScrollState.bannerOverlap(bannerHeight: height))
-                                    }
-                            }
-
-                            callStrip(pinned: callStripPinned, hosts: true)
-
-                            // The initial history window is capped by the model.
-                            // Realize that window with stable measured heights:
-                            // lazy placement repeatedly invalidates its estimated
-                            // extent when scrolling past tall markdown answers.
-                            VStack(spacing: .spacing4) {
-                                if initialContentIsLoading {
-                                    ProgressView()
-                                        .padding(.vertical, .spacing8)
-                                        .frame(maxWidth: .infinity)
-                                        .accessibilityIdentifier("chat-initial-content-loading")
-                                }
-                                // Load older messages button at the top
-                                if viewModel.hasOlderMessages {
-                                    Button {
-                                        navigateHistory(.older, retaining: viewModel.messages.first?.id,
-                                                        anchor: .top, proxy: proxy)
-                                    } label: {
-                                        HStack(spacing: .spacing2) {
-                                            if viewModel.isLoadingOlder {
-                                                ProgressView()
-                                                    .scaleEffect(0.7)
-                                            } else {
-                                                Icon("up", size: 12)
-                                            }
-                                            Text(AppStrings.loadEarlierMessages)
-                                                .font(.omXs)
-                                        }
-                                        .foregroundStyle(Color.fontSecondary)
-                                        .padding(.vertical, .spacing3)
-                                        .frame(maxWidth: .infinity)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(viewModel.isLoadingOlder)
-                                    .accessibilityIdentifier("load-older-messages")
-                                    .id("load-older")
-                                }
-
-                                #if DEBUG
-                                if isUITestChatHistoryAudioParityEnabled {
-                                    chatHistoryAudioParityFixture(containerWidth: scrollGeo.size.width)
-                                }
-                                #endif
-
-                                ForEach(displayedChatMessages) { message in
-                                    if let updatedGroup = embedUpdates.shown[message.id] {
-                                        EmbedUpdatedNoticeView(group: updatedGroup) {
-                                            if let embed = viewModel.embedRecords[updatedGroup.embedId] {
-                                                openEmbedFullscreen(embed)
-                                            }
-                                        }
-                                        .id(message.id)
-                                    } else if !embedUpdates.hidden.contains(message.id) {
-                                    VStack(alignment: .trailing, spacing: 0) {
-                                    MessageBubble(
-                                        message: message,
-                                        chatId: chatId,
-                                        appId: viewModel.chat?.category ?? viewModel.chat?.appId,
-                                        embeds: displayProjection.embeds(for: message),
-                                        allEmbedRecords: displayProjection.embedRecords,
-                                        streamingContent: viewModel.isStreamingMessage(message.id) ? viewModel.streamingContent : nil,
-                                        thinkingContent: thinkingContent(for: message),
-                                        isThinkingStreaming: isThinkingStreaming(for: message),
-                                        piiMappings: displayProjection.piiMappings,
-                                        isPIIRevealed: isPIIRevealed,
-                                        containerWidth: scrollGeo.size.width,
-                                        isSearchTarget: searchTarget?.messageId == message.id,
-                                        searchHighlightQuery: searchTarget?.messageId == message.id ? searchTarget?.query : nil,
-                                        onEmbedTap: { embed in
-                                            openEmbedFullscreen(embed)
-                                        },
-                                        onOpenPublicChat: onOpenPublicChat,
-                                        subChatStore: chatStore,
-                                        subChatProgress: viewModel.subChatProgress(for: message.id),
-                                        completedSubChatIDs: viewModel.completedSubChatIDs,
-                                        onOpenSubChat: onOpenChat,
-                                        onInteractiveQuestionSubmit: { content in
-                                            Task { await viewModel.sendMessage(content) }
-                                        },
-                                        interactiveQuestionAnswers: viewModel.interactiveQuestionAnswers,
-                                        onOpenMateSettings: onOpenMateSettings,
-                                        onOpenModelSettings: onOpenModelSettings,
-                                        timingBinding: viewModel.sendTimingBinding(for: message),
-                                        onSpeak: canSpeakAssistantMessage(message) ? {
-                                            speakAssistantMessage(message)
-                                        } : nil,
-                                        onShowActions: {
-                                            actionMessage = message
-                                        },
-                                        accessibilityIdentifier: chatHistoryFixtureIdentifier(for: message),
-                                        responseActive: viewModel.responseActive(for: message.id),
-                                        loadedMemories: viewModel.loadedMemories(for: message.id)
-                                    )
-                                    .id(message.id)
-                                    .environment(\.embedChatID, chatId)
-                                    .environment(\.messageTextSelection, messageSelectionContext(for: message))
-                                    .environment(\.sourceQuoteOpenAction, { embed, quote in
-                                        openEmbedFullscreen(embed, quote: quote)
-                                    })
-                                    .environment(\.embedPIIMappings, displayProjection.piiMappings)
-                                    .environment(\.embedPIIRevealed, isPIIRevealed)
-                                    .modifier(ChatMessageVisibilityTracking(
-                                        messageId: message.id, viewportHeight: scrollGeo.size.height))
-                                    if message.role == .user, let queue = viewModel.queuedFollowups[message.id], queue.editable {
-                                        QueuedFollowupControlsView(state: queue,
-                                            busy: viewModel.updatingQueuedMessageIDs.contains(message.id),
-                                            error: viewModel.queuedFollowupError,
-                                            onEdit: { beginQueuedFollowupEdit(messageID: message.id) },
-                                            onSteer: { Task { await viewModel.steerQueuedFollowup(messageID: message.id) } })
-                                    }
-                                    }.id(message.id)
-                                    }
-                                }
-
-                                if let transient = viewModel.transientAssistantResponse,
-                                   transient.chatId == chatId, !viewModel.hasNewerMessages {
-                                    TransientAssistantResponseView(response: transient,
-                                        memories: viewModel.loadedMemories(for: transient.id),
-                                        viewportWidth: scrollGeo.size.width,
-                                        onOpenMateSettings: onOpenMateSettings,
-                                        onOpenModelSettings: onOpenModelSettings)
-                                        .id("transient-response:" + transient.id)
-                                }
-
-                                #if DEBUG
-                                if isUITestChatHistoryFullParityEnabled {
-                                    Color.clear
-                                        .frame(height: 1)
-                                        .accessibilityElement()
-                                        .accessibilityLabel(AppStrings.chat)
-                                        .accessibilityIdentifier("chat-history-final-content")
-                                }
-                                #endif
-
-                                if let accountID = authManager.currentUser?.id, let ownerID = projectReviewOwnerID {
-                                    ProjectWorkspaceReviewTranscriptView(runtime: projectReviews,
-                                        chatID: chatId, accountID: accountID, ownerID: ownerID)
-                                        .id("project-review-cards")
-                                }
-
-                                if viewModel.hasNewerMessages {
-                                    Button {
-                                        navigateHistory(.newer, retaining: viewModel.messages.last?.id,
-                                                        anchor: .bottom, proxy: proxy)
-                                    } label: {
-                                        HStack(spacing: .spacing2) {
-                                            Text(AppStrings.next).font(.omXs)
-                                            Icon("dropdown", size: 12)
-                                        }
-                                        .foregroundStyle(Color.fontSecondary)
-                                        .padding(.vertical, .spacing3)
-                                        .frame(maxWidth: .infinity)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .disabled(viewModel.isLoadingOlder)
-                                    .accessibilityIdentifier("load-newer-messages")
-                                    .id("load-newer")
-                                }
-
-                                if !viewModel.hasNewerMessages && showAssistantFeedback {
-                                    AssistantResponseFeedbackView(
-                                        selectedRating: $selectedAssistantRating,
-                                        submitted: assistantFeedbackSubmitted,
-                                        onSubmit: handleAssistantFeedbackSubmit,
-                                        onRequestFeature: {
-                                            onReportIssue?(.featureRequest())
-                                        }
-                                    )
-                                    .padding(.leading, ChatResponsiveLayoutPolicy.stacksAssistantIdentity(containerWidth: scrollGeo.size.width) ? 0 : 75)
-                                    .padding(.trailing, ChatResponsiveLayoutPolicy.stacksAssistantIdentity(containerWidth: scrollGeo.size.width) ? 0 : 20)
-                                    .id("assistant-response-feedback")
-                                }
-
-                                if !viewModel.isLoading && !viewModel.hasNewerMessages && !viewModel.isStreaming {
-                                    ChatRecommendationsContainer(chatId: chatId, category: viewModel.chat?.category,
-                                                                 refreshKey: "\(viewModel.messages.count)")
-                                        .id("chat-recommendations")
-                                }
-
-                                if !viewModel.isLoading && !viewModel.hasNewerMessages && !viewModel.followUpSuggestions.isEmpty && !viewModel.isStreaming {
-                                    FollowUpSuggestions(
-                                        suggestions: viewModel.followUpSuggestions,
-                                        compact: scrollGeo.size.width <= 500
-                                    ) { suggestion in
-                                        handleFollowUpSuggestionTap(suggestion)
-                                    }
-                                    .accessibilityIdentifier("follow-up-suggestions")
-                                    .id("follow-up-suggestions")
-                                }
-                            }
-                            .scrollTargetLayout()
-                            .padding(.horizontal, .spacing4)
-                            .padding(.vertical, .spacing4)
-                            // Cap message area width on iPad/Mac, centered
-                            .frame(maxWidth: ChatResponsiveLayoutPolicy.contentMaximumWidth)
-                            .frame(maxWidth: .infinity)
-                            // Own the transcript identifier; do not let VStack
-                            // propagate it over user/assistant row identifiers.
-                            .accessibilityElement(children: .contain)
-                            .accessibilityIdentifier("chat-history-content")
-                            #if DEBUG
-                            .accessibilityValue(isUITestHistoryWindowMetricsEnabled
-                                ? viewModel.historyWindowAccessibilityValue : "")
-                            #endif
-
-                            scrollSentinel(id: "scroll-bottom", edge: .bottom)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .coordinateSpace(name: "chat-scroll")
-                    .contentShape(Rectangle())
-                    .accessibilityIdentifier("chat-history-container")
-                    .scrollDismissesKeyboard(.interactively)
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 4).onChanged { value in
-                            if !userHasScrolledHistory { userHasScrolledHistory = true }
-                            stopFollowingStreamingResponse()
-                            // Also handles dragging past an already-reached edge;
-                            // the geometry callback handles wheel/trackpad scrolling.
-                            if value.translation.height > 4 && isAtTop {
-                                pageHistoryAtBoundary(isTop: true, proxy: proxy)
-                            } else if value.translation.height < -4 && isAtBottom {
-                                pageHistoryAtBoundary(isTop: false, proxy: proxy)
-                            }
-                        }
-                    )
-                    // Keyboard dismissal observes transcript taps without
-                    // consuming the open action of an inline embed button.
-                    .simultaneousGesture(
-                        TapGesture().onEnded {
-                            dismissInputIfNeeded()
-                        }
-                    )
-                    .modifier(ChatTranscriptScrollTracking(
-                        scrollState: transcriptScrollState,
-                        bannerHeight: chatBannerHeight,
-                        viewportHeight: scrollGeo.size.height,
-                        onBoundariesChanged: { boundaries in
-                            let reachedTop = !isAtTop && boundaries.isAtTop
-                            let reachedBottom = !isAtBottom && boundaries.isAtBottom
-                            updateChatHeaderBannerOverlap(boundaries.overlapsBanner)
-                            if callStripPinned != boundaries.stripPinned { callStripPinned = boundaries.stripPinned }
-                            if isAtTop != boundaries.isAtTop { isAtTop = boundaries.isAtTop }
-                            if isAtBottom != boundaries.isAtBottom { isAtBottom = boundaries.isAtBottom }
-                            if reachedTop { pageHistoryAtBoundary(isTop: true, proxy: proxy) }
-                            else if reachedBottom { pageHistoryAtBoundary(isTop: false, proxy: proxy) }
-                        },
-                        onVisibleMessagesChanged: trackVisibleMessage,
-                        onUserScroll: {
-                            if !userHasScrolledHistory { userHasScrolledHistory = true }
-                            stopFollowingStreamingResponse()
-                        }))
+                    transcriptScrollSurface(scrollGeo: scrollGeo, projection: displayProjection, proxy: proxy)
 
                     if !viewModel.messages.isEmpty && (!isAtTop || viewModel.hasOlderMessages) {
                         scrollNavButton(isTop: true) {
@@ -2050,7 +1782,7 @@ struct ChatView: View {
                     if wasStreaming && !isStreaming {
                         Task { @MainActor in
                             await Task.yield()
-                            reportFinalVisibleMessages(latestVisibleMessageIds)
+                            reportFinalVisibleMessages(visibleMessageIDs.ids)
                         }
                     }
                     if !wasStreaming, isStreaming {
@@ -2082,6 +1814,434 @@ struct ChatView: View {
                     scrollPositionDebounceTask?.cancel()
                 }
             }
+        }
+    }
+
+    /// Everything one transcript row needs besides ChatView state.
+    private struct TranscriptRowContext {
+        let width: CGFloat
+        let height: CGFloat
+        let projection: ChatTranscriptDisplayProjection
+        let messagesByID: [String: Message]
+        let chrome: [String]
+        let rows: [String]
+        let proxy: ChatTranscriptScrollProxy
+    }
+
+    @ViewBuilder
+    private func transcriptScrollReader<Content: View>(
+        @ViewBuilder _ content: @escaping (ChatTranscriptScrollProxy) -> Content
+    ) -> some View {
+        #if os(iOS)
+        content(ChatTranscriptScrollProxy { [transcriptList] id, anchor in
+            transcriptList.scrollTo(id, anchor: anchor)
+        })
+        #else
+        ScrollViewReader { reader in content(ChatTranscriptScrollProxy(reader)) }
+        #endif
+    }
+
+    /// The scrolling transcript: a native list on iOS, a SwiftUI stack on macOS.
+    /// Both show the same rows from `transcriptRow`.
+    @ViewBuilder
+    private func transcriptScrollSurface(scrollGeo: GeometryProxy, projection: ChatTranscriptDisplayProjection,
+                                         proxy: ChatTranscriptScrollProxy) -> some View {
+        let messages = displayedChatMessages
+        let context = TranscriptRowContext(
+            width: scrollGeo.size.width, height: scrollGeo.size.height, projection: projection,
+            messagesByID: Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            chrome: transcriptChromeRowIDs, rows: transcriptRowIDs(messages: messages), proxy: proxy)
+        #if os(iOS)
+        ChatTranscriptNativeList(
+            sections: ChatTranscriptListSections(chrome: context.chrome, rows: context.rows),
+            controller: transcriptList,
+            row: { id in
+                if context.chrome.contains(id) { return AnyView(transcriptChromeRow(id)) }
+                // `.chat-history-content`: the gap precedes every row that renders
+                // something, as the SwiftUI stack's spacing does.
+                return AnyView(VStack(spacing: .spacing4) {
+                    if id != context.rows.first { Color.clear.frame(height: 0) }
+                    transcriptRow(id, context)
+                }
+                .padding(.horizontal, .spacing4)
+                .frame(maxWidth: ChatResponsiveLayoutPolicy.contentMaximumWidth)
+                .frame(maxWidth: .infinity))
+            },
+            callbacks: ChatTranscriptListController.Callbacks(
+                geometry: { offset, atBottom in
+                    handleTranscriptBoundaries(transcriptScrollState.record(
+                        contentOffsetY: offset, isAtBottom: atBottom, bannerHeight: chatBannerHeight), proxy: proxy)
+                },
+                visibleRowsChanged: trackVisibleMessage,
+                userScroll: { handleTranscriptUserScroll() },
+                drag: { translation in handleTranscriptDrag(translation, proxy: proxy) },
+                tap: { dismissInputIfNeeded() },
+                newestRowVisible: { rowCount in
+                    // Readable: the newest message rows are laid out on screen.
+                    guard ChatOpenTiming.shared.isWaiting(for: chatId), !initialContentIsLoading,
+                          !displayedChatMessages.isEmpty else { return }
+                    ChatOpenTiming.shared.finishReadable(chatId: chatId, rows: rowCount)
+                }))
+        .overlay(alignment: .topLeading) { transcriptContentProbe }
+        #else
+            ScrollView {
+                VStack(spacing: 0) {
+                    scrollSentinel(id: "scroll-top", edge: .top)
+
+                    ForEach(context.chrome, id: \.self) { id in transcriptChromeRow(id) }
+
+                    // The initial history window is capped by the model.
+                    // Realize that window with stable measured heights:
+                    // lazy placement repeatedly invalidates its estimated
+                    // extent when scrolling past tall markdown answers.
+                    VStack(spacing: .spacing4) {
+                        ForEach(context.rows, id: \.self) { id in
+                            transcriptRow(id, context).id(id)
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, .spacing4)
+                    .padding(.vertical, .spacing4)
+                    // Cap message area width on iPad/Mac, centered
+                    .frame(maxWidth: ChatResponsiveLayoutPolicy.contentMaximumWidth)
+                    .frame(maxWidth: .infinity)
+                    // Own the transcript identifier; do not let VStack
+                    // propagate it over user/assistant row identifiers.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("chat-history-content")
+                    #if DEBUG
+                    .accessibilityValue(isUITestHistoryWindowMetricsEnabled
+                        ? viewModel.historyWindowAccessibilityValue : "")
+                    #endif
+
+                    scrollSentinel(id: "scroll-bottom", edge: .bottom)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .coordinateSpace(name: "chat-scroll")
+            .contentShape(Rectangle())
+            .accessibilityIdentifier("chat-history-container")
+            .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 4).onChanged { value in
+                    handleTranscriptDrag(value.translation.height, proxy: proxy)
+                }
+            )
+            // Keyboard dismissal observes transcript taps without
+            // consuming the open action of an inline embed button.
+            .simultaneousGesture(
+                TapGesture().onEnded {
+                    dismissInputIfNeeded()
+                }
+            )
+            .modifier(ChatTranscriptScrollTracking(
+                scrollState: transcriptScrollState,
+                bannerHeight: chatBannerHeight,
+                viewportHeight: context.height,
+                onBoundariesChanged: { handleTranscriptBoundaries($0, proxy: proxy) },
+                onVisibleMessagesChanged: trackVisibleMessage,
+                onUserScroll: { handleTranscriptUserScroll() }))
+        #endif
+    }
+
+    /// Full-width rows above the history (web ChatHeader banner, call strip).
+    private var transcriptChromeRowIDs: [String] {
+        var ids: [String] = []
+        if effectiveBannerState != nil { ids.append("banner") }
+        if voiceCallRuntime != nil { ids.append("call-strip") }
+        return ids
+    }
+
+    /// History rows in display order (web `.chat-history-content` children).
+    private func transcriptRowIDs(messages: [Message]) -> [String] {
+        var ids: [String] = []
+        if initialContentIsLoading { ids.append("chat-initial-content-loading") }
+        if viewModel.hasOlderMessages { ids.append("load-older") }
+        #if DEBUG
+        if isUITestChatHistoryAudioParityEnabled { ids.append("chat-history-audio-parity-fixture") }
+        #endif
+        for message in messages
+        where embedUpdates.shown[message.id] != nil || !embedUpdates.hidden.contains(message.id) {
+            ids.append(message.id)
+        }
+        if let transient = viewModel.transientAssistantResponse,
+           transient.chatId == chatId, !viewModel.hasNewerMessages {
+            ids.append("transient-response:" + transient.id)
+        }
+        #if DEBUG
+        if isUITestChatHistoryFullParityEnabled { ids.append("chat-history-final-content") }
+        #endif
+        if authManager.currentUser?.id != nil, projectReviewOwnerID != nil { ids.append("project-review-cards") }
+        if viewModel.hasNewerMessages { ids.append("load-newer") }
+        if !viewModel.isLoading && !viewModel.hasNewerMessages && !viewModel.isStreaming {
+            ids.append("chat-recommendations")
+        }
+        if !viewModel.isLoading && !viewModel.hasNewerMessages && !viewModel.followUpSuggestions.isEmpty
+            && !viewModel.isStreaming {
+            ids.append("follow-up-suggestions")
+        }
+        // ChatHistory.svelte: recommendations, follow-ups, then the rating row.
+        if !viewModel.hasNewerMessages && showAssistantFeedback { ids.append("assistant-response-feedback") }
+        return ids
+    }
+
+    @ViewBuilder
+    private func transcriptChromeRow(_ id: String) -> some View {
+        switch id {
+        case "banner":
+            if let banner = effectiveBannerState {
+                        ChatBannerView(
+                            state: banner,
+                            createdAt: effectiveBannerCreatedAt,
+                            isExampleChat: chatId.hasPrefix("example-"),
+                            isIntroChat: false,
+                            teaserVideoURL: nil,
+                            fullVideoURL: nil,
+                            iconName: publicChatIconName(for: chatId) ?? presentedChat?.icon,
+                            isSettingsOpen: isSettingsOpen,
+                            viewportHeight: chatViewportHeight,
+                            onPrevious: onPreviousChat,
+                            onNext: onNextChat
+                        )
+                            .id("banner")
+                            .onGeometryChange(for: CGFloat.self) { geometry in
+                                geometry.size.height
+                            } action: { height in
+                                guard height != chatBannerHeight else { return }
+                                chatBannerHeight = height
+                                updateChatHeaderBannerOverlap(transcriptScrollState.bannerOverlap(bannerHeight: height))
+                            }
+            }
+        case "call-strip":
+            callStrip(pinned: callStripPinned, hosts: true)
+        default:
+            EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private func transcriptRow(_ id: String, _ context: TranscriptRowContext) -> some View {
+        switch id {
+        case "chat-initial-content-loading":
+                        ProgressView()
+                            .padding(.vertical, .spacing8)
+                            .frame(maxWidth: .infinity)
+                            .accessibilityIdentifier("chat-initial-content-loading")
+        case "load-older":
+                        Button {
+                            navigateHistory(.older, retaining: viewModel.messages.first?.id,
+                                            anchor: .top, proxy: context.proxy)
+                        } label: {
+                            HStack(spacing: .spacing2) {
+                                if viewModel.isLoadingOlder {
+                                    ProgressView()
+                                        .scaleEffect(0.7)
+                                } else {
+                                    Icon("up", size: 12)
+                                }
+                                Text(AppStrings.loadEarlierMessages)
+                                    .font(.omXs)
+                            }
+                            .foregroundStyle(Color.fontSecondary)
+                            .padding(.vertical, .spacing3)
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(viewModel.isLoadingOlder)
+                        .accessibilityIdentifier("load-older-messages")
+                        .id("load-older")
+        case "chat-history-audio-parity-fixture":
+            transcriptDebugRow(id, context)
+        case "chat-history-final-content":
+            transcriptDebugRow(id, context)
+        case "project-review-cards":
+                    if let accountID = authManager.currentUser?.id, let ownerID = projectReviewOwnerID {
+                        ProjectWorkspaceReviewTranscriptView(runtime: projectReviews,
+                            chatID: chatId, accountID: accountID, ownerID: ownerID)
+                            .id("project-review-cards")
+                    }
+        case "load-newer":
+                        Button {
+                            navigateHistory(.newer, retaining: viewModel.messages.last?.id,
+                                            anchor: .bottom, proxy: context.proxy)
+                        } label: {
+                            HStack(spacing: .spacing2) {
+                                Text(AppStrings.next).font(.omXs)
+                                Icon("dropdown", size: 12)
+                            }
+                            .foregroundStyle(Color.fontSecondary)
+                            .padding(.vertical, .spacing3)
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(viewModel.isLoadingOlder)
+                        .accessibilityIdentifier("load-newer-messages")
+                        .id("load-newer")
+        case "assistant-response-feedback":
+                        AssistantResponseFeedbackView(
+                            selectedRating: $selectedAssistantRating,
+                            submitted: assistantFeedbackSubmitted,
+                            onSubmit: handleAssistantFeedbackSubmit,
+                            onRequestFeature: {
+                                onReportIssue?(.featureRequest())
+                            }
+                        )
+                        .padding(.leading, ChatResponsiveLayoutPolicy.stacksAssistantIdentity(containerWidth: context.width) ? 0 : 75)
+                        .padding(.trailing, ChatResponsiveLayoutPolicy.stacksAssistantIdentity(containerWidth: context.width) ? 0 : 20)
+                        .id("assistant-response-feedback")
+        case "chat-recommendations":
+                        ChatRecommendationsContainer(chatId: chatId, category: viewModel.chat?.category,
+                                                     refreshKey: "\(viewModel.messages.count)")
+                            .id("chat-recommendations")
+        case "follow-up-suggestions":
+                        FollowUpSuggestions(
+                            suggestions: viewModel.followUpSuggestions,
+                            compact: context.width <= 500
+                        ) { suggestion in
+                            handleFollowUpSuggestionTap(suggestion)
+                        }
+                        .accessibilityIdentifier("follow-up-suggestions")
+                        .id("follow-up-suggestions")
+        default:
+            if let message = context.messagesByID[id] {
+                transcriptMessageRow(message, context)
+            } else if id.hasPrefix("transient-response:") {
+                            if let transient = viewModel.transientAssistantResponse {
+                                TransientAssistantResponseView(response: transient,
+                                    memories: viewModel.loadedMemories(for: transient.id),
+                                    viewportWidth: context.width,
+                                    onOpenMateSettings: onOpenMateSettings,
+                                    onOpenModelSettings: onOpenModelSettings)
+                                    .id("transient-response:" + transient.id)
+                            }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func transcriptMessageRow(_ message: Message, _ context: TranscriptRowContext) -> some View {
+                    if let updatedGroup = embedUpdates.shown[message.id] {
+                        EmbedUpdatedNoticeView(group: updatedGroup) {
+                            if let embed = viewModel.embedRecords[updatedGroup.embedId] {
+                                openEmbedFullscreen(embed)
+                            }
+                        }
+                        .id(message.id)
+                    } else if !embedUpdates.hidden.contains(message.id) {
+                    VStack(alignment: .trailing, spacing: 0) {
+                    MessageBubble(
+                        message: message,
+                        chatId: chatId,
+                        appId: viewModel.chat?.category ?? viewModel.chat?.appId,
+                        embeds: context.projection.embeds(for: message),
+                        allEmbedRecords: context.projection.embedRecords,
+                        streamingContent: viewModel.isStreamingMessage(message.id) ? viewModel.streamingContent : nil,
+                        thinkingContent: thinkingContent(for: message),
+                        isThinkingStreaming: isThinkingStreaming(for: message),
+                        piiMappings: context.projection.piiMappings,
+                        isPIIRevealed: isPIIRevealed,
+                        containerWidth: context.width,
+                        isSearchTarget: searchTarget?.messageId == message.id,
+                        searchHighlightQuery: searchTarget?.messageId == message.id ? searchTarget?.query : nil,
+                        onEmbedTap: { embed in
+                            openEmbedFullscreen(embed)
+                        },
+                        onOpenPublicChat: onOpenPublicChat,
+                        subChatStore: chatStore,
+                        subChatProgress: viewModel.subChatProgress(for: message.id),
+                        completedSubChatIDs: viewModel.completedSubChatIDs,
+                        onOpenSubChat: onOpenChat,
+                        onInteractiveQuestionSubmit: { content in
+                            Task { await viewModel.sendMessage(content) }
+                        },
+                        interactiveQuestionAnswers: viewModel.interactiveQuestionAnswers,
+                        onOpenMateSettings: onOpenMateSettings,
+                        onOpenModelSettings: onOpenModelSettings,
+                        timingBinding: viewModel.sendTimingBinding(for: message),
+                        onSpeak: canSpeakAssistantMessage(message) ? {
+                            speakAssistantMessage(message)
+                        } : nil,
+                        onShowActions: {
+                            actionMessage = message
+                        },
+                        accessibilityIdentifier: chatHistoryFixtureIdentifier(for: message),
+                        responseActive: viewModel.responseActive(for: message.id),
+                        loadedMemories: viewModel.loadedMemories(for: message.id)
+                    )
+                    .id(message.id)
+                    .environment(\.embedChatID, chatId)
+                    .environment(\.messageTextSelection, messageSelectionContext(for: message))
+                    .environment(\.sourceQuoteOpenAction, { embed, quote in
+                        openEmbedFullscreen(embed, quote: quote)
+                    })
+                    .environment(\.embedPIIMappings, context.projection.piiMappings)
+                    .environment(\.embedPIIRevealed, isPIIRevealed)
+                    .modifier(ChatMessageVisibilityTracking(
+                        messageId: message.id, viewportHeight: context.height))
+                    if message.role == .user, let queue = viewModel.queuedFollowups[message.id], queue.editable {
+                        QueuedFollowupControlsView(state: queue,
+                            busy: viewModel.updatingQueuedMessageIDs.contains(message.id),
+                            error: viewModel.queuedFollowupError,
+                            onEdit: { beginQueuedFollowupEdit(messageID: message.id) },
+                            onSteer: { Task { await viewModel.steerQueuedFollowup(messageID: message.id) } })
+                    }
+                    }.id(message.id)
+                    }
+    }
+
+    @ViewBuilder
+    private func transcriptDebugRow(_ id: String, _ context: TranscriptRowContext) -> some View {
+        #if DEBUG
+        if id == "chat-history-audio-parity-fixture" {
+            chatHistoryAudioParityFixture(containerWidth: context.width)
+        } else {
+            Color.clear
+                .frame(height: 1)
+                .accessibilityElement()
+                .accessibilityLabel(AppStrings.chat)
+                .accessibilityIdentifier("chat-history-final-content")
+        }
+        #endif
+    }
+
+    /// The native list has no stack to carry the transcript identifier, so a
+    /// 1-point element reports it and the window metrics (DEBUG) instead.
+    private var transcriptContentProbe: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .accessibilityElement()
+            .accessibilityIdentifier("chat-history-content")
+            #if DEBUG
+            .accessibilityValue(isUITestHistoryWindowMetricsEnabled ? viewModel.historyWindowAccessibilityValue : "")
+            #endif
+            .allowsHitTesting(false)
+    }
+
+    private func handleTranscriptBoundaries(_ boundaries: ChatScrollBoundaries, proxy: ChatTranscriptScrollProxy) {
+        let reachedTop = !isAtTop && boundaries.isAtTop
+        let reachedBottom = !isAtBottom && boundaries.isAtBottom
+        updateChatHeaderBannerOverlap(boundaries.overlapsBanner)
+        if callStripPinned != boundaries.stripPinned { callStripPinned = boundaries.stripPinned }
+        if isAtTop != boundaries.isAtTop { isAtTop = boundaries.isAtTop }
+        if isAtBottom != boundaries.isAtBottom { isAtBottom = boundaries.isAtBottom }
+        if reachedTop { pageHistoryAtBoundary(isTop: true, proxy: proxy) }
+        else if reachedBottom { pageHistoryAtBoundary(isTop: false, proxy: proxy) }
+    }
+
+    private func handleTranscriptUserScroll() {
+        if !userHasScrolledHistory { userHasScrolledHistory = true }
+        stopFollowingStreamingResponse()
+    }
+
+    /// Also handles dragging past an already-reached edge; the geometry
+    /// callback handles wheel/trackpad scrolling.
+    private func handleTranscriptDrag(_ translationY: CGFloat, proxy: ChatTranscriptScrollProxy) {
+        guard abs(translationY) >= 4 else { return }
+        handleTranscriptUserScroll()
+        if translationY > 4 && isAtTop {
+            pageHistoryAtBoundary(isTop: true, proxy: proxy)
+        } else if translationY < -4 && isAtBottom {
+            pageHistoryAtBoundary(isTop: false, proxy: proxy)
         }
     }
 
@@ -2408,7 +2568,7 @@ struct ChatView: View {
         return nil
     }
 
-    private func scrollToSearchTargetIfNeeded(proxy: ScrollViewProxy) {
+    private func scrollToSearchTargetIfNeeded(proxy: ChatTranscriptScrollProxy) {
         guard let targetMessageId = searchTarget?.messageId,
               completedSearchTargetID != targetMessageId, !viewModel.isLoading,
               !viewModel.messages.isEmpty else { return }
@@ -2417,7 +2577,7 @@ struct ChatView: View {
                         anchor: UnitPoint(x: 0.5, y: 0.18), proxy: proxy)
     }
 
-    private func pageHistoryAtBoundary(isTop: Bool, proxy: ScrollViewProxy) {
+    private func pageHistoryAtBoundary(isTop: Bool, proxy: ChatTranscriptScrollProxy) {
         guard !showEmbedFullscreen, userHasScrolledHistory, hasRestoredInitialScroll,
               !isRestoringScroll, !viewModel.isLoadingOlder,
               !followsStreamingResponse else { return }
@@ -2432,7 +2592,7 @@ struct ChatView: View {
     /// One retained task and generation guard prevent an old chat/page from
     /// moving the new transcript or persisting its temporary scroll position.
     private func navigateHistory(_ destination: ChatHistoryWindowDestination, retaining anchorMessageID: String?,
-                                 anchor: UnitPoint, proxy: ScrollViewProxy) {
+                                 anchor: UnitPoint, proxy: ChatTranscriptScrollProxy) {
         stopFollowingStreamingResponse()
         historyNavigationTask?.cancel()
         scrollPositionDebounceTask?.cancel()
@@ -2475,7 +2635,7 @@ struct ChatView: View {
         }
     }
 
-    private func scrollToStreamingResponseIfNeeded(proxy: ScrollViewProxy) {
+    private func scrollToStreamingResponseIfNeeded(proxy: ChatTranscriptScrollProxy) {
         guard followsStreamingResponse, !viewModel.hasNewerMessages, !isRestoringScroll else { return }
         streamingScrollTask?.cancel()
         streamingScrollTask = Task { @MainActor in
@@ -2488,7 +2648,7 @@ struct ChatView: View {
         }
     }
 
-    private func finalizeStreamingResponseScroll(proxy: ScrollViewProxy) {
+    private func finalizeStreamingResponseScroll(proxy: ChatTranscriptScrollProxy) {
         streamingScrollTask?.cancel()
         streamingScrollTask = Task { @MainActor in
             await Task.yield()
@@ -2540,7 +2700,7 @@ struct ChatView: View {
         hasRestoredInitialScroll = false
         isRestoringScroll = true
         lastReportedVisibleMessageId = nil
-        latestVisibleMessageIds = []
+        visibleMessageIDs.ids = []
         reportedVisibleReceiptIds = []
         pendingVisibleReceiptIds = []
         inFlightVisibleReceiptIds = []
@@ -2559,7 +2719,7 @@ struct ChatView: View {
         }
     }
 
-    private func restoreInitialScrollIfNeeded(proxy: ScrollViewProxy) {
+    private func restoreInitialScrollIfNeeded(proxy: ChatTranscriptScrollProxy) {
         guard !hasRestoredInitialScroll, !viewModel.messages.isEmpty else { return }
         hasRestoredInitialScroll = true
         isRestoringScroll = true
@@ -2598,7 +2758,7 @@ struct ChatView: View {
     }
 
     private func trackVisibleMessage(_ visibleIds: Set<String>) {
-        latestVisibleMessageIds = visibleIds
+        visibleMessageIDs.ids = visibleIds
         reportFinalVisibleMessages(visibleIds)
         guard transcriptIsVisible, !isRestoringScroll, onScrollPositionChanged != nil, !viewModel.messages.isEmpty else { return }
         guard let lastVisibleId = viewModel.messages.last(where: { visibleIds.contains($0.id) })?.id,
