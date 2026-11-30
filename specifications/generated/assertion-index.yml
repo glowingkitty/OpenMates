@@ -85064,7 +85064,7 @@ assertions:
       surface: rest_api
     - &id10674
       path: backend/tests/test_session_refresh_coordination.py
-      line: 582
+      line: 585
       name: test_rotated_cookie_management_uses_guard_verified_successor
       surface: rest_api
     - &id10675
@@ -86446,7 +86446,7 @@ assertions:
       surface: rest_api
     - &id10830
       path: backend/tests/test_session_refresh_coordination.py
-      line: 582
+      line: 585
       name: test_rotated_cookie_management_uses_guard_verified_successor
       surface: rest_api
     - &id10831
@@ -87391,7 +87391,7 @@ assertions:
       surface: rest_api
     - &id10971
       path: backend/tests/test_session_refresh_coordination.py
-      line: 582
+      line: 585
       name: test_rotated_cookie_management_uses_guard_verified_successor
       surface: rest_api
     - &id10972

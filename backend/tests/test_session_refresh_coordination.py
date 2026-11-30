@@ -560,7 +560,10 @@ def _load_session_management(monkeypatch):
     dependencies.get_encryption_service = lambda: None
     monkeypatch.setitem(sys.modules, "backend.core.api.app.utils.encryption", SimpleNamespace(EncryptionService=object))
     monkeypatch.setitem(sys.modules, "backend.core.api.app.tasks.celery_config", SimpleNamespace(app=SimpleNamespace()))
-    monkeypatch.setitem(sys.modules, "backend.core.api.app.routes.auth_routes.auth_utils", SimpleNamespace(verify_allowed_origin=lambda: None, get_cookie_domain=lambda _request: None))
+    monkeypatch.setitem(sys.modules, "backend.core.api.app.routes.auth_routes.auth_utils", SimpleNamespace(
+        verify_allowed_origin=lambda: None, get_cookie_domain=lambda _request: None,
+        clear_auth_cookie=lambda response, _request, name: response.delete_cookie(key=name, httponly=True, secure=True, samesite="lax", path="/"),
+    ))
     class LogoutResponse(BaseModel):
         success: bool
         message: str
