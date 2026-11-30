@@ -778,13 +778,26 @@
         if (request === guestAccessRequest && !composerDestroyed && (!retry || phase === 'loaded')) guestAccessPhase = phase;
     }
 
-    /** Use the Send access decision before any guest microphone or call setup. */
-    export async function allowGuestMediaStart(): Promise<boolean> {
+    /**
+     * Guest voice calls follow the allowance, not the browser's sign-in history:
+     * a visitor who logged out on this browser can still call (owner, 30 Nov).
+     * Dictation keeps the blocked-send decision.
+     */
+    let guestCallState = $derived($authStore.isAuthenticated ? null : resolveGuestComposerState({
+        phase: guestAccessPhase,
+        status: $anonymousFreeUsageStatus,
+        lastAuthMethod: null,
+        fileAttachmentPending: false,
+    }));
+
+    /** Use the guest access decision before any guest microphone or call setup. */
+    export async function allowGuestMediaStart(action: 'call' | 'dictation'): Promise<boolean> {
         if (guestMediaCheckPending) return false;
         guestMediaCheckPending = true;
         const chatId = currentChatId;
+        const access = () => action === 'call' ? guestCallState : guestComposerState;
         try {
-            if (guestComposerState?.kind !== 'account') {
+            if (access()?.kind !== 'account') {
                 // Recheck advertised access before starting. Another tab or
                 // visitor can use up the shared allowance after this page loads.
                 const request = ++guestAccessRequest;
@@ -793,8 +806,8 @@
                     currentChatId !== chatId || $authStore.isAuthenticated) return false;
                 guestAccessPhase = phase;
             }
-            if (guestComposerState?.kind === 'send') return true;
-            if (guestComposerState?.kind === 'account') await handleSignUpClick();
+            if (access()?.kind === 'send') return true;
+            if (access()?.kind === 'account') await handleSignUpClick();
             return false;
         } finally {
             guestMediaCheckPending = false;
@@ -2403,7 +2416,9 @@
         if (isInlineCompact) {
             return 'height: 48px; max-height: 48px;';
         }
-        return `height: auto; max-height: ${MESSAGE_FIELD_MAX_HEIGHT}px;`;
+        // Capped by the visible viewport too, so a long draft scrolls inside the field
+        // instead of pushing the send button below a phone keyboard.
+        return `height: auto; max-height: var(--composer-max-height, ${MESSAGE_FIELD_MAX_HEIGHT}px);`;
     })());
 
     // In fullscreen the scrollable content area fills the panel height minus the action buttons row (~120px).
@@ -6702,7 +6717,7 @@
         const action = event.detail.action;
         if (action === 'start') {
             if ($recordingState.isRecordButtonPressed || $recordingState.showRecordAudioUI) return;
-            if (!$authStore.isAuthenticated && !await allowGuestMediaStart()) {
+            if (!$authStore.isAuthenticated && !await allowGuestMediaStart('dictation')) {
                 window.dispatchEvent(new Event('recordingShortcutFinished'));
                 return;
             }
@@ -6857,7 +6872,7 @@
 
     async function onRecordMouseDown(event: CustomEvent<{ originalEvent: MouseEvent }>) {
         if (callOwnsAudio || event.detail.originalEvent.button !== 0) return;
-        if (!$authStore.isAuthenticated && !await allowGuestMediaStart()) return;
+        if (!$authStore.isAuthenticated && !await allowGuestMediaStart('dictation')) return;
         if (callOwnsAudio) return;
         prepareChatForSend({ currentChatId, draftChatId: get(draftEditorUIState).currentChatId });
         prepareEditorForRecording();
@@ -6888,7 +6903,7 @@
     }
     async function onRecordTouchStart(event: CustomEvent<{ originalEvent: TouchEvent }>) {
         if (callOwnsAudio) return;
-        if (!$authStore.isAuthenticated && !await allowGuestMediaStart()) return;
+        if (!$authStore.isAuthenticated && !await allowGuestMediaStart('dictation')) return;
         if (callOwnsAudio) return;
         prepareChatForSend({ currentChatId, draftChatId: get(draftEditorUIState).currentChatId });
         prepareEditorForRecording();
@@ -8405,6 +8420,19 @@
         font-size: var(--font-size-xs);
         line-height: 1.35;
         text-align: center;
+    }
+
+    /* Phones: a compact plain line so the reminder never pushes the composer's
+       action row below the keyboard. */
+    @media (max-width: 480px) {
+        .anonymous-terms-reminder {
+            margin: 0 4px var(--spacing-1, 3px);
+            padding: 0 var(--spacing-2, 6px);
+            border: 0;
+            background: transparent;
+            font-size: var(--font-size-xxs);
+            line-height: 1.25;
+        }
     }
 
     .anonymous-terms-reminder a {

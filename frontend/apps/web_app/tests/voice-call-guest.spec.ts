@@ -172,6 +172,26 @@ test.describe('guest voice call', () => {
     });
   }
 
+  // contract-test: direct surface=gui.web assertions=message-input.signed-out-action-access,video-call.guest-calls
+  test('a visitor who logged out on this phone can still start a guest call', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+    // Production regression (30 Nov): after a logout the "logged in before" marker sent
+    // the call button to Log in instead of the guest call.
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => localStorage.setItem('openmates:last-auth-method', 'email'));
+    const seen = await mockGuestBackend(page, 'answer');
+    await startGuestCall(page);
+    await expect(page.getByTestId('voice-call-bar')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('login-modal')).toHaveCount(0);
+    await expect(page.getByTestId('message-assistant').filter({ hasText: ANSWER })).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => seen.speechRequests.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    await expect(page.getByTestId('login-modal')).toHaveCount(0);
+    await testInfo.attach('known-device-guest-call', { body: await page.screenshot(), contentType: 'image/png' });
+    await expectNoCredentials(page, seen);
+    await page.getByTestId('voice-call-hangup').click();
+    await expect(page.getByTestId('voice-call-bar')).toHaveCount(0);
+  });
+
   for (const knownDevice of [false, true]) {
     // contract-test: direct surface=gui.web assertions=message-input.signed-out-action-access,video-call.guest-calls
     test(`blocked call opens ${knownDevice ? 'login' : 'signup'} before starting on a ${knownDevice ? 'known' : 'new'} device`, async ({ page }: { page: Page }, testInfo: TestInfo) => {
@@ -182,10 +202,16 @@ test.describe('guest voice call', () => {
           ? { ...usage(), active: false, can_send_text: false, reason: 'per_identity_exhausted' }
           : usage(),
       }));
+      const consoleLines: string[] = [];
+      page.on('console', message => consoleLines.push(`[${message.type()}] ${message.text()}`.slice(0, 300)));
+      page.on('pageerror', error => consoleLines.push(`[pageerror] ${error.message}`.slice(0, 300)));
       await page.addInitScript((known: boolean) => {
         if (known) localStorage.setItem('openmates:last-auth-method', 'email');
         const starts: string[] = [];
         Object.assign(window, { callStarts: starts });
+        for (const name of ['openSignupInterface', 'openLoginInterface']) {
+          window.addEventListener(name, () => console.info(`[test] ${name} dispatched`));
+        }
         navigator.mediaDevices.getUserMedia = async () => {
           starts.push('microphone');
           throw new Error('A blocked call requested the microphone');
@@ -210,7 +236,11 @@ test.describe('guest voice call', () => {
       // The welcome header hides while the composer is focused.
       await editor.blur();
       await page.locator('[data-testid="voice-call-start"]:visible').click();
-      await expect(page.getByTestId(knownDevice ? 'login-modal' : 'signup-modal')).toBeVisible();
+      try {
+        await expect(page.getByTestId(knownDevice ? 'login-modal' : 'signup-modal')).toBeVisible();
+      } finally {
+        await testInfo.attach('console', { body: consoleLines.join('\n'), contentType: 'text/plain' });
+      }
       await expect(page.getByTestId('notification').filter({ hasText: 'Continue' })).toHaveCount(0);
       expect(await page.evaluate(() => (window as typeof window & { callStarts: string[] }).callStarts)).toEqual([]);
       expect(seen.socketUrls).toEqual([]);

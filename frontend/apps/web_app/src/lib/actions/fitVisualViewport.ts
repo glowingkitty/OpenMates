@@ -1,6 +1,10 @@
 import { isDesktop } from '@repo/ui/utils/platform';
 
-/** Keep the fixed app shell inside the area left visible by a mobile keyboard. */
+/**
+ * Keep the fixed app shell inside the area left visible by a mobile keyboard.
+ * Also exposes the visible height as `--visual-viewport-height` so descendants
+ * (the composer) can cap their own height; iOS `dvh` ignores the keyboard.
+ */
 export function fitVisualViewport(node: HTMLElement) {
   const viewport = window.visualViewport;
   if (!viewport || isDesktop()) return;
@@ -14,6 +18,7 @@ export function fitVisualViewport(node: HTMLElement) {
     node.style.top = `${viewport.offsetTop}px`;
     node.style.height = `${viewport.height}px`;
     node.style.bottom = 'auto';
+    node.style.setProperty('--visual-viewport-height', `${viewport.height}px`);
   };
   const schedule = () => {
     if (frame === undefined) frame = requestAnimationFrame(update);
@@ -32,6 +37,7 @@ export function fitVisualViewport(node: HTMLElement) {
       window.removeEventListener('resize', schedule);
       window.removeEventListener('pageshow', schedule);
       Object.assign(node.style, original);
+      node.style.removeProperty('--visual-viewport-height');
     },
   };
 }

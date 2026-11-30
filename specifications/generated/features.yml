@@ -6859,6 +6859,7 @@ features:
       - frontend/apps/web_app/tests/components/voice-call-composer.spec.ts
       - frontend/apps/web_app/tests/composer-embed-open.spec.ts
       - frontend/apps/web_app/tests/composer-mobile-keyboard.spec.ts
+      - frontend/apps/web_app/tests/composer-short-viewport.spec.ts
       - frontend/apps/web_app/tests/composer-split-layout.spec.ts
       - frontend/apps/web_app/tests/composer-workspace-layout.spec.ts
       - frontend/apps/web_app/tests/connection-resilience.spec.ts
