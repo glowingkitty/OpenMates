@@ -262,7 +262,8 @@ def enforce(repository: Path, *, apply: bool, in_use: list[str], cargo: list[str
     scratch_root = scratch_root or Path(f"/tmp/claude-{os.getuid()}")
     disk = usage.filesystem(repository)
     pressure = disk["percent"] >= PRESSURE_PERCENT
-    emergency = disk.get("available", resource_budget.CLEANUP_TARGET_FREE) < resource_budget.CLEANUP_TARGET_FREE
+    emergency = (disk.get("available", resource_budget.CLEANUP_TARGET_FREE) < resource_budget.CLEANUP_TARGET_FREE
+                 or os.environ.get(resource_budget.EMERGENCY_ENV) == "1")
     share = EMERGENCY_SHARE if emergency else PRESSURE_SHARE if pressure else 1.0
 
     def idle_for(category: str, normal: float) -> float:
@@ -283,7 +284,11 @@ def enforce(repository: Path, *, apply: bool, in_use: list[str], cargo: list[str
         prefix, owner = str(unit.path), str(unit.owner) if unit.owner else None
         if any(_within(item, prefix) or (owner and _within(item, owner)) for item in cargo):
             return "cargo_running"
-        if unit.group == "sibling" and owner and any(_within(item, owner) for item in in_use):
+        # Outside an emergency a chat or dev server working in that project keeps its
+        # build output. In an emergency only cargo or an open file inside the target
+        # does: a frontend dev server or an idle chat in the project once kept 20 GB
+        # of idle targets while CI waited for disk (30 Nov).
+        if not emergency and unit.group == "sibling" and owner and any(_within(item, owner) for item in in_use):
             return "in_use"  # a chat or dev server works in that project: keep its build output
         return busy(unit)
 

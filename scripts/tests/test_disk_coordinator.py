@@ -629,3 +629,33 @@ def test_a_full_disk_during_a_ledger_write_releases_the_reserve_and_queues_clean
 
     with pytest.raises(sqlite3.OperationalError):
         c.survive_full_disk(corrupt)
+
+
+def test_a_disk_waiter_that_cannot_be_satisfied_triggers_a_cleanup_at_once(tmp_path):
+    """Owner, 30 Nov: CI waited behind the 5-minute cleanup backoff while the disk sat at the floor."""
+    c, root, now, usage = fixture(tmp_path, free=100, used=900, kinds=('host', 'docker'))
+    calls, envs = [], []
+    def cleaner(repository, kind):
+        calls.append(kind)
+        envs.append(c.unsatisfied_waiters(repository))
+        return {'deleted': []}
+    with c.leadership():
+        first = request(c, root, operation="ci-source:one")
+        c.tick(cleaner=cleaner, recovery_margin=0)
+        assert sorted(calls) == ['docker', 'host']  # first sight of the waiter: cleanup now
+        assert all(envs)  # the cleanup children run in emergency mode
+        c.tick(cleaner=cleaner, recovery_margin=0)
+        assert len(calls) == 2  # the same waiter again: backoff spaces out repeats
+        now[0] += 10
+        request(c, root, operation="ci-source:two")
+        c.tick(cleaner=cleaner, recovery_margin=0)
+        assert len(calls) == 4  # a new unsatisfiable waiter does not wait out the backoff
+        usage[0] = Usage(1000, 500, 500)
+        c.tick(cleaner=cleaner, recovery_margin=0)
+        assert c.get(first["id"])["state"] == "granted"
+        assert c.unsatisfied_waiters(root) == 0
+
+
+def test_cleanup_target_keeps_room_for_two_concurrent_ci_sources():
+    assert budget.CLEANUP_TARGET_FREE >= budget.MIN_FREE + 2 * budget.CI_SOURCE_PEAK
+    assert budget.CI_SOURCE_PEAK >= int(12.1 * 1024**3)

@@ -176,3 +176,28 @@ def test_sibling_project_rust_target_goes_only_when_nothing_works_in_that_projec
                              measure=lambda cats: {"rust": 40 * GB})
     assert [item["path"] for item in report["deleted"] if item["category"] == "rust"] == [str(idle)]
     assert busy.is_dir() and report["skipped"]["in_use"] == 1
+
+
+def test_emergency_lifts_project_activity_protection_of_idle_sibling_targets(tmp_path, monkeypatch):
+    """A dev server or idle chat in another project kept 20 GB of idle Rust targets while CI waited (30 Nov)."""
+    projects = tmp_path / "projects"
+    repo = projects / "OpenMates"
+    repo.mkdir(parents=True)
+    target = _folder(projects / "busy-project/target", 8)
+    monkeypatch.setattr(usage, "rust_paths", lambda projects_: [str(target)])
+    monkeypatch.setattr(usage, "other_project_roots", lambda projects_: [str(projects / "busy-project")])
+    monkeypatch.setattr(usage, "worktree_roots", lambda projects_: [])
+    monkeypatch.setattr(usage, "filesystem", lambda path: {"percent": 60.0})
+    monkeypatch.setattr(budgets, "_size", lambda path: 20 * GB)
+
+    def enforce(cargo=()):
+        return budgets.enforce(repo, apply=True, in_use=[str(projects / "busy-project/frontend")],
+                               cargo=list(cargo), references=set(), now=NOW, scratch_root=tmp_path / "scratch",
+                               measure=lambda cats: {"rust": 40 * GB})
+
+    monkeypatch.delenv(budgets.resource_budget.EMERGENCY_ENV, raising=False)
+    assert enforce()["emergency"] is False and target.is_dir()
+    monkeypatch.setenv(budgets.resource_budget.EMERGENCY_ENV, "1")
+    assert enforce(cargo=[str(target / "debug")])["emergency"] is True and target.is_dir()  # cargo still protects
+    report = enforce()
+    assert [item["path"] for item in report["deleted"] if item["category"] == "rust"] == [str(target)]

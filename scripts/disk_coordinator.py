@@ -241,6 +241,8 @@ class Coordinator(CoordinatorState):
             "OPENMATES_DISK_OWNER_FD": str(self._leader.fileno()),
             "OPENMATES_DISK_OWNER_PID": str(os.getpid()),
         }
+        if self.unsatisfied_waiters(repository):
+            environment[budget.EMERGENCY_ENV] = "1"
         # The child holds the same elected-owner lock even if its parent exits.
         result = subprocess.run(
             command,
@@ -394,6 +396,15 @@ class Coordinator(CoordinatorState):
                 jobs.extend((repository, kind) for kind in kinds)
         return jobs
 
+    def unsatisfied_waiters(self, repository):
+        """Live disk requests on repository's filesystem that the free space cannot admit."""
+        fs = filesystem(repository)
+        with self.db() as db:
+            return db.execute(
+                "SELECT COUNT(*) FROM requests WHERE filesystem=? AND state='waiting' AND reason LIKE ?",
+                (fs, "Waiting for disk capacity%"),
+            ).fetchone()[0]
+
     @property
     def state_reserve(self):
         return self.root / STATE_RESERVE_NAME
@@ -529,6 +540,7 @@ class Coordinator(CoordinatorState):
                 usage = self.usage(rows[0]["repository"])
                 pressure = bool(status["active"])
                 protected = 0
+                triggered = False
                 for row in rows:
                     decision = budget.admission(
                         Path(row["repository"]),
@@ -576,7 +588,10 @@ class Coordinator(CoordinatorState):
                             "UPDATE requests SET reason=?,attempts=attempts+1 WHERE id=?",
                             (reason, row["id"]),
                         )
-                        if status["next_cleanup"] <= now:
+                        # A waiter that cannot be satisfied starts cleanup at once; the
+                        # backoff only spaces out repeats for requests already seen.
+                        if status["next_cleanup"] <= now or (row["attempts"] == 0 and not triggered):
+                            triggered = True
                             for repo, kinds in enabled.items():
                                 if filesystem(repo) == fs:
                                     cleanup_jobs.extend((repo, k) for k in kinds)
@@ -592,7 +607,7 @@ class Coordinator(CoordinatorState):
                         int(pressure),
                         usage.free,
                         now + CLEANUP_BACKOFF
-                        if status["next_cleanup"] <= now and pressure
+                        if (status["next_cleanup"] <= now or triggered) and pressure
                         else status["next_cleanup"],
                         fs,
                     ),
