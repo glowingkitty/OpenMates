@@ -53,8 +53,16 @@ const proofContract = defineVideoProof({
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const API_BASE_URL = BASE_URL.replace('://app.', '://api.');
 const TURN_TIMEOUT = 900_000;
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+/**
+ * Optional pinned model (mention query and display name), e.g. OPENMATES_PROOF_PROMO_MODEL_QUERY=gemini-3.8-flash
+ * OPENMATES_PROOF_PROMO_MODEL_NAME="Gemini 3.8 Flash". Unset: automatic selection, so dev routing can fall back
+ * (owner, 30 Nov: Gemini was capped on dev; the promo runs on whichever configured model answers).
+ * The OPENMATES_PROOF_ prefix is what the proof harness passes into the E2B sandbox.
+ */
+const MODEL_QUERY = process.env.OPENMATES_PROOF_PROMO_MODEL_QUERY || '';
+const MODEL_NAME = process.env.OPENMATES_PROOF_PROMO_MODEL_NAME || '';
+/** The models that answered, in order, written to promo-models.json for the storyboard. */
+const answeredBy: string[] = [];
 const SIZE = { width: 1920, height: 1080 };
 /** Typing speed of the visible prompts (ms per key): readable, but a long prompt still takes < 8 s. */
 const TYPE_DELAY_MS = 14;
@@ -124,17 +132,19 @@ async function recordOwnedChat(page: Page): Promise<string> {
 	return id;
 }
 
-/** Types the prompt visibly, adds the pinned model as a real mention and sends it. */
+/** Types the prompt visibly, adds the pinned model (when set) as a real mention and sends it. */
 async function typeAndSend(page: Page, prompt: string): Promise<void> {
 	const before = await page.getByTestId('message-user').count();
 	await focusMessageEditor(page.getByTestId('message-editor'));
 	await page.keyboard.press('End');
 	await page.keyboard.type(prompt, { delay: TYPE_DELAY_MS });
-	await page.keyboard.insertText(` @${MODEL_QUERY}`);
-	const dropdown = page.getByTestId('mention-dropdown');
-	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL_NAME }).first()).toBeVisible({ timeout: 10_000 });
-	await page.keyboard.press('Tab');
-	await expect(dropdown).not.toBeVisible({ timeout: 3_000 });
+	if (MODEL_QUERY) {
+		await page.keyboard.insertText(` @${MODEL_QUERY}`);
+		const dropdown = page.getByTestId('mention-dropdown');
+		await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL_NAME }).first()).toBeVisible({ timeout: 10_000 });
+		await page.keyboard.press('Tab');
+		await expect(dropdown).not.toBeVisible({ timeout: 3_000 });
+	}
 	await hold(page, 1_200);
 	await page.getByTestId('message-field').getByTestId('composer-send-button').click();
 	await expect(page.getByTestId('message-user')).toHaveCount(before + 1, { timeout: 30_000 });
@@ -168,7 +178,8 @@ async function waitForTurn(page: Page): Promise<void> {
 	}, { timeout: TURN_TIMEOUT, intervals: [2_000] }).toBe(true);
 	const generatedBy = lastAssistant(page).getByTestId('generated-by');
 	await expect(generatedBy).toBeVisible({ timeout: 120_000 });
-	await expect(generatedBy).toContainText(MODEL_NAME);
+	if (MODEL_NAME) await expect(generatedBy).toContainText(MODEL_NAME);
+	answeredBy.push((await generatedBy.innerText()).replace(/\s+/g, ' ').trim());
 }
 
 /** Slowly scrolls the last reply into view top to bottom so the viewer sees its cards. */
@@ -390,6 +401,7 @@ test.describe('Promo: agentic coding in a cloud Project (real inference, dev onl
 			scene('done');
 			await testInfo.attach('promo-scenes', { body: Buffer.from(JSON.stringify(scenes, null, 2)), contentType: 'application/json' });
 			require('node:fs').writeFileSync(testInfo.outputPath('promo-scenes.json'), JSON.stringify(scenes, null, 2));
+			require('node:fs').writeFileSync(testInfo.outputPath('promo-models.json'), JSON.stringify(answeredBy, null, 2));
 		}
 	});
 });
