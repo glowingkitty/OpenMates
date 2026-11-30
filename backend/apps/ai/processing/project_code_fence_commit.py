@@ -85,6 +85,19 @@ async def _sandbox_op(request_data: Any, focus: dict[str, Any], operation: str, 
     )
 
 
+def whole_file_patch(path: str, before: str, after: str) -> str:
+    """Unified diff replacing ``before`` with ``after``, exact for files without a final newline.
+
+    difflib leaves a last row without its newline, which fuses with the next row (files created
+    from fence bodies have none), so such rows get the standard no-newline marker instead.
+    """
+    rows = difflib.unified_diff(
+        before.splitlines(keepends=True), after.splitlines(keepends=True),
+        fromfile=f"a/{path}", tofile=f"b/{path}",
+    )
+    return "".join(row if row.endswith("\n") else f"{row}\n\\ No newline at end of file\n" for row in rows)
+
+
 async def commit_code_fence(
     request_data: Any, *, path: str, content: str, cache_service: Any, directus_service: Any, log_prefix: str,
     secrets_manager: Any = None,
@@ -117,14 +130,10 @@ async def commit_code_fence(
         return None
     if current["content"] == content and isinstance(current.get("embed_id"), str):
         return {"embed_id": current["embed_id"], "path": path, "created": False}
-    # A closed fence's body has no final newline; difflib then emits a last row without one that fuses
-    # with the next row and the update is refused. Keep the file's own final-newline state.
+    # A closed fence's body has no final newline: keep the file's own final-newline state.
     if current["content"].endswith("\n") and content and not content.endswith("\n"):
         content += "\n"
-    patch = "".join(difflib.unified_diff(
-        current["content"].splitlines(keepends=True), content.splitlines(keepends=True),
-        fromfile=f"a/{path}", tofile=f"b/{path}",
-    ))
+    patch = whole_file_patch(path, current["content"], content)
     return await _update(request_data, focus, path, patch, current.get("expected_base"),
                          cache_service=cache_service, directus_service=directus_service, log_prefix=log_prefix,
                          secrets_manager=secrets_manager)
