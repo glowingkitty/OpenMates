@@ -6091,6 +6091,11 @@ async def _select_cached_code_full_replacement_target(
     return f"cached:{embed_id}", embed_id
 
 
+def _names_project_file(request_data: AskSkillRequest, filename: Optional[str]) -> bool:
+    """True when a fence in a cloud Project chat names a Project file path."""
+    return bool(filename and fence_project_focus(request_data) and project_file_path(filename))
+
+
 async def _select_any_code_full_replacement_target(
     request_data: AskSkillRequest,
     current_filename: Optional[str],
@@ -9005,7 +9010,12 @@ async def _consume_main_processing_stream(
                                             current_code_embed_id = None
                                         else:
                                             replacement_applied = False
-                                            replacement_target = await _select_any_code_full_replacement_target(
+                                            # A fence naming a cloud Project file is committed to that file below;
+                                            # the chat-embed reuse heuristics could pick another file's embed and
+                                            # would skip the Project commit (TASK-955).
+                                            replacement_target = None if _names_project_file(
+                                                request_data, current_code_filename,
+                                            ) else await _select_any_code_full_replacement_target(
                                                 request_data,
                                                 current_code_filename,
                                                 cache_service,
@@ -9530,7 +9540,10 @@ async def _consume_main_processing_stream(
                                         )
                                         continue
 
-                                    replacement_target = await _select_any_code_full_replacement_target(
+                                    names_project_file = _names_project_file(request_data, current_code_filename)
+                                    # A fence naming a cloud Project file gets its own embed and is committed to
+                                    # that file when it closes (TASK-955), never another file's reused embed.
+                                    replacement_target = None if names_project_file else await _select_any_code_full_replacement_target(
                                         request_data,
                                         current_code_filename,
                                         cache_service,
@@ -9548,7 +9561,7 @@ async def _consume_main_processing_stream(
                                             f"{log_prefix} [FULL_REPLACEMENT_EDIT] Reusing code embed "
                                             f"{target_embed_id} via ref {replacement_ref!r} for streaming block"
                                         )
-                                    elif _should_keep_regenerated_code_inline_for_edit_request(request_data):
+                                    elif not names_project_file and _should_keep_regenerated_code_inline_for_edit_request(request_data):
                                         chunk = ""
                                         logger.warning(
                                             f"{log_prefix} [FULL_REPLACEMENT_EDIT] No reusable target found for "
@@ -9975,7 +9988,10 @@ async def _consume_main_processing_stream(
                                     else:
                                         chunk = ""
                                 else:
-                                    replacement_target = await _select_any_code_full_replacement_target(
+                                    names_project_file = _names_project_file(request_data, current_code_filename)
+                                    # A fence naming a cloud Project file gets its own embed and is committed to
+                                    # that file when it closes (TASK-955), never another file's reused embed.
+                                    replacement_target = None if names_project_file else await _select_any_code_full_replacement_target(
                                         request_data,
                                         current_code_filename,
                                         cache_service,
