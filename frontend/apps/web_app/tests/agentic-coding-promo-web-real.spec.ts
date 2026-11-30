@@ -75,10 +75,13 @@ const PROMPT_CHECKS = 'Install the dependencies, run the unit tests and the prod
 	+ 'and commit when everything passes. Tell me what you ran and the results.';
 // No personal names (a name in the prompt becomes a privacy placeholder) and whole-file writes: on
 // run 3 (a39c04e) the model's diff fences for existing Project files were refused as invalid_patch.
+// Edit and checks are two turns, like the first build: on run 6 one turn doing both (plan, rewrite four
+// files, install, test, build, commit) ended at the orchestration budget before its commit.
 const PROMPT_FOLLOW_UP = 'Read the code first and give me a short plan, then add expense categories: each expense gets '
 	+ 'a category (food, transport, lodging or other) and the app shows a total per category. Update the '
-	+ 'splitting logic, the form and the unit tests, write each changed file in full, run the tests and the '
-	+ 'build again, and commit.';
+	+ 'splitting logic, the form and the unit tests and write each changed file in full. '
+	+ 'Do not run anything yet.';
+const PROMPT_FOLLOW_UP_CHECKS = 'Now run the unit tests and the build again and commit when they pass.';
 
 const ownedChatIds = new Set<string>();
 let ownedProjectId = '';
@@ -361,10 +364,16 @@ test.describe('Promo: agentic coding in a cloud Project (real inference, dev onl
 			scene('wait-follow-up');
 			await waitForTurn(page);
 			scene('result-follow-up');
+			const editedFiles = await codeCards(lastAssistant(page)).count();
+			await tourReply(page);
+			scene('prompt-follow-up-checks');
+			await typeAndSend(page, PROMPT_FOLLOW_UP_CHECKS);
+			scene('wait-follow-up-checks');
+			await waitForTurn(page);
+			scene('result-follow-up-checks');
 			await proof.assert('promo.follow_up', async () => {
-				const reply = lastAssistant(page);
-				expect(await codeCards(reply).count(), 'edited files in the follow-up').toBeGreaterThan(1);
-				expect(commandText(await reply.innerText()), 'the follow-up names its commit').toMatch(/\b[0-9a-f]{7}\b/);
+				expect(editedFiles, 'edited files in the follow-up').toBeGreaterThan(1);
+				expect(commandText(await lastAssistant(page).innerText()), 'the follow-up names its commit').toMatch(/\b[0-9a-f]{7}\b/);
 			});
 			await tourReply(page);
 			await shot(page, testInfo, 'promo-04-follow-up');

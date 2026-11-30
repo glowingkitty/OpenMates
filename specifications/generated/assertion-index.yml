@@ -41184,7 +41184,7 @@ assertions:
       surface: gui.web
     - &id5193
       path: frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
-      line: 292
+      line: 295
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     supporting_tests:
@@ -41267,7 +41267,7 @@ assertions:
       surface: gui.web
     - &id5225
       path: frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
-      line: 292
+      line: 295
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     - &id5226
@@ -167268,7 +167268,7 @@ assertions:
       surface: gui.web
     - &id21175
       path: frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
-      line: 292
+      line: 295
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     - &id21177
