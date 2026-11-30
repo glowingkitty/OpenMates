@@ -252,9 +252,11 @@ async function deleteOwnedData(page: Page): Promise<string[]> {
 	return failures;
 }
 
+// Video size forces its own worker, so these options are file-level (Playwright refuses them in a describe).
+test.use({ viewport: SIZE, video: { mode: 'on', size: SIZE }, colorScheme: 'light', actionTimeout: 60_000, navigationTimeout: 60_000 });
+
 test.describe('Promo: agentic coding in a cloud Project (real inference, dev only)', () => {
 	test.describe.configure({ mode: 'serial', retries: 0 });
-	test.use({ viewport: SIZE, video: { mode: 'on', size: SIZE }, colorScheme: 'light', actionTimeout: 60_000, navigationTimeout: 60_000 });
 	test.beforeAll(() => { requireDirectDevRealInference(); });
 
 	test.afterAll(async ({ browser }: { browser: any }) => {
