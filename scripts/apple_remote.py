@@ -2283,6 +2283,9 @@ try:
         "-configuration", "Release", "-destination", archive_destination,
         "-derivedDataPath", str(pathlib.Path(derived) / "DerivedData"),
         "-archivePath", str(archive_path),
+        # Same as the release archive (apple_testflight_release.py): the Build
+        # OpenMatesCore phases run cargo and write the core into DERIVED_FILE_DIR.
+        "ENABLE_USER_SCRIPT_SANDBOXING=NO",
         "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "archive",
     ]
     result = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=1800)
