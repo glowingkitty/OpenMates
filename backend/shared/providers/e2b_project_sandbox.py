@@ -236,11 +236,13 @@ async def kill_project_sandbox(sandbox_id: str, *, secrets_manager: Any = None) 
 
 async def list_project_sandbox_ids(*, secrets_manager: Any = None) -> dict[str, float]:
     """Running sandboxes created by this module (tagged by metadata): id -> start time (epoch seconds)."""
-    from e2b import AsyncSandbox
+    from e2b import AsyncSandbox, SandboxQuery, SandboxState
 
     api_key = await _api_key(secrets_manager)
-    paginator = AsyncSandbox.list(query={"metadata": dict(PROJECT_SANDBOX_METADATA), "state": ["running"]},
-                                  api_key=api_key)
+    # The SDK reads `query.metadata`/`query.state` as attributes: a plain dict made
+    # every reaper run fail with "'dict' object has no attribute 'metadata'".
+    query = SandboxQuery(metadata=dict(PROJECT_SANDBOX_METADATA), state=[SandboxState.RUNNING])
+    paginator = AsyncSandbox.list(query=query, api_key=api_key)
     ids: dict[str, float] = {}
     while paginator.has_next:
         for item in await paginator.next_items():
