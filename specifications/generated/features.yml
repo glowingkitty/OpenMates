@@ -12257,6 +12257,7 @@ features:
       - frontend/apps/web_app/tests/skill-code-search-repos.spec.ts
       e2e_tests:
       - frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts
+      - frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
       - frontend/apps/web_app/tests/application-preview.spec.ts
       - frontend/apps/web_app/tests/code-generation-multiturn.spec.ts
       - frontend/apps/web_app/tests/code-run-dependency-flow.spec.ts
@@ -16967,6 +16968,7 @@ features:
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts
+      - frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
