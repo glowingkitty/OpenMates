@@ -45,9 +45,12 @@ Every step records a result row through ci_rust_checks so the coordinator and
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -134,6 +137,38 @@ def startup_benchmark_platform(specs: list[str]) -> str | None:
     if set(specs) == MAC_STARTUP_BENCHMARK_SPECS:
         return "macOS"
     return None
+
+
+def pick_watch_simulator(devices: dict) -> str | None:
+    """UDID of the `WATCH_SIMULATOR` on the newest watchOS runtime in `simctl list -j` output.
+
+    Runners carry several simulators with that name (one per runtime, some paired with an
+    iPhone), and xcodebuild refuses a name that matches more than one device.
+    """
+    def version(runtime: str) -> tuple[int, ...]:
+        tail = runtime.rsplit("watchOS-", 1)[-1]
+        return tuple(int(part) for part in tail.split("-") if part.isdigit())
+
+    candidates = [
+        (version(runtime), device["udid"])
+        for runtime, listed in devices.get("devices", {}).items() if "watchOS" in runtime
+        for device in listed
+        if device.get("name") == WATCH_SIMULATOR and device.get("isAvailable", True)
+    ]
+    return max(candidates)[1] if candidates else None
+
+
+@functools.lru_cache(maxsize=1)
+def watch_destination() -> str:
+    """The exact Watch simulator to build and test on (by id when the runner can list them)."""
+    if shutil.which("xcrun"):
+        listed = subprocess.run(["xcrun", "simctl", "list", "devices", "available", "-j"],
+                                capture_output=True, text=True, check=False)
+        if listed.returncode == 0:
+            udid = pick_watch_simulator(json.loads(listed.stdout))
+            if udid:
+                return f"platform=watchOS Simulator,id={udid}"
+    return f"platform=watchOS Simulator,name={WATCH_SIMULATOR}"
 
 
 def is_watch_ui(specs: list[str]) -> bool:
@@ -251,7 +286,7 @@ def xcode_plan(
     scheme = "OpenMates_macOS" if mac_startup else WATCH_SCHEME if watch else "OpenMates_iOS"
     destination = (
         "platform=macOS" if mac_startup
-        else f"platform=watchOS Simulator,name={WATCH_SIMULATOR}" if watch
+        else watch_destination() if watch
         else f"platform=iOS Simulator,name={SIMULATOR}"
     )
     shared = [

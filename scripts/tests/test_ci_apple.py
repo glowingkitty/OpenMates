@@ -337,3 +337,17 @@ def test_benchmark_collects_the_apps_own_main_thread_samples(tmp_path):
     assert (macos / "unrelated.txt").exists()
 
 
+
+
+def test_watch_simulator_is_picked_by_id_on_the_newest_runtime():
+    listed = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.watchOS-26-2": [
+            {"name": "Apple Watch Series 11 (46mm)", "udid": "OLD", "isAvailable": True}],
+        "com.apple.CoreSimulator.SimRuntime.watchOS-26-5": [
+            {"name": "Apple Watch Series 11 (46mm)", "udid": "NEW", "isAvailable": True},
+            {"name": "Apple Watch SE 3 (40mm)", "udid": "SE", "isAvailable": True}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+            {"name": "iPhone 17", "udid": "PHONE", "isAvailable": True}],
+    }}
+    assert ci_apple.pick_watch_simulator(listed) == "NEW"
+    assert ci_apple.pick_watch_simulator({"devices": {}}) is None
