@@ -10603,7 +10603,7 @@ features:
       - backend/tests/test_call_message_completed_handler.py
       - backend/tests/test_guest_voice_call.py
       - backend/tests/test_preprocessing_voice_delivery.py
-      unit_test_files: 29
+      unit_test_files: 30
     sdk_npm:
       status: not_planned
       source: intent

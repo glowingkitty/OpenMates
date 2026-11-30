@@ -1,4 +1,4 @@
-from fastapi import Request, HTTPException, status
+from fastapi import Request, Response, HTTPException, status
 import logging
 import regex
 import hashlib
@@ -296,6 +296,20 @@ def get_cookie_domain(request: Request) -> Optional[str]:
     # 4. No domain detected - will use default same-origin behavior
     logger.debug("No specific cookie domain detected, using default same-origin cookies")
     return None
+
+
+def clear_auth_cookie(response: Response, request: Request, name: str) -> None:
+    """Expire an auth cookie both host-only and on the shared login domain.
+
+    Login sets the cookies with ``Domain=.<site>`` (``get_cookie_domain``); a
+    deletion without that domain leaves the login cookie in the browser, and a
+    signed-out guest call then carries it and is refused (30 Nov).
+    """
+    response.delete_cookie(key=name, httponly=True, secure=True, samesite="lax", path="/")
+    domain = get_cookie_domain(request)
+    if domain:
+        response.delete_cookie(key=name, httponly=True, secure=True, samesite="lax", path="/", domain=domain)
+
 
 def validate_username(username: str) -> Tuple[bool, str]:
     """Validate username according to our requirements with international character support"""

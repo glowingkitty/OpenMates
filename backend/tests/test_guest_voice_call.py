@@ -86,7 +86,11 @@ def kinds(socket):
 # contract-test: supporting surface=rest_api assertions=billing.anonymous.hard-capped-provider-metering
 @pytest.mark.asyncio
 @pytest.mark.parametrize("supplied", ["cookie", "token", "authorization"])
-async def test_credentialed_connection_is_refused_before_anything(call_setup, supplied):
+async def test_credentialed_connection_is_refused_before_anything(call_setup, monkeypatch, supplied):
+    async def active_session(_directus, _digest):
+        return {"user_id": "signed-in"}
+
+    monkeypatch.setattr(voice_call_guest, "get_session_state", active_session)
     socket = CallSocket()
     if supplied == "cookie":
         socket.cookies["auth_refresh_token"] = "x"
@@ -94,6 +98,38 @@ async def test_credentialed_connection_is_refused_before_anything(call_setup, su
         socket.query_params["token"] = "x"
     else:
         socket.headers["authorization"] = "Bearer x"
+    await voice_call_guest.guest_voice_call(socket)
+    assert socket.messages[0]["type"] == "closed"
+    assert "accepted" not in kinds(socket) and not call_setup and not FakeProvider.instances
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.guest-calls
+@pytest.mark.asyncio
+async def test_revoked_leftover_cookie_after_logout_does_not_block_a_guest_call(call_setup, monkeypatch):
+    """Browsers kept the domain login cookie after logout (30 Nov): a revoked one is ignored."""
+    async def revoked_session(_directus, _digest):
+        raise HTTPException(401, "Session expired or revoked")
+
+    monkeypatch.setattr(voice_call_guest, "get_session_state", revoked_session)
+    socket = CallSocket()
+    socket.cookies["auth_refresh_token"] = "revoked-after-logout"
+    socket.inputs.append({"type": "hangup"})
+    await voice_call_guest.guest_voice_call(socket)
+    assert kinds(socket)[:2] == ["accepted", "ready"]
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.guest-calls
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["unverifiable", "unknown"])
+async def test_unverifiable_or_unknown_session_cookie_is_refused(call_setup, monkeypatch, state):
+    async def lookup(_directus, _digest):
+        if state == "unverifiable":
+            raise HTTPException(503, "Session verification temporarily unavailable")
+        return None
+
+    monkeypatch.setattr(voice_call_guest, "get_session_state", lookup)
+    socket = CallSocket()
+    socket.cookies["auth_refresh_token"] = "x"
     await voice_call_guest.guest_voice_call(socket)
     assert socket.messages[0]["type"] == "closed"
     assert "accepted" not in kinds(socket) and not call_setup and not FakeProvider.instances

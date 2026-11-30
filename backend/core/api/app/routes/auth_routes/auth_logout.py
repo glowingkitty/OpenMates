@@ -10,7 +10,7 @@ from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.utils.encryption import EncryptionService # Import EncryptionService
 from backend.core.api.app.routes.auth_routes.auth_dependencies import get_directus_service, get_cache_service, get_compliance_service, get_encryption_service # Add get_encryption_service
 from backend.core.api.app.services.compliance import ComplianceService
-from backend.core.api.app.routes.auth_routes.auth_utils import verify_allowed_origin
+from backend.core.api.app.routes.auth_routes.auth_utils import clear_auth_cookie, verify_allowed_origin
 import time
 from backend.core.api.app.utils.device_fingerprint import generate_device_fingerprint_hash, _extract_client_ip # Updated imports
 from backend.core.api.app.tasks.celery_config import app as celery_app # Import the Celery app instance
@@ -23,6 +23,7 @@ from backend.core.api.app.services.session_security_state import (
 )
 from backend.core.api.app.utils.session_refresh import resolve_session_credential
 from backend.shared.python_utils.recent_work_summary_cache import recent_work_summary_cache
+
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -206,7 +207,7 @@ async def logout(
         # Clear all auth cookies regardless of server response
         for cookie in request.cookies:
             if cookie.startswith("auth_"):
-                response.delete_cookie(key=cookie, httponly=True, secure=True, samesite="lax", path="/")
+                clear_auth_cookie(response, request, cookie)
         
         return LogoutResponse(
             success=True,
@@ -218,7 +219,7 @@ async def logout(
         # Still clear cookies on error
         for cookie in request.cookies:
             if cookie.startswith("auth_"):
-                response.delete_cookie(key=cookie, httponly=True, secure=True, samesite="lax", path="/")
+                clear_auth_cookie(response, request, cookie)
         
         return LogoutResponse(
             success=False,
@@ -291,7 +292,7 @@ async def logout_all(
         # Clear all auth cookies for this session regardless of server response
         for cookie in request.cookies:
             if cookie.startswith("auth_"):
-                response.delete_cookie(key=cookie, httponly=True, secure=True, samesite="lax", path="/")
+                clear_auth_cookie(response, request, cookie)
         
         return LogoutResponse(
             success=True,
@@ -303,7 +304,7 @@ async def logout_all(
         # Still clear cookies on error
         for cookie in request.cookies:
             if cookie.startswith("auth_"):
-                response.delete_cookie(key=cookie, httponly=True, secure=True, samesite="lax", path="/")
+                clear_auth_cookie(response, request, cookie)
         
         return LogoutResponse(
             success=False,
@@ -339,12 +340,7 @@ async def policy_violation_logout(
     
     # Clear all authentication cookies
     for cookie_name in ["auth_refresh_token", "auth_access_token"]:
-        response.delete_cookie(
-            key=cookie_name,
-            httponly=True,
-            secure=True,
-            samesite="lax"  # Match the setting used when creating cookies
-        )
+        clear_auth_cookie(response, request, cookie_name)
     
     # If we have a refresh token, get user data and clean up thoroughly
     if refresh_token:
