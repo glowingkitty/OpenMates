@@ -117,6 +117,10 @@ async def commit_code_fence(
         return None
     if current["content"] == content and isinstance(current.get("embed_id"), str):
         return {"embed_id": current["embed_id"], "path": path, "created": False}
+    # A closed fence's body has no final newline; difflib then emits a last row without one that fuses
+    # with the next row and the update is refused. Keep the file's own final-newline state.
+    if current["content"].endswith("\n") and content and not content.endswith("\n"):
+        content += "\n"
     patch = "".join(difflib.unified_diff(
         current["content"].splitlines(keepends=True), content.splitlines(keepends=True),
         fromfile=f"a/{path}", tofile=f"b/{path}",

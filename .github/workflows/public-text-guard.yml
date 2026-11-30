@@ -16,12 +16,14 @@ permissions:
 jobs:
   no-chat-links:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # A release PR (dev -> main) scans hundreds of commits; 5 minutes was too short.
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-          filter: blob:none
+          # Full clone: the guard reads every changed blob, and a blob:none partial
+          # clone fetched each one lazily over the network.
           persist-credentials: false
       - name: Check pull request text and branch names
         if: github.event_name == 'pull_request'

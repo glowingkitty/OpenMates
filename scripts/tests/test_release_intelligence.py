@@ -254,9 +254,9 @@ def test_daily_llm_source_includes_disabled_feature_context() -> None:
     source = build_daily_llm_source(artifact)
     disabled_ids = {feature["id"] for feature in source["feature_availability"]["disabled_features"]}
 
-    assert {"platform:tasks", "platform:plans", "platform:teams"} <= disabled_ids
-    # Released through their own defaults: Workflows (22 Nov) and Projects (30 Nov).
-    assert {"platform:workflows", "platform:projects"}.isdisjoint(disabled_ids)
+    assert {"platform:plans", "platform:teams"} <= disabled_ids
+    # Released through their own defaults: Workflows (22 Nov), Projects and Tasks (30 Nov).
+    assert {"platform:workflows", "platform:projects", "platform:tasks"}.isdisjoint(disabled_ids)
     assert {"platform:ios", "platform:macos", "platform:apple-watch"} <= disabled_ids
 
 
@@ -264,7 +264,7 @@ def test_pr_readiness_report_flags_currently_accessible_workspace_features(monke
     monkeypatch.setattr(
         _release_intelligence,
         "load_runtime_feature_availability_service",
-        lambda: FeatureAvailabilityService(list(PLATFORM_FEATURES), {"feature_overrides": {"enabled": ["platform:tasks"], "disabled": []}}),
+        lambda: FeatureAvailabilityService(list(PLATFORM_FEATURES), {"feature_overrides": {"enabled": ["platform:plans"], "disabled": []}}),
     )
     monkeypatch.setattr(
         _release_intelligence,
@@ -276,20 +276,20 @@ def test_pr_readiness_report_flags_currently_accessible_workspace_features(monke
             sha="8888888888888888888888888888888888888888",
             short_sha="8888888",
             authored_at="2026-07-20T14:00:00+00:00",
-            subject="feat(tasks): add task board to the tasks workspace",
+            subject="feat(plans): add user plans to the planning workspace",
             body="",
-            changed_paths=["backend/core/api/app/routes/user_tasks.py", "frontend/packages/ui/src/components/tasks/TasksPage.svelte"],
+            changed_paths=["backend/core/api/app/routes/user_plans.py", "frontend/packages/ui/src/components/plans/PlansPage.svelte"],
             in_main=False,
             in_dev=True,
         )
     ]
 
     report = build_pr_readiness_report(commits=commits, daily_artifacts=[], base_ref="origin/main", head_ref="origin/dev")
-    tasks = next(candidate for candidate in report["feature_candidates"] if candidate["id"] == "platform:tasks")
+    plans = next(candidate for candidate in report["feature_candidates"] if candidate["id"] == "platform:plans")
 
-    assert tasks["runtime_effective_enabled"] is True
-    assert tasks["release_effective_enabled"] is False
-    assert tasks["status"] == "currently_accessible"
+    assert plans["runtime_effective_enabled"] is True
+    assert plans["release_effective_enabled"] is False
+    assert plans["status"] == "currently_accessible"
     assert report["summary"]["currently_accessible_count"] >= 1
 
 

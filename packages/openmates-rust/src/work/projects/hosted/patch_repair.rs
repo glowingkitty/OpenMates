@@ -44,7 +44,8 @@ pub(super) fn repair_patch(original: &str, diff: &str) -> Option<String> {
         }
         let stated = hunk.stated_old_start.saturating_sub(1);
         let (at, rows) = locate_exact(&hunk.rows, &lines, cursor, stated)
-            .or_else(|| locate_blank_tolerant(&hunk.rows, &lines, cursor, stated))?;
+            .or_else(|| locate_blank_tolerant(&hunk.rows, &lines, cursor, stated))
+            .or_else(|| locate_whitespace_tolerant(&hunk.rows, &lines, cursor, stated))?;
         let old_count = rows.iter().filter(|(k, _)| *k != b'+').count();
         let new_count = rows.iter().filter(|(k, _)| *k != b'-').count();
         if !ends_with_newline && at + old_count == lines.len() {
@@ -93,6 +94,42 @@ fn locate_exact<'a>(
         })
         .collect();
     Some((closest(&candidates, stated)?, rows.to_vec()))
+}
+
+/// Last fallback: old lines that differ from the file only in leading or
+/// trailing whitespace (lost indentation, trailing spaces). The match must be
+/// unique nearest the stated start; the rebuilt rows use the file's own lines
+/// so the repaired diff applies exactly.
+fn locate_whitespace_tolerant<'a>(
+    rows: &[(u8, &'a str)],
+    lines: &[&'a str],
+    cursor: usize,
+    stated: usize,
+) -> Option<(usize, Vec<(u8, &'a str)>)> {
+    let old_count = rows.iter().filter(|(k, _)| *k != b'+').count();
+    let starts: Vec<usize> = (cursor..lines.len())
+        .filter(|&at| at + old_count <= lines.len())
+        .filter(|&at| {
+            rows.iter()
+                .filter(|(k, _)| *k != b'+')
+                .enumerate()
+                .all(|(i, (_, value))| lines[at + i].trim() == value.trim())
+        })
+        .collect();
+    let at = closest(&starts, stated)?;
+    let mut next = at;
+    let rebuilt = rows
+        .iter()
+        .map(|(kind, value)| {
+            if *kind == b'+' {
+                (*kind, *value)
+            } else {
+                next += 1;
+                (*kind, lines[next - 1])
+            }
+        })
+        .collect();
+    Some((at, rebuilt))
 }
 
 /// Fallback for the other common model slip: context that drops or adds blank

@@ -2525,7 +2525,12 @@ async def _apply_diff_block_to_existing_embed(
             directus_service=directus_service, log_prefix=log_prefix, secrets_manager=secrets_manager,
         )
         if not project_file:
-            return _render_diff_visual_card(project_diff_path, diff_content, "could not apply to the Project file")
+            # The note stays in the chat history, so the next turn tells the model how to retry.
+            return _render_diff_visual_card(
+                project_diff_path, diff_content,
+                "not applied: its unchanged and removed lines do not match the current Project file; "
+                "resend the change with lines copied from the current file, or send the whole file",
+            )
         logger.info(f"{log_prefix} [PROJECT_FENCE] Applied diff fence to Project file embed {project_file['embed_id']}")
     # The chat shows the file through this turn's chat code embed of the path, when there is one.
     shown_project_embed_id = (

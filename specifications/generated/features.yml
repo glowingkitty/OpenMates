@@ -5,7 +5,7 @@ source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
   features: 132
-  enabled_on_prod: 116
+  enabled_on_prod: 118
   enabled_on_dev: 121
   status_by_surface:
     web:
@@ -19062,7 +19062,7 @@ features:
     - app:tasks
     - platform:tasks
     dev: enabled
-    prod: disabled
+    prod: enabled
   assertions: 31
   surfaces:
     web:
@@ -19237,7 +19237,7 @@ features:
     ids:
     - platform:tasks
     dev: enabled
-    prod: disabled
+    prod: enabled
   assertions: 6
   surfaces:
     web:

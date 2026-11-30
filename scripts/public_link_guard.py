@@ -196,6 +196,7 @@ def check_commits(*revisions: str) -> bool:
     """Check each introduced commit and its changed blobs, including intermediate versions."""
     commits = subprocess.check_output(["git", "rev-list", *revisions, "--"]).splitlines()
     seen = set()
+    blobs: list[tuple[bytes, bytes]] = []
     has_legacy_commits = False
     for commit in commits:
         oid = commit.decode("ascii")
@@ -220,8 +221,37 @@ def check_commits(*revisions: str) -> bool:
             if _RESERVED_BYTES.search(path):
                 raise ChatLinkError(f"A changed file path contains the reserved external project name. {REPHRASE}")
             if mode != b"160000":  # Gitlinks contain a referenced commit ID, not file bytes.
-                check_blob(path, blob)
+                blobs.append((path, blob))
+    check_blobs(blobs)
     return has_legacy_commits
+
+
+def check_blobs(blobs: list[tuple[bytes, bytes]]) -> None:
+    """Read all changed blobs through one `git cat-file --batch` process.
+
+    A release range has thousands of blob versions; two git processes per blob made
+    the CI job exceed its time limit (and each one fetched lazily in a partial clone).
+    """
+    if not blobs:
+        return
+    by_oid: dict[bytes, bytes] = {}
+    for path, oid in blobs:
+        by_oid.setdefault(oid, path)
+    request = b"".join(oid + b"\n" for oid in by_oid)
+    output = subprocess.run(
+        ["git", "cat-file", "--batch"], input=request, stdout=subprocess.PIPE, check=True,
+    ).stdout
+    offset = 0
+    for oid, path in by_oid.items():
+        end = output.index(b"\n", offset)
+        header = output[offset:end].split()
+        if len(header) != 3 or header[0] != oid:
+            raise ChatLinkError(f"{os.fsdecode(path)!r} could not be read for inspection.")
+        size = int(header[2])
+        body = output[end + 1:end + 1 + size]
+        offset = end + 1 + size + 1
+        if header[1] == b"blob" and _RESERVED_BYTES.search(body):
+            raise ChatLinkError(f"{os.fsdecode(path)!r} contains the reserved external project name. {REPHRASE}")
 
 
 def check_published_range(before: str, after: str, *excluded: str) -> None:

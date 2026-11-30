@@ -105,3 +105,43 @@ fn blank_tolerance_never_excuses_a_changed_non_blank_line() {
         refused
     );
 }
+
+const PKG: &str = "{\n  \"name\": \"app\",\n  \"scripts\": {\n    \"dev\": \"vite\",\n    \"build\": \"vite build\"\n  }\n}\n";
+
+#[test]
+fn a_diff_without_file_headers_is_applied_to_the_fence_target() {
+    // The fence names the file, so models often send only `@@` hunks.
+    let model = "@@ -4,2 +4,3 @@\n     \"dev\": \"vite\",\n+    \"test\": \"vitest\",\n     \"build\": \"vite build\"\n";
+    let (next, stored) = apply_update_patch(PKG, model, "package.json").unwrap();
+    assert!(next.contains("\"test\": \"vitest\",\n    \"build\""), "{next}");
+    assert_eq!(apply_exact_patch(PKG, &stored, "package.json").unwrap(), next);
+    // Bare `@@` markers without numbers work too.
+    let bare = "@@\n     \"dev\": \"vite\",\n+    \"test\": \"vitest\",\n     \"build\": \"vite build\"\n";
+    assert_eq!(apply_update_patch(PKG, bare, "package.json").unwrap().0, next);
+}
+
+#[test]
+fn trailing_whitespace_and_crlf_drift_in_the_diff_is_tolerated() {
+    let model = "--- a/package.json\r\n+++ b/package.json\r\n@@ -4,2 +4,3 @@\r\n     \"dev\": \"vite\",  \r\n+    \"test\": \"vitest\",\r\n     \"build\": \"vite build\"\r\n";
+    let (next, stored) = apply_update_patch(PKG, model, "package.json").unwrap();
+    assert!(next.contains("\"dev\": \"vite\",\n    \"test\": \"vitest\",\n"), "{next}");
+    assert!(!next.contains('\r'));
+    assert_eq!(apply_exact_patch(PKG, &stored, "package.json").unwrap(), next);
+}
+
+#[test]
+fn indentation_drift_in_context_is_matched_whitespace_insensitively() {
+    let model = "--- a/package.json\n+++ b/package.json\n@@ -4,2 +4,3 @@\n \"dev\": \"vite\",\n+    \"test\": \"vitest\",\n   \"build\": \"vite build\"\n";
+    let (next, _) = apply_update_patch(PKG, model, "package.json").unwrap();
+    assert!(next.contains("    \"dev\": \"vite\",\n    \"test\": \"vitest\",\n    \"build\""), "{next}");
+}
+
+#[test]
+fn an_ambiguous_whitespace_match_is_still_refused() {
+    let file = "a\n  x\nb\nc\nx\nd\n";
+    let model = "--- f.txt\n+++ f.txt\n@@ -1,1 +1,2 @@\n-x\n+y\n";
+    // Both `  x` and `x` match ignoring whitespace; the stated start 1 is
+    // equally far from neither exactly, so only the exact one may win.
+    let (next, _) = apply_update_patch(file, model, "f.txt").unwrap();
+    assert_eq!(next, "a\n  x\nb\nc\ny\nd\n");
+}

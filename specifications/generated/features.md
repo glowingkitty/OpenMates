@@ -14,7 +14,7 @@ Flags: dev/prod enablement from committed config (`backend_config.dev.yml` / `ba
 Apple covers the shared iOS, iPadOS and macOS app (TestFlight); Watch is shown where relevant.
 Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface apple`.
 
-**132 features** · enabled on prod: 116 · enabled on dev: 121
+**132 features** · enabled on prod: 118 · enabled on dev: 121
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -182,8 +182,8 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Animated SVG images | **live** 1/1 | ? |  | — | ? | **live** 1/1 | ? | — | | | |
 | [Social Media](#social-media) | impl | impl |  | impl | impl | impl | impl | impl | on | on | v0.5.0-alpha |
 | [Study](#study) | impl | wip |  | — | impl | — | impl | wip | on | on | v0.5.0-alpha |
-| [Tasks](#tasks) | **FAIL** 10/31 | tested 8/8 |  | partial 2/31 | **FAIL** 0/1 | partial 6/31 | not run 0/31 | not run 0/31 | on | off | unreleased |
-| [Tasks as inline embeds](#task-inline-embeds) | not run 0/6 | wip |  | partial 1/6 | — | not run 0/6 | — | — | on | off | unreleased |
+| [Tasks](#tasks) | **FAIL** 10/31 | tested 8/8 |  | partial 2/31 | **FAIL** 0/1 | partial 6/31 | not run 0/31 | not run 0/31 | on | on | unreleased |
+| [Tasks as inline embeds](#task-inline-embeds) | not run 0/6 | wip |  | partial 1/6 | — | not run 0/6 | — | — | on | on | unreleased |
 | [Travel](#travel) | partial 4/26 | partial 1/10 |  | not run 0/22 | impl | not run 0/22 | impl | impl | partly on | partly on | v0.1-alpha-1 |
 | &nbsp;&nbsp;↳ Mixed routes with owned passes | partial 1/6 | planned |  | impl | impl | not run 0/6 | impl | impl | | | |
 | &nbsp;&nbsp;↳ Trip planning focus mode | planned | planned |  | planned | planned | planned | — | — | | | |
@@ -2917,7 +2917,7 @@ Create, track, and manage tasks and checklists.
 
 - Specifications: [feature.tasks](../../specifications/features/tasks/specification.yml) (draft) · 31 assertion(s)
 - Apps: `tasks`
-- Flags: `app:tasks`, `platform:tasks` · dev on · prod off · release unreleased
+- Flags: `app:tasks`, `platform:tasks` · dev on · prod on · release unreleased
 
 <details><summary>Tests per surface</summary>
 
@@ -2939,7 +2939,7 @@ Create, track, and manage tasks and checklists.
 The assistant creates a Task by writing a task block in its reply and edits it with versioned diffs; the card shows icon, title, due date and status, never raw ids.
 
 - Specifications: [feature.task-inline-embeds](../../specifications/features/task-inline-embeds/specification.yml) (draft) · 6 assertion(s)
-- Flags: `platform:tasks` · dev on · prod off · release unreleased
+- Flags: `platform:tasks` · dev on · prod on · release unreleased
 - Check intent: REST API: marked not_planned, but tests on rest_api exist
 
 <details><summary>Tests per surface</summary>

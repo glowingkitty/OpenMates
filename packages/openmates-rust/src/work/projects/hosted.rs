@@ -281,6 +281,7 @@ pub(crate) fn apply_update_patch(
     diff: &str,
     path: &str,
 ) -> HostedResult<(String, String)> {
+    let diff = &normalize_update_diff(original, diff, path);
     match apply_exact_patch(original, diff, path) {
         Ok(next) => Ok((next, diff.to_owned())),
         Err(HostedFileError::Refused("invalid_patch")) => {
@@ -291,6 +292,25 @@ pub(crate) fn apply_update_patch(
         }
         Err(error) => Err(error),
     }
+}
+
+/// Make an assistant-authored diff for the fence-named `path` well formed:
+/// CRLF endings are dropped when the file has none, and the `---`/`+++`
+/// headers are added when the model sent only hunks (the fence already names
+/// the file). Headers that name another file are kept so they stay refused.
+fn normalize_update_diff(original: &str, diff: &str, path: &str) -> String {
+    let diff = if original.contains('\r') {
+        diff.to_owned()
+    } else {
+        diff.replace("\r\n", "\n")
+    };
+    let first_hunk = diff.find("@@").unwrap_or(0);
+    let head = &diff[..first_hunk];
+    if head.lines().any(|row| row.starts_with("--- ")) || !(first_hunk == 0 || diff[first_hunk..].starts_with("@@")) {
+        return diff;
+    }
+    // Only preamble such as `diff --git` / `index` lines may precede the hunks.
+    format!("--- a/{path}\n+++ b/{path}\n{}", &diff[first_hunk..])
 }
 
 /// Rebuild an assistant-authored update diff whose `@@` headers are wrong
