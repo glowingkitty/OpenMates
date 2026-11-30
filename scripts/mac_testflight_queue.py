@@ -15,7 +15,9 @@ end their turn instead of holding a slot.
 Rules: for several waiting requests of one app only the newest is built, older ones are
 marked superseded and their requesters are told which commit replaced them. Before each
 build the Mac checkout is reset clean (fetch, exact commit, clean). The disk-space
-pre-flight stays in the build tools (each project's release pre-flight). State lives in one shared directory (MAC_TESTFLIGHT_QUEUE_DIR).
+pre-flight stays in the build tools (each project's release pre-flight); for OpenMates the
+release helper first clears allowlisted Apple/Xcode dev caches when under 20 GB are free
+(scripts/_apple_dev_cache_cleanup.py). State lives in one shared directory (MAC_TESTFLIGHT_QUEUE_DIR).
 Test verbs are refused by `refuse_mac_test`, used by scripts/apple_remote.py.
 """
 from __future__ import annotations

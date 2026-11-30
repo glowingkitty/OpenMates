@@ -68,11 +68,16 @@ def reminders_command():
 
 
 def release_command():
-    """Fixed TestFlight release helper: verified OpenMates checkout, git sync, archive, upload."""
+    """Fixed TestFlight release helper: verified OpenMates checkout, git sync, allowlisted
+    dev-cache cleanup when disk is low, archive, upload."""
     import apple_remote  # local import: apple_remote imports this module at top level
     helper = Path(__file__).with_name('_apple_release_remote.py').read_text()
     policy = Path(__file__).with_name('_apple_repository_policy.py').read_text()
     helper = helper.replace('POLICY_CODE = None', 'POLICY_CODE = ' + repr(policy))
+    # Owner policy (30 Nov 2026): the release helper may clear the allowlisted Apple/Xcode
+    # developer caches in this file before archiving; every other path stays protected.
+    cleanup = Path(__file__).with_name('_apple_dev_cache_cleanup.py').read_text()
+    helper = helper.replace('CLEANUP_CODE = None', 'CLEANUP_CODE = ' + repr(cleanup))
     helper = helper.replace('SCRIPTS = None', 'SCRIPTS = ' + repr(apple_remote.release_scripts()))
     return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
 

@@ -101,6 +101,37 @@ binaries are trusted. Alternate tools, local ledger tampering and host identity
 routing require host enforcement. Shared hook architecture remains unchanged;
 Installed hook trust review remains separate from source deployment.
 
+## Allowlisted developer cache cleanup (owner policy, 30 Nov 2026)
+
+Well-known Apple/Xcode development caches and build folders may always be
+cleared automatically; everything else stays protected and needs the owner's
+explicit command. The list lives only in `scripts/_apple_dev_cache_cleanup.py`
+and runs only inside the fixed release helper (`release_command()`), before
+archiving, when the home volume has less than 20 GB free. It logs a dry-run
+plan (path, size, rule), deletes, then logs free space before and after.
+
+| Rule | Path | What goes |
+|---|---|---|
+| derived-data | `~/Library/Developer/Xcode/DerivedData` | every entry |
+| xcode-archives | `~/Library/Developer/Xcode/Archives/<day>/*.xcarchive` | OpenMates (`org.openmates.*`) archives except the newest two; other apps' archives stay |
+| ios/watchos-device-support | `~/Library/Developer/Xcode/{iOS,watchOS} DeviceSupport` | all but the newest two OS versions |
+| xcode-caches | `~/Library/Caches/com.apple.dt.Xcode` | every entry |
+| swiftpm-caches | `~/Library/Caches/org.swift.swiftpm` | every entry |
+| swiftpm-library-cache | `~/Library/org.swift.swiftpm/cache` | every entry (configuration, security, collections stay) |
+| simulator-caches | `~/Library/Developer/CoreSimulator/Caches` | every entry; `Devices` never |
+| npm-cache / pnpm-cache / pnpm-store | `~/.npm/_cacache`, `~/Library/Caches/pnpm`, `~/Library/pnpm/store` | every entry |
+| cargo-target | `target/` next to a `Cargo.toml`, with `CACHEDIR.TAG`, inside the verified OpenMates checkout | the folder |
+| release-tmp | `<checkout>/build/testflight-tmp/openmates-{testflight,release-preflight}-*` | all but the newest two |
+
+Only direct entries of these roots are candidates; the roots themselves stay.
+A symlinked root, ancestor or entry is refused and never followed; nested
+symlinks are unlinked by `shutil.rmtree`, not followed. The home folder,
+`CoreSimulator/Devices`, documents and original media are never candidates.
+The `xcode-cache-clean` operation and every other deletion request are still
+refused and latched by the guard.
+Owner review (30 Nov 2026): DerivedData is shared with the Mac's other
+projects and is cleared anyway; the pnpm store stays on the list.
+
 ## Verification
 
 Focused Linux fixtures isolate all real stop state. They cover resolved paths,

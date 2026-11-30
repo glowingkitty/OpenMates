@@ -4,6 +4,9 @@
 Receives one typed JSON request on stdin. It verifies the OpenMates checkout with the
 repository policy before any Git call, then syncs it to the requested commit with argv-only
 Git calls (reset --hard and clean -fd, never -x) and runs the embedded release scripts.
+Before archiving, when the home volume has less than 20 GB free, it clears only the
+allowlisted Apple/Xcode developer caches (_apple_dev_cache_cleanup.py, owner policy
+30 Nov 2026), logging a dry-run plan and free space before and after.
 Exit 77 with {"status": "scope_stop"} means the checkout verification failed.
 """
 from __future__ import annotations
@@ -19,12 +22,18 @@ import sys
 import types
 
 POLICY_CODE = None
+CLEANUP_CODE = None
 SCRIPTS = None
 if POLICY_CODE is None:
     import _apple_repository_policy as policy
 else:
     policy = types.ModuleType('_apple_repository_policy')
     exec(POLICY_CODE, policy.__dict__)
+if CLEANUP_CODE is None:
+    import _apple_dev_cache_cleanup as cleanup
+else:
+    cleanup = types.ModuleType('_apple_dev_cache_cleanup')
+    exec(CLEANUP_CODE, cleanup.__dict__)
 
 MAX_REQUEST = 16 * 1024
 KEYS = {'repo', 'branch', 'commit', 'internal_only', 'whats_new_b64', 'whats_new_locale',
@@ -96,6 +105,8 @@ def run_script(root, env, name, *args, stdin=None, capture=False):
 
 
 def release(root, request):
+    # Allowlisted caches only; refused paths are logged, never deleted (owner policy, 30 Nov 2026).
+    cleanup.run(checkout=root)
     tmp = root / 'build' / 'testflight-tmp'
     tmp.mkdir(parents=True, exist_ok=True)
     # The old shell-string release ran under a bash login shell; keep that PATH (npm, Homebrew

@@ -274,20 +274,24 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     (repo / '.git/config').write_text('[remote "origin"]\n\turl = https://github.com/glowingkitty/OpenMates.git\n')
     commit = 'b' * 40
     git_calls = []
+    cleanups = []
 
     def fake_run(argv, **kwargs):
         if argv[0] == 'git':
             git_calls.append((argv, kwargs['cwd']))
             return types.SimpleNamespace(returncode=0, stdout=commit + '\n')
+        if argv[0] != '/bin/bash':
+            assert cleanups == [root], 'allowlisted cache cleanup runs before any release script'
         return types.SimpleNamespace(returncode=0, stdout='7')
 
+    root = repo.resolve()
+    monkeypatch.setattr(helper.cleanup, 'run', lambda checkout: cleanups.append(checkout))
     monkeypatch.setattr(helper.subprocess, 'run', fake_run)
     monkeypatch.setattr(helper, 'SCRIPTS', {k: 'pass' for k in (
         'APP_STORE_BUILDS_SCRIPT', 'NEXT_UNIFIED_BUILD_NUMBER_SCRIPT',
         'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', 'TESTFLIGHT_IOS_SCRIPT')})
     monkeypatch.setattr(helper.sys, 'stdin', io.StringIO(json.dumps(_release_request(repo, commit))))
     assert helper.main() == 0
-    root = repo.resolve()
     assert [a[1:] for a, _ in git_calls] == [
         ['fetch', 'origin', 'dev'], ['reset', '--hard'], ['clean', '-fd'],
         ['merge-base', '--is-ancestor', commit, 'origin/dev'], ['checkout', '--detach', commit],
@@ -295,6 +299,7 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     assert all(cwd == root for _, cwd in git_calls)
     assert not any('-x' in a or '-fdx' in a for a, _ in git_calls)
     assert (root / 'build/testflight-tmp').is_dir()
+    assert cleanups == [root]
 
 
 def test_release_helper_rejects_unexpected_request_keys():
