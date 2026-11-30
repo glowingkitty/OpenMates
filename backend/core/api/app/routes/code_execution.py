@@ -1211,6 +1211,20 @@ return 1
     return int(result) == 1
 
 
+class CodeRunNotStarted(HTTPException):
+    """A 429 refusal raised before any sandbox, run slot or job exists for the request.
+
+    ``reason`` is ``user_active`` (the user's concurrent-run limit), ``rate_limited`` (the
+    provider-wide one-create-per-window limit) or ``capacity`` (all provider slots busy). REST
+    clients see the same 429; the assistant's code.run skill retries ``rate_limited`` and hands
+    the others to the model as a tool error, since nothing was started.
+    """
+
+    def __init__(self, reason: str, detail: str) -> None:
+        super().__init__(status_code=429, detail=detail)
+        self.reason = reason
+
+
 async def _try_reserve_provider_run(client: Any, execution_id: str) -> str | None:
     script = """
 local active_key = KEYS[1]
@@ -1289,18 +1303,16 @@ async def start_code_run_execution(
     execution_id = str(uuid.uuid4())
     run_slot_created = await _try_add_active_run(client, active_key, execution_id)
     if not run_slot_created:
-        raise HTTPException(status_code=429, detail="Too many code runs are already active for this user")
+        raise CodeRunNotStarted("user_active", "Too many code runs are already active for this user")
     provider_limit = await _try_reserve_provider_run(client, execution_id)
     if provider_limit:
         await client.srem(active_key, execution_id)
         if provider_limit == "rate_limited":
-            raise HTTPException(
-                status_code=429,
-                detail="Code Run is starting sandboxes too quickly. Please try again in a moment",
+            raise CodeRunNotStarted(
+                "rate_limited", "Code Run is starting sandboxes too quickly. Please try again in a moment",
             )
-        raise HTTPException(
-            status_code=429,
-            detail="Code Run sandbox capacity is currently full. Please try again shortly",
+        raise CodeRunNotStarted(
+            "capacity", "Code Run sandbox capacity is currently full. Please try again shortly",
         )
 
     now = time.time()
