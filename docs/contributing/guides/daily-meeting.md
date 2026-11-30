@@ -89,6 +89,16 @@ focus, then `refresh --week this` or `--week next`. Pause with
 resume with `resume`; `show` prints the prepared week and `send --dry-run`
 prints today's message without sending.
 
+## Progress report (Monday and Wednesday)
+`scripts/progress_report.py run` (`openmates-progress-report.timer`, Monday and
+Wednesday 10:30 Berlin) starts a fresh headless Claude run with read-only tools
+(files, `git log`, `openmates tasks list/show`) that reads the current state
+(push log of agent chats since the last report, FOCUS.md, GOALS.md, notes,
+Tasks, commits) and posts a short report: business development and funding,
+marketing, then software development, each with what happened and 2-3 next
+steps. Pause with `systemctl --user disable --now openmates-progress-report.timer`;
+`run --dry-run` prints a report without sending.
+
 ## Apple Reminders
 `scripts/mac_reminders.py` (`sync`, `overview`, `list`, `create`, `complete`,
 `set-due`, `update`, `move`, `batch`) → `apple_remote.py reminders-op` over
