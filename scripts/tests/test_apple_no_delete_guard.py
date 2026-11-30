@@ -275,6 +275,7 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     commit = 'b' * 40
     git_calls = []
     cleanups = []
+    installs = []
 
     def fake_run(argv, **kwargs):
         if argv[0] == 'git':
@@ -282,6 +283,10 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
             return types.SimpleNamespace(returncode=0, stdout=commit + '\n')
         if argv[0] != '/bin/bash':
             assert cleanups == [root], 'allowlisted cache cleanup runs before any release script'
+        if argv[0] == 'pnpm':
+            installs.append((argv, kwargs['cwd']))
+        elif argv[0] != '/bin/bash':
+            assert installs, 'UI dependencies are restored before any release script'
         return types.SimpleNamespace(returncode=0, stdout='7')
 
     root = repo.resolve()
@@ -300,6 +305,8 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     assert not any('-x' in a or '-fdx' in a for a, _ in git_calls)
     assert (root / 'build/testflight-tmp').is_dir()
     assert cleanups == [root]
+    assert installs == [(helper.PNPM_INSTALL, root)]
+    assert {'--frozen-lockfile', '--ignore-scripts'} <= set(helper.PNPM_INSTALL)
 
 
 def test_release_helper_rejects_unexpected_request_keys():

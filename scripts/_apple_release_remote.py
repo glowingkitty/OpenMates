@@ -104,6 +104,24 @@ def run_script(root, env, name, *args, stdin=None, capture=False):
     return result.stdout
 
 
+PNPM_INSTALL = ['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts', '--filter', '@repo/ui...']
+
+
+def install_web_dependencies(root, env):
+    """Restore the UI package's dependencies from the lockfile before the translation build.
+
+    The dev-cache cleanup may clear the pnpm store, and the checkout sync keeps ignored
+    node_modules as they are, so the checkout can hold an incomplete install. Lockfile
+    versions only, no lifecycle scripts (the release scripts build translations themselves).
+    """
+    result = subprocess.run(PNPM_INSTALL, cwd=root, env=env, check=False, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        print(result.stdout[-4000:], flush=True)
+        raise RequestError(f'pnpm install failed ({result.returncode})')
+    print('web_dependencies=installed', flush=True)
+
+
 def release(root, request):
     # Allowlisted caches only; refused paths are logged, never deleted (owner policy, 30 Nov 2026).
     cleanup.run(checkout=root)
@@ -118,6 +136,7 @@ def release(root, request):
            'APP_STORE_CONNECT_API_KEY_PATH': request['api_key_path'],
            'APP_STORE_CONNECT_API_KEY_ID': request['api_key_id'],
            'APP_STORE_CONNECT_API_ISSUER_ID': request['api_issuer_id']}
+    install_web_dependencies(root, env)
     builds = run_script(root, env, 'APP_STORE_BUILDS_SCRIPT', BUNDLE_ID, '50', '0', 'en-US', '1', capture=True)
     number = run_script(root, env, 'NEXT_UNIFIED_BUILD_NUMBER_SCRIPT', stdin=builds, capture=True).strip()
     if not number:
