@@ -28,6 +28,7 @@ import claude_chat_pending
 import claude_dispatch
 import claude_chat_waiters as waiters
 import claude_idle_chats as lifecycle
+import chat_disk_waits
 import codex_chats
 import worktree_wip
 
@@ -450,6 +451,22 @@ def queue_disk_cleanup(coordinator=None) -> bool:
     return True
 
 
+def check_disk_waits(directory: Path, now: float, notify: bool) -> dict:
+    """Chats held by the disk ledger over 15 min: full cleanup now, Marco alerted only if it fails."""
+    import disk_coordinator
+
+    coordinator = disk_coordinator.configured(lifecycle.canonical_root())
+    if coordinator is None:
+        return {}
+    try:
+        return chat_disk_waits.check(directory, now, coordinator=coordinator, queue_cleanup=queue_disk_cleanup,
+                                     send=lambda text, chats: chat_usage_watch.send(text, chats=chats),
+                                     notify=notify)
+    except (OSError, sqlite3.Error) as error:
+        print(f"chat coordinator disk wait check failed: {type(error).__name__}", file=sys.stderr)
+        return {}
+
+
 def pane_screen(chat) -> str:
     """The visible screen of a zellij pane chat ('' for other chats or when it cannot be read)."""
     if chat.kind != "pane" or not chat.pane_id:
@@ -610,6 +627,7 @@ def cycle(directory: Path, now: float, *, dry_run: bool = False, notify: bool = 
     cases.update(observe.queued_cases(directory, now, claude_dispatch.PENDING_DIR, broker_queue))
     if dry_run:
         return public_cases(cases)
+    check_disk_waits(directory, now, notify)
     if snapshot_path is not None:
         try:
             refresh_status(snapshot_path, directory, now, snapshot)
@@ -749,7 +767,8 @@ def recover_cases(cases, directory, now, live, codex, records, transcripts, snap
                 mark["disk_cleanup_at"] = now
                 mark["disk_cleanup_queued"] = queued
             incident["outcome"] = "Waiting for disk space; cleanup queued"
-            if (notify and incident.get("alertable") and not mark.get("alerted")
+            spell = handoff._load(directory / chat_disk_waits.STATE_NAME)
+            if (notify and incident.get("alertable") and not mark.get("alerted") and not spell.get("alerted")
                     and now - mark["disk_wait"] >= DISK_WAIT_ALERT):
                 message = alert_text(incident, mark)
                 mark["alerted"] = chat_usage_watch.send(message, chats=[cid])
