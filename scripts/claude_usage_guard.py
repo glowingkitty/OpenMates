@@ -65,6 +65,17 @@ SENDER_BUDGET_USD = "0.5"
 SENDER_TIMEOUT_SECONDS = 300
 LOCAL_TZ = ZoneInfo("Europe/Berlin")
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
+# One shared reading for every caller (guard, waiters, connector, briefing): the endpoint rate-limits
+# the account token and answered only 429 for 7 h on 29-30 Nov while the guard stayed blind.
+READING_NAME = "usage-reading.json"
+STATUSLINE_NAME = "statusline-usage.json"  # written by claude_usage_statusline.py from every chat's statusline
+SHARED_READ_SECONDS = 240  # an endpoint reading (or failure) this fresh is reused instead of calling again
+STATUSLINE_FRESH_SECONDS = 300  # a statusline reading this fresh replaces the endpoint call entirely
+FALLBACK_MAX_AGE_SECONDS = 30 * 60  # older readings are not trusted: the check fails and counts as blind
+BLIND_ALERT_SECONDS = 30 * 60  # unreadable this long: one plain alert to the owner per blind spell
+RELAY_MODEL = "claude-haiku-5-5"
+RELAY_TIMEOUT_SECONDS = 120
+CODEX_TIER = "codex"
 
 
 class UsageUnavailable(RuntimeError):
@@ -99,8 +110,70 @@ def parse_ts(value: object) -> datetime:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def fetch_weekly_usage() -> tuple[float, datetime]:
-    """(used percent, reset time) of the weekly window."""
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    temporary.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
+    temporary.replace(path)
+
+
+def _reading(row: dict, now: float, max_age: float) -> tuple[float, datetime] | None:
+    """(used, resets) of a stored reading younger than ``max_age`` whose window has not reset."""
+    try:
+        used, at = float(row["used"]), float(row["at"])
+        resets = parse_ts(row["resets_at"])
+    except (KeyError, TypeError, ValueError, UsageUnavailable):
+        return None
+    if now - at > max_age or resets.timestamp() <= now:
+        return None
+    return used, resets
+
+
+def fetch_weekly_usage(now: float | None = None) -> tuple[float, datetime]:
+    """(used percent, reset time) of the weekly window, from the freshest trusted source.
+
+    1. a statusline reading under 5 minutes old (no network call),
+    2. the shared endpoint reading under 4 minutes old,
+    3. the endpoint itself, unless it failed under 4 minutes ago (no hammering while it rate-limits),
+    4. the newest statusline or endpoint reading under 30 minutes old.
+    Otherwise ``UsageUnavailable``."""
+    now = time.time() if now is None else now
+    directory = state_dir()
+    statusline = _read_json(directory / STATUSLINE_NAME)
+    shared = _read_json(directory / READING_NAME)
+    if reading := _reading(statusline, now, STATUSLINE_FRESH_SECONDS):
+        return reading
+    if reading := _reading(shared, now, SHARED_READ_SECONDS):
+        return reading
+    error: UsageUnavailable | None = None
+    if now - float(shared.get("failed_at") or 0) < SHARED_READ_SECONDS:
+        error = UsageUnavailable(f"endpoint backing off after: {shared.get('error', 'an error')}")
+    else:
+        try:
+            used, resets = _endpoint_usage()
+        except UsageUnavailable as failure:
+            error = failure
+            _write_json(directory / READING_NAME, {**shared, "failed_at": now, "error": str(failure)[:200]})
+        else:
+            _write_json(directory / READING_NAME, {"used": used, "resets_at": resets.isoformat(), "at": now,
+                                                   "source": "endpoint"})
+            return used, resets
+    fallbacks = [row for row in (statusline, shared) if _reading(row, now, FALLBACK_MAX_AGE_SECONDS)]
+    if fallbacks:
+        return _reading(max(fallbacks, key=lambda row: float(row["at"])), now, FALLBACK_MAX_AGE_SECONDS)
+    raise error
+
+
+def _endpoint_usage() -> tuple[float, datetime]:
+    """(used percent, reset time) straight from the account usage endpoint."""
     try:
         token = json.loads((Path.home() / ".claude/.credentials.json").read_text())["claudeAiOauth"]["accessToken"]
         request = urllib.request.Request(USAGE_URL, headers={
@@ -163,10 +236,10 @@ def decide(used: float, resets: datetime, now: datetime, record: dict | None,
     return Decision(action, used, hours, window)
 
 
-def wrapup_message(used: float, resets: datetime, hours: float) -> str:
+def wrapup_message(used: float, resets: datetime, hours: float, engine: str = "Claude") -> str:
     reset_text = resets.astimezone(LOCAL_TZ).strftime("%a %d %b %H:%M")
     return (
-        f"Weekly Claude usage is at {used:.0f}% with {hours:.0f}h until the reset - please wind this chat down "
+        f"Weekly {engine} usage is at {used:.0f}% with {hours:.0f}h until the reset - please wind this chat down "
         f"in an orderly way within about {WRAPUP_MINUTES} minutes.\n"
         f"Automated by scripts/claude_usage_guard.py (set up by the user). The weekly limit resets {reset_text}; "
         "the remaining budget has to last until then, so no new work starts now.\n"
@@ -175,10 +248,13 @@ def wrapup_message(used: float, resets: datetime, hours: float) -> str:
         "minutes (the work is verified and only publishing or a short CI wait is left), complete it properly, then stop. "
         "Anything longer: stop at the next safe point. Never rush or push unverified work.\n"
         "3. Leave the workspace consistent (no half-applied edits). No raw git commit/push/stash.\n"
-        "4. Before you stop, update your linked OpenMates Task(s) so anyone can continue without reading this chat: "
-        "honest status (never Done while incomplete), session id and workspace, commits/deploys already made, what is "
-        "verified and how, what is not, blockers, and the exact next command or file to resume from. "
-        "If unfinished work has no Task, create one with /new-task.\n"
+        "4. Deploy only what is finished and proven. Park the rest (python3 scripts/worktree_wip.py park "
+        "--session <id> --reason \"weekly usage reserve\"). Before you stop, add a note to your linked OpenMates "
+        "Task(s) so anyone can continue without reading this chat: what's done (commits, deploys, how it was "
+        "verified), what's open (blockers, what is not verified), and the exact next step: the exact next command or "
+        "file to resume from. "
+        "Status stays honest: never Done while incomplete. If unfinished work has no Task, create one with "
+        "/new-task.\n"
         "5. Your final reply is a short overview of what remains open and the recommended next steps in order.\n"
         "Then stop and do nothing further until the user writes to you or the limit resets. "
         "An explicit newer instruction from the user overrides this message."
@@ -289,37 +365,64 @@ def active_targets(rows: list[dict], root: Path, now: float, active_minutes: int
     return targets
 
 
-def sender_prompt(targets: list[dict], message: str) -> str:
-    lines = "\n".join(f"- {t['name']} (currently {t['status']})" for t in targets)
-    return (
-        "You are a message relay. Do nothing except the steps below.\n"
-        "1. If ListAgents is not callable, load it with ToolSearch query 'select:ListAgents,SendMessage'. "
-        "Call ListAgents once.\n"
-        "2. For each target below, find the ListAgents rows whose name equals the target name exactly. "
-        "If exactly one row has that name, call SendMessage with `to` set to the bare name. "
-        "If several rows share it, call SendMessage once per row with `to` set to 'name [ref]' using the ref shown. "
-        "Skip a target with no row.\n"
-        "3. The `message` is the text between the markers, byte for byte, identical for every target. "
-        "Do not summarize, translate or add to it. Do not send to anyone not listed.\n"
-        "4. Finish with one JSON line: {\"sent\": [names], \"skipped\": [names]}.\n\n"
-        f"TARGETS:\n{lines}\n\n=== MESSAGE START ===\n{message}\n=== MESSAGE END ==="
-    )
+def relay_command(name: str, message: str, mode: str) -> list[str]:
+    prompt = ("Call the SendMessage tool exactly once with to=" + json.dumps(name) + " and message set to the "
+              "exact text between the markers, unchanged. Do nothing else and reply DONE.\n"
+              "<<<TEXT\n" + message + "\nTEXT>>>")
+    return ["claude", "-p", "--model", RELAY_MODEL, "--permission-mode", mode, "--tools", "SendMessage",
+            "--allowedTools", "SendMessage", "--strict-mcp-config", "--setting-sources", "",
+            "--no-session-persistence", "--max-budget-usd", SENDER_BUDGET_USD,
+            "--output-format", "stream-json", "--verbose", prompt]
 
 
-def deliver(targets: list[dict], message: str, root: Path, mode: str) -> str:
-    command = ["claude", "-p", "--model", SENDER_MODEL, "--permission-mode", mode, "--no-session-persistence",
-               "--setting-sources", "user", "--tools", "ListAgents,SendMessage,ToolSearch",
-               "--allowedTools", "ListAgents", "SendMessage", "ToolSearch",
-               "--max-budget-usd", SENDER_BUDGET_USD, "--output-format", "json", sender_prompt(targets, message)]
-    try:
-        result = subprocess.run(command, capture_output=True, text=True, cwd=root,
-                                timeout=SENDER_TIMEOUT_SECONDS, check=True)
-        outcome = json.loads(result.stdout)
-    except (OSError, subprocess.SubprocessError, ValueError) as error:
-        raise DeliveryFailed(f"headless sender failed: {type(error).__name__}: {error}") from error
-    if outcome.get("is_error"):
-        raise DeliveryFailed(f"headless sender reported an error: {outcome.get('result')}")
-    return str(outcome.get("result", ""))
+def relay_outcome(stdout: str, name: str, message: str) -> str:
+    """'' when the stream shows a successful SendMessage of exactly ``message`` to ``name``, else why not."""
+    sent, result = None, None
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        content = (event.get("message") or {}).get("content") if isinstance(event, dict) else None
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use" and block.get("name") == "SendMessage":
+                sent = block.get("input") or {}
+            elif block.get("type") == "tool_result":
+                result = block
+    if sent is None:
+        return "the relay sent nothing"
+    if result is None or result.get("is_error"):
+        return "SendMessage failed"
+    if sent.get("to") != name or sent.get("message") != message:
+        return "the relay changed the recipient or text"
+    return ""
+
+
+def deliver(targets: list[dict], message: str, root: Path, mode: str, run=subprocess.run) -> str:
+    """Send ``message`` to each target's mailbox (shown at its next turn, never typed into its screen).
+
+    One headless SendMessage-only relay per chat, checked from its event stream like the dev
+    connector's relay. Raises DeliveryFailed when no chat was reached; returns a JSON summary."""
+    sent, failed = [], {}
+    for target in targets:
+        name = target["name"]
+        try:
+            result = run(relay_command(name, message, mode), capture_output=True, text=True, cwd=str(Path.home()),
+                         timeout=RELAY_TIMEOUT_SECONDS, check=False)
+        except (OSError, subprocess.SubprocessError) as error:
+            failed[name] = f"{type(error).__name__}: {error}"[:200]
+            continue
+        why = relay_outcome(result.stdout or "", name, message)
+        if why:
+            failed[name] = why
+        else:
+            sent.append(name)
+    summary = json.dumps({"sent": sent, "failed": failed})
+    if targets and not sent:
+        raise DeliveryFailed(f"no chat was reached: {summary}")
+    return summary
 
 
 def state_file(tier: str) -> str:
@@ -411,6 +514,84 @@ def run_check(dry_run: bool, threshold: float, min_hours: float, active_minutes:
         log(f"delivery attempt {record['attempts']}/{MAX_ATTEMPTS} failed: {error}")
     save_record(directory, record, tier)
     return decision
+
+
+def codex_weekly(reading: dict) -> tuple[float, datetime] | None:
+    """(used, resets) of the Codex weekly window from ``codex_chats.usage()``; None when unknown."""
+    week = (reading.get("weekly") or {}) if reading.get("known") else {}
+    if week.get("used_percent") is None or not week.get("resets_at"):
+        return None
+    return float(week["used_percent"]), parse_ts(week["resets_at"])
+
+
+def run_codex_check(dry_run: bool, threshold: float, min_hours: float, directory: Path | None = None,
+                    now: datetime | None = None, codex=None) -> str:
+    """The same 90%/24h wind-down for Codex: each live Codex chat is told once per weekly window.
+
+    Delivery uses the Codex safe wake (``type_into(..., preserve_input=True)``), which refuses a
+    composer that holds a draft, a question or anything but an empty input box; a refused chat
+    is tried again on the next check. New Codex starts are held by ``claude_dispatch``."""
+    if codex is None:
+        import codex_chats as codex
+    directory = directory or state_dir()
+    now = now or datetime.now(timezone.utc)
+    weekly = codex_weekly(codex.usage())
+    if weekly is None:
+        return "unknown"
+    used, resets = weekly
+    hours = (resets - now).total_seconds() / 3600
+    if used < threshold:
+        action = "below_threshold"
+    elif hours <= min_hours:
+        action = "near_reset"
+    else:
+        action = "trigger"
+    log(f"[{CODEX_TIER}] weekly Codex usage {used:.1f}%, {hours:.1f}h to reset -> {action}")
+    if action != "trigger":
+        return action
+    record = load_record(directory, CODEX_TIER)
+    if not same_window(record, resets):
+        record = {"window": window_key(resets), "notified": [], "failed": {}}
+    targets = [chat for chat in codex.live() if chat not in record["notified"]]
+    message = wrapup_message(used, resets, hours, engine="Codex")
+    if dry_run or not targets:
+        log(f"[{CODEX_TIER}] {'dry run: would tell' if dry_run else 'no new Codex chats to tell'}: {targets}")
+        return action
+    for chat in targets:
+        outcome = codex.type_into(chat, message, preserve_input=True)
+        if outcome == "ok":
+            record["notified"].append(chat)
+            record["failed"].pop(chat, None)
+        else:
+            record["failed"][chat] = outcome
+    save_record(directory, record, CODEX_TIER)
+    log(f"[{CODEX_TIER}] told {len(record['notified'])} Codex chats; not yet: {record['failed']}")
+    return action
+
+
+class BlindWatch:
+    """One plain owner alert when the weekly usage stays unreadable; silent again after a reading."""
+
+    def __init__(self, notify=None, limit: float = BLIND_ALERT_SECONDS):
+        self.notify, self.limit, self.since, self.alerted = notify, limit, None, False
+
+    def failed(self, error: Exception, now: float) -> bool:
+        """Record a failed check; True when this call sent the alert."""
+        self.since = now if self.since is None else self.since
+        if self.alerted or now - self.since < self.limit:
+            return False
+        if self.notify is None:
+            import chat_usage_watch
+
+            self.notify = chat_usage_watch.send
+        minutes = int((now - self.since) // 60)
+        self.alerted = bool(self.notify(
+            f"Usage safety stop is blind: weekly Claude usage unreadable for {minutes} min ({str(error)[:80]}). "
+            "Check `python3 scripts/claude_usage_guard.py status` on the dev server."))
+        return self.alerted
+
+    def ok(self) -> None:
+        self.since, self.alerted = None, False
 
 
 def run_ping(name: str) -> int:
@@ -508,14 +689,14 @@ def main(argv: list[str] | None = None) -> int:
             change = claude_weekly_model.update(*fetch_weekly_usage())
             if change:
                 log(f"weekly model switch {change}")
-        if claude_weekly_model.reserve_active():
-            # The Stop hook gives active chats the handover. The headless relay would consume
-            # more Claude usage and could wake one of the chats being handed over.
-            return
+        # No early return in the reserve (> 90%): its handover note reaches a chat only at its next
+        # prompt and needs Codex, so the first reading past 90% (often 91%+) must still send the
+        # wrap-up. Mailbox messages never wake or interrupt a chat.
         # Reserve first: it is the more urgent message; each tier fires once per window.
         for tier in (RESERVE_TIER, PACE_TIER, WRAPUP_TIER):
             if tier in rules:
                 run_check(args.dry_run, *rules[tier], args.active_minutes, tier=tier)
+        run_codex_check(args.dry_run, args.threshold, args.min_hours)
 
     if args.command == "message":
         for tier, (threshold, min_hours) in rules.items():
@@ -535,10 +716,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             check_all()
             return 0
+        blind = BlindWatch()
         while True:
             try:
                 check_all()
-            except (UsageUnavailable, DeliveryFailed) as error:
+                blind.ok()
+            except UsageUnavailable as error:
+                log(f"check failed, will retry: {error}")
+                if blind.failed(error, time.time()):
+                    log("blind for too long: owner alerted")
+            except DeliveryFailed as error:
                 log(f"check failed, will retry: {error}")
             time.sleep(args.interval)
     except (UsageUnavailable, DeliveryFailed) as error:

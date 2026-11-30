@@ -24,6 +24,7 @@ def isolated_state(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch.host_load_guard, "gate", lambda _: None)
     monkeypatch.setattr(dispatch, "admit_new_chat", lambda: None)  # room for a new chat
     monkeypatch.setattr(dispatch.codex_chats, "exhausted_windows", lambda: [])
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda *a, **kw: {"known": False})  # never the host's
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage-guard"))  # weekly switch off
     (tmp_path / "queue").mkdir()
     return tmp_path
@@ -248,7 +249,7 @@ def test_issue_reports_wait_for_capacity_and_alert_once(isolated_state, monkeypa
 def test_issue_queued_on_codex_usage_rechecks_the_policy_after_claude_reset(isolated_state, monkeypatch):
     reset = datetime.now(timezone.utc) + timedelta(days=1)
     dispatch.claude_weekly_model.update(93, reset, notify=lambda _: "")
-    monkeypatch.setattr(dispatch, "codex_wait_reason", lambda: "Codex has no usage left")
+    monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "Codex has no usage left")
     with pytest.raises(dispatch.ChatQueued, match="no usage left"):
         dispatch.launch_issue_chat("Issue ABCDE", "Investigate")
     dispatch.claude_weekly_model.update(0, reset + timedelta(days=7), now=reset, notify=lambda _: "")
@@ -725,7 +726,7 @@ def test_queue_reroutes_on_weekly_switch_using_only_task_content(tmp_path, monke
 def test_force_resume_bypasses_the_slot_cap_but_ordinary_resume_checks_it(tmp_path, monkeypatch):
     cid = "0b6c7f1e-1111-4222-8333-944455556667"
     thread = "0b6c7f1e-1111-4222-8333-944455556668"
-    monkeypatch.setattr(dispatch, "codex_wait_reason", lambda: "")
+    monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "")
     monkeypatch.setattr(dispatch.codex_chats, "live", lambda: {})
     monkeypatch.setattr(dispatch.codex_chats, "load", lambda _: {"thread_id": thread, "cwd": str(tmp_path)})
     monkeypatch.setattr(dispatch.codex_chats, "tab_command", lambda *a, **k: ["codex", "resume", thread])
@@ -749,3 +750,29 @@ def test_overload_refuses_even_forced_synchronous_chat(monkeypatch):
     with pytest.raises(dispatch.DispatchError, match="host overloaded"):
         dispatch._launch_routed_chat("Host check", "Run now", "claude", dispatch.CLAUDE_MODEL,
                                      dispatch.CLAUDE_EFFORT, force=True, queue_if_unavailable=False)
+
+
+# contract-test: tooling
+def test_codex_starts_wait_in_its_10_percent_reserve_unless_forced(monkeypatch):
+    now = datetime(2026, 11, 30, 1, 0, tzinfo=timezone.utc)
+    reading = {"known": True, "weekly": {"used_percent": 92.0, "resets_at": "2026-12-03T12:08:09+00:00"}}
+    assert "reserved for essential work" in dispatch.codex_reserve_reason(reading, now)
+    assert dispatch.codex_reserve_reason(reading, datetime(2026, 12, 3, 13, 0, tzinfo=timezone.utc)) == ""
+    assert dispatch.codex_reserve_reason({**reading, "weekly": {**reading["weekly"], "used_percent": 85.0}}, now) == ""
+    monkeypatch.setattr(dispatch.codex_chats, "exhausted_windows", lambda: [])
+    monkeypatch.setattr(dispatch, "codex_reserve_reason", lambda: "Codex weekly usage is at 92%")
+    monkeypatch.setattr(dispatch, "codex_not_ready", lambda: "")
+    assert dispatch.codex_wait_reason() == "Codex weekly usage is at 92%"
+    assert dispatch.codex_wait_reason(reserve_exempt=True) == ""
+
+
+# contract-test: tooling
+def test_above_90_percent_new_chats_go_to_codex_and_wait_when_it_is_used_up(isolated_state, monkeypatch):
+    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=2), notify=lambda _: "")
+    assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="fix the settings page")[0] == "codex"
+    assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="encryption key rotation")[0] == "codex"
+    monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "Codex has no usage left")
+    monkeypatch.setattr(dispatch, "_open_codex_tab", lambda *a, **kw: pytest.fail("no chat may start"))
+    monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *a, **kw: pytest.fail("no Claude chat either"))
+    with pytest.raises(dispatch.ChatQueued, match="no usage left"):
+        dispatch.launch_claude_chat("Settings polish", "Fix the settings page")

@@ -14,12 +14,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import claude_usage_guard as guard  # noqa: E402  (path set above)
 import pytest  # noqa: E402
 
+RUN_CODEX_CHECK = guard.run_codex_check  # the autouse fixture stubs the module attribute
+
 
 @pytest.fixture(autouse=True)
 def _no_weekly_model_push(monkeypatch, tmp_path):
     """The guard updates the weekly model switch on every check; tests never push or read the real one."""
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage-guard"))
     monkeypatch.setattr(guard.claude_weekly_model, "push", lambda text: "")
+    monkeypatch.setattr(guard, "run_codex_check", lambda *args, **kw: "unknown")  # never the host's Codex
 
 NOW = datetime(2026, 11, 3, 12, 0, tzinfo=timezone.utc)
 
@@ -294,3 +297,143 @@ def test_each_check_updates_the_weekly_model_switch(monkeypatch) -> None:
     assert readings == [72.0]
     assert guard.main(["check", "--dry-run"]) == 0
     assert readings == [72.0], "a dry run changes nothing"
+
+
+# --- 30 Nov 2026: the stop must work unattended (blind reading, silent relay, Codex rule) ---
+
+def _store(name: str, used: float, resets: datetime, at: float, **extra) -> None:
+    directory = guard.state_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / name).write_text(json.dumps({"used": used, "resets_at": resets.isoformat(), "at": at, **extra}))
+
+
+def _rate_limited(calls: list):
+    def fail():
+        calls.append(1)
+        raise guard.UsageUnavailable("HTTPError: HTTP Error 429: Too Many Requests")
+    return fail
+
+
+def test_reading_uses_a_fresh_statusline_without_calling_the_endpoint(monkeypatch) -> None:
+    calls: list = []
+    monkeypatch.setattr(guard, "_endpoint_usage", _rate_limited(calls))
+    now = NOW.timestamp()
+    _store(guard.STATUSLINE_NAME, 91.0, resets_in(48), now - 60)
+    assert guard.fetch_weekly_usage(now) == (91.0, resets_in(48))
+    assert calls == []
+
+
+def test_rate_limited_endpoint_backs_off_and_falls_back_to_recent_readings(monkeypatch) -> None:
+    calls: list = []
+    monkeypatch.setattr(guard, "_endpoint_usage", _rate_limited(calls))
+    now = NOW.timestamp()
+    _store(guard.STATUSLINE_NAME, 92.0, resets_in(48), now - 900)  # 15 min old: not fresh, still trusted
+    assert guard.fetch_weekly_usage(now) == (92.0, resets_in(48))
+    assert guard.fetch_weekly_usage(now + 60) == (92.0, resets_in(48))
+    assert calls == [1], "a failure is shared: the next caller does not hit the endpoint again"
+    with pytest.raises(guard.UsageUnavailable):
+        guard.fetch_weekly_usage(now + 2400)  # every reading is over 30 min old: blind, never a guess
+    assert calls == [1, 1]
+
+
+def test_endpoint_reading_is_shared_by_all_callers(monkeypatch) -> None:
+    calls: list = []
+    monkeypatch.setattr(guard, "_endpoint_usage", lambda: calls.append(1) or (88.0, resets_in(48)))
+    now = NOW.timestamp()
+    assert guard.fetch_weekly_usage(now) == guard.fetch_weekly_usage(now + 100) == (88.0, resets_in(48))
+    assert calls == [1]
+
+
+def test_statusline_records_the_weekly_reading(tmp_path) -> None:
+    import claude_usage_statusline as statusline
+
+    payload = {"model": {"display_name": "Opus"},
+               "rate_limits": {"seven_day": {"used_percentage": 91, "resets_at": resets_in(48).timestamp()}}}
+    path = guard.state_dir() / guard.STATUSLINE_NAME
+    assert statusline.record(*statusline.weekly(payload), NOW.timestamp(), path)
+    assert not statusline.record(*statusline.weekly(payload), NOW.timestamp() + 5, path)
+    assert guard.fetch_weekly_usage(NOW.timestamp() + 5) == (91.0, resets_in(48))
+    assert statusline.weekly({"model": {}}) is None and statusline.line({"model": {}}, None) == ""
+
+
+def _relay_stream(to: str, message: str, error: bool = False) -> str:
+    use = {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "name": "SendMessage", "input": {"to": to, "message": message}}]}}
+    result = {"type": "user", "message": {"content": [{"type": "tool_result", "is_error": error}]}}
+    return json.dumps(use) + "\n" + json.dumps(result) + "\n"
+
+
+def test_delivery_counts_only_a_verified_send_message(monkeypatch) -> None:
+    class Done:
+        def __init__(self, stdout: str):
+            self.stdout = stdout
+
+    streams = {"a": _relay_stream("a", "wind down"), "b": "ListAgents is not available\n",
+               "c": _relay_stream("c", "wind down", error=True)}
+
+    def run(command, **kw):
+        assert "SendMessage" in command and "ListAgents" not in " ".join(command[:-1])
+        name = json.loads(command[-1].split("to=", 1)[1].split(" and message", 1)[0])
+        return Done(streams[name])
+
+    targets = [{"name": name} for name in "abc"]
+    summary = json.loads(guard.deliver(targets, "wind down", Path("."), "auto", run=run))
+    assert summary == {"sent": ["a"], "failed": {"b": "the relay sent nothing", "c": "SendMessage failed"}}
+    with pytest.raises(guard.DeliveryFailed, match="no chat was reached"):
+        guard.deliver(targets[1:], "wind down", Path("."), "auto", run=run)  # the 30 Nov failure mode
+
+
+def test_wrapup_is_sent_when_the_first_reading_is_already_past_90(monkeypatch) -> None:
+    seen: list[str] = []
+    monkeypatch.setattr(guard, "fetch_weekly_usage", lambda: (93.0, resets_in(48)))
+    monkeypatch.setattr(guard.claude_weekly_model, "update", lambda used, resets: "on")
+    monkeypatch.setattr(guard.claude_weekly_model, "reserve_active", lambda *a, **kw: True)
+    monkeypatch.setattr(guard, "run_check", lambda *args, tier=guard.WRAPUP_TIER, **kw: seen.append(tier))
+    assert guard.main(["check"]) == 0
+    assert seen == [guard.RESERVE_TIER, guard.WRAPUP_TIER]
+
+
+def test_wrapup_message_asks_to_deploy_proven_work_and_park_the_rest() -> None:
+    text = guard.wrapup_message(90, resets_in(48), 48)
+    for needle in ("Deploy only what is finished and proven", "worktree_wip.py park", "what's done",
+                   "what's open", "exact next step"):
+        assert needle in text
+
+
+class FakeCodex:
+    def __init__(self, used: float, resets: datetime, live: list[str], refuse: set[str]):
+        self.reading = {"known": True, "weekly": {"used_percent": used, "resets_at": resets.isoformat()}}
+        self.running, self.refuse, self.typed = live, refuse, []
+
+    def usage(self):
+        return self.reading
+
+    def live(self):
+        return {chat: {} for chat in self.running}
+
+    def type_into(self, chat, text, preserve_input=False):
+        assert preserve_input, "a Codex chat is only told through the safe wake"
+        self.typed.append((chat, text))
+        return "The chat may be waiting for input" if chat in self.refuse else "ok"
+
+
+def test_codex_chats_get_the_same_90_percent_wrapup_once(tmp_path) -> None:
+    codex = FakeCodex(91.0, resets_in(48), ["x", "y"], refuse={"y"})
+    assert RUN_CODEX_CHECK(False, 90, 24, tmp_path, NOW, codex) == "trigger"
+    assert [chat for chat, _ in codex.typed] == ["x", "y"] and "Weekly Codex usage is at 91%" in codex.typed[0][1]
+    codex.refuse.clear()
+    RUN_CODEX_CHECK(False, 90, 24, tmp_path, NOW, codex)
+    assert [chat for chat, _ in codex.typed] == ["x", "y", "y"], "x is not told twice; y once its prompt is free"
+    assert RUN_CODEX_CHECK(False, 90, 24, tmp_path, NOW, FakeCodex(91.0, resets_in(20), ["z"], set())) == "near_reset"
+    assert RUN_CODEX_CHECK(False, 90, 24, tmp_path, NOW, FakeCodex(80.0, resets_in(48), ["z"], set())) == "below_threshold"
+
+
+def test_blind_guard_alerts_the_owner_once_per_spell() -> None:
+    sent: list[str] = []
+    watch = guard.BlindWatch(notify=lambda text: sent.append(text) or True)
+    error = guard.UsageUnavailable("HTTP Error 429")
+    assert not watch.failed(error, 0) and not watch.failed(error, 1700)
+    assert watch.failed(error, 1800) and not watch.failed(error, 3600)
+    assert len(sent) == 1 and "blind" in sent[0] and "30 min" in sent[0]
+    watch.ok()
+    assert not watch.failed(error, 4000) and watch.failed(error, 5800)

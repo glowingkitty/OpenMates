@@ -360,7 +360,7 @@ def _launch_routed_chat(title: str, prompt: str, engine: str, model: str, effort
                         images: tuple[str, ...] = (), queue_default: tuple[str, str] | None = None,
                         queue_if_unavailable: bool = True) -> str:
     """Apply the shared admission and durable queue after the caller selects a route."""
-    unavailable = codex_wait_reason() if engine == "codex" else ""
+    unavailable = codex_wait_reason(reserve_exempt=force) if engine == "codex" else ""
     if engine == "codex":
         model = codex_chats.check_model(model, explicit_model)
         effort = codex_chats.MAX_EFFORT
@@ -507,8 +507,26 @@ def codex_not_ready() -> str:
     return "" if check.returncode == 0 else (check.stdout.strip() or check.stderr.strip())[-400:]
 
 
-def codex_wait_reason() -> str:
-    """Hold work when Codex is unavailable and notify once per exhausted limit window."""
+def codex_reserve_reason(reading: dict | None = None, now: datetime | None = None) -> str:
+    """Why a new Codex start waits: its weekly usage is past RESERVE_PERCENT before the reset ('' if not).
+
+    The same rule as Claude: the last 10% is kept for essential work (the owner's forced start)."""
+    reading = codex_chats.usage() if reading is None else reading
+    week = (reading.get("weekly") or {}) if reading.get("known") else {}
+    now = now or datetime.now(timezone.utc)
+    try:
+        resets = datetime.fromisoformat(str(week.get("resets_at")))
+    except ValueError:
+        return ""
+    used = float(week.get("used_percent") or 0)
+    if used >= claude_weekly_model.RESERVE_PERCENT and now < resets:
+        return (f"Codex weekly usage is at {used:.0f}%: the last 10% is reserved for essential work until "
+                f"{resets.astimezone(claude_weekly_model.LOCAL_TZ):%a %H:%M}")
+    return ""
+
+
+def codex_wait_reason(reserve_exempt: bool = False) -> str:
+    """Hold work when Codex is unavailable or in its weekly reserve; notify once per exhausted window."""
     exhausted = codex_chats.exhausted_windows()
     if exhausted:
         state = claude_weekly_model.state_path().with_name("codex-exhausted.json")
@@ -523,7 +541,7 @@ def codex_wait_reason() -> str:
                 if not claude_weekly_model.push("Codex has no usage left, so work is waiting for its limit to reset."):
                     state.write_text(json.dumps(exhausted))
         return "Codex has no usage left"
-    return codex_not_ready()
+    return ("" if reserve_exempt else codex_reserve_reason()) or codex_not_ready()
 
 
 def _codex_ready() -> None:
