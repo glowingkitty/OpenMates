@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Fixed TestFlight release helper run on the Mac through apple_no_delete_guard.release_command().
+
+Receives one typed JSON request on stdin. It verifies the OpenMates checkout with the
+repository policy before any Git call, then syncs it to the requested commit with argv-only
+Git calls (reset --hard and clean -fd, never -x) and runs the embedded release scripts.
+Exit 77 with {"status": "scope_stop"} means the checkout verification failed.
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import types
+
+POLICY_CODE = None
+SCRIPTS = None
+if POLICY_CODE is None:
+    import _apple_repository_policy as policy
+else:
+    policy = types.ModuleType('_apple_repository_policy')
+    exec(POLICY_CODE, policy.__dict__)
+
+MAX_REQUEST = 16 * 1024
+KEYS = {'repo', 'branch', 'commit', 'internal_only', 'whats_new_b64', 'whats_new_locale',
+        'api_key_path', 'api_key_id', 'api_issuer_id'}
+DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer'
+BUNDLE_ID = 'org.openmates.app'
+
+
+class RequestError(ValueError):
+    pass
+
+
+def fullmatch(pattern, value, label):
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+        raise RequestError(f'invalid {label}')
+    return value
+
+
+def validate(raw):
+    if len(raw) > MAX_REQUEST:
+        raise RequestError('request too large')
+    request = json.loads(raw)
+    if not isinstance(request, dict) or set(request) != KEYS:
+        raise RequestError('exact request keys required')
+    if not isinstance(request['repo'], str) or not isinstance(request['internal_only'], bool):
+        raise RequestError('invalid repo or internal_only')
+    fullmatch(r'[A-Za-z0-9._/-]+', request['branch'], 'branch')
+    fullmatch(r'[0-9a-f]{40}', request['commit'], 'commit')
+    fullmatch(r'[A-Za-z-]{2,10}', request['whats_new_locale'], 'locale')
+    fullmatch(r'[A-Za-z0-9-]{1,64}', request['api_key_id'], 'api_key_id')
+    fullmatch(r'[A-Za-z0-9-]{1,64}', request['api_issuer_id'], 'api_issuer_id')
+    key_path = request['api_key_path']
+    if not isinstance(key_path, str) or '..' in Path(key_path).parts or not any(
+            key_path.startswith(str(Path.home() / d) + '/') for d in ('.appstoreconnect', 'private_keys')):
+        raise RequestError('invalid api_key_path')
+    try:
+        notes = base64.b64decode(request['whats_new_b64'], validate=True).decode('utf-8')
+    except (binascii.Error, UnicodeDecodeError, TypeError) as exc:
+        raise RequestError('invalid whats_new') from exc
+    if len([line for line in notes.splitlines() if line.strip()]) < 5:
+        raise RequestError('whats_new needs at least 5 non-empty lines')
+    return request
+
+
+def git(root, *args, capture=False):
+    result = subprocess.run(['git', *args], cwd=root, check=False, text=True,
+                            stdout=subprocess.PIPE if capture else None)
+    if result.returncode:
+        raise RequestError('git ' + args[0] + f' failed ({result.returncode})')
+    return result.stdout.strip() if capture else ''
+
+
+def sync(root, branch, commit):
+    git(root, 'fetch', 'origin', branch)
+    git(root, 'reset', '--hard')
+    git(root, 'clean', '-fd')
+    git(root, 'merge-base', '--is-ancestor', commit, 'origin/' + branch)
+    git(root, 'checkout', '--detach', commit)
+    if git(root, 'rev-parse', 'HEAD', capture=True) != commit:
+        raise RequestError('checkout did not land on the requested commit')
+
+
+def run_script(root, env, name, *args, stdin=None, capture=False):
+    result = subprocess.run([sys.executable, '-c', SCRIPTS[name], *args], cwd=root, env=env, check=False,
+                            input=stdin, text=True, stdout=subprocess.PIPE if capture else None)
+    if result.returncode:
+        raise RequestError(f'{name} failed ({result.returncode})')
+    return result.stdout
+
+
+def release(root, request):
+    tmp = root / 'build' / 'testflight-tmp'
+    tmp.mkdir(parents=True, exist_ok=True)
+    # The old shell-string release ran under a bash login shell; keep that PATH (npm, Homebrew
+    # openssl) without admitting any shell string: the login shell only prints PATH.
+    login_path = subprocess.run(['/bin/bash', '-l', '-c', 'printf %s "$PATH"'], check=False, text=True,
+                                stdout=subprocess.PIPE).stdout.strip()
+    env = {**os.environ, 'TMPDIR': str(tmp), 'DEVELOPER_DIR': DEVELOPER_DIR,
+           'PATH': login_path or os.environ.get('PATH', '/usr/bin:/bin:/usr/sbin:/sbin'),
+           'APP_STORE_CONNECT_API_KEY_PATH': request['api_key_path'],
+           'APP_STORE_CONNECT_API_KEY_ID': request['api_key_id'],
+           'APP_STORE_CONNECT_API_ISSUER_ID': request['api_issuer_id']}
+    builds = run_script(root, env, 'APP_STORE_BUILDS_SCRIPT', BUNDLE_ID, '50', '0', 'en-US', '1', capture=True)
+    number = run_script(root, env, 'NEXT_UNIFIED_BUILD_NUMBER_SCRIPT', stdin=builds, capture=True).strip()
+    if not number:
+        raise RequestError('no unified build number')
+    env['OPENMATES_UNIFIED_BUILD_NUMBER'] = number
+    print(f'unified_build_number={number}', flush=True)
+    for platform in ('ios', 'macos'):
+        run_script(root, env, 'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', platform)
+        run_script(root, env, 'TESTFLIGHT_IOS_SCRIPT', '1' if request['internal_only'] else '0', platform,
+                   request['whats_new_b64'], request['whats_new_locale'])
+
+
+def main():
+    try:
+        request = validate(sys.stdin.read(MAX_REQUEST + 1))
+    except (ValueError, OSError) as exc:
+        print(json.dumps({'status': 'invalid_request', 'detail': str(exc)}))
+        return 2
+    try:
+        root = policy.verify_checkout(request['repo'], 'OpenMates')
+        if root.name != 'OpenMates':
+            raise policy.ScopeError('unexpected checkout name')
+    except policy.ScopeError:
+        print(json.dumps({'status': 'scope_stop'}))
+        return 77
+    try:
+        sync(root, request['branch'], request['commit'])
+        release(root, request)
+    except RequestError as exc:
+        print(json.dumps({'status': 'failed', 'detail': str(exc)}))
+        return 1
+    shipped_commit = request['commit']  # validated 40-hex Git id, not a secret
+    print(json.dumps({'status': 'ok', 'commit': shipped_commit}))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -199,3 +199,107 @@ def test_ssh_target_cannot_inject_proxy_command(guard):
     remote = load_apple_remote()
     with pytest.raises((guard.MacDeletionStop, guard.UnsupportedRemoteOperation)):
         remote.ssh_command(remote.RemoteConfig('-oProxyCommand=example', '/repo', 'test'), 'true')
+
+
+# --- Fixed TestFlight release helper (release_command / _apple_release_remote) ---
+
+def _release_request(repo, commit='a' * 40):
+    import base64
+    notes = '\n'.join(f'line {i}' for i in range(5))
+    return {'repo': str(repo), 'branch': 'dev', 'commit': commit, 'internal_only': True,
+            'whats_new_b64': base64.b64encode(notes.encode()).decode(), 'whats_new_locale': 'en-US',
+            'api_key_path': str(Path.home() / '.appstoreconnect/key.p8'),
+            'api_key_id': 'KEY123', 'api_issuer_id': 'ISSUER-1'}
+
+
+def _load_release_helper():
+    return importlib.import_module('_apple_release_remote')
+
+
+@pytest.mark.parametrize('worker', [True, False])
+def test_sync_repo_still_latches_inside_and_outside_worker(guard, monkeypatch, worker):
+    if worker:
+        monkeypatch.setenv('MAC_TESTFLIGHT_QUEUE_WORKER', '1')
+    with pytest.raises(guard.MacDeletionStop):
+        guard.require_safe_operation('sync-repo')
+    with pytest.raises(guard.MacDeletionStop):
+        guard.require_safe_operation('status')  # latched: later operations stay stopped
+
+
+def test_deploy_latest_testflight_admitted_only_in_queue_worker(guard, monkeypatch):
+    monkeypatch.delenv('MAC_TESTFLIGHT_QUEUE_WORKER', raising=False)
+    with pytest.raises(guard.UnsupportedRemoteOperation):
+        guard.require_safe_operation('deploy-latest-testflight')
+    guard.require_unlatched()  # refused, but no durable stop
+    monkeypatch.setenv('MAC_TESTFLIGHT_QUEUE_WORKER', '1')
+    guard.require_safe_operation('deploy-latest-testflight')
+
+
+def test_release_command_admitted_exactly_and_tampering_refused(guard):
+    command = guard.release_command()
+    guard.require_safe_command(command)
+    with pytest.raises((guard.MacDeletionStop, guard.UnsupportedRemoteOperation)):
+        guard.require_safe_command(command.replace('main', 'maim', 1))
+
+
+@pytest.mark.parametrize('failure', ['origin', 'symlink', 'bare'])
+def test_release_helper_scope_failure_exits_77_before_any_git_call(failure, tmp_path, monkeypatch, capsys):
+    import json
+    import io
+    helper = _load_release_helper()
+    repo = tmp_path / 'OpenMates'
+    (repo / '.git').mkdir(parents=True)
+    origin = 'https://github.com/someone/else.git' if failure == 'origin' else 'https://github.com/glowingkitty/OpenMates.git'
+    bare = 'true' if failure == 'bare' else 'false'
+    (repo / '.git/config').write_text(f'[remote "origin"]\n\turl = {origin}\n[core]\n\tbare = {bare}\n')
+    target = repo
+    if failure == 'symlink':
+        target = tmp_path / 'link'
+        target.symlink_to(repo)
+    calls = []
+    monkeypatch.setattr(helper.subprocess, 'run', lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(helper.sys, 'stdin', io.StringIO(json.dumps(_release_request(target))))
+    assert helper.main() == 77
+    assert json.loads(capsys.readouterr().out) == {'status': 'scope_stop'}
+    assert calls == []
+
+
+def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, monkeypatch, capsys):
+    import json
+    import io
+    import types
+    helper = _load_release_helper()
+    repo = tmp_path / 'OpenMates'
+    (repo / '.git').mkdir(parents=True)
+    (repo / '.git/config').write_text('[remote "origin"]\n\turl = https://github.com/glowingkitty/OpenMates.git\n')
+    commit = 'b' * 40
+    git_calls = []
+
+    def fake_run(argv, **kwargs):
+        if argv[0] == 'git':
+            git_calls.append((argv, kwargs['cwd']))
+            return types.SimpleNamespace(returncode=0, stdout=commit + '\n')
+        return types.SimpleNamespace(returncode=0, stdout='7')
+
+    monkeypatch.setattr(helper.subprocess, 'run', fake_run)
+    monkeypatch.setattr(helper, 'SCRIPTS', {k: 'pass' for k in (
+        'APP_STORE_BUILDS_SCRIPT', 'NEXT_UNIFIED_BUILD_NUMBER_SCRIPT',
+        'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', 'TESTFLIGHT_IOS_SCRIPT')})
+    monkeypatch.setattr(helper.sys, 'stdin', io.StringIO(json.dumps(_release_request(repo, commit))))
+    assert helper.main() == 0
+    root = repo.resolve()
+    assert [a[1:] for a, _ in git_calls] == [
+        ['fetch', 'origin', 'dev'], ['reset', '--hard'], ['clean', '-fd'],
+        ['merge-base', '--is-ancestor', commit, 'origin/dev'], ['checkout', '--detach', commit],
+        ['rev-parse', 'HEAD']]
+    assert all(cwd == root for _, cwd in git_calls)
+    assert not any('-x' in a or '-fdx' in a for a, _ in git_calls)
+    assert (root / 'build/testflight-tmp').is_dir()
+
+
+def test_release_helper_rejects_unexpected_request_keys():
+    helper = _load_release_helper()
+    request = _release_request('/x')
+    request['extra'] = 1
+    with pytest.raises(helper.RequestError):
+        helper.validate(__import__('json').dumps(request))

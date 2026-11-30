@@ -104,9 +104,8 @@ def build_steps(app: str, commit: str, branch: str, whats_new_file: str = "") ->
         if not whats_new_file:
             raise QueueError("openmates needs --whats-new-file (TestFlight What to Test text, at least "
                              f"{MIN_WHATS_NEW_LINES} non-empty lines)")
-        return [[py, str(SCRIPTS / "apple_remote.py"), "sync-repo", "--branch", branch, "--commit", commit],
-                [py, str(SCRIPTS / "apple_remote.py"), "deploy-latest-testflight", "--branch", branch,
-                 "--whats-new-file", whats_new_file]]
+        return [[py, str(SCRIPTS / "apple_remote.py"), "deploy-latest-testflight", "--branch", branch,
+                 "--commit", commit, "--whats-new-file", whats_new_file]]
     if app in (extra := other_apps()):
         # Another project on this host, configured by the operator outside this repository
         # (other_apps). Its release script ships its own checkout's HEAD and moves the Mac
@@ -223,7 +222,9 @@ def finish(entry_id: str, code: int, notify: Notify = notify_chat) -> None:
 
 def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
     """Clean checkout first, then build and upload; stops at the first failing step."""
-    env = {**os.environ, WORKER_ENV: "1"}
+    # A stop must land on the chat that asked for this build, never on whoever spawned the worker.
+    env = {k: v for k, v in os.environ.items() if k not in ("CODEX_THREAD_ID", "CODEX_SESSION_ID")}
+    env.update({WORKER_ENV: "1", "CLAUDE_SESSION_ID": entry["chat"], "CLAUDE_CODE_SESSION_ID": entry["chat"]})
     log = state_dir() / f"{entry['id']}.log"
     with open(log, "ab") as out:
         for argv in build_steps(entry["app"], entry["commit"], entry["branch"], entry.get("whats_new_file", "")):

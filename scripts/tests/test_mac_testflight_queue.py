@@ -56,9 +56,9 @@ def test_work_runs_clean_step_before_build_and_stops_on_failure():
         return 0
 
     assert q.work(runner, lambda *a: None) == 1
-    assert "sync-repo" in calls[0] and "--commit" in calls[0]
-    assert "deploy-latest-testflight" in calls[1]
-    notes = Path(calls[1][calls[1].index("--whats-new-file") + 1])
+    assert len(calls) == 1 and "sync-repo" not in calls[0]
+    assert "deploy-latest-testflight" in calls[0] and calls[0][calls[0].index("--commit") + 1] == "a" * 40
+    notes = Path(calls[0][calls[0].index("--whats-new-file") + 1])
     assert notes.read_text().strip() == NOTES
     add("openmates", "c" * 40)
     q.work(lambda a, e, o: 3, lambda *a: None)
@@ -102,3 +102,15 @@ def test_openmates_requests_need_what_to_test_text():
     with pytest.raises(q.QueueError, match="5 non-empty lines"):
         q.enqueue("openmates", "a" * 40, "dev", "c", "one\ntwo")
     assert q._load() == []
+
+
+def test_run_entry_env_binds_the_entry_chat_not_the_worker_spawner(monkeypatch):
+    monkeypatch.setenv("CODEX_THREAD_ID", "spawner-codex")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "spawner-chat")
+    entry = add("openmates", "a" * 40, "chat-b")
+    seen = []
+    q.run_entry(entry, lambda argv, env, out: seen.append(env) or 0)
+    env = seen[0]
+    assert env[q.WORKER_ENV] == "1"
+    assert env["CLAUDE_SESSION_ID"] == env["CLAUDE_CODE_SESSION_ID"] == "chat-b"
+    assert "CODEX_THREAD_ID" not in env and "CODEX_SESSION_ID" not in env
