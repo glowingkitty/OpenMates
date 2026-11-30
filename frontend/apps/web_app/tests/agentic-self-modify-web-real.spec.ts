@@ -52,11 +52,14 @@ const PROJECT_NAME = process.env.OPENMATES_SELF_MODIFY_PROJECT_NAME || 'OpenMate
 const TURN_TIMEOUT = 1_200_000;
 // Vercel builds dev from GitHub after each push; a build takes several minutes.
 const DEPLOY_TIMEOUT = 1_800_000;
-// Fallback when Gemini is capped, e.g. OPENMATES_PROOF_SELF_MODIFY_MODEL_QUERY=claude-sonnet-5-5
-// OPENMATES_PROOF_SELF_MODIFY_MODEL_NAME="Claude Sonnet 5.5".
+// Model order (owner, 30 Nov): Gemini by default; Mercury 3 when Gemini is capped
+// (OPENMATES_PROOF_SELF_MODIFY_MODEL_QUERY=mercury-3 OPENMATES_PROOF_SELF_MODIFY_MODEL_NAME="Mercury 3");
+// then another cheap model. Never a Claude model for this proof.
 const MODEL_QUERY = process.env.OPENMATES_PROOF_SELF_MODIFY_MODEL_QUERY || 'gemini-3.8-flash';
-const MODEL_NAME = process.env.OPENMATES_PROOF_SELF_MODIFY_MODEL_NAME
-  ? new RegExp(process.env.OPENMATES_PROOF_SELF_MODIFY_MODEL_NAME.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+const MODEL_DISPLAY = process.env.OPENMATES_PROOF_SELF_MODIFY_MODEL_NAME || '';
+if (/claude/i.test(`${MODEL_QUERY} ${MODEL_DISPLAY}`)) throw new Error('Proofs never run on a Claude model (owner, 30 Nov)');
+const MODEL_NAME = MODEL_DISPLAY
+  ? new RegExp(MODEL_DISPLAY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
   : /Gemini 3\.8 Flash/i;
 const ADD = 'Add a small test message at the bottom of the Settings menu.';
 const REMOVE = 'Remove that test message again.';

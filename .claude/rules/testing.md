@@ -113,7 +113,9 @@ paths:
   `*_real_test.py` runners remain for manual checks against dev. Either way: use
   disposable Projects and isolated CLI state, select `@Gemini-3.8-Flash` (unless
   the user names another model) and fail if the persisted assistant model
-  differs. Record revision + results. Dev-host runs:
+  differs. Model order for tests and fallbacks (owner, 30 Nov): 1) Gemini,
+  2) Mercury 3 (plenty of free usage) when Gemini is capped, 3) another cheap
+  model if both fail. Never a Claude model for these runs. Record revision + results. Dev-host runs:
   Account: the personal dev test account (`OPENMATES_PERSONAL_TEST_ACOUNT_*`,
   lease `playwright-account:personal-dev`); when that lease is busy,
   `scripts/dev_test_account.py` creates a throwaway account for the test, backs

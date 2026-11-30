@@ -41184,7 +41184,7 @@ assertions:
       surface: gui.web
     - &id5193
       path: frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
-      line: 295
+      line: 296
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     supporting_tests:
@@ -41267,7 +41267,7 @@ assertions:
       surface: gui.web
     - &id5229
       path: frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
-      line: 295
+      line: 296
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     - &id5230
@@ -167317,7 +167317,7 @@ assertions:
       surface: gui.web
     - &id21182
       path: frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
-      line: 295
+      line: 296
       name: 'laptop 1080p: build, test, preview, commit and a follow-up change'
       surface: gui.web
     - &id21184
@@ -175590,7 +175590,7 @@ assertions:
     direct_tests:
     - &id22183
       path: frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
-      line: 213
+      line: 216
       name: 'laptop: add the Settings test message, see it on dev, remove it again'
       surface: gui.web
     supporting_tests:

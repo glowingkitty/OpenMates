@@ -54,13 +54,14 @@ const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openma
 const API_BASE_URL = BASE_URL.replace('://app.', '://api.');
 const TURN_TIMEOUT = 900_000;
 /**
- * Optional pinned model (mention query and display name), e.g. OPENMATES_PROOF_PROMO_MODEL_QUERY=gemini-3.8-flash
- * OPENMATES_PROOF_PROMO_MODEL_NAME="Gemini 3.8 Flash". Unset: automatic selection, so dev routing can fall back
- * (owner, 30 Nov: Gemini was capped on dev; the promo runs on whichever configured model answers).
+ * Model order (owner, 30 Nov): Gemini by default; Mercury 3 when Gemini is capped
+ * (OPENMATES_PROOF_PROMO_MODEL_QUERY=mercury-3 OPENMATES_PROOF_PROMO_MODEL_NAME="Mercury 3"); then another
+ * cheap model. Never a Claude model for this proof.
  * The OPENMATES_PROOF_ prefix is what the proof harness passes into the E2B sandbox.
  */
-const MODEL_QUERY = process.env.OPENMATES_PROOF_PROMO_MODEL_QUERY || '';
-const MODEL_NAME = process.env.OPENMATES_PROOF_PROMO_MODEL_NAME || '';
+const MODEL_QUERY = process.env.OPENMATES_PROOF_PROMO_MODEL_QUERY || 'gemini-3.8-flash';
+const MODEL_NAME = process.env.OPENMATES_PROOF_PROMO_MODEL_NAME || 'Gemini 3.8 Flash';
+if (/claude/i.test(`${MODEL_QUERY} ${MODEL_NAME}`)) throw new Error('Proofs never run on a Claude model (owner, 30 Nov)');
 /** The models that answered, in order, written to promo-models.json for the storyboard. */
 const answeredBy: string[] = [];
 const SIZE = { width: 1920, height: 1080 };
