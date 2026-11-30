@@ -65,9 +65,12 @@ const PROMPT_BUILD = 'Build a small trip expense splitter web app: I add the peo
 	+ 'Just write the files for now, I will ask you to run things next.';
 const PROMPT_CHECKS = 'Install the dependencies, run the unit tests and the production build, '
 	+ 'and commit when everything passes. Tell me what you ran and the results.';
-const PROMPT_FOLLOW_UP = 'Read the code first and tell me your plan, then add this: an expense can be shared by only '
-	+ 'some of the people, for example a dinner without Sam. Update the splitting logic, the form and the unit '
-	+ 'tests, run the tests and the build again, and commit.';
+// No personal names (a name in the prompt becomes a privacy placeholder) and whole-file writes: on
+// run 3 (a39c04e) the model's diff fences for existing Project files were refused as invalid_patch.
+const PROMPT_FOLLOW_UP = 'Read the code first and give me a short plan, then add expense categories: each expense gets '
+	+ 'a category (food, transport, lodging or other) and the app shows a total per category. Update the '
+	+ 'splitting logic, the form and the unit tests, write each changed file in full, run the tests and the '
+	+ 'build again, and commit.';
 
 const ownedChatIds = new Set<string>();
 let ownedProjectId = '';
