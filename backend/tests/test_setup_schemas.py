@@ -1151,3 +1151,66 @@ def test_installer_invite_retry_seeds_only_when_setup_is_pending(monkeypatch):
     assert calls[1].args[1][1] == invite_code
     assert "SET pending = false" in calls[2].args[0]
     assert len(calls) == 3
+
+
+def test_first_invite_lifecycle_in_postgres(monkeypatch):
+    """Exercise real transactions in a disposable schema in the configured database."""
+    import os
+    from uuid import uuid4
+
+    dsn = os.getenv("OPENMATES_TEST_FIRST_INVITE_DSN")
+    if not dsn:
+        pytest.skip("Set OPENMATES_TEST_FIRST_INVITE_DSN to run the PostgreSQL regression")
+    psycopg = pytest.importorskip("psycopg")
+    module = load_setup_schemas_module()
+    schema = f"invite_test_{uuid4().hex}"
+
+    class IsolatedCursor(psycopg.Cursor):
+        def execute(self, query, params=None, **kwargs):
+            # Only the schema changes. Keep the production SQL, parameters,
+            # transaction handling and constraints under test.
+            return super().execute(query.replace("public.", f"{schema}."), params, **kwargs)
+
+    def connect():
+        return psycopg.connect(dsn, cursor_factory=IsolatedCursor)
+
+    monkeypatch.setattr(module, "connect_database", connect)
+    with psycopg.connect(dsn) as database:
+        database.execute(f"CREATE SCHEMA {schema}")
+
+    try:
+        invite_code = "1111-1111-1111"
+        module.remember_first_invite_setup()
+
+        # Fail after updating the marker but before creating the invite.
+        with pytest.raises(psycopg.errors.UndefinedTable):
+            module.finish_first_invite_setup(invite_code)
+        with connect() as database:
+            assert database.execute(
+                "SELECT pending FROM public.openmates_first_invite_setup"
+            ).fetchone() == (True,)
+            database.execute("""
+                CREATE TABLE public.invite_codes (
+                    id uuid PRIMARY KEY,
+                    code varchar(32) NOT NULL UNIQUE,
+                    remaining_uses integer,
+                    is_admin boolean
+                )
+            """)
+
+        module.remember_first_invite_setup()
+        assert module.finish_first_invite_setup(invite_code) is True
+        assert module.finish_first_invite_setup(invite_code) is False
+        with connect() as database:
+            assert database.execute("""
+                SELECT code, remaining_uses, is_admin FROM public.invite_codes
+            """).fetchall() == [(invite_code, 1, False)]
+            database.execute("DELETE FROM public.invite_codes WHERE code = %s", (invite_code,))
+
+        module.remember_first_invite_setup()
+        assert module.finish_first_invite_setup(invite_code) is False
+        with connect() as database:
+            assert database.execute("SELECT code FROM public.invite_codes").fetchall() == []
+    finally:
+        with psycopg.connect(dsn) as database:
+            database.execute(f"DROP SCHEMA {schema} CASCADE")
