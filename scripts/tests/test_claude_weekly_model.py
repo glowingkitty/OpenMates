@@ -114,3 +114,16 @@ def test_reserve_threshold_preserves_named_models_and_voice():
     assert not weekly.needs_handoff("voice", NOW, exemption="live-voice")
     assert not weekly.needs_handoff("named", NOW, exemption="owner-model")
     assert not weekly.reserve_active(RESETS)
+
+
+# contract-test: tooling
+def test_a_lower_reading_of_the_same_week_never_turns_the_switch_off():
+    sent, notify = _pushes()
+    assert weekly.update(70.0, RESETS, NOW, notify) == "on"
+    wobble = RESETS + timedelta(seconds=40)  # the statusline's reset time differs by seconds
+    assert weekly.update(69.0, wobble, NOW + timedelta(minutes=10), notify) == ""
+    assert weekly.switch_active(NOW + timedelta(minutes=10)) and weekly.load()["used"] == 70.0
+    weekly.update(91.0, RESETS, NOW + timedelta(hours=1), notify)
+    weekly.update(90.0, RESETS, NOW + timedelta(hours=2), notify)
+    assert weekly.reserve_active(NOW + timedelta(hours=2)), "the reserve holds against a lower reading too"
+    assert len(sent) == 1

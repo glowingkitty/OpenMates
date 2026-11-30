@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 SWITCH_PERCENT = 70.0
 RESERVE_PERCENT = 90.0
 RESERVE_EXEMPT_ENV = "OPENMATES_CLAUDE_RESERVE_EXEMPT"
+SAME_WINDOW_SECONDS = 12 * 3600  # reset times of one weekly window wobble by about a minute
 SONNET_MODEL = "claude-sonnet-5-5"
 CODEX_MODEL = "gpt-6.2-sol"
 # Security work and encryption stay on Claude while more than 10% remains.
@@ -171,6 +172,13 @@ def update(used: float, resets: datetime, now: datetime | None = None, notify=pu
     now = now or datetime.now(timezone.utc)
     record = load()
     was_on = bool(record.get("active"))
+    recorded = _resets(record)
+    # Readings of one window come from two sources (usage endpoint, statusline) that can differ
+    # by a point; usage only falls at the reset, so a lower reading of the same window never turns
+    # the switch off or lowers the stored value (it flapped on and off at 70% on 30 Nov).
+    same_window = recorded is not None and abs((resets - recorded).total_seconds()) < SAME_WINDOW_SECONDS
+    if was_on and same_window and now < recorded:
+        used = max(used, float(record.get("used") or 0))
     is_on = used >= SWITCH_PERCENT and now < resets
     record.update({"used": used, "checked_at": now.isoformat(timespec="seconds")})
     change = ""
