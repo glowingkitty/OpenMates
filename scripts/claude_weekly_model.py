@@ -4,6 +4,12 @@
 Default routes preserve Opus and Sonnet below 70% used. At 70% used new chats
 start on Codex, with security and encryption staying on Claude until it reaches
 90% used. Above 90% used existing Claude chats hand off before their next run.
+
+When Codex has no usage left either (owner, 30 Nov), new chats are not refused below
+90% used: they start on Claude Sonnet, even when Opus was asked for, the start answer
+carries a warning (`sonnet_fallback_note`) and one push tells the owner when this mode
+first kicks in. From 90% used the hard stop stays: only security and encryption work
+starts (on its own model); everything else waits for Codex or the reset.
 """
 
 from __future__ import annotations
@@ -112,8 +118,9 @@ def claude_only(text: str) -> bool:
 
 
 def route(default: str, explicit_model: bool = False, text: str = "", now: datetime | None = None,
-          *, live_voice: bool = False) -> tuple[str, str]:
+          *, live_voice: bool = False, notify=None) -> tuple[str, str]:
     """(engine, model) of a new chat: 'claude' or 'codex' per the routing rule in the module doc."""
+    notify = notify or push
     if explicit_model:
         return ("codex" if default.lower().startswith(("gpt-", "codex")) else "claude"), default
     if default.lower().startswith(("gpt-", "codex")):
@@ -122,13 +129,57 @@ def route(default: str, explicit_model: bool = False, text: str = "", now: datet
         return "claude", default
     record = load()
     if switch_active(now, record) and (float(record.get("used") or 0) >= RESERVE_PERCENT or not claude_only(text)):
+        if until := codex_used_up():
+            if float(record.get("used") or 0) < RESERVE_PERCENT:
+                _notify_fallback(record, until, notify)
+                return "claude", SONNET_MODEL
+            if claude_only(text):
+                return "claude", default  # essential security work at the reserve
         return "codex", CODEX_MODEL
     return "claude", default
 
 
+def codex_used_up(now: datetime | None = None) -> str:
+    """'' while Codex can run a turn, else when its exhausted usage window resets ('Thu 13:08')."""
+    import codex_chats
+
+    windows = codex_chats.exhausted_windows()
+    if not windows:
+        return ""
+    resets = [stamp for _, _, stamp in (w.partition(":") for w in windows) if stamp[:1].isdigit()]
+    return _when(max(datetime.fromisoformat(r) for r in resets)) if resets else "its reset"
+
+
+def fallback_message(used: float, until: str) -> str:
+    return f"Low usage: Claude {100 - used:.0f}% left, Codex used up until {until}; new chats start on Sonnet."
+
+
+def sonnet_fallback_note(now: datetime | None = None) -> str:
+    """The warning for a start answer while new chats fall back to Sonnet, else ''."""
+    record = load()
+    used = float(record.get("used") or 0)
+    if not switch_active(now, record) or used >= RESERVE_PERCENT:
+        return ""
+    until = codex_used_up(now)
+    return fallback_message(used, until).replace("new chats start", "started") if until else ""
+
+
+def _notify_fallback(record: dict, until: str, notify) -> None:
+    """One push per weekly window when the Sonnet fallback first kicks in."""
+    if record.get("sonnet_fallback_for") == record.get("resets_at"):
+        return
+    record["sonnet_fallback_for"] = record.get("resets_at")
+    record["sonnet_fallback_push_error"] = notify(fallback_message(float(record.get("used") or 0), until))
+    _save(record)
+
+
 def queued_route(model: str, now: datetime | None = None, record: dict | None = None) -> tuple[str, str]:
     """Scheduled and pending starts follow the usage policy, including saved model choices."""
+    record = load() if record is None else record
     if switch_active(now, record):
+        if float(record.get("used") or 0) < RESERVE_PERCENT and (until := codex_used_up(now)):
+            _notify_fallback(record, until, push)
+            return "claude", SONNET_MODEL
         return "codex", CODEX_MODEL
     return route(model, explicit_model=True, now=now)
 

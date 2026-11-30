@@ -13,12 +13,54 @@ RESETS = NOW + timedelta(days=2)
 @pytest.fixture(autouse=True)
 def state(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path))
+    monkeypatch.setattr(weekly, "codex_used_up", lambda now=None: "")  # never the host's own Codex reading
     return tmp_path
 
 
 def _pushes():
     sent = []
     return sent, lambda text: sent.append(text) or ""
+
+
+@pytest.fixture
+def codex_out(monkeypatch):
+    monkeypatch.setattr(weekly, "codex_used_up", lambda now=None: "Thu 13:08")
+
+
+# contract-test: tooling
+def test_codex_used_up_starts_new_chats_on_sonnet_with_one_warning(codex_out):
+    """Owner, 30 Nov: at 30% or less Claude left and no Codex usage, start on Sonnet, never refuse.
+    start_chat with claude-sonnet-5-5 had been refused three times ("Codex cannot run ...")."""
+    sent, notify = _pushes()
+    weekly.update(75.0, RESETS, NOW, notify)
+    sent.clear()
+    assert weekly.route("claude-sonnet-5-5", text="Fix the settings layout", now=NOW, notify=notify) == (
+        "claude", "claude-sonnet-5-5")
+    assert weekly.route("claude-opus-5-5", text="A complex refactor", now=NOW, notify=notify) == (
+        "claude", "claude-sonnet-5-5"), "Opus asked for: Sonnet while both are low"
+    assert sent == ["Low usage: Claude 25% left, Codex used up until Thu 13:08; new chats start on Sonnet."]
+    assert weekly.sonnet_fallback_note(NOW) == "Low usage: Claude 25% left, Codex used up until Thu 13:08; started on Sonnet."
+    assert weekly.queued_route("claude-opus-5-5", now=NOW) == ("claude", "claude-sonnet-5-5")
+    assert len(sent) == 1, "one warning per weekly window"
+
+
+# contract-test: tooling
+def test_hard_stop_at_ten_percent_left_keeps_only_essential_work(codex_out):
+    _, notify = _pushes()
+    weekly.update(92.0, RESETS, NOW, notify)
+    assert weekly.route("claude-sonnet-5-5", text="Fix the settings layout", now=NOW, notify=notify)[0] == "codex"
+    assert weekly.route("claude-opus-5-5", text="Fix the encryption key rotation", now=NOW, notify=notify) == (
+        "claude", "claude-opus-5-5")
+    assert weekly.sonnet_fallback_note(NOW) == ""
+
+
+# contract-test: tooling
+def test_codex_available_keeps_routing_to_codex(monkeypatch):
+    monkeypatch.setattr(weekly, "codex_used_up", lambda now=None: "")
+    _, notify = _pushes()
+    weekly.update(75.0, RESETS, NOW, notify)
+    assert weekly.route("claude-sonnet-5-5", text="Fix the settings layout", now=NOW, notify=notify) == (
+        "codex", "gpt-6.2-sol")
 
 
 # contract-test: tooling
