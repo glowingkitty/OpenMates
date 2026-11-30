@@ -1282,6 +1282,52 @@ def store_invite_code(token, invite_code, is_admin=False):
         print(f"Error storing invite code: {str(e)}")
         return False
 
+def _directus_has_any(token, path, params):
+    """True when the Directus list endpoint returns at least one row for the filter."""
+    response = requests.get(
+        f"{CMS_URL}/{path}",
+        params={**params, "limit": 1, "fields": "id"},
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=30,
+    )
+    response.raise_for_status()
+    return bool(response.json().get("data"))
+
+
+def account_exists(token):
+    """True once anyone has signed up (every signed-up account has a hashed email)."""
+    return _directus_has_any(token, "users", {"filter[hashed_email][_nnull]": "true"})
+
+
+def invite_code_exists(token, invite_code):
+    return _directus_has_any(token, "items/invite_codes", {"filter[code][_eq]": invite_code})
+
+
+def any_invite_code_exists(token):
+    return _directus_has_any(token, "items/invite_codes", {})
+
+
+def first_invite_to_seed(token, invite_codes_newly_created):
+    """The first signup invite this run must store, or None.
+
+    A first setup can stop after creating `invite_codes` but before storing the
+    first invite (e.g. an expired Directus token during the schema import). A
+    retry then no longer sees a newly created collection, so the invite is
+    reconciled from state instead: it is seeded while nobody has signed up yet
+    and the code is not stored. Once an account exists the first invite was used
+    (or is no longer needed) and is never issued again; an existing invite row is
+    left as it is, so a used invite never gets its uses back.
+    """
+    installer_code = os.getenv("SELF_HOST_FIRST_INVITE_CODE")
+    if not invite_codes_newly_created and account_exists(token):
+        return None
+    if installer_code:
+        return None if invite_code_exists(token, installer_code) else installer_code
+    if invite_codes_newly_created or not any_invite_code_exists(token):
+        return generate_invite_code()
+    return None
+
+
 def signup_mode_uses_invites():
     mode = os.getenv("SELF_HOST_SIGNUP_MODE", "invite_only").strip().lower()
     return mode in {"invite_only", "invite_and_domain"}
@@ -2223,17 +2269,16 @@ def setup_schemas():
         print("\n--- Verifying anonymous usage Directus endpoint ---")
         verify_anonymous_usage_endpoint()
 
-        # Only create the first signup invite code if the 'invite_codes'
-        # collection was newly created during this run (i.e., first setup).
-        if invite_codes_newly_created:
-            if not signup_mode_uses_invites():
+        # Create the first signup invite on a first setup, and on a retry of a
+        # first setup that stopped before storing it (see first_invite_to_seed).
+        invite_code = None
+        if not signup_mode_uses_invites():
+            if invite_codes_newly_created:
                 print("\nFirst startup detected, but signup mode does not require invite codes. Skipping first invite code creation.")
-                print('\nSchema setup complete')
-                return
-
-            print("\nFirst startup detected (invite_codes collection created) - creating first signup invite code...")
-            invite_code = os.getenv("SELF_HOST_FIRST_INVITE_CODE") or generate_invite_code()
-            
+        else:
+            invite_code = first_invite_to_seed(token, invite_codes_newly_created)
+        if invite_code:
+            print("\nNo account yet - creating first signup invite code...")
             # Store as a normal signup invite. Admin access is granted separately
             # with `openmates server make-admin <email>` after signup.
             if store_invite_code(token, invite_code, is_admin=False):

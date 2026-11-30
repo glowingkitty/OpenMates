@@ -1529,7 +1529,7 @@ features:
       - backend/tests/test_auth_session_security_isolation.py
       - backend/tests/test_password_v2.py
       - backend/tests/test_session_refresh_coordination.py
-      unit_test_files: 37
+      unit_test_files: 38
     sdk_npm:
       status: not_run
       source: tests
