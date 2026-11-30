@@ -19,7 +19,10 @@ import UIKit
 #endif
 
 struct DevChatOpeningPreviewView: View {
-    private let fixture = DevChatOpeningFixture.make()
+    // Built once per process: the parent re-creates this view on every body
+    // pass, and rebuilding 1,000 messages each time distorted the opening metrics.
+    @MainActor private static let sharedFixture = DevChatOpeningFixture.make()
+    private var fixture: DevChatOpeningFixture { Self.sharedFixture }
     private let forceRecordingOverlay: Bool
     @Environment(\.layoutDirection) private var layoutDirection
     @StateObject private var chatStore = ChatStore()
