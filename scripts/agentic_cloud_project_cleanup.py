@@ -124,10 +124,14 @@ def main() -> int:
     parser.add_argument("--session", required=True)
     parser.add_argument("--cli", default="openmates")
     parser.add_argument("--delete", action="store_true")
+    parser.add_argument("--wording", default="recipe",
+                        help="regex naming the proof's leftovers (e.g. 'trip expense' for the coding promo)")
     parser.add_argument("--ids", default="")
     parser.add_argument("--verified-projects", default="",
                         help="recipe Project ids whose creation on or after 2026-11-14 was checked out of band")
     args = parser.parse_args()
+    global WORDING
+    WORDING = re.compile(args.wording, re.IGNORECASE)
     wanted = [i for i in args.ids.split(",") if i]
     if args.delete and not wanted:
         parser.error("--delete needs --ids")
