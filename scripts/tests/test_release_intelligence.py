@@ -254,7 +254,9 @@ def test_daily_llm_source_includes_disabled_feature_context() -> None:
     source = build_daily_llm_source(artifact)
     disabled_ids = {feature["id"] for feature in source["feature_availability"]["disabled_features"]}
 
-    assert {"platform:workflows", "platform:projects", "platform:tasks", "platform:plans", "platform:teams"} <= disabled_ids
+    assert {"platform:tasks", "platform:plans", "platform:teams"} <= disabled_ids
+    # Released through their own defaults: Workflows (22 Nov) and Projects (30 Nov).
+    assert {"platform:workflows", "platform:projects"}.isdisjoint(disabled_ids)
     assert {"platform:ios", "platform:macos", "platform:apple-watch"} <= disabled_ids
 
 
@@ -262,7 +264,7 @@ def test_pr_readiness_report_flags_currently_accessible_workspace_features(monke
     monkeypatch.setattr(
         _release_intelligence,
         "load_runtime_feature_availability_service",
-        lambda: FeatureAvailabilityService(list(PLATFORM_FEATURES), {"feature_overrides": {"enabled": ["platform:projects"], "disabled": []}}),
+        lambda: FeatureAvailabilityService(list(PLATFORM_FEATURES), {"feature_overrides": {"enabled": ["platform:tasks"], "disabled": []}}),
     )
     monkeypatch.setattr(
         _release_intelligence,
@@ -274,20 +276,20 @@ def test_pr_readiness_report_flags_currently_accessible_workspace_features(monke
             sha="8888888888888888888888888888888888888888",
             short_sha="8888888",
             authored_at="2026-07-20T14:00:00+00:00",
-            subject="feat(projects): add project workspace source browser",
+            subject="feat(tasks): add task board to the tasks workspace",
             body="",
-            changed_paths=["backend/core/api/app/routes/projects.py", "frontend/packages/ui/src/components/projects/ProjectsPage.svelte"],
+            changed_paths=["backend/core/api/app/routes/user_tasks.py", "frontend/packages/ui/src/components/tasks/TasksPage.svelte"],
             in_main=False,
             in_dev=True,
         )
     ]
 
     report = build_pr_readiness_report(commits=commits, daily_artifacts=[], base_ref="origin/main", head_ref="origin/dev")
-    projects = next(candidate for candidate in report["feature_candidates"] if candidate["id"] == "platform:projects")
+    tasks = next(candidate for candidate in report["feature_candidates"] if candidate["id"] == "platform:tasks")
 
-    assert projects["runtime_effective_enabled"] is True
-    assert projects["release_effective_enabled"] is False
-    assert projects["status"] == "currently_accessible"
+    assert tasks["runtime_effective_enabled"] is True
+    assert tasks["release_effective_enabled"] is False
+    assert tasks["status"] == "currently_accessible"
     assert report["summary"]["currently_accessible_count"] >= 1
 
 

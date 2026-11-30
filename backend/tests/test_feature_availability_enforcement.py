@@ -58,25 +58,20 @@ def test_application_preview_route_blocks_admin_disabled_embed() -> None:
 
 
 # contract-test: supporting surface=rest_api assertions=workspace-shell.nav.released-surfaces-visible
-def test_projects_route_blocks_default_disabled_platform_feature() -> None:
+def test_released_projects_guard_allows_by_default_and_blocks_disabled_override() -> None:
+    # Owner decision 30 Nov: Projects are released, so they are on by default.
+    ensure_projects_enabled(make_request({}))
+
     with pytest.raises(HTTPException) as exc_info:
-        ensure_projects_enabled(make_request({}))
+        ensure_projects_enabled(make_request({"feature_overrides": {"enabled": [], "disabled": ["platform:projects"]}}))
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail == "FEATURE_DISABLED"
 
 
-# contract-test: supporting surface=rest_api assertions=workspace-shell.nav.released-surfaces-visible
-def test_projects_route_allows_admin_enabled_platform_feature() -> None:
-    ensure_projects_enabled(
-        make_request({"feature_overrides": {"enabled": ["platform:projects"], "disabled": []}})
-    )
-
-
 @pytest.mark.parametrize(
     ("guard", "feature_id"),
     [
-        (ensure_projects_enabled, "platform:projects"),
         (ensure_plans_enabled, "platform:plans"),
         (ensure_teams_enabled, "platform:teams"),
         (ensure_tasks_enabled, "platform:tasks"),

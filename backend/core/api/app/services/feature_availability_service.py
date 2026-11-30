@@ -169,7 +169,7 @@ PLATFORM_FEATURES: tuple[FeatureDefinition, ...] = (
     FeatureDefinition(id=platform_feature_id("apple-watch"), kind="platform", default_enabled=False, source="platform"),
     FeatureDefinition(id=platform_feature_id("ios"), kind="platform", default_enabled=False, source="platform"),
     FeatureDefinition(id=platform_feature_id("macos"), kind="platform", default_enabled=False, source="platform"),
-    FeatureDefinition(id=platform_feature_id("projects"), kind="platform", default_enabled=False, source="platform"),
+    FeatureDefinition(id=platform_feature_id("projects"), kind="platform", default_enabled=True, source="platform"),
     FeatureDefinition(id=platform_feature_id("plans"), kind="platform", default_enabled=False, source="platform"),
     FeatureDefinition(id=platform_feature_id("teams"), kind="platform", default_enabled=False, source="platform"),
     FeatureDefinition(id=platform_feature_id("workflows"), kind="platform", default_enabled=True, source="platform"),

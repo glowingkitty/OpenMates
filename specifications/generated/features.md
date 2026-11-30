@@ -14,7 +14,7 @@ Flags: dev/prod enablement from committed config (`backend_config.dev.yml` / `ba
 Apple covers the shared iOS, iPadOS and macOS app (TestFlight); Watch is shown where relevant.
 Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface apple`.
 
-**132 features** · enabled on prod: 115 · enabled on dev: 121
+**132 features** · enabled on prod: 116 · enabled on dev: 121
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -162,7 +162,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Plans](#plans) | **FAIL** 8/19 | tested 2/2 |  | partial 1/19 | impl | partial 2/19 | not run 0/19 | not run 0/19 | on | off | unreleased |
 | [Plants](#plants) | impl | wip |  | — | impl | — | impl | wip | off | off | unreleased |
 | [Politics](#politics) | impl | wip |  | — | impl | — | impl | wip | on | on | v0.5.0-alpha |
-| [Projects](#projects) | **FAIL** 21/75 | **FAIL** 15/75 |  | partial 21/75 | **FAIL** 0/1 | partial 28/75 | not run 0/75 | not run 0/75 | on | off | unreleased |
+| [Projects](#projects) | **FAIL** 21/75 | **FAIL** 15/75 |  | partial 21/75 | **FAIL** 0/1 | partial 28/75 | not run 0/75 | not run 0/75 | on | on | unreleased |
 | &nbsp;&nbsp;↳ Create and manage projects | **FAIL** 1/8 | partial 3/8 |  | partial 1/8 | ? | partial 4/8 | not run 0/8 | not run 0/8 | | | |
 | &nbsp;&nbsp;↳ Project files and search | **FAIL** 2/10 | **FAIL** 5/10 |  | partial 6/10 | ? | partial 3/10 | ? | ? | | | |
 | &nbsp;&nbsp;↳ Agent file edits | **FAIL** 3/10 | partial 3/10 |  | partial 4/10 | ? | partial 6/10 | not run 0/10 | ? | | | |
@@ -2508,7 +2508,7 @@ Organize chats, files, embeds, and project workspaces.
 
 - Specifications: [feature.projects](../../specifications/features/projects/specification.yml) (approved) · 75 assertion(s)
 - Apps: `projects`
-- Flags: `app:projects`, `platform:projects` · dev on · prod off · release unreleased
+- Flags: `app:projects`, `platform:projects` · dev on · prod on · release unreleased
 
 <details><summary>Tests per surface</summary>
 

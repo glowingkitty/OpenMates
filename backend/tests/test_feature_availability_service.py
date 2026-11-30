@@ -25,12 +25,10 @@ from backend.core.api.app.routes.features import _definitions_from_raw_manifests
 BACKEND_CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
 UNRELEASED_PLATFORM_FEATURES = {
     "platform:teams",
-    "platform:projects",
     "platform:tasks",
     "platform:plans",
 }
 UNRELEASED_AI_APPS = {
-    "app:projects",
     "app:tasks",
     "app:plans",
 }
@@ -110,7 +108,6 @@ def test_unfinished_platform_features_are_default_disabled() -> None:
         "platform:apple-watch",
         "platform:ios",
         "platform:macos",
-        "platform:projects",
         "platform:plans",
         "platform:teams",
         "platform:tasks",
@@ -123,6 +120,9 @@ def test_released_workflows_and_event_search_are_on_by_default() -> None:
     # on through their own defaults, not through an enabled override.
     workflows = next(definition for definition in PLATFORM_FEATURES if definition.id == "platform:workflows")
     assert workflows.default_enabled is True
+    # Owner decision 30 Nov: Projects are released the same way.
+    projects = next(definition for definition in PLATFORM_FEATURES if definition.id == "platform:projects")
+    assert projects.default_enabled is True
     events_manifest = yaml.safe_load((BACKEND_CONFIG_DIR.parent / "apps" / "events" / "app.yml").read_text(encoding="utf-8"))
     search = next(skill for skill in events_manifest["skills"] if skill["id"] == "search")
     assert search.get("default_enabled", True) is True
@@ -139,7 +139,7 @@ def test_release_config_disables_unreleased_surfaces_while_dev_enables_them() ->
     assert UNRELEASED_PLATFORM_FEATURES.isdisjoint(release_overrides["enabled"])
     assert UNRELEASED_PLATFORM_FEATURES | UNRELEASED_AI_APPS <= set(release_overrides["disabled"])
     # Released features need no override: neither listed as enabled nor disabled.
-    for released in ("platform:workflows", "skill:events:search"):
+    for released in ("platform:workflows", "skill:events:search", "platform:projects", "app:projects"):
         assert released not in (release_overrides.get("enabled") or [])
         assert released not in release_overrides["disabled"]
     assert "app:workflows" not in release_overrides["disabled"]
