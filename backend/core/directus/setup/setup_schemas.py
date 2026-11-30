@@ -6,6 +6,7 @@ import requests
 import glob
 import hashlib
 import argparse
+from uuid import uuid4
 from dotenv import load_dotenv
 try:
     from backend.core.directus.setup.accountability_policy import configured_accountability, REDUCED_ACCOUNTABILITY
@@ -1301,6 +1302,43 @@ def connect_database():
     )
 
 
+
+def remember_first_invite_setup():
+    """Record fresh install intent before Directus creates the invite collection."""
+    with connect_database() as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(hashtext('openmates:selfhost:first-invite'))")
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS public.openmates_first_invite_setup (
+                singleton boolean PRIMARY KEY CHECK (singleton),
+                pending boolean NOT NULL
+            )
+        """)
+        cursor.execute("""
+            INSERT INTO public.openmates_first_invite_setup (singleton, pending)
+            VALUES (true, to_regclass('public.invite_codes') IS NULL)
+            ON CONFLICT (singleton) DO NOTHING
+        """)
+
+
+def finish_first_invite_setup(invite_code):
+    """Seed the installer invite and clear the pending flag in one transaction."""
+    with connect_database() as connection, connection.cursor() as cursor:
+        cursor.execute("""
+            UPDATE public.openmates_first_invite_setup
+            SET pending = false
+            WHERE singleton AND pending
+            RETURNING singleton
+        """)
+        if cursor.fetchone() is None:
+            return False
+        cursor.execute("""
+            INSERT INTO public.invite_codes (id, code, remaining_uses, is_admin)
+            VALUES (%s, %s, 1, false)
+            ON CONFLICT (code) DO NOTHING
+        """, (uuid4(), invite_code))
+        return cursor.rowcount == 1
+
+
 def apply_and_verify_embed_hash_contract():
     """Backfill and index the embed hash used by shared-chat key lookups."""
     with connect_database() as connection:
@@ -2089,7 +2127,10 @@ def setup_schemas():
         token = login()
         print('Successfully logged in to Directus')
         
-        invite_codes_newly_created = False # Track if invite_codes was specifically created now
+        installer_invite_code = os.getenv("SELF_HOST_FIRST_INVITE_CODE")
+        if installer_invite_code and signup_mode_uses_invites():
+            remember_first_invite_setup()
+        invite_codes_newly_created = False
         
         # Check if schema files directory exists and list content
         if not os.path.exists(SCHEMAS_DIR):
@@ -2223,28 +2264,20 @@ def setup_schemas():
         print("\n--- Verifying anonymous usage Directus endpoint ---")
         verify_anonymous_usage_endpoint()
 
-        # Only create the first signup invite code if the 'invite_codes'
-        # collection was newly created during this run (i.e., first setup).
-        if invite_codes_newly_created:
-            if not signup_mode_uses_invites():
-                print("\nFirst startup detected, but signup mode does not require invite codes. Skipping first invite code creation.")
-                print('\nSchema setup complete')
-                return
+        if signup_mode_uses_invites():
+            if installer_invite_code:
+                if finish_first_invite_setup(installer_invite_code):
+                    print("Registered the installer-generated first signup invite.")
+            elif invite_codes_newly_created:
+                # Preserve the generated invite path for source installs.
+                invite_code = generate_invite_code()
+                if store_invite_code(token, invite_code, is_admin=False):
+                    print("Use this invite code to create the first user:")
+                    print(f"First Signup Invite Code: {invite_code}")
+                    print("After signup, run: openmates server make-admin <email>")
+                else:
+                    print("Failed to store first signup invite code")
 
-            print("\nFirst startup detected (invite_codes collection created) - creating first signup invite code...")
-            invite_code = os.getenv("SELF_HOST_FIRST_INVITE_CODE") or generate_invite_code()
-            
-            # Store as a normal signup invite. Admin access is granted separately
-            # with `openmates server make-admin <email>` after signup.
-            if store_invite_code(token, invite_code, is_admin=False):
-                print("\n==================================")
-                print("IMPORTANT: Use this invite code to create the first user:")
-                print(f"First Signup Invite Code: {invite_code}")
-                print("After signup, run: openmates server make-admin <email>")
-                print("==================================\n")
-            else:
-                print("Failed to store first signup invite code")
-        
         print('\nSchema setup complete')
         
     except Exception as e:

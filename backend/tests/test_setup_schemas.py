@@ -1120,3 +1120,34 @@ def test_team_grants_schema_loads_through_standard_collection_setup(monkeypatch)
     assert grant["fields"]["encrypted_account_secret_key"]["type"] == "text"
     assert grant["fields"]["revoked_at"]["nullable"] is True
     assert "team_id_hash" not in grant["fields"]
+
+
+def test_installer_invite_retry_seeds_only_when_setup_is_pending(monkeypatch):
+    from unittest.mock import MagicMock
+
+    module = load_setup_schemas_module()
+    database = MagicMock()
+    cursor = database.__enter__.return_value.cursor.return_value.__enter__.return_value
+    monkeypatch.setattr(module, "connect_database", lambda: database)
+
+    module.remember_first_invite_setup()
+    marker_sql = [call.args[0] for call in cursor.execute.call_args_list]
+    assert any("to_regclass('public.invite_codes') IS NULL" in sql for sql in marker_sql)
+    assert any("ON CONFLICT (singleton) DO NOTHING" in sql for sql in marker_sql)
+
+    cursor.execute.reset_mock()
+    cursor.fetchone.side_effect = [(True,), None]
+    cursor.rowcount = 1
+    invite_code = "1111-1111-1111"
+    assert module.finish_first_invite_setup(invite_code) is True
+    # Once consumed, the invite row may be gone. The durable setup flag still
+    # prevents a subsequent setup run from making the original code valid again.
+    assert module.finish_first_invite_setup(invite_code) is False
+
+    calls = cursor.execute.call_args_list
+    assert "SET pending = false" in calls[0].args[0]
+    assert "INSERT INTO public.invite_codes" in calls[1].args[0]
+    assert "ON CONFLICT (code) DO NOTHING" in calls[1].args[0]
+    assert calls[1].args[1][1] == invite_code
+    assert "SET pending = false" in calls[2].args[0]
+    assert len(calls) == 3
