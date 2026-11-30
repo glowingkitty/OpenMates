@@ -86,7 +86,12 @@ when a skill or this file points to it.
    deploy it to production (owner, 23 Nov): deploy and verify it, never ask again. Restarting or redeploying dev services needs no
    approval: do it without asking (owner, 21 Nov), via `sessions.py docker
    restart --session <id> --service <name>` and `sessions.py deploy`. Ask only
-   for production or for anything that could lose data.
+   for production or for anything that could lose data. Obvious production
+   fix-forwards a just-released feature needs (e.g. adding or correcting a Caddy
+   route), done in the deploy path with a backup, validation and reload, are
+   pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask only
+   for real decisions: data loss risk, rollback vs a risky change, security-
+   sensitive exposure, cost.
 5. Low disk: deleting unused Docker images, build artifacts and caches is
    pre-approved; preserve active/unfinished work. Worktrees of chats inactive
    for 24 hours are archived and removed by the nightly expiry (archives kept

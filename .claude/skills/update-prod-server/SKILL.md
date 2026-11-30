@@ -34,6 +34,25 @@ window and provides a fresh TOTP, then mutates production only through
   is open and a fresh 6-digit TOTP code, supplied immediately before
   `prod-ssh.sh open`.
 
+## Pre-Approved Fix-Forwards
+
+Owner rule (2026-11-30): obvious production fix-forwards that a just-released
+feature needs are pre-approved; do them without asking. Example: the release
+ships a route that the production Caddy allowlist blocks (v0.34: `/v1/user-checks`
+made every Project show "Checks could not be loaded."). Procedure:
+
+1. Diff the live config against the repo template (`deployment/prod_server/Caddyfile`)
+   and the dev Caddyfile; change only the missing or wrong entries.
+2. Back up the live file (`sudo -n cp -p /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-<what>-<epoch>`),
+   `sudo -n caddy validate --config <candidate> --adapter caddyfile`, install it,
+   `sudo -n systemctl reload caddy` (no restart), and probe the route plus `/v1/health`.
+3. Put the same change into the repo template on dev so the next deploy keeps it,
+   and retest the affected flow on production.
+
+Still ask Marco (one ❓ push) for real decisions: data loss risk, rollback versus
+a risky change, security-sensitive exposure (e.g. opening a route to the public
+developer API or dropping an auth/Origin check), or cost.
+
 ## Urgent Production Outage
 
 Owner standing rule (2026-11-14): for an urgent production outage (for example
