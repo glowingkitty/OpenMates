@@ -396,6 +396,7 @@ models:
     tier: "premium"
     external_ids:
       lmarena: "gemini-3.8-flash-high"
+      openrouter: "google/gemini-3.8-flash"
     reasoning: true
     input_types:
       - text
