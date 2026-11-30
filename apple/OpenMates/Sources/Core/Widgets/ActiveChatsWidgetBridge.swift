@@ -31,7 +31,10 @@ final class ActiveChatsWidgetBridge {
             configured = true; context = scope; lastSnapshot = nil; lastTurns = [:]
             // Even a same-owner runtime/team-epoch replacement discards an old
             // census. Restore needs the existing authoritative activity refresh.
-            storage.clear()
+            // A new runtime drops the previous run's snapshot. The keychain key is
+            // deleted only when the owner changes (activate), never on every launch:
+            // that delete is synchronous Security/LocalAuthentication XPC on main.
+            storage.discardSnapshot()
             storage.activate(owner: scope.map(owner))
             reload()
         }

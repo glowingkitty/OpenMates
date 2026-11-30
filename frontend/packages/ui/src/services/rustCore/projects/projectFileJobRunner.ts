@@ -18,7 +18,9 @@ export interface ProjectFileJobRunnerDeps {
 	send: (event: string, payload: Record<string, unknown>) => void | Promise<void>;
 	isActiveChat: (chatId: string) => boolean;
 	step: (kind: ProjectFileJobEventKind, event: Record<string, unknown>, interactive: boolean, privacy: ProjectFileJobPrivacyInputs) => Promise<ProjectFileJobStep>;
-	decide: (chatId: string, operationId: string, accept: boolean, privacy: ProjectFileJobPrivacyInputs) => Promise<ProjectFileJobStep>;
+	/** `shown` is the prompt the user answered: the core re-records it if the answering client lost it. */
+	decide: (chatId: string, operationId: string, accept: boolean, privacy: ProjectFileJobPrivacyInputs,
+		shown: Record<string, unknown> | null) => Promise<ProjectFileJobStep>;
 	chatMappings: (chatId: string) => Promise<unknown[]>;
 	privacyMemories: () => unknown[];
 	privacyEnabled: () => boolean;
@@ -86,6 +88,8 @@ export function createProjectFileJobRunner(deps: ProjectFileJobRunnerDeps) {
 	}
 
 	async function prompt(item: ProjectFileJobPrompt): Promise<void> {
+		// Shows which device asked: an approval waiting on another device is otherwise invisible here.
+		console.info('[ProjectFiles] Approval requested', item.kind, item.operation_id);
 		let accepted: boolean;
 		if (item.kind === 'write') {
 			const mutation = item.mutation as ProjectFileMutation;
@@ -99,9 +103,18 @@ export function createProjectFileJobRunner(deps: ProjectFileJobRunnerDeps) {
 				path: String(item.path),
 			});
 		}
-		if (!active(item.chat_id)) return;
-		await enqueue(item.chat_id, async () =>
-			process(await deps.decide(item.chat_id, item.operation_id, accepted, await privacyInputs(item.chat_id, item.project_id))));
+		// Each step after the decision is logged: a decision that never reaches the source is otherwise silent.
+		console.info('[ProjectFiles] Approval decided', item.kind, accepted ? 'accepted' : 'declined');
+		if (!active(item.chat_id)) {
+			console.info('[ProjectFiles] Decision not sent: its chat is no longer open here');
+			return;
+		}
+		await enqueue(item.chat_id, async () => {
+			const step = await deps.decide(item.chat_id, item.operation_id, accepted, await privacyInputs(item.chat_id, item.project_id),
+				item);
+			console.info('[ProjectFiles] Decision answered', step.frames.length, 'frame(s)', step.prompts.length, 'prompt(s)');
+			await process(step);
+		});
 	}
 
 	/** Persist the sealed blob FIRST, then send frames; prompts wait for the user off the queue. */
@@ -130,7 +143,12 @@ export function createProjectFileJobRunner(deps: ProjectFileJobRunnerDeps) {
 
 	function handle(kind: ProjectFileJobEventKind, payload: unknown): Promise<void> {
 		if (!isRecord(payload) || typeof payload.chat_id !== 'string' || !payload.chat_id
-			|| typeof payload.project_id !== 'string' || !payload.project_id || !active(payload.chat_id)) {
+			|| typeof payload.project_id !== 'string' || !payload.project_id) {
+			return Promise.resolve();
+		}
+		if (!active(payload.chat_id)) {
+			// Another open chat or device handles it; logged so a job nobody runs can be traced.
+			console.info('[ProjectFiles] Job skipped: its chat is not open here', kind);
 			return Promise.resolve();
 		}
 		const { chat_id: chatId, project_id: projectId } = payload as { chat_id: string; project_id: string };

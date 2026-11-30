@@ -75,6 +75,9 @@ pub(crate) struct HostedSource {
     /// Per-source target branch for chat worktrees; `None` uses the branch
     /// checked out in the source root when the worktree is created.
     pub(crate) target_branch: Option<String>,
+    /// `--publish-landed`: `git_land` also pushes to the target's upstream
+    /// (`git_publish.rs`). Off by default; set only by the machine owner.
+    pub(crate) publish_landed: bool,
 }
 
 /// Which root a request runs in (`projects.sources.chat-worktrees`):
@@ -620,8 +623,10 @@ async fn git_write(
     if authorized["operation_id"] != proposal.operation_id.as_str() {
         return Err(denied());
     }
+    let publish = source.publish_landed;
     tokio::task::spawn_blocking(move || match proposal.message {
         Some(message) => git_ops::commit(&worktree, &message),
+        None if publish => super::git_publish::land_and_publish(&worktree),
         None => git_ops::land(&worktree),
     })
     .await

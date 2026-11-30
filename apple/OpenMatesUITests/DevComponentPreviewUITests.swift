@@ -1165,13 +1165,13 @@ final class DevComponentPreviewUITests: XCTestCase {
             XCTAssertEqual(description.frame.width, bodyWidth - 32, accuracy: 2,
                            "Phone source body must use the rendered web's 16pt side padding")
         }
-        XCTAssertFalse(app.buttons["embed-previous"].exists,
+        XCTAssertFalse(app.embedAction("embed-previous").exists,
                        "The first result has no previous result; its parent is a separate route")
-        let next = app.buttons["embed-next"]
+        let next = app.embedAction("embed-next")
         XCTAssertTrue(next.isHittable)
         next.tap()
         XCTAssertTrue(app.staticTexts["Berlin Food Scene: A Complete Guide"].firstMatch.waitForExistence(timeout: 5))
-        let previous = app.buttons["embed-previous"]
+        let previous = app.embedAction("embed-previous")
         XCTAssertTrue(previous.isHittable)
         previous.tap()
         XCTAssertTrue(title.waitForExistence(timeout: 5))
@@ -1201,19 +1201,19 @@ final class DevComponentPreviewUITests: XCTestCase {
         XCTAssertTrue(child.waitForExistence(timeout: 5))
         child.tap()
         waitForEmbedPresentation(app)
-        let next = app.buttons["embed-next"]
+        let next = app.embedAction("embed-next")
         XCTAssertTrue(next.isHittable)
         next.tap()
         assertFullscreenSelection("preview-web-search-result-2", title: "Berlin Food Scene: A Complete Guide", app: app)
         app.buttons["dev-preview-insert-result"].tap()
         assertFullscreenSelection("preview-web-search-result-2", title: "Berlin Food Scene: A Complete Guide", app: app)
-        app.buttons["embed-next"].tap()
+        app.embedAction("embed-next").tap()
         assertFullscreenSelection("preview-web-search-result-3", title: "Where to Eat in Berlin - Travel Blog", app: app)
-        app.buttons["embed-next"].tap()
+        app.embedAction("embed-next").tap()
         assertFullscreenSelection("preview-web-search-result-4", title: "Berlin Restaurant Guide 2026", app: app)
-        XCTAssertFalse(app.buttons["embed-next"].exists)
-        app.buttons["embed-previous"].tap()
-        app.buttons["embed-previous"].tap()
+        XCTAssertFalse(app.embedAction("embed-next").exists)
+        app.embedAction("embed-previous").tap()
+        app.embedAction("embed-previous").tap()
         app.buttons["dev-preview-remove-result-2"].tap()
         assertFullscreenSelection("preview-web-search-result-1", title: "Top 10 Restaurants in Berlin - Local Guide", app: app)
         app.buttons["embed-minimize"].firstMatch.tap()
@@ -1225,11 +1225,11 @@ final class DevComponentPreviewUITests: XCTestCase {
     // contract-test: supporting surface=gui.apple assertions=sync.surface.semantic-parity
     func testFullscreenPeerNavigationRestoresActualParentAfterChildClose() {
         let app = launch(component: "embed-fullscreen", variant: "withNavigation")
-        XCTAssertTrue(app.buttons["embed-previous"].isHittable)
-        XCTAssertTrue(app.buttons["embed-next"].isHittable)
-        app.buttons["embed-next"].tap()
+        XCTAssertTrue(app.embedAction("embed-previous").isHittable)
+        XCTAssertTrue(app.embedAction("embed-next").isHittable)
+        app.embedAction("embed-next").tap()
         assertFullscreenSelection("preview-web-search-1-next", title: "Next search fixture", app: app)
-        XCTAssertFalse(app.buttons["embed-next"].exists)
+        XCTAssertFalse(app.embedAction("embed-next").exists)
         let child = app.buttons["embed-preview-preview-web-search-result-1"].firstMatch
         if !child.isHittable { app.swipeUp() }
         XCTAssertTrue(child.waitForExistence(timeout: 5))
@@ -1325,8 +1325,8 @@ final class DevComponentPreviewUITests: XCTestCase {
             XCTAssertTrue(fourth.isHittable)
             fourth.tap()
             assertFullscreenSelection("preview-web-search-result-4", title: "Berlin Restaurant Guide 2026", app: app)
-            XCTAssertFalse(app.buttons["embed-next"].exists)
-            app.buttons["embed-previous"].tap()
+            XCTAssertFalse(app.embedAction("embed-next").exists)
+            app.embedAction("embed-previous").tap()
             assertFullscreenSelection("preview-web-search-result-3", title: "Where to Eat in Berlin - Travel Blog", app: app)
             app.buttons["embed-minimize"].firstMatch.tap()
             XCTAssertTrue(first.waitForExistence(timeout: 5), "Closing the source returns to the actual search results")
@@ -1551,7 +1551,7 @@ final class EmbedHeaderActionComponentUITests: XCTestCase {
         let app = launchHeader(variant: "actions-code", width: 390)
         let more = app.buttons["embed-more-button"]
         XCTAssertTrue(more.waitForExistence(timeout: 8)); more.tap()
-        let copy = app.buttons["embed-copy-button"]
+        let copy = app.embedAction("embed-copy-button")
         XCTAssertTrue(copy.waitForExistence(timeout: 3))
         XCTAssertEqual(copy.value as? String, "content-control", "Overflow pills must opt out of header-white styling")
         copy.tap()
@@ -1571,7 +1571,7 @@ final class EmbedHeaderActionComponentUITests: XCTestCase {
             more.value as? String == "expanded"
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [reopened], timeout: 3), .completed)
-        XCTAssertTrue(app.buttons["embed-download-button"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.embedAction("embed-download-button").waitForExistence(timeout: 3))
         app.buttons["embed-minimize"].tap()
         XCTAssertTrue(app.buttons["embed-more-button"].waitForNonExistence(timeout: 3))
     }

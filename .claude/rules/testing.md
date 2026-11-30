@@ -34,6 +34,20 @@ paths:
   `frontend/apps/web_app/tests/helpers/project-names.ts` (adds a word nickname,
   not digits). Digits only when the check is about digits, e.g. a reference
   number in a name for a privacy regression.
+- Performance tests use realistic chats only (owner, 30 Nov). Apple and web
+  chat-open, scroll and streaming benchmarks never use plain-text-only chats.
+  Every fixture mixes assistant answers, embed previews of all types with
+  images, focus-mode activations, system events (voice call lines, app skill
+  status) and long markdown with code blocks and tables. Apple seeds them
+  through the Rust core's encrypted cache (`CoreUITestSeed` realistic bench).
+  A plain-text fixture may stay only in a functional test, never as
+  performance proof.
+- Chat open shows no embed pop-in (owner, 30 Nov). An opened chat is fully
+  rendered: messages appear with their embed previews in place, or with a
+  placeholder of the final size. Text first and embed previews inserted
+  later, shifting the layout, is a failure. The open benchmarks assert that
+  no layout shift and no late embed insertion happens after the first
+  readable frame.
 
 ## Where checks run
 - Locally in the worktree: lint, `tsc`, `cargo
@@ -60,6 +74,10 @@ paths:
     daily spend, the credit balance (an estimate: E2B has no balance API) and
     the runway, and pushes "Feedback needed" below 30 days of runway. At the cap, cargo/vitest/Playwright
     runs wait in the E2B queue; the translation build runs locally instead.
+    `scripts/e2b_repo_run.py --repo PATH --sandbox-root DIR
+    [--revision REV] [--timeout S] -- CMD` runs CMD on one committed revision of any
+    local git repository in the same template, slot and budget and exits with
+    its status (no GitHub Actions, no host fallback).
     Remote-eligible runs never wait for host memory; real-inference browser
     proofs against the dev stack (`design_embroidery_web_real_test.py` and the
     real tests built on it) run there too, with the lease and draft guard on
@@ -109,7 +127,9 @@ paths:
   `*_real_test.py` runners remain for manual checks against dev. Either way: use
   disposable Projects and isolated CLI state, select `@Gemini-3.8-Flash` (unless
   the user names another model) and fail if the persisted assistant model
-  differs. Record revision + results. Dev-host runs:
+  differs. Model order for tests and fallbacks (owner, 30 Nov): 1) Gemini,
+  2) Mercury 3 (plenty of free usage) when Gemini is capped, 3) another cheap
+  model if both fail. Never a Claude model for these runs. Record revision + results. Dev-host runs:
   Account: the personal dev test account (`OPENMATES_PERSONAL_TEST_ACOUNT_*`,
   lease `playwright-account:personal-dev`); when that lease is busy,
   `scripts/dev_test_account.py` creates a throwaway account for the test, backs
@@ -157,7 +177,24 @@ it until you diagnose the cause (`ci_coordinator.py failures <ids>`,
 `test-failure-triager`, `e2e-test-investigator`) and pass
 `--after-triage "<cause found and what this run changes>"`
 (`scripts/ci_triage_gate.py`, notes in `logs/ci-coordinator/triage-notes.jsonl`,
-switch `logs/ci-coordinator/triage-gate.json`). Ask before unrelated infrastructure repair, uncertain expected
+switch `logs/ci-coordinator/triage-gate.json`). Loop brake (owner, 23 and 29 Nov): at
+the third identical failure in a row, Claude and Codex stop repeating that
+attempt but do NOT ask Marco whether to keep going. They write down what they
+learned (Task activity or the chat) and switch to a genuinely different
+approach: more diagnostics, a different hypothesis, or a smaller reproduction.
+For coordinated CI, `wait` reports the brake and `submit` refuses even with
+`--after-triage` until it carries `--new-approach "<what you learned; what is
+different now>"`; an approach already tried for that target is refused. For
+proofs outside the coordinator, compare the failure diagnostics yourself and
+apply the same rule. `agent_question.py ask` refuses "keep going?" questions
+whose recommendation is yes: ask Marco only for a real decision (product
+choice, money, credentials, something only he can do, or a risk). Cost cap:
+after 10 failed attempts of one target since its last success (new approaches
+do not reset it), `submit` stops; send Marco ONE plain ❓ push with the cause
+and the options (`agent_question.py ask`) and end the turn; resubmit only with
+`--after-owner-answer <receipt>` of his dev-connector answer, which
+`owner_message.py` must verify for this chat. The existing E2B and spend guards
+stay as they are. Ask before unrelated infrastructure repair, uncertain expected
 behavior or material scope growth; keep the patch and evidence.
 
 ## E2E recording delivery (web, component, CLI)
@@ -190,7 +227,12 @@ behavior or material scope growth; keep the patch and evidence.
    `proof_video_audio.py mux-all <folder>` muxes it on the host. The spec audit
    asks for it; opt out only with `// proof-audio: not_required reason=<why>`.
    Check the sound is there: `proof_video_audio.py loudness <video>`.
-5. Keep Playwright video on for all attempts. CLI E2E needs real terminal
+5. Keep Playwright video on for all attempts: every Playwright run in GitHub CI
+   or E2B records one (`playwright.config.ts` refuses `PLAYWRIGHT_VIDEO_MODE=off`
+   under `CI`). A chat that ran Playwright (CI e2e/component/visual-smoke job or a
+   heavy_slot run) attaches the video to its push, whether or not anything was
+   deployed; `agent_question.py` refuses a screenshot alone (owner, 23 Nov).
+   Voice and audio flows attach the `*-with-audio.webm`. CLI E2E needs real terminal
    recordings (`cli-tui-proof-helpers.ts` / `cli_video_capture.py`). Dev-host
    real-inference recordings: `response_media.py <video> --output markdown`.
 6. Edited/captioned proof videos only when requested (`/create-demo-video`,

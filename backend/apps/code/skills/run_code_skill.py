@@ -7,11 +7,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import inspect
 import json
 import logging
+import random
 import re
 import time
 import uuid
@@ -31,6 +33,7 @@ from backend.apps.code.cloud_command import (
 )
 from backend.apps.code.skills.dependency_install import with_dependency_install
 from backend.apps.code.test_run_target import resolve_test_run_target
+from backend.shared.python_utils.chat_recovery_context import SkillRequestRejected
 from backend.shared.python_schemas.code_test_run import TestRunSpec
 
 logger = logging.getLogger(__name__)
@@ -354,10 +357,33 @@ async def collect_code_files_for_assistant(**kwargs: Any) -> tuple[list[dict[str
     return await _collect_code_files(**kwargs)
 
 
-async def start_code_run_for_assistant(**kwargs: Any) -> Any:
-    from backend.core.api.app.routes.code_execution import start_code_run_execution
+# Sandbox creates are limited to one per E2B_CREATE_RATE_WINDOW_SECONDS across the server, so two
+# code.run calls of one turn (tests and build side by side) collide; the later one waits its turn.
+START_RATE_LIMIT_ATTEMPTS = 6
 
-    return await start_code_run_execution(**kwargs)
+
+async def start_code_run_for_assistant(**kwargs: Any) -> Any:
+    """Start a Code Run for the assistant; a refusal that started nothing never fails the turn.
+
+    A ``rate_limited`` refusal is retried after the create window. Any refusal left over is raised
+    as ``SkillRequestRejected``, which the model receives as an ordinary tool error (dev promo
+    run, 30 Nov: a parallel test and build call aborted the reply and left it "Working" forever).
+    """
+    from backend.core.api.app.routes.code_execution import (
+        E2B_CREATE_RATE_WINDOW_SECONDS,
+        CodeRunNotStarted,
+        start_code_run_execution,
+    )
+
+    for attempt in range(START_RATE_LIMIT_ATTEMPTS):
+        try:
+            return await start_code_run_execution(**kwargs)
+        except CodeRunNotStarted as refused:
+            if refused.reason != "rate_limited" or attempt == START_RATE_LIMIT_ATTEMPTS - 1:
+                raise SkillRequestRejected(refused.detail) from refused
+            # Jitter keeps two waiting calls of the same turn from colliding again.
+            await asyncio.sleep(E2B_CREATE_RATE_WINDOW_SECONDS + random.uniform(0.05, 0.5))
+    raise RuntimeError("unreachable: the last attempt either returns or raises")
 
 
 def _dependency_installs(items: list[dict[str, Any]]) -> list[Any]:

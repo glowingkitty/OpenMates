@@ -62,3 +62,86 @@ fn unlocatable_or_ambiguous_hunks_stay_refused() {
     let other = "--- a/other.js\n+++ b/other.js\n@@ -9,1 +9,1 @@\n-  await page.goto('/');\n+  await page.goto('/x');\n";
     assert_eq!(apply_update_patch(TEST, other, PATH), refused);
 }
+
+#[test]
+fn a_pure_deletion_hunk_is_repaired_with_its_zero_count_start() {
+    // Removing a whole block (new count 0) after another hunk: the model's
+    // starts are wrong; the repaired diff must still apply exactly.
+    let file = "<a>\n  <b/>\n  <i>Test</i>\n</a>\n\n.x {\n  c: 1;\n}\n.t {\n  p: 2;\n}\n\n";
+    let model = "--- f.svelte\n+++ f.svelte\n@@ -9,3 +9,2 @@\n   <b/>\n-  <i>Test</i>\n </a>\n@@ -40,4 +39,0 @@\n-.t {\n-  p: 2;\n-}\n-\n";
+    let (next, stored) = apply_update_patch(file, model, "f.svelte").unwrap();
+    assert_eq!(next, "<a>\n  <b/>\n</a>\n\n.x {\n  c: 1;\n}\n");
+    assert_eq!(apply_exact_patch(file, &stored, "f.svelte").unwrap(), next);
+    assert!(stored.contains("@@ -9,4 +7,0 @@"), "{stored}");
+}
+
+const STYLED: &str = "<div>\n    <Footer\n        x\n    />\n</div>\n\n<style>\n    .a {\n        display: none;\n    }\n\n\n</style>\n";
+
+#[test]
+fn context_that_leaves_out_blank_lines_is_repaired_keeping_them() {
+    // Self-modify proof run 21: the model wrote `}` directly followed by
+    // `</style>`, but the file has two blank lines between them.
+    let model = "--- f.svelte\n+++ f.svelte\n@@ -2,4 +2,5 @@\n     <Footer\n         x\n     />\n+    <p>Test message</p>\n </div>\n@@ -40,3 +41,6 @@\n     .a {\n         display: none;\n     }\n+\n+    .t {\n+    }\n </style>\n";
+    let (next, stored) = apply_update_patch(STYLED, model, "f.svelte").unwrap();
+    assert_eq!(
+        next,
+        "<div>\n    <Footer\n        x\n    />\n    <p>Test message</p>\n</div>\n\n<style>\n    .a {\n        display: none;\n    }\n\n    .t {\n    }\n\n\n</style>\n"
+    );
+    assert_eq!(
+        apply_exact_patch(STYLED, &stored, "f.svelte").unwrap(),
+        next
+    );
+}
+
+#[test]
+fn blank_tolerance_never_excuses_a_changed_non_blank_line() {
+    let refused = Err(HostedFileError::Refused("invalid_patch"));
+    let wrong = "--- f.svelte\n+++ f.svelte\n@@ -8,3 +8,4 @@\n     .a {\n         display: block;\n     }\n+    .t {}\n </style>\n";
+    assert_eq!(apply_update_patch(STYLED, wrong, "f.svelte"), refused);
+    // Removing a blank line that is not there stays refused too.
+    let missing_blank = "--- f.svelte\n+++ f.svelte\n@@ -3,2 +3,1 @@\n         x\n-\n     />\n";
+    assert_eq!(
+        apply_update_patch(STYLED, missing_blank, "f.svelte"),
+        refused
+    );
+}
+
+const PKG: &str = "{\n  \"name\": \"app\",\n  \"scripts\": {\n    \"dev\": \"vite\",\n    \"build\": \"vite build\"\n  }\n}\n";
+
+#[test]
+fn a_diff_without_file_headers_is_applied_to_the_fence_target() {
+    // The fence names the file, so models often send only `@@` hunks.
+    let model = "@@ -4,2 +4,3 @@\n     \"dev\": \"vite\",\n+    \"test\": \"vitest\",\n     \"build\": \"vite build\"\n";
+    let (next, stored) = apply_update_patch(PKG, model, "package.json").unwrap();
+    assert!(next.contains("\"test\": \"vitest\",\n    \"build\""), "{next}");
+    assert_eq!(apply_exact_patch(PKG, &stored, "package.json").unwrap(), next);
+    // Bare `@@` markers without numbers work too.
+    let bare = "@@\n     \"dev\": \"vite\",\n+    \"test\": \"vitest\",\n     \"build\": \"vite build\"\n";
+    assert_eq!(apply_update_patch(PKG, bare, "package.json").unwrap().0, next);
+}
+
+#[test]
+fn trailing_whitespace_and_crlf_drift_in_the_diff_is_tolerated() {
+    let model = "--- a/package.json\r\n+++ b/package.json\r\n@@ -4,2 +4,3 @@\r\n     \"dev\": \"vite\",  \r\n+    \"test\": \"vitest\",\r\n     \"build\": \"vite build\"\r\n";
+    let (next, stored) = apply_update_patch(PKG, model, "package.json").unwrap();
+    assert!(next.contains("\"dev\": \"vite\",\n    \"test\": \"vitest\",\n"), "{next}");
+    assert!(!next.contains('\r'));
+    assert_eq!(apply_exact_patch(PKG, &stored, "package.json").unwrap(), next);
+}
+
+#[test]
+fn indentation_drift_in_context_is_matched_whitespace_insensitively() {
+    let model = "--- a/package.json\n+++ b/package.json\n@@ -4,2 +4,3 @@\n \"dev\": \"vite\",\n+    \"test\": \"vitest\",\n   \"build\": \"vite build\"\n";
+    let (next, _) = apply_update_patch(PKG, model, "package.json").unwrap();
+    assert!(next.contains("    \"dev\": \"vite\",\n    \"test\": \"vitest\",\n    \"build\""), "{next}");
+}
+
+#[test]
+fn an_ambiguous_whitespace_match_is_still_refused() {
+    let file = "a\n  x\nb\nc\nx\nd\n";
+    let model = "--- f.txt\n+++ f.txt\n@@ -1,1 +1,2 @@\n-x\n+y\n";
+    // Both `  x` and `x` match ignoring whitespace; the stated start 1 is
+    // equally far from neither exactly, so only the exact one may win.
+    let (next, _) = apply_update_patch(file, model, "f.txt").unwrap();
+    assert_eq!(next, "a\n  x\nb\nc\ny\nd\n");
+}

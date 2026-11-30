@@ -10,6 +10,8 @@
 // Specification: specifications/features/pii-protection/specification.yml
 // Assertions: pii.embed.owner-local-reveal-sync, pii.surface.semantic-parity
 
+// Specification: specifications/architecture/sync/specification.yml
+// Assertions: sync.startup.recent-metadata-cap
 // Specification: specifications/features/apple-recent-offline-chats/specification.yml
 // Assertions: apple-offline.recent-cohort, apple-offline.local-first, apple-offline.interruption-isolation, apple-offline.snapshot-integrity
 
@@ -464,6 +466,10 @@ final class OfflineStore: ObservableObject {
     private var chatDeletionVersions: [String: Int] = [:]
     private let recentContentFence = OfflineRecentChatContentFence()
     private var storageDirectory: URL?
+    /// Synced embed batches are written here, off the main thread. Embed reads,
+    /// chat deletion, wipe and scope changes drain it first, so they observe
+    /// every write queued before them in the same order as before.
+    private let embedWriteQueue = DispatchQueue(label: "org.openmates.offline-embed-write", qos: .userInitiated)
 
     // Remain detached until authentication identifies the owner. The legacy
     // unscoped store is deliberately preserved, never adopted or deleted.
@@ -483,6 +489,10 @@ final class OfflineStore: ObservableObject {
     func activate(userId: String, apiBaseURL: URL) throws {
         let scope = Self.scopeId(userId: userId, apiBaseURL: apiBaseURL)
         guard activeScopeId != scope else { return }
+        #if DEBUG && !os(watchOS)
+        let benchmark = ProcessInfo.processInfo.arguments.contains("--ui-test-read-only-performance")
+        let started = benchmark ? NativeSyncPerfLog.now() : 0
+        #endif
         deactivate()
         let directory = try storageDirectory ?? FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask,
@@ -499,13 +509,23 @@ final class OfflineStore: ObservableObject {
         modelContext = container.mainContext
         activeScopeId = scope
         if self === Self.shared { UnreadMessagesStore.shared.configure(scopeID: scope, teamID: nil) }
+        #if DEBUG && !os(watchOS)
+        let countStarted = benchmark ? NativeSyncPerfLog.now() : 0
+        #endif
         updatePendingCount()
+        #if DEBUG && !os(watchOS)
+        if benchmark {
+            NativeStartupBenchmark.scopeSetupDurationMS = Int((countStarted - started) * 1_000)
+            NativeStartupBenchmark.scopePendingCountDurationMS = NativeSyncPerfLog.ms(since: countStarted)
+        }
+        #endif
     }
 
     func deactivate() {
         #if !os(watchOS)
         if self === Self.shared { HighlightsManager.shared.reset() }
         #endif
+        embedWriteQueue.sync {}
         scopeGeneration = UUID()
         recentContentFence.invalidateScope()
         chatDeletionVersions.removeAll()
@@ -551,6 +571,10 @@ final class OfflineStore: ObservableObject {
         let scope = scopeGeneration
         let deletionVersion = chatDeletionVersion(chatID)
         let fence = recentContentWriteFence(for: chatID)
+        if includeEmbeds {
+            // Queued embed writes land first, without blocking the main thread.
+            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in embedWriteQueue.async { done.resume() } }
+        }
         try Task.checkCancellation()
         guard let writer = await makeRecentChatCacheWriter() else { return OfflineSearchContent(messages: [], embeds: [], readOnMainThread: false) }
         guard scope == scopeGeneration, deletionVersion == chatDeletionVersion(chatID), fence.isCurrent else { throw CancellationError() }
@@ -790,42 +814,18 @@ final class OfflineStore: ObservableObject {
     }
 
     func persistEmbedsBatch(_ embedsByChat: [String: [EmbedRecord]]) {
-        guard let context = modelContext, let container = modelContainer else { return }
-        // A fresh receipt context observes actor commits even when the main
-        // context already registered this metadata row. Save invalidations once
-        // per batch rather than once per chat.
-        let receiptContext = ModelContext(container)
-        receiptContext.autosaveEnabled = false
-        let start = NativeSyncPerfLog.now()
-        var savedEmbeds = 0
-
-        for (chatId, embeds) in embedsByChat {
-            invalidateRecentContentReceipt(chatID: chatId, context: receiptContext)
-            guard !embeds.isEmpty else { continue }
-            let targetChatId = chatId
-            let existingDescriptor = FetchDescriptor<PersistedEmbed>(
-                predicate: #Predicate { $0.chatId == targetChatId }
-            )
-            let existingById = Dictionary(
-                ((try? context.fetch(existingDescriptor)) ?? []).map { ($0.id, $0) },
-                uniquingKeysWith: { first, _ in first }
-            )
-
-            for embed in embeds {
-                if let existing = existingById[embed.id] {
-                    existing.update(from: embed, chatId: chatId)
-                } else {
-                    context.insert(PersistedEmbed(from: embed, chatId: chatId))
-                }
-                savedEmbeds += 1
-            }
+        guard modelContext != nil, let container = modelContainer, !embedsByChat.isEmpty else { return }
+        // The in-memory receipt fence closes now; the durable receipt fields are
+        // cleared with the rows in the same background save.
+        for chatId in embedsByChat.keys { recentContentFence.invalidate(chatID: chatId) }
+        embedWriteQueue.async {
+            OfflineEmbedBatchWriter.write(embedsByChat, container: container)
         }
+    }
 
-        try? receiptContext.save()
-        try? context.save()
-        NativeSyncPerfLog.info(
-            "phase=offlinePersistEmbedsBatch chats=\(embedsByChat.count) embeds=\(savedEmbeds) persistMs=\(NativeSyncPerfLog.ms(since: start))"
-        )
+    /// Waits for queued background embed writes (tests and ordered readers).
+    func waitForPendingEmbedWrites() {
+        embedWriteQueue.sync {}
     }
 
     func persistEmbedKeys(_ keys: [EmbedKeyRecord]) {
@@ -860,6 +860,18 @@ final class OfflineStore: ObservableObject {
         var descriptor = FetchDescriptor<PersistedChat>(predicate: #Predicate { $0.id == id })
         descriptor.fetchLimit = 1
         return (try? context.fetch(descriptor).first)?.toChat()
+    }
+
+    /// One recent metadata window for Personal (nil) or an authorized Team.
+    /// Older pins/drafts and exact navigation use their own reads.
+    func loadRecentChats(teamID: String?) -> [Chat] {
+        guard let context = modelContext else { return [] }
+        var descriptor = FetchDescriptor<PersistedChat>(
+            predicate: #Predicate { $0.teamId == teamID },
+            sortBy: [SortDescriptor(\.lastEditedOverallTimestamp, order: .reverse),
+                     SortDescriptor(\.lastMessageAt, order: .reverse), SortDescriptor(\.id)])
+        descriptor.fetchLimit = 100
+        return (try? context.fetch(descriptor))?.map { $0.toChat() } ?? []
     }
 
     func loadStartupChats(lastOpenedChatId: String?, limit: Int) -> [Chat] {
@@ -1011,7 +1023,11 @@ final class OfflineStore: ObservableObject {
     }
 
     func loadEmbeds(chatId: String) -> [EmbedRecord] {
-        guard let context = modelContext else { return [] }
+        guard modelContext != nil, let container = modelContainer else { return [] }
+        embedWriteQueue.sync {}
+        // A fresh context reads the background writer's rows, never stale
+        // main-context registrations.
+        let context = ModelContext(container)
         let targetChatId = chatId
         let descriptor = FetchDescriptor<PersistedEmbed>(
             predicate: #Predicate { $0.chatId == targetChatId }
@@ -1110,6 +1126,25 @@ final class OfflineStore: ObservableObject {
     func loadEmbedKeys() -> [EmbedKeyRecord] {
         guard let context = modelContext else { return [] }
         let descriptor = FetchDescriptor<PersistedEmbedKey>()
+        return (try? context.fetch(descriptor))?.map { $0.toEmbedKey() } ?? []
+    }
+
+    /// An account with cached Team chats still uses the legacy preload.
+    /// An unreadable store also keeps that path.
+    func mayHaveCachedTeamChats() -> Bool {
+        guard let context = modelContext else { return true }
+        var descriptor = FetchDescriptor<PersistedChat>(predicate: #Predicate { $0.teamId != nil })
+        descriptor.fetchLimit = 1
+        do { return try context.fetch(descriptor).first != nil }
+        catch { return true }
+    }
+
+    /// Read the encrypted wrappers for the requested embed only.
+    func loadEmbedKeys(hashedEmbedId: String) -> [EmbedKeyRecord] {
+        guard let context = modelContext else { return [] }
+        let descriptor = FetchDescriptor<PersistedEmbedKey>(
+            predicate: #Predicate { $0.hashedEmbedId == hashedEmbedId }
+        )
         return (try? context.fetch(descriptor))?.map { $0.toEmbedKey() } ?? []
     }
 
@@ -1212,6 +1247,7 @@ final class OfflineStore: ObservableObject {
         if self === Self.shared, !preservingDraftTombstone, let activeScopeId {
             BillingUsageDraftAudioRegistry.shared.removeDeletedChat(chatID: chatId, cacheScopeID: activeScopeId)
         }
+        embedWriteQueue.sync {}
         recentContentFence.invalidate(chatID: chatId)
         chatDeletionVersions[chatId, default: 0] += 1
         if self === Self.shared {
@@ -1283,6 +1319,7 @@ final class OfflineStore: ObservableObject {
 
     func clearAll() {
         guard let context = modelContext else { return }
+        embedWriteQueue.sync {}
         if self === Self.shared, let activeScopeId {
             BillingUsageDraftAudioRegistry.shared.eraseCacheScope(activeScopeId)
         }
@@ -1521,6 +1558,49 @@ private final class OfflineSearchReadCancellation: @unchecked Sendable {
     func cancel() { lock.withLock { cancelled = true } }
     func check(_ fence: OfflineRecentChatWriteFence) throws {
         guard !lock.withLock({ cancelled }), fence.isCurrent else { throw CancellationError() }
+    }
+}
+
+/// Writes one synced embed batch in a context created and used only on the
+/// calling background queue (a model actor's executor can be the main thread).
+private enum OfflineEmbedBatchWriter {
+    static func write(_ embedsByChat: [String: [EmbedRecord]], container: ModelContainer) {
+        let start = NativeSyncPerfLog.now()
+        let context = ModelContext(container)
+        context.autosaveEnabled = false
+        var savedEmbeds = 0
+        for (chatId, embeds) in embedsByChat {
+            let targetChatId = chatId
+            // Durable receipt invalidation, saved with the rows below.
+            let chats = FetchDescriptor<PersistedChat>(predicate: #Predicate { $0.id == targetChatId })
+            if let row = try? context.fetch(chats).first {
+                row.offlineContentMessagesV = nil
+                row.offlineContentRecency = nil
+                row.offlineContentServerCount = nil
+                row.offlineContentRowCount = nil
+            }
+            guard !embeds.isEmpty else { continue }
+            let existingDescriptor = FetchDescriptor<PersistedEmbed>(predicate: #Predicate { $0.chatId == targetChatId })
+            let existingById = Dictionary(((try? context.fetch(existingDescriptor)) ?? []).map { ($0.id, $0) },
+                                          uniquingKeysWith: { first, _ in first })
+            for embed in embeds {
+                if let existing = existingById[embed.id] {
+                    existing.update(from: embed, chatId: chatId)
+                } else {
+                    context.insert(PersistedEmbed(from: embed, chatId: chatId))
+                }
+                savedEmbeds += 1
+            }
+        }
+        do {
+            try context.save()
+        } catch {
+            NativeSyncPerfLog.info("phase=offlinePersistEmbedsBatch status=saveFailed chats=\(embedsByChat.count) error=\(type(of: error))")
+            return
+        }
+        NativeSyncPerfLog.info(
+            "phase=offlinePersistEmbedsBatch chats=\(embedsByChat.count) embeds=\(savedEmbeds) persistMs=\(NativeSyncPerfLog.ms(since: start)) mainThread=\(Thread.isMainThread)"
+        )
     }
 }
 

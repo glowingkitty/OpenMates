@@ -6,6 +6,7 @@ Run: python3 -m pytest scripts/tests/test_claude_idle_chats.py
 
 import json
 import os
+import time
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,6 +21,20 @@ NOW = 1_800_000_000.0
 HOUR = 3600
 CONFIG = dict(lc.DEFAULTS)
 MCP = ["npm exec @remotion/mcp@latest", "node /opt/bin/figma-developer-mcp --stdio"]
+
+
+@pytest.fixture(autouse=True)
+def no_host_usage_state(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage-guard"))
+
+
+REAL_COMMAND_USAGE = lc.command_usage
+
+
+@pytest.fixture(autouse=True)
+def commands_count_as_busy(monkeypatch):
+    """Test chats have fake pids: their commands count as work unless a test measures them."""
+    monkeypatch.setattr(lc, "command_usage", lambda pid: None)
 
 
 def chat(**overrides) -> lc.Chat:
@@ -39,7 +54,10 @@ def test_a_finished_turn_releases_its_slot_within_minutes_only_when_done_asked_o
     closed only when it reported done, asked or registered a waiter; any other turn end is woken."""
     done = dict(pushed_done="done")
     assert lc.decide(chat(**done), NOW, CONFIG, "other").action == "archive"
-    assert lc.decide(chat(last_activity=NOW - 5 * 60, **done), NOW, CONFIG, "other").action == "archive"
+    assert lc.decide(chat(last_activity=NOW - 11 * 60, **done), NOW, CONFIG, "other").action == "archive"
+    # Owner, 2026-11-28: archived after 10 quiet minutes (was 24 h); before that it holds no slot.
+    quiet = chat(last_activity=NOW - 5 * 60, **done)
+    assert lc.decide(quiet, NOW, CONFIG, "other").action == "keep" and not lc.slot_reason(quiet, NOW, CONFIG)
     assert lc.decide(chat(last_activity=NOW - 2 * 60, **done), NOW, CONFIG, "other").action == "keep"  # just ended
     assert lc.decide(chat(), NOW, CONFIG, "other").action == "continue"  # no ✅: never closed
     assert lc.decide(chat(last_activity=NOW - 30 * HOUR), NOW, CONFIG, "other").action == "continue"
@@ -167,6 +185,9 @@ def test_classify_covers_remote_control_workers_and_zellij_panes_only():
     assert lc.classify(worker, {}, sessions) == "rc_worker"
     pane = {"ZELLIJ_PANE_ID": "47", "ZELLIJ_SESSION_NAME": "claude"}
     assert lc.classify(["claude", "--remote-control", "T"], pane, sessions) == "pane"
+    assert lc.classify(["claude", "--resume", "/tmp/chat.jsonl"], pane, sessions, "bg") == "rc_worker"
+    assert lc.classify(["claude bg-spare", "--bg-spare"], pane, sessions, "bg") == "terminal"
+
     assert lc.classify(["claude"], {**pane, "ZELLIJ_SESSION_NAME": "my-own"}, sessions) == "terminal"
     assert lc.classify(["claude"], {}, sessions) == "terminal"
 
@@ -182,14 +203,18 @@ def test_registry_forgets_resumed_chats_and_marks_old_stops_done():
     assert registry["old"]["state"] == "done" and registry["fresh"]["state"] == "stopped"
 
 
-def test_counts_split_working_idle_stopped_done_and_archived():
+def test_counts_split_working_idle_stopped_done_and_archived(monkeypatch):
+    monkeypatch.setattr(lc.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: {"codex-1": {"pid": 9}})
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW, "working"))
     registry = {"a": {"state": "stopped"}, "b": {"state": "done"}, "c": {"state": "archived"}}
     live = [chat(status="busy"), chat(session_id="b2", last_activity=NOW - 60), chat(session_id="c2")]
     summary = lc.counts(live, registry, NOW, CONFIG, "other", queued=2)
-    assert (summary["running"], summary["working"], summary["idle_running"]) == (3, 2, 1)
+    assert (summary["running"], summary["working"], summary["idle_running"]) == (4, 3, 1)
     assert (summary["idle_stopped"], summary["done_to_archive"], summary["archived"]) == (1, 1, 1)
     assert summary["queued_new_chats"] == 2 and summary["max_running"] == 20
-    assert "3 running of max 20" in lc.status_line(summary)
+    assert summary["slots_held"] == 3  # the idle c2 holds none
+    assert "3 of 11 slots held by chats at work, 4 processes running" in lc.status_line(summary)
 
 
 def test_config_file_overrides_defaults_and_rejects_unknown_keys(tmp_path):
@@ -209,6 +234,20 @@ def test_mark_records_archived_and_resumed(tmp_path, monkeypatch):
     assert lc.load_registry(tmp_path)["x"]["state"] == "archived"
     assert lc.mark("x", "resumed") == 0
     assert lc.load_registry(tmp_path) == {}
+
+
+def test_mark_archive_releases_only_a_stopped_chat(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENMATES_CHAT_LIFECYCLE_DIR", str(tmp_path))
+    session_id = "e01f80fe-80b5-4d8a-8530-7b5365a507bc"
+    released = []
+    monkeypatch.setattr(lc, "release_archived_bindings", lambda _, owners: released.extend(owners))
+    monkeypatch.setattr(lc, "live_chats", lambda *args, **kwargs: [])
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: {session_id: {"pid": 36}})
+    assert lc.mark(session_id, "archived", tmp_path) == 0
+    assert released == []
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: {})
+    assert lc.mark(session_id, "archived", tmp_path) == 0
+    assert released == [session_id]
 
 
 def test_held_prompt_detection_reads_the_input_box():
@@ -355,7 +394,7 @@ def test_stalled_pane_chat_is_woken_exactly_once_per_task_set(tmp_path, monkeypa
 
 def test_stalled_wake_clears_a_typed_input_line_first_and_logs_failures(tmp_path, monkeypatch):
     calls: list = []
-    screens = iter(["❯ half typed\n", "❯ \n"])
+    screens = iter(["❯ half typed\n", "❯ \n", "❯ \n"])
 
     def fake(session, *args):
         calls.append(args)
@@ -541,16 +580,16 @@ def test_dead_panes_empty_tabs_and_the_link_plugin_are_closed_but_live_panes_nev
     """2026-11-20: 58 dead panes, 57 empty tabs and the link plugin kept the claude zellij server at 110% CPU."""
     link = {"id": 0, "is_plugin": True, "plugin_url": "zellij:link", "tab_id": 0}
     fake = FakeZellij({"claude": [link, term(1, 0), term(2, 1), term(3, 2), term(9, 2)],
-                       "socialhub": [term(4, 0, is_held=True)]},
-                      {"claude": [0, 1, 2, 5], "socialhub": [0]})
-    owners = {"claude": {"1", "9"}, "socialhub": {"4"}}
-    first = lc.close_dead_panes(["claude", "socialhub"], tmp_path, NOW, owners, fake)
+                       "partner": [term(4, 0, is_held=True)]},
+                      {"claude": [0, 1, 2, 5], "partner": [0]})
+    owners = {"claude": {"1", "9"}, "partner": {"4"}}
+    first = lc.close_dead_panes(["claude", "partner"], tmp_path, NOW, owners, fake)
     assert first == ["claude plugin_0 (zellij:link)"]  # dead panes and empty tabs wait for a second sighting
-    assert lc.close_dead_panes(["claude", "socialhub"], tmp_path, NOW + 30, owners, fake) == [
+    assert lc.close_dead_panes(["claude", "partner"], tmp_path, NOW + 30, owners, fake) == [
         "claude plugin_0 (zellij:link)"]  # too soon
-    closed = lc.close_dead_panes(["claude", "socialhub"], tmp_path, NOW + lc.DEAD_PANE_SECONDS, owners, fake)
+    closed = lc.close_dead_panes(["claude", "partner"], tmp_path, NOW + lc.DEAD_PANE_SECONDS, owners, fake)
     assert "claude empty tab 5" in closed
-    assert "claude terminal_2" in closed and "claude terminal_3" in closed and "socialhub terminal_4" in closed
+    assert "claude terminal_2" in closed and "claude terminal_3" in closed and "partner terminal_4" in closed
     assert ("claude", "close-tab", "1") in fake.closed  # its only pane: the tab goes with it
     assert ("claude", "close-pane", "terminal_3") in fake.closed  # tab 2 keeps its live pane 9
     assert not any(target in ("terminal_1", "terminal_9") for _, _, target in fake.closed)
@@ -575,3 +614,381 @@ def test_tidy_never_closes_a_live_chats_pane_even_when_its_process_looks_gone(tm
         lc.close_dead_panes(["claude"], tmp_path, NOW + later, {"claude": set()}, fake, protected={"claude": {"2"}})
     assert ("claude", "close-tab", "0") in fake.closed  # pane 1: dead, alone in its tab
     assert not any(target in ("1", "terminal_2") for _, _, target in fake.closed)
+
+
+# --- wake-ups must be submitted, not only typed (TASK-1338, 2026-11-23) ---
+
+BOX = "────\n❯ {}\n────\n  ⏵⏵ auto mode on\n"
+
+
+def scripted_zellij(calls, screens):
+    """dump-screen returns the next screen of `screens` (the last one repeats)."""
+    queue = list(screens)
+
+    def fake(session, *args):
+        calls.append(args)
+        text = (queue.pop(0) if len(queue) > 1 else queue[0]) if args[0] == "dump-screen" else ""
+        return type("Result", (), {"returncode": 0, "stdout": text, "stderr": ""})()
+    return fake
+
+
+def test_wake_counts_only_a_submitted_prompt(tmp_path, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    # empty box before typing, text still shown after the first Enter, empty after the second
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [
+        BOX.format(""), BOX.format("[chat lifecycle] Background work of this"), BOX.format("")]))
+    assert lc.wake(chat(pane_id="7", zellij_session="claude"), "[chat lifecycle] Background work of this chat")
+    assert calls.count(("write", "--pane-id", "terminal_7", "13")) == 2
+
+
+def test_wake_left_in_the_box_is_logged_without_its_own_alert(tmp_path, monkeypatch):
+    calls: list = []
+    posted: list = []
+    transcript = tmp_path / "chat.jsonl"
+    transcript.write_text("\n".join(json.dumps(entry) for entry in [
+        {"type": "assistant", "message": {"content": "waiting"}},
+        {"type": "system", "subtype": "informational", "content": "UserPromptSubmit operation blocked by hook:\n"
+         "[command hook 2]: python3: can't open file '/w/agent-1/scripts/chat_mailbox.py'\n\nOriginal prompt: x"},
+    ]) + "\n")
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    import chat_usage_watch
+    monkeypatch.setattr(chat_usage_watch, "send", lambda text: posted.append(text) or True)
+    stuck = chat(pane_id="7", zellij_session="claude", transcript=str(transcript), title="Live collab")
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [BOX.format(""), BOX.format("[chat lifecycle] Back")]))
+    assert not lc.wake(stuck, "[chat lifecycle] Background work of this chat")
+    assert calls.count(("write", "--pane-id", "terminal_7", "13")) == lc.WAKE_SUBMIT_TRIES
+    events = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
+    assert events[-1]["event"] == "wake_unsent" and "chat_mailbox.py" in events[-1]["reason"]
+    assert posted == []  # The watchdog owns any user-facing alert.
+
+
+def test_wake_ignores_a_suggestion_after_submit(tmp_path, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [BOX.format(""), BOX.format("run the tests again")]))
+    assert lc.wake(chat(pane_id="7", zellij_session="claude"), "[chat lifecycle] Background work of this chat")
+
+
+def test_block_reason_ignores_blocks_before_a_later_turn(tmp_path):
+    transcript = tmp_path / "chat.jsonl"
+    transcript.write_text("\n".join(json.dumps(entry) for entry in [
+        {"type": "system", "content": "UserPromptSubmit operation blocked by hook: old"},
+        {"type": "user", "message": {"content": "hi"}},
+    ]) + "\n")
+    assert lc.submit_block_reason(str(transcript)) == ""
+
+
+def test_wake_sees_unsent_text_in_a_box_taller_than_the_pane(tmp_path, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    import chat_usage_watch
+    monkeypatch.setattr(chat_usage_watch, "send", lambda text: True)
+    text = "[chat lifecycle] Background work of this chat finished; output /tmp/x/tasks/b1oqw8apj.output. Read it."
+    tall = ("  finished; output /tmp/x/tas\n  ks/b1oqw8apj.output. Read it.\n"
+            "────────────────────────────────────────────────\n  ⏵⏵ auto mode on\n")
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [BOX.format(""), tall]))
+    assert not lc.wake(chat(pane_id="7", zellij_session="claude"), text)
+    submitted = ("❯ " + text + "\n  ⎿ working\n────\n❯ \n────\n  ⏵⏵ auto mode on\n")
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [BOX.format(""), submitted]))
+    assert lc.wake(chat(pane_id="7", zellij_session="claude"), text)
+
+
+def test_wake_does_not_submit_into_new_session_composer(monkeypatch):
+    calls = []
+    screen = BOX.format("describe a task for a new session")
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [screen]))
+    assert not lc.wake(chat(pane_id="7", zellij_session="partner"), "Continue")
+    assert calls == [("dump-screen", "--pane-id", "terminal_7")]
+
+
+def test_ci_billing_block_is_an_owner_wait_even_with_finished_background_work():
+    blocked = chat(last_speaker="assistant", last_text="CI is blocked by GitHub billing.",
+                   undelivered=[{"task_id": "ci"}])
+    decision = lc.decide(blocked, blocked.last_activity + 3600, dict(lc.DEFAULTS), "")
+    assert decision.action == "stop"
+    assert not decision.reopen
+    assert lc.open_question(blocked) == lc.BILLING_QUESTION
+
+
+
+def test_billing_wait_survives_worker_restarts_and_does_not_age_into_done():
+    blocked = chat(last_speaker="assistant", last_text="GitHub Actions did not start because of the spending limit.")
+    registry = {}
+    lc.record_stop(registry, blocked, "stopped", lc.BILLING_QUESTION)
+    now = blocked.last_activity + 48 * 3600
+    lc.refresh_registry(registry, [blocked], now, dict(lc.DEFAULTS))
+    assert registry[blocked.session_id]["state"] == "stopped"
+    assert registry[blocked.session_id]["open_question"] == lc.BILLING_QUESTION
+    blocked.last_speaker = "user"
+    lc.refresh_registry(registry, [blocked], now, dict(lc.DEFAULTS))
+    assert blocked.session_id not in registry
+
+def test_reserve_never_types_a_wake_into_claude(monkeypatch):
+    monkeypatch.setattr(lc.claude_weekly_model, "needs_handoff", lambda _, **kw: True)
+    monkeypatch.setattr(lc, "zellij", lambda *args: pytest.fail("Claude received a wake"))
+    assert not lc.wake(chat(pane_id="7", zellij_session="claude"), "Continue")
+
+
+def test_reap_main_reaches_lifecycle(tmp_path, monkeypatch):
+    calls = []
+
+    def run(args, config):
+        calls.append((args.command, args.dry_run))
+        return [], 0
+
+    monkeypatch.setattr(lc, "run_cycle", run)
+    assert lc.main(["reap", "--dry-run", "--claude-home", str(tmp_path)]) == 0
+    assert calls == [("reap", True)]
+
+
+
+def test_zellij_cleanup_timeout_does_not_abort_chat_admission(tmp_path):
+    import subprocess
+
+    calls = []
+
+    def unresponsive_listing(session, *args):
+        calls.append((session, args[0]))
+        raise subprocess.TimeoutExpired(args, 30)
+
+    assert lc.close_dead_panes(["fixture"], tmp_path, NOW, {}, unresponsive_listing) == []
+    events = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
+    assert events[-1]["event"] == "zellij_tidy_skipped"
+    assert calls == [("fixture", "list-panes")]
+
+
+
+def test_admission_reserves_last_slot_for_production(monkeypatch):
+    monkeypatch.setattr(lc, "load_config", lambda: dict(CONFIG))
+    monkeypatch.setattr(lc.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(lc.host_load_guard, "gate", lambda _: None)
+    # Owner, 2026-11-28: 10 chats at work, all projects on the host together; a release may take an 11th.
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: {str(i): {} for i in range(10)})
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW, "working"))
+    requests = []
+
+    def reap(args, config, room):
+        requests.append(room)
+        return [], 0
+
+    monkeypatch.setattr(lc, "run_cycle", reap)
+    assert lc.main(["admit"]) == lc.EXIT_NO_ROOM
+    assert lc.main(["admit", "--production"]) == 0
+    assert requests == [1, 1]
+
+
+def test_chat_admission_holds_for_load_before_reaping(monkeypatch, capsys):
+    monkeypatch.setattr(lc, "load_config", lambda: dict(CONFIG))
+    monkeypatch.setattr(lc.host_load_guard, "gate", lambda _: "host overload")
+    monkeypatch.setattr(lc, "run_cycle", lambda *args: pytest.fail("reaping during admission"))
+    assert lc.main(["admit", "--production"]) == lc.EXIT_NO_ROOM
+    assert "host overload" in capsys.readouterr().out
+
+
+def test_only_production_waiter_may_use_last_free_slot(tmp_path, monkeypatch):
+    monkeypatch.setattr(lc.os, "cpu_count", lambda: 16)
+    running = {str(i): {} for i in range(10)}
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: running)
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW, "working"))
+    observed = []
+
+    def deliver(waiters, *args, room, **kwargs):
+        observed.append((set(waiters), room))
+        return set(), []
+
+    monkeypatch.setattr(lc.claude_chat_waiters, "deliver", deliver)
+    config = dict(CONFIG, production_chat_ids=["release"])
+    lc.wake_waiting({"release": [], "ordinary": [], "1": []}, [], {}, tmp_path, NOW, config)
+    assert observed == [({"release", "1"}, 1)]
+
+
+def test_admission_counts_only_chats_at_work_and_lists_them(tmp_path, monkeypatch, capsys):
+    """2026-11-27: start_chat refused with "15 chats run (admission limit 15)" while 2 chats worked;
+    11 idle Codex chats, refused for Codex's usage limit, and an idle terminal chat filled the count."""
+    monkeypatch.setenv("OPENMATES_CHAT_LIFECYCLE_DIR", str(tmp_path))
+    monkeypatch.setattr(lc, "load_config", lambda: dict(CONFIG))
+    monkeypatch.setattr(lc.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(lc.host_load_guard, "gate", lambda _: None)
+    monkeypatch.setattr(lc.time, "time", lambda: NOW)
+    at_work = [chat(session_id="busy", status="busy", title="Apple notifications"),
+               chat(session_id="recent", last_activity=NOW - 60),
+               chat(session_id="ci", children=[*MCP, "/bin/bash -c cargo test"])]
+    idle = [chat(session_id="asks", pushed_question="Ship it?"), chat(session_id="term", kind="terminal"),
+            chat(session_id="pinned", protected=True), chat(session_id="between-continues")]
+    codex = {f"codex-{n}": {"pid": 100 + n} for n in range(11)}
+    codex["codex-working"] = {"pid": 200}
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: codex)
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda cid: (
+        (NOW - 10, "working") if cid == "codex-working" else (NOW - 90 * 60, "idle")))
+    monkeypatch.setattr(lc, "_children", lambda pid: [])
+    left = at_work + idle
+    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room: (left, 0))
+    holding, not_counted = lc.slot_holders(left, NOW, CONFIG, tmp_path)
+    assert sorted(row["session_id"] for row in holding) == ["busy", "ci", "codex-working", "recent"]
+    assert len(not_counted) == 15
+    assert lc.main(["admit"]) == 0  # 4 of 15 slots held: start_chat works again
+
+    left = at_work + [chat(session_id=f"busy-{n}", status="busy") for n in range(11)] + idle
+    assert lc.main(["admit"]) == lc.EXIT_NO_ROOM
+    out = capsys.readouterr().out
+    assert out.startswith("no room: 15 chats hold a slot (admission limit 10); counted:")
+    assert "busy claude/pane 'Apple notifications': state is busy" in out
+    assert "codex-wo codex/codex '(untitled)': turn running" in out
+    assert "running but idle, not counted (15):" in out and "asks claude/pane" in out
+
+
+def test_codex_chat_with_a_pending_message_holds_its_slot(tmp_path, monkeypatch):
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - HOUR, "idle"))
+    monkeypatch.setattr(lc, "_children", lambda pid: [])
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == ""
+    (tmp_path / "connector-deliveries.json").write_text(json.dumps({"c": {}}))
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == "a message or background process is pending"
+
+
+def test_codex_chats_that_reported_done_are_archived_without_a_reopen():
+    """28 stopped Codex chats sat in "done to archive": the connector reopens a Claude chat to
+    /exit it, which a Codex chat has no use for (no app session, cwd gone)."""
+    registry = {"done": {"state": "stopped", "kind": "codex", "reason": "reported done", "last_activity": iso(NOW)},
+                "old": {"state": "done", "kind": "codex", "reason": "reported done", "last_activity": iso(NOW)},
+                "asked": {"state": "done", "kind": "codex", "reason": "asked the owner",
+                          "last_activity": iso(NOW - 30 * HOUR)},
+                "claude": {"state": "stopped", "kind": "pane", "reason": "reported done with a ✅ push",
+                           "last_activity": iso(NOW - 30 * HOUR)}}
+    lc.refresh_registry(registry, [], NOW, CONFIG)
+    assert registry["done"]["state"] == registry["old"]["state"] == "archived"
+    assert registry["asked"]["state"] == "done"  # waits on Marco: left for him
+    assert registry["claude"]["state"] == "done"
+
+
+CI_WAIT = "/bin/bash -c source snapshot.sh && eval 'python3 scripts/ci_coordinator.py wait 4f2a91'"
+
+
+def test_a_chat_that_only_waits_on_ci_or_a_mac_lock_holds_no_slot(monkeypatch):
+    """Owner, 2026-11-28: start_chat was refused at 15 of 15 while 00794807 waited 108 min on a Mac
+    run and 3da3c4ff on CI reruns. Waiting is not work: a quiet command or a CI waiter frees the slot."""
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.01, 60.0))
+    job = waiters.Waiter("chat-a", "ci", "ci:4f2a91", "CI e2e job 4f2a91 (running)", NOW - HOUR, NOW + HOUR)
+    foreground = chat(status="shell", last_activity=NOW - 30, children=[*MCP, CI_WAIT])
+    mac_lock = chat(children=[*MCP, "/bin/bash -c python3 scripts/apple_remote.py build --wait-lock"])
+    registered = chat(waiters=[job])
+    for waiting in (foreground, mac_lock, registered):
+        assert lc.slot_reason(waiting, NOW, CONFIG) == ""
+        assert lc.passive_wait(waiting, NOW, CONFIG)
+    assert lc.hard_blocker(foreground, NOW), "a waiting chat is still never stopped"
+    assert lc.hard_blocker(registered, NOW)
+
+
+def test_a_chat_whose_commands_really_work_keeps_its_slot(monkeypatch):
+    building = chat(status="shell", last_activity=NOW - 30, children=[*MCP, "/bin/bash -c cargo test"])
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.9, 120.0))
+    assert lc.slot_reason(building, NOW, CONFIG)
+    assert not lc.passive_wait(building, NOW, CONFIG)
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.01, 2500.0))  # a quiet server holding memory
+    assert lc.slot_reason(building, NOW, CONFIG)
+    monkeypatch.setattr(lc, "command_usage", lambda pid: None)  # tree not readable: counted
+    assert lc.slot_reason(building, NOW, CONFIG)
+
+
+def test_waiting_chat_with_work_due_or_a_question_keeps_its_slot(monkeypatch):
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.0, 10.0))
+    ready = waiters.Waiter("chat-a", "ci", "ci:1", "CI job 1 (success)", NOW - HOUR, NOW + HOUR, ready=True)
+    assert lc.slot_reason(chat(waiters=[ready]), NOW, CONFIG).startswith("waits on ci")
+    asked = chat(status="shell", children=[*MCP, CI_WAIT], last_speaker="user")
+    assert lc.slot_reason(asked, NOW, CONFIG)
+    permission = chat(status="waiting", waiting_for="permission", children=[*MCP, CI_WAIT])
+    # Owner, 2026-11-29: a chat at a dialog waits on someone and holds no slot; it is never stopped.
+    assert lc.slot_reason(permission, NOW, CONFIG) == ""
+    assert lc.hard_blocker(permission, "", NOW)
+
+
+def test_command_usage_measures_a_real_quiet_child():
+    import subprocess
+    import sys as _sys
+    child = subprocess.Popen([_sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        usage = None
+        for _ in range(100):
+            usage = REAL_COMMAND_USAGE(os.getpid())
+            if usage is not None:
+                break
+            time.sleep(0.02)
+        assert usage is not None
+        share, rss = usage
+        assert share < 0.5 and 0 < rss < 400
+    finally:
+        child.kill()
+        child.wait()
+    assert REAL_COMMAND_USAGE(2**22 + 7) is None  # no such process: not measurable, so counted
+
+
+def test_full_house_queues_until_a_finished_chat_is_archived_then_admits(tmp_path, monkeypatch):
+    """Owner, 2026-11-28: at most 10 chats at work across all projects on the host; a new chat waits
+    in the start queue (exit 3 = queued by the connector) until auto-archive frees a slot."""
+    monkeypatch.setenv("OPENMATES_CHAT_LIFECYCLE_DIR", str(tmp_path))
+    monkeypatch.setattr(lc, "load_config", lambda: dict(CONFIG))
+    monkeypatch.setattr(lc.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(lc.host_load_guard, "gate", lambda _: None)
+    monkeypatch.setattr(lc.codex_chats, "live", lambda: {})
+    clock = {"now": NOW}
+    monkeypatch.setattr(lc.time, "time", lambda: clock["now"])
+    working = [chat(session_id=f"w{n}", pid=100 + n, status="busy") for n in range(9)]
+    finishing = chat(session_id="done", pid=200, status="busy")
+    left = working + [finishing]
+    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room: (left, 0))
+    assert lc.main(["admit"]) == lc.EXIT_NO_ROOM  # 10 of 10: the new chat is queued
+
+    finished = chat(session_id="done", pid=200, pushed_done="done", last_activity=NOW)
+    left[-1] = finished
+    clock["now"] = NOW + 5 * 60
+    assert lc.decide(finished, clock["now"], CONFIG, "").action == "keep"
+    assert lc.main(["admit"]) == 0, "a ✅ chat holds no slot even before it is archived"
+    clock["now"] = NOW + 11 * 60
+    assert lc.decide(finished, clock["now"], CONFIG, "").action == "archive"
+    left.pop()  # archived with /exit
+    assert lc.main(["admit"]) == 0
+
+
+# contract-test: tooling
+def test_only_chats_at_work_hold_slots_owner_2026_11_29(monkeypatch):
+    """Owner, 2026-11-29: start_chat was refused at "10 of 10" while about 6 chats worked. A chat
+    stuck at a dialog (3d0fd39f, 18 h at "input needed"), finished chats with timers that fired a
+    day ago (882c3018, d4eede3d) and a chat only waiting on a quiet command held slots."""
+    dialog = chat(session_id="dialog", status="waiting", waiting_for="input needed", last_activity=NOW - 18 * HOUR)
+    assert lc.slot_reason(dialog, NOW, CONFIG) == ""
+    assert lc.hard_blocker(dialog, "", NOW), "a chat at a dialog is still never stopped"
+
+    old = waiters.Waiter("done", "timer", "reg:r10", "Check round-10 CI results", NOW - 27 * HOUR, NOW - 26 * HOUR,
+                         ready=True, ready_at=NOW - 26 * HOUR)
+    fresh = waiters.Waiter("done", "timer", "reg:new", "Check again", NOW - HOUR, NOW - 5 * 60,
+                           ready=True, ready_at=NOW - 5 * 60)
+    finished = chat(session_id="done", pushed_done="done", last_activity=NOW - 26 * HOUR, waiters=[old])
+    working_old = waiters.Waiter("busy", "timer", "reg:x", "x", NOW - 27 * HOUR, NOW - 26 * HOUR,
+                                 ready=True, ready_at=NOW - 26 * HOUR)
+    unfinished = chat(session_id="busy", waiters=[working_old])
+    stopped_old = waiters.Waiter("gone", "timer", "reg:g", "g", NOW - 27 * HOUR, NOW - 26 * HOUR, ready=True,
+                                 ready_at=NOW - 26 * HOUR)
+    found = {"done": [old], "busy": [working_old], "gone": [stopped_old]}
+    assert lc.slot_reason(finished, NOW, CONFIG), "before the fix the stale timer held a slot"
+    dropped = lc.drop_spent_timers(found, [finished, unfinished], {"gone": {"state": "done"}}, NOW, CONFIG)
+    assert sorted(chat_id for chat_id, _ in dropped) == ["done", "gone"]
+    assert found == {"busy": [working_old]} and finished.waiters == []
+    assert lc.claude_chat_waiters.status_entries(found, {"busy": unfinished}, {}, NOW, live_codex=set())
+    assert lc.slot_reason(finished, NOW, CONFIG) == ""
+    assert lc.decide(finished, NOW, CONFIG, "").action == "archive", "✅ and nothing open: archived"
+
+    due_now = chat(session_id="done", pushed_done="done", last_activity=NOW - HOUR, waiters=[fresh])
+    lc.drop_spent_timers({"done": [fresh]}, [due_now], {}, NOW, CONFIG)
+    assert due_now.waiters == [fresh], "a timer that just fired still wakes its chat"
+
+    waiting = chat(session_id="wait", status="busy", children=[*MCP, "python3 scripts/ci_coordinator.py wait 1a2b"],
+                   last_activity=NOW)
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.0, 40.0))
+    assert lc.slot_reason(waiting, NOW, CONFIG) == ""
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.9, 2500.0))
+    assert lc.slot_reason(waiting, NOW, CONFIG), "a busy build holds its slot"
+    thinking = chat(session_id="think", status="busy", last_activity=NOW)
+    assert lc.slot_reason(thinking, NOW, CONFIG), "a turn without a command is at work"

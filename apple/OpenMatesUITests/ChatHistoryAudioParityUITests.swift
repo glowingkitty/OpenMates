@@ -64,7 +64,7 @@ final class ChatHistoryAudioParityUITests: XCTestCase {
             // The row's accessibility bounds include the 12pt speech tail.
             // History content is centered, capped at 1000pt, and padded by 8pt.
             XCTAssertEqual(bubble.frame.maxX, row.frame.maxX - 12, accuracy: 2)
-            let historyBounds = app.scrollViews["chat-history-container"].frame
+            let historyBounds = app.descendants(matching: .any)["chat-history-container"].firstMatch.frame
             let contentTrailingEdge = historyBounds.midX + min(historyBounds.width, 1000) / 2
             XCTAssertEqual(bubble.frame.maxX, contentTrailingEdge - 8, accuracy: 2)
             XCTAssertEqual(card.frame.minX, bubble.frame.minX + 12, accuracy: 2)
@@ -171,7 +171,7 @@ final class ChatHistoryAudioParityUITests: XCTestCase {
 
     @MainActor
     private func revealSentAudio(in application: XCUIApplication, control: XCUIElement) {
-        let history = application.scrollViews["chat-history-container"]
+        let history = application.descendants(matching: .any)["chat-history-container"].firstMatch
         let card = application.descendants(matching: .any)["chat-history-sent-audio-message"]
             .descendants(matching: .any)["embed-preview-card"]
         XCTAssertTrue(control.waitForExistence(timeout: 10))

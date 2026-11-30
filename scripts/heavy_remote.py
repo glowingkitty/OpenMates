@@ -143,6 +143,8 @@ def link_local_paths(sbx, root: Path) -> None:
                    f"[ -z \"$installed\" ] || ln -s \"$installed\" {name}; }}; }}")
     script += (" && for d in /home/user/.cache/ms-playwright/chromium-*/; do "
                "[ -e \"$d/chrome-linux\" ] || [ ! -e \"$d/chrome-linux64\" ] || ln -s chrome-linux64 \"$d/chrome-linux\"; "
+               # The aarch64 dev host's builds live in chrome-linux-arm64/; its proof configs name that folder.
+               "[ -e \"$d/chrome-linux-arm64\" ] || [ ! -e \"$d/chrome-linux\" ] || ln -s chrome-linux \"$d/chrome-linux-arm64\"; "
                "done; true")
     checked(sbx, script, 30, "linking local paths")
 

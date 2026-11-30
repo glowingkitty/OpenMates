@@ -73,6 +73,42 @@ def test_main_stream_forwards_profile_only_to_matching_native_google_server(
     assert calls[0].get("thinking_level") == expected_level
 
 
+# contract-test: supporting surface=gui.web assertions=video-call.audio.localized-waiting
+@pytest.mark.parametrize("model_id,reasoning,expected", [
+    ("google/gemini-3.8-flash", True, True),
+    ("google/gemini-3.8-flash", False, False),
+    ("openai/gpt-5.4", True, False),
+])
+async def test_reasoning_confirmation_runs_after_admission_and_before_provider(monkeypatch, reasoning_catalog, model_id, reasoning, expected):
+    events = []
+
+    async def admit(_model, _limit, **_kwargs):
+        events.append("admitted")
+        return 100
+
+    async def announce():
+        events.append("thinking")
+
+    async def provider(**_kwargs):
+        events.append("provider")
+
+        async def stream():
+            yield "Answer"
+
+        return stream()
+
+    monkeypatch.setattr(llm_utils, "_get_provider_client", lambda _provider: provider)
+    monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config", lambda *_: (None, None))
+    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda *_: [])
+    monkeypatch.setattr(llm_utils, "_is_reasoning_model", lambda _model: reasoning)
+    assert [chunk async for chunk in llm_utils.call_main_llm_stream(
+        task_id="task", model_id=model_id, system_prompt="system",
+        message_history=[{"role": "user", "content": "hello"}], temperature=1.0,
+        pre_dispatch_admission=admit, on_reasoning_dispatch=announce,
+    )] == ["Answer"]
+    assert events == (["admitted", "thinking", "provider"] if expected else ["admitted", "provider"])
+
+
 def test_call_main_llm_stream_falls_back_after_empty_provider_stream(monkeypatch):
     calls = []
 
@@ -877,7 +913,7 @@ def reasoning_catalog(monkeypatch):
     providers = Path(__file__).resolve().parents[1] / "providers"
     monkeypatch.setattr(llm_utils.config_manager, "_provider_configs", {
         provider: yaml.safe_load((providers / f"{provider}.yml").read_text())
-        for provider in ("google", "inception")
+        for provider in ("google", "inception", "openai")
     })
 
 
@@ -1020,6 +1056,104 @@ def test_main_reasoning_recommendation_is_resolved_per_actual_server(monkeypatch
     assert {key: calls[0][key] for key in ("reasoning_effort", "thinking_level") if key in calls[0]} == expected
 
 
+# contract-test: supporting surface=gui.web assertions=ai-model-routing.reasoning.preprocessor-recommendation,video-call.audio.localized-waiting
+@pytest.mark.parametrize("voice,tier,plain_prose,recommendation,catalog_instant,expected", [
+    (True, "low", True, None, True, "instant"),
+    (True, "low", True, "LOW", True, "instant"),
+    (True, None, True, None, True, "medium"),
+    (True, "ambiguous", True, None, True, "medium"),
+    (True, "simple", True, None, True, "medium"),
+    (True, "low", False, None, True, "medium"),
+    (False, "low", True, None, True, "medium"),
+    (True, "low", True, "HIGH", True, "high"),
+    (True, "low", True, None, False, "medium"),
+    (True, "low", True, None, "fixed", "low"),
+])
+async def test_mercury_stream_sends_native_effort_and_announces_only_reasoning(
+    monkeypatch, reasoning_catalog, voice, tier, plain_prose, recommendation, catalog_instant, expected,
+):
+    import json
+    import httpx
+    from backend.apps.ai.llm_providers import inception_client
+    from backend.apps.ai.processing.main_processor import _prefer_instant_voice_reasoning
+    from backend.apps.ai.processing.model_routing import MERCURY_MODEL, normalize_request_tier
+    from backend.apps.ai.processing.jev_preprocessing import WELLBEING_SIGNALS
+    from backend.apps.ai.processing.preprocessor import (
+        PreprocessingResult, _plain_prose_routing_proof, _voice_instant_route_proof,
+    )
+
+    request_data = SimpleNamespace(voice_mode=voice, _verified_live_voice_dispatch=voice)
+    decisions = {"public_decisions": {
+        "temperature": "precise", "enable_subchats": False, "ai_model_topics": [],
+        "harmful_or_illegal": 0, "misuse_risk": 0, "output_language": "en",
+        "preview": "none", "icon_names": [],
+        "request_purpose": {"harmful_purpose": "none", "illegal_category": "none",
+                            "live_site_abuse": 0, "live_site_abuse_repeated_across_sites": 0},
+        "wellbeing_scores": dict.fromkeys(WELLBEING_SIGNALS, 0),
+    }}
+    if tier is not None:
+        decisions["complexity"] = tier
+    route = {"early_decisions": decisions}
+    normalized = normalize_request_tier(tier)
+    prose = _plain_prose_routing_proof(
+        route, is_first_message=False, context_fast_path=plain_prose,
+        task_area="general", complexity=normalized, previews=[],
+    )
+    assert prose is plain_prose
+    preprocessing = PreprocessingResult(
+        complexity=normalized, selected_main_llm_model_id=MERCURY_MODEL,
+        requested_reasoning_level=recommendation,
+        voice_instant_route_proof=_voice_instant_route_proof(request_data, route, prose),
+    )
+    events = []
+    # The public getter normalizes and copies catalog models. Mutate the
+    # source fixture so dispatch reads the intended server declaration.
+    model = llm_utils.config_manager._provider_configs["inception"]["models"][0]
+    controls = model["servers"][0]["reasoning_control"]
+    controls["instant_for_voice"] = catalog_instant is not False
+    if catalog_instant == "fixed":
+        model["reasoning_control"] = {"fixed": True}
+    native_client = inception_client.InceptionClient
+
+    def request_seen(request):
+        payload = json.loads(request.content)
+        assert request.url.path == "/v1/chat/completions"
+        assert payload["model"] == "mercury-3"
+        assert payload["max_completion_tokens"] == 100
+        events.append(payload["reasoning_effort"])
+        return httpx.Response(200, text=(
+            'data: {"choices":[{"delta":{"content":"Answer"},"finish_reason":"stop"}]}\n\n'
+            'data: [DONE]\n\n'
+        ))
+
+    def client(key, *, max_retries):
+        return native_client(key, max_retries=max_retries, transport=httpx.MockTransport(request_seen))
+
+    async def synthetic_key(_):
+        return "synthetic"
+
+    async def admit(_model, _limit, **_kwargs):
+        events.append("admitted")
+        return 100
+
+    async def announce():
+        events.append("thinking")
+
+    monkeypatch.setattr(inception_client, "InceptionClient", client)
+    monkeypatch.setattr(inception_client, "resolve_api_key", synthetic_key)
+    monkeypatch.setattr(llm_utils, "_get_provider_client", lambda _: inception_client.invoke_inception_chat_completions)
+    monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config", lambda *_: ("inception", "inception/mercury-3"))
+    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda *_: [])
+    assert [chunk async for chunk in llm_utils.call_main_llm_stream(
+        task_id="task", model_id="inception/mercury-3", system_prompt="system",
+        message_history=[{"role": "user", "content": "hello"}], temperature=.7,
+        pre_dispatch_admission=admit, on_reasoning_dispatch=announce,
+        prefer_instant_voice=_prefer_instant_voice_reasoning(request_data, preprocessing, MERCURY_MODEL),
+        requested_reasoning_level=recommendation,
+    )] == ["Answer"]
+    assert events == (["admitted", "instant"] if expected == "instant" else ["admitted", "thinking", expected])
+
+
 def test_mercury_high_deadline_is_not_shortened_by_generic_watchdogs(monkeypatch, reasoning_catalog):
     observed = []
     async def provider(**_):
@@ -1045,7 +1179,7 @@ def test_mercury_high_deadline_is_not_shortened_by_generic_watchdogs(monkeypatch
     assert observed == [(60., 60.)]
 
 
-def _first_chunk_timeout_for_history(monkeypatch, message_history):
+def _first_chunk_timeout_for_history(monkeypatch, message_history, *, final_model=False, fallback_servers=True):
     """Runs one AI Studio stream and returns the first-chunk timeout it was given."""
     timeouts = []
     real_timeout_stream = llm_utils.stream_with_first_chunk_timeout
@@ -1074,7 +1208,7 @@ def _first_chunk_timeout_for_history(monkeypatch, message_history):
     monkeypatch.setattr(
         llm_utils, "resolve_fallback_servers_from_provider_config",
         lambda model_id, _region="eu": ["google/gemini-3-flash-preview"]
-        if model_id == "google/gemini-3-flash-preview" else [],
+        if model_id == "google/gemini-3-flash-preview" and fallback_servers else [],
     )
     monkeypatch.setattr(llm_utils, "_is_reasoning_model", lambda _model_id: True)
 
@@ -1087,6 +1221,7 @@ def _first_chunk_timeout_for_history(monkeypatch, message_history):
             temperature=0.2,
             tools=[{"type": "function", "function": {"name": "code-run", "parameters": {"type": "object"}}}],
             tool_choice="auto",
+            final_model=final_model,
         )
         return [chunk async for chunk in stream]
 
@@ -1120,3 +1255,23 @@ def test_signed_tool_continuation_with_one_usable_route_waits_longer_for_the_fir
         timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS
     ]
     assert timeout_utils.SOLE_ROUTE_FIRST_CHUNK_TIMEOUT_SECONDS > timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS
+
+
+# contract-test: supporting surface=rest_api assertions=ai-model-routing.defaults.google-tier-profiles
+def test_last_route_of_the_last_model_waits_longer_for_the_first_chunk(monkeypatch):
+    """Self-modify proof runs 8/9: AI Studio was out of quota, every call fell back to the one
+    remaining route, and a 15 s first-chunk cut there ended a pinned-model turn with an error."""
+    from backend.apps.ai.utils import timeout_utils
+
+    first_turn = [{"role": "user", "content": "hi"}]
+    # No other server and no other model: waiting is the only way to an answer.
+    assert _first_chunk_timeout_for_history(
+        monkeypatch, first_turn, final_model=True, fallback_servers=False,
+    ) == [timeout_utils.SOLE_ROUTE_FIRST_CHUNK_TIMEOUT_SECONDS]
+    # Another server or another model is still left: keep the short timeout so it fails over.
+    assert _first_chunk_timeout_for_history(
+        monkeypatch, first_turn, final_model=True, fallback_servers=True,
+    ) == [timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS]
+    assert _first_chunk_timeout_for_history(
+        monkeypatch, first_turn, final_model=False, fallback_servers=False,
+    ) == [timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS]

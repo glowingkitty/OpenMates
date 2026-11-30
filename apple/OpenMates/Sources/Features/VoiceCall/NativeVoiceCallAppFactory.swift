@@ -47,7 +47,6 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
     private let store: ChatStore
     private let socket: WebSocketManager
     private let profile: ServerProfile
-    private let ordinaryInferenceActive: @MainActor (String) -> Bool
     private var consent: (@MainActor @Sendable () async -> Bool)?
     private var downstream: (@MainActor @Sendable (NativeVoiceCallEvent) async -> Void)?
     private var binding: (scope: NativeVoiceCallScope, team: TeamWorkspaceSnapshot, keyGeneration: UUID)?
@@ -58,10 +57,9 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
     private var pumpID: UUID?
     private let directory: URL
 
-    init(auth: AuthManager, store: ChatStore, socket: WebSocketManager,
-         ordinaryInferenceActive: @escaping @MainActor (String) -> Bool) {
+    init(auth: AuthManager, store: ChatStore, socket: WebSocketManager) {
         self.auth = auth; self.store = store; self.socket = socket
-        self.profile = ServerProfile.current(); self.ordinaryInferenceActive = ordinaryInferenceActive
+        self.profile = ServerProfile.current()
         directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("OpenMates/voice-call", isDirectory: true)
     }
@@ -69,7 +67,12 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
               event: @escaping @MainActor @Sendable (NativeVoiceCallEvent) async -> Void) {
         self.consent = consent; downstream = event
     }
-    func bindMeter(_ sink: @escaping @MainActor @Sendable ([Float]) -> Void) { audio.levelSink = sink }
+    // Binding the meter at launch must not build the call's audio graph: its
+    // node constructors look up audio units over XPC on the main thread.
+    func bindMeter(_ sink: @escaping @MainActor @Sendable ([Float]) -> Void) {
+        meterSink = sink
+        builtAudio?.levelSink = sink
+    }
     private func check(_ scope: NativeVoiceCallScope) throws {
         guard !Task.isCancelled, let binding, binding.scope == scope,
               auth.state == .authenticated, auth.currentUser?.id == scope.accountID,
@@ -104,9 +107,16 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
             guard let self else { throw NativeVoiceCallError.scopeChanged }
             return try await self.canonical.persist(scope: scope, callID: callID, frame: frame)
         })
-    private lazy var audio: NativeVoiceCallAppleAudio = NativeVoiceCallAppleAudio(invalidated: { [weak self] in
-        await self?.audioInvalidated()
-    })
+    private var meterSink: (@MainActor @Sendable ([Float]) -> Void)?
+    private var builtAudio: NativeVoiceCallAppleAudio?
+    /// Built on first use by the call controller, never at launch.
+    private var audio: NativeVoiceCallAppleAudio {
+        if let builtAudio { return builtAudio }
+        let made = NativeVoiceCallAppleAudio(invalidated: { [weak self] in await self?.audioInvalidated() })
+        made.levelSink = meterSink
+        builtAudio = made
+        return made
+    }
     private lazy var environment: NativeVoiceCallEnvironment = {
         let base = NativeVoiceCallAppleEnvironment.make(authManager: auth, profile: profile,
             consentDecision: { [weak self] in await self?.consent?() ?? false },
@@ -180,7 +190,8 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
             workspaceGeneration: generation, chatID: chat.id, mateCategory: selectedMate)
         let previousPump = pump; previousPump?.cancel(); await previousPump?.value
         pump = nil; pumpDirty = false
-        guard !ordinaryInferenceActive(scope.chatID) else { throw NativeVoiceCallError.callUnavailable }
+        // A typed answer still streaming in this chat keeps running: starting a call never
+        // waits for or cancels it (feature.video-call, same as web).
         binding = (scope, team, keyGeneration); prepared = nil; metadata = [:]
         do {
             try check(scope)
@@ -397,17 +408,10 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
     }
     private func interruptAssistant(scope: NativeVoiceCallScope, messageID: String?, taskID: String?) async throws {
         try check(scope)
-        guard await AssistantSpeechAppRuntime.shared.interruptLiveCallSpeech(chatID: scope.chatID, messageID: messageID, taskID: taskID) else { return }
+        // Playback only: an interruption never stops the answer itself, which
+        // finishes as text in the chat (feature.video-call, same as web).
+        _ = await AssistantSpeechAppRuntime.shared.interruptLiveCallSpeech(chatID: scope.chatID, messageID: messageID, taskID: taskID)
         try check(scope)
-        do {
-            if let taskID {
-                try await CoreChatActions.shared.stopReply(chatId: scope.chatID, taskId: taskID)
-            } else {
-                try await CoreChatActions.shared.stop(chatId: scope.chatID)
-            }
-        } catch CoreChatActionsError.noCore {
-            throw NativeVoiceCallError.contextUnavailable
-        }
     }
     private func receive(_ event: NativeVoiceCallEvent) async {
         if case .state(let snapshot) = event, snapshot.status == .live {
@@ -434,20 +438,34 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
                     if frames.isEmpty { return }
                     for frame in frames {
                         var accepted = false
-                        for attempt in 0..<3 {
-                            do {
-                                let ack = try await request(scope, frame: frame, response: "call_message_confirmed")
-                                guard try await outbox.acknowledge(scope: scope, frame: ack) else { throw NativeVoiceCallError.persistenceFailed }
-                                accepted = true; break
-                            } catch {
+                        // Same retry spacing as the web call (TURN_WRITE_RETRY_DELAYS_MS).
+                        for (attempt, delay) in [1_500, 4_000, 8_000, 0].enumerated() {
+                            let ack: NativeVoiceCallFrame
+                            do { ack = try await request(scope, frame: frame, response: "call_message_confirmed") }
+                            catch {
                                 guard !Task.isCancelled, current(scope) else { throw CancellationError() }
-                                if attempt < 2 { try await Task.sleep(for: .milliseconds(250 * (attempt + 1))) }
+                                if attempt < 3 { try await Task.sleep(for: .milliseconds(delay)) }
+                                continue
                             }
+                            // A local storage failure is unrecoverable; delivery failures are not.
+                            guard try await outbox.acknowledge(scope: scope, frame: ack) else { throw NativeVoiceCallError.persistenceFailed }
+                            accepted = true; break
                         }
-                        guard accepted else { throw NativeVoiceCallError.persistenceFailed }
+                        // The turn stays in the durable outbox. The call keeps
+                        // running and the pump delivers it later (TASK-5052,
+                        // video-call.chat.fixed-binding): an undelivered turn
+                        // never ends the call.
+                        guard accepted else { retryPumpLater(scope); return }
                     }
                 }
             } catch { pumpDirty = false; if !Task.isCancelled, current(scope) { await controller.persistenceFailed() } }
+        }
+    }
+    private func retryPumpLater(_ scope: NativeVoiceCallScope) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self, !Task.isCancelled, current(scope) else { return }
+            startPump(scope)
         }
     }
     /// Root calls only after the same shared embed coordinator confirms canonical

@@ -32,7 +32,7 @@ def ensure_application_preview_enabled(request: Request) -> None:
 
 def ensure_projects_enabled(request: Request) -> None:
     availability = FeatureAvailabilityService(
-        definitions=[FeatureDefinition(id="platform:projects", kind="platform", default_enabled=False)],
+        definitions=[FeatureDefinition(id="platform:projects", kind="platform", default_enabled=True)],
         config=_backend_config_from_request(request),
     )
     if not availability.is_enabled("platform:projects"):
@@ -68,7 +68,7 @@ def ensure_teams_enabled(request: Request) -> None:
 
 def ensure_tasks_enabled(request: Request) -> None:
     availability = FeatureAvailabilityService(
-        definitions=[FeatureDefinition(id="platform:tasks", kind="platform", default_enabled=False)],
+        definitions=[FeatureDefinition(id="platform:tasks", kind="platform", default_enabled=True)],
         config=_backend_config_from_request(request),
     )
     if not availability.is_enabled("platform:tasks"):

@@ -16,20 +16,16 @@
 # Admin overrides. `enabled` is only needed to opt into features that ship with
 # default_enabled: false. `disabled` can disable default-on features.
 feature_overrides:
-  # Released features are on through their own defaults (owner decision 22 Nov:
-  # Workflows and event search are released), so production needs no enabled override.
+  # Released features are on through their own defaults (owner decisions 22 Nov:
+  # Workflows and event search; 30 Nov: Projects and Tasks), so production needs no enabled override.
   enabled: []
   disabled:
     # Unreleased product surfaces remain available through backend_config.dev.yml.
     - "platform:teams"
-    - "platform:projects"
-    - "platform:tasks"
     - "platform:plans"
-    - "app:projects"
-    - "app:tasks"
     - "app:plans"
     # Guided Write specification drafts Specifications/Checks and hands off a Plan
-    # with Tasks, so it stays off while those surfaces are disabled here.
+    # with Tasks, so it stays off while Plans are disabled here.
     - "focus:code:write_specification"
     # Prepared for a later release; remain available through backend_config.dev.yml
     # (which does not list them) and are switched on here when released.
@@ -64,6 +60,7 @@ logging:
 feature_flags:
   new_dashboard_feature: true
   experimental_analytics: false
+  live_collaboration: false
 
 # Customer pricing (cost-plus). Every customer credit price is derived from the
 # supplier cost (USD per billed unit) as cost x (1 + margin_percent / 100), at

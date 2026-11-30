@@ -1213,6 +1213,18 @@ struct RichMarkdownView: View {
         }
     }
 
+    /// Resolved references render as today; an unresolved one keeps a slot of the
+    /// final card size so its record never shifts the layout when it arrives.
+    @ViewBuilder
+    private func embedGroupWithPlaceholders(_ references: [MarkdownEmbedReference]) -> some View {
+        let resolved = references.compactMap(resolveEmbed)
+        let large = references.first?.isLargePreview == true
+        resolvedEmbedGroup(resolved, isLargePreview: large)
+        ForEach(0..<EmbedSlotPlaceholder.count(references: references, resolved: resolved.count), id: \.self) { _ in
+            EmbedSlotPlaceholder.view(isLargePreview: large)
+        }
+    }
+
     @ViewBuilder
     private func blockView(for block: MarkdownBlock) -> some View {
         switch block {
@@ -1271,7 +1283,7 @@ struct RichMarkdownView: View {
             DemoRichGroupView(kind: kind, onOpenPublicChat: onOpenPublicChat)
 
         case .embedGroup(let references):
-            resolvedEmbedGroup(references.compactMap(resolveEmbed), isLargePreview: references.first?.isLargePreview == true)
+            embedGroupWithPlaceholders(references)
 
         case .resultsView(let descriptor):
             resultsView(descriptor)
@@ -3781,8 +3793,8 @@ enum InlineMarkdownTokenizer {
                             embedRef: link.target, isBold: bold, isItalic: italic))
                     }
                 case .link:
-                    tokens.append(.link(displayText: label.text, url: link.target,
-                        isInternal: isInternalLink(link.target), isBold: bold, isItalic: italic))
+                    appendLink(label.text, url: link.target, isInternal: isInternalLink(link.target),
+                        isBold: bold, isItalic: italic, to: &tokens)
                 }
                 index = link.endIndex; continue
             }
@@ -3977,6 +3989,28 @@ enum InlineMarkdownTokenizer {
         return nil
     }
 
+    /// Web wraps an anchor's words inside the paragraph flow. A plain link is
+    /// therefore emitted word by word so it can continue the line of the text
+    /// before it; internal links keep their single badge chip.
+    private static func appendLink(_ text: String, url: String, isInternal: Bool, isBold: Bool,
+                                   isItalic: Bool, to tokens: inout [InlineMarkdownToken]) {
+        guard !isInternal else {
+            tokens.append(.link(displayText: text, url: url, isInternal: true, isBold: isBold, isItalic: isItalic))
+            return
+        }
+        var current = ""
+        for character in text {
+            current.append(character)
+            if character.isWhitespace {
+                tokens.append(.link(displayText: current, url: url, isInternal: false, isBold: isBold, isItalic: isItalic))
+                current = ""
+            }
+        }
+        if !current.isEmpty {
+            tokens.append(.link(displayText: current, url: url, isInternal: false, isBold: isBold, isItalic: isItalic))
+        }
+    }
+
     private static func appendText(_ text: String, isBold: Bool, isItalic: Bool = false, to tokens: inout [InlineMarkdownToken]) {
         guard !text.isEmpty else { return }
         var current = ""
@@ -4060,7 +4094,8 @@ private struct EmbedInlineChip: View {
     @State private var isHovering = false
 
     private var appId: String {
-        embed?.appId ?? fallbackAppId ?? "web"
+        if embed?.type == EmbedType.tasksTask.rawValue { return "tasks" }
+        return embed?.appId ?? fallbackAppId ?? "web"
     }
 
     var body: some View {
@@ -5080,3 +5115,28 @@ struct DevAssistantMarkdownRepairFixture: View {
     }
 }
 #endif
+
+
+/// Fixed-size slot for an embed reference whose record is not loaded yet; the
+/// size matches `EmbedPreviewCard` (compact 300x200, large 400 high, radius 30).
+enum EmbedSlotPlaceholder {
+    static let compactWidth: CGFloat = 300
+    static let compactHeight: CGFloat = 200
+    static let largeHeight: CGFloat = 400
+    static let cornerRadius: CGFloat = 30
+
+    static func height(isLargePreview: Bool) -> CGFloat { isLargePreview ? largeHeight : compactHeight }
+
+    static func count(references: [MarkdownEmbedReference], resolved: Int) -> Int {
+        max(0, references.count - resolved)
+    }
+
+    @ViewBuilder
+    static func view(isLargePreview: Bool) -> some View {
+        RoundedRectangle(cornerRadius: cornerRadius)
+            .fill(Color.grey25)
+            .frame(width: isLargePreview ? nil : compactWidth, height: height(isLargePreview: isLargePreview))
+            .frame(maxWidth: isLargePreview ? .infinity : compactWidth, alignment: .leading)
+            .accessibilityIdentifier("embed-slot-placeholder")
+    }
+}

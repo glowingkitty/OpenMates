@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Skapa flygblad och bilder",
+        "description": {
+          "text": "Planera och skapa tryckfärdiga flygblad, affischer och presentationsbilder i rätt varumärkes- eller evenemangsstil, efterforskad åt dig, med fungerande QR-koder och en PDF för tryck."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Planera ett konferensföredrag",
@@ -959,6 +967,12 @@
         "description": {
           "text": "Läser en Figma-design och ger struktur, stilar och kodöverlämning."
         }
+      },
+      "author": {
+        "text": "Skapa design",
+        "description": {
+          "text": "Skapa ett redigerbart flygblad, inlägg eller utkast."
+        }
       }
     },
     "electronics": {
@@ -1671,12 +1685,6 @@
     },
     "tasks": {
       "skills": {
-        "create": {
-          "text": "Skapa uppgift",
-          "description": {
-            "text": "Skapa uppgifter med titlar, beskrivningar och ansvariga."
-          }
-        },
         "search": {
           "text": "Sök uppgifter",
           "description": {
@@ -3038,6 +3046,9 @@
       "example_chat": {
         "text": "Exempelchatt"
       },
+      "sub_chat": {
+        "text": "Underchatt"
+      },
       "shared_chat": {
         "text": "Delad chatt"
       },
@@ -3722,6 +3733,9 @@
     "loadMore": {
       "button": {
         "text": "Visa fler"
+      },
+      "account_total": {
+        "text": "{count} chattar på ditt konto"
       }
     },
     "latest_news": {
@@ -7109,6 +7123,11 @@
         "text": "Fäll ihop {label}"
       }
     },
+    "tasks": {
+      "task": {
+        "text": "Uppgift"
+      }
+    },
     "diagrams": {
       "mermaid": {
         "text": "Mermaid-diagram"
@@ -8074,6 +8093,21 @@
     },
     "design": {
       "embroidery": {
+        "progress_reading": {
+          "text": "Läser grafiken…"
+        },
+        "progress_checking": {
+          "text": "Kontrollerar designen…"
+        },
+        "progress_adjusting": {
+          "text": "Anpassar designen för broderi…"
+        },
+        "progress_stitching": {
+          "text": "Skapar stygn och förhandsvisning…"
+        },
+        "progress_saving": {
+          "text": "Sparar maskinfilerna…"
+        },
         "threads": {
           "text": "Trådar"
         },
@@ -8606,6 +8640,66 @@
     },
     "slides_remote_close": {
       "text": "Close remote"
+    },
+    "design_document": {
+      "export": {
+        "label": {
+          "text": "Ladda ner designen"
+        },
+        "current_page": {
+          "text": "Aktuell sida"
+        },
+        "all_pages": {
+          "text": "Alla sidor"
+        },
+        "image_unavailable": {
+          "text": "En bild är inte tillgänglig på den här enheten. Öppna sidan, vänta tills bilderna har laddats och försök igen."
+        },
+        "failed": {
+          "text": "Det gick inte att ladda ner designen. Försök igen."
+        }
+      },
+      "editor": {
+        "edit": {
+          "text": "Redigera designen"
+        },
+        "save": {
+          "text": "Spara designen"
+        },
+        "view": {
+          "text": "Visa designen"
+        },
+        "add_page": {
+          "text": "Lägg till sida"
+        },
+        "remove_page": {
+          "text": "Ta bort sida"
+        },
+        "add_text": {
+          "text": "Lägg till text"
+        },
+        "add_rectangle": {
+          "text": "Lägg till rektangel"
+        },
+        "remove_layer": {
+          "text": "Ta bort lager"
+        },
+        "undo": {
+          "text": "Ångra"
+        },
+        "redo": {
+          "text": "Gör om"
+        },
+        "text_field": {
+          "text": "Text"
+        },
+        "save_failed": {
+          "text": "Designen kunde inte sparas."
+        },
+        "unsupported": {
+          "text": "Den här designen kan inte visas."
+        }
+      }
     }
   },
   "embeds_input": {},
@@ -11010,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "Du är en programmeringsexpert."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Skapa flygblad och bilder",
+      "description": {
+        "text": "Planera och skapa tryckfärdiga flygblad, affischer och presentationsbilder i rätt varumärkes- eller evenemangsstil, efterforskad åt dig, med fungerande QR-koder och en PDF för tryck."
+      },
+      "process": {
+        "text": "- Hittar först rätt designriktlinjer: de du nämner eller delar, eller för ett igenkänt evenemang, en förening eller ett varumärke den officiella stilguiden på nätet (färger, typsnitt, logotypregler)\n- Visar på några rader vilka riktlinjer den använder och var de kommer ifrån\n- Frågar bara om det som verkligen saknas, som format (A4, A3, bilder), språk eller vart QR-koden ska leda\n- Skapar designen på ett rent raster med en tydlig rubrik, lättläst text och riktiga, skanningsbara QR-koder\n- Granskar som en designer: hierarki, justering, överlapp, kontrast, marginaler och tryckfärdighet, och rättar det den hittar\n- Berättar hur du trycker: PDF i 300 dpi med 3 mm utfall för tryckeriet"
       }
     },
     "events_plan_conference_talk": {
@@ -21098,7 +21201,7 @@
       "text": "Testa gratis"
     },
     "version_title": {
-      "text": "v0.32"
+      "text": "v0.33"
     },
     "domain_not_allowed": {
       "text": "E-postdomän är inte tillåten."
@@ -21892,9 +21995,6 @@
     }
   },
   "voicecall": {
-    "start_hint": {
-      "text": "Samtal använder Mistral-transkribering, ElevenLabs v4 Turbo-röst, OpenMates vanliga AI-routning och användningsbaserad debitering."
-    },
     "privacy_description": {
       "text": "Mistral transkriberar mikrofonljudet; ElevenLabs v4 Turbo skapar assistentens röst från svarstext och röstinställningar. Samtalet använder OpenMates vanliga AI-routning och färdigheter. Leverantörer kan spara förfrågningsdata enligt sina egna policyer."
     },

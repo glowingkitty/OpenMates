@@ -16,6 +16,7 @@ from backend.apps.ai.processing.focus_mode_routing import (
     should_force_deep_research_delegation,
     should_enable_subchats_for_active_focus,
     workflow_clarification_skill_scope,
+    focus_offered_app_scope,
     focus_offered_skill_scope,
     resolve_automatic_focus_proposal,
 )
@@ -394,11 +395,11 @@ def test_conference_talk_focus_targets_the_attached_event_card_and_always_states
 
 # contract-test: supporting surface=cli assertions=focus-modes.natural-request
 def test_active_spec_authoring_focus_keeps_plans_and_tasks_skills_offered() -> None:
-    available = {"plans-specification", "plans-check", "plans-create", "tasks-create", "web-search"}
+    available = {"plans-specification", "plans-check", "plans-create", "web-search"}
     # A design-phase turn where preprocessing picked no plans skill still offers them.
     assert focus_offered_skill_scope(active_focus_id="code-write_specification", selected_skills=["web-search"],
                                       available_skills=available, exact_request=False) == [
-        "web-search", "plans-specification", "plans-check", "plans-create", "tasks-create"]
+        "web-search", "plans-specification", "plans-check", "plans-create"]
     # Other focus modes, explicit skill requests and unavailable skills are unchanged.
     assert focus_offered_skill_scope(active_focus_id="web-research", selected_skills=[],
                                       available_skills=available, exact_request=False) == []
@@ -408,17 +409,66 @@ def test_active_spec_authoring_focus_keeps_plans_and_tasks_skills_offered() -> N
                                       available_skills={"plans-check"}, exact_request=False) == ["plans-check"]
 
 
+# contract-test: supporting surface=cli assertions=design-editor.assistant.print
+def test_active_visual_design_focus_offers_guideline_reading_and_the_author() -> None:
+    available = {"web-search", "web-read", "design-author", "images-generate"}
+    # Preprocessing picked image generation; the focus still offers search, read and the author.
+    assert focus_offered_skill_scope(active_focus_id="design-create_visual_design", selected_skills=["images-generate"],
+                                      available_skills=available, exact_request=False) == [
+        "images-generate", "web-search", "web-read", "design-author"]
+
+
+def test_focus_confirmation_continuation_adds_the_focus_skills_to_reused_decisions() -> None:
+    from backend.apps.ai.processing.focus_mode_routing import with_active_focus_skills
+    from backend.apps.ai.processing.preprocessor import PreprocessingResult
+
+    # The flyer brief was routed before the focus was confirmed: only search and the author.
+    before = PreprocessingResult(can_proceed=True, relevant_app_skills=["web-search", "design-author"])
+    after = with_active_focus_skills(before, "design-create_visual_design")
+    assert after.relevant_app_skills == ["web-search", "design-author", "web-read"]
+    assert with_active_focus_skills(before, None) is before
+    exact = PreprocessingResult(can_proceed=True, relevant_app_skills=["web-search"], user_requested_skills_only=True)
+    assert with_active_focus_skills(exact, "design-create_visual_design") is exact
+
+
+def test_spent_search_budget_removes_only_search_tools() -> None:
+    from backend.apps.ai.processing.main_processor import _non_search_app_skills, _without_answer_search_tools
+
+    tools = [{"function": {"name": name}} for name in ("web-search", "images-search", "design-author", "activate_focus_mode")]
+    app_skills = {"web-search", "images-search", "design-author"}
+    # The flyer still gets authored after its guideline search used the budget.
+    assert [t["function"]["name"] for t in _without_answer_search_tools(tools)] == ["design-author", "activate_focus_mode"]
+    assert _non_search_app_skills(tools, app_skills) == {"design-author"}
+    # Only searches offered: nothing else to call, so the round answers.
+    assert _non_search_app_skills(tools[:2], app_skills) == set()
+
+
 # contract-test: supporting surface=cli assertions=life-compass.next-steps
 def test_active_life_compass_focus_keeps_tasks_and_reminder_skills_offered() -> None:
-    available = {"tasks-create", "tasks-search", "reminder-set-reminder", "web-search"}
-    # "Yes, let's do those" reads as small talk to preprocessing; the todo skills stay offered.
+    available = {"tasks-search", "reminder-set-reminder", "web-search"}
+    # "Yes, let's do those" reads as small talk to preprocessing; the reminder skill stays offered.
     assert focus_offered_skill_scope(active_focus_id="life_coaching-life_compass", selected_skills=[],
                                      available_skills=available, exact_request=False) == [
-        "tasks-create", "reminder-set-reminder"]
+        "reminder-set-reminder"]
     # Where Tasks are disabled only the reminder fallback is offered.
     assert focus_offered_skill_scope(active_focus_id="life_coaching-life_compass", selected_skills=[],
                                      available_skills={"reminder-set-reminder"}, exact_request=False) == [
         "reminder-set-reminder"]
+
+
+# contract-test: supporting surface=cli assertions=life-compass.next-steps,task-inline.create.fence-not-tool
+def test_focus_keeps_tasks_app_instructions_for_inline_task_blocks() -> None:
+    # Tasks are created with inline blocks, so the focus keeps the Tasks app (and its block instruction) in scope.
+    assert focus_offered_app_scope(active_focus_id="life_coaching-life_compass", selected_app_ids=["web"],
+                                   available_apps=["web", "tasks"]) == ["web", "tasks"]
+    assert focus_offered_app_scope(active_focus_id="code-write_specification", selected_app_ids=[],
+                                   available_apps=["tasks"]) == ["tasks"]
+    # Tasks off, other focuses, and the no-shortlist fallback stay unchanged.
+    assert focus_offered_app_scope(active_focus_id="life_coaching-life_compass", selected_app_ids=["web"],
+                                   available_apps=["web"]) == ["web"]
+    assert focus_offered_app_scope(active_focus_id="web-research", selected_app_ids=[], available_apps=["tasks"]) == []
+    assert focus_offered_app_scope(active_focus_id="life_coaching-life_compass", selected_app_ids=None,
+                                   available_apps=["tasks"]) is None
 
 
 def _request_app_focus_source() -> str:

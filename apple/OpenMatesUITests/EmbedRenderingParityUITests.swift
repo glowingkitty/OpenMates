@@ -100,7 +100,7 @@ final class EmbedRenderingParityUITests: XCTestCase {
         let more = app.buttons["embed-more-button"]
         XCTAssertTrue(more.waitForExistence(timeout: 5))
         more.tap()
-        XCTAssertTrue(app.buttons["embed-download-button"].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.embedAction("embed-download-button").waitForExistence(timeout: 5),
                       "An unexpired file link must remain available through More")
         attachScreenshot(name: "File artifact shared More download action")
     }
@@ -295,28 +295,23 @@ final class EmbedRenderingParityUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.buttons["external-provider-cta"].waitForExistence(timeout: 10))
         assertFullscreenSettled(app: app, key: "health-appointment")
-        let header = app.descendants(matching: .any)["embed-fullscreen-header"].firstMatch
         let map = app.descendants(matching: .any)["embed-location-map"].firstMatch
         XCTAssertTrue(map.waitForExistence(timeout: 5))
+        // The provider CTA is the source action under the compact top bar, in the content.
         let provider = app.buttons["external-provider-cta"]
-        XCTAssertTrue(provider.isHittable, "The provider CTA must stay usable where it overlaps the map")
-        XCTAssertEqual(provider.frame.height, 44, accuracy: 1)
-        XCTAssertTrue(header.frame.contains(provider.frame), "The header must retain the entire provider button's hit bounds")
-        XCTAssertEqual(map.frame.minY, provider.frame.midY, accuracy: 1,
-                       "The map starts at the panel edge, under the middle of the overlapping provider CTA")
-        XCTAssertEqual(header.frame.maxY - map.frame.minY, 22, accuracy: 1,
-                       "The CTA's lower half is hit-test clearance, not an extra gap above the map")
+        XCTAssertTrue(provider.isHittable, "The provider CTA must stay usable in the content")
+        XCTAssertGreaterThanOrEqual(provider.frame.height, 36)
+        XCTAssertTrue(app.frame.contains(provider.frame), "The provider button's hit bounds must stay on screen")
+        XCTAssertFalse(provider.frame.intersects(app.buttons["embed-more-button"].frame),
+                       "The provider CTA must not overlap the compact bar actions")
         let calendar = app.buttons["embed-calendar-button"]
-        if app.frame.width < 460 {
-            let more = app.buttons["embed-more-button"]
-            XCTAssertTrue(more.waitForExistence(timeout: 5))
-            XCTAssertTrue(more.isHittable)
-            XCTAssertFalse(calendar.exists)
-            more.tap()
-            XCTAssertTrue(app.buttons["embed-share-button"].waitForExistence(timeout: 5))
-        } else {
-            XCTAssertFalse(app.buttons["embed-more-button"].exists)
-        }
+        // Compact bar: every action but More / Close lives in More, at every width.
+        let more = app.buttons["embed-more-button"]
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        XCTAssertTrue(more.isHittable)
+        XCTAssertFalse(calendar.exists)
+        more.tap()
+        XCTAssertTrue(app.embedAction("embed-share-button").waitForExistence(timeout: 5))
         XCTAssertTrue(calendar.waitForExistence(timeout: 5))
         XCTAssertTrue(calendar.isHittable)
         XCTAssertEqual(calendar.label, "Add to calendar")
@@ -692,10 +687,17 @@ final class EmbedRenderingParityUITests: XCTestCase {
             if hasOriginal {
                 XCTAssertTrue(more.waitForExistence(timeout: 3))
                 more.tap()
-                XCTAssertTrue(app.buttons["embed-download-button"].waitForExistence(timeout: 3))
+                XCTAssertTrue(app.embedAction("embed-download-button").waitForExistence(timeout: 3))
             } else {
-                XCTAssertFalse(app.buttons["embed-download-button"].exists)
-                XCTAssertFalse(more.exists)
+                // Content embeds keep More (Report issue). Web ImageEmbedFullscreen
+                // shows Share and Download only with an encrypted original.
+                XCTAssertTrue(more.waitForExistence(timeout: 3))
+                more.tap()
+                XCTAssertTrue(app.descendants(matching: .any)["embed-more-actions"].firstMatch.waitForExistence(timeout: 3))
+                XCTAssertFalse(app.buttons["embed-download-button"].exists,
+                               "Without an encrypted original the opened More menu must not offer download")
+                XCTAssertFalse(app.buttons["embed-share-button"].exists,
+                               "Web showShare={!!files?.original}: no Share without an encrypted original")
             }
             attachScreenshot(name: "Image original download header \(hasOriginal ? "available" : "absent")")
             app.terminate()
@@ -703,7 +705,7 @@ final class EmbedRenderingParityUITests: XCTestCase {
     }
 
     // contract-test: supporting surface=gui.apple assertions=web-search.surface-parity
-    func testWebsitePreviewDescriptionUsesLoadedAndFailedImageWidths() {
+    func testWebsitePreviewUsesLoadedAndFailedImageInset() {
         for (flag, expectedLoaded) in [
             ("--dev-website-loaded-preview", true),
             ("--dev-website-failed-preview", false)
@@ -715,27 +717,34 @@ final class EmbedRenderingParityUITests: XCTestCase {
             app.launch()
             XCTAssertTrue(app.descendants(matching: .any)["dev-embed-canonical-preview"]
                 .waitForExistence(timeout: 8))
-            let description = app.descendants(matching: .any)["website-preview-description"].firstMatch
-            XCTAssertTrue(description.waitForExistence(timeout: 5))
+            let card = app.buttons["embed-preview"].firstMatch
+            XCTAssertTrue(card.waitForExistence(timeout: 5))
+            let title = app.staticTexts["embed-basic-info-title"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 5), "The caption title stays visible")
+            let image = app.descendants(matching: .any)["website-preview-image"].firstMatch
             if expectedLoaded {
-                let image = app.descendants(matching: .any)["website-preview-image"].firstMatch
                 XCTAssertTrue(image.waitForExistence(timeout: 5))
                 let decoded = XCTNSPredicateExpectation(
                     predicate: NSPredicate(format: "value == %@", "loaded"), object: image)
                 XCTAssertEqual(XCTWaiter.wait(for: [decoded], timeout: 15), .completed,
                                "Public website preview image did not decode")
-                XCTAssertLessThan(description.frame.width, 145,
-                                  "Loaded image should retain the 40% description column")
+                XCTAssertEqual(image.frame.minX, card.frame.minX + 48, accuracy: 2)
+                XCTAssertEqual(image.frame.maxX, card.frame.maxX - 48, accuracy: 2)
+                XCTAssertLessThanOrEqual(image.frame.maxY, title.frame.minY + 1)
+                // Web compact ResultEmbedCard hides the description next to media.
+                XCTAssertFalse(app.descendants(matching: .any)["website-preview-description"].exists,
+                               "With an image the compact card shows no description")
             } else {
-                let expanded = XCTNSPredicateExpectation(
-                    predicate: NSPredicate { _, _ in description.frame.width > 220 }, object: nil)
-                XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 15), .completed,
-                               "Failed image kept reserving 60% of the preview card")
-                XCTAssertFalse(app.descendants(matching: .any)["website-preview-image"].exists)
+                let gone = XCTNSPredicateExpectation(
+                    predicate: NSPredicate { _, _ in !image.exists }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 15), .completed,
+                               "Failed image must not keep a placeholder reserving space")
+                XCTAssertTrue(app.descendants(matching: .any)["website-preview-description"].firstMatch
+                    .waitForExistence(timeout: 3), "Without media the description takes the image space")
             }
             attachScreenshot(name: expectedLoaded
-                ? "Website preview decoded image column"
-                : "Website preview failed image full description")
+                ? "Website preview decoded inset image"
+                : "Website preview failed image caption only")
             app.terminate()
         }
     }
@@ -790,8 +799,8 @@ final class EmbedRenderingParityUITests: XCTestCase {
     // contract-test: supporting surface=gui.apple assertions=chats.rendering.assistant-document-convergence
     func testMediaFullscreenHeaderMetadataAndActions() {
         let cases: [(key: String, title: String, subtitle: String?, more: Bool)] = [
-            ("image", "golden-gate-sunset.jpg", "JPEG · 2.3 MB", false),
-            ("recording", "voice-memo-2026-03-10.webm", "0:42 · Voxtral Mini", false),
+            ("image", "golden-gate-sunset.jpg", "JPEG · 2.3 MB", true),
+            ("recording", "voice-memo-2026-03-10.webm", "0:42 · Voxtral Mini", true),
             ("videos-video", "Understanding Svelte 5 Runes — Complete Tutorial", nil, true)
         ]
         for item in cases {
@@ -810,7 +819,11 @@ final class EmbedRenderingParityUITests: XCTestCase {
                                subtitle)
             }
             XCTAssertEqual(app.buttons["embed-more-button"].exists, item.more)
-            if !item.more { XCTAssertFalse(app.buttons["embed-share-button"].exists) }
+            // Web hides Share for images without an original and for recordings.
+            if item.key == "videos-video" {
+                XCTAssertTrue(app.embedAction("embed-share-button").waitForExistence(timeout: 3),
+                              "Video fullscreen offers Share embed in More")
+            }
             attachScreenshot(name: "Media fullscreen header|\(item.key)")
             app.terminate()
         }
@@ -1005,9 +1018,9 @@ final class EmbedRenderingParityUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed)
         // Copy + calendar overflow at both widths under the production policy.
         XCTAssertTrue(app.buttons["embed-more-button"].waitForExistence(timeout: 3))
-        XCTAssertFalse(app.buttons["embed-copy-button"].exists)
+        XCTAssertFalse(app.buttons["embed-copy-button"].exists, "Copy lives in More, not inline in the bar")
         try openTravelMoreIfPresent(app: app)
-        let copy = app.buttons["embed-copy-button"]
+        let copy = app.embedAction("embed-copy-button")
         XCTAssertTrue(copy.waitForExistence(timeout: 3))
         XCTAssertTrue(copy.isHittable)
         copy.tap()
@@ -1104,10 +1117,10 @@ final class EmbedRenderingParityUITests: XCTestCase {
         XCTAssertEqual(stars.label, "★★★★")
         XCTAssertTrue(stars.isHittable)
         XCTAssertGreaterThan(stars.frame.width, 60, "All four star glyphs must retain their visible width")
-        XCTAssertGreaterThanOrEqual(stars.frame.minY, preview.frame.minY + 110,
-                                    "Stars belong below the full 110pt thumbnail")
-        XCTAssertLessThanOrEqual(stars.frame.maxY, preview.frame.maxY - 61 + 1,
-                                 "The four stars must fit above the real 61pt footer without being covered")
+        XCTAssertGreaterThanOrEqual(stars.frame.minY, preview.frame.minY + 52 - 1,
+                                    "Stars belong below the 52pt identity header")
+        XCTAssertLessThanOrEqual(stars.frame.maxY, preview.frame.maxY,
+                                 "The four stars must sit fully inside the card (no footer anymore)")
         XCTAssertEqual(app.staticTexts["embed-basic-info-title"].label, "Hotel Maximilian")
         XCTAssertEqual(preview.frame.width, 300, accuracy: 1)
         XCTAssertEqual(preview.frame.height, 200, accuracy: 1)
@@ -1140,6 +1153,7 @@ final class EmbedRenderingParityUITests: XCTestCase {
             attachScreenshot(name: "Travel More rendered state after tap")
         }
         let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            // Read-only check: embedAction may tap More and close the menu again.
             more.value as? String == "expanded" && app.buttons["embed-copy-button"].firstMatch.isHittable
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 3), .completed)
@@ -1147,12 +1161,15 @@ final class EmbedRenderingParityUITests: XCTestCase {
 
     private func revealTravelDetail(_ element: XCUIElement, app: XCUIApplication) {
         let scroll = app.scrollViews["embed-fullscreen-scroll"].firstMatch
-        for _ in 0..<3 {
-            if element.isHittable { return }
+        let composer = app.descendants(matching: .any)["embed-followup-composer"].firstMatch
+        for _ in 0..<4 {
+            // The sticky follow-up composer covers the bottom of the scroll view.
+            if element.isHittable && !(composer.exists && element.frame.maxY > composer.frame.minY) { return }
             XCTAssertTrue(scroll.exists, "Fullscreen details must remain in the real product scroll view")
-            // Drag over the detail card at the left, avoiding the interactive map.
-            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.85))
-            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.35))
+            // Drag over the detail card at the left, avoiding the interactive map,
+            // and start above the composer, which the scroll view runs under.
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6))
+            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.1))
             start.press(forDuration: 0.05, thenDragTo: end)
         }
     }
@@ -1398,7 +1415,7 @@ final class EmbedRenderingParityUITests: XCTestCase {
         XCTAssertTrue(source.waitForExistence(timeout: 8))
         XCTAssertTrue(source.textViews.containing(NSPredicate(format: "label CONTAINS %@", "Owner A")).firstMatch.waitForExistence(timeout: 3))
 
-        app.buttons["embed-next"].tap()
+        app.embedAction("embed-next").tap()
         let header = app.descendants(matching: .any)["embed-fullscreen-header"].firstMatch
         XCTAssertTrue(waitForValue(header, containing: "preview-owner-pii-b", timeout: 5),
                       "Next did not select the second embed")
@@ -1707,6 +1724,8 @@ final class EmbedRenderingParityUITests: XCTestCase {
         XCTAssertTrue(routeLabel.label.contains("preview-web-search-1"), "Parent fullscreen route was not active")
 
         let firstChildButton = app.buttons["dev-embed-route-open-first-child"]
+        // The harness can be on screen while its opener is still below the fold.
+        scrollUntilHittableInEitherDirection(app: app, element: firstChildButton)
         XCTAssertTrue(firstChildButton.isHittable, "First child route opener was not tappable")
         firstChildButton.tap()
 
@@ -1772,6 +1791,9 @@ final class EmbedRenderingParityUITests: XCTestCase {
             waitForLabel(routeLabel, containing: "preview-models3d-search-1", timeout: 5),
             "Closing the 3D model child did not restore its parent"
         )
+        // The restored parent's bar can sit outside the viewport; bring it in first.
+        scrollUntilHittableInEitherDirection(
+            app: app, element: routeHarness.buttons.matching(identifier: "embed-minimize").firstMatch)
         XCTAssertTrue(
             routeHarness.buttons.matching(identifier: "embed-minimize").allElementsBoundByIndex.contains(where: { $0.isHittable }),
             "The restored 3D model parent fullscreen must remain interactive"
@@ -1790,7 +1812,7 @@ final class EmbedRenderingParityUITests: XCTestCase {
         attachScreenshot(name: "3D model fullscreen dismissal remains interactive")
     }
 
-    // contract-test: supporting surface=gui.apple assertions=chats.surface.semantic-parity
+    // contract-test: supporting surface=gui.apple assertions=chats.surface.semantic-parity,chats.rendering.image-gestures
     func testNewsSearchCentersPreviewAndOpensRegularArticleCardsWithImages() {
         let app = XCUIApplication()
         app.launchArguments = ["--dev-preview", "embed-preview", "--dev-preview-variant", "news-search",
@@ -1818,9 +1840,13 @@ final class EmbedRenderingParityUITests: XCTestCase {
         XCTAssertTrue(image.waitForExistence(timeout: 8))
         let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "loaded"), object: image)
         XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 15), .completed)
-        XCTAssertEqual(image.frame.width, 150, accuracy: 1)
-        XCTAssertEqual(image.frame.height, 171, accuracy: 1)
-        XCTAssertEqual(image.frame.maxX, first.frame.maxX, accuracy: 1)
+        XCTAssertEqual(image.frame.minX, first.frame.minX + 48, accuracy: 2)
+        XCTAssertEqual(image.frame.maxX, first.frame.maxX - 48, accuracy: 2)
+        let articleTitle = first.staticTexts.matching(
+            NSPredicate(format: "label CONTAINS %@", "AI Advances Continue to Transform Software Development")).firstMatch
+        XCTAssertTrue(articleTitle.waitForExistence(timeout: 3))
+        XCTAssertLessThanOrEqual(image.frame.maxY, articleTitle.frame.minY + 1,
+                                 "The inset image sits above the source line and title caption")
         XCTAssertTrue(articleButton.label.contains("AI Advances Continue to Transform Software Development"))
         XCTAssertTrue(articleButton.isHittable)
         attachScreenshot(name: "News fullscreen regular image article cards")
@@ -1828,6 +1854,22 @@ final class EmbedRenderingParityUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["website-fullscreen-body"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["embed-header-title"].label.contains("AI Advances Continue to Transform Software Development"))
         attachScreenshot(name: "News article drill down")
+
+        #if os(iOS)
+        let leadImage = app.descendants(matching: .any)["website-fullscreen-image"].firstMatch
+        XCTAssertTrue(leadImage.waitForExistence(timeout: 8))
+        XCTAssertTrue(waitForValue(leadImage, containing: "100%", timeout: 5))
+        let frame = leadImage.frame
+        let titleFrame = app.staticTexts["embed-header-title"].frame
+        leadImage.pinch(withScale: 2.2, velocity: 1.2)
+        XCTAssertNotEqual(leadImage.value as? String, "100%")
+        leadImage.swipeLeft()
+        XCTAssertEqual(leadImage.frame, frame)
+        XCTAssertEqual(app.staticTexts["embed-header-title"].frame, titleFrame)
+        attachScreenshot(name: "News article image zoomed and panned")
+        leadImage.doubleTap()
+        XCTAssertTrue(waitForValue(leadImage, containing: "100%", timeout: 5))
+        #endif
     }
 
     // contract-test: direct surface=gui.apple assertions=videos.transcript.surface-parity

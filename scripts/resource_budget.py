@@ -33,6 +33,23 @@ GIB = 1024 ** 3
 # One hard floor, an emergency line only (owner decision 2026-11-17, TASK-7646): the
 # hourly category budgets keep the disk near 57%. No percent ceiling (100 = off).
 MIN_FREE = 10 * GIB
+# Cleanup aims above the floor, not at it (TASK-5181): below CLEANUP_TARGET_FREE the
+# coordinator runs every cleanup kind every few minutes and the budgets switch to
+# their emergency windows, so the 10 GiB floor is reached only if nothing is left
+# that is safe to delete.
+# One CI source snapshot needs about 12.1 GB free (its 10 GiB reserve plus the
+# snapshot); the target keeps room for two concurrent sources plus build margin
+# above the floor (owner, 30 Nov), so "above the floor" never still blocks CI.
+CI_SOURCE_PEAK = int(12.5 * GIB)
+CONCURRENT_CI_SOURCES = 2
+BUILD_MARGIN = 10 * GIB
+CLEANUP_TARGET_FREE = int(float(os.environ.get(
+    "OPENMATES_DISK_CLEANUP_TARGET_GIB",
+    (MIN_FREE + CONCURRENT_CI_SOURCES * CI_SOURCE_PEAK + BUILD_MARGIN) / GIB,
+)) * GIB)
+# Set by the disk coordinator for its cleanup children while a disk request waits
+# that the free space cannot satisfy: the budgets then run in emergency mode.
+EMERGENCY_ENV = "OPENMATES_DISK_EMERGENCY"
 MAX_USED_PERCENT = 100
 RESULT_AGE_SECONDS = 14 * 24 * 3600
 # Hard age cap: after this, terminal CI payloads and candidate patches of

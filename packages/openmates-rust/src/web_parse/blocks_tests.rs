@@ -32,7 +32,7 @@ fn plan_blocks_equal_typescript() {
         )
         .unwrap();
         let want = &case["out"];
-        if case["phase"] == "final" && want["failed"] == json!(true) {
+        if want["failed"] == json!(true) {
             // Deliberate deviation from npm: see final_divergence_renders_the_final_text_fresh.
             assert_eq!(out["failed"], json!(false), "{case}");
             assert_eq!(out["operations"][0]["kind"], "replace-document", "{case}");
@@ -89,11 +89,15 @@ fn final_divergence_renders_the_final_text_fresh() {
 
 // contract-test: supporting surface=sdks.rust assertions=chats.rendering.assistant-document-convergence
 #[test]
-fn streaming_divergence_still_fails() {
+fn streaming_divergence_renders_the_new_text_fresh() {
+    // Self-modify proof run 11: a Project continuation rewrote the reply mid-stream; the
+    // failed plan kept the stale blocks, so every later update failed again and the
+    // approval request never showed.
     let previous = json!({"phase": "streaming", "committed": [
         {"id": "assistant-block:a:0", "markdown": "One."},
         {"id": "assistant-block:b:0", "markdown": "Two."}], "tail": {"id": "assistant-tail", "markdown": "Partial"}});
     let out: Value = serde_json::from_str(&plan_blocks_json("Different start", "streaming", &previous.to_string()).unwrap()).unwrap();
-    assert_eq!(out["failed"], json!(true));
-    assert_eq!(out["operations"][0]["kind"], "convergence-failure");
+    assert_eq!(out["failed"], json!(false));
+    assert_eq!(out["operations"], json!([{"kind": "replace-document", "reason": "non-local-divergence"}]));
+    assert_eq!(out["tail"], json!("Different start"));
 }

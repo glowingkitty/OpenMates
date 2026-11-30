@@ -7,8 +7,8 @@
 //! `isSafeCompletedBlock`, `isClosedStandaloneFence`, `partitionAuthoredMarkdown`,
 //! block id/reuse assignment, `deriveOperations`, `normalizeAssistantRenderPlan`).
 //! Compiled TipTap documents stay opaque JSON owned by the page compiler.
-//! Deliberate deviation from npm: a final-phase divergence renders the final
-//! text fresh (`replace-document`) instead of failing (see [`plan_blocks_json`]).
+//! Deliberate deviation from npm: a divergence renders the new text fresh
+//! (`replace-document`) instead of failing (see [`plan_blocks_json`]).
 //! Spec: specifications/surfaces/sdk (sdk.client.thin-platform-boundary),
 //! chats.rendering.assistant-document-convergence.
 use serde_json::{json, Map, Value};
@@ -304,12 +304,13 @@ fn derive_operations(blocks: &mut [Block], tail: &Option<String>, prev: &Previou
 /// reuses (`null` means compile), and `failed` marks a convergence failure (the
 /// page then keeps the previous plan and appends the failure notice).
 ///
-/// Only a streaming update can fail. A final-phase update carries the complete,
-/// authoritative message (an async continuation may rewrite earlier text), so a
-/// divergence there renders the final text fresh with one `replace-document`
-/// operation: live completion then converges with reload and sync
-/// (chats.rendering.assistant-document-convergence) instead of keeping stale
-/// blocks under a failure notice. npm still fails here; this is deliberate.
+/// No update fails any more. Every update carries the complete message text, and
+/// an async continuation may rewrite earlier text while it is still streaming
+/// (a Project tool step waiting for approval), so a divergence renders the new
+/// text fresh with one `replace-document` operation: live completion then
+/// converges with reload and sync (chats.rendering.assistant-document-convergence)
+/// instead of keeping stale blocks under a failure notice that every later update
+/// repeated. npm still fails here; this is deliberate.
 ///
 /// # Errors
 /// `protocol` for an unknown phase or malformed `previous_json`.
@@ -356,7 +357,7 @@ pub fn plan_blocks_json(markdown: &str, phase: &str, previous_json: &str) -> Res
         None => Vec::new(),
     };
     let mut failed = previous.is_some() && operations.first().is_some_and(|op| op["kind"] == "convergence-failure");
-    if failed && final_phase {
+    if failed {
         blocks = fresh_blocks(&committed_md);
         operations = vec![json!({"kind": "replace-document", "reason": "non-local-divergence"})];
         failed = false;

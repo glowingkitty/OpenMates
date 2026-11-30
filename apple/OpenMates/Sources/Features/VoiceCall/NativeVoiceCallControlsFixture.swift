@@ -16,6 +16,8 @@ struct NativeVoiceCallControlsFixture: View {
     @State private var pinned = false
     @State private var moreOpen = false
     @State private var returnedToChat = false
+    /// Spoken turns delivered to the call's chat while the user is in another chat.
+    @State private var deliveredTurns: [String] = []
     init(consent: Bool = false, chatLayout: Bool = false, headerPill: Bool = false) {
         self.chatLayout = chatLayout
         self.headerPill = headerPill
@@ -55,7 +57,12 @@ struct NativeVoiceCallControlsFixture: View {
             .padding(.horizontal, .spacing8).frame(height: 60)
             .background(Color.grey0).accessibilityElement(children: .contain)
             .accessibilityIdentifier("fixture-global-header")
-            if returnedToChat { chatHarness } else { Color.grey10.frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if returnedToChat { chatHarness } else {
+                // Stands in for another chat: the call stays live and a turn still lands in the call's chat.
+                Button("Deliver spoken turn") { deliveredTurns.append("Spoken turn \(deliveredTurns.count + 1)") }
+                    .accessibilityIdentifier("fixture-deliver-turn")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.grey10)
+            }
         }
         .overlay {
             NativeVoiceCallOverlay(coordinator: coordinator, returnToChat: { _ in returnedToChat = true },
@@ -71,6 +78,9 @@ struct NativeVoiceCallControlsFixture: View {
                     .frame(maxWidth: .infinity).frame(height: Self.headerHeight)
                     .background(LinearGradient.primary).accessibilityIdentifier("chat-header-banner")
                 if coordinator.showsStrip { strip(pinned: pinned, hosts: true) }
+                ForEach(deliveredTurns, id: \.self) { turn in
+                    Text(turn).font(.omP).accessibilityIdentifier("fixture-call-chat-turn")
+                }
                 VStack(alignment: .leading, spacing: .spacing4) {
                     ForEach(0..<30, id: \.self) { index in
                         Text("Message \(index + 1) about the kitchen plan").font(.omP)

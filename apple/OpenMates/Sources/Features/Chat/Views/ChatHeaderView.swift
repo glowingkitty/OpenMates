@@ -182,6 +182,10 @@ struct AssistantMessageIdentityView: View {
     let onOpenModelSettings: ((String) -> Void)?
 
     var timingBinding: NativeChatSendTimingBinding? = nil
+    /// ChatMessage.svelte action row: copy and report render only when wired
+    /// (the transient streaming bubble passes neither, like web's isTransientResponse).
+    var onCopy: (() -> Void)? = nil
+    var onReport: (() -> Void)? = nil
 
     @ObservedObject private var modelCatalog = NativeModelCatalogRuntime.shared
 
@@ -226,23 +230,57 @@ struct AssistantMessageIdentityView: View {
         }
     }
 
+    /// ChatMessage.svelte `.generated-by-container`: flex row, gap spacing-4,
+    /// margin 8/24/16 (top/leading/bottom), text then copy and report buttons.
     @ViewBuilder
     private var modelAttribution: some View {
-        if let modelName, !modelName.isEmpty {
-            if let modelTarget, let onOpenModelSettings {
-                Button {
-                    onOpenModelSettings(modelTarget.id)
-                } label: {
-                    modelAttributionLabel(modelTarget.displayName)
+        let hasModel = modelName?.isEmpty == false
+        if hasModel || onCopy != nil || onReport != nil {
+            HStack(spacing: .spacing4) {
+                if let modelName, !modelName.isEmpty {
+                    if let modelTarget, let onOpenModelSettings {
+                        Button {
+                            onOpenModelSettings(modelTarget.id)
+                        } label: {
+                            modelAttributionLabel(modelTarget.displayName)
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
+                        .accessibilityIdentifier("message-model-attribution")
+                    } else {
+                        modelAttributionLabel(modelTarget?.displayName ?? modelName)
+                            .accessibilityIdentifier("message-model-attribution")
+                    }
                 }
-                .buttonStyle(.plain)
-                .contentShape(Rectangle())
-                .accessibilityIdentifier("message-model-attribution")
-            } else {
-                modelAttributionLabel(modelTarget?.displayName ?? modelName)
-                    .accessibilityIdentifier("message-model-attribution")
+                if let onCopy {
+                    actionButton(icon: "copy", label: AppStrings.copyMessageAction,
+                                 identifier: "copy-message-button", action: onCopy)
+                }
+                if let onReport {
+                    actionButton(icon: "thumbsup", label: AppStrings.reportBadAnswer,
+                                 identifier: "report-bad-answer-button", rotated: true, action: onReport)
+                }
             }
+            .padding(.top, .spacing3)
+            .padding(.leading, .spacing6)
+            .padding(.bottom, .spacing5)
         }
+    }
+
+    /// `.message-action-btn`: 28pt hit area, 16pt grey-60 icon, thumbs-down is thumbsup rotated 180deg.
+    private func actionButton(icon: String, label: String, identifier: String,
+                              rotated: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { // ui-control-visibility: allow (caller passes accessibilityIdentifier below)
+            Icon(icon, size: 16)
+                .rotationEffect(.degrees(rotated ? 180 : 0))
+                .foregroundStyle(Color.grey60)
+                .frame(width: 28, height: 28)
+                .contentShape(RoundedRectangle(cornerRadius: .radius2))
+        }
+        .buttonStyle(.plain)
+        .omClickablePointer()
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 
     private var mateNameLabel: some View {
@@ -258,8 +296,5 @@ struct AssistantMessageIdentityView: View {
             .font(.omSmall)
             .fontWeight(.medium)
             .foregroundStyle(Color.grey60)
-            .padding(.top, .spacing3)
-            .padding(.leading, .spacing6)
-            .padding(.bottom, .spacing5)
     }
 }

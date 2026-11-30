@@ -1,6 +1,7 @@
 //! Requester side of assistant Project file jobs aimed at a remote source (a
 //! Project folder on one of the user's machines): `list`, `search`,
-//! `read_text`, `create_file`, `update_file` and `commit` (`git_commit`) go to the source host through
+//! `read_text`, `create_file`, `update_file`, `commit` (`git_commit`) and
+//! `apply` (`git_land`) go to the source host through
 //! the sealed requester transport of `remote_files.rs` (`source_call`).
 //! Mirrors the web executor (`browserProjectFileExecutor.ts` ->
 //! `requestProjectRemoteAccess`); host contract `source_host/dispatch.rs`.
@@ -117,6 +118,43 @@ impl Projects<'_> {
                 "ahead": commit.ahead,
                 "target_branch": commit.target_branch,
             })),
+            Err(RemoteOpError::Core(error)) => Err(ProjectRequesterError::Core(error)),
+            Err(RemoteOpError::Host { code, message }) => Err(ProjectRequesterError::Remote {
+                code: code.wire().to_owned(),
+                message,
+            }),
+        }
+    }
+
+    /// Run an assistant `apply` job on the remote source: the host lands chat
+    /// `chat`'s commits on the target branch (`git_land`, approved under the
+    /// job's `operation_id`) and, on a `--publish-landed` host, pushes them
+    /// to its upstream. A rebase conflict is a completed answer with
+    /// `landed:false`, `code:"land_conflict"` and the conflicting paths, so
+    /// the assistant resolves it and applies again.
+    ///
+    /// # Errors
+    /// [`ProjectRequesterError::Remote`] with the host code
+    /// (`worktree_dirty`, `no_worktree`, `target_checked_out_dirty`,
+    /// `publish_rejected`, `publish_failed`, `source_offline`, ...); core
+    /// errors as [`ProjectRequesterError::Core`].
+    pub(crate) async fn remote_land_job(
+        &mut self,
+        project_id: &str,
+        source_id: &str,
+        chat: &str,
+        operation_id: &str,
+    ) -> std::result::Result<Value, ProjectRequesterError> {
+        match self
+            .git_land(project_id, Some(source_id), chat, operation_id)
+            .await
+        {
+            Ok(outcome) => {
+                serde_json::to_value(outcome).map_err(|error| ProjectRequesterError::Remote {
+                    code: "operation_failed".to_owned(),
+                    message: error.to_string(),
+                })
+            }
             Err(RemoteOpError::Core(error)) => Err(ProjectRequesterError::Core(error)),
             Err(RemoteOpError::Host { code, message }) => Err(ProjectRequesterError::Remote {
                 code: code.wire().to_owned(),

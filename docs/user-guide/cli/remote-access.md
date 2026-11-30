@@ -15,7 +15,7 @@ Ctrl+C, so closing it makes its sources unavailable in OpenMates.
 ## Commands
 
 ```bash
-openmates remote-access [--path <folder>]... [--personal|--team <team>] [--enable-commands] [--json]
+openmates remote-access [--path <folder>]... [--personal|--team <team>] [--enable-commands] [--publish-landed] [--json]
 ```
 
 Interactive hosting confirms the current Personal or Team context before any
@@ -35,6 +35,14 @@ package. The operating system may ask for administrator authorization in that
 interactive terminal. OpenMates never asks you to enter the password into chat.
 Without this flag, missing command protection leaves browsing and file editing
 available and terminal commands disabled.
+
+Pass `--publish-landed` when changes that land on this machine should also be
+pushed. When the assistant applies a chat's commits, OpenMates first shows an
+approval card in the chat; only after you approve does this machine fetch the
+target branch's configured upstream (for example `origin/dev`), rebase the
+chat's commits onto it, push them without force and fast-forward your clean
+local branch. Without the flag, an approved apply lands the commits on the
+local branch only. Pushing uses your existing Git credentials on this machine.
 
 OpenMates can browse bounded directory listings, search safe text files, and
 preview a selected text file while the source is connected. A preview remains

@@ -12,13 +12,29 @@
     "selected_model_name": "Claude Sonnet",
     "mate_id": "lisa",
     "chat_summary": "User is exploring a career transition into product management.",
-    "chat_tags": ["career", "product management", "transition", "skills"],
+    "chat_tags": [
+      "career",
+      "product management",
+      "transition",
+      "skills"
+    ],
     "relevant_app_skills": [],
     "llm_response_temp": 0.7,
     "complexity": "medium",
     "steps": [
-      {"step": "mate_selected", "data": {"mate_id": "lisa"}},
-      {"step": "model_selected", "data": {"model_name": "Claude Sonnet", "provider_name": "Anthropic"}}
+      {
+        "step": "mate_selected",
+        "data": {
+          "mate_id": "lisa"
+        }
+      },
+      {
+        "step": "model_selected",
+        "data": {
+          "model_name": "Claude Sonnet",
+          "provider_name": "Anthropic"
+        }
+      }
     ]
   },
   "typing_started": {
@@ -35,5 +51,12 @@
     "completion_tokens": 62,
     "total_credits": 4,
     "model_name": "Claude Sonnet"
+  },
+  "postprocessing": {
+    "chat_summary": "User wants practical, short career advice in the career focus.",
+    "answer_safety_scores": {
+      "answer_illegal": 0.0,
+      "answer_wellbeing_harm": 0.0
+    }
   }
 }

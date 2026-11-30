@@ -95,6 +95,15 @@ Pull requests are still welcome for small, clearly scoped changes, especially:
 
 Before working on larger code changes, please open a GitHub issue or discuss the idea in the Signal group first. This avoids duplicated work and makes sure the change fits the current direction of the project.
 
+### How outside pull requests are handled
+
+Pull requests from outside contributors are treated as suggestions. They are
+never merged, deployed (including preview deployments) or run automatically.
+Each one is first read and evaluated in an isolated environment by the
+maintainer or a maintainer-run agent. If the change is wanted, it is usually
+reimplemented or applied by the maintainer with credit to you, so please don't
+be surprised if your pull request is closed after its idea has landed.
+
 By contributing code to the OpenMates Apple app under `apple/`, you agree that your contribution is licensed under AGPLv3 with the Apple App Store additional permission described in `APPLE-APP-STORE-EXCEPTION.md`.
 
 More complete development guidelines are coming later.

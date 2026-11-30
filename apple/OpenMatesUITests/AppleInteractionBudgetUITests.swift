@@ -60,7 +60,7 @@ final class AppleInteractionBudgetUITests: XCTestCase {
     func testScrollStaysWithinHitchBudget() throws {
         let app = launchSeededChat()
         let metrics = try metricsElement(in: app)
-        let history = app.scrollViews["chat-history-container"]
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 10))
         let before = metrics.label
         let framesBefore = try XCTUnwrap(field("frame-total", in: before))

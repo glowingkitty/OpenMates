@@ -136,9 +136,15 @@ actor NativeVoiceCallController {
             try await requireCurrent(token, scope)
             guard context.fields["mate_category"]?.string == scope.mateCategory
             else { throw NativeVoiceCallError.contextUnavailable }
-            let startFrame: NativeVoiceCallFrame = ["type": .string("start"), "chat_id": .string(scope.chatID),
+            var startFrame: NativeVoiceCallFrame = ["type": .string("start"), "chat_id": .string(scope.chatID),
                 "startup_audio_allowance_ms": .number(10_000), "context": .object(context.fields),
                 "speech_output_transport": .string(NativeVoiceCallWire.speechOutputTransport)]
+            #if !os(watchOS)
+            startFrame["voice_state_cues"] = .bool(true)
+            #endif
+            // Talking over the assistant only stops its speech; the answer keeps
+            // generating and stays in the chat as text (feature.video-call, as on web).
+            startFrame["playback_only_barge_in"] = .bool(true)
             guard try NativeVoiceCallWire.encode(startFrame).utf8.count <= 256_000
             else { throw NativeVoiceCallError.contextTooLarge }
             let auth = try await environment.authentication(scope)

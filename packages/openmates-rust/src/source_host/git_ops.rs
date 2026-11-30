@@ -3,8 +3,9 @@
 //! only; plan native-agentic-coding-readiness R5). Never free argv: the host
 //! runs a fixed set of Git commands through the hardened runner of
 //! `worktrees_git.rs` (cleared environment, hooks disabled, no prompts).
-//! There is deliberately no push operation: a push always asks the user and
-//! has no host seam yet. spec: specifications/features/projects
+//! There is no separate push operation: a push happens only inside
+//! `git_land` of a host started with `--publish-landed` (`git_publish.rs`).
+//! spec: specifications/features/projects
 //! `projects.sources.chat-worktrees`.
 
 use super::dispatch::HostedSource;
@@ -323,7 +324,7 @@ pub(crate) fn land(worktree: &ChatWorktree) -> HostResult<Value> {
 /// Rebase HEAD onto `tip`. `None` on success; on any failure the rebase is
 /// aborted, HEAD must equal `original` again, and a conflict answer carries
 /// the conflicting paths.
-fn rebase(dir: &Path, tip: &str, original: &str) -> HostResult<Option<Value>> {
+pub(super) fn rebase(dir: &Path, tip: &str, original: &str) -> HostResult<Option<Value>> {
     let args: [&OsStr; 3] = ["rebase".as_ref(), "--quiet".as_ref(), tip.as_ref()];
     if run(dir, &args)?.0 == Some(0) {
         return Ok(None);
@@ -357,7 +358,7 @@ fn rebase(dir: &Path, tip: &str, original: &str) -> HostResult<Option<Value>> {
 }
 
 /// `Some(path)` of the checkout that has `target` checked out, if any.
-fn checked_out_at(dir: &Path, target: &str) -> HostResult<Option<PathBuf>> {
+pub(super) fn checked_out_at(dir: &Path, target: &str) -> HostResult<Option<PathBuf>> {
     let listing = git(
         dir,
         "worktree list",
@@ -375,7 +376,7 @@ fn checked_out_at(dir: &Path, target: &str) -> HostResult<Option<PathBuf>> {
     Ok(None)
 }
 
-fn is_ancestor(dir: &Path, ancestor: &str, descendant: &str) -> HostResult<bool> {
+pub(super) fn is_ancestor(dir: &Path, ancestor: &str, descendant: &str) -> HostResult<bool> {
     let args: [&OsStr; 4] = [
         "merge-base".as_ref(),
         "--is-ancestor".as_ref(),
@@ -391,7 +392,7 @@ fn is_ancestor(dir: &Path, ancestor: &str, descendant: &str) -> HostResult<bool>
 
 /// Commits are authored by the repository's configured identity; a missing
 /// one is refused instead of guessing from the host name.
-fn require_identity(dir: &Path) -> HostResult<()> {
+pub(super) fn require_identity(dir: &Path) -> HostResult<()> {
     for key in ["user.name", "user.email"] {
         let args: [&OsStr; 3] = ["config".as_ref(), "--get".as_ref(), key.as_ref()];
         let (code, value) = run(dir, &args)?;

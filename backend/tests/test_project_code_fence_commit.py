@@ -132,3 +132,14 @@ def test_cloud_project_chats_write_files_as_code_blocks() -> None:
     assert "before you call code-run" in prompt and "final answer is never run" in prompt
     assert "[App.tsx](embed:web-app/src/App.tsx)" in prompt
     assert "never emit an application_preview block" in prompt
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.sandbox.write-back
+def test_whole_file_patch_marks_missing_final_newlines() -> None:
+    # Files created from fence bodies have no final newline; the rewrite patch must not fuse rows (TASK-955).
+    from backend.apps.ai.processing.project_code_fence_commit import whole_file_patch
+
+    patch = whole_file_patch("web-app/src/types.ts", "a\nb", "a\nc")
+
+    assert patch.endswith("-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n")
+    assert all(row for row in patch.split("\n")[:-1])

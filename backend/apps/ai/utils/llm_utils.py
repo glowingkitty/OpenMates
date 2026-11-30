@@ -57,6 +57,7 @@ from backend.apps.ai.utils.preprocessing_history import (
     normalize_preprocessing_message_history,
 )
 from backend.core.api.app.utils.secrets_manager import SecretsManager
+from backend.apps.ai.utils import self_host_routes
 from backend.core.api.app.utils.text_sanitization import (
     sanitize_text_payload_for_ascii_smuggling,
     sanitize_text_simple,
@@ -1915,7 +1916,13 @@ async def call_preprocessing_llm(
     # Try primary provider once, then configured fallbacks. The bounded chain owns
     # recovery; repeating the same provider would spend extra RPM and delay a known
     # independent fallback.
-    providers_to_try = [model_id]
+    # Self-hosted instances route hosts without a credential through OpenRouter
+    # when that is the key they have (backend/apps/ai/utils/self_host_routes.py).
+    await self_host_routes.refresh_configured_servers(secrets_manager)
+    primary_route, fallback_models = self_host_routes.adapt_primary_and_fallbacks(
+        model_id, fallback_models, log_prefix=f"[{task_id}] LLM Utils:",
+    )
+    providers_to_try = [primary_route]
     if fallback_models:
         providers_to_try.extend(fallback_models)
 
@@ -2068,6 +2075,9 @@ async def call_main_llm_stream(
     first_substantive_timeout_seconds: Optional[float] = None,
     allowed_server_ids: Optional[set[str]] = None,
     server_region_preference: str = "eu",
+    on_reasoning_dispatch: Optional[Callable[[], Awaitable[None]]] = None,
+    prefer_instant_voice: bool = False,
+    final_model: bool = False,
 ) -> AsyncIterator[str]:
     # Anonymous accounting reserves one dispatched attempt at a time. Returning
     # failures to its caller preserves ambiguous holds and makes any retry earn
@@ -2147,8 +2157,16 @@ async def call_main_llm_stream(
     # each hosting server. Mercury's main-answer default never affects auxiliary
     # uses of its adapter (which retain their existing defaults).
     effective_requested_reasoning = normalize_reasoning_level(requested_reasoning_level)
+    instant_mercury = (prefer_instant_voice and original_model_id == MERCURY_MODEL
+                       and requested_reasoning_level in (None, "LOW"))
     if effective_requested_reasoning is None and original_model_id == MERCURY_MODEL:
         effective_requested_reasoning = "MEDIUM"
+
+    def server_reasoning_parameters(provider: str, model: str) -> dict[str, str]:
+        return resolve_reasoning_parameters(
+            reasoning_model_config, provider, effective_requested_reasoning,
+            prefer_instant_voice=instant_mercury and (provider, model) == ("inception", "mercury-3"),
+        )
     
     # Resolve fallback servers from provider config (if any).
     # This enables per-model fallbacks (e.g., Google AI Studio -> OpenRouter) configured in provider YAML.
@@ -2183,10 +2201,14 @@ async def call_main_llm_stream(
     if fallback_servers:
         servers_to_try.extend(fallback_servers)
         logger.info(f"{log_prefix} Will try {len(servers_to_try)} server(s): primary='{servers_to_try[0]}', fallbacks={servers_to_try[1:]}")
-    if allowed_server_ids is not None:
-        servers_to_try = [server for server in servers_to_try if server.split("/", 1)[0] in allowed_server_ids]
-        if not servers_to_try:
-            raise AllServersFailedError(original_model_id, [], "No permitted hosting route is available")
+    # Permitted hosts filter the catalog routes first; a self-hosted instance then
+    # carries the permitted ones over to OpenRouter (self_host_routes.py).
+    await self_host_routes.refresh_configured_servers(secrets_manager)
+    servers_to_try = self_host_routes.permit_then_adapt(
+        original_model_id, servers_to_try, allowed_server_ids, log_prefix,
+    )
+    if not servers_to_try:
+        raise AllServersFailedError(original_model_id, [], "No permitted hosting route is available")
     if failed_servers_in_turn:
         skipped = [server for server in servers_to_try if server in failed_servers_in_turn]
         servers_to_try = [server for server in servers_to_try if server not in failed_servers_in_turn]
@@ -2427,9 +2449,7 @@ async def call_main_llm_stream(
             )
             if _retry_thinking_level:
                 _retry_input["thinking_level"] = _retry_thinking_level
-            _retry_input.update(resolve_reasoning_parameters(
-                reasoning_model_config, _retry_provider_prefix, effective_requested_reasoning,
-            ))
+            _retry_input.update(server_reasoning_parameters(_retry_provider_prefix, _retry_actual_model_id))
             _retry_attempt_id = uuid.uuid4().hex
             _retry_region = _configured_server_region(
                 original_model_id, _retry_provider_prefix, _retry_actual_model_id,
@@ -2606,9 +2626,7 @@ async def call_main_llm_stream(
         )
         if server_thinking_level:
             server_llm_input_details["thinking_level"] = server_thinking_level
-        server_llm_input_details.update(resolve_reasoning_parameters(
-            reasoning_model_config, server_provider_prefix, effective_requested_reasoning,
-        ))
+        server_llm_input_details.update(server_reasoning_parameters(server_provider_prefix, server_actual_model_id))
         
         # For openrouter, if the original model has provider_overrides configured, 
         # we need to pass the original model_id (e.g., "alibaba/qwen3-235b-a22b-2507") 
@@ -2725,6 +2743,14 @@ async def call_main_llm_stream(
 
         try:
             logger.info(f"{attempt_log_prefix} Attempting to call provider client")
+            if on_reasoning_dispatch is not None:
+                effort = server_llm_input_details.get(
+                    "reasoning_effort", (reasoning_model_config or {}).get("reasoning_effort"),
+                )
+                if effort != "instant" and (server_llm_input_details.get("thinking_level") or (
+                    effort not in {"none", "off"} and (effort or is_reasoning_model)
+                )):
+                    await on_reasoning_dispatch()
             if (original_model_id == MERCURY_MODEL and server_provider_prefix == "inception"
                     and first_substantive_timeout_seconds is not None):
                 raw_chunk_stream = _dispatch_with_substantive_deadline(
@@ -2738,7 +2764,11 @@ async def call_main_llm_stream(
                 # Success! Wrap stream with timeout for first chunk AND inter-chunk timeout
                 first_chunk_timeout_seconds = get_first_chunk_timeout_seconds(is_reasoning=is_reasoning_model)
                 inter_chunk_timeout_seconds = get_inter_chunk_timeout_seconds(is_reasoning=is_reasoning_model)
-                if sole_signature_route:
+                # The last server of the last model has no failover target either: a
+                # first-chunk timeout there only ends the turn, so wait like a sole route
+                # (seen when the primary route is out of quota and every call falls back).
+                last_route = final_model and len(attempted_servers) >= len(servers_to_try)
+                if sole_signature_route or last_route:
                     first_chunk_timeout_seconds = max(first_chunk_timeout_seconds, SOLE_ROUTE_FIRST_CHUNK_TIMEOUT_SECONDS)
                 if original_model_id == MERCURY_MODEL and first_substantive_timeout_seconds is not None:
                     # The generic idle watchdog must not cut a healthy HIGH

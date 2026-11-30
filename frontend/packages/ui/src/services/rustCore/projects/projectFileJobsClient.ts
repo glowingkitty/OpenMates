@@ -74,8 +74,8 @@ export function stepProjectFileJob(kind: ProjectFileJobEventKind, event: Record<
 
 /** Apply the user's accept/decline of a pending prompt. */
 export function decideProjectFileJob(chatId: string, operationId: string, accept: boolean,
-	privacy: ProjectFileJobPrivacyInputs): Promise<ProjectFileJobStep> {
-	return withServerSession(async () => (await unit()).request('decide', { chatId, operationId, accept, privacy }, { timeoutMs: DECIDE_TIMEOUT_MS }));
+	privacy: ProjectFileJobPrivacyInputs, shown: Record<string, unknown> | null = null): Promise<ProjectFileJobStep> {
+	return withServerSession(async () => (await unit()).request('decide', { chatId, operationId, accept, privacy, shown }, { timeoutMs: DECIDE_TIMEOUT_MS }));
 }
 
 /** Handle one assistant Project creation frame; resolves with the `project_create_result` payload to send, or null. */

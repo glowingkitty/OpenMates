@@ -254,7 +254,9 @@ def test_daily_llm_source_includes_disabled_feature_context() -> None:
     source = build_daily_llm_source(artifact)
     disabled_ids = {feature["id"] for feature in source["feature_availability"]["disabled_features"]}
 
-    assert {"platform:workflows", "platform:projects", "platform:tasks", "platform:plans", "platform:teams"} <= disabled_ids
+    assert {"platform:plans", "platform:teams"} <= disabled_ids
+    # Released through their own defaults: Workflows (22 Nov), Projects and Tasks (30 Nov).
+    assert {"platform:workflows", "platform:projects", "platform:tasks"}.isdisjoint(disabled_ids)
     assert {"platform:ios", "platform:macos", "platform:apple-watch"} <= disabled_ids
 
 
@@ -262,7 +264,7 @@ def test_pr_readiness_report_flags_currently_accessible_workspace_features(monke
     monkeypatch.setattr(
         _release_intelligence,
         "load_runtime_feature_availability_service",
-        lambda: FeatureAvailabilityService(list(PLATFORM_FEATURES), {"feature_overrides": {"enabled": ["platform:projects"], "disabled": []}}),
+        lambda: FeatureAvailabilityService(list(PLATFORM_FEATURES), {"feature_overrides": {"enabled": ["platform:plans"], "disabled": []}}),
     )
     monkeypatch.setattr(
         _release_intelligence,
@@ -274,20 +276,20 @@ def test_pr_readiness_report_flags_currently_accessible_workspace_features(monke
             sha="8888888888888888888888888888888888888888",
             short_sha="8888888",
             authored_at="2026-07-20T14:00:00+00:00",
-            subject="feat(projects): add project workspace source browser",
+            subject="feat(plans): add user plans to the planning workspace",
             body="",
-            changed_paths=["backend/core/api/app/routes/projects.py", "frontend/packages/ui/src/components/projects/ProjectsPage.svelte"],
+            changed_paths=["backend/core/api/app/routes/user_plans.py", "frontend/packages/ui/src/components/plans/PlansPage.svelte"],
             in_main=False,
             in_dev=True,
         )
     ]
 
     report = build_pr_readiness_report(commits=commits, daily_artifacts=[], base_ref="origin/main", head_ref="origin/dev")
-    projects = next(candidate for candidate in report["feature_candidates"] if candidate["id"] == "platform:projects")
+    plans = next(candidate for candidate in report["feature_candidates"] if candidate["id"] == "platform:plans")
 
-    assert projects["runtime_effective_enabled"] is True
-    assert projects["release_effective_enabled"] is False
-    assert projects["status"] == "currently_accessible"
+    assert plans["runtime_effective_enabled"] is True
+    assert plans["release_effective_enabled"] is False
+    assert plans["status"] == "currently_accessible"
     assert report["summary"]["currently_accessible_count"] >= 1
 
 
@@ -988,6 +990,22 @@ def test_newsletter_include_commits_from_weekly_source_uses_daily_candidates() -
     source = build_weekly_llm_source(weekly, [daily])
 
     assert newsletter_include_commits_from_source(source) == {"abc1234"}
+
+
+def test_collect_commits_omits_reserved_historical_paths(monkeypatch) -> None:
+    def fake_git_output(command, check=True):
+        if command[0] == "log":
+            return "\x1eabc1234\x1fabc1234\x1f2026-11-23T18:22:33+00:00\x1fchore: rename runner\x1fVerify the tracked path."
+        assert command[0] == "diff-tree"
+        return f"scripts/{_release_intelligence.RESERVED_NAME.upper()}_e2b.py\nscripts/e2b_repo_run.py\n"
+
+    monkeypatch.setattr(_release_intelligence, "git_output", fake_git_output)
+    commits = _release_intelligence.collect_commits(
+        since=None, until=None, from_ref="origin/main", to_ref="origin/dev",
+        main_ref="origin/main", dev_ref="origin/dev",
+    )
+
+    assert [commit.changed_paths for commit in commits] == [["scripts/e2b_repo_run.py"]]
 
 
 def test_collect_commits_keeps_date_bounds_with_from_ref(monkeypatch) -> None:

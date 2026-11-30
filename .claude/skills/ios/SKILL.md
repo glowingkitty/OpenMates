@@ -284,7 +284,16 @@ test solely to repair an export/upload.
 First submit `python3 scripts/ci_coordinator.py submit --mode apple-core` (core
 lanes), `--mode apple-unit` (XCTest) or `--mode apple-ui --spec
 OpenMatesUITests/<Class>[/<test>]` (XCUITest) and wait for it. Use the Mac only as
-the follow-up for TestFlight, physical device/APNs and real-account tests.
+the follow-up for TestFlight only (owner, Nov 2026: no Apple tests run on the Mac;
+`test-*`/`verify-*-startup` verbs refuse). Enqueue a TestFlight build with
+`python3 scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>` and end
+the turn: a waiter wakes the chat (one global queue shared with the host's other Apple projects, newest commit per
+app wins, clean checkout and disk pre-flight before each build).
+Submit one round's Apple jobs for one source within 60 seconds of each other (the
+coordinator collects the round that long): the first Xcode job builds and the other unit/UI jobs
+test its products instead of compiling again. At most 5 Apple jobs run at once (GitHub
+Free's macOS limit); the rest wait in the coordinator, and resubmitting the same check
+on a newer source replaces the older queued one. Never use the Mac as a CI runner.
 
 #### Remote Mac CLI verification loop
 

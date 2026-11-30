@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Tạo tờ rơi và trang chiếu",
+        "description": {
+          "text": "Lên kế hoạch và tạo tờ rơi, áp phích và trang chiếu sẵn sàng in theo đúng phong cách thương hiệu hoặc sự kiện, được tìm hiểu giúp bạn, có mã QR hoạt động và tệp PDF để in."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Lên kế hoạch bài nói tại hội nghị",
@@ -959,6 +967,12 @@
         "description": {
           "text": "Đọc thiết kế Figma và lấy cấu trúc, kiểu dáng và bàn giao mã."
         }
+      },
+      "author": {
+        "text": "Tạo thiết kế",
+        "description": {
+          "text": "Tạo tờ rơi, bài đăng hoặc bản mẫu có thể chỉnh sửa."
+        }
       }
     },
     "electronics": {
@@ -1671,12 +1685,6 @@
     },
     "tasks": {
       "skills": {
-        "create": {
-          "text": "Tạo nhiệm vụ",
-          "description": {
-            "text": "Tạo nhiệm vụ với tiêu đề, mô tả và người phụ trách."
-          }
-        },
         "search": {
           "text": "Tìm nhiệm vụ",
           "description": {
@@ -3038,6 +3046,9 @@
       "example_chat": {
         "text": "Trò chuyện mẫu"
       },
+      "sub_chat": {
+        "text": "Cuộc trò chuyện con"
+      },
       "shared_chat": {
         "text": "Trò chuyện được chia sẻ"
       },
@@ -3722,6 +3733,9 @@
     "loadMore": {
       "button": {
         "text": "Hiển thị thêm"
+      },
+      "account_total": {
+        "text": "{count} cuộc trò chuyện trong tài khoản"
       }
     },
     "latest_news": {
@@ -7109,6 +7123,11 @@
         "text": "Thu gọn {label}"
       }
     },
+    "tasks": {
+      "task": {
+        "text": "Nhiệm vụ"
+      }
+    },
     "diagrams": {
       "mermaid": {
         "text": "Sơ đồ Mermaid"
@@ -8074,6 +8093,21 @@
     },
     "design": {
       "embroidery": {
+        "progress_reading": {
+          "text": "Đang đọc hình…"
+        },
+        "progress_checking": {
+          "text": "Đang kiểm tra thiết kế…"
+        },
+        "progress_adjusting": {
+          "text": "Đang điều chỉnh thiết kế để thêu…"
+        },
+        "progress_stitching": {
+          "text": "Đang tạo mũi thêu và bản xem trước…"
+        },
+        "progress_saving": {
+          "text": "Đang lưu tệp máy thêu…"
+        },
         "threads": {
           "text": "Chỉ"
         },
@@ -8606,6 +8640,66 @@
     },
     "slides_remote_close": {
       "text": "Close remote"
+    },
+    "design_document": {
+      "export": {
+        "label": {
+          "text": "Tải thiết kế xuống"
+        },
+        "current_page": {
+          "text": "Trang hiện tại"
+        },
+        "all_pages": {
+          "text": "Tất cả các trang"
+        },
+        "image_unavailable": {
+          "text": "Một hình ảnh không có trên thiết bị này. Hãy mở trang, đợi hình ảnh tải xong rồi thử lại."
+        },
+        "failed": {
+          "text": "Không tải được thiết kế xuống. Hãy thử lại."
+        }
+      },
+      "editor": {
+        "edit": {
+          "text": "Chỉnh sửa thiết kế"
+        },
+        "save": {
+          "text": "Lưu thiết kế"
+        },
+        "view": {
+          "text": "Xem thiết kế"
+        },
+        "add_page": {
+          "text": "Thêm trang"
+        },
+        "remove_page": {
+          "text": "Xóa trang"
+        },
+        "add_text": {
+          "text": "Thêm văn bản"
+        },
+        "add_rectangle": {
+          "text": "Thêm hình chữ nhật"
+        },
+        "remove_layer": {
+          "text": "Xóa lớp"
+        },
+        "undo": {
+          "text": "Hoàn tác"
+        },
+        "redo": {
+          "text": "Làm lại"
+        },
+        "text_field": {
+          "text": "Văn bản"
+        },
+        "save_failed": {
+          "text": "Không thể lưu thiết kế."
+        },
+        "unsupported": {
+          "text": "Không thể hiển thị thiết kế này."
+        }
+      }
     }
   },
   "embeds_input": {},
@@ -11010,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "Bạn là chuyên gia lập trình."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Tạo tờ rơi và trang chiếu",
+      "description": {
+        "text": "Lên kế hoạch và tạo tờ rơi, áp phích và trang chiếu sẵn sàng in theo đúng phong cách thương hiệu hoặc sự kiện, được tìm hiểu giúp bạn, có mã QR hoạt động và tệp PDF để in."
+      },
+      "process": {
+        "text": "- Trước tiên tìm đúng hướng dẫn thiết kế: hướng dẫn bạn nêu hoặc chia sẻ, hoặc với sự kiện, câu lạc bộ hay thương hiệu nhận ra được, bộ hướng dẫn phong cách chính thức trên mạng (màu, phông chữ, quy tắc logo)\n- Cho biết trong vài dòng đang dùng hướng dẫn nào và lấy từ đâu\n- Chỉ hỏi những gì thực sự còn thiếu, như kích thước (A4, A3, trang chiếu), ngôn ngữ hoặc mã QR dẫn tới đâu\n- Tạo thiết kế trên lưới gọn gàng với một tiêu đề rõ ràng, chữ dễ đọc và mã QR thật, quét được\n- Kiểm tra như một nhà thiết kế: thứ bậc, căn chỉnh, chồng lấn, độ tương phản, lề và mức sẵn sàng để in, rồi sửa những gì tìm thấy\n- Hướng dẫn cách in: PDF 300 dpi với lề tràn 3 mm cho nhà in"
       }
     },
     "events_plan_conference_talk": {
@@ -21098,7 +21201,7 @@
       "text": "Dùng thử miễn phí"
     },
     "version_title": {
-      "text": "v0.32"
+      "text": "v0.33"
     },
     "domain_not_allowed": {
       "text": "Tên miền e-mail không được phép."
@@ -21892,9 +21995,6 @@
     }
   },
   "voicecall": {
-    "start_hint": {
-      "text": "Cuộc gọi dùng phiên âm Mistral, giọng ElevenLabs v4 Turbo, định tuyến AI thông thường của OpenMates và tính phí theo mức sử dụng."
-    },
     "privacy_description": {
       "text": "Mistral chuyển âm thanh micrô của bạn thành văn bản; ElevenLabs v4 Turbo tạo giọng trợ lý từ văn bản trả lời và cài đặt giọng nói. Cuộc trò chuyện dùng cơ chế định tuyến AI và kỹ năng thông thường của OpenMates. Nhà cung cấp có thể lưu dữ liệu yêu cầu theo chính sách của họ."
     },

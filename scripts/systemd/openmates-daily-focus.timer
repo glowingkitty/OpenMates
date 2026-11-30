@@ -1,0 +1,10 @@
+[Unit]
+Description=OpenMates weekday focus message at 11:00 Berlin time
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 11:00:00 Europe/Berlin
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -13,7 +13,7 @@ final class FocusPhaseNativeUITests: XCTestCase {
     // contract-test: supporting surface=gui.apple assertions=focus-modes.phases,focus-modes.history-events,focus-modes.history-side-effects,chats.surface.semantic-parity
     func testCatalogHistoryLinkOpensNativePhasesAndRequirements() {
         let app = launch()
-        let history = app.scrollViews["chat-history-container"]
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         let links = history.buttons.matching(identifier: "focus-phase-details-link")
         XCTAssertTrue(links.firstMatch.waitForExistence(timeout: 15))
         XCTAssertEqual(links.count, 2)
@@ -64,7 +64,7 @@ final class FocusPhaseNativeUITests: XCTestCase {
     // contract-test: supporting surface=gui.apple assertions=focus-modes.phases,focus-modes.history-events,focus-modes.history-side-effects,chats.surface.semantic-parity
     func testProjectHistoryLinkDecryptsAndRendersProjectPhaseRequirements() {
         let app = launch()
-        let history = app.scrollViews["chat-history-container"]
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         let links = history.buttons.matching(identifier: "focus-phase-details-link")
         XCTAssertTrue(links.element(boundBy: 1).waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["focus-pill-body"].exists)

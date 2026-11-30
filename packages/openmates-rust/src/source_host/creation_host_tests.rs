@@ -117,6 +117,7 @@ fn run_with(sources: Vec<SourceHostRunSource>) -> SourceHostRun {
         state_dir: PathBuf::from("/state"),
         credential_sync: None,
         enable_commands: false,
+        publish_landed: false,
     }
 }
 
@@ -166,6 +167,7 @@ fn hosted(source_id: &str, root: &Path) -> HostedSource {
             policy_source: None,
         },
         target_branch: None,
+        publish_landed: false,
     }
 }
 

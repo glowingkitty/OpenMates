@@ -1,0 +1,231 @@
+"""Allowlisted Mac dev-cache cleanup: only listed cache roots are cleared, all else is refused.
+
+Runs against a fake home folder in tmp_path; nothing touches a real Mac.
+"""
+# contract-test-file: tooling
+
+import importlib
+import io
+import os
+import plistlib
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+@pytest.fixture
+def cleanup():
+    return importlib.import_module('_apple_dev_cache_cleanup')
+
+
+def _file(path: Path, size: int = 10) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b'x' * size)
+    return path
+
+
+def _archive(home: Path, day: str, name: str, bundle: str, mtime: int) -> Path:
+    archive = home / 'Library/Developer/Xcode/Archives' / day / f'{name}.xcarchive'
+    archive.mkdir(parents=True)
+    with (archive / 'Info.plist').open('wb') as handle:
+        plistlib.dump({'ApplicationProperties': {'CFBundleIdentifier': bundle}}, handle)
+    os.utime(archive, (mtime, mtime))
+    return archive
+
+
+@pytest.fixture
+def home(tmp_path):
+    home = tmp_path / 'Users' / 'owner'
+    _file(home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc/Build/x.o')
+    _file(home / 'Library/Developer/Xcode/DerivedData/Other-def/Index/y')
+    _file(home / 'Library/Caches/com.apple.dt.Xcode/cache.db')
+    _file(home / 'Library/Caches/org.swift.swiftpm/repositories/pkg/HEAD')
+    _file(home / 'Library/org.swift.swiftpm/cache/manifest')
+    _file(home / 'Library/org.swift.swiftpm/security/fingerprints/pkg.json')
+    _file(home / 'Library/org.swift.swiftpm/configuration/mirrors.json')
+    _file(home / 'Library/Developer/CoreSimulator/Caches/dyld/cache')
+    _file(home / 'Library/Developer/CoreSimulator/Devices/DEVICE-1/data/app.db')
+    for version in ('16.4 (20E247)', '17.5 (21F79)', '18.1 (22B83)'):
+        _file(home / 'Library/Developer/Xcode/iOS DeviceSupport' / version / 'Symbols/lib')
+    for version in ('10.0 (21R355)', '11.1 (22S81)'):
+        _file(home / 'Library/Developer/Xcode/watchOS DeviceSupport' / version / 'Symbols/lib')
+    _file(home / '.npm/_cacache/index-v5/aa')
+    _file(home / 'Library/Caches/pnpm/metadata/x.json')
+    _file(home / 'Library/pnpm/store/v3/files/ab')
+    _file(home / 'Documents/taxes.pdf')
+    _file(home / 'Pictures/original.heic')
+    for i in range(4):
+        _archive(home, f'2026-11-2{i}', f'OpenMates {i}', 'org.openmates.app', 1_700_000_000 + i)
+    _archive(home, '2026-11-20', 'OtherApp', 'com.example.other', 1_600_000_000)
+    return home
+
+
+@pytest.fixture
+def checkout(tmp_path):
+    root = tmp_path / 'OpenMates'
+    _file(root / 'Cargo.toml')
+    _file(root / 'target/CACHEDIR.TAG')
+    _file(root / 'target/debug/incremental/x')
+    _file(root / 'packages/openmates-rust/Cargo.toml')
+    _file(root / 'packages/openmates-rust/target/CACHEDIR.TAG')
+    _file(root / 'packages/openmates-rust/src/lib.rs')
+    _file(root / 'docs/target/notes.md')  # a 'target' folder that is not Cargo output
+    tmp = root / 'build/testflight-tmp'
+    for i in range(3):
+        run = tmp / f'openmates-testflight-run{i}'
+        _file(run / 'OpenMates.xcarchive/Info.plist')
+        os.utime(run, (1_700_000_000 + i,) * 2)
+    _file(tmp / 'unrelated/keep.txt')
+    return root
+
+
+def _paths(items):
+    return {str(path) for _name, path, _reason in items}
+
+
+def test_plan_selects_only_allowlisted_items(cleanup, home, checkout):
+    items, refused = cleanup.plan(home, checkout)
+    expected = {
+        home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc',
+        home / 'Library/Developer/Xcode/DerivedData/Other-def',
+        home / 'Library/Caches/com.apple.dt.Xcode/cache.db',
+        home / 'Library/Caches/org.swift.swiftpm/repositories',
+        home / 'Library/org.swift.swiftpm/cache/manifest',
+        home / 'Library/Developer/CoreSimulator/Caches/dyld',
+        home / 'Library/Developer/Xcode/iOS DeviceSupport/16.4 (20E247)',
+        home / '.npm/_cacache/index-v5',
+        home / 'Library/Caches/pnpm/metadata',
+        home / 'Library/pnpm/store/v3',
+        home / 'Library/Developer/Xcode/Archives/2026-11-20/OpenMates 0.xcarchive',
+        home / 'Library/Developer/Xcode/Archives/2026-11-21/OpenMates 1.xcarchive',
+        checkout / 'target',
+        checkout / 'packages/openmates-rust/target',
+        checkout / 'build/testflight-tmp/openmates-testflight-run0',
+    }
+    assert _paths(items) == {str(p) for p in expected}
+    assert refused == []
+
+
+def test_run_deletes_allowlisted_and_keeps_everything_else(cleanup, home, checkout, monkeypatch):
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 5 * 1000 ** 3)
+    out = io.StringIO()
+    cleanup.run(home, checkout, out=out)
+    log = out.getvalue()
+    assert 'dev_cache_cleanup_dry_run' in log and 'dev_cache_cleanup_free_after' in log
+    assert log.index('dev_cache_cleanup_dry_run') < log.index('dev_cache_cleanup_removed')
+    assert not (home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc').exists()
+    assert not (home / 'Library/Developer/CoreSimulator/Caches/dyld').exists()
+    assert not (checkout / 'target').exists()
+    # Roots stay, newest versions/archives stay, protected data stays.
+    for kept in ('Library/Developer/Xcode/DerivedData',
+                 'Library/Developer/CoreSimulator/Devices/DEVICE-1/data/app.db',
+                 'Library/Developer/Xcode/iOS DeviceSupport/17.5 (21F79)',
+                 'Library/Developer/Xcode/iOS DeviceSupport/18.1 (22B83)',
+                 'Library/Developer/Xcode/watchOS DeviceSupport/10.0 (21R355)',
+                 'Library/Developer/Xcode/Archives/2026-11-22/OpenMates 2.xcarchive',
+                 'Library/Developer/Xcode/Archives/2026-11-23/OpenMates 3.xcarchive',
+                 'Library/Developer/Xcode/Archives/2026-11-20/OtherApp.xcarchive',
+                 'Library/org.swift.swiftpm/security/fingerprints/pkg.json',
+                 'Library/org.swift.swiftpm/configuration/mirrors.json',
+                 'Documents/taxes.pdf', 'Pictures/original.heic'):
+        assert (home / kept).exists(), kept
+    assert (checkout / 'packages/openmates-rust/src/lib.rs').exists()
+    assert (checkout / 'docs/target/notes.md').exists()
+    assert (checkout / 'build/testflight-tmp/openmates-testflight-run2').exists()
+    assert (checkout / 'build/testflight-tmp/unrelated/keep.txt').exists()
+
+
+def test_run_skips_when_enough_free_space(cleanup, home, monkeypatch):
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 50 * 1000 ** 3)
+    out = io.StringIO()
+    assert cleanup.run(home, out=out) == 0
+    assert 'skipped' in out.getvalue()
+    assert (home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc').exists()
+
+
+def test_dry_run_deletes_nothing(cleanup, home, monkeypatch):
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1)
+    out = io.StringIO()
+    cleanup.run(home, dry_run=True, out=out)
+    assert 'dev_cache_cleanup_dry_run' in out.getvalue()
+    assert 'dev_cache_cleanup_removed' not in out.getvalue()
+    assert (home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc').exists()
+
+
+@pytest.mark.parametrize('rel', [
+    'Documents/taxes.pdf', 'Documents', 'Pictures/original.heic', 'Desktop',
+    'Library/Developer/CoreSimulator/Devices', 'Library/Developer/CoreSimulator/Devices/DEVICE-1',
+    'Library/Developer/CoreSimulator', 'Library/Developer/Xcode', 'Library/Caches',
+    'Library/org.swift.swiftpm/security', 'Library/Developer/Xcode/Archives/2026-11-20/OtherApp.xcarchive',
+    'Library/Developer/Xcode/DerivedData/OpenMates-abc/Build/x.o',  # deeper than one level
+])
+def test_paths_outside_the_allowlist_are_refused(cleanup, home, rel):
+    assert cleanup.refuse_reason(home / rel, home) != ''
+
+
+def test_home_and_parents_are_refused(cleanup, home):
+    for path in (home, home.parent, Path('/')):
+        assert cleanup.refuse_reason(path, home) != ''
+    assert cleanup.refuse_reason(home / 'Library/Developer/Xcode/DerivedData/../../../Documents', home) != ''
+    assert cleanup.refuse_reason('relative/path', home) != ''
+
+
+def test_symlink_escaping_a_root_is_refused_and_its_target_survives(cleanup, home, monkeypatch):
+    escape = home / 'Library/Developer/Xcode/DerivedData/escape'
+    escape.symlink_to(home / 'Documents')
+    assert cleanup.refuse_reason(escape, home) == 'symlink refused'
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1)
+    out = io.StringIO()
+    cleanup.run(home, out=out)
+    assert 'reason=symlink refused' in out.getvalue()
+    assert (home / 'Documents/taxes.pdf').exists()
+    assert escape.is_symlink()
+
+
+def test_symlinked_root_is_refused_entirely(cleanup, home, monkeypatch):
+    real = home / 'Library/Caches/org.swift.swiftpm'
+    real.rename(home / 'moved')
+    real.symlink_to(home / 'Documents')
+    items, refused = cleanup.plan(home)
+    assert not any(str(path).startswith(str(real)) for _n, path, _r in items)
+    assert any(name == 'swiftpm-caches' for name, _p, _r in refused)
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1)
+    cleanup.run(home, out=io.StringIO())
+    assert (home / 'Documents/taxes.pdf').exists()
+
+
+def test_nested_symlink_inside_a_cache_is_not_followed(cleanup, home, monkeypatch):
+    inner = home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc/link'
+    inner.symlink_to(home / 'Pictures')
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1)
+    cleanup.run(home, out=io.StringIO())
+    assert not (home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc').exists()
+    assert (home / 'Pictures/original.heic').exists()
+
+
+def test_undeletable_item_is_reported_and_cleanup_continues(cleanup, home, monkeypatch):
+    real_rmtree = cleanup.shutil.rmtree
+    locked = home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc'
+
+    def rmtree(path, *args, **kwargs):
+        if Path(path) == locked:
+            raise PermissionError('locked')
+        return real_rmtree(path, *args, **kwargs)
+
+    monkeypatch.setattr(cleanup.shutil, 'rmtree', rmtree)
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1)
+    out = io.StringIO()
+    cleanup.run(home, out=out)
+    assert 'dev_cache_cleanup_failed rule=derived-data' in out.getvalue()
+    assert locked.exists()
+    assert not (home / 'Library/Developer/CoreSimulator/Caches/dyld').exists()
+
+
+def test_release_command_embeds_the_cleanup_module():
+    guard = importlib.import_module('apple_no_delete_guard')
+    command = guard.release_command()
+    assert 'CLEANUP_CODE = None' not in command
+    assert 'FREE_SPACE_THRESHOLD_BYTES' in command

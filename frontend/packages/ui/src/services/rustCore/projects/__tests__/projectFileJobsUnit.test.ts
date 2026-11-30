@@ -35,6 +35,8 @@ describe('projectFileJobs handlers', () => {
 			project_file_job_set_mappings: vi.fn(() => { calls.push('mappings'); }),
 			project_file_job_set_privacy: vi.fn(async () => { calls.push('privacy'); }),
 			project_create_step: vi.fn(),
+			answer_project_sandbox_key_request: vi.fn(),
+			describe_project_sandbox_commit: vi.fn(),
 		};
 		const { handlers, release } = setup(client);
 		const event = { chat_id: 'c1', operation_id: 'op1' };
@@ -45,10 +47,11 @@ describe('projectFileJobs handlers', () => {
 		expect(client.project_file_job_set_privacy).toHaveBeenCalledWith('h1', 4, 'c1', 'p1', true, '[{"r":1}]', null);
 		expect(client.project_file_job_step).toHaveBeenCalledWith('h1', 4, 'project_file_operation_request', JSON.stringify(event), true);
 		calls.length = 0;
-		const decided = await handlers.decide({ chatId: 'c1', operationId: 'op1', accept: false, privacy }, SIGNAL);
+		const shown = { kind: 'write', operation_id: 'op1', chat_id: 'c1', project_id: 'p1', proposal_commitment: 'd' };
+		const decided = await handlers.decide({ chatId: 'c1', operationId: 'op1', accept: false, privacy, shown }, SIGNAL);
 		expect(decided.prompts).toEqual([]);
 		expect(calls).toEqual(['mappings', 'privacy', 'decide']);
-		expect(client.project_file_job_decide).toHaveBeenCalledWith('h1', 4, 'c1', 'op1', false);
+		expect(client.project_file_job_decide).toHaveBeenCalledWith('h1', 4, 'c1', 'op1', false, JSON.stringify(shown));
 		expect(release).toHaveBeenCalledTimes(2);
 	});
 

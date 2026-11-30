@@ -121,7 +121,7 @@ final class HistoryWelcomeComponentUITests: XCTestCase {
         XCTAssertTrue(transcript.waitForExistence(timeout: 5))
         let initial = transcript.value as? String ?? ""
         XCTAssertTrue(initial.contains("total=160")); XCTAssertTrue(initial.contains("rendered=50"))
-        let scroll = app.scrollViews["chat-history-container"].firstMatch
+        let scroll = app.descendants(matching: .any)["chat-history-container"].firstMatch
         for _ in 0..<12 {
             if (transcript.value as? String ?? "") != initial { break }
             scroll.swipeDown()
@@ -430,7 +430,7 @@ final class HistoryWelcomeComponentUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [landscapeReady], timeout: 8), .completed,
             "Workspace acceptance requires the actual wide mounted viewport")
         let card = app.buttons["embed-preview"].firstMatch
-        let scroll = app.scrollViews["chat-history-container"].firstMatch
+        let scroll = app.descendants(matching: .any)["chat-history-container"].firstMatch
         let anchor = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Workspace result reference")).firstMatch
         func targetIsFullyVisible() -> Bool {
             guard card.exists, anchor.exists else { return false }

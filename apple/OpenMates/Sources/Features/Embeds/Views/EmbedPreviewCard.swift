@@ -2,6 +2,8 @@
 // Assertions: chats.layout.responsive-history,
 //             chats.rendering.inline-entity-interaction,
 //             chats.rendering.skill-card-call-order
+// Specification: specifications/features/shared-embed-fullscreen/specification.yml
+// Assertions: shared-embed-fullscreen.content
 // Specification: specifications/architecture/app-skill-execution/specification.yml
 // Assertions: app-skills.progress.live-status
 //
@@ -419,9 +421,20 @@ struct EmbedPreviewCard: View {
         }
     }
 
+    /// Web `usesResultShell`: content embeds (not app skill executions or
+    /// searches) get the corner tile and the result identity layout.
+    private var usesContentShell: Bool {
+        variant == .compact && EmbedChromeKind.usesCompactHeader(embed, hasCustomPresentation: false)
+    }
+
     @ViewBuilder
     private var previewLayout: some View {
-        if embedType == .recording, embed.status == .finished {
+        if usesContentShell {
+            EmbedContentPreviewShell(appId: appId, identity: .of(embedType), title: statusTitle,
+                                     subtitle: statusSubtitle, faviconURL: faviconURL) {
+                contentArea
+            }
+        } else if embedType == .recording, embed.status == .finished {
             // RecordingRenderer owns the finished recording's web-parity
             // details + BasicInfosBar composition so playback state can drive
             // the footer play button without duplicating a second header.
@@ -490,7 +503,7 @@ struct EmbedPreviewCard: View {
                     isPIIRevealed: embedPIIRevealed,
                     previewVariant: variant
                 )
-                .padding(.horizontal, hasFullWidthDetails || embedType == .recording ? 0 : .spacing10)
+                .padding(.horizontal, usesContentShell || hasFullWidthDetails || embedType == .recording ? 0 : .spacing10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if embed.status == .processing && embedType != .mindmapsMindmap && embedType != .codeCode {
                 processingView
@@ -509,9 +522,10 @@ struct EmbedPreviewCard: View {
                     isPIIRevealed: embedPIIRevealed,
                     previewVariant: variant
                 )
+                    // The result shell already insets media past the corner tile.
                     .padding(
                         .horizontal,
-                        hasFullWidthDetails || embedType == .recording
+                        usesContentShell || hasFullWidthDetails || embedType == .recording
                             ? 0
                             : .spacing10
                     )
@@ -689,6 +703,9 @@ struct EmbedPreviewCard: View {
         case .weatherForecast: return AppStrings.weatherForecast
         case .travelFlight: return "Flight Track"
         default: break
+        }
+        if embedType == .designDocument {
+            return firstString(in: embed.rawData ?? [:], keys: ["title"]) ?? EmbedType.designDocument.displayName
         }
         if embedType == .docsDoc {
             return firstString(in: embed.rawData ?? [:], keys: ["filename", "title"])

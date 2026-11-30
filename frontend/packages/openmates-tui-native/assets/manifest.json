@@ -9,7 +9,7 @@
     {
       "path": "assets/cli-command-catalog.json",
       "source": "config/cli-command-catalog.json",
-      "sha256": "ab480d485a4e98d1825894ab8b59cc7397f50b28b3fa9ee90edb1671150a0498"
+      "sha256": "5344bca6fcc257754b7e76e981a03b02b1be320d08926aaa108b2dfe65ab129f"
     },
     {
       "path": "assets/example-chat-index.json",
@@ -73,8 +73,8 @@
     },
     {
       "path": "assets/selfhost/core/docker-compose.selfhost.yml",
-      "source": "frontend/packages/openmates-cli/templates/core/docker-compose.selfhost.yml",
-      "sha256": "a462d51defeebdda9fbf672fa51975344e7334279c996f698d2fdc90cf90f455"
+      "source": "backend/core/docker-compose.selfhost.yml",
+      "sha256": "70b945273087fa1b5b91588b83fedb39c2beee4c4e68e0f71c6eaf9dfe9d6ba6"
     },
     {
       "path": "assets/selfhost/core/monitoring/alertmanager/alertmanager.yml",
@@ -94,12 +94,12 @@
     {
       "path": "assets/selfhost/preview/docker-compose.preview.yml",
       "source": "frontend/packages/openmates-cli/templates/preview/docker-compose.preview.yml",
-      "sha256": "adb5c388ca07897c23c091b89fdbc1e706e1f84b6ae781eb2d3c9c13f187084e"
+      "sha256": "6df7ad2a3b14c86c335cd5bd7cc1f988e003534ca47b9b73618e5d2a4d61756d"
     },
     {
       "path": "assets/selfhost/upload/docker-compose.yml",
       "source": "frontend/packages/openmates-cli/templates/upload/docker-compose.yml",
-      "sha256": "a35eceb7341c75d6629cbf38979f9d3fb7cb1db9c74301cfec62573ef155950a"
+      "sha256": "49141236229de98c22150392045b79f653bd40a6df6ffcd59189dfc92906628e"
     },
     {
       "path": "tests/crypto_fixtures/chat_completion_recovery_vectors.json",

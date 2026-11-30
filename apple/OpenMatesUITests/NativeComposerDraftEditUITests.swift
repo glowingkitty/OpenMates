@@ -188,7 +188,7 @@ final class NativeComposerDraftEditUITests: XCTestCase {
     func testChatFocusAndExpansionDimTranscriptAndOutsideCancelRestoreDraft() {
         let app = launchComposerSendFixture(outcome: "accepted")
         let editor = editor(in: app)
-        let history = app.scrollViews["chat-history-container"].firstMatch
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 8))
         guard RealAccountUITestSupport.focusForTextEntry(editor, in: app, identifier: "message-editor") else { return }
         let field = element(in: app, identifier: "message-field")
@@ -504,7 +504,7 @@ final class NativeComposerDraftEditUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertEqual(editor.value as? String, draft)
         XCTAssertTrue(backdrop.waitForNonExistence(timeout: 5))
-        let history = app.scrollViews["chat-history-container"].firstMatch
+        let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 5))
         let suggestions = app.buttons.matching(identifier: "follow-up-suggestion-item")
         if let latest = NativeUITestElementResolution.visible(

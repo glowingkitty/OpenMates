@@ -9,15 +9,6 @@
 
 import SwiftUI
 
-enum NewsPreviewLayout {
-    // .news-preview-image is fixed at 150x171, translated 20px to the card edge.
-    static let imageWidth: CGFloat = 150
-    static let imageHeight: CGFloat = 171
-    static func descriptionWidth(containerWidth: CGFloat, hasImage: Bool) -> CGFloat {
-        max(0, containerWidth - (hasImage ? imageWidth : 0))
-    }
-}
-
 struct NewsEmbedRenderer: View {
     let data: [String: AnyCodable]?
     let mode: EmbedDisplayMode
@@ -38,35 +29,34 @@ struct NewsEmbedRenderer: View {
         if mode == .fullscreen {
             WebsiteEmbedRenderer(data: data, mode: mode)
         } else {
-            GeometryReader { bounds in
-                HStack(alignment: .top, spacing: 0) {
-                    if let description {
-                        Text(description).font(.omSmall).fontWeight(.medium).foregroundStyle(Color.grey70)
-                            .lineSpacing(2.1).padding(.vertical, 1.05).lineLimit(6)
-                            .frame(width: NewsPreviewLayout.descriptionWidth(containerWidth: bounds.size.width,
-                                                                          hasImage: imageURL != nil), alignment: .topLeading)
-                            .padding(.top, .spacing5)
-                            .accessibilityIdentifier("news-preview-description")
-                    }
-                    if let imageURL {
-                        CachedRemoteImage(url: imageURL, onFailure: {
-                            imageLoaded = false
-                            imageFailed = true
-                        }, onSuccess: { imageLoaded = true }) { image in
-                            image.resizable().aspectRatio(contentMode: .fill)
-                        } placeholder: { Color.grey20 }
-                        .frame(width: description == nil ? bounds.size.width : NewsPreviewLayout.imageWidth,
-                               height: description == nil ? bounds.size.height : NewsPreviewLayout.imageHeight)
+            // ResultEmbedCard compact (<=400pt): media alone; the description
+            // only fills the media area when there is no image.
+            Group {
+                if let imageURL {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay {
+                            CachedRemoteImage(url: imageURL, onFailure: {
+                                imageLoaded = false
+                                imageFailed = true
+                            }, onSuccess: { imageLoaded = true }) { image in
+                                image.resizable().aspectRatio(contentMode: .fill)
+                            } placeholder: { Color.grey20 }
+                        }
                         .clipped()
-                        .contentShape(Rectangle())
-                        .offset(x: description == nil ? 0 : 20)
-                        // Publish the clipped viewport, not the aspect-fill
-                        // image's larger underlying accessibility bounds.
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(EmbedFieldReader.string(data ?? [:], keys: ["title"]) ?? AppStrings.search)
-                        .accessibilityIdentifier("news-preview-image")
-                        .accessibilityValue(imageLoaded ? "loaded" : "loading")
-                    }
+                    .contentShape(Rectangle())
+                    // Publish the clipped viewport, not the aspect-fill
+                    // image's larger underlying accessibility bounds.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(EmbedFieldReader.string(data ?? [:], keys: ["title"]) ?? AppStrings.search)
+                    .accessibilityIdentifier("news-preview-image")
+                    .accessibilityValue(imageLoaded ? "loaded" : "loading")
+                } else if let description {
+                    Text(description).font(.omXs).foregroundStyle(Color.fontSecondary).lineLimit(3)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(.top, .spacing2)
+                        .accessibilityIdentifier("news-preview-description")
                 }
             }
             .task(id: data?["url"]?.value as? String) { imageLoaded = false; imageFailed = false }

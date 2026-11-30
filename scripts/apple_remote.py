@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Callable, Sequence
 
 import apple_no_delete_guard as no_delete_guard
+import mac_testflight_queue
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -2282,6 +2283,9 @@ try:
         "-configuration", "Release", "-destination", archive_destination,
         "-derivedDataPath", str(pathlib.Path(derived) / "DerivedData"),
         "-archivePath", str(archive_path),
+        # Same as the release archive (apple_testflight_release.py): the Build
+        # OpenMatesCore phases run cargo and write the core into DERIVED_FILE_DIR.
+        "ENABLE_USER_SCRIPT_SANDBOXING=NO",
         "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "archive",
     ]
     result = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=1800)
@@ -4412,52 +4416,14 @@ def upload_testflight_watch_command(
     return release_preflight_then_upload_command(release_archive_preflight_command("watchos"), upload_command)
 
 
-def deploy_latest_testflight_command(
-    branch: str,
-    internal_only: bool,
-    *,
-    api_key_path: str | None = None,
-    api_key_id: str | None = None,
-    api_issuer_id: str | None = None,
-    whats_new: str | None = None,
-    whats_new_locale: str = "en-US",
-) -> str:
-    builds_command = app_store_builds_command(
-        "org.openmates.app",
-        limit=50,
-        scan_all_builds=True,
-        api_key_path=api_key_path,
-        api_key_id=api_key_id,
-        api_issuer_id=api_issuer_id,
-    )
-    next_build_command = shell_join(["python3", "-c", NEXT_UNIFIED_BUILD_NUMBER_SCRIPT])
-    select_build_number_command = (
-        f'OPENMATES_UNIFIED_BUILD_NUMBER="$({builds_command} | {next_build_command})"'
-        ' && test -n "$OPENMATES_UNIFIED_BUILD_NUMBER"'
-        ' && export OPENMATES_UNIFIED_BUILD_NUMBER'
-        ' && printf "unified_build_number=%s\\n" "$OPENMATES_UNIFIED_BUILD_NUMBER"'
-    )
-    commands = [
-        sync_repo_command(branch),
-        select_build_number_command,
-        upload_testflight_ios_command(
-            internal_only,
-            api_key_path=api_key_path,
-            api_key_id=api_key_id,
-            api_issuer_id=api_issuer_id,
-            whats_new=whats_new,
-            whats_new_locale=whats_new_locale,
-        ),
-        upload_testflight_macos_command(
-            internal_only,
-            api_key_path=api_key_path,
-            api_key_id=api_key_id,
-            api_issuer_id=api_issuer_id,
-            whats_new=whats_new,
-            whats_new_locale=whats_new_locale,
-        ),
-    ]
-    return " && ".join(commands)
+def release_scripts() -> dict[str, str]:
+    """Embedded scripts the fixed release helper runs on the Mac, keyed by constant name."""
+    return {
+        "APP_STORE_BUILDS_SCRIPT": APP_STORE_BUILDS_SCRIPT,
+        "NEXT_UNIFIED_BUILD_NUMBER_SCRIPT": NEXT_UNIFIED_BUILD_NUMBER_SCRIPT,
+        "RELEASE_ARCHIVE_PREFLIGHT_SCRIPT": RELEASE_ARCHIVE_PREFLIGHT_SCRIPT,
+        "TESTFLIGHT_IOS_SCRIPT": TESTFLIGHT_IOS_SCRIPT,
+    }
 
 
 def ensure_ios_distribution_certificate_command(
@@ -4729,6 +4695,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Force-sync the remote checkout and upload latest iOS, watchOS, and macOS builds to TestFlight",
     )
     deploy_testflight_parser.add_argument("--branch", default="dev", help="Remote origin branch to deploy, default: dev")
+    deploy_testflight_parser.add_argument("--commit", required=True, help="Full 40-character commit to build and upload")
     deploy_testflight_parser.add_argument(
         "--external-capable",
         action="store_true",
@@ -4890,6 +4857,13 @@ def validated_native_request(path: str, bundle: str | None) -> dict[str, str]:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        mac_testflight_queue.refuse_mac_test(
+            args.command, shell_join(strip_command_separator(getattr(args, "remote_command", None) or getattr(args, "repo_command", None) or [])))
+        mac_testflight_queue.require_queue_worker(args.command)
+    except mac_testflight_queue.QueueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     no_delete_guard.require_safe_operation(args.command)
     if args.command == "run":
         no_delete_guard.require_safe_command(shell_join(strip_command_separator(args.remote_command)))
@@ -5096,20 +5070,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "deploy-latest-testflight":
             notes_options = testflight_notes_options(args)
             require_app_store_connect_api_options(api_options, "deploy-latest-testflight --whats-new")
-            return run_remote(
-                config,
-                repo_command(config, [
-                    "bash",
-                    "-lc",
-                    deploy_latest_testflight_command(
-                        args.branch,
-                        not args.external_capable,
-                        **api_options,
-                        **notes_options,
-                    ),
-                ]),
-                allow_destructive=True,
-            )
+            if not config.repo_path:
+                raise AppleRemoteError("Set OPENMATES_APPLE_REPO_PATH or local repo_path for release operations")
+            request = {
+                "repo": config.repo_path,
+                "branch": args.branch,
+                "commit": args.commit,
+                "internal_only": not args.external_capable,
+                "whats_new_b64": encoded_testflight_whats_new(notes_options["whats_new"]),
+                "whats_new_locale": notes_options["whats_new_locale"],
+                **api_options,
+            }
+            result = subprocess.run(ssh_command(config, no_delete_guard.release_command()),
+                                    input=json.dumps(request), capture_output=True, text=True,
+                                    timeout=7200, check=False)
+            if result.stdout:
+                print(result.stdout.strip())
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
+            if result.returncode == 77:
+                no_delete_guard.block("Typed release operation encountered a repository-scope stop; retained remote evidence: " + result.stdout[:4000])
+            return result.returncode
         if args.command == "ensure-ios-distribution-certificate":
             return run_remote(
                 config,

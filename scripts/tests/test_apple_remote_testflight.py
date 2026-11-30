@@ -6,11 +6,13 @@ late Xcode archive failure. The remote Mac must not need a logged-in Xcode
 account when App Store Connect API credentials and generated profiles are the
 intended source of truth.
 """
+# contract-test-file: tooling
 
 from __future__ import annotations
 
 import base64
 import importlib.util
+import re
 import subprocess
 import sys
 from argparse import Namespace
@@ -71,32 +73,6 @@ def test_created_profiles_use_decoded_installed_uuid_for_export() -> None:
     assert "profile_data = decoded_profile(profile_path)" in script
     assert "installed_uuid = profile_data.get(\"UUID\") if profile_data else None" in script
     assert "profile_names[identifier] = installed_uuid or profile_uuid" in script
-
-
-def test_deploy_latest_testflight_syncs_then_uploads_ios_and_macos() -> None:
-    apple_remote = load_apple_remote()
-
-    command = apple_remote.deploy_latest_testflight_command(
-        "dev",
-        True,
-        whats_new=VALID_WHATS_NEW,
-        api_key_path="/private/key.p8",
-        api_key_id="KEY123",
-        api_issuer_id="ISSUER123",
-    )
-
-    sync_index = command.index("git fetch origin dev")
-    build_number_index = command.index("OPENMATES_UNIFIED_BUILD_NUMBER")
-    ios_upload_index = command.index("APP_STORE_CONNECT_API_KEY_PATH=/private/key.p8", build_number_index)
-    macos_upload_index = command.index("macos", ios_upload_index)
-
-    assert sync_index < build_number_index < ios_upload_index < macos_upload_index
-    assert command.count("python3 -c") == 6
-    assert "APP_STORE_CONNECT_API_KEY_ID=KEY123" in command
-    assert "APP_STORE_CONNECT_API_ISSUER_ID=ISSUER123" in command
-    assert "buildNumber=" in command
-    assert " watchos " not in command
-    assert "macos" in command
 
 
 def test_unified_deploy_stamps_the_same_build_number_into_all_archive_targets() -> None:
@@ -221,14 +197,16 @@ def test_upload_testflight_ios_can_attach_whats_new_text() -> None:
     assert script.index('print("upload_status=passed")') < script.rindex("upsert_testflight_whats_new()")
 
 
-def test_deploy_latest_testflight_passes_whats_new_to_upload_commands() -> None:
+def test_release_scripts_are_the_embedded_release_constants() -> None:
     apple_remote = load_apple_remote()
 
-    command = apple_remote.deploy_latest_testflight_command("dev", True, whats_new=VALID_WHATS_NEW)
-    encoded = base64.b64encode(VALID_WHATS_NEW.encode("utf-8")).decode("ascii")
+    scripts = apple_remote.release_scripts()
 
-    assert command.count(encoded) == 2
-    assert "whats_new_status=skipped_watchos" in apple_remote.TESTFLIGHT_IOS_SCRIPT
+    assert set(scripts) == {"APP_STORE_BUILDS_SCRIPT", "NEXT_UNIFIED_BUILD_NUMBER_SCRIPT",
+                            "RELEASE_ARCHIVE_PREFLIGHT_SCRIPT", "TESTFLIGHT_IOS_SCRIPT"}
+    assert scripts["TESTFLIGHT_IOS_SCRIPT"] is apple_remote.TESTFLIGHT_IOS_SCRIPT
+    assert "whats_new_status=skipped_watchos" in scripts["TESTFLIGHT_IOS_SCRIPT"]
+    assert not hasattr(apple_remote, "deploy_latest_testflight_command")
 
 
 def test_ios_testflight_archive_requires_embedded_watch_companion() -> None:
@@ -282,27 +260,31 @@ def test_watch_distribution_is_embedded_companion_not_separate_upload() -> None:
     assert "OpenMatesWatch.app in Embed Watch Content" in xcode_project
     assert 'dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";' in xcode_project
     assert "dstSubfolderSpec = 16;" in xcode_project
-    assert "C0FFEE000000000000047018 /* OpenMatesWatch */" in xcode_project
+    assert re.search(r"[0-9A-F]{24} /\* OpenMatesWatch \*/ = \{\n\s+isa = PBXNativeTarget;", xcode_project)
     assert "PRODUCT_NAME = OpenMatesWatch;" in xcode_project
     assert 'productType = "com.apple.product-type.application";' in xcode_project
     assert 'productType = "com.apple.product-type.application.watchapp2-container";' not in xcode_project
     assert 'productType = "com.apple.product-type.application.watchapp2";' not in xcode_project
     assert "SKIP_INSTALL = YES;" in xcode_project
     assert "ASSETCATALOG_COMPILER_APPICON_NAME = WatchAppIcon;" in xcode_project
+    watch_target = re.search(
+        r"/\* OpenMatesWatch \*/ = \{\n\s+isa = PBXNativeTarget;.*?\n\t\t\};", xcode_project, re.S
+    )
+    assert watch_target
+    resources_id = re.search(r"([0-9A-F]{24}) /\* Resources \*/", watch_target.group(0))
+    assert resources_id
     watch_resources = xcode_project[
-        xcode_project.index("C0FFEE000000000000047021 /* Resources */ = {") : xcode_project.index(
+        xcode_project.index(f"{resources_id.group(1)} /* Resources */ = {{") : xcode_project.index(
             "/* End PBXResourcesBuildPhase section */"
         )
     ]
-    assert "C0FFEE000000000000049025 /* Assets.xcassets in Resources */" in watch_resources
-    assert "C0FFEE00000000000004A003 /* Assets.xcassets in Resources */" in watch_resources
-    assert "C0FFEE00000000000004A004 /* Fonts in Resources */" in watch_resources
-    assert "C0FFEE00000000000004A005 /* i18n in Resources */" in watch_resources
+    watch_resources = watch_resources[: watch_resources.index("\n\t\t};")]
+    assert "Assets.xcassets in Resources" in watch_resources
     assert "OpenMatesWatchExtension.appex in Embed App Extensions" not in xcode_project
     watch_bundle_index = xcode_project.index("PRODUCT_BUNDLE_IDENTIFIER = org.openmates.app.watch;")
     watch_icon_index = xcode_project.rindex("ASSETCATALOG_COMPILER_APPICON_NAME = WatchAppIcon;", 0, watch_bundle_index)
     assert watch_icon_index < watch_bundle_index
-    assert "C0FFEE000000000000049025 /* Assets.xcassets in Resources */" in xcode_project
+    assert "Assets.xcassets in Resources" in xcode_project
 
 
 def test_testflight_notes_options_rejects_duplicate_sources() -> None:
@@ -376,7 +358,7 @@ def test_deploy_latest_testflight_parser_has_no_platform_override() -> None:
     parser = apple_remote.build_parser()
 
     with pytest.raises(SystemExit):
-        parser.parse_args(["deploy-latest-testflight", "--platform", "ios"])
+        parser.parse_args(["deploy-latest-testflight", "--commit", "a" * 40, "--platform", "ios"])
 
 
 def test_app_store_connect_options_resolve_from_config() -> None:
@@ -466,3 +448,10 @@ def test_deploy_latest_requires_complete_app_store_connect_options() -> None:
             {"api_key_path": None, "api_key_id": "KEY", "api_issuer_id": "ISSUER"},
             "deploy-latest-testflight",
         )
+
+
+def test_deploy_latest_requires_commit() -> None:
+    apple_remote = load_apple_remote()
+
+    with pytest.raises(SystemExit):
+        apple_remote.build_parser().parse_args(["deploy-latest-testflight"])

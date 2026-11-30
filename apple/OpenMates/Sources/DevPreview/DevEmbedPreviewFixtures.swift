@@ -654,6 +654,7 @@ enum DevEmbedPreviewFixtures {
         if registryKey == EmbedType.fileFile.rawValue { return fileArtifact }
         if registryKey == EmbedType.codeCode.rawValue { return codeFullscreen }
         if registryKey == EmbedType.sheetsSheet.rawValue { return sheetFullscreen }
+        if registryKey == EmbedType.slidesDeck.rawValue, DevPreviewEmbedVersions.enabled { return slidesDeckEditable }
         if registryKey == EmbedType.healthSearch.rawValue { return healthSearchFullscreen }
         if registryKey == EmbedType.healthAppointment.rawValue { return healthAppointmentFullscreen }
         if registryKey == EmbedType.fitnessClass.rawValue { return fitnessClassFullscreen }
@@ -830,7 +831,7 @@ enum DevEmbedPreviewFixtures {
         case .code:
             return [codeEmbed, codeNotebook, fileArtifact, codeRepoSearch, codeRepo, codeApplication, codeGetDocs]
         case .design:
-            return [designSearchIcons, designIconResult]
+            return [designSearchIcons, designIconResult, designDocument]
         case .diagrams:
             return [diagramsMermaid]
         case .docs:
@@ -1739,6 +1740,12 @@ enum DevEmbedPreviewFixtures {
         return skill(id: "design-search-icons", label: "Search Icons", primary: parent, children: [child])
     }
 
+    private static var designDocument: DevEmbedPreviewSkill {
+        let embed = record(id: "preview-design-document-1", type: EmbedType.designDocument.rawValue, appId: "design",
+                           skillId: "document", data: DevDesignDocumentFixture.scene)
+        return skill(id: "design-document", label: "Design document", primary: embed)
+    }
+
     private static var designIconResult: DevEmbedPreviewSkill {
         // The deployed canonical registry supplies no icon record for this
         // standalone surface; the production fallback shows "Icon"/"SVG icon".
@@ -1859,6 +1866,18 @@ enum DevEmbedPreviewFixtures {
         <h2>4. Infrastructure</h2>
         <p>The application is deployed using Docker containers orchestrated with Docker Compose. Each service runs in its own container for isolation and scalability.</p>
         """#
+    }
+
+    /// A saved deck for the slides editor UI test (`--ui-test-code-edit-versions`).
+    private static var slidesDeckEditable: DevEmbedPreviewSkill {
+        let markup = "<deck title=\"Launch plan\" aspect=\"16:9\" template=\"builtin:plain\">\n"
+            + "  <slide id=\"s1\">\n    <text id=\"e1\" x=\"80\" y=\"60\" w=\"1200\" h=\"120\"><b>Launch</b> <i>plan</i></text>\n"
+            + "    <text id=\"e3\" x=\"80\" y=\"400\" w=\"900\" h=\"160\">Ship in spring</text>\n  </slide>\n"
+            + "  <slide id=\"s2\">\n    <text id=\"e2\" x=\"80\" y=\"60\" w=\"1200\" h=\"120\">Timeline</text>\n  </slide>\n</deck>\n"
+        let embed = record(id: "preview-slides-deck-1", type: EmbedType.slidesDeck.rawValue, appId: "slides", data: [
+            "title": "Launch plan", "slides_markup": markup, "slide_count": 2, "aspect": "16:9"
+        ], versionNumber: 1)
+        return skill(id: "slides-deck", label: "Slides", primary: embed)
     }
 
     private static var docsDocument: DevEmbedPreviewSkill {
@@ -2619,8 +2638,15 @@ enum DevEmbedPreviewFixtures {
                            data: ["task_id": "task-garden-1", "short_id": "T-104",
                                   "title": "Buy starter soil and basil seeds",
                                   "description": "Pick up seed trays, starter soil, and basil seeds before Saturday.",
-                                  "status": "todo", "assignee": "user"])
-        return skill(id: "tasks-task", label: "Task", primary: embed)
+                                  "status": "todo", "assignee": "user", "due_date": "2026-11-24",
+                                  "validation": ["status": "valid", "errors": [Any](), "warnings": [Any]()]])
+        let invalid = record(id: "preview-task-invalid", type: EmbedType.tasksTask.rawValue, appId: "tasks",
+                             data: ["title": "Call the plumber",
+                                    "status": "todo", "assignee_type": "user",
+                                    "validation": ["status": "invalid", "errors": [
+                                        ["field": "due_date", "code": "invalid_due_date", "message": "The due date is not a valid date."],
+                                        ["field": "status", "code": "invalid_status", "message": "Status must be todo, in progress or done."]]]])
+        return skill(id: "tasks-task", label: "Task", primary: embed, children: [invalid])
     }
 
     private static var tasksCreate: DevEmbedPreviewSkill {

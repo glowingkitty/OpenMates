@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Crea volantini e slide",
+        "description": {
+          "text": "Pianifica e crea volantini, poster e slide pronti per la stampa nello stile giusto del marchio o dell'evento, ricercato per te, con codici QR funzionanti e un PDF per la stampa."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Pianifica un talk per una conferenza",
@@ -959,6 +967,12 @@
         "description": {
           "text": "Legge un design Figma e fornisce struttura, stili e un passaggio al codice."
         }
+      },
+      "author": {
+        "text": "Crea design",
+        "description": {
+          "text": "Crea un volantino, un post o un mockup modificabile."
+        }
       }
     },
     "electronics": {
@@ -1671,12 +1685,6 @@
     },
     "tasks": {
       "skills": {
-        "create": {
-          "text": "Crea attività",
-          "description": {
-            "text": "Crea attività con titoli, descrizioni e assegnatari."
-          }
-        },
         "search": {
           "text": "Cerca attività",
           "description": {
@@ -3038,6 +3046,9 @@
       "example_chat": {
         "text": "Chat di esempio"
       },
+      "sub_chat": {
+        "text": "Sotto-chat"
+      },
       "shared_chat": {
         "text": "Chat condivisa"
       },
@@ -3749,6 +3760,9 @@
     "loadMore": {
       "button": {
         "text": "Mostra altro"
+      },
+      "account_total": {
+        "text": "{count} chat nel tuo account"
       }
     },
     "latest_news": {
@@ -7136,6 +7150,11 @@
         "text": "Comprimi {label}"
       }
     },
+    "tasks": {
+      "task": {
+        "text": "Attività"
+      }
+    },
     "diagrams": {
       "mermaid": {
         "text": "Diagramma Mermaid"
@@ -8101,6 +8120,21 @@
     },
     "design": {
       "embroidery": {
+        "progress_reading": {
+          "text": "Lettura della grafica…"
+        },
+        "progress_checking": {
+          "text": "Controllo del disegno…"
+        },
+        "progress_adjusting": {
+          "text": "Adattamento del disegno al ricamo…"
+        },
+        "progress_stitching": {
+          "text": "Creazione di punti e anteprima…"
+        },
+        "progress_saving": {
+          "text": "Salvataggio dei file macchina…"
+        },
         "threads": {
           "text": "Fili"
         },
@@ -8633,6 +8667,66 @@
     },
     "slides_remote_close": {
       "text": "Close remote"
+    },
+    "design_document": {
+      "export": {
+        "label": {
+          "text": "Scarica design"
+        },
+        "current_page": {
+          "text": "Pagina corrente"
+        },
+        "all_pages": {
+          "text": "Tutte le pagine"
+        },
+        "image_unavailable": {
+          "text": "Un'immagine non è disponibile su questo dispositivo. Apri la pagina, attendi il caricamento delle immagini e riprova."
+        },
+        "failed": {
+          "text": "Impossibile scaricare il design. Riprova."
+        }
+      },
+      "editor": {
+        "edit": {
+          "text": "Modifica design"
+        },
+        "save": {
+          "text": "Salva design"
+        },
+        "view": {
+          "text": "Visualizza design"
+        },
+        "add_page": {
+          "text": "Aggiungi pagina"
+        },
+        "remove_page": {
+          "text": "Rimuovi pagina"
+        },
+        "add_text": {
+          "text": "Aggiungi testo"
+        },
+        "add_rectangle": {
+          "text": "Aggiungi rettangolo"
+        },
+        "remove_layer": {
+          "text": "Rimuovi livello"
+        },
+        "undo": {
+          "text": "Annulla"
+        },
+        "redo": {
+          "text": "Ripristina"
+        },
+        "text_field": {
+          "text": "Testo"
+        },
+        "save_failed": {
+          "text": "Impossibile salvare il design."
+        },
+        "unsupported": {
+          "text": "Impossibile mostrare questo design."
+        }
+      }
     }
   },
   "embeds_input": {},
@@ -11037,6 +11131,15 @@
       },
       "systemprompt": {
         "text": "Sei un esperto di programmazione."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Crea volantini e slide",
+      "description": {
+        "text": "Pianifica e crea volantini, poster e slide pronti per la stampa nello stile giusto del marchio o dell'evento, ricercato per te, con codici QR funzionanti e un PDF per la stampa."
+      },
+      "process": {
+        "text": "- Prima trova le linee guida di design giuste: quelle che indichi o condividi oppure, per un evento, un club o un marchio riconosciuto, la guida di stile ufficiale online (colori, font, regole del logo)\n- Mostra in poche righe quali linee guida usa e da dove provengono\n- Chiede solo ciò che manca davvero, come il formato (A4, A3, slide), la lingua o dove deve portare il codice QR\n- Crea il design su una griglia pulita con un titolo chiaro, testo leggibile e codici QR reali e scansionabili\n- Lo controlla come un designer: gerarchia, allineamento, sovrapposizioni, contrasto, margini e prontezza per la stampa, e corregge ciò che trova\n- Ti dice come stamparlo: PDF a 300 dpi con 3 mm di abbondanza per la tipografia"
       }
     },
     "events_plan_conference_talk": {
@@ -21125,7 +21228,7 @@
       "text": "Prova gratis"
     },
     "version_title": {
-      "text": "v0.32"
+      "text": "v0.33"
     },
     "domain_not_allowed": {
       "text": "Dominio e-mail non consentito."
@@ -21919,9 +22022,6 @@
     }
   },
   "voicecall": {
-    "start_hint": {
-      "text": "Le chiamate usano trascrizione Mistral, voce ElevenLabs v4 Turbo, normale instradamento IA di OpenMates e fatturazione a consumo."
-    },
     "privacy_description": {
       "text": "Mistral trascrive l’audio del microfono; ElevenLabs v4 Turbo genera la voce dell’assistente dal testo della risposta e dalle impostazioni vocali. La conversazione usa il normale instradamento IA e le funzionalità di OpenMates. I fornitori possono conservare i dati delle richieste secondo le proprie politiche."
     },

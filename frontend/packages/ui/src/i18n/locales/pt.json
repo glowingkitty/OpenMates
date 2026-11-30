@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Criar flyers e slides",
+        "description": {
+          "text": "Planeje e crie flyers, cartazes e slides prontos para impressão no estilo certo da marca ou do evento, pesquisado para você, com QR codes que funcionam e um PDF para impressão."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Planejar uma palestra em conferência",
@@ -959,6 +967,12 @@
         "description": {
           "text": "Leia um design do Figma e obtenha estrutura, estilos e uma entrega para código."
         }
+      },
+      "author": {
+        "text": "Criar design",
+        "description": {
+          "text": "Crie um panfleto, uma publicação ou um protótipo editável."
+        }
       }
     },
     "electronics": {
@@ -1671,12 +1685,6 @@
     },
     "tasks": {
       "skills": {
-        "create": {
-          "text": "Criar tarefa",
-          "description": {
-            "text": "Crie tarefas com títulos, descrições e responsáveis."
-          }
-        },
         "search": {
           "text": "Pesquisar tarefas",
           "description": {
@@ -3038,6 +3046,9 @@
       "example_chat": {
         "text": "Chat de exemplo"
       },
+      "sub_chat": {
+        "text": "Subchat"
+      },
       "shared_chat": {
         "text": "Chat compartilhado"
       },
@@ -3749,6 +3760,9 @@
     "loadMore": {
       "button": {
         "text": "Mostrar mais"
+      },
+      "account_total": {
+        "text": "{count} conversas na sua conta"
       }
     },
     "latest_news": {
@@ -7136,6 +7150,11 @@
         "text": "Recolher {label}"
       }
     },
+    "tasks": {
+      "task": {
+        "text": "Tarefa"
+      }
+    },
     "diagrams": {
       "mermaid": {
         "text": "Diagrama Mermaid"
@@ -8101,6 +8120,21 @@
     },
     "design": {
       "embroidery": {
+        "progress_reading": {
+          "text": "Lendo o gráfico…"
+        },
+        "progress_checking": {
+          "text": "Verificando o design…"
+        },
+        "progress_adjusting": {
+          "text": "Ajustando o design para bordado…"
+        },
+        "progress_stitching": {
+          "text": "Criando pontos e pré-visualização…"
+        },
+        "progress_saving": {
+          "text": "Salvando os arquivos da máquina…"
+        },
         "threads": {
           "text": "Linhas"
         },
@@ -8633,6 +8667,66 @@
     },
     "slides_remote_close": {
       "text": "Close remote"
+    },
+    "design_document": {
+      "export": {
+        "label": {
+          "text": "Baixar design"
+        },
+        "current_page": {
+          "text": "Página atual"
+        },
+        "all_pages": {
+          "text": "Todas as páginas"
+        },
+        "image_unavailable": {
+          "text": "Uma imagem não está disponível neste dispositivo. Abra a página, aguarde o carregamento das imagens e tente novamente."
+        },
+        "failed": {
+          "text": "Não foi possível baixar o design. Tente novamente."
+        }
+      },
+      "editor": {
+        "edit": {
+          "text": "Editar design"
+        },
+        "save": {
+          "text": "Salvar design"
+        },
+        "view": {
+          "text": "Ver design"
+        },
+        "add_page": {
+          "text": "Adicionar página"
+        },
+        "remove_page": {
+          "text": "Remover página"
+        },
+        "add_text": {
+          "text": "Adicionar texto"
+        },
+        "add_rectangle": {
+          "text": "Adicionar retângulo"
+        },
+        "remove_layer": {
+          "text": "Remover camada"
+        },
+        "undo": {
+          "text": "Desfazer"
+        },
+        "redo": {
+          "text": "Refazer"
+        },
+        "text_field": {
+          "text": "Texto"
+        },
+        "save_failed": {
+          "text": "Não foi possível salvar o design."
+        },
+        "unsupported": {
+          "text": "Este design não pode ser exibido."
+        }
+      }
     }
   },
   "embeds_input": {},
@@ -11037,6 +11131,15 @@
       },
       "systemprompt": {
         "text": "Você é um especialista em programação."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Criar flyers e slides",
+      "description": {
+        "text": "Planeje e crie flyers, cartazes e slides prontos para impressão no estilo certo da marca ou do evento, pesquisado para você, com QR codes que funcionam e um PDF para impressão."
+      },
+      "process": {
+        "text": "- Primeiro encontra as diretrizes de design certas: as que você indica ou compartilha ou, para um evento, clube ou marca que reconhece, o guia de estilo oficial online (cores, fontes, regras do logotipo)\n- Mostra em poucas linhas quais diretrizes usa e de onde vêm\n- Pergunta apenas o que realmente falta, como o tamanho (A4, A3, slides), o idioma ou para onde o QR code deve levar\n- Cria o design numa grade limpa com um título claro, tipografia legível e QR codes reais e escaneáveis\n- Revisa como um designer: hierarquia, alinhamento, sobreposições, contraste, margens e prontidão para impressão, e corrige o que encontra\n- Diz como imprimir: PDF a 300 dpi com 3 mm de sangria para a gráfica"
       }
     },
     "events_plan_conference_talk": {
@@ -21125,7 +21228,7 @@
       "text": "Testar gratuitamente"
     },
     "version_title": {
-      "text": "v0.32"
+      "text": "v0.33"
     },
     "domain_not_allowed": {
       "text": "Domínio de e-mail não permitido."
@@ -21919,9 +22022,6 @@
     }
   },
   "voicecall": {
-    "start_hint": {
-      "text": "As chamadas usam transcrição Mistral, voz ElevenLabs v4 Turbo, encaminhamento de IA habitual do OpenMates e cobrança por utilização."
-    },
     "privacy_description": {
       "text": "A Mistral transcreve o áudio do teu microfone; a ElevenLabs v4 Turbo gera a voz do assistente a partir do texto da resposta e das definições de voz. A conversa usa o encaminhamento de IA e as competências habituais do OpenMates. Os fornecedores podem guardar dados dos pedidos segundo as suas políticas."
     },

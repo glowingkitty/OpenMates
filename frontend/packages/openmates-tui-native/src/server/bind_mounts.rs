@@ -6,8 +6,13 @@ use std::fs::File;
 
 const DIRECTORIES: &[(&str, u32)] = &[
     ("backend/core/vault/setup/data", 0o700),
-    ("backend/core/api/logs", 0o755),
+    // The api image user (uid 1000) differs from the installer user; only this
+    // newly created logs directory must be writable by it.
+    ("backend/core/api/logs", 0o777),
     ("backend/core/directus/uploads", 0o755),
+    // Read-only app package mount (core-compose.dev-overrides.yml); parent first.
+    (".openmates", 0o755),
+    (".openmates/app-packages", 0o755),
     (".cursor", 0o755),
     ("test-results", 0o755),
 ];

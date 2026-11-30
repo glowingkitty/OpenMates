@@ -29,7 +29,7 @@ PROJECT_FILE_OPERATION_ARGUMENT_MAX_BYTES = 512 * 1024
 PROJECT_FILE_CONFLICT_RECOVERY_LIMIT = 3
 PROJECT_FILE_OPERATIONS = {
     "list", "search", "read_text", "create_file", "update_file", "rename_file", "delete_file",
-    "commit", "snapshot", "apply_changes",
+    "commit", "snapshot", "apply_changes", "apply",
 }
 # apply_changes: the files one cloud command changed, applied by the client in
 # order through the ordinary encrypted writes (code-run.cloud.command-changes-sync-back).
@@ -330,7 +330,10 @@ class ProjectFileOperationService:
                     job.get("operation") == "read_text"
                     and result.get("reason") == "ignored_path_requires_approval"
                 )
-                if job.get("operation") not in PROJECT_FILE_MUTATIONS and not ignored_read:
+                # apply lands and may push a machine's branch, so it always asks
+                # first (projects.sources.chat-worktrees: pushes need approval).
+                if (job.get("operation") not in PROJECT_FILE_MUTATIONS and job.get("operation") != "apply"
+                        and not ignored_read):
                     raise ProjectFileOperationError("approval_not_supported_for_read")
                 job["state"] = "AWAITING_APPROVAL"
                 if not ignored_read:
@@ -641,6 +644,10 @@ class ProjectFileOperationService:
                 or any(ord(ch) < 32 for ch in message)
             ):
                 raise ProjectFileOperationError("invalid_commit_arguments")
+        if operation == "apply" and arguments:
+            # apply: land the chat's commits on a machine source (git_land); it
+            # takes no arguments, the client and host pick the chat worktree.
+            raise ProjectFileOperationError("invalid_apply_arguments")
         if operation == "delete_file" and (set(arguments) != {"path"} or not isinstance(path, str)):
             raise ProjectFileOperationError("invalid_delete_file_arguments")
         if operation == "apply_changes":

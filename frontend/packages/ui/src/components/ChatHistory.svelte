@@ -3,6 +3,7 @@ import { storageArchiveFetch } from "../config/api";
   import { memoryResponseMappings } from '../services/rustCore/memory/memoryResponseMappings';
 
   import { searchResultImageUrl } from '../utils/searchPreviewImages';
+  import { isRawChatErrorMessage, mergeAssistantContinuationsForDisplay } from './chatHistoryFocusMerge';
   import { collectHeaderImageRefs } from './embeds/embedPreviewHydration';
   import { embedStore, embedRefIndexVersion } from '../services/embedStore';
   import { publishChatMessageOrder } from '../services/rustCore/embeds/messageEmbedVersion';
@@ -97,6 +98,7 @@ import { storageArchiveFetch } from "../config/api";
   import RemoteCommandReviewCard from './projects/RemoteCommandReviewCard.svelte';
   import { remoteCommandEntries, resolveRemoteCommandApproval, requestRemoteCommandStop } from '../stores/remoteCommandApprovalStore';
   import { projectFileApprovals, resolveProjectFileApproval } from '../stores/projectFileApprovalStore';
+  import { activeChatStore } from '../stores/activeChatStore';
   import { 
     appSettingsMemoriesPermissionStore,
     isPermissionDialogVisible,
@@ -275,51 +277,8 @@ import { storageArchiveFetch } from "../config/api";
     return cumulativeMappings;
   }
 
-  /**
-   * Returns true if the message content (markdown string) contains a focus_mode_activation embed reference.
-   */
-  function hasFocusModeActivationEmbed(content: unknown): boolean {
-    if (typeof content !== 'string') return false;
-    return content.includes('"type":"focus_mode_activation"') || content.includes('"type": "focus_mode_activation"');
-  }
-
-  const RAW_CHAT_ERROR_KEYS = new Set(['chat.an_error_occured', 'chat.an_error_occurred']);
-
-  function isRawChatErrorMessage(content: unknown): boolean {
-    return typeof content === 'string' && RAW_CHAT_ERROR_KEYS.has(content.trim());
-  }
-
   function normalizeRawChatErrorMessage(content: string): string {
     return isRawChatErrorMessage(content) ? $text('chat.an_error_occured') : content;
-  }
-
-  /** Merge only explicit focus-mode assistant continuations for display. */
-  function mergeAssistantContinuationsForDisplay(incoming: GlobalMessage[]): GlobalMessage[] {
-    const result: GlobalMessage[] = [];
-    for (let i = 0; i < incoming.length; i++) {
-      const prev = result[result.length - 1];
-      const curr = incoming[i];
-      const isAssistantContinuation = Boolean(
-        prev?.role === 'assistant' &&
-        curr.role === 'assistant' &&
-        !isRawChatErrorMessage(curr.content) &&
-        hasFocusModeActivationEmbed(prev.content)
-      );
-      if (
-        isAssistantContinuation
-      ) {
-        const prevContent = typeof prev.content === 'string' ? prev.content : '';
-        const currContent = typeof curr.content === 'string' ? curr.content : '';
-        result[result.length - 1] = {
-          ...curr,
-          message_id: prev.message_id,
-          content: prevContent + (prevContent && currContent ? '\n\n' : '') + currContent,
-        };
-      } else {
-        result.push(curr);
-      }
-    }
-    return result;
   }
 
   /**
@@ -431,6 +390,19 @@ import { storageArchiveFetch } from "../config/api";
   let messages = $state<InternalMessage[]>([]);
   // Image cards show the version valid at their message (core rule; no-op without the Rust core).
   $effect(() => publishChatMessageOrder(currentChatId, messages));
+
+  // The file job runner claims jobs for the active chat, so its approval card
+  // shows for that chat too (a new Project chat can lag behind in currentChatId).
+  let pendingProjectFileApprovals = $derived($projectFileApprovals.filter((entry) => entry.status === 'pending'
+    && (entry.request.chatId === currentChatId || entry.request.chatId === $activeChatStore)));
+  $effect(() => {
+    const waiting = $projectFileApprovals.filter((entry) => entry.status === 'pending');
+    if (waiting.length > 0) {
+      console.info('[ProjectFiles] Approval cards', pendingProjectFileApprovals.length, 'of', waiting.length,
+        'shown; chat', String(currentChatId ?? '-').slice(0, 8), 'active', String($activeChatStore ?? '-').slice(0, 8),
+        'requests', waiting.map((entry) => entry.request.chatId.slice(0, 8)).join(','));
+    }
+  });
 
   // Chat orchestration: a chat another chat started links back to its creator.
   let creatorChatId = $state<string | null>(null);
@@ -1641,6 +1613,8 @@ import { storageArchiveFetch } from "../config/api";
     processingPhase = null,
     pendingAssistantResponse = null,
     activeAssistantTurn = null,
+    independentAssistantTurns = [],
+    onStopIndependentReply = undefined,
     thinkingContentByTask = new Map(),
     // Chat header props: shown at the top of new chats only.
     // chatTitle / chatCategory / chatIcon are the decrypted metadata once received.
@@ -1662,6 +1636,7 @@ import { storageArchiveFetch } from "../config/api";
     isExampleChat = false,
     isSharedChat = false,
     isDirectChat = false,
+    isSubChat = false,
     videoMp4Url = null,
     videoTeaserUrl = null,
     videoTeaserMp4Url = null,
@@ -1686,11 +1661,14 @@ import { storageArchiveFetch } from "../config/api";
     voiceCallBridge = undefined,
     timelineOverlayOpen = $bindable(false),
     timelinePanelId = undefined,
+    belowHeader = undefined,
   }: {
     disablePointerEvents?: boolean;
     timelineOverlayOpen?: boolean;
     timelinePanelId?: string;
     voiceCallBridge?: { controls: Snippet<[boolean]>; onStickyChange: (stuck: boolean) => void };
+    /** Rendered in the scroll flow right below the chat header (e.g. a sub-chat's work link). */
+    belowHeader?: Snippet;
     messageInputHeight?: number;
     sourceMessages?: GlobalMessage[];
     containerWidth?: number;
@@ -1701,6 +1679,8 @@ import { storageArchiveFetch } from "../config/api";
       modelName?: string | null; serverRegion?: string | null;
     } | null;
     activeAssistantTurn?: { taskId: string; userMessageId: string } | null;
+    independentAssistantTurns?: { chatId: string; taskId: string; userMessageId: string }[];
+    onStopIndependentReply?: (chatId: string, taskId: string) => void;
     thinkingContentByTask?: Map<string, { content: string; isStreaming: boolean; signature?: string | null; totalTokens?: number | null }>; // Thinking content from thinking models
 
     /** Decrypted title to show in the permanent header card (new chats only). */
@@ -1746,6 +1726,8 @@ import { storageArchiveFetch } from "../config/api";
     /** True when the active chat was opened from a shared-chat link. */
     isSharedChat?: boolean;
     isDirectChat?: boolean;
+    /** True when the active chat is a sub-chat; the ChatHeader shows a "Sub-chat" pill. */
+    isSubChat?: boolean;
     /** api.video MP4 URL. Only used to gate the play button in the chat header —
      *  the full MP4 is loaded on demand when the user clicks play. */
     videoMp4Url?: string | null;
@@ -3474,6 +3456,7 @@ import { storageArchiveFetch } from "../config/api";
                 {isExampleChat}
                 {isSharedChat}
                 {isDirectChat}
+                {isSubChat}
                 {videoMp4Url}
                 {videoTeaserUrl}
                 {videoTeaserMp4Url}
@@ -3491,6 +3474,8 @@ import { storageArchiveFetch } from "../config/api";
             {/key}
         </div>
     {/if}
+
+    {#if belowHeader}{@render belowHeader()}{/if}
 
     {#if voiceCallBridge}
       <div class="call-header-end" use:observeCallHeaderEnd aria-hidden="true"></div>
@@ -3635,6 +3620,10 @@ import { storageArchiveFetch } from "../config/api";
                         <EmbedUpdatedEventNotice group={updatedGroup} onOpen={() => openUpdatedEmbed(updatedGroup.embed_id)} />
                       </div>
                     {:else}
+                    {@const independentTurn = msg.role === 'assistant' ? independentAssistantTurns.find((turn) =>
+                      turn.chatId === currentChatId && turn.taskId === msg.id
+                      && turn.userMessageId === msg.original_message?.user_message_id
+                    ) : undefined}
                     {#if msg.role === 'assistant'}
                       {@const createdProject = readProjectCreatedEvent(msg.original_message?.content ?? msg.content)}
                       {#if createdProject}
@@ -3663,8 +3652,12 @@ import { storageArchiveFetch } from "../config/api";
                           ? pendingAssistantResponse.serverRegion : undefined}
                         content={msg.content as string | Record<string, unknown> | null}
                         status={msg.status}
+                        deferVoiceCallIdentity={!!voiceCallBridge && (msg.status === 'streaming' || msg.status === 'processing')}
+                        onStopIndependentReply={independentTurn && onStopIndependentReply
+                          ? () => onStopIndependentReply(independentTurn.chatId, independentTurn.taskId) : undefined}
                         assistantTurnActive={msg.role === 'assistant' && (
-                          (!!activeAssistantTurn && (msg.id === activeAssistantTurn.taskId
+                          !!independentTurn
+                          || (!!activeAssistantTurn && (msg.id === activeAssistantTurn.taskId
                             || (!!msg.original_message?.user_message_id
                               && msg.original_message.user_message_id === activeAssistantTurn.userMessageId)))
                           || (!!pendingAssistantResponse && (msg.id === pendingAssistantResponse.taskId
@@ -3723,7 +3716,7 @@ import { storageArchiveFetch } from "../config/api";
                   messageId={pendingAssistantResponse.taskId}
                   userMessageId={pendingAssistantResponse.userMessageId}
                   loadedMemories={loadedMemoryAssociation.byAssistantId.get(pendingAssistantResponse.taskId) ?? []}
-                  containerWidth={containerWidth} isTransientResponse={true} />
+                  containerWidth={containerWidth} isTransientResponse={true} deferVoiceCallIdentity={!!voiceCallBridge} />
               </div>
             {/if}
 
@@ -3772,7 +3765,7 @@ import { storageArchiveFetch } from "../config/api";
                 </div>
             {/if}
 
-            {#each $projectFileApprovals.filter((entry) => entry.status === 'pending' && entry.request.chatId === currentChatId) as entry (entry.id)}
+            {#each pendingProjectFileApprovals as entry (entry.id)}
                 <div class="permission-dialog-wrapper">
                     <ProjectFileApprovalCard {entry} onDecision={resolveProjectFileApproval} />
                 </div>

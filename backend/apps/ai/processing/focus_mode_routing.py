@@ -62,14 +62,33 @@ def brand_naming_research_skill_scope(
 
 SPEC_AUTHORING_FOCUS_ID = "code-write_specification"
 LIFE_COMPASS_FOCUS_ID = "life_coaching-life_compass"
+VISUAL_DESIGN_FOCUS_ID = "design-create_visual_design"
 # Skills an active focus keeps offered on every turn, because its instructions
 # call them at moments preprocessing does not recognise as tool turns.
 FOCUS_OFFERED_SKILLS: dict[str, tuple[str, ...]] = {
-    SPEC_AUTHORING_FOCUS_ID: ("plans-specification", "plans-check", "plans-create", "tasks-create"),
+    SPEC_AUTHORING_FOCUS_ID: ("plans-specification", "plans-check", "plans-create"),
     # Agreed next steps become Tasks (reminders where Tasks are off). tasks-search is not offered:
     # no client answers its pending search yet, so follow-ups recall steps from the approved Memory.
-    LIFE_COMPASS_FOCUS_ID: ("tasks-create", "reminder-set-reminder"),
+    LIFE_COMPASS_FOCUS_ID: ("reminder-set-reminder",),
+    # Guidelines first: find and read the official style guide, then author the design.
+    VISUAL_DESIGN_FOCUS_ID: ("web-search", "web-read", "design-author"),
 }
+# Apps whose instructions an active focus keeps in the prompt although no tool of theirs
+# is offered: Tasks are created with inline openmates_task blocks, not a skill.
+FOCUS_OFFERED_APPS: dict[str, tuple[str, ...]] = {
+    SPEC_AUTHORING_FOCUS_ID: ("tasks",),
+    LIFE_COMPASS_FOCUS_ID: ("tasks",),
+}
+
+
+def focus_offered_app_scope(
+    *, active_focus_id: str | None, selected_app_ids: list[str] | None, available_apps: list[str],
+) -> list[str] | None:
+    """Keep the apps an active focus authors inline blocks for in the app shortlist."""
+    offered = FOCUS_OFFERED_APPS.get(active_focus_id or "")
+    if selected_app_ids is None or not offered:
+        return selected_app_ids
+    return [*selected_app_ids, *[a for a in offered if a in available_apps and a not in selected_app_ids]]
 
 
 def focus_offered_skill_scope(
@@ -90,6 +109,25 @@ def focus_offered_skill_scope(
         return selected_skills
     added = [skill for skill in offered if skill in available_skills and skill not in selected_skills]
     return [*selected_skills, *added]
+
+
+def with_active_focus_skills(result, active_focus_id: str | None):
+    """Add the active focus's offered skills to preprocessing decisions reused after it was confirmed.
+
+    A focus confirmation continues the same turn with the decisions made before
+    the focus was active, so the skills its instructions rely on (a visual
+    design's guideline reading) were missing. Skills without a healthy provider
+    are dropped later, when tools are built from the available skills.
+    """
+    selected = list(result.relevant_app_skills or [])
+    offered = FOCUS_OFFERED_SKILLS.get(active_focus_id or "", ())
+    scoped = focus_offered_skill_scope(
+        active_focus_id=active_focus_id, selected_skills=selected,
+        available_skills=set(offered), exact_request=result.user_requested_skills_only,
+    )
+    if scoped == selected:
+        return result
+    return result.model_copy(update={"relevant_app_skills": scoped})
 
 
 def workflow_clarification_skill_scope(

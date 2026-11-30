@@ -1,0 +1,66 @@
+create_visual_design:
+  context: Focus mode name
+  en: Create flyers and slides
+  de: Flyer und Folien gestalten
+  zh: 制作传单和幻灯片
+  es: Crear folletos y diapositivas
+  fr: Créer des flyers et des diapositives
+  pt: Criar flyers e slides
+  ru: Создать флаеры и слайды
+  ja: チラシとスライドを作成
+  ko: 전단지와 슬라이드 만들기
+  it: Crea volantini e slide
+  tr: El ilanı ve slayt oluştur
+  vi: Tạo tờ rơi và trang chiếu
+  id: Buat flyer dan slide
+  pl: Twórz ulotki i slajdy
+  nl: Flyers en dia's maken
+  ar: إنشاء منشورات وشرائح
+  hi: फ़्लायर और स्लाइड बनाएँ
+  th: สร้างใบปลิวและสไลด์
+  cs: Vytvořit letáky a snímky
+  sv: Skapa flygblad och bilder
+  he: יצירת פליירים ושקופיות
+  verified_by_human: []
+create_visual_design.description:
+  context: Focus mode description
+  en: Plan and create print-ready flyers, posters and slides in the right brand or event style, researched
+    for you, with working QR codes and a PDF for printing.
+  de: Plane und gestalte druckfertige Flyer, Poster und Folien im passenden Marken- oder Event-Stil, für
+    dich recherchiert, mit funktionierenden QR-Codes und einem PDF für den Druck.
+  zh: 规划并制作可直接印刷的传单、海报和幻灯片，采用合适的品牌或活动风格，由我们为你调研，带有可用的二维码和用于印刷的 PDF。
+  es: Planifica y crea folletos, carteles y diapositivas listos para imprimir con el estilo adecuado de
+    la marca o del evento, investigado por ti, con códigos QR que funcionan y un PDF para imprimir.
+  fr: Planifiez et créez des flyers, affiches et diapositives prêts à imprimer dans le style de la marque
+    ou de l'événement, recherché pour vous, avec des QR codes fonctionnels et un PDF pour l'impression.
+  pt: Planeje e crie flyers, cartazes e slides prontos para impressão no estilo certo da marca ou do evento,
+    pesquisado para você, com QR codes que funcionam e um PDF para impressão.
+  ru: Спланируйте и создайте готовые к печати флаеры, плакаты и слайды в нужном стиле бренда или мероприятия,
+    найденном для вас, с рабочими QR-кодами и PDF для печати.
+  ja: ブランドやイベントに合ったスタイルを調べ、印刷用のチラシ、ポスター、スライドを企画・作成します。読み取れるQRコードと印刷用PDF付き。
+  ko: 브랜드나 행사에 맞는 스타일을 직접 찾아 인쇄용 전단지, 포스터, 슬라이드를 기획하고 만듭니다. 작동하는 QR 코드와 인쇄용 PDF 포함.
+  it: Pianifica e crea volantini, poster e slide pronti per la stampa nello stile giusto del marchio o
+    dell'evento, ricercato per te, con codici QR funzionanti e un PDF per la stampa.
+  tr: Doğru marka veya etkinlik stilinde, senin için araştırılmış, çalışan QR kodları ve baskı için PDF
+    içeren baskıya hazır el ilanları, posterler ve slaytlar planla ve oluştur.
+  vi: Lên kế hoạch và tạo tờ rơi, áp phích và trang chiếu sẵn sàng in theo đúng phong cách thương hiệu
+    hoặc sự kiện, được tìm hiểu giúp bạn, có mã QR hoạt động và tệp PDF để in.
+  id: Rencanakan dan buat flyer, poster, dan slide siap cetak dengan gaya merek atau acara yang tepat,
+    diriset untukmu, dengan kode QR yang berfungsi dan PDF untuk dicetak.
+  pl: Zaplanuj i stwórz gotowe do druku ulotki, plakaty i slajdy we właściwym stylu marki lub wydarzenia,
+    wyszukanym za Ciebie, z działającymi kodami QR i plikiem PDF do druku.
+  nl: Plan en maak drukklare flyers, posters en dia's in de juiste merk- of evenementstijl, voor je uitgezocht,
+    met werkende QR-codes en een pdf om te drukken.
+  ar: خطّط وأنشئ منشورات وملصقات وشرائح جاهزة للطباعة بأسلوب العلامة التجارية أو الفعالية المناسب، مع
+    بحث نيابةً عنك، ورموز QR تعمل وملف PDF للطباعة.
+  hi: सही ब्रांड या इवेंट शैली में, आपके लिए खोजी गई, काम करने वाले QR कोड और प्रिंट के लिए PDF के साथ
+    प्रिंट-तैयार फ़्लायर, पोस्टर और स्लाइड की योजना बनाएँ और बनाएँ।
+  th: วางแผนและสร้างใบปลิว โปสเตอร์ และสไลด์ที่พร้อมพิมพ์ในสไตล์แบรนด์หรืองานที่เหมาะสม ค้นคว้าให้คุณ
+    พร้อมคิวอาร์โค้ดที่ใช้งานได้และ PDF สำหรับพิมพ์
+  cs: Naplánujte a vytvořte letáky, plakáty a snímky připravené k tisku ve správném stylu značky nebo
+    akce, dohledaném za vás, s funkčními QR kódy a PDF pro tisk.
+  sv: Planera och skapa tryckfärdiga flygblad, affischer och presentationsbilder i rätt varumärkes- eller
+    evenemangsstil, efterforskad åt dig, med fungerande QR-koder och en PDF för tryck.
+  he: תכננו וצרו פליירים, כרזות ושקופיות מוכנים להדפסה בסגנון המותג או האירוע המתאים, שנחקר עבורכם, עם
+    קודי QR שעובדים וקובץ PDF להדפסה.
+  verified_by_human: []

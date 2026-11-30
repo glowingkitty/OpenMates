@@ -22,7 +22,7 @@ final class WikiFullscreenParityUITests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.staticTexts["wiki-fullscreen-title"].waitForExistence(timeout: 8))
         XCTAssertTrue(waitLabel(app.staticTexts["wiki-fullscreen-title"], "YouTube Shorts"))
-        app.buttons["embed-next"].tap()
+        app.embedAction("embed-next").tap()
         XCTAssertTrue(waitLabel(app.staticTexts["wiki-fullscreen-title"], "OpenAI"))
         let description = app.descendants(matching: .any)["wiki-fullscreen-description"].firstMatch
         XCTAssertTrue(waitLabel(description, "Artificial intelligence research organization"))

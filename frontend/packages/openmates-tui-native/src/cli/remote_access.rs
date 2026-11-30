@@ -25,6 +25,7 @@ const FLAGS: &[&str] = &[
     "write-policy",
     "task-cache",
     "enable-commands",
+    "publish-landed",
     "personal",
     "team",
     "team-id",
@@ -83,6 +84,9 @@ fn check(i: &Invocation) -> Result<(), CliError> {
     }
     if let Some(unknown) = i.flags.keys().find(|k| !FLAGS.contains(&k.as_str())) {
         return Err(CliError::Invalid(format!("Unknown option --{unknown} for remote-access.")));
+    }
+    if i.has("publish-landed") && !i.boolean("publish-landed") {
+        return Err(contract("invalid_publish_landed", "--publish-landed does not accept a value."));
     }
     if i.has("enable-commands") && !i.boolean("enable-commands") {
         return Err(contract("invalid_enable_commands", "--enable-commands does not accept a value."));
@@ -356,6 +360,7 @@ pub(super) async fn execute(
             state_dir: state_dir.clone(),
             credential_sync: credential_sync.clone(),
             enable_commands: i.boolean("enable-commands"),
+            publish_landed: i.boolean("publish-landed"),
         };
         let mut on_event = |event: SourceHostEvent| lifecycle(json_output, &event);
         match run_source_host(client, run, cancel.clone(), &mut on_event).await {

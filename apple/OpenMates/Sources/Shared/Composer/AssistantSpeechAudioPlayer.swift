@@ -9,11 +9,17 @@ import AVFoundation
 // while changing tempo; the app's scoped runtime owns lifecycle cancellation.
 @MainActor
 final class AssistantSpeechAudioPlayer {
-    private let engine = AVAudioEngine()
-    private let node = AVAudioPlayerNode()
-    private let tempo = AVAudioUnitTimePitch()
+    // Building an AVAudioEngine and its units does synchronous XPC to the audio
+    // component registrar (1.8 s on a first launch in CI). The player is created
+    // when an account scope activates, so the graph waits for the first playback.
+    private final class Graph {
+        let engine = AVAudioEngine()
+        let node = AVAudioPlayerNode()
+        let tempo = AVAudioUnitTimePitch()
+        var configured = false
+    }
+    private var graph: Graph?
     private var pendingCue: AVAudioPlayer?
-    private var configured = false
     private var generation = UUID()
     var onApproachingEnd: (@MainActor () -> Void)?
     private var prefetchTask: Task<Void, Never>?
@@ -32,7 +38,7 @@ final class AssistantSpeechAudioPlayer {
     }
     private var completion: CheckedContinuation<Void, Error>?
     var positionMilliseconds: Int {
-        guard let render = node.lastRenderTime,
+        guard let node = graph?.node, let render = node.lastRenderTime,
               let time = node.playerTime(forNodeTime: render), time.sampleRate > 0 else { return 0 }
         let milliseconds = Double(time.sampleTime) / time.sampleRate * 1_000
         return milliseconds.isFinite ? Int(min(3_600_000, max(0, milliseconds))) : 0
@@ -48,24 +54,26 @@ final class AssistantSpeechAudioPlayer {
         }
         #endif
         let buffer = try AssistantSpeechWaveform.buffer(data)
-        if !configured {
-            engine.attach(node); engine.attach(tempo)
-            engine.connect(node, to: tempo, format: buffer.format)
-            engine.connect(tempo, to: engine.mainMixerNode, format: nil)
-            tempo.rate = 1.25; tempo.pitch = 0
-            configured = true
+        let graph = graph ?? Graph()
+        self.graph = graph
+        let engine = graph.engine, node = graph.node
+        if !graph.configured {
+            engine.attach(node); engine.attach(graph.tempo)
+            engine.connect(node, to: graph.tempo, format: buffer.format)
+            engine.connect(graph.tempo, to: engine.mainMixerNode, format: nil)
+            graph.tempo.rate = 1.25; graph.tempo.pitch = 0
+            graph.configured = true
         }
         try engine.start()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 completion = continuation
                 guard !Task.isCancelled else { finish(CancellationError()); return }
-                node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-                    Task { @MainActor in
-                        guard let self, self.generation == token else { return }
-                        self.finish()
-                    }
-                }
+                node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack,
+                                    completionHandler: NativeAudioCallbacks.playedBack { [weak self] in
+                    guard let self, self.generation == token else { return }
+                    self.finish()
+                })
                 node.play()
                 prefetchTask = Task { [weak self] in
                     guard let self else { return }
@@ -89,13 +97,13 @@ final class AssistantSpeechAudioPlayer {
         cue.play()
     }
     func stopPendingCue() { pendingCue?.stop(); pendingCue = nil }
-    func pause() { node.pause() }
+    func pause() { graph?.node.pause() }
     func resume() {
-        guard completion != nil else { return }
-        do { if !engine.isRunning { try engine.start() }; node.play() }
+        guard completion != nil, let graph else { return }
+        do { if !graph.engine.isRunning { try graph.engine.start() }; graph.node.play() }
         catch { finish(error) }
     }
-    func stop() { prefetchTask?.cancel(); prefetchTask = nil; stopPendingCue(); generation = UUID(); node.stop(); engine.stop(); finish(CancellationError()) }
+    func stop() { prefetchTask?.cancel(); prefetchTask = nil; stopPendingCue(); generation = UUID(); graph?.node.stop(); graph?.engine.stop(); finish(CancellationError()) }
     private func finish(_ error: Error? = nil) {
         prefetchTask?.cancel(); prefetchTask = nil
         let pending = completion; completion = nil

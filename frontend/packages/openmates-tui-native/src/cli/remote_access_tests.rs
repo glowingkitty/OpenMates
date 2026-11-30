@@ -31,6 +31,14 @@ fn enable_commands_is_accepted_as_a_boolean_flag() {
 }
 
 #[test]
+fn publish_landed_is_accepted_as_a_boolean_flag() {
+    let result = preflight(&invocation(&[("publish-landed", json!(true))], &[]));
+    assert_eq!(code(result), "none");
+    let valued = preflight(&invocation(&[("publish-landed", json!("yes"))], &[]));
+    assert_eq!(code(valued), "invalid_publish_landed");
+}
+
+#[test]
 fn task_cache_is_an_explicit_gap() {
     let result = preflight(&invocation(&[("task-cache", json!("/tmp/cache"))], &[]));
     assert_eq!(code(result), "task_cache_unsupported");

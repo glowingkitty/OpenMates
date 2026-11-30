@@ -410,6 +410,8 @@ impl Client {
                 "encrypted_content": encrypted,
                 "created_at": payload["created_at"].clone(),
             }));
+            // A live reply may reach this client before the server stored it.
+            self.note_unstored_row(chat, message);
         }
         if let Some(row) = self.chats.get_mut(chat) {
             raise_version(row, "messages_v", version);

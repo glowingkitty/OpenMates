@@ -260,17 +260,21 @@ struct ChatHistoryInlineEntity: Codable, Equatable, Identifiable, Sendable {
     let location: Int
     let length: Int
 
-    static func parse(_ text: String) -> [ChatHistoryInlineEntity] {
-        let patterns: [(Kind, String)] = [
-            (.embed, #"\[([^\]]*)\]\(embed:([^\)]+)\)"#),
-            (.wiki, #"\[([^\]]*)\]\(wiki:([^\)]+)\)"#),
-            (.link, #"\[([^\]]+)\]\((https?://[^\)]+)\)"#),
-            (.mention, #"(?<![\w@])@([\p{L}\p{N}_-]+)"#),
-        ]
-        var entities: [ChatHistoryInlineEntity] = []
+    /// Compiled once: every Message builds its render document, so compiling
+    /// these per call dominated opening a chat of plain-text messages.
+    private static let patterns: [(Kind, NSRegularExpression)] = [
+        (.embed, try! NSRegularExpression(pattern: #"\[([^\]]*)\]\(embed:([^\)]+)\)"#)),
+        (.wiki, try! NSRegularExpression(pattern: #"\[([^\]]*)\]\(wiki:([^\)]+)\)"#)),
+        (.link, try! NSRegularExpression(pattern: #"\[([^\]]+)\]\((https?://[^\)]+)\)"#)),
+        (.mention, try! NSRegularExpression(pattern: #"(?<![\w@])@([\p{L}\p{N}_-]+)"#)),
+    ]
 
-        for (kind, pattern) in patterns {
-            guard let expression = try? NSRegularExpression(pattern: pattern) else { continue }
+    static func parse(_ text: String) -> [ChatHistoryInlineEntity] {
+        var entities: [ChatHistoryInlineEntity] = []
+        // Cheap prefilter: every pattern needs "[" or "@".
+        guard text.contains("[") || text.contains("@") else { return entities }
+
+        for (kind, expression) in patterns {
             for match in expression.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 guard Range(match.range, in: text) != nil,
                       let displayRange = Range(match.range(at: 1), in: text) else { continue }

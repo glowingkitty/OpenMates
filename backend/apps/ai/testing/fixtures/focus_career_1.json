@@ -47,5 +47,12 @@
     "completion_tokens": null,
     "total_credits": null,
     "model_name": "Gemini 3.7 Flash"
+  },
+  "postprocessing": {
+    "chat_summary": "User wants help finding the next career step after feeling stuck.",
+    "answer_safety_scores": {
+      "answer_illegal": 0.0,
+      "answer_wellbeing_harm": 0.0
+    }
   }
 }

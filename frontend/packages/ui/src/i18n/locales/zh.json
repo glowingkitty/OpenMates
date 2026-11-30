@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "制作传单和幻灯片",
+        "description": {
+          "text": "规划并制作可直接印刷的传单、海报和幻灯片，采用合适的品牌或活动风格，由我们为你调研，带有可用的二维码和用于印刷的 PDF。"
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "规划会议演讲",
@@ -959,6 +967,12 @@
         "description": {
           "text": "读取 Figma 设计，获取结构、样式和代码交接信息。"
         }
+      },
+      "author": {
+        "text": "创建设计",
+        "description": {
+          "text": "创建可编辑的传单、帖子或原型。"
+        }
       }
     },
     "electronics": {
@@ -1671,12 +1685,6 @@
     },
     "tasks": {
       "skills": {
-        "create": {
-          "text": "创建任务",
-          "description": {
-            "text": "创建包含标题、描述和负责人的任务。"
-          }
-        },
         "search": {
           "text": "搜索任务",
           "description": {
@@ -3038,6 +3046,9 @@
       "example_chat": {
         "text": "示例聊天"
       },
+      "sub_chat": {
+        "text": "子聊天"
+      },
       "shared_chat": {
         "text": "共享聊天"
       },
@@ -3722,6 +3733,9 @@
     "loadMore": {
       "button": {
         "text": "显示更多"
+      },
+      "account_total": {
+        "text": "你的账户中有 {count} 个聊天"
       }
     },
     "latest_news": {
@@ -7109,6 +7123,11 @@
         "text": "折叠 {label}"
       }
     },
+    "tasks": {
+      "task": {
+        "text": "任务"
+      }
+    },
     "diagrams": {
       "mermaid": {
         "text": "Mermaid 图表"
@@ -8074,6 +8093,21 @@
     },
     "design": {
       "embroidery": {
+        "progress_reading": {
+          "text": "正在读取图形…"
+        },
+        "progress_checking": {
+          "text": "正在检查设计…"
+        },
+        "progress_adjusting": {
+          "text": "正在调整设计以便刺绣…"
+        },
+        "progress_stitching": {
+          "text": "正在生成针迹和预览…"
+        },
+        "progress_saving": {
+          "text": "正在保存机器文件…"
+        },
         "threads": {
           "text": "绣线"
         },
@@ -8606,6 +8640,66 @@
     },
     "slides_remote_close": {
       "text": "Close remote"
+    },
+    "design_document": {
+      "export": {
+        "label": {
+          "text": "下载设计"
+        },
+        "current_page": {
+          "text": "当前页面"
+        },
+        "all_pages": {
+          "text": "所有页面"
+        },
+        "image_unavailable": {
+          "text": "此设备上缺少一张图片。打开该页面并等待图片加载后重试。"
+        },
+        "failed": {
+          "text": "无法下载设计。请重试。"
+        }
+      },
+      "editor": {
+        "edit": {
+          "text": "编辑设计"
+        },
+        "save": {
+          "text": "保存设计"
+        },
+        "view": {
+          "text": "查看设计"
+        },
+        "add_page": {
+          "text": "添加页面"
+        },
+        "remove_page": {
+          "text": "删除页面"
+        },
+        "add_text": {
+          "text": "添加文本"
+        },
+        "add_rectangle": {
+          "text": "添加矩形"
+        },
+        "remove_layer": {
+          "text": "删除图层"
+        },
+        "undo": {
+          "text": "撤销"
+        },
+        "redo": {
+          "text": "重做"
+        },
+        "text_field": {
+          "text": "文本"
+        },
+        "save_failed": {
+          "text": "无法保存设计。"
+        },
+        "unsupported": {
+          "text": "无法显示此设计。"
+        }
+      }
     }
   },
   "embeds_input": {},
@@ -11010,6 +11104,15 @@
       },
       "systemprompt": {
         "text": "你是一位编程专家。"
+      }
+    },
+    "design_create_visual_design": {
+      "text": "制作传单和幻灯片",
+      "description": {
+        "text": "规划并制作可直接印刷的传单、海报和幻灯片，采用合适的品牌或活动风格，由我们为你调研，带有可用的二维码和用于印刷的 PDF。"
+      },
+      "process": {
+        "text": "- 首先查找合适的设计规范：你提到或分享的规范，或者针对识别出的活动、社团或品牌，在线查找官方风格指南（颜色、字体、标志规则）\n- 用几行说明使用了哪些规范及其来源\n- 只询问真正缺少的信息，例如尺寸（A4、A3、幻灯片）、语言或二维码指向的地址\n- 在整洁的网格上创建设计，有一个清晰的标题、易读的字体和真实可扫描的二维码\n- 像设计师一样检查：层级、对齐、重叠、对比度、边距和印刷就绪程度，并修正发现的问题\n- 告诉你如何印刷：用于印刷厂的 PDF，300 dpi，3 毫米出血"
       }
     },
     "events_plan_conference_talk": {
@@ -21098,7 +21201,7 @@
       "text": "免费测试"
     },
     "version_title": {
-      "text": "v0.32"
+      "text": "v0.33"
     },
     "domain_not_allowed": {
       "text": "不允许的电子邮件域名。"
@@ -21892,9 +21995,6 @@
     }
   },
   "voicecall": {
-    "start_hint": {
-      "text": "语音通话使用 Mistral 转录、ElevenLabs v4 Turbo 语音、OpenMates 常规 AI 路由和按用量计费。"
-    },
     "privacy_description": {
       "text": "Mistral 转录你的麦克风音频；ElevenLabs v4 Turbo 根据回复文本和语音设置生成助手语音。对话使用 OpenMates 的常规 AI 路由和技能。提供商可能根据各自政策保留请求数据。"
     },

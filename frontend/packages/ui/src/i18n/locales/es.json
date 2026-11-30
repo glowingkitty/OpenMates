@@ -243,6 +243,14 @@
         }
       }
     },
+    "design": {
+      "create_visual_design": {
+        "text": "Crear folletos y diapositivas",
+        "description": {
+          "text": "Planifica y crea folletos, carteles y diapositivas listos para imprimir con el estilo adecuado de la marca o del evento, investigado por ti, con códigos QR que funcionan y un PDF para imprimir."
+        }
+      }
+    },
     "events": {
       "plan_conference_talk": {
         "text": "Planificar una charla para una conferencia",
@@ -959,6 +967,12 @@
         "description": {
           "text": "Lee un diseño de Figma y obtén estructura, estilos y un traspaso a código."
         }
+      },
+      "author": {
+        "text": "Crear diseño",
+        "description": {
+          "text": "Crea un folleto, una publicación o una maqueta editable."
+        }
       }
     },
     "electronics": {
@@ -1671,12 +1685,6 @@
     },
     "tasks": {
       "skills": {
-        "create": {
-          "text": "Crear tarea",
-          "description": {
-            "text": "Crea tareas con títulos, descripciones y responsables."
-          }
-        },
         "search": {
           "text": "Buscar tareas",
           "description": {
@@ -3038,6 +3046,9 @@
       "example_chat": {
         "text": "Chat de ejemplo"
       },
+      "sub_chat": {
+        "text": "Subchat"
+      },
       "shared_chat": {
         "text": "Chat compartido"
       },
@@ -3749,6 +3760,9 @@
     "loadMore": {
       "button": {
         "text": "Mostrar más"
+      },
+      "account_total": {
+        "text": "{count} chats en tu cuenta"
       }
     },
     "latest_news": {
@@ -7136,6 +7150,11 @@
         "text": "Contraer {label}"
       }
     },
+    "tasks": {
+      "task": {
+        "text": "Tarea"
+      }
+    },
     "diagrams": {
       "mermaid": {
         "text": "Diagrama Mermaid"
@@ -8101,6 +8120,21 @@
     },
     "design": {
       "embroidery": {
+        "progress_reading": {
+          "text": "Leyendo el gráfico…"
+        },
+        "progress_checking": {
+          "text": "Revisando el diseño…"
+        },
+        "progress_adjusting": {
+          "text": "Adaptando el diseño para bordar…"
+        },
+        "progress_stitching": {
+          "text": "Creando puntadas y vista previa…"
+        },
+        "progress_saving": {
+          "text": "Guardando los archivos de máquina…"
+        },
         "threads": {
           "text": "Hilos"
         },
@@ -8633,6 +8667,66 @@
     },
     "slides_remote_close": {
       "text": "Close remote"
+    },
+    "design_document": {
+      "export": {
+        "label": {
+          "text": "Descargar diseño"
+        },
+        "current_page": {
+          "text": "Página actual"
+        },
+        "all_pages": {
+          "text": "Todas las páginas"
+        },
+        "image_unavailable": {
+          "text": "Una imagen no está disponible en este dispositivo. Abre la página, espera a que se carguen las imágenes y vuelve a intentarlo."
+        },
+        "failed": {
+          "text": "No se pudo descargar el diseño. Inténtalo de nuevo."
+        }
+      },
+      "editor": {
+        "edit": {
+          "text": "Editar diseño"
+        },
+        "save": {
+          "text": "Guardar diseño"
+        },
+        "view": {
+          "text": "Ver diseño"
+        },
+        "add_page": {
+          "text": "Añadir página"
+        },
+        "remove_page": {
+          "text": "Eliminar página"
+        },
+        "add_text": {
+          "text": "Añadir texto"
+        },
+        "add_rectangle": {
+          "text": "Añadir rectángulo"
+        },
+        "remove_layer": {
+          "text": "Eliminar capa"
+        },
+        "undo": {
+          "text": "Deshacer"
+        },
+        "redo": {
+          "text": "Rehacer"
+        },
+        "text_field": {
+          "text": "Texto"
+        },
+        "save_failed": {
+          "text": "No se pudo guardar el diseño."
+        },
+        "unsupported": {
+          "text": "No se puede mostrar este diseño."
+        }
+      }
     }
   },
   "embeds_input": {},
@@ -11037,6 +11131,15 @@
       },
       "systemprompt": {
         "text": "Eres un experto en programación."
+      }
+    },
+    "design_create_visual_design": {
+      "text": "Crear folletos y diapositivas",
+      "description": {
+        "text": "Planifica y crea folletos, carteles y diapositivas listos para imprimir con el estilo adecuado de la marca o del evento, investigado por ti, con códigos QR que funcionan y un PDF para imprimir."
+      },
+      "process": {
+        "text": "- Primero busca las pautas de diseño adecuadas: las que nombras o compartes o, para un evento, club o marca que reconoce, la guía de estilo oficial en línea (colores, fuentes, reglas del logotipo)\n- Muestra en pocas líneas qué pautas usa y de dónde provienen\n- Pregunta solo lo que realmente falta, como el tamaño (A4, A3, diapositivas), el idioma o adónde debe llevar el código QR\n- Crea el diseño sobre una retícula limpia con un titular claro, tipografía legible y códigos QR reales y escaneables\n- Lo revisa como un diseñador: jerarquía, alineación, solapamientos, contraste, márgenes y preparación para imprenta, y corrige lo que encuentra\n- Te dice cómo imprimirlo: PDF a 300 ppp con 3 mm de sangrado para la imprenta"
       }
     },
     "events_plan_conference_talk": {
@@ -21125,7 +21228,7 @@
       "text": "Probar gratis"
     },
     "version_title": {
-      "text": "v0.32"
+      "text": "v0.33"
     },
     "domain_not_allowed": {
       "text": "Dominio de correo electrónico no permitido."
@@ -21919,9 +22022,6 @@
     }
   },
   "voicecall": {
-    "start_hint": {
-      "text": "Las llamadas usan transcripción de Mistral, voz de ElevenLabs v4 Turbo, enrutamiento de IA habitual de OpenMates y facturación por uso."
-    },
     "privacy_description": {
       "text": "Mistral transcribe el audio de tu micrófono; ElevenLabs v4 Turbo genera la voz del asistente a partir del texto de respuesta y los ajustes de voz. La conversación usa el enrutamiento de IA y las habilidades habituales de OpenMates. Los proveedores pueden conservar datos de las solicitudes según sus políticas."
     },

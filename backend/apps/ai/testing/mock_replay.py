@@ -381,6 +381,12 @@ async def replay_fixture(
     and response. Explicit postprocessing metadata is validated for the caller to
     use instead of provider inference; fixtures without it keep the normal stage.
     """
+    # The focus continuation carries the same marker as the turn that activated
+    # the focus. A fixture may record that continuation's answer separately as
+    # `<fixture>_continuation`; without one, replay stays as before.
+    if (getattr(request_data, "is_focus_mode_continuation", False)
+            and (FIXTURES_DIR / f"{fixture_id}_continuation.json").is_file()):
+        fixture_id = f"{fixture_id}_continuation"
     fixture_data = load_fixture(fixture_id)
     if fixture_data.get("memory_request") and getattr(request_data, "client_context_pending", False):
         # Web clients deliver the Memory catalog in the second ("details")
@@ -544,13 +550,19 @@ async def replay_fixture(
     category = preprocessing_result.category
     from backend.apps.ai.tasks.stream_consumer import _assistant_response_created_at
     assistant_created_at = _assistant_response_created_at(request_data, int(time.time()))
+    from backend.apps.ai.tasks.stream_consumer import (
+        _remember_focus_activation_prefix, _sealed_reply_content,
+    )
     recovery_job = None
-    if not _contains_focus_mode_activation_embed(full_response) and not fixture_data.get("defer_recovery_until_final"):
+    if _contains_focus_mode_activation_embed(full_response):
+        # As in production: the activation is sealed with its continuation's row.
+        await _remember_focus_activation_prefix(cache_service, request_data, full_response)
+    elif not fixture_data.get("defer_recovery_until_final"):
         recovery_job = await _persist_mock_replay_recovery_job(
             directus_service=directus_service,
             request_data=request_data,
             task_id=task_id,
-            content=full_response,
+            content=await _sealed_reply_content(cache_service, request_data, full_response),
             category=category or "general_knowledge",
             model_name=model_name,
         )
@@ -691,7 +703,15 @@ async def replay_fixture(
         "preprocessing_result": preprocessing_result,
         "aggregated_final_response": full_response,
         "thinking_content": thinking_content_list,
-        "main_processor_debug_metadata": {"mocked": True, "fixture_id": fixture_id},
+        "main_processor_debug_metadata": {
+            "mocked": True, "fixture_id": fixture_id,
+            # As main_processor reports it: the turn paused for its focus
+            # activation, so the worker keeps the chat's admitted authority for
+            # the continuation instead of releasing it (TASK-5052).
+            **({"awaiting_focus_mode_continuation": True}
+               if _contains_focus_mode_activation_embed(full_response)
+               and not getattr(request_data, "is_focus_mode_continuation", False) else {}),
+        },
         "revoked_in_consumer": False,
         "soft_limited_in_consumer": False,
     }
@@ -818,6 +838,9 @@ def _build_mock_pending_focus_activation_context(
     embed_id: str,
     task_id: str,
 ) -> Dict[str, Any]:
+    # Lazy: focus_continuation_history imports the AI tasks package.
+    from backend.shared.python_utils.focus_continuation_history import focus_authority_root
+
     return {
         "focus_id": focus_id,
         "focus_prompt": "",
@@ -830,6 +853,10 @@ def _build_mock_pending_focus_activation_context(
         "chat_has_title": request_data.chat_has_title,
         "is_incognito": getattr(request_data, "is_incognito", False),
         "task_id": task_id,
+        "focus_authority_task_id": focus_authority_root(request_data, task_id),
+        "legacy_cutover_task_id": request_data.legacy_cutover_task_id,
+        "root_legacy_cutover_task_id": request_data.root_legacy_cutover_task_id,
+        "root_user_message_id": request_data.root_user_message_id,
         "recovery_inference_task_id": request_data.resolved_recovery_inference_task_id(),
         "recovery_preflight_id": request_data.recovery_preflight_id,
         "recovery_turn_id": request_data.recovery_turn_id,

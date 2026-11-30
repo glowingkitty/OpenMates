@@ -23,12 +23,21 @@ async def main() -> None:
     body = {"contents": [{"role": "user", "parts": [{"text": request["prompt"]}]}]}
     if request.get("json"):
         body["generationConfig"] = {"responseMimeType": "application/json"}
+    bounded = request.get("bounded", False)
+    if bounded:
+        body["generationConfig"] = {"maxOutputTokens": 128, "thinkingConfig": {"thinkingLevel": "LOW"}}
     call = urllib.request.Request(
         f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
         data=json.dumps(body).encode(), headers={"x-goog-api-key": key, "Content-Type": "application/json"})
-    reply = json.loads(urllib.request.urlopen(call, timeout=300).read())
+    reply = json.loads(urllib.request.urlopen(call, timeout=15 if bounded else 300).read())
     parts = reply["candidates"][0]["content"]["parts"]
-    print("".join(part.get("text", "") for part in parts if not part.get("thought")))
+    text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
+    if bounded:
+        usage = reply.get("usageMetadata", {})
+        print(json.dumps({"text": text, "tokens": usage.get("totalTokenCount", 0),
+                          "input_tokens": usage.get("promptTokenCount", 0)}))
+    else:
+        print(text)
 
 
 asyncio.run(main())

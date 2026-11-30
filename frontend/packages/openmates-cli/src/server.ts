@@ -12,7 +12,7 @@ import { evaluateNotificationDestinationConfiguration, resolveHostNotificationDe
 
 import { execFileSync, execSync, spawn as nodeSpawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { appendFileSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, statSync, closeSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { createInterface as createPromptInterface } from "node:readline/promises";
 import { homedir, tmpdir } from "node:os";
@@ -35,6 +35,8 @@ import {
   type ServerDeploymentMode,
   OFFICIAL_CLOUD_NO_WEBAPP_COMPOSE_FILE,
   appendSelectedServices,
+  composeDefinedServices,
+  partitionDefinedServices,
   defaultOpenMatesCloudComposeFile,
   defaultOpenMatesCloudOverlayPath,
   parseServerRole,
@@ -94,6 +96,17 @@ import {
   type UpdateCompletionOutcome,
 } from "./serverHealth.js";
 import type { OpenMatesClient } from "./client.js";
+import {
+  OPENROUTER_KEY_ENV,
+  describeOpenRouterKeyCheck,
+  needsStagedFirstStart,
+  parseComposeImages,
+  prepareSourceBindDirectories,
+  renderReadyCheck,
+  rootCleanupDockerArgs,
+  runStagedFirstStart,
+  validateOpenRouterKey,
+} from "./serverPrepare.js";
 import {
   acquireServerUpdateLock,
   readServerUpdateStatus as readUpdateStatus,
@@ -231,7 +244,7 @@ const OFF_BY_DEFAULT_FEATURES = new Map<string, string>([
   ["platform:workflows", "Workflows workspace is off by default"],
   ["platform:tasks", "Tasks workspace is not implemented yet"],
 ]);
-const LOCAL_MODEL_RUNTIME_DEFAULTS = {
+export const LOCAL_MODEL_RUNTIME_DEFAULTS = {
   ollama: {
     label: "Ollama",
     serverId: "ollama",
@@ -243,6 +256,18 @@ const LOCAL_MODEL_RUNTIME_DEFAULTS = {
     serverId: "lm_studio",
     baseUrl: "http://host.docker.internal:1234/v1",
     apiKey: "lm-studio",
+  },
+  "llama-cpp": {
+    label: "llama.cpp server",
+    serverId: "llama_cpp",
+    baseUrl: "http://host.docker.internal:8080/v1",
+    apiKey: "llama",
+  },
+  vllm: {
+    label: "vLLM",
+    serverId: "vllm",
+    baseUrl: "http://host.docker.internal:8100/v1",
+    apiKey: "vllm",
   },
   custom: {
     label: "Custom OpenAI-compatible API",
@@ -504,13 +529,40 @@ function lifecycleServiceSelection(
     return { services: selectedComposeServices(role, flags), requested: true };
   }
   if (config?.defaultServices?.length) {
-    return {
-      services: resolveServiceSelection(role, { services: config.defaultServices }),
-      requested: true,
-    };
+    const services = resolveServiceSelection(role, { services: config.defaultServices });
+    return { services: servicesDefinedByInstalledCompose(config, services), requested: true };
   }
   return { services: [], requested: false };
 }
+
+/**
+ * Keep only default services that the installed Compose files define. A newer
+ * CLI can know services that an older installed image release does not ship;
+ * asking Compose for them aborts the whole start ("no such service").
+ */
+// Each CLI run resolves services several times; name a skipped service once.
+const reportedSkippedServices = new Set<string>();
+
+function servicesDefinedByInstalledCompose(config: ServerConfig, services: string[]): string[] {
+  const texts = (config.composeFiles ?? [])
+    .map((file) => join(config.installPath, file))
+    .filter((file) => existsSync(file))
+    .map((file) => readFileSync(file, "utf-8"));
+  const { kept, missing } = partitionDefinedServices(services, composeDefinedServices(texts));
+  const unreported = missing.filter((service) => !reportedSkippedServices.has(service));
+  if (unreported.length) {
+    unreported.forEach((service) => reportedSkippedServices.add(service));
+    console.error(`Skipping ${unreported.join(", ")}: not part of the installed release. Run 'openmates server update' to get them.`);
+    const chatWorkers = unreported.filter((service) => CHAT_ANSWER_WORKERS.has(service));
+    if (chatWorkers.length) {
+      console.error(`Warning: without ${chatWorkers.join(", ")} chat messages are accepted but never answered. Run 'openmates server update' before using chat.`);
+    }
+  }
+  return kept;
+}
+
+// Workers that answer chat turns; a start without them looks healthy but chats stay silent.
+const CHAT_ANSWER_WORKERS = new Set(["app-ai-worker", "app-ai-routing-worker"]);
 
 type ReusedSetupContainer = { image: string; status: string; exitCode: number; health?: string };
 
@@ -1155,7 +1207,7 @@ function warnIfMissingLlmCredentials(installPath: string): void {
     console.error(
       "No LLM provider API key found in .env.\n" +
       "OpenMates will start, but AI chat/model processing will stay unavailable until you add one.\n\n" +
-      "Run 'openmates server ai models add' to add a local Ollama/LM Studio model, or add at least one of these to your .env file:\n" +
+      "Run 'openmates server ai models add' to add a local Ollama, llama.cpp, vLLM or LM Studio model, or add at least one of these to your .env file:\n" +
       "  SECRET__OPENAI__API_KEY=sk-...\n" +
       "  SECRET__ANTHROPIC__API_KEY=sk-ant-...\n" +
       "  SECRET__GOOGLE_AI_STUDIO__API_KEY=...\n\n" +
@@ -1264,10 +1316,12 @@ function normalizeCreatorId(value: string): string {
   return normalized || "custom_local";
 }
 
-function normalizeRuntimeKey(value: string): LocalRuntimeKey {
+export function normalizeRuntimeKey(value: string): LocalRuntimeKey {
   const normalized = value.trim().toLowerCase().replace(/_/g, "-");
   if (normalized === "lmstudio" || normalized === "lm-studio") return "lm-studio";
   if (normalized === "ollama") return "ollama";
+  if (normalized === "llamacpp" || normalized === "llama.cpp" || normalized === "llama-cpp" || normalized === "llama-server") return "llama-cpp";
+  if (normalized === "vllm") return "vllm";
   return "custom";
 }
 
@@ -2041,6 +2095,10 @@ function restoreStopServices(
 }
 
 async function promptText(question: string, defaultValue = ""): Promise<string> {
+  if (!process.stdin.isTTY) {
+    if (defaultValue) return defaultValue;
+    throw new Error(`${question} is required: pass it as a flag when running non-interactively.`);
+  }
   const rl = createPromptInterface({ input: process.stdin, output: process.stderr });
   try {
     const suffix = defaultValue ? ` (${defaultValue})` : "";
@@ -2066,8 +2124,13 @@ async function promptChoice(question: string, choices: Array<{ value: string; la
   return direct?.value ?? answer;
 }
 
+/** The container-only alias resolves to host loopback for the host-side setup probe; the stored URL is unchanged. */
+export function hostProbeUrl(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, "").replace(/^(https?:\/\/)host\.docker\.internal(?=[:/]|$)/i, "$1127.0.0.1");
+}
+
 async function fetchLocalModelIds(baseUrl: string, apiKey: string): Promise<string[]> {
-  const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
+  const response = await fetch(`${hostProbeUrl(baseUrl)}/models`, {
     headers: { Authorization: `Bearer ${apiKey || "local"}` },
   });
   if (!response.ok) throw new Error(`Failed to fetch local models: HTTP ${response.status}`);
@@ -2075,11 +2138,11 @@ async function fetchLocalModelIds(baseUrl: string, apiKey: string): Promise<stri
   return (body.data ?? []).map((model) => model.id).filter((id): id is string => Boolean(id));
 }
 
-async function testLocalModel(baseUrl: string, apiKey: string, modelId: string): Promise<string> {
+async function testLocalModel(baseUrl: string, apiKey: string, modelId: string, timeoutMs = 120_000): Promise<string> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+    const response = await fetch(`${hostProbeUrl(baseUrl)}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
       headers: {
@@ -2190,6 +2253,40 @@ function sourceBuildCommitSha(installPath: string): string {
   }
 }
 
+/** Source installs: create bind mount sources before Docker creates them as root. */
+function ensureSourceBindDirectories(installPath: string, installMode: string, role: ServerRole): void {
+  if (installMode !== "source" || role !== "core") return;
+  prepareSourceBindDirectories(installPath, {
+    exists: (path) => existsSync(path),
+    mkdir: (path, mode) => { mkdirSync(path, { recursive: true, mode }); },
+    chmod: (path, mode) => chmodSync(path, mode),
+  });
+}
+
+/** `<status> <exit code>` of a service's container in this compose project, or null. */
+function composeContainerState(installPath: string, compose: string[], service: string): string | null {
+  const ps = spawnSync("docker", [...compose, "ps", "-a", "-q", service], { cwd: installPath, encoding: "utf8", timeout: 10_000 });
+  const id = ps.status === 0 ? ps.stdout.trim().split(/\s+/).filter(Boolean)[0] : undefined;
+  if (!id) return null;
+  const inspect = spawnSync("docker", ["inspect", "--format", "{{.State.Status}} {{.State.ExitCode}}", id], { encoding: "utf8", timeout: 10_000 });
+  return inspect.status === 0 ? inspect.stdout.trim() : null;
+}
+
+/** Wait up to `timeoutMs` for a compose service's health check to pass. */
+async function waitForComposeServiceHealthy(installPath: string, compose: string[], service: string, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const ps = spawnSync("docker", [...compose, "ps", "-q", service], { cwd: installPath, encoding: "utf8", timeout: 10_000 });
+    const id = ps.status === 0 ? ps.stdout.trim().split(/\s+/).filter(Boolean)[0] : undefined;
+    if (id) {
+      const health = spawnSync("docker", ["inspect", "--format", "{{.State.Health.Status}}", id], { encoding: "utf8", timeout: 10_000 });
+      if (health.status === 0 && health.stdout.trim() === "healthy") return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5_000));
+  }
+  return false;
+}
+
 async function serverStart(flags: Record<string, string | boolean>): Promise<void> {
   requireDocker();
   const installPath = resolveServerPath(flags);
@@ -2211,6 +2308,7 @@ async function serverStart(flags: Record<string, string | boolean>): Promise<voi
   const deploymentMode = getInstallDeploymentMode(installPath, config);
   const selection = lifecycleServiceSelection(role, flags, config);
   const pullArgs = [...composeArgs(installPath, withOverrides, installMode, role), "pull"];
+  ensureSourceBindDirectories(installPath, installMode, role);
   const args = [...composeArgs(installPath, withOverrides, installMode, role), "up", "-d"];
   if (selection.requested) {
     pullArgs.push(...selection.services);
@@ -2225,8 +2323,16 @@ async function serverStart(flags: Record<string, string | boolean>): Promise<voi
   console.error("Starting OpenMates server...");
   let code = 0;
   if (installMode === "image" && shouldPullImages()) {
-    code = await runInteractive("docker", pullArgs, installPath);
-    if (code !== 0) process.exit(code);
+    // Image tags are pinned per release, so images already on disk (pulled at
+    // install or loaded with 'images import') are current. Starting offline must work.
+    const configArgs = [...composeArgs(installPath, withOverrides, installMode, role), "config", "--images",
+      ...(selection.requested ? selection.services : [])];
+    if (composeImagesPresent(configArgs, installPath)) {
+      console.error("All images are present; skipping download. Refresh them with: openmates server images pull");
+    } else {
+      code = await runInteractive("docker", pullArgs, installPath);
+      if (code !== 0) process.exit(code);
+    }
   }
   if (installMode === "source") {
     const buildArgs = [...composeArgs(installPath, withOverrides, installMode, role),
@@ -2235,6 +2341,19 @@ async function serverStart(flags: Record<string, string | boolean>): Promise<voi
     console.error("Building source containers...");
     code = await runInteractive("docker", buildArgs, installPath);
     if (code !== 0) process.exit(code);
+  }
+  const compose = composeArgs(installPath, withOverrides, installMode, role);
+  if (needsStagedFirstStart({ role, selectedServices: selection.requested ? selection.services : null, cmsSetupState: composeContainerState(installPath, compose, "cms-setup") })) {
+    await runStagedFirstStart({
+      compose,
+      run: (stageArgs) => runInteractive("docker", stageArgs, installPath),
+      waitForSetup: async () => {
+        const wait = spawnSync("docker", ["wait", "cms-setup"], { cwd: installPath, encoding: "utf8" });
+        return wait.status === 0 ? Number(wait.stdout.trim()) : 1;
+      },
+      waitForCmsHealthy: () => waitForComposeServiceHealthy(installPath, compose, "cms", 5 * 60_000),
+      log: (message) => console.error(message),
+    });
   }
   code = await runInteractive("docker", args, installPath);
   if (code !== 0) process.exit(code);
@@ -2457,6 +2576,232 @@ async function serverRegister(flags: Record<string, string | boolean>): Promise<
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Installation preparation: OpenRouter key, image pull/export/import, ready check
+// ---------------------------------------------------------------------------
+
+function isInteractiveInstall(flags: Record<string, string | boolean>): boolean {
+  return process.stdin.isTTY === true && process.stderr.isTTY === true && flags.yes !== true && flags.json !== true;
+}
+
+/**
+ * Validate an OpenRouter key against the API. Returns the key to save, or null
+ * when it is invalid/skipped. Interactive callers get up to three tries.
+ */
+async function acquireOpenRouterKey(initial: string | undefined, interactive: boolean): Promise<string | null> {
+  let candidate = initial?.trim() || "";
+  const maxAttempts = interactive ? 3 : 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (!candidate) {
+      if (!interactive) return null;
+      candidate = (await promptHiddenValue("Paste your OpenRouter API key (hidden, empty to skip): ")).trim();
+      if (!candidate) return null;
+    }
+    const check = await validateOpenRouterKey(candidate);
+    console.error(describeOpenRouterKeyCheck(check));
+    if (check.state !== "invalid") return candidate;
+    candidate = "";
+    if (attempt < maxAttempts) console.error("Please try again.");
+  }
+  return null;
+}
+
+function saveOpenRouterKey(installPath: string, key: string): void {
+  writeEnvContent(installPath, upsertEnvValue(readEnvContent(installPath), OPENROUTER_KEY_ENV, key));
+  chmodSync(envPathForInstall(installPath), 0o600);
+  console.error(`Saved the OpenRouter key to ${envPathForInstall(installPath)} (permissions 600).`);
+}
+
+const OPENROUTER_ADD_LATER = "Add it later with: openmates server ai key openrouter";
+
+/** Install-time OpenRouter step. Returns true when a key is saved. */
+async function setupOpenRouterKeyDuringInstall(installPath: string, flags: Record<string, string | boolean>): Promise<boolean> {
+  if (flags["skip-openrouter"] === true) {
+    console.error(`Skipping OpenRouter key. ${OPENROUTER_ADD_LATER}`);
+    return false;
+  }
+  const interactive = isInteractiveInstall(flags);
+  const provided = typeof flags["openrouter-key"] === "string" ? flags["openrouter-key"] : process.env.OPENMATES_OPENROUTER_API_KEY;
+  if (!provided && interactive) {
+    console.error("\nOpenMates needs at least one AI provider key. An OpenRouter key alone covers every AI step.");
+    const answer = (await promptText("Do you already have an OpenRouter account? [y/N]")).toLowerCase();
+    if (!answer.startsWith("y")) {
+      console.error("\n  1. Sign up at https://openrouter.ai");
+      console.error("  2. Create a key at https://openrouter.ai/keys");
+      console.error("  3. Add credits at https://openrouter.ai/settings/credits (a few euros are enough to try OpenMates)\n");
+    }
+  }
+  const key = await acquireOpenRouterKey(provided, interactive);
+  if (!key) {
+    console.error(`No OpenRouter key saved. ${OPENROUTER_ADD_LATER}`);
+    return false;
+  }
+  saveOpenRouterKey(installPath, key);
+  return true;
+}
+
+function installComposeContext(installPath: string, flags: Record<string, string | boolean>) {
+  const config = loadConfigForInstallPath(installPath);
+  const withOverrides = flags["with-overrides"] === true || config?.composeProfile === "full";
+  const role = getServerRole(flags, config);
+  const installMode = getInstallMode(installPath, config);
+  const selection = lifecycleServiceSelection(role, flags, config);
+  return {
+    installMode,
+    base: composeArgs(installPath, withOverrides, installMode, role),
+    services: selection.requested ? selection.services : [],
+  };
+}
+
+function listInstalledImages(installPath: string, flags: Record<string, string | boolean>): string[] {
+  const ctx = installComposeContext(installPath, flags);
+  const output = execFileSync("docker", [...ctx.base, "config", "--images", ...ctx.services], {
+    cwd: installPath,
+    encoding: "utf-8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return parseComposeImages(output);
+}
+
+/** True when every image the given 'compose config --images' call lists is already on disk. */
+function composeImagesPresent(configArgs: string[], installPath: string): boolean {
+  const listed = spawnSync("docker", configArgs, { cwd: installPath, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+  if (listed.status !== 0) return false;
+  const images = parseComposeImages(listed.stdout);
+  return images.length > 0 && images.every(isImagePresent);
+}
+
+function isImagePresent(image: string): boolean {
+  return spawnSync("docker", ["image", "inspect", image], { stdio: "ignore" }).status === 0;
+}
+
+/** Pull all images of the selected services with Compose progress visible. Returns success. */
+async function pullInstalledImages(installPath: string, flags: Record<string, string | boolean>): Promise<boolean> {
+  const ctx = installComposeContext(installPath, flags);
+  if (ctx.installMode !== "image") {
+    console.error("Source install: images are built on 'openmates server start', nothing to pull.");
+    return true;
+  }
+  console.error("\nDownloading OpenMates images (about 11 GB, this takes a while) ...");
+  const code = await runInteractive("docker", [...ctx.base, "pull", ...ctx.services], installPath);
+  if (code !== 0) {
+    console.error("\nImage download did not finish (network or disk problem). Already downloaded layers are kept.");
+    console.error("Run 'openmates server images pull' to resume.");
+    return false;
+  }
+  console.error("Images downloaded.");
+  return true;
+}
+
+function collectReadyCheck(installPath: string, flags: Record<string, string | boolean>) {
+  let dockerRunning = true;
+  try {
+    execSync("docker version", { stdio: "pipe" });
+  } catch {
+    dockerRunning = false;
+  }
+  let imagesPresent: number | null = null;
+  let imagesRequired: number | null = null;
+  if (dockerRunning && installComposeContext(installPath, flags).installMode === "image") {
+    try {
+      const images = listInstalledImages(installPath, flags);
+      imagesRequired = images.length;
+      imagesPresent = images.filter(isImagePresent).length;
+    } catch (error) {
+      console.error(`Could not list the required images: ${error instanceof Error ? error.message : String(error)}`);
+      imagesRequired = 0;
+      imagesPresent = null;
+    }
+  }
+  const content = readEnvContent(installPath);
+  return renderReadyCheck({
+    dockerRunning,
+    imagesPresent,
+    imagesRequired: imagesPresent === null ? null : imagesRequired,
+    openRouterKeySet: getEnvVar(content, OPENROUTER_KEY_ENV).trim().length > 0,
+    inviteCode: getEnvVar(content, "SELF_HOST_FIRST_INVITE_CODE") || undefined,
+  });
+}
+
+function printReadyCheck(installPath: string, flags: Record<string, string | boolean>): boolean {
+  const result = collectReadyCheck(installPath, flags);
+  console.log(`\n${result.lines.join("\n")}`);
+  return result.ready;
+}
+
+async function serverCheck(flags: Record<string, string | boolean>): Promise<void> {
+  const installPath = resolveServerPath(flags);
+  if (flags.json === true) {
+    const result = collectReadyCheck(installPath, flags);
+    printJson({ command: "check", ready: result.ready, lines: result.lines });
+    if (!result.ready) process.exitCode = 1;
+    return;
+  }
+  if (!printReadyCheck(installPath, flags)) process.exitCode = 1;
+}
+
+async function serverImages(rest: string[], flags: Record<string, string | boolean>): Promise<void> {
+  const action = rest[0];
+  const installPath = resolveServerPath(flags);
+  requireDocker();
+  if (action === "pull") {
+    if (!(await pullInstalledImages(installPath, flags))) process.exit(1);
+    printReadyCheck(installPath, flags);
+    return;
+  }
+  if (action === "export") {
+    const output = resolve(typeof flags.output === "string" ? flags.output : "openmates-images.tar");
+    const images = listInstalledImages(installPath, flags);
+    const missing = images.filter((image) => !isImagePresent(image));
+    if (missing.length) {
+      throw new Error(`${missing.length} image(s) are not downloaded yet. Run 'openmates server images pull' first.`);
+    }
+    console.error(`Exporting ${images.length} images to ${output} (this takes a while) ...`);
+    const code = await runInteractive("docker", ["save", "-o", output, ...images], installPath);
+    if (code !== 0) throw new Error("docker save failed.");
+    const sizeGb = statSync(output).size / 1024 ** 3;
+    console.log(`Exported ${images.length} images to ${output} (${sizeGb.toFixed(1)} GB).`);
+    console.log("On the target machine run: openmates server images import <file>");
+    return;
+  }
+  if (action === "import") {
+    const file = rest[1];
+    if (!file) throw new Error("Usage: openmates server images import <file>");
+    const path = resolve(file);
+    if (!existsSync(path)) throw new Error(`Image archive not found: ${path}`);
+    console.error(`Loading images from ${path} ...`);
+    const code = await runInteractive("docker", ["load", "-i", path], installPath);
+    if (code !== 0) throw new Error("docker load failed.");
+    printReadyCheck(installPath, flags);
+    return;
+  }
+  throw new Error("Usage: openmates server images pull|export [--output openmates-images.tar]|import <file>");
+}
+
+async function serverAiKey(args: string[], flags: Record<string, string | boolean>): Promise<void> {
+  if (args[0] !== "openrouter") throw new Error("Usage: openmates server ai key openrouter [--key <key>]");
+  const installPath = resolveServerPath(flags);
+  const interactive = process.stdin.isTTY === true && process.stderr.isTTY === true;
+  const provided = typeof flags.key === "string" ? flags.key : process.env.OPENMATES_OPENROUTER_API_KEY;
+  if (!provided && !interactive) throw new Error("Pass --key <key> when running non-interactively.");
+  const key = await acquireOpenRouterKey(provided, interactive);
+  if (!key) throw new Error("No valid OpenRouter key saved. Create one at https://openrouter.ai/keys");
+  saveOpenRouterKey(installPath, key);
+  let running = false;
+  try {
+    const ctx = installComposeContext(installPath, flags);
+    running = execFileSync("docker", [...ctx.base, "ps", "-q"], { cwd: installPath, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] }).trim().length > 0;
+  } catch {
+    running = false;
+  }
+  if (flags.json === true) {
+    printJson({ command: "server ai key openrouter", status: "success", restartRequired: running });
+    return;
+  }
+  console.log(running ? "Server is running: apply the key with 'openmates server restart'." : "Key saved. It is used at the next 'openmates server start'.");
+}
+
 async function serverInstall(flags: Record<string, string | boolean>): Promise<void> {
   const installPath = typeof flags.path === "string" ? resolve(flags.path) : DEFAULT_INSTALL_PATH;
   const sourcePath = typeof flags["source-path"] === "string" ? resolve(flags["source-path"]) : null;
@@ -2530,8 +2875,16 @@ async function serverInstall(flags: Record<string, string | boolean>): Promise<v
       throw new Error(`Server files were installed but runtime monitoring service installation failed: ${error instanceof Error ? error.message : String(error)}`);
     }
 
+    const openRouterKeySaved = await setupOpenRouterKeyDuringInstall(installPath, flags);
+    let imagesPulled = false;
+    if (flags["no-pull"] === true || !shouldPullImages()) {
+      console.error("Skipping image download. Run 'openmates server images pull' before you start OpenMates.");
+    } else {
+      imagesPulled = await pullInstalledImages(installPath, flags);
+    }
+
     if (flags.json === true) {
-      printJson({ command: "install", status: "success", path: installPath, mode: "image", imageTag });
+      printJson({ command: "install", status: "success", path: installPath, mode: "image", imageTag, openRouterKeySaved, imagesPulled });
     } else {
       const firstInvite = getEnvVar(readFileSync(join(installPath, ".env"), "utf-8"), "SELF_HOST_FIRST_INVITE_CODE");
       console.log(`\nOpenMates installed at ${installPath}`);
@@ -2543,7 +2896,10 @@ async function serverInstall(flags: Record<string, string | boolean>): Promise<v
       if (firstInvite) console.log(`  3. Sign up with invite code: ${firstInvite}`);
       console.log("  4. After signup, make yourself admin: openmates server make-admin your@email.com");
       console.log(`\nCLI default API: ${cliUrls.apiUrl}`);
-      console.log("\nOptional: edit .env first to add LLM provider API keys. Source builds are available with --from-source.");
+      if (!openRouterKeySaved) {
+        console.log("\nOptional: edit .env first to add LLM provider API keys. Source builds are available with --from-source.");
+      }
+      printReadyCheck(installPath, flags);
     }
     return;
   }
@@ -3592,6 +3948,7 @@ async function serverUpdate(client: OpenMatesClient, rest: string[], flags: Reco
   let code = await runInteractive("docker", buildArgs, installPath);
   if (code !== 0) throw new Error(`Docker source build failed with exit code ${code}.`);
 
+  ensureSourceBindDirectories(installPath, installMode, role);
   const compose = composeArgs(installPath, withOverrides, installMode, role);
   const upArgs = appendSelectedServices([...compose, "up", "-d"], coreSetupPlan.startServices, filterRequested);
   if (coreSetupPlan.required) {
@@ -4037,6 +4394,7 @@ async function serverReset(flags: Record<string, string | boolean>): Promise<voi
       if (code !== 0) process.exit(code);
     }
 
+    ensureSourceBindDirectories(installPath, installMode, role);
     const upArgs = [...composeArgs(installPath, withOverrides, installMode, role), "up", "-d"];
     code = await runInteractive("docker", upArgs, installPath);
     if (code !== 0) process.exit(code);
@@ -4180,6 +4538,8 @@ async function serverAiModelsAdd(flags: Record<string, string | boolean>): Promi
         [
           { value: "ollama", label: "Ollama" },
           { value: "lm-studio", label: "LM Studio" },
+          { value: "llama-cpp", label: "llama.cpp server (llama-server)" },
+          { value: "vllm", label: "vLLM" },
           { value: "custom", label: "Custom OpenAI-compatible API" },
         ],
         "ollama",
@@ -4234,10 +4594,13 @@ async function serverAiModelsAdd(flags: Record<string, string | boolean>): Promi
     ? flags["context-window"]
     : await promptText("Context window tokens", "32768");
   const contextWindow = Number.parseInt(contextWindowInput, 10) || 32768;
+  // Slow CPU inference can need minutes per reply: `--timeout <seconds>` lifts the backend request timeout (default 600).
+  const timeoutSeconds = typeof flags.timeout === "string" ? Number.parseInt(flags.timeout, 10) : 0;
+  if (typeof flags.timeout === "string" && !(timeoutSeconds > 0)) throw new Error("--timeout must be a positive number of seconds.");
 
   if (flags["skip-test"] !== true) {
     console.error(`Testing ${runtime.label} model '${serverModelId}'...`);
-    const testOutput = await testLocalModel(baseUrl, apiKey, serverModelId);
+    const testOutput = await testLocalModel(baseUrl, apiKey, serverModelId, Math.max(120, timeoutSeconds) * 1000);
     if (!testOutput) throw new Error("Local model test returned no content. Not saving model.");
     console.error(`Test response: ${testOutput}`);
   }
@@ -4263,6 +4626,7 @@ async function serverAiModelsAdd(flags: Record<string, string | boolean>): Promi
         base_url: baseUrl.replace(/\/+$/, ""),
         api_key: apiKey,
         supports_tools: supportsTools,
+        ...(timeoutSeconds > 0 ? { timeout_seconds: timeoutSeconds } : {}),
       },
     ],
     pricing: { fixed: { credits: 0 } },
@@ -4357,7 +4721,8 @@ async function serverAi(rest: string[], flags: Record<string, string | boolean>)
   const area = rest[0];
   const action = rest[1] ?? "list";
   const args = rest.slice(2);
-  if (area !== "models") throw new Error("Usage: openmates server ai models <add|list|test|remove>");
+  if (area === "key") return serverAiKey(rest.slice(1), flags);
+  if (area !== "models") throw new Error("Usage: openmates server ai models <add|list|test|remove> | openmates server ai key openrouter");
   switch (action) {
     case "add":    return serverAiModelsAdd(flags);
     case "list":   return serverAiModelsList(flags);
@@ -4432,6 +4797,7 @@ async function serverRestore(flags: Record<string, string | boolean>): Promise<v
   if (code !== 0) process.exit(code);
   restoreServerBackup(installPath, role, file);
   ensureRuntimeMetricsDirectory(installPath);
+  ensureSourceBindDirectories(installPath, installMode, role);
   code = await runInteractive("docker", [...composeArgs(installPath, withOverrides, installMode, role), "up", "-d"], installPath);
   if (code !== 0) process.exit(code);
   await waitForServerHealth(installPath, role);
@@ -4494,7 +4860,23 @@ async function serverUninstall(flags: Record<string, string | boolean>): Promise
     rmSync(installPath, { recursive: true, force: true });
     console.error(`  Removed installation directory: ${installPath}`);
   } catch (e: unknown) {
-    console.error(`  Could not remove ${installPath}: ${e instanceof Error ? e.message : e}`);
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code !== "EACCES" && code !== "EPERM") {
+      console.error(`  Could not remove ${installPath}: ${e instanceof Error ? e.message : e}`);
+    } else {
+      // Files written by containers into bind mounts are root-owned.
+      const image = spawnSync("docker", ["image", "inspect", "postgres:13-alpine"], { stdio: "ignore" }).status === 0
+        ? "postgres:13-alpine" : "alpine:3.20";
+      const cleanup = spawnSync("docker", rootCleanupDockerArgs(installPath, image), { encoding: "utf8" });
+      try {
+        if (cleanup.status !== 0) throw new Error(cleanup.stderr.trim() || `docker exited ${cleanup.status}`);
+        rmSync(installPath, { recursive: true, force: true });
+        console.error(`  Removed installation directory: ${installPath} (container-owned files removed through Docker)`);
+      } catch (retryError: unknown) {
+        console.error(`  Could not remove ${installPath}: ${retryError instanceof Error ? retryError.message : retryError}`);
+        console.error(`  Remove it by hand: sudo rm -rf ${installPath}`);
+      }
+    }
   }
 
   // 4. Remove server config
@@ -4792,7 +5174,9 @@ Commands:
   backup          Create or list backups
   restore         Restore a backup archive
   make-admin      Grant admin privileges to a user
-  ai              Manage self-hosted local AI models
+  ai              Manage self-hosted local AI models and the OpenRouter key
+  check           Installation check: Docker, images, AI provider key, invite code
+  images          Pull, export or import the Docker images (USB-stick fallback)
   reset           Reset server data (requires confirmation)
   uninstall       Completely remove OpenMates (requires confirmation)
 
@@ -4811,6 +5195,11 @@ Command Options:
     --image-tag <tag>   Prebuilt image tag (default: CLI version tag)
     --from-source       Clone/build from source instead of using prebuilt GHCR images
     --source-path <dir> Clone from a local checkout instead of GitHub (implies --from-source)
+    --openrouter-key <key>  OpenRouter API key to validate and save (or env OPENMATES_OPENROUTER_API_KEY)
+    --skip-openrouter   Do not ask for or save an OpenRouter key
+    --no-pull           Do not download the Docker images during install
+    Interactive installs also ask about the OpenRouter key (hidden input) and download all
+    images (about 11 GB); --yes keeps the install non-interactive.
 
   register:
     --path <dir>        Existing OpenMates checkout (default: current directory)
@@ -4912,8 +5301,18 @@ Command Options:
     openmates server features reset <feature-id>
     openmates server features explain <feature-id>
 
+  images:
+    openmates server images pull
+    openmates server images export [--output openmates-images.tar]
+    openmates server images import <file>
+
+  ai key:
+    openmates server ai key openrouter [--key <key>]
+
   ai models:
-    openmates server ai models add
+    openmates server ai models add [--runtime ollama|llama-cpp|vllm|lm-studio|custom] [--base-url URL] [--api-key KEY]
+                                   [--model ID] [--name NAME] [--creator ID] [--context-window N] [--tools] [--images]
+                                   [--timeout SECONDS] [--skip-test]
     openmates server ai models list
     openmates server ai models test <provider/model-id>
     openmates server ai models remove <provider/model-id>
@@ -4926,6 +5325,9 @@ Examples:
   openmates server make-admin user@example.com
   openmates server features disable app:videos
   openmates server ai models add
+  openmates server ai key openrouter
+  openmates server check
+  openmates server images export --output openmates-images.tar
   openmates server features enable embed:code:application
   openmates server update
   openmates server update --dry-run
@@ -4977,6 +5379,8 @@ export async function handleServer(
     case "reset":      return serverReset(flags);
     case "make-admin": return serverMakeAdmin(rest, flags);
     case "ai":         return serverAi(rest, flags);
+    case "check":      return serverCheck(flags);
+    case "images":     return serverImages(rest, flags);
     case "features":   return serverFeatures(rest, flags);
     case "uninstall":  return serverUninstall(flags);
     default:

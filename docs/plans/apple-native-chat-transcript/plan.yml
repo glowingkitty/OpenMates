@@ -1,0 +1,41 @@
+schema_version: 2
+profile: concise
+id: apple-native-chat-transcript
+title: Native list for the Apple chat transcript
+status: approved
+goal: >-
+  Implement the native list chat view on Apple. Visually it must look exactly like
+  the web app (messages, embeds, spacing, grouping, headers, scroll behaviour, the
+  composer); a user must not be able to tell any visual difference. The only
+  noticeable change is drastically faster chat opening and smooth scrolling,
+  including long chats (the 1,000-message chat). First move saving synced embeds
+  off the main thread.
+# Owner approval: dev-connector receipt 2e8cb5b42d1bc2cf (29 Nov 23:17).
+# OpenMates Task 227c409c-fa71-4c37-b630-dd4977691af1 (TASK-7093) owns status.
+# Hard target: owner receipt ea6982dea9565fb4 (30 Nov 12:49): any chat readable
+# under 1 s from tap, median of in-app timing marks on one CI machine.
+# Engineering performance change with unchanged product contract: no new Specification.
+scope:
+  in:
+    - Background queue for synced embed batch writes; reads, deletion, wipe and scope changes drain it.
+    - Main-thread sampling of the seeded 1,000-message chat-opening UI run to find the layout cost.
+    - >-
+      Transcript rows hosted in a reusable native list (UICollectionView on iOS;
+      macOS keeps its SwiftUI scroll view) that renders the existing SwiftUI row
+      views, so the bubbles, embeds, banner, paging controls and follow-ups stay
+      pixel-identical.
+    - >-
+      In-app tap-to-readable timing (ChatOpenTiming) from the open action until
+      the newest rows are laid out, logged per open with its phases, plus a
+      debug bench that opens 12-, 1,000- and 10,000-message chats seven times each.
+    - Scroll behaviours kept: saved-anchor restore, open at newest, older/newer paging at edges, streaming follow, scroll-to-bottom button, search target.
+  out:
+    - Changes to message, embed or composer visuals, the chat model or the Rust core.
+decisions:
+  - Rows keep the existing SwiftUI views; only the container changes, so parity follows from reuse.
+  - LazyVStack is not reused; it was removed in 9fbba00 for a scroll hang with estimated heights.
+checks:
+  required:
+    - OpenMatesUITests/RealisticChatOpenBenchUITests green - median tap-to-readable from the sidebar under 1,000 ms for realistic encrypted chats of 100, 1,000 and 10,000 messages (answers, embeds of all types with images, focus activations, system lines, markdown, code, tables), no layout shift after the first readable frame, no scroll frame over 100 ms.
+    - Apple vs web side-by-side screenshots of the same seeded chat (messages, embeds, header, composer).
+    - Chat-open benchmark (tap to readable) and long-chat scroll frame metrics before and after.

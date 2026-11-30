@@ -1,0 +1,9 @@
+[Unit]
+Description=OpenMates focus messages weekly refresh, Sunday 19:00 Berlin time
+
+[Timer]
+OnCalendar=Sun *-*-* 19:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target

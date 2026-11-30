@@ -1,0 +1,9 @@
+[Unit]
+Description=OpenMates progress report, Monday and Wednesday 10:30 Berlin time
+
+[Timer]
+OnCalendar=Mon,Wed *-*-* 10:30:00 Europe/Berlin
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

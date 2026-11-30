@@ -1,0 +1,26 @@
+schema_version: 2
+profile: concise
+id: chat-coordinator
+title: Dev chat coordination and recovery
+status: implementing
+goal: "One dev-host coordinator, inside the existing recovery watchdog, that notices chats that stopped working, nudges them when that is safe and otherwise sends Marco one plain alert saying what to do and where."
+scope:
+  - Extend the existing dev-host watchdog (chat_recovery_watchdog.py, every minute) and reuse the chat lifecycle, its continue rule, crash watch, disk coordinator and waiters; no second scheduler.
+  - Deterministic checks first (chat_coordinator_checks.py, chat_coordinator_observe.py); the fast model only for gray stalled turns, with input capped to the last assistant message, Marco's last message and the last four tool steps, a per-chat cooldown and a daily call and token budget.
+  - Alert-only cases, never typed into - a question dialog or permission prompt with no question push, a chat locked by a safety guard (MAC_NO_DELETE_STOP), a question push on an urgent or high priority Task unanswered for two hours, a chat that reported done but still holds a slot.
+  - A finished chat that answers two lifecycle continue prompts in a row with "finished" is archived through the lifecycle's clean exit.
+  - A turn that ends announcing its next step with no waiter gets the fixed continue prompt without a model call.
+  - Include daily totals in the existing briefing.
+  - Out of scope for this deploy - the private connector request-status hook (install_chat_coordinator_connector.py); the five cases need no connector change.
+audit:
+  - Week of 23-29 Nov - a chat sat 19 h at a question dialog after a done push; a safety guard blocked every command of a chat for an hour, so it could not send a push; a question push on a high priority Task waited 13.5 h; finished chats told not to push were woken every 3 minutes for hours.
+  - The dialog's selected option line starts with the composer mark, so the lifecycle's prompt check would have accepted typing into it; that check now refuses any dialog.
+  - Delivery journal of 23-25 Nov - 30 queued deliveries, one held, three undelivered; a screen queue and an acknowledged transcript receipt carry different evidence.
+acceptance:
+  - Each case is found by a deterministic check from live chat state, the pane screen, the transcript and the push log; replaying the real chats of 28-29 Nov at the stuck moment yields the right case, and none after Marco answered.
+  - Nothing is typed into a pane that shows a dialog; guard-locked chats are not woken by the lifecycle.
+  - One alert per occurrence, with the question or guard, the action and the chat link.
+  - Fixed wakes are limited to two per incident, with at most one tailored retry and one owner alert; model work keeps its cooldown, daily caps and cost log.
+verification:
+  - Focused script tests - test_chat_coordinator_checks.py, test_chat_coordinator.py, test_chat_recovery_watchdog.py, test_claude_idle_chats.py, test_claude_chat_waiters.py, test_chat_crash_watch.py.
+  - Replay of the real stuck chats and a dry run on the live host after the dev deploy; the installed watchdog timer runs the deployed code.

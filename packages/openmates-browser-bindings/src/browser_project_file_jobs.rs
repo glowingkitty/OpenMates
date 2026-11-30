@@ -57,6 +57,7 @@ impl BrowserCoreClient {
     }
 
     /// Apply the user's answer to a pending prompt; returns the step JSON.
+    /// `shown_json` is the prompt the page displayed (JSON object or null).
     pub async fn project_file_job_decide(
         &mut self,
         handle: &str,
@@ -64,11 +65,16 @@ impl BrowserCoreClient {
         chat_id: &str,
         operation_id: &str,
         accept: bool,
+        shown_json: Option<String>,
     ) -> Result<String, JsValue> {
         self.status(handle, generation)?;
+        let shown: Option<serde_json::Value> = match shown_json.as_deref() {
+            Some(text) => Some(serde_json::from_str(text).map_err(|_| JsValue::from_str("invalid_request"))?),
+            None => None,
+        };
         let step = self
             .client
-            .project_file_job_decide(chat_id, operation_id, accept)
+            .project_file_job_decide(chat_id, operation_id, accept, shown.as_ref())
             .await
             .map_err(code)?;
         self.status(handle, generation)?;

@@ -96,9 +96,15 @@ impl Client {
         let id = prepared.chat_id.clone();
         // The call bootstrap admits its chat into this client (`admit_chat`:
         // row, key wrapper, messages_v, bounded history) before its first
-        // turn is built, so the row is always here. An unknown or keyless row would
-        // mint a fresh chat key for an existing chat, so the voice path
-        // refuses instead of catching up on its own.
+        // turn is built. A call outlives chat navigation, and a later sync or
+        // chat switch may replace the client's rows without the call chat
+        // (TASK-5052). Re-admit it from the server's own row before refusing:
+        // that loads the stored key wrapper, never mints one. An unknown or
+        // keyless row after re-admission would mint a fresh chat key for an
+        // existing chat, so the voice path still refuses then.
+        if !self.voice_turn_chat_ready(&id) {
+            self.readmit_voice_turn_chat(&id).await;
+        }
         if !self.has_voice_turn_chat_key(&id) {
             return Err(Error::Unavailable {
                 code: "voice_turn_chat_unknown",
@@ -154,6 +160,38 @@ impl Client {
         let mut row = user_message.clone();
         row["message_id"] = json!(turn_id);
         rows.push(row);
+        // The server stores the spoken turn in a background task.
+        self.note_unstored_row(chat_id, turn_id);
+    }
+
+    /// The chat row holds its key wrapper and, once it has messages, the
+    /// history the admission must carry.
+    fn voice_turn_chat_ready(&self, chat_id: &str) -> bool {
+        if !self.has_voice_turn_chat_key(chat_id) {
+            return false;
+        }
+        let messages = self
+            .chats
+            .get(chat_id)
+            .and_then(|row| row["messages_v"].as_u64())
+            .unwrap_or(0);
+        messages == 0 || self.history.get(chat_id).is_some_and(|rows| !rows.is_empty())
+    }
+
+    /// Loads the call chat again from the server: its stored row with the key
+    /// wrapper and its bounded history, as `admit_chat` does, but without
+    /// selecting it, so the chat the user is reading stays the active one. A
+    /// failure leaves the state unchanged; the caller's refusal then reports
+    /// the precise missing piece.
+    async fn readmit_voice_turn_chat(&mut self, chat_id: &str) {
+        if self.require_canonical_read_profile().is_err() {
+            return;
+        }
+        // The refusal that follows names the missing piece; the load error
+        // itself carries nothing further the page may show.
+        let _ = self
+            .open_chat_live_with_first_page(chat_id, None, None, false)
+            .await;
     }
 
     fn has_voice_turn_chat_key(&self, chat_id: &str) -> bool {

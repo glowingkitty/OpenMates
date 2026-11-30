@@ -170,6 +170,18 @@ async fn update_applies_a_patch_against_the_expected_base() {
 }
 
 #[tokio::test]
+async fn update_repairs_wrong_hunk_headers_and_stores_the_exact_diff() {
+    let f = fixture();
+    let base = sha256_hex(b"one\ntwo\n");
+    let sloppy = NOTE_PATCH.replace("@@ -1,2 +1,2 @@", "@@ -7,3 +7,4 @@");
+    let result = run(&f, &update("docs/note.txt", "op-fix", &base, &sloppy), &mut allow())
+        .await
+        .expect("repaired update applies");
+    assert_eq!(read(&f.root, "docs/note.txt"), "one\nTWO\n");
+    assert_eq!(result["applied_diff"], NOTE_PATCH);
+}
+
+#[tokio::test]
 async fn update_preserves_the_original_mode() {
     use std::os::unix::fs::PermissionsExt;
     let f = fixture();

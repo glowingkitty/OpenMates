@@ -204,3 +204,143 @@ extension NativePerformanceSignals {
     }
 }
 #endif
+
+#if DEBUG && (os(iOS) || os(macOS)) && arch(arm64)
+import Darwin
+
+@_silgen_name("swift_demangle")
+private func nativeSwiftDemangle(_ mangled: UnsafePointer<CChar>?, _ length: Int,
+                                 _ output: UnsafeMutablePointer<CChar>?, _ outputLength: UnsafeMutablePointer<Int>?,
+                                 _ flags: UInt32) -> UnsafeMutablePointer<CChar>?
+
+/// DEBUG startup benchmark only: in-process sampler of the main thread's call
+/// stack. Profilers get no samples inside hosted CI virtual machines, and the
+/// host `sample` tool records empty call graphs there, so the app samples
+/// itself: every 5 ms it suspends the main thread, reads its registers, walks
+/// the frame-pointer chain into a preallocated buffer (no allocation or lock
+/// while the main thread is suspended) and resumes it. Symbol names, never
+/// data, are written to the temporary directory for the private evidence.
+final class NativeMainThreadSampler: @unchecked Sendable {
+    private static let intervalMicroseconds: useconds_t = 5_000
+    private static let windowMS = 45_000
+    private static let writeEveryMS = 5_000
+    private let maxFrames = 64
+    private let capacity = 9_000
+    private let main: thread_act_t
+    private let stackLow: UInt
+    private let stackHigh: UInt
+    private let frames: UnsafeMutablePointer<UInt>
+    private let depths: UnsafeMutablePointer<Int>
+    private let times: UnsafeMutablePointer<Int>
+    private var count = 0
+    private let output: URL
+    private let appEntryMS: Int
+
+    /// Call on the main thread at app entry.
+    static func start(appEntryMS: Int) {
+        guard Thread.isMainThread else { return }
+        let sampler = NativeMainThreadSampler(appEntryMS: appEntryMS)
+        let thread = Thread { sampler.run() }
+        thread.qualityOfService = .userInteractive
+        thread.name = "openmates-main-thread-sampler"
+        thread.start()
+    }
+
+    private init(appEntryMS: Int) {
+        self.appEntryMS = appEntryMS
+        main = mach_thread_self()
+        let thread = pthread_self()
+        stackHigh = UInt(bitPattern: pthread_get_stackaddr_np(thread))
+        stackLow = stackHigh - UInt(pthread_get_stacksize_np(thread))
+        frames = .allocate(capacity: capacity * maxFrames)
+        depths = .allocate(capacity: capacity)
+        times = .allocate(capacity: capacity)
+        output = FileManager.default.temporaryDirectory
+            .appendingPathComponent("openmates-main-samples-\(getpid()).txt")
+    }
+
+    private static func uptimeMS() -> Int { Int(ProcessInfo.processInfo.systemUptime * 1_000) }
+
+    private func run() {
+        let start = Self.uptimeMS()
+        var written = start
+        while count < capacity {
+            usleep(Self.intervalMicroseconds)
+            sample()
+            let now = Self.uptimeMS()
+            if now - written >= Self.writeEveryMS { write(); written = now }
+            if now - start >= Self.windowMS { break }
+        }
+        write()
+    }
+
+    private func sample() {
+        guard thread_suspend(main) == KERN_SUCCESS else { return }
+        var state = arm_thread_state64_t()
+        var stateCount = mach_msg_type_number_t(MemoryLayout<arm_thread_state64_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &state) {
+            $0.withMemoryRebound(to: natural_t.self, capacity: Int(stateCount)) {
+                thread_get_state(main, thread_state_flavor_t(ARM_THREAD_STATE64), $0, &stateCount)
+            }
+        }
+        var depth = 0
+        if result == KERN_SUCCESS {
+            // Return addresses of system code carry pointer-authentication bits.
+            let mask: UInt = 0x0000_7FFF_FFFF_FFFF
+            let base = frames + count * maxFrames
+            base[0] = UInt(state.__pc) & mask
+            depth = 1
+            var pointer = UInt(state.__fp)
+            while depth < maxFrames, pointer >= stackLow, pointer + 16 <= stackHigh, pointer & 0x7 == 0,
+                  let frame = UnsafePointer<UInt>(bitPattern: pointer) {
+                let next = frame[0], returnAddress = frame[1] & mask
+                if returnAddress == 0 { break }
+                base[depth] = returnAddress
+                depth += 1
+                if next <= pointer { break }
+                pointer = next
+            }
+        }
+        thread_resume(main)
+        guard depth > 0 else { return }
+        depths[count] = depth
+        times[count] = Self.uptimeMS()
+        count += 1
+    }
+
+    private func symbol(_ address: UInt) -> String {
+        var info = Dl_info()
+        guard dladdr(UnsafeRawPointer(bitPattern: address), &info) != 0 else { return "?" }
+        let image = info.dli_fname.map { URL(fileURLWithPath: String(cString: $0)).lastPathComponent } ?? "?"
+        guard let raw = info.dli_sname else { return image + "`?" }
+        let mangled = String(cString: raw)
+        var name = mangled
+        if let demangled = nativeSwiftDemangle(raw, strlen(raw), nil, nil, 0) {
+            name = String(cString: demangled)
+            free(demangled)
+        }
+        return image + "`" + String(name.prefix(220))
+    }
+
+    /// Format: `E <app entry uptime ms>`, `Y <id> <image`symbol>` and
+    /// `T <uptime ms> <leaf id>,<caller id>,...` per sample.
+    private func write() {
+        var ids: [UInt: Int] = [:]
+        var lines = ["E \(appEntryMS)"]
+        var samples: [String] = []
+        for index in 0..<count {
+            let base = frames + index * maxFrames
+            let stack = (0..<depths[index]).map { offset -> String in
+                let address = base[offset]
+                if let id = ids[address] { return String(id) }
+                let id = ids.count
+                ids[address] = id
+                lines.append("Y \(id) \(symbol(address))")
+                return String(id)
+            }
+            samples.append("T \(times[index]) " + stack.joined(separator: ","))
+        }
+        try? (lines + samples).joined(separator: "\n").write(to: output, atomically: true, encoding: .utf8)
+    }
+}
+#endif

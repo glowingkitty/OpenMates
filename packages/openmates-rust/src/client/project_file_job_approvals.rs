@@ -150,6 +150,42 @@ impl Approvals {
         std::mem::take(&mut self.applied)
     }
 
+    /// Re-record the prompt the shell showed when this Client no longer holds
+    /// it: the web Worker lends one of several core Clients and a replaced
+    /// Client loses its per-chat state, so an accept found nothing and was
+    /// dropped. Only the shown prompt's own fields are used, so an accept still
+    /// grants exactly the digest (or read path) the user saw. A prompt that is
+    /// malformed or still pending changes nothing.
+    pub(super) fn restore_shown(&mut self, prompt: &Value) {
+        let Some(operation_id) = prompt["operation_id"].as_str().filter(|o| !o.is_empty()) else {
+            return;
+        };
+        if self.pending.iter().any(|p| p.operation_id == operation_id) {
+            return;
+        }
+        let grant = match prompt["kind"].as_str() {
+            Some("write") => match prompt["proposal_commitment"].as_str() {
+                Some(digest) if !digest.is_empty() => Grant::Write(digest.to_owned()),
+                _ => return,
+            },
+            Some("read") => match prompt["path"].as_str() {
+                Some(path) => Grant::Read(read_key(prompt, path)),
+                None => return,
+            },
+            _ => return,
+        };
+        let scope = json!({"protocol_version": 1, "operation_id": operation_id,
+            "chat_id": prompt["chat_id"], "project_id": prompt["project_id"]});
+        if self.pending.len() >= MAX_PENDING {
+            self.pending.remove(0);
+        }
+        self.pending.push(Pending {
+            operation_id: operation_id.to_owned(),
+            scope,
+            grant,
+        });
+    }
+
     /// Apply the user's decision. `Some((frame, scope, finished))` is the frame
     /// to send; `None` when no such prompt is pending. An accept remembers the
     /// grant and asks for a NEW lease (`claim`); a decline rejects.

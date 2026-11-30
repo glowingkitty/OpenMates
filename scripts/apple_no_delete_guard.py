@@ -67,6 +67,21 @@ def reminders_command():
     return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
 
 
+def release_command():
+    """Fixed TestFlight release helper: verified OpenMates checkout, git sync, allowlisted
+    dev-cache cleanup when disk is low, archive, upload."""
+    import apple_remote  # local import: apple_remote imports this module at top level
+    helper = Path(__file__).with_name('_apple_release_remote.py').read_text()
+    policy = Path(__file__).with_name('_apple_repository_policy.py').read_text()
+    helper = helper.replace('POLICY_CODE = None', 'POLICY_CODE = ' + repr(policy))
+    # Owner policy (30 Nov 2026): the release helper may clear the allowlisted Apple/Xcode
+    # developer caches in this file before archiving; every other path stays protected.
+    cleanup = Path(__file__).with_name('_apple_dev_cache_cleanup.py').read_text()
+    helper = helper.replace('CLEANUP_CODE = None', 'CLEANUP_CODE = ' + repr(cleanup))
+    helper = helper.replace('SCRIPTS = None', 'SCRIPTS = ' + repr(apple_remote.release_scripts()))
+    return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
+
+
 def diagnostic_command():
     helper = Path(__file__).with_name('_apple_render_diagnostic.py').read_text()
     return shlex.join(['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny file-write*)',
@@ -203,7 +218,8 @@ def require_safe_command(command: str):
     # Exact complete commands only. Never tokenize/expand user shell strings or
     # consider the absence of deletion substrings evidence of safety. No Python,
     # shell, git, package-manager, browser, Xcode or arbitrary executable entry.
-    if command in SAFE_COMMANDS or command == remotion_command() or command == native_command() or command == reminders_command():
+    if (command in SAFE_COMMANDS or command == remotion_command() or command == native_command()
+            or command == reminders_command() or command == release_command()):
         return
     if explicit_deletion(command):
         block('Explicit remote file removal is prohibited.', command)
@@ -216,6 +232,10 @@ def require_safe_operation(operation: str):
         return
     require_unlatched()
     if operation in {'status', 'run', 'finalize-proof', 'remotion-op', 'native-op', 'reminders-op'}:
+        return
+    if operation == 'deploy-latest-testflight' and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
+        # Admitted only as release_command(): it verifies the OpenMates checkout root before
+        # any deletion and exits 77 (latched by the caller) when verification fails.
         return
     if operation in {'xcode-cache-clean', 'sync-repo'}:
         block(f'Apple helper {operation!r} includes file deletion.')

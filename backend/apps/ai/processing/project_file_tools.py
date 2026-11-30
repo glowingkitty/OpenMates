@@ -6,6 +6,8 @@ import json
 import re
 from typing import Any
 
+from backend.apps.ai.utils.sheet_formatting import SHEET_FORMAT_PREFIX, SHEET_FORMAT_SUFFIX
+
 
 PROJECT_FILE_TOOL_TO_OPERATION = {
     "project_list_files": "list",
@@ -17,6 +19,7 @@ PROJECT_FILE_TOOL_TO_OPERATION = {
     "project_rename_file": "rename_file",
     "project_delete_file": "delete_file",
     "project_commit": "commit",
+    "project_apply": "apply",
 }
 
 PROJECT_SOURCE_TYPES = {
@@ -168,6 +171,19 @@ def default_operation_source_id(
 
 
 FENCE_WRITTEN_TOOLS = frozenset({"project_create_file", "project_update_file"})
+
+
+def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
+    """`code-run` when a connected source of the focused Project may run commands.
+
+    Machine-folder Project chats are told to check a change before committing it;
+    without this the preprocessor's shortlist often leaves the command tool out.
+    Each command still waits for approval on the machine.
+    """
+    for source in sources or []:
+        if source.get("status") == "connected" and "run_command" in (source.get("capabilities") or []):
+            return {"code-run"}
+    return set()
 
 
 def build_project_file_tools(*, code_fences: bool = False) -> list[dict[str, Any]]:
@@ -323,7 +339,23 @@ def _project_file_tools() -> list[dict[str, Any]]:
                         },
                         "patch": {
                             "type": "string",
-                            "description": "Unified diff against exactly expected_base.",
+                            "description": (
+                                "Unified diff against exactly expected_base. Start with --- and +++ file headers "
+                                "using the exact Project-relative path from project_read_text. Each hunk starts with "
+                                "@@ coordinates. Preserve the original lines and their indentation exactly. "
+                                "Use a no-newline marker for a final line that has no newline. "
+                                "Send the diff directly without a Markdown fence or git metadata. "
+                                "For an editable OpenMates Sheet, put formatting only in the final JSON comment, "
+                                f"for example {SHEET_FORMAT_PREFIX}"
+                                '{"cells":{"A2":{"bold":true,"backgroundColor":"#DBEAFE"}}}'
+                                f"{SHEET_FORMAT_SUFFIX}. A1 is the first heading, A2 is the first data cell, "
+                                "and the Markdown separator does not count as a row. Append the comment if "
+                                "absent, or merge the change into the existing comment. Keep all cell text "
+                                "identical for a formatting-only edit. HTML, Markdown emphasis and inline "
+                                "style comments inside cells would become literal cell values. If the final "
+                                "table row has no newline, remove it with the no-newline marker, then add "
+                                "the identical row followed by the formatting comment."
+                            ),
                         },
                         "source_id": source_property,
                     },
@@ -389,6 +421,26 @@ def _project_file_tools() -> list[dict[str, Any]]:
                 },
             },
         },
+        {
+            "type": "function",
+            "function": {
+                "name": "project_apply",
+                "description": (
+                    "Apply this chat's committed changes to the Project folder on the user's machine: the "
+                    "machine lands the chat's commits on its working branch and, when its owner allows "
+                    "publishing, pushes them to that branch's upstream so they deploy. Only for a Project "
+                    "folder on a machine (remote source), and only after project_commit succeeded and the "
+                    "user asked for the change to be applied or made visible. The result has landed, commit "
+                    "and, when pushed, published:true with the upstream branch. On landed:false with "
+                    "code land_conflict, read the conflicting_paths, fix them, commit and apply again."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"source_id": source_property},
+                    "required": [],
+                },
+            },
+        },
     ]
 
 
@@ -410,6 +462,13 @@ def build_project_focus_prompt(
             "runnable web application, do not emit an application_preview block; create each of its files "
             "with the Project file tools in the application's folder (web-app/ unless Project creation "
             "named another subfolder), so they land in that folder. "
+            "Your edits live in this chat's own worktree of that folder, so the user's folder does not change "
+            "until you apply them. Finish every request that changes files (also a follow-up that undoes an "
+            "earlier change) in the same reply: run a quick check of the changed files as a code-run command "
+            "(target remote_source, argv; e.g. git diff --check), call "
+            "project_commit with one short line, then project_apply (the user approves it on the machine "
+            "before it lands), and report the short commit id and whether it was pushed. Stop before the "
+            "commit only when the user says not to apply the change yet. "
         )
     else:
         # projects.files.application-via-file-tools: an application_preview block

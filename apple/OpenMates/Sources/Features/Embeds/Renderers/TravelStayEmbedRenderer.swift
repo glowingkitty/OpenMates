@@ -47,60 +47,56 @@ struct TravelStayEmbedRenderer: View {
                     // The web's --color-grey-15 is undeclared. Its thumbnail
                     // and amenity background declarations resolve to transparent,
                     // exposing UnifiedEmbedPreview's --color-grey-25 card surface.
-                    Group {
-                        if let imageUrl, let imgURL = URL(string: imageUrl) {
-                            CachedRemoteImage(url: imgURL) { image in
-                                image.resizable().aspectRatio(contentMode: .fill)
-                            } placeholder: { Color.clear }
-                        } else {
-                            Color.clear.overlay(Text("🏨").font(.omH1).opacity(0.4))
+                    // The clear box takes the remaining height; the aspect-fill
+                    // image is an overlay so it can never push the facts out.
+                    Color.clear
+                        .frame(width: viewport.size.width)
+                        .frame(maxHeight: .infinity)
+                        .overlay {
+                            if let imageUrl, let imgURL = URL(string: imageUrl) {
+                                CachedRemoteImage(url: imgURL) { image in
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } placeholder: { Color.clear }
+                            } else {
+                                Text("🏨").font(.omH1).opacity(0.4)
+                            }
                         }
-                    }
-                    .frame(width: viewport.size.width, height: 110)
-                    .clipped()
+                        .clipped()
 
-                    VStack(alignment: .leading, spacing: .spacing1) {
-                        // In the rendered 300×200 web card, .stay-name's
-                        // shrinkable overflow-hidden row collapses inside
-                        // .stay-info. Stars paint directly below the 110pt image;
-                        // BasicInfosBar carries the visible property name.
+                    // ResultEmbedCard facts: one clipped row under the media
+                    // (wraps, max-height 3rem); amenities are the card description,
+                    // which the compact card hides next to media.
+                    FlowLayout(spacing: .spacing2) {
+                        if let pricePerNight {
+                            Text("\(currency) \(String(format: "%.0f", pricePerNight)) \(AppStrings.perNight)")
+                                .fontWeight(.bold).foregroundStyle(Color.fontPrimary)
+                        }
+                        if let rating {
+                            Text("★ " + String(format: "%.1f", rating) + (reviews.map { " (\($0.formatted()))" } ?? ""))
+                        }
                         if let hotelClass, (1...5).contains(hotelClass) {
                             Text(String(repeating: "★", count: hotelClass))
                                 .font(.omP).tracking(1)
                                 .foregroundStyle(Color(hex: 0xF5A623))
                                 .accessibilityIdentifier("stay-preview-stars")
                         }
-                        if let rating {
-                            HStack(spacing: 3) {
-                                Text(String(format: "%.1f", rating)).fontWeight(.semibold)
-                                if let reviews { Text("(\(reviews.formatted()))").foregroundStyle(Color.fontSecondary) }
-                            }
-                            .font(.omTiny).foregroundStyle(Color.fontPrimary)
+                        if let totalRate {
+                            Text("\(currency) \(String(format: "%.0f", totalRate)) \(AppStrings.total)")
                         }
-                        FlowLayout(spacing: 3) {
-                            ForEach(amenities.prefix(3), id: \.self) { amenity in
-                                Text(amenity).font(.omP).foregroundStyle(Color.fontSecondary)
-                                    .padding(.horizontal, 6).padding(.vertical, 1)
-                                    .background(Color.clear)
-                                    .clipShape(RoundedRectangle(cornerRadius: .radius3))
-                            }
-                        }
-                        HStack(alignment: .firstTextBaseline, spacing: 3) {
-                            if let pricePerNight {
-                                Text("\(currency) \(String(format: "%.0f", pricePerNight))")
-                                    .font(.omSmall).fontWeight(.bold)
-                                Text(AppStrings.perNight).font(.omTiny)
-                            }
-                            if let totalRate {
-                                Spacer(minLength: 0)
-                                Text("\(currency) \(String(format: "%.0f", totalRate)) \(AppStrings.total)").font(.omTiny)
-                            }
-                        }
-                        .foregroundStyle(Color.fontPrimary)
                     }
-                    .padding(.horizontal, .spacing6)
-                    .padding(.top, .spacing4)
-                    .padding(.bottom, .spacing3)
+                    .font(.omXs)
+                    .foregroundStyle(Color.fontSecondary)
+                    .lineLimit(1)
+                    // .card-facts { flex-wrap: wrap; max-height: 3rem }
+                    .frame(width: viewport.size.width - 2 * .spacing8, alignment: .topLeading)
+                    .frame(maxHeight: 48, alignment: .top)
+                    // A mask crops overflow rows visually without clipping
+                    // the hit region of the facts that remain.
+                    .mask(Rectangle())
+                    .padding(.horizontal, .spacing8)
+                    .padding(.vertical, .spacing3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                 }
                 .frame(width: viewport.size.width, alignment: .topLeading)
             }

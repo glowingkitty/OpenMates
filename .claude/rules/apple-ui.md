@@ -50,9 +50,9 @@ tests or when those modes are unavailable. Non-UI logic belongs in the Rust core
 If the active session runs on Linux, first submit
 `python3 scripts/ci_coordinator.py submit --mode apple-unit` (or `apple-core`, `apple-ui`).
 Use the redacted remote Mac wrapper `python3 scripts/apple_remote.py status` plus
-`build-ios`/`test-ios` (see `docs/contributing/guides/testing.md` and
-`apple/AGENTS.md`) only for TestFlight, physical device/APNs and real-account
-tests. Record only sanitized evidence or failure
+`build-ios` only to compile; the Mac is TestFlight only (no Apple tests there,
+`test-ios` and similar refuse). TestFlight goes through
+`python3 scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Record only sanitized evidence or failure
 classes such as `ssh_failed`, `project_not_found`, or `xcode_build_failed`.
 
 ---

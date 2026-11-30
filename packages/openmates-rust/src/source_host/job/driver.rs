@@ -665,6 +665,8 @@ impl JobDriver {
             team_id: source.team_id.clone(),
             root: source.host.clone(),
             target_branch: source.target_branch.clone(),
+            // Commands never land; only `git_land` reads this flag.
+            publish_landed: false,
         };
         let write = request.policy.source_access == SourceAccess::ReadWrite;
         let root = match request_root(&hosted, Some(&request.chat_id), write, now_ms()) {

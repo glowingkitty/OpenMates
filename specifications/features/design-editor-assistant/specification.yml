@@ -1,0 +1,64 @@
+schema_version: 1
+id: feature.design-editor-assistant
+version: 1
+status: draft
+title: Assistant Design authoring
+summary: Create and revise an editable Design from a short assistant instruction.
+inherits:
+  - feature.design-editor@1
+  - feature.design-editor-edit@1
+scope:
+  includes:
+    - Design creation and follow-up edits in an authenticated chat.
+    - Typed output validation, deterministic print checks, Jev visual review, and up to two bounded corrections.
+    - Brand palettes and scannable QR codes for print and social designs.
+    - Client-side encrypted persistence and rechecking the base revision when applying a follow-up edit.
+  excludes:
+    - HTML or script input, simultaneous multi-user editing, and export.
+assertions:
+  - id: design-editor.assistant.route
+    type: behavior
+    must: >-
+      The conversation assistant sends a short natural-language instruction to the Design skill.
+      The skill selects a dedicated author model and returns an editable Design scene only after validation.
+  - id: design-editor.assistant.review
+    type: behavior
+    must: >-
+      Jev reviews the rendered draft for required copy, clipping, and readability.
+      Up to two corrections may address invalid output or unmet requirements. A draft that is valid, has all
+      required copy and no clipping but still has print or review findings is returned with those findings
+      listed as print issues; a draft without valid copy, or one the reviewer could not check, is not saved.
+  - id: design-editor.assistant.print
+    type: behavior
+    must: >-
+      Before the visual review, the draft is checked on its typed scene: on paper sizes (A6 to A1, Letter)
+      no text within 5 mm of the trim edge, no text smaller than 14 units (10.5 pt), no text box far taller
+      than its text, no text overlapping other text or covered by a later layer, and WCAG text contrast
+      against what is painted behind it (3:1 for large text, 4.5:1 otherwise). Findings are sent back to the
+      author model as repair notes. The visual review also rejects statements that the brief or its
+      guidelines do not give and placeholder or filler text. Privacy placeholders in the saved design
+      (names the chat's PII detection replaced) are shown and exported as the original when the chat
+      reveals them and as a short label such as [PERSON_NAME_1] otherwise; the saved and edited design
+      keeps the placeholder.
+  - id: design-editor.assistant.qr
+    type: behavior
+    must: >-
+      For each requested QR address (at most two; https, mailto or tel) the author reserves a square shape
+      `qr-1`/`qr-2`; the server replaces it with a QR code (error correction M, 4-module quiet zone, black on
+      white) as vector paths that encode exactly that address. On paper a code smaller than 25 mm, a code in
+      the margin or a code over text is reported.
+  - id: design-editor.assistant.apply
+    type: security
+    must: >-
+      Saved designs stay client-side encrypted. A follow-up edit targets stable layer and page identifiers
+      in an authorized Design, and cannot replace a newer version than the one it was based on.
+applies_to:
+  cli: {required: true, role: Real Design skill output through authenticated chat.}
+  gui:
+    required: true
+    implementations:
+      web: {required: true, role: Authoring result preview and revision application.}
+      apple: {required: false, role: Follows the web authoring flow.}
+examples:
+  file: examples.yml
+  required_groups: [authoring]

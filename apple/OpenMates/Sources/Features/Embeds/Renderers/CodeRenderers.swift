@@ -2043,6 +2043,8 @@ struct SheetRenderer: View {
     var onTogglePII: () -> Void = {}
     var onDisplayedRowsChange: (([[String]]) -> Void)? = nil
     var isLargePreview = false
+    /// Edit hooks; nil keeps the viewer read-only.
+    var edit: SheetEditSession? = nil
 
     private var table: ParsedSheetTable {
         ParsedSheetTable(data: data).applyingPII(mappings: piiMappings, revealed: isPIIRevealed)
@@ -2056,7 +2058,7 @@ struct SheetRenderer: View {
         case .fullscreen:
             SheetFullscreenTable(table: table, hasPIIMappings: hasPIIMappings,
                                  isPIIRevealed: isPIIRevealed, onTogglePII: onTogglePII,
-                                 onDisplayedRowsChange: onDisplayedRowsChange)
+                                 onDisplayedRowsChange: onDisplayedRowsChange, edit: edit)
         }
     }
 }
@@ -2184,31 +2186,40 @@ private struct SheetFullscreenTable: View {
     var isPIIRevealed = false
     var onTogglePII: () -> Void = {}
     var onDisplayedRowsChange: (([[String]]) -> Void)? = nil
+    var edit: SheetEditSession? = nil
+    @State private var inlineText = ""
     @State private var sortColumnIndex: Int?
     @State private var sortAscending = true
     @State private var showFilters = false
     @State private var filters: [String] = []
     @Environment(\.embedSheetViewportHeight) private var viewportHeight
 
-    private var displayRows: [[String]] {
-        var rows = table.rows
+    /// Original data row index of every displayed row (after filter and sort).
+    private var displayIndices: [Int] {
+        var indices = Array(table.rows.indices)
         if filters.count == table.headers.count {
-            rows = rows.filter { row in
-                filters.enumerated().allSatisfy { index, filter in
+            indices = indices.filter { rowIndex in
+                let row = table.rows[rowIndex]
+                return filters.enumerated().allSatisfy { index, filter in
                     filter.isEmpty || (row.indices.contains(index) && row[index].localizedCaseInsensitiveContains(filter))
                 }
             }
         }
         if let sortColumnIndex {
-            rows = rows.sorted { lhs, rhs in
+            indices = indices.sorted { lhsIndex, rhsIndex in
+                let lhs = table.rows[lhsIndex], rhs = table.rows[rhsIndex]
                 let left = lhs.indices.contains(sortColumnIndex) ? lhs[sortColumnIndex] : ""
                 let right = rhs.indices.contains(sortColumnIndex) ? rhs[sortColumnIndex] : ""
                 let result = left.localizedStandardCompare(right) == .orderedAscending
                 return sortAscending ? result : !result
             }
         }
-        return rows
+        return indices
     }
+
+    private var displayRows: [[String]] { displayIndices.map { table.rows[$0] } }
+    private var displayRawRows: [[String]] { displayIndices.map { table.rawRows[$0] } }
+    private var displayFormulaRows: [[Bool]] { displayIndices.map { table.formulaCells[$0] } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -2262,12 +2273,16 @@ private struct SheetFullscreenTable: View {
             SheetFullscreenCollectionTable(
                 headers: table.headers,
                 rows: displayRows,
+                rawRows: displayRawRows,
+                formulaRows: displayFormulaRows,
                 columnWidths: table.headers.indices.map(columnWidth),
                 sortColumnIndex: sortColumnIndex,
                 sortAscending: sortAscending,
                 showFilters: showFilters,
                 onToggleFilters: toggleFilters,
-                onSortColumn: cycleSort
+                onSortColumn: cycleSort,
+                rowIndices: displayIndices,
+                edit: edit
             )
             #else
             swiftUITableBody
@@ -2331,21 +2346,49 @@ private struct SheetFullscreenTable: View {
                             .background(Color.grey10)
                             .overlay(Rectangle().stroke(Color.grey30, lineWidth: 0.7))
                         ForEach(table.headers.indices, id: \.self) { colIndex in
-                            Text(displayRows[rowIndex].indices.contains(colIndex) ? displayRows[rowIndex][colIndex] : "")
-                                .font(.omXs)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(Color.fontPrimary)
-                                .textSelection(.enabled)
-                                .frame(width: columnWidth(colIndex), alignment: .leading)
-                                .padding(.horizontal, .spacing6)
-                                .padding(.vertical, .spacing3)
-                                .background(rowIndex.isMultiple(of: 2) ? Color.grey20 : Color.grey10)
-                                .overlay(Rectangle().stroke(Color.grey30, lineWidth: 0.7))
+                            let value = displayRows[rowIndex].indices.contains(colIndex) ? displayRows[rowIndex][colIndex] : ""
+                            let original = displayIndices[rowIndex]
+                            let formula = table.isFormula(original, colIndex)
+                            if let edit {
+                                let raw = table.rawRows[original].indices.contains(colIndex) ? table.rawRows[original][colIndex] : ""
+                                editableCell(edit, originalRow: original, displayRow: rowIndex,
+                                             col: colIndex, raw: raw, value: value, isFormula: formula)
+                            } else {
+                                Text(value)
+                                    .font(.omXs)
+                                    .fontWeight(.semibold)
+                                    .italic(formula)
+                                    .foregroundStyle(formula ? Color.sheetFormula : Color.fontPrimary)
+                                    .textSelection(.enabled)
+                                    .frame(width: columnWidth(colIndex), alignment: .leading)
+                                    .padding(.horizontal, .spacing6)
+                                    .padding(.vertical, .spacing3)
+                                    .background(rowIndex.isMultiple(of: 2) ? Color.grey20 : Color.grey10)
+                                    .overlay(Rectangle().stroke(Color.grey30, lineWidth: 0.7))
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    private func editableCell(_ edit: SheetEditSession, originalRow: Int, displayRow: Int, col: Int,
+                              raw: String, value: String, isFormula: Bool) -> some View {
+        let address = SheetCellAddress(row: originalRow, col: col)
+        return SheetEditableCell(
+            address: address, raw: raw, value: value, isFormula: isFormula, width: columnWidth(col),
+            isAlternate: !displayRow.isMultiple(of: 2), isActive: edit.active == address,
+            text: $inlineText,
+            onBegin: {
+                if let current = edit.active { edit.commit(current, inlineText) }
+                inlineText = raw
+                edit.begin(address, raw)
+            },
+            onSetDraft: edit.setDraft,
+            onCommit: { edit.commit(address, inlineText) },
+            onCancel: edit.cancel
+        )
     }
 
     private var sheetHeaderGutter: some View {
@@ -2492,12 +2535,24 @@ struct SheetFullscreenTableMetrics {
 private struct SheetFullscreenCollectionTable: UIViewRepresentable {
     let headers: [String]
     let rows: [[String]]
+    /// Typed cell text (formulas) and formula flags, in the displayed row order.
+    var rawRows: [[String]] = []
+    var formulaRows: [[Bool]] = []
     let columnWidths: [CGFloat]
     let sortColumnIndex: Int?
     let sortAscending: Bool
     let showFilters: Bool
     let onToggleFilters: () -> Void
     let onSortColumn: (Int) -> Void
+    /// Original data row index of each displayed row.
+    var rowIndices: [Int] = []
+    var edit: SheetEditSession? = nil
+
+    /// Typed text of a displayed cell (the formula, not its value).
+    func raw(_ row: Int, _ col: Int) -> String {
+        let source = rawRows.isEmpty ? rows : rawRows
+        return source.indices.contains(row) && source[row].indices.contains(col) ? source[row][col] : ""
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -2520,6 +2575,12 @@ private struct SheetFullscreenCollectionTable: UIViewRepresentable {
         collectionView.dataSource = context.coordinator
         collectionView.delegate = context.coordinator
         collectionView.register(SheetFullscreenCollectionCell.self, forCellWithReuseIdentifier: SheetFullscreenCollectionCell.reuseIdentifier)
+        let coordinator = context.coordinator
+        coordinator.tapRouter = SheetGridTapRouter(editor: coordinator.editorOverlay.editor) { [weak coordinator, weak collectionView] item in
+            guard let coordinator, let collectionView else { return }
+            coordinator.collectionView(collectionView, didSelectItemAt: IndexPath(item: item, section: 0))
+        }
+        coordinator.tapRouter?.attach(to: collectionView)
         return collectionView
     }
 
@@ -2546,10 +2607,20 @@ private struct SheetFullscreenCollectionTable: UIViewRepresentable {
             layout.invalidateLayout()
         }
         collectionView.reloadData()
+        let metrics = (collectionView.collectionViewLayout as? SheetFullscreenCollectionLayout)?.metrics
+            ?? SheetFullscreenTableMetrics(viewportWidth: collectionView.bounds.width)
+        context.coordinator.editorOverlay.update(
+            in: collectionView, edit: edit, rowIndices: rowIndices, columnCount: headers.count, raw: raw,
+            isFormula: { row, col in formulaRows.indices.contains(row) && formulaRows[row].indices.contains(col)
+                && formulaRows[row][col] },
+            font: metrics.font)
     }
 
+    @MainActor
     final class Coordinator: NSObject, UICollectionViewDataSource, UICollectionViewDelegate {
         var parent: SheetFullscreenCollectionTable
+        let editorOverlay = SheetInlineEditorOverlay()
+        var tapRouter: SheetGridTapRouter?
 
         init(_ parent: SheetFullscreenCollectionTable) {
             self.parent = parent
@@ -2580,6 +2651,14 @@ private struct SheetFullscreenCollectionTable: UIViewRepresentable {
                 parent.onToggleFilters()
             } else if position.row == 1 && position.column > 0 {
                 parent.onSortColumn(position.column - 1)
+            } else if position.row >= 2, position.column > 0, let edit = parent.edit,
+                      parent.rowIndices.indices.contains(position.row - 2) {
+                // Blur of the open input commits it before the next cell opens.
+                collectionView.endEditing(true)
+                let displayRow = position.row - 2
+                let col = position.column - 1
+                edit.begin(SheetCellAddress(row: parent.rowIndices[displayRow], col: col),
+                           parent.raw(displayRow, col))
             }
         }
 
@@ -2610,7 +2689,15 @@ private struct SheetFullscreenCollectionTable: UIViewRepresentable {
             let columnIndex = position.column - 1
             let row = parent.rows.indices.contains(rowIndex) ? parent.rows[rowIndex] : []
             let value = row.indices.contains(columnIndex) ? row[columnIndex] : ""
-            return .init(text: value, kind: .value(isAlternate: !rowIndex.isMultiple(of: 2)))
+            var model = SheetFullscreenCollectionCell.Model(text: value, kind: .value(isAlternate: !rowIndex.isMultiple(of: 2)))
+            model.isFormula = parent.formulaRows.indices.contains(rowIndex)
+                && parent.formulaRows[rowIndex].indices.contains(columnIndex) && parent.formulaRows[rowIndex][columnIndex]
+            if let edit = parent.edit, parent.rowIndices.indices.contains(rowIndex) {
+                let address = SheetCellAddress(row: parent.rowIndices[rowIndex], col: columnIndex)
+                model.cellName = address.name
+                model.isActive = edit.active == address
+            }
+            return model
         }
 
         private func position(for item: Int) -> (row: Int, column: Int) {
@@ -2775,6 +2862,12 @@ private final class SheetFullscreenCollectionCell: UICollectionViewCell {
     struct Model {
         let text: String
         let kind: Kind
+        /// Set while editing is on: the cell name ("A1") of a value cell.
+        var cellName: String?
+        /// The one cell whose input is open (the input itself is `SheetInlineEditorOverlay`).
+        var isActive = false
+        /// A calculated cell: dark-orange italic value (web `.sheet-cell-formula`).
+        var isFormula = false
     }
 
     private let label = UILabel()
@@ -2843,6 +2936,7 @@ private final class SheetFullscreenCollectionCell: UICollectionViewCell {
     func configure(with model: Model, metrics: SheetFullscreenTableMetrics) {
         self.metrics = metrics
         kind = model.kind
+        valueTextView.isUserInteractionEnabled = true
         label.isHidden = false
         valueTextView.isHidden = true
         filterGlyph.isHidden = true
@@ -2851,6 +2945,7 @@ private final class SheetFullscreenCollectionCell: UICollectionViewCell {
         isAccessibilityElement = false
         accessibilityIdentifier = nil
         accessibilityLabel = nil
+        accessibilityValue = nil
         accessibilityTraits = []
         label.text = model.text
         label.textAlignment = .left
@@ -2905,8 +3000,36 @@ private final class SheetFullscreenCollectionCell: UICollectionViewCell {
             valueTextView.textContainerInset = UIEdgeInsets(top: metrics.verticalPadding, left: 0,
                                                           bottom: metrics.verticalPadding, right: 0)
             contentView.backgroundColor = UIColor(isAlternate ? Color.grey10 : Color.grey20)
+            if model.isFormula {
+                let styled = NSMutableAttributedString(attributedString: italicized(valueTextView.attributedText))
+                styled.addAttribute(.foregroundColor, value: UIColor(Color.sheetFormula),
+                                    range: NSRange(location: 0, length: styled.length))
+                valueTextView.attributedText = styled
+            }
+            if let name = model.cellName {
+                // Edit mode: taps select the cell instead of the text view.
+                valueTextView.isUserInteractionEnabled = false
+                // The open cell is covered by the input, which is its accessibility element.
+                if !model.isActive {
+                    isAccessibilityElement = true
+                    accessibilityIdentifier = "sheet-cell"
+                    accessibilityLabel = name
+                    accessibilityValue = model.text
+                    accessibilityTraits = .button
+                }
+            }
         }
         setNeedsLayout()
+    }
+
+    private func italicized(_ text: NSAttributedString) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: text)
+        result.enumerateAttribute(.font, in: NSRange(location: 0, length: result.length)) { value, range, _ in
+            guard let font = value as? UIFont else { return }
+            let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) ?? font.fontDescriptor
+            result.addAttribute(.font, value: UIFont(descriptor: descriptor, size: font.pointSize), range: range)
+        }
+        return result
     }
 
     override func layoutSubviews() {
@@ -3023,7 +3146,12 @@ private extension UIEdgeInsets {
 struct ParsedSheetTable {
     let title: String?
     let headers: [String]
+    /// Shown cell text: a formula cell holds its evaluated value (web `evaluateSheet`).
     let rows: [[String]]
+    /// Cell text as stored and typed: a formula cell holds its `=…` formula.
+    let rawRows: [[String]]
+    /// Whether each cell is a formula (web `.sheet-cell-formula`).
+    let formulaCells: [[Bool]]
     let markdown: String
     let displayRowCount: Int
     let displayColCount: Int
@@ -3052,6 +3180,8 @@ struct ParsedSheetTable {
         guard lines.count >= 2 else {
             headers = []
             rows = []
+            rawRows = []
+            formulaCells = []
             displayRowCount = max(declaredRows ?? 0, 0)
             displayColCount = max(declaredColumns ?? 0, 0)
             return
@@ -3059,15 +3189,29 @@ struct ParsedSheetTable {
 
         let parsedHeaders = ParsedSheetTable.parseRow(lines[0])
         headers = parsedHeaders
-        rows = lines.dropFirst(2).map { line in
+        let raw = lines.dropFirst(2).map { line in
             let cells = ParsedSheetTable.parseRow(line)
             return parsedHeaders.indices.map { cells.indices.contains($0) ? cells[$0] : "" }
+        }
+        rawRows = raw
+        // Formulas are evaluated by the Rust core, the same engine semantics as web.
+        if raw.contains(where: { $0.contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("=") } }) {
+            let evaluated = sheetEvaluate(rawGrid: raw)
+            rows = evaluated.values
+            formulaCells = evaluated.formulas
+        } else {
+            rows = raw
+            formulaCells = raw.map { $0.map { _ in false } }
         }
         displayRowCount = declaredRows.flatMap { $0 > 0 ? $0 : nil } ?? rows.count
         displayColCount = declaredColumns.flatMap { $0 > 0 ? $0 : nil } ?? headers.count
     }
 
     var rowCount: Int { rows.count }
+
+    func isFormula(_ row: Int, _ col: Int) -> Bool {
+        formulaCells.indices.contains(row) && formulaCells[row].indices.contains(col) && formulaCells[row][col]
+    }
 
     func applyingPII(mappings: [PIIMapping], revealed: Bool) -> ParsedSheetTable {
         guard !mappings.isEmpty else { return self }
@@ -3082,7 +3226,7 @@ struct ParsedSheetTable {
         "\(displayRowCount) \(displayRowCount == 1 ? "row" : "rows") × \(displayColCount) \(displayColCount == 1 ? "column" : "columns")"
     }
     var tsv: String {
-        tsv(rows: rows)
+        tsv(rows: rawRows)
     }
     func tsv(rows selectedRows: [[String]]) -> String {
         ([headers] + selectedRows)
@@ -3149,7 +3293,7 @@ struct SheetXLSXExporter {
             <?xml version="1.0" encoding="UTF-8"?>
             <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>
             """),
-            ("xl/worksheets/sheet1.xml", worksheetXML(table, rows: rows ?? table.rows))
+            ("xl/worksheets/sheet1.xml", worksheetXML(table, rows: rows ?? table.rawRows))
         ]
         for (path, xml) in files {
             let data = Data(xml.utf8)

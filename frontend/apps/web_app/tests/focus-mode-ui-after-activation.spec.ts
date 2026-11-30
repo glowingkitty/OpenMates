@@ -113,6 +113,54 @@ async function ensureSidebarOpen(
 	}
 }
 
+/**
+ * The activation embed renders inside the reply's activity group, which
+ * collapses once the activation finished. Expand it (as a user would) so the
+ * focus bar is in the page; an already visible bar is left alone.
+ */
+async function revealFocusModeBar(page: any): Promise<void> {
+	await expect(async () => {
+		if (await page.locator(SELECTORS.focusModeBar).first().isVisible().catch(() => false)) return;
+		const collapsed = page
+			.getByTestId('message-assistant')
+			.getByTestId('assistant-activity-toggle')
+			.and(page.locator('[aria-expanded="false"]'))
+			.first();
+		if (await collapsed.isVisible().catch(() => false)) await collapsed.click();
+		await expect(page.locator(SELECTORS.focusModeBar).first()).toBeVisible({ timeout: 2000 });
+	}).toPass({ timeout: 60000 });
+}
+
+/**
+ * The first turn's focus activation and its continuation answer form ONE
+ * assistant message: the activation leads the first reply, and no second
+ * assistant bubble follows it before the next user turn (TASK-5052).
+ */
+async function expectActivationInsideFirstReply(page: any, label: string): Promise<void> {
+	await revealFocusModeBar(page);
+	await expect
+		.poll(
+			() =>
+				page.evaluate((barSelector: string) => {
+					const rows = [
+						...document.querySelectorAll('[data-testid="message-user"],[data-testid="message-assistant"]')
+					];
+					const firstReply = rows.findIndex((row) => row.getAttribute('data-testid') === 'message-assistant');
+					if (firstReply < 0) return { activationFirst: false, answerInside: false, nextRow: null };
+					const reply = rows[firstReply] as HTMLElement;
+					// The continuation's answer (focus_career_1_continuation fixture),
+					// not the activation's own summary text, must be in this bubble.
+					return {
+						activationFirst: reply.querySelector(barSelector) !== null,
+						answerInside: /what is holding you back most in your current job/i.test(reply.innerText || ''),
+						nextRow: rows[firstReply + 1]?.getAttribute('data-testid') ?? 'none'
+					};
+				}, SELECTORS.focusModeBar),
+			{ timeout: 60000, message: `${label}: the activation must stay inside the first assistant message` }
+		)
+		.toEqual({ activationFirst: true, answerInside: true, nextRow: expect.stringMatching(/^(message-user|none)$/) });
+}
+
 async function waitForFocusModeEmbed(
 	page: any,
 	logCheckpoint: (message: string, metadata?: Record<string, unknown>) => void,
@@ -122,7 +170,7 @@ async function waitForFocusModeEmbed(
 	logCheckpoint('Waiting for focus mode activation embed to appear...');
 
 	const focusModeEmbed = page.locator(SELECTORS.focusModeBar);
-	await expect(focusModeEmbed.first()).toBeVisible({ timeout: 60000 });
+	await revealFocusModeBar(page);
 	logCheckpoint('Focus mode activation embed is visible!');
 	await takeStepScreenshot(page, `${stepLabel}-embed-visible`);
 
@@ -156,6 +204,7 @@ async function openFocusModeContextMenu(
 	takeStepScreenshot: (page: any, label: string, options?: { fullPage?: boolean }) => Promise<void>,
 	stepLabel: string
 ): Promise<void> {
+	await revealFocusModeBar(page);
 	const activatedEmbed = page.locator(SELECTORS.focusModeBarActivated).first();
 	await expect(activatedEmbed).toBeVisible({ timeout: 5000 });
 	const contextMenu = page.getByTestId('focus-mode-context-menu');
@@ -188,7 +237,7 @@ function setupPageListeners(page: any): void {
 // Combined UI test: ONE activation, then all UI checks sequentially
 // ---------------------------------------------------------------------------
 
-// contract-test: direct surface=gui.web assertions=chat-queued-followups.admission.synced
+// contract-test: direct surface=gui.web assertions=chat-queued-followups.admission.synced,video-call.chat.memories-and-focus
 test('focus mode UI elements work correctly after activation', async ({
 	page
 }: {
@@ -228,9 +277,12 @@ test('focus mode UI elements work correctly after activation', async ({
 	await waitForFocusModeEmbed(page, logCheckpoint, takeStepScreenshot, 'ui-focus');
 
 	logCheckpoint('Waiting for focus mode to activate (countdown)...');
+	await revealFocusModeBar(page);
 	const activatedEmbed = page.locator(SELECTORS.focusModeBarActivated);
 	await expect(activatedEmbed.first()).toBeVisible({ timeout: 15000 });
 	logCheckpoint('Focus mode has been activated!');
+	await expectActivationInsideFirstReply(page, 'live');
+	await takeStepScreenshot(page, 'ui-activation-inside-first-reply');
 
 	// A message sent in the pause between the focus card and the server's automatic
 	// follow-up waits in the queue and is answered; it is never refused.
@@ -247,8 +299,12 @@ test('focus mode UI elements work correctly after activation', async ({
 		await waitForAssistantIdle(page, logCheckpoint);
 		// The queued message is answered once the assistant is ready: the whole
 		// exchange ends idle, with an answer after it and no refusal notice.
-		await expect(page.getByTestId('message-assistant').last()).toBeVisible();
-		expect(await page.getByTestId('message-assistant').count()).toBeGreaterThan(assistantCountBefore);
+		// The idle check can pass before the reply's typing indicator appears,
+		// so wait for the new answer instead of counting once.
+		await expect
+			.poll(() => page.getByTestId('message-assistant').count(), { timeout: 45000 })
+			.toBeGreaterThan(assistantCountBefore);
+		await expect(page.getByTestId('message-assistant').last()).toContainText(/product management/i, { timeout: 30000 });
 		await expect(page.getByText(/could not continue with this message/i)).toHaveCount(0);
 	});
 
@@ -406,6 +462,7 @@ test('focus mode UI elements work correctly after activation', async ({
 		logCheckpoint('Follow-up response contains career-focused content.');
 
 		// Verify original embed persists
+		await revealFocusModeBar(page);
 		const originalEmbed = page.locator(SELECTORS.focusModeBarActivated);
 		await expect(originalEmbed.first()).toBeVisible({ timeout: 10000 });
 		logCheckpoint('Original focus mode embed persists after follow-up.');
@@ -435,6 +492,7 @@ test('focus mode UI elements work correctly after activation', async ({
 		await page.goto(`${baseUrl}/#chat-id=${chatId}`);
 		await page.waitForTimeout(5000);
 
+		await revealFocusModeBar(page);
 		const reloadedEmbed = page.locator(SELECTORS.focusModeBarActivated);
 		await expect(reloadedEmbed.first()).toBeVisible({ timeout: 30000 });
 		await expect(page.getByText('chat.an_error_occured')).not.toBeVisible({ timeout: 1000 });
@@ -458,6 +516,7 @@ test('focus mode UI elements work correctly after activation', async ({
 		await page.goto(`${baseUrl}/#chat-id=${chatId}`);
 		await page.waitForTimeout(8000);
 
+		await revealFocusModeBar(page);
 		const reloginEmbed = page.locator(SELECTORS.focusModeBarActivated);
 		await expect(reloginEmbed.first()).toBeVisible({ timeout: 30000 });
 		const persistedFocusId = await reloginEmbed.first().getAttribute('data-focus-id');
@@ -465,6 +524,8 @@ test('focus mode UI elements work correctly after activation', async ({
 		await expect(page.getByText('chat.an_error_occured')).not.toBeVisible({ timeout: 1000 });
 		await expect(page.getByText('chat.an_error_occurred')).not.toBeVisible({ timeout: 1000 });
 		await assertChatKeyInvariants(page, chatId, 'focus-after-relogin', logCheckpoint);
+		// Re-login reads the server's rows: the stored reply still leads with the activation.
+		await expectActivationInsideFirstReply(page, 'after re-login');
 		logCheckpoint('Activation embed persisted after re-login without raw error keys.');
 		await takeStepScreenshot(page, 'ui-relogin-persisted-embed');
 	});
@@ -525,6 +586,7 @@ test('focus mode UI elements work correctly after activation', async ({
 		await expect(page.locator('[data-testid="settings-menu"].visible')).not.toBeVisible({
 			timeout: 5000
 		});
+		await revealFocusModeBar(page);
 		await expect(page.locator(SELECTORS.focusModeBarActivated).first()).toBeVisible({ timeout: 5000 });
 	});
 

@@ -29,12 +29,6 @@ final class PublicImageLoaderTests: XCTestCase {
     }
 
     // contract-test: supporting surface=gui.apple assertions=sync.surface.semantic-parity
-    func testWebsiteDescriptionReclaimsImageSpaceAfterProxyFailure() {
-        XCTAssertEqual(WebsitePreviewLayout.descriptionWidth(containerWidth: 300, hasLoadedImageSlot: true), 120)
-        XCTAssertEqual(WebsitePreviewLayout.descriptionWidth(containerWidth: 300, hasLoadedImageSlot: false), 300)
-    }
-
-    // contract-test: supporting surface=gui.apple assertions=sync.surface.semantic-parity
     func testRealRasterBytesDecodeAndDownloadWithoutTrustingMIME() async throws {
         let url = URL(string: "https://preview.openmates.org/api/v1/image?url=https%3A%2F%2Fexample.org%2Ffavicon.png&max_width=38")!
         let probe = PublicImageTransportProbe(data: png, status: 200, mime: nil)

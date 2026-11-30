@@ -27,8 +27,8 @@ use super::hosted_base::{
     language_for_path, normalize_path, refused, seal,
 };
 pub use api::{HostedApproval, HostedProposal};
-pub use job::{HostedFileJob, HostedFileOperation};
 pub(crate) use apply_changes::applied_change_mutations;
+pub use job::{HostedFileJob, HostedFileOperation};
 pub use restore::ProjectCommitRestoreResult;
 
 /// Largest hosted text file (UTF-8 bytes), also the mutation body limit.
@@ -70,12 +70,23 @@ impl HostedHead {
             .find(|(key, _)| key == name)
             .map(|(_, v)| v)
     }
-    /// TS `textContent`: `code ?? content`, a string of at most 200 KB with no NUL.
+    /// The typed field used by the native editor, or the older code fields.
+    fn text_field(&self) -> &'static str {
+        use crate::client::live::stored_form::{content_field, kind_of_embed_type};
+        match self
+            .field("type")
+            .and_then(Value::as_str)
+            .and_then(kind_of_embed_type)
+        {
+            Some(kind) if kind != crate::client::live::LiveItemKind::Code => content_field(kind),
+            _ if self.field("code").is_none_or(Value::is_null) => "content",
+            _ => "code",
+        }
+    }
+
+    /// The editable text, limited to 200 KB with no NUL.
     pub(crate) fn text(&self) -> HostedResult<&str> {
-        let value = match self.field("code") {
-            Some(Value::Null) | None => self.field("content"),
-            other => other,
-        };
+        let value = self.field(self.text_field());
         match value.and_then(Value::as_str) {
             Some(text) if text.len() <= MAX_TEXT_BYTES && !text.contains('\0') => Ok(text),
             _ => refused("unsupported_file_content"),
@@ -270,6 +281,7 @@ pub(crate) fn apply_update_patch(
     diff: &str,
     path: &str,
 ) -> HostedResult<(String, String)> {
+    let diff = &normalize_update_diff(original, diff, path);
     match apply_exact_patch(original, diff, path) {
         Ok(next) => Ok((next, diff.to_owned())),
         Err(HostedFileError::Refused("invalid_patch")) => {
@@ -280,6 +292,33 @@ pub(crate) fn apply_update_patch(
         }
         Err(error) => Err(error),
     }
+}
+
+/// Make an assistant-authored diff for the fence-named `path` well formed:
+/// CRLF endings are dropped when the file has none, and the `---`/`+++`
+/// headers are added when the model sent only hunks (the fence already names
+/// the file). Headers that name another file are kept so they stay refused.
+fn normalize_update_diff(original: &str, diff: &str, path: &str) -> String {
+    let diff = if original.contains('\r') {
+        diff.to_owned()
+    } else {
+        diff.replace("\r\n", "\n")
+    };
+    let first_hunk = diff.find("@@").unwrap_or(0);
+    let head = &diff[..first_hunk];
+    if head.lines().any(|row| row.starts_with("--- ")) || !(first_hunk == 0 || diff[first_hunk..].starts_with("@@")) {
+        return diff;
+    }
+    // Only preamble such as `diff --git` / `index` lines may precede the hunks.
+    format!("--- a/{path}\n+++ b/{path}\n{}", &diff[first_hunk..])
+}
+
+/// Rebuild an assistant-authored update diff whose `@@` headers are wrong
+/// against `original` ([`patch_repair::repair_patch`]); `None` when its old
+/// lines cannot be located unambiguously. The remote-access host uses it as
+/// the same fallback as [`apply_update_patch`].
+pub(crate) fn repair_update_diff(original: &str, diff: &str) -> Option<String> {
+    patch_repair::repair_patch(original, diff)
 }
 
 /// A whole-file replacement diff from `old` to `next` that
