@@ -68,6 +68,49 @@ opt-level = 3
 [profile.wasm-web.package.crypto-common]
 opt-level = 3
 
+# watchOS device core (build-xcframework.sh --xcode-phase, Release on watchos only).
+# App Store Connect rejects a Watch app over 75 MB after thinning (ITMS-90389, iOS
+# build 101 at ~77 MB) and this library was 16.5 of each slice's 23.6 MB of code.
+# Size level "z", fat LTO and one codegen unit; the password KDF, AEAD and hash
+# crates stay at 3 so Watch login and history decrypt keep their speed. Unwinding
+# stays on: UniFFI turns Rust panics into Swift errors through catch_unwind, so
+# panic = "abort" would turn a recoverable error into a Watch app crash.
+[profile.apple-watch]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.apple-watch.package.argon2]
+opt-level = 3
+[profile.apple-watch.package.blake2]
+opt-level = 3
+[profile.apple-watch.package.aes]
+opt-level = 3
+[profile.apple-watch.package.aes-gcm]
+opt-level = 3
+[profile.apple-watch.package.ghash]
+opt-level = 3
+[profile.apple-watch.package.polyval]
+opt-level = 3
+[profile.apple-watch.package.chacha20]
+opt-level = 3
+[profile.apple-watch.package.poly1305]
+opt-level = 3
+[profile.apple-watch.package.salsa20]
+opt-level = 3
+[profile.apple-watch.package.crypto_secretbox]
+opt-level = 3
+[profile.apple-watch.package.curve25519-dalek]
+opt-level = 3
+[profile.apple-watch.package.x25519-dalek]
+opt-level = 3
+[profile.apple-watch.package.sha2]
+opt-level = 3
+[profile.apple-watch.package.ring]
+opt-level = 3
+
 # Functional CI unit coverage only; never used for release or performance proof.
 [profile.ci-unit]
 inherits = "release"

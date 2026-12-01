@@ -517,10 +517,14 @@ targets:
         buildPhase: resources
         name: Fonts
         type: folder
-      - path: ../frontend/packages/ui/src/i18n/locales
-        buildPhase: resources
-        name: i18n
-        type: folder
+      # The web locales are not copied whole: the "Bundle Watch locales" phase
+      # writes only the keys the Watch sources use into the app's i18n folder.
+    postBuildScripts:
+      # App Store Connect caps the thinned Watch app at 75 MB (ITMS-90389); the
+      # full locales were 23.9 MB of it. Runs before Xcode signs the bundle.
+      - name: Bundle Watch locales
+        script: 'python3 "${PROJECT_DIR}/OpenMatesWatch/bundle_watch_locales.py" --output "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/i18n"'
+        basedOnDependencyAnalysis: false
     settings:
       base:
         LIBRARY_SEARCH_PATHS: "$(inherited) $(DERIVED_FILE_DIR)/OpenMatesCore"
@@ -549,7 +553,18 @@ targets:
           APS_ENVIRONMENT: development
         Release:
           APS_ENVIRONMENT: production
-          SWIFT_OPTIMIZATION_LEVEL: -Owholemodule
+          # Size over speed for the Watch (75 MB thinned limit, ITMS-90389):
+          # -Osize whole-module Swift, -Os for the ObjC++ bridge, dead code
+          # stripped and all symbols stripped from the installed binary. The
+          # dSYM stays beside the archive (dSYMs/), never inside the app bundle.
+          SWIFT_OPTIMIZATION_LEVEL: -Osize
+          SWIFT_COMPILATION_MODE: wholemodule
+          GCC_OPTIMIZATION_LEVEL: s
+          DEAD_CODE_STRIPPING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: all
+          STRIP_SWIFT_SYMBOLS: YES
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
     entitlements:
       path: OpenMatesWatch/OpenMatesWatch.entitlements
       properties:
