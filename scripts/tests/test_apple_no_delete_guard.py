@@ -291,6 +291,7 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
 
     root = repo.resolve()
     monkeypatch.setattr(helper.cleanup, 'run', lambda checkout: cleanups.append(checkout))
+    monkeypatch.setattr(helper, 'pnpm_command', lambda env: ['pnpm'])
     monkeypatch.setattr(helper.subprocess, 'run', fake_run)
     monkeypatch.setattr(helper, 'SCRIPTS', {k: 'pass' for k in (
         'APP_STORE_BUILDS_SCRIPT', 'NEXT_UNIFIED_BUILD_NUMBER_SCRIPT',
@@ -315,3 +316,32 @@ def test_release_helper_rejects_unexpected_request_keys():
     request['extra'] = 1
     with pytest.raises(helper.RequestError):
         helper.validate(__import__('json').dumps(request))
+
+
+def test_release_helper_finds_pnpm_outside_the_login_path(tmp_path):
+    """The Mac's bash login PATH lacks PNPM_HOME (set in ~/.zshrc); fall back in a fixed order."""
+    import stat
+    helper = _load_release_helper()
+    empty = {'PATH': str(tmp_path / 'nothing')}
+    home_pnpm = tmp_path / 'Library/pnpm/pnpm'
+    home_pnpm.parent.mkdir(parents=True)
+    home_pnpm.write_text('#!/bin/sh\n')
+    home_pnpm.chmod(home_pnpm.stat().st_mode | stat.S_IEXEC)
+    assert helper.pnpm_command(empty, home=tmp_path) == [str(home_pnpm)]
+    home_pnpm.unlink()
+    bindir = tmp_path / 'bin'
+    bindir.mkdir()
+    for name in ('npm', 'corepack', 'pnpm'):
+        tool = bindir / name
+        tool.write_text('#!/bin/sh\n')
+        tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    on_path = {'PATH': str(bindir)}
+    assert helper.pnpm_command(on_path, home=tmp_path) == [str(bindir / 'pnpm')]
+    (bindir / 'pnpm').unlink()
+    if not any(Path(c).exists() for c in helper.PNPM_SYSTEM_CANDIDATES):
+        assert helper.pnpm_command(on_path, home=tmp_path) == [str(bindir / 'corepack'), 'pnpm@' + helper.PNPM_VERSION]
+        (bindir / 'corepack').unlink()
+        assert helper.pnpm_command(on_path, home=tmp_path)[:3] == [str(bindir / 'npm'), 'exec', '--yes']
+        (bindir / 'npm').unlink()
+        with pytest.raises(helper.RequestError):
+            helper.pnpm_command(on_path, home=tmp_path)

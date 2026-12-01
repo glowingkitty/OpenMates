@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import types
@@ -105,6 +106,27 @@ def run_script(root, env, name, *args, stdin=None, capture=False):
 
 
 PNPM_INSTALL = ['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts', '--filter', '@repo/ui...']
+PNPM_VERSION = '10.23.0'  # root package.json packageManager
+PNPM_HOME_CANDIDATES = ('Library/pnpm/pnpm', '.local/share/pnpm/pnpm')
+PNPM_SYSTEM_CANDIDATES = ('/opt/homebrew/bin/pnpm', '/usr/local/bin/pnpm')
+
+
+def pnpm_command(env, home=None):
+    """Locate pnpm: the login-shell PATH misses PNPM_HOME, which macOS sets up in ~/.zshrc."""
+    found = shutil.which('pnpm', path=env.get('PATH'))
+    if found:
+        return [found]
+    home = Path(home or Path.home())
+    for candidate in [*(str(home / rel) for rel in PNPM_HOME_CANDIDATES), *PNPM_SYSTEM_CANDIDATES]:
+        if os.access(candidate, os.X_OK):
+            return [candidate]
+    corepack = shutil.which('corepack', path=env.get('PATH'))
+    if corepack:
+        return [corepack, 'pnpm@' + PNPM_VERSION]
+    npm = shutil.which('npm', path=env.get('PATH'))
+    if npm:
+        return [npm, 'exec', '--yes', 'pnpm@' + PNPM_VERSION, '--']
+    raise RequestError('pnpm, corepack and npm are missing from the release PATH')
 
 
 def install_web_dependencies(root, env):
@@ -114,7 +136,9 @@ def install_web_dependencies(root, env):
     node_modules as they are, so the checkout can hold an incomplete install. Lockfile
     versions only, no lifecycle scripts (the release scripts build translations themselves).
     """
-    result = subprocess.run(PNPM_INSTALL, cwd=root, env=env, check=False, text=True,
+    command = pnpm_command(env) + PNPM_INSTALL[1:]
+    print('web_dependencies_pnpm=' + Path(command[0]).name, flush=True)
+    result = subprocess.run(command, cwd=root, env=env, check=False, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode:
         print(result.stdout[-4000:], flush=True)
