@@ -1226,7 +1226,7 @@ specifications:
     version: 1
     status: draft
     path: surfaces/cli
-    fingerprint: c9c6e7e7b1e156b298d8b0e493a36acd63846dc2a8dc664358e6facf012e1d51
+    fingerprint: 9657ce68d452215f7add8f0125139201f4f22d2dd5073d9eade3f73a2876288c
     required_applies_to:
     - rest_api
     - cli
@@ -17988,6 +17988,42 @@ assertions:
     specification_id: surface.cli
     type: behavior
     fingerprint: 65491d8e182e48a46b2ca75c81840cab8d0f263cad28c81a72e4a27c9fa09758
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.rust
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+  cli.chat-files.slug-refs:
+    specification: surface.cli@1
+    specification_id: surface.cli
+    type: behavior
+    fingerprint: 513af977f3f358edbd14b0efb804db2611286da4d3f90b8b8dc39c16e6f8f17f
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.rust
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+  cli.chat-files.download:
+    specification: surface.cli@1
+    specification_id: surface.cli
+    type: behavior
+    fingerprint: fcb54b5cffb20e36d49207e80ecc07062e34ee27f5f5c9b21052ff65ef6eb9b3
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.rust
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+  cli.update.outdated-warning:
+    specification: surface.cli@1
+    specification_id: surface.cli
+    type: behavior
+    fingerprint: 147c672bce1d6557958ab661bc0cf6910ad1f9e4fd7e2f2ad854246ad4ea854a
     required_applies_to:
     - rest_api
     - cli

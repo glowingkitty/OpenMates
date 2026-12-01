@@ -184,6 +184,18 @@ assertions:
     must: Contextual app-skill help and CLI documentation state the default download directory and show target-directory, filename, full-path, and no-download examples.
     depends_on:
     - examples.generated_file_downloads
+  - id: cli.chat-files.slug-refs
+    type: behavior
+    must: Chat file listing and chat download resolve every embed a saved chat references, whether by embed id or by `embed:<embed_ref>` slug, through the referenced embeds' own `embed_ref`, their `output_embed_refs` paired with child `embed_ids`, and the chat's cached embeds, and follow child and input embeds. A slug is never looked up as an embed id; only a reference that resolves nowhere is reported, once, as a warning.
+    depends_on: [applies_to]
+  - id: cli.chat-files.download
+    type: behavior
+    must: "`chats files <chat> --download [--output <dir>]` saves the decrypted files of a saved chat's uploaded and generated embeds (for example every embroidery machine file, preview and prepared SVG, generated media, and the original rendition of an upload), fetching ciphertext through a short-lived presigned URL and decrypting locally. `chats download` includes the same files under `files/`, and `--zip` builds the archive in-process without a system zip tool. Names stay inside the destination, never overwrite existing files, and a failed file download returns nonzero."
+    depends_on: [applies_to]
+  - id: cli.update.outdated-warning
+    type: behavior
+    must: An npm CLI that is at least one release (minor version) behind the latest version of its channel prints a stderr warning with the upgrade command before account commands and repeats it beside command errors. The latest version comes from the public package registry, is cached for 24 hours, never delays a command beyond a short timeout, keeps stdout and --json output unchanged, and can be disabled with OPENMATES_NO_UPDATE_CHECK=1.
+    depends_on: [applies_to]
 
 applies_to:
   rest_api:

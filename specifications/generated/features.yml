@@ -26069,7 +26069,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 18
+  assertions: 21
   surfaces:
     web:
       status: not_planned
@@ -26079,9 +26079,9 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 18
-        counted: 18
-      conflict: marked not_planned, but 18 required assertion(s) apply to web
+        missing: 21
+        counted: 21
+      conflict: marked not_planned, but 21 required assertion(s) apply to web
       key_tests: []
       e2e_tests: []
       key_unit_tests: []
@@ -26111,9 +26111,9 @@ features:
       assertions:
         passing: 0
         failing: 5
-        not_run: 5
+        not_run: 8
         missing: 8
-        counted: 18
+        counted: 21
       failing_tests:
       - frontend/apps/web_app/tests/cli-native-content.spec.ts › ideabucket, privacy, docs, wiki, mentions and inspirations
         match the npm CLI
@@ -26158,11 +26158,11 @@ features:
       - frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts
       key_unit_tests:
       - frontend/packages/openmates-cli/tests/workflows.test.ts
+      - frontend/packages/openmates-cli/tests/chatEmbedFiles.test.ts
       - frontend/packages/openmates-cli/tests/generatedFiles.test.ts
       - frontend/packages/openmates-cli/tests/teams-permissions.test.ts
       - frontend/packages/openmates-cli/tests/cli.test.ts
-      - frontend/packages/openmates-cli/tests/storage.test.ts
-      unit_test_files: 29
+      unit_test_files: 30
     tui:
       status: failing
       source: tests
@@ -26214,8 +26214,8 @@ features:
         passing: 1
         failing: 0
         not_run: 1
-        missing: 16
-        counted: 18
+        missing: 19
+        counted: 21
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/storage-archive-lifecycle.spec.ts
@@ -26231,8 +26231,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 15
-        counted: 18
+        missing: 18
+        counted: 21
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -26250,8 +26250,8 @@ features:
         passing: 0
         failing: 0
         not_run: 2
-        missing: 16
-        counted: 18
+        missing: 19
+        counted: 21
       key_tests: []
       e2e_tests: []
       key_unit_tests:

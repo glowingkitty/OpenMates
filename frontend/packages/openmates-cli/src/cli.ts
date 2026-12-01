@@ -23,6 +23,7 @@ import {
   type ChatListItem,
   type ChatRewindResult,
   type DecryptedEmbed,
+  type TeamContextOptions,
   type DecryptedMessage,
   type DecryptedMemoryEntry,
   type DailyInspiration,
@@ -148,10 +149,11 @@ import {
   type ExampleChatSkillListItem,
 } from "./exampleChats.js";
 import {
-  extractEmbedIdsFromContent,
   getEmbedFileReferences,
   type ChatFileReference,
 } from "../../ui/src/demo_chats/exampleChatFiles";
+import { collectChatEmbeds } from "./chatEmbedCollection.js";
+import { createUniqueNamer, fetchEmbedFile, listEmbedFiles, type EmbedFileEntry } from "./embedFileDownload.js";
 import {
   formatInteractiveQuestionAnswer,
   parseInteractiveQuestionBlock,
@@ -195,7 +197,8 @@ import {
   enableRemoteCommandWritableGrant,
   listRemoteCommandResourceGrants,
 } from "./remoteCommandResourceGrants.js";
-import { getCliPackageVersion, buildSelfUpdatePlan, checkSelfUpdateStatus, persistSelfUpdateChannel, pinSelfUpdatePlan, runSelfUpdate } from "./selfUpdate.js";
+import { getCliPackageVersion, savedChannel, buildSelfUpdatePlan, checkSelfUpdateStatus, persistSelfUpdateChannel, pinSelfUpdatePlan, runSelfUpdate } from "./selfUpdate.js";
+import { cliOutdatedNotice } from "./cliOutdatedNotice.js";
 import { renderOpenMatesAsciiLogo } from "./branding.js";
 import {
   buildCreateUserTaskInput,
@@ -287,6 +290,9 @@ type CliArgs = {
   flags: Record<string, string | boolean>;
 };
 
+/** Set when this CLI is a release behind; repeated next to command errors. */
+let outdatedNotice: string | null = null;
+
 async function main(): Promise<void> {
   const parsed = parseArgs(process.argv.slice(2));
   const [command, subcommand, ...rest] = parsed.positionals;
@@ -310,6 +316,10 @@ async function main(): Promise<void> {
   const sessionFree = parsed.flags.help === true
     || ["help", "version", "update", "upgrade", "login"].includes(command ?? "")
     || (!command && parsed.flags.version !== undefined);
+  if (!sessionFree && command !== "server") {
+    outdatedNotice = await cliOutdatedNotice(getCliPackageVersion(), savedChannel);
+    if (outdatedNotice) process.stderr.write(`\x1b[33mWarning:\x1b[0m ${outdatedNotice}\n`);
+  }
   const client = OpenMatesClient.load({
     loadStoredSession: !sessionFree,
     apiUrl:
@@ -5641,8 +5651,24 @@ async function handleChats(
     }
 
     const { chat, messages } = await client.getChatMessages(resolvedId, teamContext);
-    const result = await loadChatFileReferencesForCli(client, messages);
-    printChatFiles(chat, result.files, flags, { errors: result.errors });
+    const result = await loadChatFileReferencesForCli(client, chat.id, messages, teamContext);
+    if (flags.download !== true) {
+      if (typeof flags.output === "string") throw new Error("--output needs --download. Usage: openmates chats files <chat-id> --download [--output <dir>]");
+      printChatFiles(chat, result.files, flags, { errors: result.errors });
+      return;
+    }
+    const outputDir = (await import("node:path")).resolve(typeof flags.output === "string" ? flags.output : process.cwd());
+    const download = await saveChatEmbedFiles(client, result.downloads, outputDir);
+    const errors = [...result.errors, ...download.errors];
+    if (flags.json === true) {
+      printJson({ chat_id: chat.id, title: chat.title, output_dir: outputDir, saved: download.saved, errors });
+    } else {
+      header(`Downloaded files for ${chat.title ?? chat.shortId ?? chat.id}`);
+      if (download.saved.length === 0) process.stdout.write("\x1b[2mNo downloadable files found for this chat.\x1b[0m\n");
+      for (const path of download.saved) process.stdout.write(`  \x1b[32m\u2713\x1b[0m ${path}\n`);
+      for (const error of errors) process.stderr.write(`Warning: could not download from embed ${error.embed_id}: ${error.message}\n`);
+    }
+    if (download.errors.length > 0) process.exitCode = 1;
     return;
   }
 
@@ -6231,30 +6257,19 @@ async function handleChats(
     }> = [];
     const diagramEmbeds: Array<{ embedId: string; content: string }> = [];
     const calendarEmbeds: Array<{ filename: string; content: string }> = [];
-    const processedEmbedIds = new Set<string>();
 
-    // Collect all embed IDs from messages
-    const allEmbedIds: string[] = [];
-    for (const msg of messages) {
-      const segments = parseMessageSegments(msg.content);
-      const messageEmbedIds = [
-        ...(msg.embedIds ?? []),
-        ...segments.flatMap(seg => seg.type === "embed" ? [seg.value] : []),
-      ];
-      for (const embedId of messageEmbedIds) {
-        if (!processedEmbedIds.has(embedId)) {
-          processedEmbedIds.add(embedId);
-          allEmbedIds.push(embedId);
-        }
-      }
+    // Collect every referenced embed (UUIDs, embed_ref slugs, children, inputs).
+    const collected = await collectChatEmbeds({
+      getEmbed: (id, options) => client.getEmbed(id, { ...teamContext, ...options }),
+      findChatEmbedByRef: (ref, chatId) => client.findChatEmbedByRef(ref, chatId, teamContext),
+    }, chat.id, messages);
+    for (const error of collected.errors) {
+      process.stderr.write(`Could not export embed ${error.embed_id}: ${error.message}\n`);
     }
-
-    // Process embeds (code + transcripts) with recursive child embed handling
-    const embedQueue = [...allEmbedIds];
-    while (embedQueue.length > 0) {
-      const eid = embedQueue.shift()!;
-      try {
-        const embed = await client.getEmbed(eid, { ...teamContext, chatId: chat.id });
+    const embedFileDownloads: Array<{ embed: DecryptedEmbed; entry: EmbedFileEntry }> = [];
+    for (const embed of collected.embeds) {
+      const eid = embed.embedId;
+      for (const entry of listEmbedFiles(embed)) embedFileDownloads.push({ embed, entry });
 
         if (embed.type === "calendar_event" || embed.type === "calendar-event") {
           const file = buildCalendarEventFile(embed.embedId, embed.content);
@@ -6340,175 +6355,74 @@ async function handleChats(
             });
           }
         }
-
-        // Queue child embeds for processing
-        if (embed.content?.embed_ids) {
-          const childIds = Array.isArray(embed.content.embed_ids)
-            ? (embed.content.embed_ids as string[])
-            : typeof embed.content.embed_ids === "string"
-              ? embed.content.embed_ids.split("|").filter(Boolean)
-              : [];
-          for (const childId of childIds) {
-            if (!processedEmbedIds.has(childId)) {
-              processedEmbedIds.add(childId);
-              embedQueue.push(childId);
-            }
-          }
-        }
-      } catch (error) {
-        // A recent browser chat may require a targeted encrypted-embed fetch.
-        // Report failures so a partial archive is never silently complete.
-        process.stderr.write(`Could not export embed ${eid}: ${error instanceof Error ? error.message : String(error)}\n`);
-      }
     }
 
-    // Write files
-    const { mkdir, writeFile } = await import("node:fs/promises");
-    const { join } = await import("node:path");
-
-    if (useZip) {
-      // Zip mode — create temp directory, then shell out to system zip
-      const tmpDir = join(outputDir, `.${filenameBase}_tmp`);
-      await mkdir(tmpDir, { recursive: true });
-      await writeFile(join(tmpDir, `${filenameBase}.yml`), yamlContent);
-      await writeFile(join(tmpDir, `${filenameBase}.md`), mdContent);
-      if (calendarEmbeds.length) {
-        await mkdir(join(tmpDir, "calendar"), { recursive: true });
-        for (const event of calendarEmbeds) await writeFile(join(tmpDir, "calendar", event.filename), event.content);
-      }
-      if (codeEmbeds.length > 0) {
-        for (const ce of codeEmbeds) {
-          const fpath =
-            ce.filePath ??
-            ce.filename ??
-            `${ce.embedId.slice(0, 8)}.${getExtForLang(ce.language)}`;
-          const fullPath = join(tmpDir, "code", fpath);
-          await mkdir(fullPath.substring(0, fullPath.lastIndexOf("/")), {
-            recursive: true,
-          });
-          await writeFile(fullPath, ce.content);
-        }
-      }
-      if (transcriptEmbeds.length > 0) {
-        const tDir = join(tmpDir, "transcripts");
-        await mkdir(tDir, { recursive: true });
-        for (const te of transcriptEmbeds) {
-          await writeFile(join(tDir, te.filename), te.content);
-        }
-      }
-      if (diagramEmbeds.length > 0) {
-        const dDir = join(tmpDir, "diagrams");
-        await mkdir(dDir, { recursive: true });
-        for (const diagram of diagramEmbeds) {
-          await writeFile(join(dDir, `${diagram.embedId}.html`), diagram.content);
-        }
-      }
-      // Create zip using system zip command
-      const zipPath = join(outputDir, `${filenameBase}.zip`);
-      const { execSync } = await import("node:child_process");
+    // Build every output entry once, then write a folder or an in-process ZIP.
+    const { mkdir, writeFile, rename } = await import("node:fs/promises");
+    const { join, dirname, posix } = await import("node:path");
+    const safeRelative = (path: string): string =>
+      posix.normalize(path.replace(/\\/g, "/")).split("/").filter(part => part && part !== "." && part !== "..").join("/");
+    const entries: Array<{ path: string; data: string | Uint8Array }> = [
+      { path: `${filenameBase}.yml`, data: yamlContent },
+      { path: `${filenameBase}.md`, data: mdContent },
+    ];
+    for (const event of calendarEmbeds) entries.push({ path: `calendar/${safeRelative(event.filename)}`, data: event.content });
+    for (const ce of codeEmbeds) {
+      const fpath = safeRelative(ce.filePath ?? ce.filename ?? `${ce.embedId.slice(0, 8)}.${getExtForLang(ce.language)}`)
+        || `${ce.embedId.slice(0, 8)}.${getExtForLang(ce.language)}`;
+      entries.push({ path: `code/${fpath}`, data: ce.content });
+    }
+    for (const te of transcriptEmbeds) entries.push({ path: `transcripts/${safeRelative(te.filename)}`, data: te.content });
+    for (const diagram of diagramEmbeds) entries.push({ path: `diagrams/${diagram.embedId}.html`, data: diagram.content });
+    // Uploaded and generated files (embroidery machine files, images, audio, PDFs).
+    const uniqueFileName = createUniqueNamer();
+    let fileErrors = 0;
+    for (const { embed, entry } of embedFileDownloads) {
       try {
-        execSync(`cd "${tmpDir}" && zip -r "${zipPath}" .`, { stdio: "pipe" });
-        // Clean up temp dir
-        const { rm } = await import("node:fs/promises");
-        await rm(tmpDir, { recursive: true, force: true });
-        if (flags.json !== true) process.stdout.write(`\x1b[32m\u2713\x1b[0m ${zipPath}\n`);
-      } catch {
-        // zip not available — keep the directory as fallback
-        process.stderr.write(
-          `\x1b[33m!\x1b[0m 'zip' command not found — files saved to ${tmpDir}\n`,
-        );
+        const file = await fetchEmbedFile(client, embed, entry);
+        entries.push({ path: `files/${uniqueFileName(file.filename)}`, data: file.bytes });
+      } catch (error) {
+        fileErrors += 1;
+        process.stderr.write(`Could not download ${entry.filename} from embed ${embed.embedId}: ${error instanceof Error ? error.message : String(error)}\n`);
       }
+    }
+    if (fileErrors > 0) process.exitCode = 1;
+
+    const target = useZip ? join(outputDir, `${filenameBase}.zip`) : join(outputDir, filenameBase);
+    if (useZip) {
+      const { default: JSZip } = await import("jszip");
+      const zip = new JSZip();
+      for (const entry of entries) zip.file(entry.path, entry.data);
+      const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE", compressionOptions: { level: 6 } });
+      await mkdir(outputDir, { recursive: true });
+      const partial = `${target}.${process.pid}.partial`;
+      await writeFile(partial, bytes, { mode: 0o600 });
+      await rename(partial, target);
+      if (flags.json !== true) process.stdout.write(`\x1b[32m\u2713\x1b[0m ${target} (${entries.length} file(s))\n`);
     } else {
-      // Direct file mode — write files into target directory
-      const chatDir = join(outputDir, filenameBase);
-      await mkdir(chatDir, { recursive: true });
-      const written: string[] = [];
-
-      await writeFile(join(chatDir, `${filenameBase}.yml`), yamlContent);
-      written.push(`${filenameBase}.yml`);
-
-      await writeFile(join(chatDir, `${filenameBase}.md`), mdContent);
-      written.push(`${filenameBase}.md`);
-
-      if (calendarEmbeds.length) {
-        await mkdir(join(chatDir, "calendar"), { recursive: true });
-        for (const event of calendarEmbeds) {
-          await writeFile(join(chatDir, "calendar", event.filename), event.content);
-          written.push(`calendar/${event.filename}`);
-        }
+      for (const entry of entries) {
+        const fullPath = join(target, entry.path);
+        await mkdir(dirname(fullPath), { recursive: true });
+        await writeFile(fullPath, entry.data);
       }
-
-      if (codeEmbeds.length > 0) {
-        for (const ce of codeEmbeds) {
-          const fpath =
-            ce.filePath ??
-            ce.filename ??
-            `${ce.embedId.slice(0, 8)}.${getExtForLang(ce.language)}`;
-          const fullPath = join(chatDir, "code", fpath);
-          await mkdir(fullPath.substring(0, fullPath.lastIndexOf("/")), {
-            recursive: true,
-          });
-          await writeFile(fullPath, ce.content);
-          written.push(`code/${fpath}`);
-        }
-      }
-
-      if (transcriptEmbeds.length > 0) {
-        const tDir = join(chatDir, "transcripts");
-        await mkdir(tDir, { recursive: true });
-        for (const te of transcriptEmbeds) {
-          await writeFile(join(tDir, te.filename), te.content);
-          written.push(`transcripts/${te.filename}`);
-        }
-      }
-      if (diagramEmbeds.length > 0) {
-        const dDir = join(chatDir, "diagrams");
-        await mkdir(dDir, { recursive: true });
-        for (const diagram of diagramEmbeds) {
-          const filename = `${diagram.embedId}.html`;
-          await writeFile(join(dDir, filename), diagram.content);
-          written.push(`diagrams/${filename}`);
-        }
-      }
-
       if (flags.json !== true) {
         const label = chat.title ? `"${chat.title}"` : chatHandle(chat);
-        process.stdout.write(
-          `\x1b[1mDownloaded chat ${label}\x1b[0m → ${chatDir}\n\n`,
-        );
-        for (const f of written) {
-          process.stdout.write(`  \x1b[32m\u2713\x1b[0m ${f}\n`);
-        }
-        process.stdout.write(
-          `\n\x1b[2m${written.length} file(s) written.\x1b[0m\n`,
-        );
+        process.stdout.write(`\x1b[1mDownloaded chat ${label}\x1b[0m → ${target}\n\n`);
+        for (const entry of entries) process.stdout.write(`  \x1b[32m\u2713\x1b[0m ${entry.path}\n`);
+        process.stdout.write(`\n\x1b[2m${entries.length} file(s) written.\x1b[0m\n`);
       }
     }
 
     if (flags.json === true) {
-      const files: string[] = [
-        `${filenameBase}.yml`,
-        `${filenameBase}.md`,
-      ];
-      for (const ce of codeEmbeds) {
-        files.push(
-          `code/${ce.filePath ?? ce.filename ?? ce.embedId.slice(0, 8)}`,
-        );
-      }
-      for (const te of transcriptEmbeds) {
-        files.push(`transcripts/${te.filename}`);
-      }
-      for (const event of calendarEmbeds) files.push(`calendar/${event.filename}`);
       printJson({
         chat_id: chat.id,
         title: chat.title,
-        output_dir: useZip
-          ? join(outputDir, `${filenameBase}.zip`)
-          : join(outputDir, filenameBase),
-        files,
+        output_dir: target,
+        files: entries.map(entry => entry.path),
         code_embeds: codeEmbeds.length,
         transcript_embeds: transcriptEmbeds.length,
         calendar_embeds: calendarEmbeds.length,
+        embed_files: entries.filter(entry => entry.path.startsWith("files/")).length,
       });
     }
     return;
@@ -6930,23 +6844,6 @@ function resolveExampleChatForOpen(target: string): ExampleChatConversation | nu
   return getExampleChatConversation(target);
 }
 
-function collectMessageEmbedIdsForFiles(messages: DecryptedMessage[]): string[] {
-  const ids = new Set<string>();
-  const inlineEmbedRefRe = /embed:([a-zA-Z0-9_.:-]+)/g;
-  for (const message of messages) {
-    for (const embedId of message.embedIds ?? []) {
-      if (embedId) ids.add(embedId);
-    }
-    for (const match of Array.from((message.content ?? "").matchAll(inlineEmbedRefRe))) {
-      if (match[1]) ids.add(match[1]);
-    }
-    for (const segment of parseMessageSegments(message.content ?? "")) {
-      if (segment.type === "embed" && segment.value) ids.add(segment.value);
-    }
-  }
-  return Array.from(ids);
-}
-
 function fileReferenceKey(file: ChatFileReference): string {
   return `${file.embedId}:${file.title}`.toLowerCase();
 }
@@ -6962,42 +6859,86 @@ function chatFileReferenceFromEmbed(embed: DecryptedEmbed): ChatFileReference[] 
   });
 }
 
+/** One row per encrypted file of an embed (embroidery machine files, generated media). */
+function chatFileReferenceFromEntry(embed: DecryptedEmbed, entry: EmbedFileEntry): ChatFileReference {
+  const size = entry.sizeBytes ? `${Math.max(1, Math.round(entry.sizeBytes / 1024))} KB` : "";
+  return {
+    embedId: embed.embedId,
+    contentRef: `embed:${embed.embedId}#${entry.variant}`,
+    title: entry.filename,
+    subtitle: entry.variant,
+    type: entry.format ?? embed.type ?? "file",
+    nodeType: "file",
+    iconName: "file",
+    createdAt: embed.createdAt ?? 0,
+    updatedAt: embed.createdAt ?? 0,
+    metadata: [entry.format?.toUpperCase(), size].filter(Boolean).join(" | "),
+    appId: embed.appId,
+    skillId: embed.skillId,
+    url: null,
+    mimeType: entry.mimeType,
+  };
+}
+
+interface ChatFileListing {
+  files: ChatFileReference[];
+  downloads: Array<{ embed: DecryptedEmbed; entry: EmbedFileEntry }>;
+  errors: Array<{ embed_id: string; message: string }>;
+}
+
 async function loadChatFileReferencesForCli(
   client: OpenMatesClient,
+  chatId: string,
   messages: DecryptedMessage[],
-): Promise<{ files: ChatFileReference[]; errors: Array<{ embed_id: string; message: string }> }> {
-  const queue = collectMessageEmbedIdsForFiles(messages);
-  const visitedEmbeds = new Set<string>();
+  teamContext: TeamContextOptions,
+): Promise<ChatFileListing> {
+  const { embeds, errors } = await collectChatEmbeds({
+    getEmbed: (id, options) => client.getEmbed(id, { ...teamContext, ...options }),
+    findChatEmbedByRef: (ref, chat) => client.findChatEmbedByRef(ref, chat, teamContext),
+  }, chatId, messages);
   const seenFiles = new Set<string>();
   const files: ChatFileReference[] = [];
-  const errors: Array<{ embed_id: string; message: string }> = [];
-
-  while (queue.length > 0) {
-    const embedId = queue.shift();
-    if (!embedId || visitedEmbeds.has(embedId)) continue;
-    visitedEmbeds.add(embedId);
-
-    try {
-      const embed = await client.getEmbed(embedId);
-      for (const file of chatFileReferenceFromEmbed(embed)) {
-        const key = fileReferenceKey(file);
-        if (seenFiles.has(key)) continue;
-        files.push(file);
-        seenFiles.add(key);
-      }
-
-      for (const childId of extractEmbedIdsFromContent(embed.content)) {
-        if (childId && !visitedEmbeds.has(childId)) queue.push(childId);
-      }
-    } catch (error) {
-      errors.push({
-        embed_id: embedId,
-        message: error instanceof Error ? error.message : String(error),
-      });
+  const downloads: ChatFileListing["downloads"] = [];
+  for (const embed of embeds) {
+    const entries = listEmbedFiles(embed);
+    const rows = entries.length > 0
+      ? entries.map((entry) => chatFileReferenceFromEntry(embed, entry))
+      : chatFileReferenceFromEmbed(embed);
+    for (const entry of entries) downloads.push({ embed, entry });
+    for (const file of rows) {
+      const key = fileReferenceKey(file);
+      if (seenFiles.has(key)) continue;
+      files.push(file);
+      seenFiles.add(key);
     }
   }
+  return { files, downloads, errors };
+}
 
-  return { files, errors };
+/** Download, decrypt and save embed files into one folder; returns written paths. */
+async function saveChatEmbedFiles(
+  client: OpenMatesClient,
+  downloads: ChatFileListing["downloads"],
+  outputDir: string,
+): Promise<{ saved: string[]; errors: Array<{ embed_id: string; message: string }> }> {
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  await mkdir(outputDir, { recursive: true });
+  const { readdir } = await import("node:fs/promises");
+  const uniqueName = createUniqueNamer(await readdir(outputDir));
+  const saved: string[] = [];
+  const errors: Array<{ embed_id: string; message: string }> = [];
+  for (const { embed, entry } of downloads) {
+    try {
+      const file = await fetchEmbedFile(client, embed, entry);
+      const target = join(outputDir, uniqueName(file.filename));
+      await writeFile(target, file.bytes, { flag: "wx", mode: 0o600 });
+      saved.push(target);
+    } catch (error) {
+      errors.push({ embed_id: embed.embedId, message: `${entry.filename}: ${error instanceof Error ? error.message : String(error)}` });
+    }
+  }
+  return { saved, errors };
 }
 
 function chatFileToJson(file: ChatFileReference): Record<string, unknown> {
@@ -14854,6 +14795,9 @@ Options for 'files':
   Lists uploaded and generated files connected to a saved or public example chat.
   Saved chats require an authenticated CLI session so encrypted embeds can be
   decrypted locally. Public examples also work while logged out.
+  --download       Save the decrypted files (e.g. embroidery DST/PES/EXP/JEF/VP3,
+                   generated images, uploads) instead of listing them.
+  --output <dir>   Folder for --download (default: current folder).
 
 Options for 'fork', 'rewind', and 'retry':
   --from-message <id>  Message boundary for non-destructive fork.
@@ -15687,6 +15631,7 @@ if (isCliEntrypoint()) {
       process.stderr.write(`${JSON.stringify({ error: { code, message } })}\n`);
     } else {
       console.error(`Error: ${message}`);
+      if (outdatedNotice) console.error(outdatedNotice);
     }
     process.exit(1);
   });

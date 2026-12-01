@@ -90,7 +90,7 @@ function parseChannel(value: unknown): "dev" | "stable" {
   if (value === "stable" || value === "main") return "stable";
   throw new Error("--channel must be dev, stable, or main (alias for stable)");
 }
-function savedChannel(): "dev" | "stable" {
+export function savedChannel(): "dev" | "stable" {
   try {
     return parseChannel(JSON.parse(readFileSync(channelFile(), "utf8")).channel);
   } catch (error) {
@@ -118,7 +118,7 @@ export function installedNpmPrefix(moduleUrl = import.meta.url, platform = proce
   return basename(dirname(modules)) === "lib" ? dirname(dirname(modules)) : null;
 }
 
-function compareVersions(left: string, right: string): number {
+export function compareVersions(left: string, right: string): number {
   const parse = (value: string) => {
     const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(value);
     if (!match) throw new Error(`Cannot compare CLI version '${value}'`);
