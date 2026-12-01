@@ -473,7 +473,7 @@ async def root():
     """Root endpoint - redirects to health check."""
     return {
         "service": "OpenMates Preview Server",
-        "version": "0.34.0",
+        "version": "0.35.0",
         "docs": "/docs" if settings.debug else "disabled",
         "health": "/health"
     }
