@@ -263,6 +263,10 @@
   .embroidery-media { width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--spacing-5); container-type: inline-size; }
   .switch { display: inline-flex; padding: var(--spacing-1); gap: var(--spacing-1); border-radius: var(--radius-8); background: var(--color-grey-0); }
   .switch button {
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    filter: none;
     min-height: 44px;
     padding: 0 var(--spacing-8);
     border: 0;

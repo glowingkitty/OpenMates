@@ -121,6 +121,10 @@
   .invalid { margin: 0; font-size: var(--font-size-xxs); color: var(--color-error); }
   .apply {
     align-self: flex-start;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    filter: none;
     min-height: 44px;
     padding: 0 var(--spacing-10);
     border: 0;

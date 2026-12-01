@@ -199,6 +199,35 @@ test.describe('embroidery fullscreen on a phone', () => {
     }
     await cdp.detach();
   });
+
+  // contract-test: direct surface=gui.web assertions=design-embroidery.result.fullscreen-mobile
+  test('the format buttons and the view switch never overlap each other or leave the column', async ({ page }, testInfo) => {
+    await page.goto(`${FULLSCREEN}&theme=light&width=390&variant=finished`);
+    await waitForComponentPreview(page);
+    const downloads = page.getByTestId('design-embroidery-downloads');
+    await downloads.scrollIntoViewIfNeeded();
+    const column = (await downloads.boundingBox())!;
+    const boxes = [];
+    for (const format of FORMATS) {
+      const box = (await page.getByTestId(`design-embroidery-download-${format}`).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(column.x - 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(column.x + column.width + 0.5);
+      boxes.push(box);
+    }
+    const all = (await page.getByTestId('design-embroidery-download-all').boundingBox())!;
+    expect(all.x + all.width).toBeLessThanOrEqual(column.x + column.width + 0.5);
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapX > 0.5 && overlapY > 0.5, 'two format buttons share an area').toBe(false);
+      }
+    }
+    await testInfo.attach('embroidery-format-buttons', { body: await downloads.screenshot(), contentType: 'image/png' });
+    const stitches = (await page.getByTestId('design-embroidery-view-stitches').boundingBox())!;
+    const graphic = (await page.getByTestId('design-embroidery-view-graphic').boundingBox())!;
+    expect(stitches.x + stitches.width).toBeLessThanOrEqual(graphic.x + 0.5);
+  });
 });
 
 // contract-test: supporting surface=gui.web assertions=design-embroidery.result.view-and-download
