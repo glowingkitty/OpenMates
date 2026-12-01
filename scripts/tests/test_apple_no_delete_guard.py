@@ -291,7 +291,7 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
 
     root = repo.resolve()
     monkeypatch.setattr(helper.cleanup, 'run', lambda checkout: cleanups.append(checkout))
-    monkeypatch.setattr(helper, 'pnpm_command', lambda env: ['pnpm'])
+    monkeypatch.setattr(helper, 'pnpm_command', lambda env, root=None: ['pnpm'])
     monkeypatch.setattr(helper.subprocess, 'run', fake_run)
     monkeypatch.setattr(helper, 'SCRIPTS', {k: 'pass' for k in (
         'APP_STORE_BUILDS_SCRIPT', 'NEXT_UNIFIED_BUILD_NUMBER_SCRIPT',
@@ -318,7 +318,7 @@ def test_release_helper_rejects_unexpected_request_keys():
         helper.validate(__import__('json').dumps(request))
 
 
-def test_release_helper_finds_pnpm_outside_the_login_path(tmp_path):
+def test_release_helper_finds_pnpm_outside_the_login_path(tmp_path, monkeypatch):
     """The Mac's bash login PATH lacks PNPM_HOME (set in ~/.zshrc); fall back in a fixed order."""
     import stat
     helper = _load_release_helper()
@@ -338,10 +338,31 @@ def test_release_helper_finds_pnpm_outside_the_login_path(tmp_path):
     on_path = {'PATH': str(bindir)}
     assert helper.pnpm_command(on_path, home=tmp_path) == [str(bindir / 'pnpm')]
     (bindir / 'pnpm').unlink()
-    if not any(Path(c).exists() for c in helper.PNPM_SYSTEM_CANDIDATES):
-        assert helper.pnpm_command(on_path, home=tmp_path) == [str(bindir / 'corepack'), 'pnpm@' + helper.PNPM_VERSION]
-        (bindir / 'corepack').unlink()
-        assert helper.pnpm_command(on_path, home=tmp_path)[:3] == [str(bindir / 'npm'), 'exec', '--yes']
-        (bindir / 'npm').unlink()
-        with pytest.raises(helper.RequestError):
-            helper.pnpm_command(on_path, home=tmp_path)
+    monkeypatch.setattr(helper, 'PNPM_SYSTEM_CANDIDATES', ())  # this host may have a system pnpm
+    calls = []
+    helper_run = helper.subprocess.run
+
+    def fake_setup(argv, **kwargs):
+        calls.append(argv[1:])
+        if argv[1] == 'enable':
+            shim = Path(argv[3]) / 'pnpm'
+            shim.write_text('#!/bin/sh\n')
+            shim.chmod(0o755)
+        import types
+        return types.SimpleNamespace(returncode=0, stdout='')
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'package.json').write_text('{"packageManager": "pnpm@9.8.7+sha512.abc"}')
+    monkeypatch.setattr(helper.subprocess, 'run', fake_setup)
+    command = helper.pnpm_command(on_path, home=tmp_path, root=repo)
+    monkeypatch.setattr(helper.subprocess, 'run', helper_run)
+    assert calls == [['enable', '--install-directory', str(tmp_path / '.local/bin'), 'pnpm'],
+                     ['prepare', 'pnpm@9.8.7', '--activate']]
+    assert command == [str(tmp_path / '.local/bin/pnpm')]
+    (tmp_path / '.local/bin/pnpm').unlink()
+    (bindir / 'corepack').unlink()
+    assert helper.pnpm_command(on_path, home=tmp_path)[:3] == [str(bindir / 'npm'), 'exec', '--yes']
+    (bindir / 'npm').unlink()
+    with pytest.raises(helper.RequestError):
+        helper.pnpm_command(on_path, home=tmp_path)

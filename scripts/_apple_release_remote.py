@@ -111,8 +111,31 @@ PNPM_HOME_CANDIDATES = ('Library/pnpm/pnpm', '.local/share/pnpm/pnpm')
 PNPM_SYSTEM_CANDIDATES = ('/opt/homebrew/bin/pnpm', '/usr/local/bin/pnpm')
 
 
-def pnpm_command(env, home=None):
-    """Locate pnpm: the login-shell PATH misses PNPM_HOME, which macOS sets up in ~/.zshrc."""
+def pnpm_version(root):
+    """Exact pnpm version from the checkout's package.json packageManager field."""
+    try:
+        field = json.loads((Path(root) / 'package.json').read_text()).get('packageManager', '')
+    except (OSError, ValueError):
+        field = ''
+    match = re.fullmatch(r'pnpm@(\d+\.\d+\.\d+)(\+.*)?', field if isinstance(field, str) else '')
+    return match.group(1) if match else PNPM_VERSION
+
+
+def run_setup(argv, env):
+    result = subprocess.run(argv, env=env, check=False, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        print(result.stdout[-2000:], flush=True)
+        raise RequestError(f'{Path(argv[0]).name} {argv[1]} failed ({result.returncode})')
+
+
+def pnpm_command(env, home=None, root=None):
+    """Locate pnpm, installing it through corepack when it is missing (owner, 1 Dec 2026).
+
+    The bash login PATH misses PNPM_HOME, which macOS sets up in ~/.zshrc, so the usual
+    install places are checked too. Without any pnpm, corepack enables a pnpm shim in
+    ~/.local/bin (user-writable, no sudo) and prepares the repo's exact version.
+    """
     found = shutil.which('pnpm', path=env.get('PATH'))
     if found:
         return [found]
@@ -120,12 +143,19 @@ def pnpm_command(env, home=None):
     for candidate in [*(str(home / rel) for rel in PNPM_HOME_CANDIDATES), *PNPM_SYSTEM_CANDIDATES]:
         if os.access(candidate, os.X_OK):
             return [candidate]
+    version = pnpm_version(root) if root is not None else PNPM_VERSION
     corepack = shutil.which('corepack', path=env.get('PATH'))
     if corepack:
-        return [corepack, 'pnpm@' + PNPM_VERSION]
+        shims = home / '.local' / 'bin'
+        shims.mkdir(parents=True, exist_ok=True)
+        run_setup([corepack, 'enable', '--install-directory', str(shims), 'pnpm'], env)
+        run_setup([corepack, 'prepare', 'pnpm@' + version, '--activate'], env)
+        print(f'web_dependencies_pnpm_installed=corepack:{version}', flush=True)
+        shim = shims / 'pnpm'
+        return [str(shim)] if os.access(shim, os.X_OK) else [corepack, 'pnpm@' + version]
     npm = shutil.which('npm', path=env.get('PATH'))
     if npm:
-        return [npm, 'exec', '--yes', 'pnpm@' + PNPM_VERSION, '--']
+        return [npm, 'exec', '--yes', 'pnpm@' + version, '--']
     raise RequestError('pnpm, corepack and npm are missing from the release PATH')
 
 
@@ -136,7 +166,7 @@ def install_web_dependencies(root, env):
     node_modules as they are, so the checkout can hold an incomplete install. Lockfile
     versions only, no lifecycle scripts (the release scripts build translations themselves).
     """
-    command = pnpm_command(env) + PNPM_INSTALL[1:]
+    command = pnpm_command(env, root=root) + PNPM_INSTALL[1:]
     print('web_dependencies_pnpm=' + Path(command[0]).name, flush=True)
     result = subprocess.run(command, cwd=root, env=env, check=False, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
