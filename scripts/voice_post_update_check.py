@@ -219,6 +219,8 @@ def run_guest(base_url: str, out: Path) -> None:
     env = {"VOICE_GUEST_REAL_BASE_URL": base_url, "VOICE_CHECK_RECEIPT": str(out / "receipt.json"),
            "VOICE_CALL_REAL_SPEECH_DIR": str(speech), "VOICE_CALL_REAL_SCENARIO": SCENARIO,
            "VOICE_CALL_REAL_DEV": "1", "PLAYWRIGHT_TEST_BASE_URL": base_url}
+    if os.environ.get("VOICE_GUEST_REAL_PHONE") == "1":
+        env["VOICE_GUEST_REAL_PHONE"] = "1"  # same call in the touch phone layout
     code = run_playwright(GUEST_SPEC, out, env, list(env))
     if code != 0 and not (out / "receipt.json").is_file():
         _write_receipt(out, "blocked", error_code=f"playwright exit {code}")

@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.message-input@17
+specification: feature.message-input@18
 dictation_correction_gate:
 - id: clean-dictation-is-kept
   given: The web composer has recognized “Please close the window.” exactly as spoken.

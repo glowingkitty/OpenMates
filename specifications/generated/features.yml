@@ -6859,6 +6859,7 @@ features:
       - frontend/apps/web_app/tests/components/voice-call-composer.spec.ts
       - frontend/apps/web_app/tests/composer-embed-open.spec.ts
       - frontend/apps/web_app/tests/composer-mobile-keyboard.spec.ts
+      - frontend/apps/web_app/tests/composer-short-viewport.spec.ts
       - frontend/apps/web_app/tests/composer-split-layout.spec.ts
       - frontend/apps/web_app/tests/composer-workspace-layout.spec.ts
       - frontend/apps/web_app/tests/connection-resilience.spec.ts
@@ -10602,7 +10603,7 @@ features:
       - backend/tests/test_call_message_completed_handler.py
       - backend/tests/test_guest_voice_call.py
       - backend/tests/test_preprocessing_voice_delivery.py
-      unit_test_files: 29
+      unit_test_files: 30
     sdk_npm:
       status: not_planned
       source: intent
@@ -17111,7 +17112,7 @@ features:
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
       - backend/tests/test_async_skill_continuation.py
-      unit_test_files: 50
+      unit_test_files: 51
     sdk_npm:
       status: not_run
       source: tests
@@ -19085,6 +19086,7 @@ features:
       - frontend/apps/web_app/tests/components/task-board-drag-drop.spec.ts
       - frontend/apps/web_app/tests/components/task-board-figma.spec.ts
       - frontend/apps/web_app/tests/components/tasks-workspace-split.spec.ts
+      - frontend/apps/web_app/tests/prod-post-update-projects-tasks.spec.ts
       - frontend/apps/web_app/tests/project-task-sync.spec.ts
       - frontend/apps/web_app/tests/task-activity.spec.ts
       - frontend/apps/web_app/tests/task-blocked-reason.spec.ts

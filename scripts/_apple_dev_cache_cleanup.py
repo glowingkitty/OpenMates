@@ -62,7 +62,7 @@ HOME_RULES = (
     ('pnpm-cache', 'Library/Caches/pnpm', 'children',
      'pnpm metadata cache; re-downloaded on install.'),
     ('pnpm-store', 'Library/pnpm/store', 'children',
-     'pnpm content store; installed node_modules keep their own hard links, pnpm re-fetches the rest.'),
+     'pnpm content store; the release helper reinstalls the UI dependencies from the lockfile right after.'),
 )
 
 # Inside the verified OpenMates checkout only (root from policy.verify_checkout).

@@ -455,3 +455,68 @@ def test_deploy_latest_requires_commit() -> None:
 
     with pytest.raises(SystemExit):
         apple_remote.build_parser().parse_args(["deploy-latest-testflight"])
+
+
+def test_release_archive_disables_user_script_sandboxing_like_the_preflight() -> None:
+    """The Build OpenMatesCore phase (Watch target too) runs cargo; a sandboxed archive fails."""
+    apple_remote = load_apple_remote()
+    release = apple_remote.TESTFLIGHT_IOS_SCRIPT
+    archive = release[release.index("archive_cmd = ["):release.index('"archive",\n]')]
+    assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in archive
+    assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in apple_remote.RELEASE_ARCHIVE_PREFLIGHT_SCRIPT
+
+
+def test_bundle_id_lookup_takes_only_the_exact_identifier() -> None:
+    """App Store Connect's filter[identifier] also returns partial matches (org.openmates.app finds
+    org.openmates.app.broadcast); a profile made for the wrong record fails the export."""
+    import urllib.parse
+
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    start = script.index("def bundle_id_record_id(identifier):")
+    source = script[start:script.index("\ndef ", start + 1)]
+    records = [
+        {"id": "broadcast", "attributes": {"identifier": "org.openmates.app.broadcast"}},
+        {"id": "nsmac", "attributes": {"identifier": "org.openmates.app.notification-servicemacos"}},
+        {"id": "app", "attributes": {"identifier": "org.openmates.app"}},
+        {"id": "ns", "attributes": {"identifier": "org.openmates.app.notification-service"}},
+    ]
+    calls = []
+
+    def asc_request(path, method="GET", body=None):
+        calls.append((path, method))
+        return {"data": records} if method == "GET" else {"data": {"id": "created"}}
+
+    namespace = {"urllib": urllib, "asc_request": asc_request, "bundle_id_platform": "IOS", "sys": sys}
+    exec(source, namespace)
+    lookup = namespace["bundle_id_record_id"]
+    assert lookup("org.openmates.app") == "app"
+    assert lookup("org.openmates.app.notification-service") == "ns"
+    assert lookup("org.openmates.app.watchkitapp") == "created"
+    assert calls[-1] == ("bundleIds", "POST")
+
+
+def test_ios_release_signs_every_shipped_ios_bundle_id() -> None:
+    """Each embedded iOS target needs its own App Store profile, or the export fails."""
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    ios_block = script[script.index('if target_platform == "ios"'):script.index('elif target_platform == "macos"')]
+    pbxproj = (MODULE_PATH.parents[1] / "apple/OpenMates.xcodeproj/project.pbxproj").read_text()
+    shipped = {
+        match.strip('"')
+        for match in re.findall(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", pbxproj)
+        if not match.strip('"').endswith(("tests", "macos"))
+    }
+    assert shipped
+    for identifier in sorted(shipped):
+        assert f'"{identifier}",' in ios_block, identifier
+
+
+def test_ios_release_repairs_the_onnx_minimum_os_before_export() -> None:
+    """ORT 1.20's framework plist lacks MinimumOSVersion; App Store Connect rejects the upload."""
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    compile(script, "TESTFLIGHT_IOS_SCRIPT", "exec")
+    assert "\nimport hashlib\n" in script
+    repair = script.index("\nrepair_ios_onnx_minimum_os()\n")
+    assert script.index('print("archive_status=passed")') < repair < script.index('print("upload_status=started")')
+    body = script[script.index("def repair_ios_onnx_minimum_os():"):repair]
+    assert '"vtool", "-show-build"' in body and 'metadata["MinimumOSVersion"] = minima[0]' in body
+    assert "--preserve-metadata=identifier,entitlements,requirements,flags,runtime" in body

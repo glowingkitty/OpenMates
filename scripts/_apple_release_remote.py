@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import types
@@ -104,6 +105,77 @@ def run_script(root, env, name, *args, stdin=None, capture=False):
     return result.stdout
 
 
+PNPM_INSTALL = ['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts', '--filter', '@repo/ui...']
+PNPM_VERSION = '10.23.0'  # root package.json packageManager
+PNPM_HOME_CANDIDATES = ('Library/pnpm/pnpm', '.local/share/pnpm/pnpm')
+PNPM_SYSTEM_CANDIDATES = ('/opt/homebrew/bin/pnpm', '/usr/local/bin/pnpm')
+
+
+def pnpm_version(root):
+    """Exact pnpm version from the checkout's package.json packageManager field."""
+    try:
+        field = json.loads((Path(root) / 'package.json').read_text()).get('packageManager', '')
+    except (OSError, ValueError):
+        field = ''
+    match = re.fullmatch(r'pnpm@(\d+\.\d+\.\d+)(\+.*)?', field if isinstance(field, str) else '')
+    return match.group(1) if match else PNPM_VERSION
+
+
+def run_setup(argv, env):
+    result = subprocess.run(argv, env=env, check=False, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        print(result.stdout[-2000:], flush=True)
+        raise RequestError(f'{Path(argv[0]).name} {argv[1]} failed ({result.returncode})')
+
+
+def pnpm_command(env, home=None, root=None):
+    """Locate pnpm, installing it through corepack when it is missing (owner, 1 Dec 2026).
+
+    The bash login PATH misses PNPM_HOME, which macOS sets up in ~/.zshrc, so the usual
+    install places are checked too. Without any pnpm, corepack enables a pnpm shim in
+    ~/.local/bin (user-writable, no sudo) and prepares the repo's exact version.
+    """
+    found = shutil.which('pnpm', path=env.get('PATH'))
+    if found:
+        return [found]
+    home = Path(home or Path.home())
+    for candidate in [*(str(home / rel) for rel in PNPM_HOME_CANDIDATES), *PNPM_SYSTEM_CANDIDATES]:
+        if os.access(candidate, os.X_OK):
+            return [candidate]
+    version = pnpm_version(root) if root is not None else PNPM_VERSION
+    corepack = shutil.which('corepack', path=env.get('PATH'))
+    if corepack:
+        shims = home / '.local' / 'bin'
+        shims.mkdir(parents=True, exist_ok=True)
+        run_setup([corepack, 'enable', '--install-directory', str(shims), 'pnpm'], env)
+        run_setup([corepack, 'prepare', 'pnpm@' + version, '--activate'], env)
+        print(f'web_dependencies_pnpm_installed=corepack:{version}', flush=True)
+        shim = shims / 'pnpm'
+        return [str(shim)] if os.access(shim, os.X_OK) else [corepack, 'pnpm@' + version]
+    npm = shutil.which('npm', path=env.get('PATH'))
+    if npm:
+        return [npm, 'exec', '--yes', 'pnpm@' + version, '--']
+    raise RequestError('pnpm, corepack and npm are missing from the release PATH')
+
+
+def install_web_dependencies(root, env):
+    """Restore the UI package's dependencies from the lockfile before the translation build.
+
+    The dev-cache cleanup may clear the pnpm store, and the checkout sync keeps ignored
+    node_modules as they are, so the checkout can hold an incomplete install. Lockfile
+    versions only, no lifecycle scripts (the release scripts build translations themselves).
+    """
+    command = pnpm_command(env, root=root) + PNPM_INSTALL[1:]
+    print('web_dependencies_pnpm=' + Path(command[0]).name, flush=True)
+    result = subprocess.run(command, cwd=root, env=env, check=False, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode:
+        print(result.stdout[-4000:], flush=True)
+        raise RequestError(f'pnpm install failed ({result.returncode})')
+    print('web_dependencies=installed', flush=True)
+
+
 def release(root, request):
     # Allowlisted caches only; refused paths are logged, never deleted (owner policy, 30 Nov 2026).
     cleanup.run(checkout=root)
@@ -118,16 +190,41 @@ def release(root, request):
            'APP_STORE_CONNECT_API_KEY_PATH': request['api_key_path'],
            'APP_STORE_CONNECT_API_KEY_ID': request['api_key_id'],
            'APP_STORE_CONNECT_API_ISSUER_ID': request['api_issuer_id']}
+    install_web_dependencies(root, env)
     builds = run_script(root, env, 'APP_STORE_BUILDS_SCRIPT', BUNDLE_ID, '50', '0', 'en-US', '1', capture=True)
     number = run_script(root, env, 'NEXT_UNIFIED_BUILD_NUMBER_SCRIPT', stdin=builds, capture=True).strip()
     if not number:
         raise RequestError('no unified build number')
     env['OPENMATES_UNIFIED_BUILD_NUMBER'] = number
     print(f'unified_build_number={number}', flush=True)
-    for platform in ('ios', 'macos'):
+    for index, platform in enumerate(('ios', 'macos')):
+        if index:
+            # The previous platform's archive, export and DerivedData filled the disk
+            # (request 866b5cee: "No space left on device" in the macOS preflight).
+            cleanup.run(checkout=root)
+        before = {child.name for child in tmp.iterdir()}
         run_script(root, env, 'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', platform)
         run_script(root, env, 'TESTFLIGHT_IOS_SCRIPT', '1' if request['internal_only'] else '0', platform,
                    request['whats_new_b64'], request['whats_new_locale'])
+        clear_platform_work(tmp, before)
+
+
+RUN_WORK_PREFIXES = ('openmates-testflight-', 'openmates-release-preflight-')
+
+
+def clear_platform_work(tmp, before):
+    """Delete the work folders this platform's scripts created in the release TMPDIR.
+
+    Only real directories directly inside tmp, absent before the platform started and
+    named by the release scripts' mkdtemp prefixes; symlinks are never followed.
+    """
+    tmp = Path(tmp)
+    for child in sorted(tmp.iterdir()):
+        if (child.name in before or child.is_symlink() or not child.is_dir()
+                or not child.name.startswith(RUN_WORK_PREFIXES) or child.parent != tmp):
+            continue
+        shutil.rmtree(child)
+        print('release_work_cleared=' + child.name, flush=True)
 
 
 def main():

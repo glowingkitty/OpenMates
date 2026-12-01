@@ -275,17 +275,33 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     commit = 'b' * 40
     git_calls = []
     cleanups = []
+    installs = []
 
     def fake_run(argv, **kwargs):
         if argv[0] == 'git':
             git_calls.append((argv, kwargs['cwd']))
             return types.SimpleNamespace(returncode=0, stdout=commit + '\n')
         if argv[0] != '/bin/bash':
-            assert cleanups == [root], 'allowlisted cache cleanup runs before any release script'
+            assert cleanups[:1] == [root], 'allowlisted cache cleanup runs before any release script'
+        if argv[0] == 'pnpm':
+            installs.append((argv, kwargs['cwd']))
+        elif argv[0] != '/bin/bash':
+            assert installs, 'UI dependencies are restored before any release script'
+            if len(argv) > 3 and argv[3] in ('ios', 'macos'):
+                platforms.append((argv[3], len(cleanups)))
+                work = Path(kwargs['env']['TMPDIR']) / f'openmates-testflight-{argv[3]}{len(platforms)}'
+                (work / 'DerivedData').mkdir(parents=True)
         return types.SimpleNamespace(returncode=0, stdout='7')
 
+    platforms = []
     root = repo.resolve()
+    tmp = root / 'build/testflight-tmp'
+    (tmp / 'openmates-testflight-older').mkdir(parents=True)
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    (tmp / 'openmates-testflight-link').symlink_to(outside, target_is_directory=True)
     monkeypatch.setattr(helper.cleanup, 'run', lambda checkout: cleanups.append(checkout))
+    monkeypatch.setattr(helper, 'pnpm_command', lambda env, root=None: ['pnpm'])
     monkeypatch.setattr(helper.subprocess, 'run', fake_run)
     monkeypatch.setattr(helper, 'SCRIPTS', {k: 'pass' for k in (
         'APP_STORE_BUILDS_SCRIPT', 'NEXT_UNIFIED_BUILD_NUMBER_SCRIPT',
@@ -299,7 +315,13 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     assert all(cwd == root for _, cwd in git_calls)
     assert not any('-x' in a or '-fdx' in a for a, _ in git_calls)
     assert (root / 'build/testflight-tmp').is_dir()
-    assert cleanups == [root]
+    assert cleanups == [root, root], 'the cleanup runs again before macOS'
+    assert platforms == [('ios', 1), ('macos', 2)], 'preflights: iOS after one cleanup, macOS after two'
+    assert sorted(child.name for child in tmp.iterdir()) == [
+        'openmates-testflight-link', 'openmates-testflight-older'], 'only this run\'s work folders are cleared'
+    assert outside.is_dir()
+    assert installs == [(helper.PNPM_INSTALL, root)]
+    assert {'--frozen-lockfile', '--ignore-scripts'} <= set(helper.PNPM_INSTALL)
 
 
 def test_release_helper_rejects_unexpected_request_keys():
@@ -308,3 +330,53 @@ def test_release_helper_rejects_unexpected_request_keys():
     request['extra'] = 1
     with pytest.raises(helper.RequestError):
         helper.validate(__import__('json').dumps(request))
+
+
+def test_release_helper_finds_pnpm_outside_the_login_path(tmp_path, monkeypatch):
+    """The Mac's bash login PATH lacks PNPM_HOME (set in ~/.zshrc); fall back in a fixed order."""
+    import stat
+    helper = _load_release_helper()
+    empty = {'PATH': str(tmp_path / 'nothing')}
+    home_pnpm = tmp_path / 'Library/pnpm/pnpm'
+    home_pnpm.parent.mkdir(parents=True)
+    home_pnpm.write_text('#!/bin/sh\n')
+    home_pnpm.chmod(home_pnpm.stat().st_mode | stat.S_IEXEC)
+    assert helper.pnpm_command(empty, home=tmp_path) == [str(home_pnpm)]
+    home_pnpm.unlink()
+    bindir = tmp_path / 'bin'
+    bindir.mkdir()
+    for name in ('npm', 'corepack', 'pnpm'):
+        tool = bindir / name
+        tool.write_text('#!/bin/sh\n')
+        tool.chmod(tool.stat().st_mode | stat.S_IEXEC)
+    on_path = {'PATH': str(bindir)}
+    assert helper.pnpm_command(on_path, home=tmp_path) == [str(bindir / 'pnpm')]
+    (bindir / 'pnpm').unlink()
+    monkeypatch.setattr(helper, 'PNPM_SYSTEM_CANDIDATES', ())  # this host may have a system pnpm
+    calls = []
+    helper_run = helper.subprocess.run
+
+    def fake_setup(argv, **kwargs):
+        calls.append(argv[1:])
+        if argv[1] == 'enable':
+            shim = Path(argv[3]) / 'pnpm'
+            shim.write_text('#!/bin/sh\n')
+            shim.chmod(0o755)
+        import types
+        return types.SimpleNamespace(returncode=0, stdout='')
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / 'package.json').write_text('{"packageManager": "pnpm@9.8.7+sha512.abc"}')
+    monkeypatch.setattr(helper.subprocess, 'run', fake_setup)
+    command = helper.pnpm_command(on_path, home=tmp_path, root=repo)
+    monkeypatch.setattr(helper.subprocess, 'run', helper_run)
+    assert calls == [['enable', '--install-directory', str(tmp_path / '.local/bin'), 'pnpm'],
+                     ['prepare', 'pnpm@9.8.7', '--activate']]
+    assert command == [str(tmp_path / '.local/bin/pnpm')]
+    (tmp_path / '.local/bin/pnpm').unlink()
+    (bindir / 'corepack').unlink()
+    assert helper.pnpm_command(on_path, home=tmp_path)[:3] == [str(bindir / 'npm'), 'exec', '--yes']
+    (bindir / 'npm').unlink()
+    with pytest.raises(helper.RequestError):
+        helper.pnpm_command(on_path, home=tmp_path)

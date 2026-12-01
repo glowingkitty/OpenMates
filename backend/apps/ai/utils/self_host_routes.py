@@ -99,6 +99,11 @@ async def refresh_configured_servers(secrets_manager: Any, *, force: bool = Fals
         return _configured_servers
 
 
+def openrouter_credential_known_missing() -> bool:
+    """True only when the credential state is known and holds no OpenRouter key."""
+    return _configured_servers is not None and OPENROUTER_SERVER_ID not in _configured_servers
+
+
 def set_configured_servers_for_tests(servers: Optional[Iterable[str]]) -> None:
     global _configured_servers, _checked_at
     _configured_servers = frozenset(servers) if servers is not None else None

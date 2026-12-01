@@ -270,7 +270,8 @@ assertions:
     and spoken-reply characters after it. It admits streamed words after the quiet tail. A spoken hold uses one
     budgeted Jev decision and a ready-made line with no ordinary answer turn or synthesis charge. The call ends with the sign-up message
     when the allowance is used. The guest call connection is first-party and credential-free (permitted origin,
-    browser anonymous id, official cloud only), bounded to one call per visitor and network at a time, a
+    browser anonymous id, official cloud only; an active sign-in is refused, while a revoked or expired login
+    cookie left after logout never blocks the call), bounded to one call per visitor and network at a time, a
     10-minute call cap. Quiet does not end the call before that cap. Guest turns become local-only guest chat messages: the server stores no
     chat, transcript or audio. The first-call provider notice is accepted per browser and kept in that
     browser's storage; the guest connection refuses a start without the version-3 acknowledgement.

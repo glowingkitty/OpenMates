@@ -15,6 +15,7 @@ from backend.core.api.app.models.user import User
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.compliance import ComplianceService
+from backend.core.api.app.routes.auth_routes.auth_utils import clear_auth_cookie
 from backend.core.api.app.routes.auth_routes.auth_dependencies import (
     get_directus_service,
     get_cache_service,
@@ -489,7 +490,7 @@ async def logout_all_devices(
     # 5. Clear auth cookies
     for cookie in request.cookies:
         if cookie.startswith("auth_"):
-            response.delete_cookie(key=cookie, httponly=True, secure=True)
+            clear_auth_cookie(response, request, cookie)
 
     # 6. Compliance
     compliance_service.log_auth_event_safe(

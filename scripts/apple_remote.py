@@ -1136,6 +1136,7 @@ finally:
 
 TESTFLIGHT_IOS_SCRIPT = r'''
 import base64
+import hashlib
 import json
 import os
 import pathlib
@@ -1197,6 +1198,8 @@ if target_platform == "ios":
         "org.openmates.app",
         "org.openmates.app.share",
         "org.openmates.app.notification-service",
+        "org.openmates.app.notification-content",
+        "org.openmates.app.broadcast",
         "org.openmates.app.widget",
         "org.openmates.app.watch",
     )
@@ -1599,9 +1602,12 @@ def matching_distribution_certificate_id():
 
 
 def bundle_id_record_id(identifier):
-    query = urllib.parse.urlencode({"filter[identifier]": identifier, "limit": "1"})
+    # filter[identifier] also returns partial matches (org.openmates.app finds
+    # org.openmates.app.broadcast), so only an exact identifier counts.
+    query = urllib.parse.urlencode({"filter[identifier]": identifier, "limit": "200"})
     response = asc_request(f"bundleIds?{query}")
-    data = response.get("data", [])
+    data = [record for record in response.get("data", [])
+            if record.get("attributes", {}).get("identifier") == identifier]
     if not data:
         name = "OpenMates" if identifier == "org.openmates.app" else f"OpenMates {identifier.rsplit('.', 1)[-1]}"
         created = asc_request("bundleIds", method="POST", body={
@@ -2110,6 +2116,9 @@ archive_cmd = [
     "-archivePath",
     str(archive_path),
     "DEVELOPMENT_TEAM=Z9B2YFKN2X",
+    # Same as the archive preflight and apple_testflight_release.py: the Build OpenMatesCore
+    # phases run cargo outside the sandbox's declared outputs (Watch target included).
+    "ENABLE_USER_SCRIPT_SANDBOXING=NO",
     "archive",
 ]
 if archive_without_signing:
@@ -2138,6 +2147,53 @@ if archive.returncode != 0:
     print_tail("archive_status", archive.stdout + archive.stderr, derived)
     sys.exit(archive.returncode)
 print("archive_status=passed")
+
+
+def repair_ios_onnx_minimum_os():
+    # Same repair as apple_testflight_release.normalize_ios_onnx_packaging: ORT 1.20's
+    # framework plist lacks MinimumOSVersion, which App Store Connect rejects (90530/90360).
+    # The value comes from the binary's own LC_BUILD_VERSION; framework and app are re-signed
+    # with the app's identity, keeping identifiers, entitlements and flags.
+    if target_platform != "ios":
+        return
+    app = archive_path / "Products" / "Applications" / "OpenMates.app"
+    framework = app / "Frameworks" / "onnxruntime.framework"
+    info = framework / "Info.plist"
+    if not info.exists():
+        return
+    metadata = plistlib.loads(info.read_bytes())
+    if metadata.get("MinimumOSVersion"):
+        return
+    shown = subprocess.run(["xcrun", "vtool", "-show-build", str(framework / "onnxruntime")],
+                           capture_output=True, text=True, timeout=60)
+    minima = sorted(set(re.findall(r"(?m)^\s*minos ([0-9.]+)\s*$", shown.stdout)))
+    if shown.returncode or re.findall(r"(?m)^\s*platform (\S+)\s*$", shown.stdout) != ["IOS"] or len(minima) != 1:
+        print_tail("onnx_minimum_os", shown.stdout + shown.stderr, limit=40)
+        sys.exit(1)
+    certificates = pathlib.Path(tempfile.mkdtemp(prefix="onnx-cert-", dir=derived)) / "certificate"
+    subprocess.run(["codesign", "-d", f"--extract-certificates={certificates}", str(app)],
+                   capture_output=True, text=True, timeout=120)
+    leaf = pathlib.Path(f"{certificates}0")
+    if not leaf.is_file():
+        print("onnx_minimum_os=missing_signing_certificate")
+        sys.exit(1)
+    identity = hashlib.sha1(leaf.read_bytes()).hexdigest().upper()
+    metadata["MinimumOSVersion"] = minima[0]
+    info.write_bytes(plistlib.dumps(metadata, fmt=plistlib.FMT_BINARY))
+    keychain = ["--keychain", build_keychain_path] if build_keychain_path else []
+    for bundle, verify in ((framework, []), (app, ["--deep"])):
+        for command in (["codesign", "--force", "--sign", identity, *keychain,
+                         "--preserve-metadata=identifier,entitlements,requirements,flags,runtime",
+                         "--generate-entitlement-der", str(bundle)],
+                        ["codesign", "--verify", *verify, "--strict", str(bundle)]):
+            result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+            if result.returncode:
+                print_tail("onnx_minimum_os", result.stdout + result.stderr, limit=40)
+                sys.exit(1)
+    print(f"onnx_minimum_os=repaired:{minima[0]}")
+
+
+repair_ios_onnx_minimum_os()
 stamp_unsigned_macos_archive_entitlements()
 assert_ios_archive_passkey_entitlements()
 assert_ios_archive_embeds_watch_companion()

@@ -386,7 +386,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         hasMeaningfulDraftForChat: (chatId: string) => boolean;
         hasLiveUserEditForChat: (chatId: string) => boolean;
         clearMessageField: (shouldSaveDraft: boolean, preserveContext?: boolean) => Promise<void>;
-        allowGuestMediaStart: () => Promise<boolean>;
+        allowGuestMediaStart: (action: 'call' | 'dictation') => Promise<boolean>;
         stopRecordingForVoiceCall: () => void;
     };
 
@@ -8197,7 +8197,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     async function handleStartVoiceCall(): Promise<void> {
         if (!voiceCallLaunchEligible) return;
         const guest = !$authStore.isAuthenticated;
-        if (guest && !await messageInputFieldRef?.allowGuestMediaStart()) return;
+        if (guest && !await messageInputFieldRef?.allowGuestMediaStart('call')) return;
         if (!voiceCallLaunchEligible) return;
         messageInputFieldRef?.stopRecordingForVoiceCall();
         if (guest) {
@@ -14554,7 +14554,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                          {:else if startScreenSuggestionsVisible}
                             <!-- Start-screen suggestions sit directly above the composer, not under the
                                  start row (issue AJV2Q); they step aside while the composer rail is open. -->
-                            <div class="suggestions-wrapper start-screen-suggestions-slot">
+                            <div class="suggestions-wrapper start-screen-suggestions-slot" data-testid="start-screen-suggestions-slot">
                                 <StartScreenChatSuggestions
                                     isAuthenticated={$authStore.isAuthenticated}
                                     selectedInterestTagIds={guestInterestContinueConfirmed ? selectedGuestInterestTagIds : []}
@@ -15889,6 +15889,37 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
          * instead of the input being anchored behind the keyboard. */
         flex-shrink: 0;
         width: 100%;
+    }
+
+    /* When the visible viewport is short (phone keyboard open), the composer column may
+       shrink instead of overflowing below the keyboard. Only the suggestions area gives way
+       (it scrolls inside itself); the input, its action row and banners keep their height. */
+    .chat-wrapper:not(.fullscreen) .message-input-wrapper {
+        flex-shrink: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .chat-wrapper:not(.fullscreen) .message-input-wrapper > :global(*) {
+        flex-shrink: 0;
+    }
+
+    .chat-wrapper:not(.fullscreen) .message-input-wrapper > .message-input-container {
+        flex-shrink: 1;
+        min-height: 0;
+    }
+
+    .message-input-container > :global(*) {
+        flex-shrink: 0;
+    }
+
+    .message-input-container > .suggestions-wrapper {
+        flex-shrink: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
     }
 
     .chat-wrapper.fullscreen .message-input-wrapper { /* Changed from .message-input-container */

@@ -2,7 +2,8 @@
 
 Access model: first-party client surface only. It is not part of the public
 developer API and is not reachable with account credentials: a connection that
-carries a session cookie, token or Authorization header is refused. Only the
+carries an active session cookie, token or Authorization header is refused (a revoked
+leftover cookie after logout is ignored, never read). Only the
 official cloud serves it, from an allowed browser Origin.
 
 The server only turns microphone audio into finished turn text. It creates no
@@ -43,13 +44,14 @@ import uuid
 from typing import Any
 
 import aiohttp
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
 
 from backend.apps.audio.pricing import calculate_realtime_transcription_credits
 from backend.core.api.app.routes.audio_realtime import _origin_is_allowed
 from backend.core.api.app.routes.anonymous_speech import GUEST_SPEECH_VOICE_KEY
 from backend.core.api.app.routes.voice_call_waiting import VoiceWaiting
 from backend.core.api.app.services.anonymous_free_usage_service import AnonymousUsageTransactionError
+from backend.core.api.app.services.session_security_state import get_session_state, token_hash
 from backend.core.api.app.services.guest_transcription_meter import (
     GuestTranscriptionDenied, GuestTranscriptionMeter,
 )
@@ -120,9 +122,23 @@ class _Turn:
         self.clip_text = ""
 
 
-def _refused_credentials(websocket: WebSocket) -> bool:
-    return ("auth_refresh_token" in websocket.cookies or "token" in websocket.query_params
-            or "authorization" in websocket.headers)
+async def _refused_credentials(websocket: WebSocket) -> bool:
+    """Refuse a live sign-in; a revoked or expired leftover cookie is not one.
+
+    Browsers can keep the domain login cookie after a logout (30 Nov), so a
+    signed-out visitor still sends it. The guest call never reads the cookie;
+    it only refuses an active session. Unknown or unverifiable states fail closed.
+    """
+    if "token" in websocket.query_params or "authorization" in websocket.headers:
+        return True
+    refresh_token = websocket.cookies.get("auth_refresh_token")
+    if refresh_token is None:
+        return False
+    try:
+        await get_session_state(websocket.app.state.directus_service, token_hash(refresh_token))
+    except HTTPException as error:
+        return error.status_code != status.HTTP_401_UNAUTHORIZED
+    return True
 
 
 async def _provider(websocket: WebSocket) -> Any:
@@ -173,7 +189,7 @@ def _error_event(code: str, stage: str, *, signup_required: bool = False) -> dic
 async def guest_voice_call(websocket: WebSocket) -> None:
     from backend.core.api.app.utils.server_mode import validate_request_domain
 
-    if _refused_credentials(websocket):
+    if await _refused_credentials(websocket):
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Credentials not allowed")
         return
     if not _origin_is_allowed(websocket):

@@ -1,7 +1,10 @@
 /* Canonical composer surface and focus geometry, shared by chat and isolated requests. */
 .canonical-composer {
   --composer-compact-height: 60px;
-  --composer-focused-height: 180px;
+  /* Short visible viewports (a phone keyboard is open) shrink the focused canvas so the
+     action row stays on screen; `--visual-viewport-height` is set by the web app shell. */
+  --composer-focused-height: min(180px, calc(var(--visual-viewport-height, 100dvh) * 0.4));
+  --composer-max-height: min(350px, calc(var(--visual-viewport-height, 100dvh) * 0.5));
   --composer-radius: 24px;
   --composer-background: var(--color-grey-blue);
   --composer-shadow: 0 4px 12px rgb(0 0 0 / 8%);

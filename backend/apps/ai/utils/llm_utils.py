@@ -751,6 +751,35 @@ def resolve_default_server_from_provider_config(model_id: str, server_region_pre
         return (None, None)
 
 
+def _implicit_openrouter_fallback(
+    model_id: str,
+    model_config: Dict[str, Any],
+    servers: List[Dict[str, Any]],
+    default_server_id: Optional[str],
+) -> Optional[str]:
+    """Return the implicit last-resort OpenRouter route for a model, or None.
+
+    Any model that declares ``external_ids.openrouter`` falls back to OpenRouter
+    when its direct provider times out, returns 429 or fails. Skipped when the
+    model lists an explicit openrouter server (it is ordered by the catalog),
+    when OpenRouter is itself the default server, or when this instance is known
+    to have no OpenRouter credential.
+    """
+    openrouter_model_id = (model_config.get("external_ids") or {}).get("openrouter")
+    if not openrouter_model_id:
+        return None
+    if default_server_id == "openrouter" or any(
+        isinstance(server, dict) and server.get("id") == "openrouter" for server in servers
+    ):
+        logger.debug(f"Model '{model_id}' already routes through an explicit openrouter server; no implicit fallback.")
+        return None
+    if self_host_routes.openrouter_credential_known_missing():
+        logger.info(f"Skipping implicit OpenRouter fallback for '{model_id}': no OpenRouter API key configured.")
+        return None
+    logger.info(f"Adding implicit OpenRouter fallback for '{model_id}': 'openrouter/{openrouter_model_id}'")
+    return f"openrouter/{openrouter_model_id}"
+
+
 def resolve_fallback_servers_from_provider_config(model_id: str, server_region_preference: str = "eu") -> List[str]:
     """
     Resolves fallback server model IDs from provider configuration.
@@ -824,6 +853,10 @@ def resolve_fallback_servers_from_provider_config(model_id: str, server_region_p
             fallback_models.append(fallback_model_id)
             logger.debug(f"Resolved fallback server '{server_id}' for model '{model_id}': '{fallback_model_id}'")
         
+        implicit_openrouter = _implicit_openrouter_fallback(model_id, model_config, servers, default_server_id)
+        if implicit_openrouter and implicit_openrouter not in fallback_models:
+            fallback_models.append(implicit_openrouter)
+
         if fallback_models:
             logger.info(f"Resolved {len(fallback_models)} fallback server(s) for model '{model_id}': {fallback_models}")
         else:
