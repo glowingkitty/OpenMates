@@ -508,3 +508,15 @@ def test_ios_release_signs_every_shipped_ios_bundle_id() -> None:
     assert shipped
     for identifier in sorted(shipped):
         assert f'"{identifier}",' in ios_block, identifier
+
+
+def test_ios_release_repairs_the_onnx_minimum_os_before_export() -> None:
+    """ORT 1.20's framework plist lacks MinimumOSVersion; App Store Connect rejects the upload."""
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    compile(script, "TESTFLIGHT_IOS_SCRIPT", "exec")
+    assert "\nimport hashlib\n" in script
+    repair = script.index("\nrepair_ios_onnx_minimum_os()\n")
+    assert script.index('print("archive_status=passed")') < repair < script.index('print("upload_status=started")')
+    body = script[script.index("def repair_ios_onnx_minimum_os():"):repair]
+    assert '"vtool", "-show-build"' in body and 'metadata["MinimumOSVersion"] = minima[0]' in body
+    assert "--preserve-metadata=identifier,entitlements,requirements,flags,runtime" in body
