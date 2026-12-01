@@ -12469,12 +12469,17 @@ export class OpenMatesClient {
       `/v1/apps/${encodeURIComponent(appId)}/skills/${encodeURIComponent(skillId)}`,
       headers,
     );
-    if (!response.ok) {
-      throw new Error(
-        `Skill '${appId}/${skillId}' not found (HTTP ${response.status})`,
-      );
+    if (response.ok) return response.data;
+    // Chat-only skills (api_config.expose_get: false, e.g. design/embroidery) have no
+    // per-skill REST route; their public metadata is listed in the app metadata.
+    if (response.status === 404 || response.status === 405) {
+      const app = await this.getApp(appId).catch(() => null) as { skills?: Array<Record<string, unknown>> } | null;
+      const skill = app?.skills?.find((entry) => entry.id === skillId);
+      if (skill) return { ...skill, rest_api: false };
     }
-    return response.data;
+    throw new Error(
+      `Skill '${appId}/${skillId}' not found (HTTP ${response.status})`,
+    );
   }
 
   /** A single parameter entry from the skill schema. */

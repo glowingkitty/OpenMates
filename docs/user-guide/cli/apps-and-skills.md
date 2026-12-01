@@ -72,7 +72,7 @@ openmates apps skill-info web search
 openmates apps skill-info web search --json
 ```
 
-Shows the skill's description, required parameters, input schema, and any public example chats linked to that app skill. Use this to understand what a skill expects before invoking it through chat, SDKs, or a dedicated typed CLI command.
+Shows the skill's description, required parameters, input schema, and any public example chats linked to that app skill. Use this to understand what a skill expects before invoking it through chat, SDKs, or a dedicated typed CLI command. Skills that only run inside chats (for example `design embroidery` or `design author`) are described from the app metadata and name the typed command or chat route that runs them.
 
 ## Skill Example Chats
 
@@ -107,6 +107,17 @@ openmates apps images detect-ai ./image.webp --json
 ```
 
 The JSON output includes `ai_generated` as a `0.0` to `1.0` probability, the `sightengine` provider metadata, and a stable `classification` value.
+
+### Design Embroidery
+
+Turns a local SVG into embroidery machine files (DST, PES, EXP, JEF, VP3), a stitch preview and the prepared SVG:
+
+```
+openmates apps design embroidery --file ./graphic.svg --width 90 --hoop 100x100
+openmates apps design embroidery --file ./logo.svg --width 70 --fabric stretchy --border-mm 2 --output ./logo-files --json
+```
+
+The skill works on graphics inside a chat, so the command uploads the SVG encrypted into a temporary chat, runs the conversion with exactly the given settings, saves the decrypted files to `--output` (default `./<file name>-embroidery`) and deletes the temporary chat (`--keep-chat` keeps it). It is charged like the same request in a chat. Photos and other pixel images must be vectorized first.
 
 ### Travel Booking Links
 

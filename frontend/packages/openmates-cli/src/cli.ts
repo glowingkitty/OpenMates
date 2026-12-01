@@ -105,6 +105,7 @@ import {
 } from "./mentions.js";
 import { APP_SKILL_METADATA } from "./generated/appSkills.js";
 import { OutputRedactor } from "./outputRedactor.js";
+import { embroiderySummary, parseEmbroideryOptions, runDesignEmbroidery } from "./designEmbroidery.js";
 import { processFilesAsync, formatEmbedsForMessage } from "./fileEmbed.js";
 import type { PreparedEmbed } from "./embedCreator.js";
 import type { ShareDuration } from "./shareEncryption.js";
@@ -8376,6 +8377,10 @@ async function handleApps(
   ) {
     const potentialApp = subcommand;
     const potentialSkill = rest[0];
+    if (potentialApp === "design" && potentialSkill === "embroidery") {
+      printDesignEmbroideryHelp();
+      return;
+    }
     if (potentialSkill) {
       const command = findGeneratedAppSkillCommand(potentialApp, potentialSkill);
       if (command) {
@@ -8561,6 +8566,11 @@ async function handleApps(
 
   if (subcommand === "design" && rest[0] === "export-icon") {
     await handleDesignIconExport(client, rest.slice(1), flags, apiKey);
+    return;
+  }
+
+  if (subcommand === "design" && rest[0] === "embroidery") {
+    await handleDesignEmbroidery(client, rest.slice(1), flags, apiKey);
     return;
   }
 
@@ -13086,7 +13096,7 @@ interface SkillMetadata {
   name: string;
   description?: string;
   providers?: Array<{
-    provider: string;
+    provider?: string;
     name?: string;
     description?: string;
     pricing?: unknown;
@@ -13222,6 +13232,12 @@ async function printAppInfo(
   );
 }
 
+/** Skills whose CLI entry point is a dedicated typed command rather than a generated one. */
+const TYPED_SKILL_COMMANDS: Record<string, string> = {
+  "design/embroidery": "openmates apps design embroidery --file <graphic.svg> --width <mm> [--hoop 100x100] [--output <dir>]  (details: --help)",
+  "design/search_icons": "openmates apps design export-icon <prefix:name> --output <path>  (search icons in a chat first)",
+};
+
 async function printSkillInfo(
   client: OpenMatesClient,
   appId: string,
@@ -13239,8 +13255,9 @@ async function printSkillInfo(
   if (providers.length > 0) {
     process.stdout.write(`\x1b[1mProviders\x1b[0m\n`);
     for (const p of providers) {
+      const providerId = p.provider ?? p.name ?? "provider";
       process.stdout.write(
-        `  \x1b[36m${p.provider}\x1b[0m  ${p.name ?? p.provider}\n`,
+        `  \x1b[36m${providerId}\x1b[0m${p.name && p.name !== providerId ? `  ${p.name}` : ""}\n`,
       );
       if (p.description) {
         process.stdout.write(`    \x1b[2m${p.description}\x1b[0m\n`);
@@ -13255,6 +13272,15 @@ async function printSkillInfo(
       }
     }
     console.log();
+  }
+
+  const typedCommand = TYPED_SKILL_COMMANDS[`${appId}/${data.id}`];
+  if (typedCommand) {
+    process.stdout.write(`\x1b[1mRun from the CLI\x1b[0m\n  ${typedCommand}\n\n`);
+  } else if ((data as SkillMetadata & { rest_api?: boolean }).rest_api === false) {
+    process.stdout.write(
+      `\x1b[1mRun from the CLI\x1b[0m\n  This skill runs inside chats: openmates chats new "<request that needs ${data.name ?? data.id}>"\n\n`,
+    );
   }
 
   // Fetch input parameter schema from OpenAPI spec
@@ -15183,6 +15209,7 @@ function printAppsHelp(): void {
   openmates apps images detect-ai --file ./image.png [--json]
   openmates apps models3d search --query benchy [--count 10] [--providers SOURCE] [--json]
   openmates apps design export-icon lucide:home --output home.svg [--color '#111827']
+  openmates apps design embroidery --file ./graphic.svg --width 90 [--hoop 100x100] [--output ./dir]
   openmates apps travel booking-link --token "<token>" [--context '<json>']
 
 Authentication:
@@ -15207,6 +15234,145 @@ Examples:
   openmates apps design export-icon lucide:home --format png --size 64 --output home.png
   openmates apps travel booking-link --token "<booking_token from search result>"
   openmates apps skill-info web search`);
+}
+
+function printDesignEmbroideryHelp(): void {
+  console.log(`Design embroidery command:
+  openmates apps design embroidery --file <graphic.svg> --width <mm> [options]
+
+Turns a local SVG into embroidery machine files (DST, PES, EXP, JEF, VP3) plus a
+stitch preview and the prepared SVG, saved decrypted to --output. The graphic is
+uploaded encrypted into a temporary chat that runs design.embroidery (charged like
+the same request in a chat) and the chat is deleted afterwards.
+
+Options:
+  --file <path>          Local .svg graphic (required; vectorize photos first).
+  --width <mm>           Design width in millimetres, 20-400 (required unless --fit-hoop).
+  --hoop <size>          100x100, 130x180, 160x260, 200x300 or none. Default: none.
+  --fit-hoop             Size the design to fill --hoop instead of --width.
+  --fabric <kind>        normal, light or stretchy. Default: normal.
+  --border-mm <mm>       Add a sew-on border, 1-8 mm.
+  --border-colour <hex>  Border thread colour. Default: #000000.
+  --output <dir>         Folder for the files. Default: ./<file name>-embroidery
+  --timeout <seconds>    Wait limit for the conversion. Default: 900.
+  --keep-chat            Keep the temporary chat instead of deleting it.
+  --json                 Print the result summary and saved paths as JSON.
+
+Examples:
+  openmates apps design embroidery --file ./graphic.svg --width 90 --hoop 100x100
+  openmates apps design embroidery --file ./logo.svg --width 70 --fabric stretchy --border-mm 2 --output ./logo-files --json`);
+}
+
+async function handleDesignEmbroidery(
+  client: OpenMatesClient,
+  positionals: string[],
+  flags: Record<string, string | boolean>,
+  apiKey?: string,
+): Promise<void> {
+  if (flags.help === true) {
+    printDesignEmbroideryHelp();
+    return;
+  }
+  if (apiKey || !client.hasSession()) {
+    console.error(
+      "design embroidery needs a logged-in CLI session (it uploads the graphic into a temporary encrypted chat).\n" +
+        "Run: openmates login",
+    );
+    process.exit(1);
+  }
+  let options;
+  try {
+    options = parseEmbroideryOptions(positionals, flags);
+  } catch (err) {
+    console.error(`\x1b[31m✗ ${err instanceof Error ? err.message : String(err)}\x1b[0m\n`);
+    printDesignEmbroideryHelp();
+    process.exit(1);
+  }
+  const json = flags.json === true;
+  const teamContext = teamContextFromFlags(flags);
+  const { mkdtemp, copyFile, rm } = await import("node:fs/promises");
+  const { join, basename } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  // @file mentions are whitespace-delimited: give paths with spaces a safe temporary name.
+  let tempDir: string | null = null;
+  let fileToken = options.file;
+  if (/\s/.test(fileToken)) {
+    tempDir = await mkdtemp(join(tmpdir(), "openmates-embroidery-"));
+    fileToken = join(tempDir, basename(options.file).replace(/\s+/g, "-"));
+    await copyFile(options.file, fileToken);
+  }
+  try {
+    const outcome = await runDesignEmbroidery(
+      {
+        sendTurn: async (message) => {
+          const result = await sendMessageStreaming(
+            client,
+            { message, chatId: undefined, incognito: false, json: true, ...teamContext },
+            new OutputRedactor(),
+          );
+          if (result.status === "signup_required") throw new Error("This account cannot run app skills yet; finish signup first.");
+          const chatId = "chatId" in result ? result.chatId : result.chat_id;
+          return { chatId, status: result.status };
+        },
+        loadEmbeds: async (chatId) => {
+          const { chat, messages } = await client.getChatMessages(chatId, teamContext);
+          return chatEmbroideryEmbeds(client, chat.id, messages, teamContext);
+        },
+        saveFiles: async (embeds, outputDir) => {
+          const downloads = embeds.flatMap((embed) => listEmbedFiles(embed).map((entry) => ({ embed, entry })));
+          return saveChatEmbedFiles(client, downloads, outputDir);
+        },
+        deleteChat: (chatId) => client.deleteChat(chatId, teamContext),
+        progress: (line) => {
+          if (!json) process.stderr.write(`\x1b[2m${line}\x1b[0m\n`);
+        },
+      },
+      options,
+      fileToken,
+    );
+    const summaries = outcome.results.map(embroiderySummary);
+    if (json) {
+      printJson({
+        status: outcome.errors.length ? "partial" : "completed",
+        output_dir: options.outputDir,
+        files: outcome.saved,
+        results: summaries,
+        errors: outcome.errors,
+        temporary_chat_deleted: outcome.chatDeleted,
+      });
+    } else {
+      for (const summary of summaries) {
+        header(`Embroidery › ${String(summary.title ?? "design")}`);
+        const size = summary.width_mm != null ? `${summary.width_mm} x ${summary.height_mm} mm` : "unknown size";
+        console.log(`  ${size} · ${summary.stitch_count ?? "?"} stitches · ${summary.thread_changes ?? 0} thread changes · ~${summary.estimated_minutes ?? "?"} min`);
+        if (summary.hoop) console.log(`  Hoop ${summary.hoop}: ${summary.fits_hoop ?? "?"}`);
+        for (const note of summary.notes as unknown[]) console.log(`  · ${typeof note === "string" ? note : JSON.stringify(note)}`);
+      }
+      for (const path of outcome.saved) console.log(`Saved ${path}`);
+      if (!outcome.chatDeleted) console.log(`Temporary chat kept: ${outcome.chatId}`);
+    }
+    for (const error of outcome.errors) process.stderr.write(`Could not save ${error.embed_id}: ${error.message}\n`);
+    if (outcome.errors.length) process.exitCode = 1;
+  } catch (err) {
+    console.error(`\x1b[31m✗ ${err instanceof Error ? err.message : String(err)}\x1b[0m`);
+    process.exit(1);
+  } finally {
+    if (tempDir) await rm(tempDir, { recursive: true, force: true });
+  }
+}
+
+/** Embroidery result children referenced by the chat, including those still processing. */
+async function chatEmbroideryEmbeds(
+  client: OpenMatesClient,
+  chatId: string,
+  messages: DecryptedMessage[],
+  teamContext: TeamContextOptions,
+): Promise<DecryptedEmbed[]> {
+  const { embeds } = await collectChatEmbeds({
+    getEmbed: (id, options) => client.getEmbed(id, { ...teamContext, ...options }),
+    findChatEmbedByRef: (ref, chat) => client.findChatEmbedByRef(ref, chat, teamContext),
+  }, chatId, messages);
+  return embeds.filter((embed) => embed.type === "embroidery_design");
 }
 
 function printDesignIconExportHelp(): void {
