@@ -45480,12 +45480,12 @@ assertions:
       surface: rest_api
     - &id5727
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 299
+      line: 314
       name: assistant turns a vector graphic into embroidery files that show and download
       surface: gui.web
     - &id5728
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 324
+      line: 339
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -45803,7 +45803,7 @@ assertions:
     direct_tests:
     - &id5770
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 324
+      line: 339
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -46284,7 +46284,7 @@ assertions:
       surface: rest_api
     - &id5822
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 299
+      line: 314
       name: assistant turns a vector graphic into embroidery files that show and download
       surface: gui.web
     supporting_tests:
@@ -46373,12 +46373,12 @@ assertions:
       surface: rest_api
     - &id5844
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 299
+      line: 314
       name: assistant turns a vector graphic into embroidery files that show and download
       surface: gui.web
     - &id5845
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 324
+      line: 339
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -46584,7 +46584,7 @@ assertions:
     direct_tests:
     - &id5851
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 324
+      line: 339
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -46625,7 +46625,7 @@ assertions:
       surface: gui.web
     - &id5857
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 324
+      line: 339
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests:
@@ -46688,7 +46688,7 @@ assertions:
       surface: rest_api
     - &id5861
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 324
+      line: 339
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     supporting_tests: []
@@ -123054,7 +123054,7 @@ assertions:
       surface: gui.apple
     - &id15574
       path: frontend/apps/web_app/tests/design-embroidery-chat.spec.ts
-      line: 324
+      line: 339
       name: assistant sews an uploaded SVG file with the requested hoop and border
       surface: gui.web
     - &id15575
