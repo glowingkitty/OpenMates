@@ -2066,6 +2066,11 @@ def assert_ios_archive_embeds_watch_companion():
 
 WATCH_SIZE_STATUS = "archive_status"
 
+# A cold Release archive (no Cargo target, e.g. after the low-disk cleanup) builds the
+# Rust core for iOS and, with fat LTO (apple-watch profile), for the Watch device; it
+# exceeded 30 minutes in request c898dd1e. The release archive itself allows 45 minutes.
+ARCHIVE_TIMEOUT_SECONDS = 60 * 60
+
 
 def assert_ios_archive_watch_thinned_size():
     # ITMS-90389: App Store Connect rejects the iOS build when the Watch app is over 75 MB
@@ -2158,7 +2163,7 @@ if target_platform == "watchos":
     ]
 
 print("archive_status=started")
-archive = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=1800)
+archive = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=ARCHIVE_TIMEOUT_SECONDS)
 if archive.returncode != 0:
     print_tail("archive_status", archive.stdout + archive.stderr, derived)
     sys.exit(archive.returncode)
@@ -2352,6 +2357,11 @@ def assert_ios_archive_embeds_watch_companion():
 
 WATCH_SIZE_STATUS = "release_archive_preflight"
 
+# A cold Release archive (no Cargo target, e.g. after the low-disk cleanup) builds the
+# Rust core for iOS and, with fat LTO (apple-watch profile), for the Watch device; it
+# exceeded 30 minutes in request c898dd1e. The release archive itself allows 45 minutes.
+ARCHIVE_TIMEOUT_SECONDS = 60 * 60
+
 def assert_ios_archive_watch_thinned_size():
     # ITMS-90389: App Store Connect rejects the iOS build when the Watch app is over 75 MB
     # after thinning (iOS build 101: 76-77 MB). scripts/apple_watch_thinned_size.py bounds the
@@ -2376,7 +2386,7 @@ try:
         "ENABLE_USER_SCRIPT_SANDBOXING=NO",
         "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "archive",
     ]
-    result = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=1800)
+    result = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=ARCHIVE_TIMEOUT_SECONDS)
     if result.returncode != 0:
         fail("archive_failed", result)
     assert_ios_archive_passkey_entitlements()
