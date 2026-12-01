@@ -2110,6 +2110,9 @@ archive_cmd = [
     "-archivePath",
     str(archive_path),
     "DEVELOPMENT_TEAM=Z9B2YFKN2X",
+    # Same as the archive preflight and apple_testflight_release.py: the Build OpenMatesCore
+    # phases run cargo outside the sandbox's declared outputs (Watch target included).
+    "ENABLE_USER_SCRIPT_SANDBOXING=NO",
     "archive",
 ]
 if archive_without_signing:

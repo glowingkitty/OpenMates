@@ -455,3 +455,12 @@ def test_deploy_latest_requires_commit() -> None:
 
     with pytest.raises(SystemExit):
         apple_remote.build_parser().parse_args(["deploy-latest-testflight"])
+
+
+def test_release_archive_disables_user_script_sandboxing_like_the_preflight() -> None:
+    """The Build OpenMatesCore phase (Watch target too) runs cargo; a sandboxed archive fails."""
+    apple_remote = load_apple_remote()
+    release = apple_remote.TESTFLIGHT_IOS_SCRIPT
+    archive = release[release.index("archive_cmd = ["):release.index('"archive",\n]')]
+    assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in archive
+    assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in apple_remote.RELEASE_ARCHIVE_PREFLIGHT_SCRIPT
