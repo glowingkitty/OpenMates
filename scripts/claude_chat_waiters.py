@@ -23,7 +23,7 @@ A *waiter* is one thing a chat waits on:
               it fires by itself once that time is reached. `--at usage-reset` takes the
               weekly Claude usage reset from claude_usage_guard (+5 minutes) and turns on
               the usage check; `--usage-check` does it for an explicit time. With the check,
-              a due timer whose weekly usage is still >= USAGE_AVAILABLE_BELOW is moved one
+              a due timer whose weekly usage is still >= USAGE_AVAILABLE_BELOW (the Claude reserve) is moved one
               hour later instead of waking the chat (no usage spent); if usage cannot be
               read, it fires and the wake line says so. A timer never keeps a chat from idle
               stop and is never stalled: the stopped chat is reopened when it fires.
@@ -90,7 +90,14 @@ import disk_coordinator_state  # noqa: E402  (path set above; the units run pyth
 # chat is then woken once with the job's real state (ci_overdue) instead of staying silent.
 TIMEOUT_MINUTES = {"disk": 360.0, "ci": 30.0, "handoff": 240.0, "background": 240.0, "timer": 0.0}
 REGISTERED_KINDS = ("handoff", "background", "timer")
-USAGE_AVAILABLE_BELOW = 95.0  # weekly used percent; a usage-checked timer waits while usage is at or above it
+# Weekly used percent; a usage-checked timer waits while usage is at or above it. It equals
+# claude_weekly_model.RESERVE_PERCENT: above it a woken Claude chat is handed to Codex
+# (claude_dispatch.resume_chat), which fails when Codex is used up too, so a timer meant to
+# run on Claude waited out the reserve band (90-95%) in a failing wake loop (2026-12-01).
+USAGE_AVAILABLE_BELOW = 90.0
+# A timer message is the full instruction the woken chat receives; a longer one is refused
+# instead of being cut (a 1,943-character owner brief was cut at 1,000 on 2026-12-01).
+TIMER_MESSAGE_MAX_CHARS = 4000
 USAGE_RETRY_SECONDS = 3600.0
 USAGE_RESET_MARGIN_SECONDS = 300.0
 CI_WAITING_STATES = ("queued", "dispatching", "submitted", "running", "attention")
@@ -414,13 +421,19 @@ def add(state: Path, chat_id: str, kind: str, on: str, key: str = "", timeout_mi
         raise ValueError("--at is required for a timer and only for a timer")
     if task_id and (kind == "timer" or not UUID_RE.fullmatch(task_id)):
         raise ValueError("--task requires a full Task UUID and a handoff or background wait")
+    on = " ".join(on.split())
+    if at is None:
+        on = on[:300]  # a wait label, shown in lists and wake lines
+    elif len(on) > TIMER_MESSAGE_MAX_CHARS:
+        raise ValueError(f"--message is {len(on)} characters; the limit is {TIMER_MESSAGE_MAX_CHARS}. Put long "
+                         "instructions in the chat's Task or a repo file and point the message to it.")
     now = time.time() if now is None else now
     key = key or uuid.uuid4().hex[:10]
     with _locked(state):
         path = state / "registered.json"
         data = _read_json(path)
         minutes = TIMEOUT_MINUTES[kind] if timeout_minutes is None else timeout_minutes
-        data[key] = {"chat_id": chat_id, "kind": kind, "on": " ".join(on.split())[:1000 if at else 300], "since": now,
+        data[key] = {"chat_id": chat_id, "kind": kind, "on": on, "since": now,
                      "timeout_at": at if at is not None else now + minutes * 60,
                      "responsible": ("timer" if at is not None else "linked Task" if task_id else "registered chat")}
         if at is not None:

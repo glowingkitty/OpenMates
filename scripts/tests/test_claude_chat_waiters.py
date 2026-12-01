@@ -397,6 +397,28 @@ def test_a_usage_checked_timer_sleeps_an_hour_while_usage_is_used_up(tmp_path):
     assert found[OTHER][0].ready and len(calls) == 1  # one usage read for all due timers
 
 
+def test_a_usage_checked_timer_waits_out_the_claude_reserve(tmp_path):
+    """Between the reserve (90%) and 95% a wake was handed to Codex and failed in a loop (2026-12-01)."""
+    from datetime import datetime, timezone
+    import claude_weekly_model
+
+    assert cw.USAGE_AVAILABLE_BELOW == claude_weekly_model.RESERVE_PERCENT
+    reset = datetime.fromtimestamp(NOW + 7 * 24 * HOUR, timezone.utc)
+    src = sources(tmp_path)
+    src.usage = lambda: (94.0, reset)
+    cw.add(src.state, CHAT, "timer", "Continue on Claude.", now=NOW, at=NOW + HOUR, usage_check=True)
+    found = cw.collect(src, NOW + HOUR + 1)
+    assert not found[CHAT][0].ready and found[CHAT][0].timeout_at == NOW + 2 * HOUR + 1
+
+
+def test_a_long_timer_message_is_kept_whole_or_refused(tmp_path):
+    brief = " ".join(["Continue the migration step."] * 70)  # about 2,000 characters
+    key = cw.add(tmp_path, CHAT, "timer", brief, now=NOW, at=NOW + HOUR)
+    assert cw._read_json(tmp_path / "registered.json")[key]["on"] == brief
+    with pytest.raises(ValueError, match="limit is 4000"):
+        cw.add(tmp_path, CHAT, "timer", "x" * (cw.TIMER_MESSAGE_MAX_CHARS + 1), now=NOW, at=NOW + HOUR)
+
+
 def test_a_timer_needs_a_time_with_zone(tmp_path):
     with pytest.raises(ValueError):
         cw.add(tmp_path, CHAT, "timer", "x")
