@@ -33,3 +33,10 @@ def isolate_apple_stop_state(request, tmp_path, monkeypatch):
     monkeypatch.setattr(apple_no_delete_guard, 'STATE_PATH', tmp_path / 'apple-stops.sqlite3')
     monkeypatch.setenv('CODEX_THREAD_ID', 'isolated-apple-test')
     monkeypatch.setenv('CODEX_SESSION_ID', 'isolated-apple-test')
+
+@pytest.fixture(autouse=True)
+def isolate_prod_maintenance_marker(tmp_path, monkeypatch):
+    """A real production update on the host must not silence alerts inside monitor tests."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
+    from scripts import prod_maintenance_window
+    monkeypatch.setattr(prod_maintenance_window, 'MARKER', tmp_path / 'prod-update-in-progress')

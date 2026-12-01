@@ -43,6 +43,7 @@ from scripts.brevo_ipv4 import urlopen as brevo_urlopen  # noqa: E402 (repo path
 PROD_STATUS_URL = "https://api.openmates.org/v1/status"
 BREVO_ACCOUNT_URL = "https://api.brevo.com/v3/account"
 BREVO_EVENTS_URL = "https://api.brevo.com/v3/smtp/statistics/events"
+MAINTENANCE_NOTE = "[email-health] failure during the production update maintenance window; alert suppressed"
 STATE_FILE = Path(__file__).resolve().parent.parent / "test-results" / "hourly-prod" / "email-health-state.json"
 ERROR_WINDOW = timedelta(hours=2)
 MIN_SEND_CREDITS = 200
@@ -211,13 +212,24 @@ def _load_state(path: Path) -> dict[str, Any]:
         return {}
 
 
-def run(*, dry_run: bool = False, state_path: Path = STATE_FILE) -> int:
+def run(*, dry_run: bool = False, state_path: Path = STATE_FILE,
+        in_maintenance: Callable[[], bool] | None = None) -> int:
     now = datetime.now(timezone.utc)
     result = evaluate(os.environ.get("BREVO_API_KEY", ""), now)
     state = _load_state(state_path)
     kind = alert_decision(result, state, time.time())
     print("[email-health] " + json.dumps(result, sort_keys=True))
     new_state = {"ok": result["ok"], "last_alert_ts": state.get("last_alert_ts", 0), "checked_at": result["checked_at"]}
+    if in_maintenance is None:
+        from scripts import prod_maintenance_window
+
+        in_maintenance = prod_maintenance_window.active
+    if kind == "failure" and in_maintenance():
+        # Planned production update: no alert, and keep the previous state so a deploy-time failure
+        # neither posts a later "recovered" nor hides a failure that persists after the window.
+        print(MAINTENANCE_NOTE)
+        kind = None
+        new_state["ok"] = state.get("ok", True)
     if kind:
         message = format_message(result, kind)
         webhook = os.environ.get("DISCORD_WEBHOOK_PROD_SMOKE", "")

@@ -31,8 +31,31 @@ def enabled() -> bool:
     return os.getenv("OPENMATES_PROD_UPTIME_ENABLED") == "1"
 
 
-def store_for(root: Path) -> Store:
-    return Store(root / "logs" / "uptime" / "incidents.sqlite3")
+class MaintenanceAwareStore:
+    """Store that drops "down" observations during a planned production update (owner, 1 Dec 2026).
+
+    Every dev-host job records through store_for, so deploy-time failures open no incident and send
+    no recovery; a failure that persists after the window (scripts/prod_maintenance_window.py) opens
+    one through the normal confirmation rules.
+    """
+
+    def __init__(self, store: Store, in_maintenance=None) -> None:
+        self._store = store
+        self._in_maintenance = in_maintenance
+
+    def record(self, observations, now, post) -> None:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import prod_maintenance_window
+
+        in_window = (self._in_maintenance or prod_maintenance_window.active)()
+        self._store.record(prod_maintenance_window.without_down(observations, in_window), now, post)
+
+    def __getattr__(self, name):
+        return getattr(self._store, name)
+
+
+def store_for(root: Path, in_maintenance=None) -> MaintenanceAwareStore:
+    return MaintenanceAwareStore(Store(root / "logs" / "uptime" / "incidents.sqlite3"), in_maintenance)
 
 
 def smoke_outcome(result: dict) -> Outcome:
