@@ -17,8 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 @pytest.fixture
-def cleanup():
-    return importlib.import_module('_apple_dev_cache_cleanup')
+def cleanup(monkeypatch):
+    module = importlib.import_module('_apple_dev_cache_cleanup')
+    # The dev host may run Codex itself; tests decide explicitly whether one runs.
+    monkeypatch.setattr(module, 'process_running', lambda _pattern: False)
+    return module
 
 
 def _file(path: Path, size: int = 10) -> Path:
@@ -55,6 +58,12 @@ def home(tmp_path):
     _file(home / '.npm/_cacache/index-v5/aa')
     _file(home / 'Library/Caches/pnpm/metadata/x.json')
     _file(home / 'Library/pnpm/store/v3/files/ab')
+    _file(home / 'Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/analysis/db')
+    _file(home / 'Library/Containers/com.apple.mediaanalysisd/Data/Library/Preferences/keep.plist')
+    _file(home / '.cache/codex-runtimes/node-22/bin/node')
+    _file(home / 'Library/Caches/Codex/http/blob')
+    _file(home / 'Library/Caches/ms-playwright/chromium-1200/chrome')
+    _file(home / 'Library/Caches/Homebrew/downloads/x.tar.gz')
     _file(home / 'Documents/taxes.pdf')
     _file(home / 'Pictures/original.heic')
     for i in range(4):
@@ -99,6 +108,11 @@ def test_plan_selects_only_allowlisted_items(cleanup, home, checkout):
         home / '.npm/_cacache/index-v5',
         home / 'Library/Caches/pnpm/metadata',
         home / 'Library/pnpm/store/v3',
+        home / 'Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches/analysis',
+        home / '.cache/codex-runtimes/node-22',
+        home / 'Library/Caches/Codex/http',
+        home / 'Library/Caches/ms-playwright/chromium-1200',
+        home / 'Library/Caches/Homebrew/downloads',
         home / 'Library/Developer/Xcode/Archives/2026-11-20/OpenMates 0.xcarchive',
         home / 'Library/Developer/Xcode/Archives/2026-11-21/OpenMates 1.xcarchive',
         checkout / 'target',
@@ -229,3 +243,23 @@ def test_release_command_embeds_the_cleanup_module():
     command = guard.release_command()
     assert 'CLEANUP_CODE = None' not in command
     assert 'FREE_SPACE_THRESHOLD_BYTES' in command
+
+
+def test_codex_caches_are_skipped_while_codex_runs(cleanup, home, monkeypatch):
+    monkeypatch.setattr(cleanup, 'process_running', lambda pattern: pattern == 'codex')
+    items, refused = cleanup.plan(home)
+    paths = _paths(items)
+    assert not any('codex-runtimes' in p or 'Caches/Codex' in p for p in paths)
+    assert {name for name, _path, _why in refused} == {'codex-runtimes', 'codex-caches'}
+    assert str(home / 'Library/Caches/ms-playwright/chromium-1200') in paths
+
+
+def test_media_analysis_rule_keeps_the_container_outside_its_caches(cleanup, home, monkeypatch):
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 5 * 1000 ** 3)
+    cleanup.run(home, out=io.StringIO())
+    container = home / 'Library/Containers/com.apple.mediaanalysisd/Data/Library'
+    assert not (container / 'Caches/analysis').exists()
+    assert (container / 'Caches').is_dir()
+    assert (container / 'Preferences/keep.plist').exists()
+    assert (home / 'Library/Caches/Homebrew').is_dir()
+    assert not (home / 'Library/Caches/Homebrew/downloads').exists()

@@ -107,7 +107,8 @@ Well-known Apple/Xcode development caches and build folders may always be
 cleared automatically; everything else stays protected and needs the owner's
 explicit command. The list lives only in `scripts/_apple_dev_cache_cleanup.py`
 and runs only inside the fixed release helper (`release_command()`), before
-archiving, when the home volume has less than 20 GB free. It logs a dry-run
+archiving each platform (iOS, then again before macOS), when the home volume
+has less than 20 GB free. It logs a dry-run
 plan (path, size, rule), deletes, then logs free space before and after.
 
 | Rule | Path | What goes |
@@ -120,6 +121,10 @@ plan (path, size, rule), deletes, then logs free space before and after.
 | swiftpm-library-cache | `~/Library/org.swift.swiftpm/cache` | every entry (configuration, security, collections stay) |
 | simulator-caches | `~/Library/Developer/CoreSimulator/Caches` | every entry; `Devices` never |
 | npm-cache / pnpm-cache / pnpm-store | `~/.npm/_cacache`, `~/Library/Caches/pnpm`, `~/Library/pnpm/store` | every entry |
+| media-analysis-cache | `~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches` | every entry (macOS rebuilds it) |
+| codex-runtimes / codex-caches | `~/.cache/codex-runtimes`, `~/Library/Caches/Codex` | every entry; both rules skipped while `pgrep -i codex` finds a process |
+| playwright-browsers | `~/Library/Caches/ms-playwright` | every entry (re-downloadable browsers) |
+| homebrew-cache | `~/Library/Caches/Homebrew` | every entry (installed formulae stay) |
 | cargo-target | `target/` next to a `Cargo.toml`, with `CACHEDIR.TAG`, inside the verified OpenMates checkout | the folder |
 | release-tmp | `<checkout>/build/testflight-tmp/openmates-{testflight,release-preflight}-*` | all but the newest two |
 
@@ -131,6 +136,9 @@ The `xcode-cache-clean` operation and every other deletion request are still
 refused and latched by the guard.
 Owner review (30 Nov 2026): DerivedData is shared with the Mac's other
 projects and is cleared anyway; the pnpm store stays on the list.
+Owner rule (1 Dec 2026): rebuildable data never needs a question. The
+media-analysis, Codex, Playwright and Homebrew caches were added after a release
+dropped from 14 GB to 2.9 GB free while the earlier rules found only 0.3 GB.
 
 ## Verification
 

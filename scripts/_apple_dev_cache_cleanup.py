@@ -29,6 +29,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import subprocess
 import sys
 
 FREE_SPACE_THRESHOLD_BYTES = 20 * 1000 ** 3
@@ -63,7 +64,22 @@ HOME_RULES = (
      'pnpm metadata cache; re-downloaded on install.'),
     ('pnpm-store', 'Library/pnpm/store', 'children',
      'pnpm content store; the release helper reinstalls the UI dependencies from the lockfile right after.'),
+    # Owner, 1 Dec 2026: rebuildable data is always cleared on low disk. These filled the Mac
+    # mid-release (14 GB free -> 2.9 GB) while the earlier rules found only 0.3 GB.
+    ('media-analysis-cache', 'Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches', 'children',
+     'macOS media-analysis cache; macOS rebuilds it in the background.'),
+    ('codex-runtimes', '.cache/codex-runtimes', 'children',
+     'Codex runtime downloads; Codex re-downloads them (skipped while a Codex process runs).'),
+    ('codex-caches', 'Library/Caches/Codex', 'children',
+     'Codex app cache; recreated on demand (skipped while a Codex process runs).'),
+    ('playwright-browsers', 'Library/Caches/ms-playwright', 'children',
+     'Playwright browser downloads; re-downloaded by the next Playwright install.'),
+    ('homebrew-cache', 'Library/Caches/Homebrew', 'children',
+     'Homebrew download cache; installed formulae stay, brew re-downloads on demand.'),
 )
+
+# Rules skipped entirely while a matching process runs (`pgrep -i <pattern>`).
+SKIP_WHILE_RUNNING = {'codex-runtimes': 'codex', 'codex-caches': 'codex'}
 
 # Inside the verified OpenMates checkout only (root from policy.verify_checkout).
 CARGO_TARGET_DEPTH = 3
@@ -122,6 +138,15 @@ def refuse_reason(path, home=None) -> str:
         elif resolved.parent == root:
             return ''
     return 'outside the allowlisted cache roots'
+
+
+def process_running(pattern: str) -> bool:
+    """True when `pgrep -i <pattern>` finds a process; a missing pgrep counts as running (safe skip)."""
+    try:
+        return subprocess.run(['pgrep', '-i', pattern], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, check=False).returncode == 0
+    except FileNotFoundError:
+        return True
 
 
 def _version_key(name: str):
@@ -198,6 +223,7 @@ def plan(home=None, checkout=None):
     """Dry run: list of (rule, path, reason). Refused entries are reported, never returned."""
     home = Path(home or Path.home())
     items, refused = [], []
+    running = {}
     for name, rel, selection, reason in HOME_RULES:
         try:
             root = _real_dir(home / rel, home)
@@ -205,6 +231,13 @@ def plan(home=None, checkout=None):
             if 'symlink' in str(exc):
                 refused.append((name, home / rel, str(exc)))
             continue
+        pattern = SKIP_WHILE_RUNNING.get(name)
+        if pattern:
+            if pattern not in running:
+                running[pattern] = process_running(pattern)
+            if running[pattern]:
+                refused.append((name, root, f'a {pattern} process is running'))
+                continue
         for candidate in _select(root, selection):
             if candidate.is_symlink():
                 refused.append((name, candidate, 'symlink refused'))
