@@ -92,8 +92,12 @@ when a skill or this file points to it.
    pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask only
    for real decisions: data loss risk, rollback vs a risky change, security-
    sensitive exposure, cost.
-5. Low disk: deleting unused Docker images, build artifacts and caches is
-   pre-approved; preserve active/unfinished work. Worktrees of chats inactive
+5. Low disk: deleting rebuildable data never needs a question (owner, 1 Dec),
+   also when a brief lists narrower folders: Docker images, Cargo `target/`,
+   DerivedData, old release work folders (`.runtime/testflight-build-*`,
+   `build/testflight-tmp`), toolchains and caches. Check nothing running uses
+   it, delete, report what was freed. Preserve documents, simulators, installed
+   apps, archives being released and active/unfinished work. Worktrees of chats inactive
    for 24 hours are archived and removed by the nightly expiry (archives kept
    7 days; `sessions.py worktree restore-archive --session <id>`); never
    delete a worktree by hand.
