@@ -120,19 +120,43 @@ async def test_revoked_leftover_cookie_after_logout_does_not_block_a_guest_call(
 
 # contract-test: supporting surface=rest_api assertions=video-call.guest-calls
 @pytest.mark.asyncio
-@pytest.mark.parametrize("state", ["unverifiable", "unknown"])
-async def test_unverifiable_or_unknown_session_cookie_is_refused(call_setup, monkeypatch, state):
+@pytest.mark.parametrize("state", ["unverifiable", "live_pre_ledger"])
+async def test_unverifiable_or_live_pre_ledger_session_cookie_is_refused(call_setup, monkeypatch, state):
     async def lookup(_directus, _digest):
         if state == "unverifiable":
             raise HTTPException(503, "Session verification temporarily unavailable")
         return None
 
+    async def cached_user(_token):
+        return {"user_id": "signed-in"}
+
     monkeypatch.setattr(voice_call_guest, "get_session_state", lookup)
     socket = CallSocket()
+    monkeypatch.setattr(socket.app.state.cache_service, "get_user_by_token", cached_user, raising=False)
     socket.cookies["auth_refresh_token"] = "x"
     await voice_call_guest.guest_voice_call(socket)
     assert socket.messages[0]["type"] == "closed"
     assert "accepted" not in kinds(socket) and not call_setup and not FakeProvider.instances
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.guest-calls
+@pytest.mark.asyncio
+async def test_stale_cookie_without_any_session_does_not_block_a_guest_call(call_setup, monkeypatch):
+    """Issue 9PTE6 (1 Dec): a returning visitor's old login cookie has no ledger row and
+    no cached session; production refused the call (HTTP 403) and the call bar vanished."""
+    async def no_row(_directus, _digest):
+        return None
+
+    async def no_cached_user(_token):
+        return None
+
+    monkeypatch.setattr(voice_call_guest, "get_session_state", no_row)
+    socket = CallSocket()
+    monkeypatch.setattr(socket.app.state.cache_service, "get_user_by_token", no_cached_user, raising=False)
+    socket.cookies["auth_refresh_token"] = "old-login-from-weeks-ago"
+    socket.inputs.append({"type": "hangup"})
+    await voice_call_guest.guest_voice_call(socket)
+    assert kinds(socket)[:2] == ["accepted", "ready"]
 
 
 # contract-test: supporting surface=rest_api assertions=billing.anonymous.hard-capped-provider-metering

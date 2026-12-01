@@ -221,6 +221,8 @@ def run_guest(base_url: str, out: Path) -> None:
            "VOICE_CALL_REAL_DEV": "1", "PLAYWRIGHT_TEST_BASE_URL": base_url}
     if os.environ.get("VOICE_GUEST_REAL_PHONE") == "1":
         env["VOICE_GUEST_REAL_PHONE"] = "1"  # same call in the touch phone layout
+    if os.environ.get("VOICE_GUEST_REAL_STALE_COOKIE") == "1":
+        env["VOICE_GUEST_REAL_STALE_COOKIE"] = "1"  # returning visitor with an old login cookie
     code = run_playwright(GUEST_SPEC, out, env, list(env))
     if code != 0 and not (out / "receipt.json").is_file():
         _write_receipt(out, "blocked", error_code=f"playwright exit {code}")
