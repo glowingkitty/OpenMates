@@ -197,10 +197,34 @@ def release(root, request):
         raise RequestError('no unified build number')
     env['OPENMATES_UNIFIED_BUILD_NUMBER'] = number
     print(f'unified_build_number={number}', flush=True)
-    for platform in ('ios', 'macos'):
+    for index, platform in enumerate(('ios', 'macos')):
+        if index:
+            # The previous platform's archive, export and DerivedData filled the disk
+            # (request 866b5cee: "No space left on device" in the macOS preflight).
+            cleanup.run(checkout=root)
+        before = {child.name for child in tmp.iterdir()}
         run_script(root, env, 'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', platform)
         run_script(root, env, 'TESTFLIGHT_IOS_SCRIPT', '1' if request['internal_only'] else '0', platform,
                    request['whats_new_b64'], request['whats_new_locale'])
+        clear_platform_work(tmp, before)
+
+
+RUN_WORK_PREFIXES = ('openmates-testflight-', 'openmates-release-preflight-')
+
+
+def clear_platform_work(tmp, before):
+    """Delete the work folders this platform's scripts created in the release TMPDIR.
+
+    Only real directories directly inside tmp, absent before the platform started and
+    named by the release scripts' mkdtemp prefixes; symlinks are never followed.
+    """
+    tmp = Path(tmp)
+    for child in sorted(tmp.iterdir()):
+        if (child.name in before or child.is_symlink() or not child.is_dir()
+                or not child.name.startswith(RUN_WORK_PREFIXES) or child.parent != tmp):
+            continue
+        shutil.rmtree(child)
+        print('release_work_cleared=' + child.name, flush=True)
 
 
 def main():

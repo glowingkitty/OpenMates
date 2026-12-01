@@ -282,14 +282,24 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
             git_calls.append((argv, kwargs['cwd']))
             return types.SimpleNamespace(returncode=0, stdout=commit + '\n')
         if argv[0] != '/bin/bash':
-            assert cleanups == [root], 'allowlisted cache cleanup runs before any release script'
+            assert cleanups[:1] == [root], 'allowlisted cache cleanup runs before any release script'
         if argv[0] == 'pnpm':
             installs.append((argv, kwargs['cwd']))
         elif argv[0] != '/bin/bash':
             assert installs, 'UI dependencies are restored before any release script'
+            if len(argv) > 3 and argv[3] in ('ios', 'macos'):
+                platforms.append((argv[3], len(cleanups)))
+                work = Path(kwargs['env']['TMPDIR']) / f'openmates-testflight-{argv[3]}{len(platforms)}'
+                (work / 'DerivedData').mkdir(parents=True)
         return types.SimpleNamespace(returncode=0, stdout='7')
 
+    platforms = []
     root = repo.resolve()
+    tmp = root / 'build/testflight-tmp'
+    (tmp / 'openmates-testflight-older').mkdir(parents=True)
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    (tmp / 'openmates-testflight-link').symlink_to(outside, target_is_directory=True)
     monkeypatch.setattr(helper.cleanup, 'run', lambda checkout: cleanups.append(checkout))
     monkeypatch.setattr(helper, 'pnpm_command', lambda env, root=None: ['pnpm'])
     monkeypatch.setattr(helper.subprocess, 'run', fake_run)
@@ -305,7 +315,11 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     assert all(cwd == root for _, cwd in git_calls)
     assert not any('-x' in a or '-fdx' in a for a, _ in git_calls)
     assert (root / 'build/testflight-tmp').is_dir()
-    assert cleanups == [root]
+    assert cleanups == [root, root], 'the cleanup runs again before macOS'
+    assert platforms == [('ios', 1), ('macos', 2)], 'preflights: iOS after one cleanup, macOS after two'
+    assert sorted(child.name for child in tmp.iterdir()) == [
+        'openmates-testflight-link', 'openmates-testflight-older'], 'only this run\'s work folders are cleared'
+    assert outside.is_dir()
     assert installs == [(helper.PNPM_INSTALL, root)]
     assert {'--frozen-lockfile', '--ignore-scripts'} <= set(helper.PNPM_INSTALL)
 
