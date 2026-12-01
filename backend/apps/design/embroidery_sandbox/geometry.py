@@ -78,6 +78,8 @@ class Prepared:
     shape_count: int = 0
     # Changes that alter nothing the user sees; reported in the run metrics, not as notes.
     technical: dict[str, int] = field(default_factory=dict)
+    # Appliqué only: the stage of each colour block in sewing order (empty for every other design).
+    stages: list[str] = field(default_factory=list)
 
 
 def _hex(colour: Color | None) -> str | None:

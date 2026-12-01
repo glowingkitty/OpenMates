@@ -44,7 +44,9 @@ FILE_KEYS = ("dst", "pes", "exp", "jef", "vp3", "preview", "preview_transparent"
 SUMMARY_KEYS = ("width_mm", "height_mm", "stitch_count", "thread_changes", "estimated_minutes",
                 "fits_hoop", "threads", "notes")
 # border_mm: only when a sew-on border was added. thread_length_m: estimated upper thread in metres.
-OPTIONAL_SUMMARY_KEYS = ("border_mm", "thread_length_m")
+# applique: the result is an appliqué (then border_mm is its satin edge and every thread has a stage).
+OPTIONAL_SUMMARY_KEYS = ("border_mm", "thread_length_m", "applique")
+APPLIQUE_STAGES = ("tack_down", "satin_edge")
 FINDING_CODES = {"gradient_or_filter", "live_text", "embedded_pixel_image", "detail_below_1mm",
                  "more_than_12_colours"}
 HOOPS = {"100x100", "130x180", "160x260", "200x300", "none"}
@@ -70,6 +72,7 @@ class EmbroideryOptions:
     border_mm: float | None = None  # sew-on border width at the sewn size; None = no border
     border_colour: str = DEFAULT_BORDER_COLOUR  # "#rrggbb", used only with border_mm
     fit_hoop: bool = False    # size the design (with its border) to fill the hoop; width_mm is then ignored
+    applique: bool = False    # tack-down and satin edge (border_mm wide, 3 mm default) with one stop
 
     def as_dict(self) -> dict[str, object]:
         if isinstance(self.width_mm, bool) or not isinstance(self.width_mm, (int, float)):
@@ -86,9 +89,13 @@ class EmbroideryOptions:
                 raise ValueError("border_mm must be a number")
             if not MIN_BORDER_MM <= float(self.border_mm) <= MAX_BORDER_MM:
                 raise ValueError(f"border_mm must be between {MIN_BORDER_MM:g} and {MAX_BORDER_MM:g}")
+            options["border_mm"] = float(self.border_mm)
+        if self.border_mm is not None or self.applique:
             if not HEX_COLOUR_RE.match(self.border_colour):
                 raise ValueError("border_colour must be a lowercase hex colour like #000000")
-            options.update(border_mm=float(self.border_mm), border_colour=self.border_colour)
+            options["border_colour"] = self.border_colour
+        if self.applique:
+            options["applique"] = True
         if self.fit_hoop:
             if self.hoop == "none":
                 raise ValueError("fit_hoop needs a hoop")
@@ -168,6 +175,10 @@ def _validate_summary(raw: object) -> dict:
     if not (numbers_ok and threads_ok and raw["fits_hoop"] in {"yes", "no", "not_checked"}
             and isinstance(raw["notes"], list)):
         raise EmbroideryError("sandbox_failed", "The converter returned an inconsistent summary.")
+    if "applique" in raw:
+        stages = [row.get("stage") if isinstance(row, dict) else None for row in raw["threads"]]
+        if raw["applique"] is not True or "border_mm" not in raw or stages != list(APPLIQUE_STAGES):
+            raise EmbroideryError("sandbox_failed", "The converter returned an appliqué without its two stages.")
     return raw
 
 

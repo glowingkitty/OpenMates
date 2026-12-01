@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "縫い付け用に {mm} mm の縁取りを追加しました"
           },
+          "applique_added": {
+            "text": "アップリケ：仮止め縫い、停止、その後 {mm} mm のサテン縁。輪郭の内側は刺しません"
+          },
+          "applique_trim": {
+            "text": "停止したら枠を外し、仮止め縫いの外側 {mm} mm 以内で生地を切り、枠を戻してください"
+          },
+          "applique_prepare": {
+            "text": "刺繍の前に、スタビライザーの上で輪郭全体を覆うように生地を平らに置き、テープか仮止めスプレーで固定してください"
+          },
           "sized_to_hoop": {
             "text": "刺しゅう枠いっぱいのサイズにしました"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "糸の色が12色を超えたままで、その部分はきれいに刺繍できない可能性があります"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "仮止め縫い"
+          },
+          "satin_edge": {
+            "text": "サテンの縁"
+          }
+        },
+        "apply_request_applique": {
+          "text": "アップリケのまま、{width} mm のサテン縁にしてください。"
         }
       }
     },

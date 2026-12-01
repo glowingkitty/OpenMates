@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "已添加 {mm} 毫米的缝边"
           },
+          "applique_added": {
+            "text": "贴布绣：先绣一条固定线，停机，然后绣 {mm} 毫米缎面包边。轮廓内部不绣任何内容"
+          },
+          "applique_trim": {
+            "text": "停机时取下绣框，将布料沿固定线外侧修剪至不超过 {mm} 毫米，然后装回绣框"
+          },
+          "applique_prepare": {
+            "text": "开始前，将布料平铺在稳定剂上，盖住整个轮廓，并用胶带或临时喷胶固定"
+          },
           "sized_to_hoop": {
             "text": "已按绣框大小放大"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "仍超过 12 种线色，此处可能无法绣得整齐"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "固定线迹"
+          },
+          "satin_edge": {
+            "text": "缎面包边"
+          }
+        },
+        "apply_request_applique": {
+          "text": "保持为贴布绣，缎面包边 {width} 毫米。"
         }
       }
     },

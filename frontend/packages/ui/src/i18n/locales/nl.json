@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "Rand van {mm} mm toegevoegd om op te naaien"
           },
+          "applique_added": {
+            "text": "Applicatie: een vastzetlijn, een stop en dan een satijnrand van {mm} mm. Binnen de contour wordt niets geborduurd"
+          },
+          "applique_trim": {
+            "text": "Haal bij de stop het raam eraf, knip de stof hooguit {mm} mm buiten de vastzetsteek af en plaats het raam terug"
+          },
+          "applique_prepare": {
+            "text": "Leg de stof voor het borduren vlak over de hele contour op het stabilisatormateriaal en zet hem vast met tape of tijdelijke spraylijm"
+          },
           "sized_to_hoop": {
             "text": "Formaat aangepast om de borduurring te vullen"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Bevat nog meer dan 12 garenkleuren; het resultaat borduurt daar mogelijk niet netjes"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Vastzetsteek"
+          },
+          "satin_edge": {
+            "text": "Satijnrand"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Houd het een applicatie met een satijnrand van {width} mm."
         }
       }
     },

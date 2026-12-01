@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "꿰매 붙일 수 있도록 {mm} mm 테두리를 추가했습니다"
           },
+          "applique_added": {
+            "text": "어플리케: 임시 고정 박기, 정지, 그다음 {mm} mm 새틴 가장자리. 윤곽 안쪽은 자수하지 않습니다"
+          },
+          "applique_trim": {
+            "text": "멈추면 자수틀을 빼고, 임시 고정선 바깥 {mm} mm 이내로 원단을 자른 다음 자수틀을 다시 끼우세요"
+          },
+          "applique_prepare": {
+            "text": "자수 전에 안정제 위에서 윤곽 전체를 덮도록 원단을 평평하게 놓고 테이프나 임시 스프레이 접착제로 고정하세요"
+          },
           "sized_to_hoop": {
             "text": "자수틀에 꽉 차도록 크기를 맞췄습니다"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "실 색상이 아직 12개를 넘어 해당 부분이 깔끔하게 자수되지 않을 수 있습니다"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "임시 고정 박기"
+          },
+          "satin_edge": {
+            "text": "새틴 가장자리"
+          }
+        },
+        "apply_request_applique": {
+          "text": "어플리케로 유지하고 새틴 가장자리는 {width} mm로 해 주세요."
         }
       }
     },

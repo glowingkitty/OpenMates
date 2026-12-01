@@ -20,6 +20,7 @@ const MIN_WIDTH_MM = 20;
 const MAX_WIDTH_MM = 400;
 const MIN_BORDER_MM = 1;
 const MAX_BORDER_MM = 8;
+const MIN_APPLIQUE_SATIN_MM = 2;
 const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/;
 const RESULT_TYPE = "embroidery_design";
 export const DEFAULT_EMBROIDERY_TIMEOUT_MS = 15 * 60 * 1000;
@@ -35,6 +36,8 @@ export interface EmbroideryOptions {
   borderMm?: number;
   borderColour?: string;
   fitHoop: boolean;
+  /** Tack-down and satin edge (--border-mm wide, 3 mm default) with one stop. */
+  applique: boolean;
   outputDir: string;
   keepChat: boolean;
   timeoutMs: number;
@@ -78,13 +81,17 @@ export function parseEmbroideryOptions(
   const borderMm = borderRaw ? numberInRange(borderRaw, "--border-mm", MIN_BORDER_MM, MAX_BORDER_MM) : undefined;
   const borderColour = stringValue(flags, "border-colour") ?? stringValue(flags, "border-color");
   if (borderColour && !HEX_COLOUR.test(borderColour)) throw new Error("--border-colour must be a hex colour like #000000.");
-  if (borderColour && borderMm === undefined) throw new Error("--border-colour needs --border-mm.");
+  const applique = flags["applique"] === true;
+  if (borderColour && borderMm === undefined && !applique) throw new Error("--border-colour needs --border-mm.");
+  if (applique && borderMm !== undefined && borderMm < MIN_APPLIQUE_SATIN_MM) {
+    throw new Error(`--applique needs --border-mm of at least ${MIN_APPLIQUE_SATIN_MM}.`);
+  }
   const timeoutRaw = stringValue(flags, "timeout");
   const timeoutSeconds = timeoutRaw ? Number(timeoutRaw) : DEFAULT_EMBROIDERY_TIMEOUT_MS / 1000;
   if (!Number.isFinite(timeoutSeconds) || timeoutSeconds < 30) throw new Error("--timeout must be at least 30 seconds.");
   const outputDir = resolve(stringValue(flags, "output") ?? `${basename(path, extname(path))}-embroidery`);
   return {
-    file: path, widthMm, hoop, fabric, borderMm, borderColour, fitHoop, outputDir,
+    file: path, widthMm, hoop, fabric, borderMm, borderColour, fitHoop, applique, outputDir,
     keepChat: flags["keep-chat"] === true, timeoutMs: timeoutSeconds * 1000,
   };
 }
@@ -97,6 +104,7 @@ export function buildEmbroideryPrompt(options: EmbroideryOptions, fileToken: str
     `fabric=${options.fabric}`,
     ...(options.borderMm !== undefined ? [`border_mm=${options.borderMm}`] : []),
     ...(options.borderColour ? [`border_colour=${options.borderColour}`] : []),
+    ...(options.applique ? ["applique=true"] : []),
   ].join(", ");
   return (
     "Convert the attached SVG graphic into embroidery machine files with design.embroidery. " +
@@ -143,6 +151,7 @@ export function embroiderySummary(embed: EmbroideryEmbed): Record<string, unknow
     stitch_count: pick("stitch_count"), thread_changes: pick("thread_changes"),
     estimated_minutes: pick("estimated_minutes"), thread_length_m: pick("thread_length_m"),
     hoop: pick("hoop"), fits_hoop: pick("fits_hoop"), fabric: pick("fabric"), border_mm: pick("border_mm"),
+    applique: c.applique === true,
     threads, notes: Array.isArray(c.notes) ? c.notes : [],
   };
 }

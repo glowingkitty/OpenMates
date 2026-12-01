@@ -8306,6 +8306,15 @@
           "border_added": {
             "text": "Borda de {mm} mm adicionada para costurar"
           },
+          "applique_added": {
+            "text": "Aplicação: uma linha de fixação, uma parada e depois uma borda em cetim de {mm} mm. Nada é bordado dentro do contorno"
+          },
+          "applique_trim": {
+            "text": "Na parada, retire o bastidor, apare o tecido a até {mm} mm para fora da linha de fixação e recoloque o bastidor"
+          },
+          "applique_prepare": {
+            "text": "Antes de bordar, coloque o tecido plano sobre todo o contorno em cima do estabilizador e fixe-o com fita ou spray adesivo temporário"
+          },
           "sized_to_hoop": {
             "text": "Tamanho ajustado para preencher o bastidor"
           },
@@ -8339,6 +8348,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Ainda contém mais de 12 cores de linha; o resultado pode não ficar limpo ali"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Pesponto de fixação"
+          },
+          "satin_edge": {
+            "text": "Borda em cetim"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Mantenha como aplicação com borda em cetim de {width} mm."
         }
       }
     },

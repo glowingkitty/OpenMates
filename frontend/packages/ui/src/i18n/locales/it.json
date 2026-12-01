@@ -8306,6 +8306,15 @@
           "border_added": {
             "text": "Bordo di {mm} mm aggiunto per la cucitura"
           },
+          "applique_added": {
+            "text": "Applicazione: una linea di fissaggio, una sosta e poi un bordo a raso di {mm} mm. Dentro il contorno non si ricama nulla"
+          },
+          "applique_trim": {
+            "text": "Alla sosta togli il telaio, taglia il tessuto entro {mm} mm all'esterno della linea di fissaggio e rimetti il telaio"
+          },
+          "applique_prepare": {
+            "text": "Prima di ricamare, appoggia il tessuto ben disteso su tutto il contorno sopra lo stabilizzatore e fissalo con nastro o colla spray temporanea"
+          },
           "sized_to_hoop": {
             "text": "Dimensione adattata per riempire il telaio"
           },
@@ -8339,6 +8348,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Contiene ancora più di 12 colori di filo; il risultato potrebbe non essere pulito in quel punto"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Punto di fissaggio"
+          },
+          "satin_edge": {
+            "text": "Bordo a raso"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Mantienilo come applicazione con bordo a raso di {width} mm."
         }
       }
     },

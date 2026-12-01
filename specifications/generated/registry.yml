@@ -271,7 +271,7 @@ specifications:
     version: 1
     status: approved
     path: features/app-skills/design-embroidery
-    fingerprint: dabefea316afba2c58513ef6bb81b239d9c229e962956a1b0f8d6c0e10c8ab26
+    fingerprint: 446738845c4ed4cd6f259fe22923b67e28ba05332a10ccf30a4e1992ff47435f
     required_applies_to:
     - cli
     - sdks.npm
@@ -5061,7 +5061,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: 40a1b7f325b6c0a460b874e76629cd2ca91779bcdb9021b6d25364cefd6e6963
+    fingerprint: eedee81935c17748499f62b884422988b23c6b26eb5b2bd6471e8957d842614e
     required_applies_to:
     - cli
     - sdks.npm
@@ -5072,7 +5072,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: f3e88664e982b35bad0a57d8ad54bbee1eb559f532d4f5f072514c7de3f233aa
+    fingerprint: 0b510d95cc8e12ef26ee826a350a987ce010c2b525fa1403475836f82ab30e9d
     required_applies_to:
     - cli
     - sdks.npm
@@ -5083,7 +5083,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: 9c6ddddd4c4ecd8e0a1acdb478083ab34e27677302e6b313e547e6eaaeb75e06
+    fingerprint: 4f411ec033c493ea4fc469d990a20b21d122f4da4b6337fc94d3c7cae75377b3
     required_applies_to:
     - cli
     - sdks.npm
@@ -5094,7 +5094,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: 8cc96fb0927bdc82d1dccd9926823e19d339a28cb2817289ef4200ad5426702a
+    fingerprint: 06a0f07f18c41127338583e5ee75685f36677b45ac61b7905610c8db36da6099
     required_applies_to:
     - cli
     - sdks.npm
@@ -5105,7 +5105,18 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: 777e13d02217c7a9bed8fdf63aff91fd48c1375cc43e653b39661b070e8b4dff
+    fingerprint: d482c39b25ca7d6b6af63de15e7ca5d0b202ddd6ba9b06314e1b348c271f291c
+    required_applies_to:
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  design-embroidery.prepare.applique:
+    specification: feature.app-skill.design-embroidery@1
+    specification_id: feature.app-skill.design-embroidery
+    type: behavior
+    fingerprint: a7f881112d419b485e941827afd979e284d4cbd382181c607b388bfc577b52c1
     required_applies_to:
     - cli
     - sdks.npm
@@ -5149,7 +5160,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: invariant
-    fingerprint: 6b75de99405f5f43291df7fd1a013cd952bf43015983b14afeb9ecc5b71d2cb2
+    fingerprint: 21b40a2642eb2194aea597fb1938de7d1466aa98ab348ec47feb9020e3af1cbe
     required_applies_to:
     - cli
     - sdks.npm
@@ -5160,7 +5171,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: 7c7f7f209a9e4f2a00c68700653576f90c2a0e46fd526ae6ff1c4e1fa284c414
+    fingerprint: 89eab0934b80fa9668ff8baed77cb27054b517e2e393c32865dc64c0ea55fb2f
     required_applies_to:
     - cli
     - sdks.npm
@@ -5171,7 +5182,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: be4a2669e6dddcdff9880641208bec663c88b6c2505964b26709c8277b786d7e
+    fingerprint: 10840bdde55c0eb0a84522368d2369d4f72674f7125e1e914b54672a46f41343
     required_applies_to:
     - cli
     - sdks.npm
@@ -5193,7 +5204,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: eb71e702a3f98538d930a837a4afbdfa9b99d43226dc66fcc842e8e4372d2da2
+    fingerprint: eb70e3f1c56ca4e6cdbe1ef16de0b17e0c35c7d8665c54c72fe0d9488b900118
     required_applies_to:
     - cli
     - sdks.npm
@@ -5204,7 +5215,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: behavior
-    fingerprint: 6fa23057157f690da1e79ff490fd7f7281574b05a50cbab934b81e66862950f1
+    fingerprint: 1289553b6d20477018147384244c1e9421dc12a7d0f1530f7f5d16a09f4ac51e
     required_applies_to:
     - cli
     - sdks.npm
@@ -5237,7 +5248,7 @@ assertions:
     specification: feature.app-skill.design-embroidery@1
     specification_id: feature.app-skill.design-embroidery
     type: parity
-    fingerprint: df5a4a1c1959adf75a91af5001a1b85f5ef4dcafc7875835db4f0a8663abbfbd
+    fingerprint: 4db5b82c7b7e03bed90716ca66032356ab7d6c50eeae64747223e9238f28b7ad
     required_applies_to:
     - cli
     - sdks.npm

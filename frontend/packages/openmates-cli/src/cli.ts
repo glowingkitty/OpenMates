@@ -15251,7 +15251,8 @@ Options:
   --hoop <size>          100x100, 130x180, 160x260, 200x300 or none. Default: none.
   --fit-hoop             Size the design to fill --hoop instead of --width.
   --fabric <kind>        normal, light or stretchy. Default: normal.
-  --border-mm <mm>       Add a sew-on border, 1-8 mm.
+  --border-mm <mm>       Add a sew-on border, 1-8 mm (with --applique: the satin edge, 2-8 mm, default 3).
+  --applique             Appliqué: tack-down and satin edge in one file, one stop (trim the fabric there).
   --border-colour <hex>  Border thread colour. Default: #000000.
   --output <dir>         Folder for the files. Default: ./<file name>-embroidery
   --timeout <seconds>    Wait limit for the conversion. Default: 900.

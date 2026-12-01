@@ -8306,6 +8306,15 @@
           "border_added": {
             "text": "Se añadió un borde de {mm} mm para coserlo"
           },
+          "applique_added": {
+            "text": "Aplicación: una línea de fijación, una parada y después un borde de satén de {mm} mm. No se borda nada dentro del contorno"
+          },
+          "applique_trim": {
+            "text": "En la parada, quita el bastidor, recorta la tela a menos de {mm} mm por fuera de la línea de fijación y vuelve a colocar el bastidor"
+          },
+          "applique_prepare": {
+            "text": "Antes de bordar, coloca la tela plana sobre todo el contorno encima del estabilizador y sujétala con cinta o adhesivo en spray temporal"
+          },
           "sized_to_hoop": {
             "text": "Tamaño ajustado para llenar el bastidor"
           },
@@ -8339,6 +8348,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Aún contiene más de 12 colores de hilo; el resultado puede no bordarse bien ahí"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Pespunte de fijación"
+          },
+          "satin_edge": {
+            "text": "Borde de satén"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Mantenlo como aplicación con un borde de satén de {width} mm."
         }
       }
     },

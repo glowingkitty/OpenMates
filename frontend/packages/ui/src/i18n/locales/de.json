@@ -10743,6 +10743,15 @@
           "border_added": {
             "text": "Rand von {mm} mm zum Aufnähen hinzugefügt"
           },
+          "applique_added": {
+            "text": "Applikation: eine Fixierlinie, ein Halt, dann {mm} mm Satinkante. Innerhalb der Kontur wird nichts gestickt"
+          },
+          "applique_trim": {
+            "text": "Beim Halt Rahmen abnehmen, den Stoff höchstens {mm} mm außerhalb des Fixierstichs abschneiden und den Rahmen wieder einspannen"
+          },
+          "applique_prepare": {
+            "text": "Vor dem Sticken den Stoff flach über die ganze Kontur auf das Stickvlies legen und mit Klebeband oder Sprühkleber fixieren"
+          },
           "sized_to_hoop": {
             "text": "Größe an den Rahmen angepasst"
           },
@@ -10776,6 +10785,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Enthält noch mehr als 12 Garnfarben; das Ergebnis lässt sich dort evtl. nicht sauber sticken"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Fixierstich"
+          },
+          "satin_edge": {
+            "text": "Satinkante"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Behalte es als Applikation mit {width} mm Satinkante."
         }
       }
     },

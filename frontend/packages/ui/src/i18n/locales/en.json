@@ -10802,6 +10802,15 @@
           "border_added": {
             "text": "Border of {mm} mm added for sewing on"
           },
+          "applique_added": {
+            "text": "Appliqué: a tack-down line, a stop, then a {mm} mm satin edge. Nothing is sewn inside the outline"
+          },
+          "applique_trim": {
+            "text": "At the stop take the hoop off, trim the fabric within {mm} mm outside the tack-down and put the hoop back"
+          },
+          "applique_prepare": {
+            "text": "Before sewing, lay the fabric flat over the whole outline on the stabilizer and hold it in place with tape or temporary spray adhesive"
+          },
           "sized_to_hoop": {
             "text": "Sized to fill the hoop"
           },
@@ -10835,6 +10844,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Still contains more than 12 thread colours; the result may not sew cleanly there"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Tack-down"
+          },
+          "satin_edge": {
+            "text": "Satin edge"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Keep it an appliqué with a {width} mm satin edge."
         }
       }
     },

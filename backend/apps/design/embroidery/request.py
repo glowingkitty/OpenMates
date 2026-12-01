@@ -21,6 +21,7 @@ DEFAULT_FABRIC = "normal"
 MAX_INSTRUCTIONS_CHARS = 500
 MIN_BORDER_MM = 1.0
 MAX_BORDER_MM = 8.0
+MIN_APPLIQUE_SATIN_MM = 2.0
 DEFAULT_BORDER_COLOUR = "#000000"
 _HEX_COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -31,7 +32,9 @@ class EmbroideryRequest:
 
     ``border_mm`` is None when no sew-on border is wanted; ``border_colour`` only
     applies together with it. With ``fit_hoop`` the design (border included) is
-    sized to fill the chosen hoop and ``width_mm`` is not used.
+    sized to fill the chosen hoop and ``width_mm`` is not used. ``applique`` sews only
+    the outline as placement line, tack-down and a satin edge ``border_mm`` wide
+    (3 mm when not given) with two stops; ``border_colour`` is then the edge's colour.
     """
 
     width_mm: float = DEFAULT_WIDTH_MM
@@ -41,6 +44,7 @@ class EmbroideryRequest:
     border_mm: float | None = None
     border_colour: str = DEFAULT_BORDER_COLOUR
     fit_hoop: bool = False
+    applique: bool = False
 
 
 def _border(border_mm: Any, border_colour: Any) -> tuple[float | None, str]:
@@ -68,6 +72,7 @@ def _border(border_mm: Any, border_colour: Any) -> tuple[float | None, str]:
 def parse_embroidery_request(
     *, width_mm: Any = None, hoop: Any = None, fabric: Any = None, instructions: Any = None,
     border_mm: Any = None, border_colour: Any = None, fit_hoop: Any = None,
+    applique: Any = None,
 ) -> EmbroideryRequest:
     """Apply defaults and bounds; raise ``ValueError`` with an assistant-readable reason."""
     if width_mm is None:
@@ -95,7 +100,12 @@ def parse_embroidery_request(
     border, colour = _border(border_mm, border_colour)
     if fit_hoop not in (None, True, False):
         raise ValueError("fit_hoop must be true or false")
+    if applique not in (None, True, False):
+        raise ValueError("applique must be true or false")
+    if applique and border is not None and border < MIN_APPLIQUE_SATIN_MM:
+        raise ValueError(f"An appliqué satin edge needs border_mm of at least {MIN_APPLIQUE_SATIN_MM:g}")
     if fit_hoop and hoop_value == "none":
         raise ValueError("fit_hoop needs a hoop: set hoop to the user's hoop size")
     return EmbroideryRequest(width_mm=width, hoop=hoop_value, fabric=fabric_value, instructions=text,
-                             border_mm=border, border_colour=colour, fit_hoop=bool(fit_hoop))
+                             border_mm=border, border_colour=colour, fit_hoop=bool(fit_hoop),
+                             applique=bool(applique))

@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "Dodano obwódkę {mm} mm do przyszycia"
           },
+          "applique_added": {
+            "text": "Aplikacja: linia przyszycia wstępnego, zatrzymanie, potem obrzeże satynowe {mm} mm. Wewnątrz konturu nic nie jest haftowane"
+          },
+          "applique_trim": {
+            "text": "Przy zatrzymaniu zdejmij tamborek, przytnij tkaninę do {mm} mm poza przyszyciem wstępnym i załóż tamborek z powrotem"
+          },
+          "applique_prepare": {
+            "text": "Przed haftowaniem rozłóż tkaninę płasko na całym konturze na stabilizatorze i zamocuj ją taśmą lub tymczasowym klejem w sprayu"
+          },
           "sized_to_hoop": {
             "text": "Rozmiar dopasowany do tamborka"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Nadal zawiera ponad 12 kolorów nici; w tych miejscach haft może wyjść niedokładnie"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Przyszycie wstępne"
+          },
+          "satin_edge": {
+            "text": "Obrzeże satynowe"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Zostaw aplikację z obrzeżem satynowym {width} mm."
         }
       }
     },

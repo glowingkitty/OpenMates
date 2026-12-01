@@ -100,6 +100,20 @@ border:
     when: The assistant calls design.embroidery with width_mm 120 and no border_mm.
     then: The result is 120 mm wide, has no black thread for a border and its notes do not mention a border.
 
+applique:
+  - id: leopard-fabric-on-a-fire-tail
+    given: A fire-tail patch graphic and ready-made leopard-printed fabric that the user fixes onto it on a single-needle machine.
+    when: The assistant calls design.embroidery with applique, fit_hoop, hoop 200x300 and border_mm 3.
+    then: >
+      The result has two thread entries named Tack-down and Satin edge, one stop between them, and nothing is sewn inside
+      the outline. The satin edge is 3 mm wide, centred on the outline. The notes name the appliqué and tell the user to lay
+      the fabric flat over the outline before sewing and to trim it close outside the tack-down at the stop, and the
+      assistant repeats these steps. All five machine files stop once and share one origin.
+  - id: applique-with-a-too-narrow-edge
+    given: The same graphic.
+    when: The assistant calls design.embroidery with applique and border_mm 1.5.
+    then: The call is rejected before anything runs, saying an appliqué satin edge needs at least 2 mm.
+
 fit_hoop:
   - id: tall-ornament-fills-the-200x300-hoop
     given: >

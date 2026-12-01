@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "Kant på {mm} mm tillagd för påsyning"
           },
+          "applique_added": {
+            "text": "Applikation: en fastsyningslinje, ett stopp och sedan en satinkant på {mm} mm. Inget sys inuti konturen"
+          },
+          "applique_trim": {
+            "text": "Ta av ramen vid stoppet, klipp tyget högst {mm} mm utanför fastsyningen och sätt tillbaka ramen"
+          },
+          "applique_prepare": {
+            "text": "Lägg tyget plant över hela konturen på stabilisatorn före sömnaden och fäst det med tejp eller tillfällig spraylim"
+          },
           "sized_to_hoop": {
             "text": "Storleken anpassad för att fylla bågen"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Innehåller fortfarande fler än 12 trådfärger; resultatet kanske inte broderas rent där"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Fastsyning"
+          },
+          "satin_edge": {
+            "text": "Satinkant"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Behåll det som applikation med {width} mm satinkant."
         }
       }
     },

@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "Dikmek için {mm} mm kenarlık eklendi"
           },
+          "applique_added": {
+            "text": "Aplike: bir sabitleme dikişi, duruş, sonra {mm} mm saten kenar. Dış hattın içine hiçbir şey işlenmez"
+          },
+          "applique_trim": {
+            "text": "Durunca çemberi çıkarın, kumaşı sabitleme dikişinin dışından en fazla {mm} mm payla kesin ve çemberi geri takın"
+          },
+          "applique_prepare": {
+            "text": "Dikişten önce kumaşı stabilizatörün üzerinde tüm dış hattı kaplayacak şekilde düz serin ve bantla ya da geçici sprey yapıştırıcıyla sabitleyin"
+          },
           "sized_to_hoop": {
             "text": "Kasnağı dolduracak şekilde boyutlandırıldı"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Hâlâ 12'den fazla iplik rengi içeriyor; sonuç orada temiz işlenmeyebilir"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Sabitleme dikişi"
+          },
+          "satin_edge": {
+            "text": "Saten kenar"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Aplike olarak kalsın, {width} mm saten kenarla."
         }
       }
     },

@@ -8306,6 +8306,15 @@
           "border_added": {
             "text": "Bordure de {mm} mm ajoutée pour la couture"
           },
+          "applique_added": {
+            "text": "Appliqué : une ligne de fixation, un arrêt, puis une bordure satin de {mm} mm. Rien n'est brodé à l'intérieur du contour"
+          },
+          "applique_trim": {
+            "text": "À l'arrêt, retire le cadre, coupe le tissu à moins de {mm} mm à l'extérieur des points de fixation et remets le cadre"
+          },
+          "applique_prepare": {
+            "text": "Avant de broder, pose le tissu bien à plat sur tout le contour, sur le stabilisateur, et maintiens-le avec du ruban adhésif ou de la colle en spray temporaire"
+          },
           "sized_to_hoop": {
             "text": "Taille ajustée pour remplir le cadre"
           },
@@ -8339,6 +8348,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Contient encore plus de 12 couleurs de fil ; le résultat risque de ne pas être net à cet endroit"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Points de fixation"
+          },
+          "satin_edge": {
+            "text": "Bordure satin"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Garde-le en appliqué avec une bordure satin de {width} mm."
         }
       }
     },

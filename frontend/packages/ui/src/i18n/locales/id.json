@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "Tepi {mm} mm ditambahkan untuk dijahit"
           },
+          "applique_added": {
+            "text": "Aplikasi: satu garis jahitan pengunci, berhenti, lalu tepi satin {mm} mm. Tidak ada yang dibordir di dalam kontur"
+          },
+          "applique_trim": {
+            "text": "Saat berhenti, lepas ram, potong kain paling jauh {mm} mm di luar jahitan pengunci, lalu pasang ram kembali"
+          },
+          "applique_prepare": {
+            "text": "Sebelum menyulam, letakkan kain rata menutupi seluruh kontur di atas stabilizer dan tahan dengan selotip atau perekat semprot sementara"
+          },
           "sized_to_hoop": {
             "text": "Ukuran disesuaikan agar memenuhi pemidangan"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Masih berisi lebih dari 12 warna benang; hasilnya mungkin tidak rapi di bagian itu"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Jahitan pengunci"
+          },
+          "satin_edge": {
+            "text": "Tepi satin"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Tetap sebagai aplikasi dengan tepi satin {width} mm."
         }
       }
     },

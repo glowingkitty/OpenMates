@@ -12427,18 +12427,18 @@ features:
     - app:design
     dev: enabled
     prod: enabled
-  assertions: 44
+  assertions: 45
   surfaces:
     web:
       status: partial
       source: tests
       intent: implemented
       assertions:
-        passing: 5
+        passing: 6
         failing: 0
         not_run: 23
         missing: 20
-        counted: 48
+        counted: 49
       key_tests:
       - frontend/apps/web_app/tests/components/design-editor.spec.ts
       - frontend/apps/web_app/tests/components/design-editor-performance.spec.ts
@@ -12470,8 +12470,8 @@ features:
         passing: 1
         failing: 0
         not_run: 6
-        missing: 17
-        counted: 24
+        missing: 18
+        counted: 25
       key_tests: []
       evidence: apple/OpenMates/Sources/Features/Embeds/Renderers/DesignEmbroideryEmbedRenderer.swift, app:design:search_icons
       e2e_tests:
@@ -12492,8 +12492,8 @@ features:
         passing: 1
         failing: 0
         not_run: 0
-        missing: 36
-        counted: 37
+        missing: 37
+        counted: 38
       key_tests: []
       evidence: openmates apps design search_icons|export-icon|embroidery
       e2e_tests: []
@@ -12520,11 +12520,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 23
+        passing: 24
         failing: 0
         not_run: 0
         missing: 7
-        counted: 30
+        counted: 31
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -12532,8 +12532,8 @@ features:
       - backend/tests/test_design_embroidery_skill.py
       - backend/tests/test_embroidery_geometry.py
       - backend/tests/test_figma_get_design_skill.py
-      - backend/tests/test_embroidery_sandbox_rules.py
-      unit_test_files: 11
+      - backend/tests/test_e2b_embroidery.py
+      unit_test_files: 12
     sdk_npm:
       status: implemented
       source: intent
@@ -12542,8 +12542,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 32
-        counted: 32
+        missing: 33
+        counted: 33
       key_tests: []
       evidence: sdk.design facade (npm)
       e2e_tests: []
@@ -12557,8 +12557,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 32
-        counted: 32
+        missing: 33
+        counted: 33
       key_tests: []
       evidence: sdk.design facade (py)
       e2e_tests: []

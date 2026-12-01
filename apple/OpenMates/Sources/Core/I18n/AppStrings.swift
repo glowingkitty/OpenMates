@@ -1618,6 +1618,7 @@ extension AppStrings {
     static func embroideryFabricName(_ fabric: String) -> String { embroidery("fabric_\(fabric)") }
     static var embroideryBorder: String { embroidery("border") }
     static func embroideryBorderMm(_ width: Int) -> String { embroidery("border_mm", ["width": String(width)]) }
+    static func embroideryStageName(_ stage: String) -> String { embroidery("stage.\(stage)") }
     static var embroideryDownload: String { embroidery("download") }
     static var embroideryDownloadAll: String { embroidery("download_all") }
     static var embroideryDownloadSingle: String { embroidery("download_single") }

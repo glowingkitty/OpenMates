@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "Přidán okraj {mm} mm pro přišití"
           },
+          "applique_added": {
+            "text": "Aplikace: přichycovací linka, zastavení a potom saténový okraj {mm} mm. Uvnitř obrysu se nic nevyšívá"
+          },
+          "applique_trim": {
+            "text": "Při zastavení sundejte rámeček, látku ostřihněte nejvýše {mm} mm za přichycením a rámeček nasaďte zpět"
+          },
+          "applique_prepare": {
+            "text": "Před vyšíváním položte látku rovně přes celý obrys na stabilizátor a upevněte ji páskou nebo dočasným lepicím sprejem"
+          },
           "sized_to_hoop": {
             "text": "Velikost upravena tak, aby vyplnila rámeček"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Stále obsahuje více než 12 barev nití; výsledek se tam nemusí vyšít čistě"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Přichycení"
+          },
+          "satin_edge": {
+            "text": "Saténový okraj"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Ponech aplikaci se saténovým okrajem {width} mm."
         }
       }
     },

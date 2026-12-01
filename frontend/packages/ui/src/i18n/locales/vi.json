@@ -8279,6 +8279,15 @@
           "border_added": {
             "text": "Đã thêm viền {mm} mm để may đính"
           },
+          "applique_added": {
+            "text": "Thêu đắp vải: một đường may cố định, dừng máy, rồi viền satin {mm} mm. Bên trong đường viền không thêu gì"
+          },
+          "applique_trim": {
+            "text": "Khi máy dừng, tháo khung, cắt vải cách ngoài đường may cố định tối đa {mm} mm rồi lắp khung lại"
+          },
+          "applique_prepare": {
+            "text": "Trước khi thêu, trải phẳng vải phủ toàn bộ đường viền trên lớp stabilizer và cố định bằng băng dính hoặc keo xịt tạm thời"
+          },
           "sized_to_hoop": {
             "text": "Đã chỉnh kích thước vừa kín khung thêu"
           },
@@ -8312,6 +8321,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Vẫn còn hơn 12 màu chỉ; kết quả có thể không thêu gọn ở đó"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Đường may cố định"
+          },
+          "satin_edge": {
+            "text": "Viền satin"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Giữ dạng thêu đắp vải với viền satin {width} mm."
         }
       }
     },
