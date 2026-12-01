@@ -1599,9 +1599,12 @@ def matching_distribution_certificate_id():
 
 
 def bundle_id_record_id(identifier):
-    query = urllib.parse.urlencode({"filter[identifier]": identifier, "limit": "1"})
+    # filter[identifier] also returns partial matches (org.openmates.app finds
+    # org.openmates.app.broadcast), so only an exact identifier counts.
+    query = urllib.parse.urlencode({"filter[identifier]": identifier, "limit": "200"})
     response = asc_request(f"bundleIds?{query}")
-    data = response.get("data", [])
+    data = [record for record in response.get("data", [])
+            if record.get("attributes", {}).get("identifier") == identifier]
     if not data:
         name = "OpenMates" if identifier == "org.openmates.app" else f"OpenMates {identifier.rsplit('.', 1)[-1]}"
         created = asc_request("bundleIds", method="POST", body={

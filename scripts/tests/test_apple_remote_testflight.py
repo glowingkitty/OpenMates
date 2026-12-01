@@ -464,3 +464,32 @@ def test_release_archive_disables_user_script_sandboxing_like_the_preflight() ->
     archive = release[release.index("archive_cmd = ["):release.index('"archive",\n]')]
     assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in archive
     assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in apple_remote.RELEASE_ARCHIVE_PREFLIGHT_SCRIPT
+
+
+def test_bundle_id_lookup_takes_only_the_exact_identifier() -> None:
+    """App Store Connect's filter[identifier] also returns partial matches (org.openmates.app finds
+    org.openmates.app.broadcast); a profile made for the wrong record fails the export."""
+    import urllib.parse
+
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    start = script.index("def bundle_id_record_id(identifier):")
+    source = script[start:script.index("\ndef ", start + 1)]
+    records = [
+        {"id": "broadcast", "attributes": {"identifier": "org.openmates.app.broadcast"}},
+        {"id": "nsmac", "attributes": {"identifier": "org.openmates.app.notification-servicemacos"}},
+        {"id": "app", "attributes": {"identifier": "org.openmates.app"}},
+        {"id": "ns", "attributes": {"identifier": "org.openmates.app.notification-service"}},
+    ]
+    calls = []
+
+    def asc_request(path, method="GET", body=None):
+        calls.append((path, method))
+        return {"data": records} if method == "GET" else {"data": {"id": "created"}}
+
+    namespace = {"urllib": urllib, "asc_request": asc_request, "bundle_id_platform": "IOS", "sys": sys}
+    exec(source, namespace)
+    lookup = namespace["bundle_id_record_id"]
+    assert lookup("org.openmates.app") == "app"
+    assert lookup("org.openmates.app.notification-service") == "ns"
+    assert lookup("org.openmates.app.watchkitapp") == "created"
+    assert calls[-1] == ("bundleIds", "POST")
