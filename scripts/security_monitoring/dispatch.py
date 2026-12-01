@@ -546,6 +546,24 @@ def run_fix_batch(settings: Settings, *, deps: Deps | None = None, store: Store 
             store.close()
 
 
+def run_dependabot_lane(settings: Settings, *, deps: Deps | None = None, store: Store | None = None,
+                        notifier: notify.Notifier | None = None, now: datetime | None = None, **kwargs: Any) -> dict[str, Any]:
+    """Daily deterministic Dependabot lane (dependabot_lane.run) with the fix runner's guards."""
+    from security_monitoring import dependabot_lane
+
+    owned = store is None
+    store = store or Store.open(settings.state_db, dry_run=settings.dry_run)
+    try:
+        dispatcher = Dispatcher(settings=settings, store=store, deps=deps or default_deps(),
+                                notifier=notifier or build_notifier(settings, store), now=now or datetime.now(timezone.utc))
+        summary = dependabot_lane.run(dispatcher, **kwargs)
+        summary["planned"] = dispatcher.report.planned
+        return summary
+    finally:
+        if owned:
+            store.close()
+
+
 def run_github_alerts(settings: Settings, *, store: Store | None = None, notifier: notify.Notifier | None = None,
                       now: datetime | None = None, **kwargs: Any) -> dict[str, Any]:
     """Refresh the GitHub Dependabot and secret scanning snapshot (github_alerts.run)."""
@@ -596,4 +614,4 @@ def run_hourly(settings: Settings, *, deps: Deps | None = None, store: Store | N
             store.close()
 
 
-__all__ = ["Deps", "Dispatcher", "RunReport", "build_notifier", "default_deps", "run_fix_batch", "run_github_alerts", "run_hourly", "run_image_report", "utc"]
+__all__ = ["Deps", "Dispatcher", "RunReport", "build_notifier", "default_deps", "run_dependabot_lane", "run_fix_batch", "run_github_alerts", "run_hourly", "run_image_report", "utc"]

@@ -369,6 +369,10 @@ Read this file before editing matching files.
 applies when you touch: `backend/scripts/debug.py`, `backend/scripts/debug_*.py`, `backend/core/api/app/routes/admin_debug.py`
 Read this file before editing matching files.
 
+## .claude/rules/dependency-security.md
+applies when you touch: `pnpm-lock.yaml`, `package.json`, `**/Cargo.lock`, `**/Cargo.toml`, `**/requirements*.txt`, `.github/dependabot.yml`, `scripts/security_monitoring/**`
+Read this file before editing matching files.
+
 ## .claude/rules/deployment.md
 applies when you touch: `scripts/promote_production_webapp.py`, `scripts/bump_alpha_version_line.py`, `deployment/**`
 Read this file before editing matching files.

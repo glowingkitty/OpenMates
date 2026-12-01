@@ -14924,6 +14924,14 @@ assertions:
     tests: []
     surfaces: {}
     current_direct_proof: false
+  security-monitoring.dependabot.daily-lane:
+    specification: architecture.security-monitoring@1
+    fingerprint: c5e55a0f0397a2d3657ca194ac84d52db72fdcf0a34930e0d72d4ea4a135d764
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
   security-monitoring.notifications.deterministic-dual-channel:
     specification: architecture.security-monitoring@1
     fingerprint: 7747a66ae00dc0836df69ca028b5506df303d03c2ba6eda80a29ae2db8010780

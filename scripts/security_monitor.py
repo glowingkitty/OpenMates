@@ -6,6 +6,7 @@ Commands:
   inventory                    regenerate and summarize the asset inventory
   digest                       send the daily monitoring digest and check watcher liveness
   fix-batch                    daily patch/minor security fix lane (7-day rule, dev only)
+  dependabot                   daily deterministic Dependabot lane: fix on dev, Tasks, one Discord notice
   image-scan                   daily scan of running image digests and their runtimes
   status                       show open incidents, lease and recent runs
   acknowledge <incident-id>    mark an incident acknowledged (no further carry-forward alerts)
@@ -65,6 +66,8 @@ def render_crontab(existing: str, project_root: Path) -> str:
         "# Daily running-image scan, then the patch/minor fix lane after the dev reboot window (04:00-06:00 Berlin).",
         f"10 5 * * * cd {root} && {env} /usr/bin/python3 scripts/security_monitor.py image-scan >> {log} 2>&1",
         f"30 5 * * * cd {root} && {env} /usr/bin/python3 scripts/security_monitor.py fix-batch >> {log} 2>&1",
+        "# Daily deterministic Dependabot lane (critical/high daily, medium/low Mondays; no AI unless a fix is due).",
+        f"50 5 * * * cd {root} && {env} /usr/bin/python3 scripts/security_monitor.py dependabot >> {log} 2>&1",
         END_MARKER,
     ]
     return "\n".join([*retained, "", *block]).strip() + "\n"
@@ -153,6 +156,18 @@ def cmd_fix_batch(settings: Settings) -> int:
     return 0
 
 
+def cmd_dependabot(settings: Settings) -> int:
+    lock = RunLock(settings)
+    lock.path = settings.state_dir / "fix-batch.lock"  # shared with fix-batch: one fix lane at a time
+    with lock as acquired:
+        if not acquired:
+            print(json.dumps({"outcome": "skipped", "reason": "another fix lane is still active"}))
+            return 0
+        summary = dispatch.run_dependabot_lane(settings)
+    print(json.dumps(summary, indent=1, sort_keys=True))
+    return 2 if summary.get("error") else 0
+
+
 def cmd_image_scan(settings: Settings) -> int:
     lock = RunLock(settings)
     lock.path = settings.state_dir / "image-scan.lock"
@@ -211,6 +226,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("inventory")
     commands.add_parser("digest")
     commands.add_parser("fix-batch")
+    commands.add_parser("dependabot")
     commands.add_parser("image-scan")
     commands.add_parser("status")
     acknowledge = commands.add_parser("acknowledge")
@@ -231,6 +247,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return cmd_image_scan(settings)
     if args.command == "fix-batch":
         return cmd_fix_batch(settings)
+    if args.command == "dependabot":
+        return cmd_dependabot(settings)
     if args.command == "status":
         return cmd_status(settings)
     if args.command == "acknowledge":

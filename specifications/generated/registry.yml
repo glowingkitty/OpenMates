@@ -88,7 +88,7 @@ specifications:
     version: 1
     status: draft
     path: architecture/security-monitoring
-    fingerprint: 6e98a098c915aa50b11578c7688f8e49f3bf4b940674a36aab1961c265b692a8
+    fingerprint: afd0f3e6bf78f6356d5af9362773f21f6a221cf3488e5a83c7ca1ff3de3f1a01
     required_applies_to:
     - cli
   architecture.security-reporting:
@@ -2380,6 +2380,13 @@ assertions:
     specification_id: architecture.security-monitoring
     type: security
     fingerprint: eadf86a506597560fe0e69125ebe50857862656d5a2067f73f4fd0b04a175d6c
+    required_applies_to:
+    - cli
+  security-monitoring.dependabot.daily-lane:
+    specification: architecture.security-monitoring@1
+    specification_id: architecture.security-monitoring
+    type: behavior
+    fingerprint: c5e55a0f0397a2d3657ca194ac84d52db72fdcf0a34930e0d72d4ea4a135d764
     required_applies_to:
     - cli
   security-monitoring.notifications.deterministic-dual-channel:

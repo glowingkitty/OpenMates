@@ -1,6 +1,6 @@
 # Automated security monitoring
 
-Contract: `specifications/architecture/security-monitoring` (approved).
+Contract: `specifications/architecture/security-monitoring`.
 Plan: `docs/plans/security-monitoring/plan.yml`.
 
 The system watches for security advisories, exploitation signals and vendor
@@ -72,3 +72,35 @@ flowchart TD
 - **Never silent.** Source failures, triage failures, failed or reverted fixes,
   stale host reports and a stopped watcher alert immediately. The daily digest
   proves liveness.
+
+## Daily Dependabot lane (owner decision 1 Dec)
+
+Goal: the owner can ignore GitHub's Dependabot emails. Entry point
+`scripts/security_monitor.py dependabot` (module
+`scripts/security_monitoring/dependabot_lane.py`), cron 05:50 UTC in the managed
+security-monitoring crontab block. It is deterministic; AI runs only inside a
+fix chat when a fix is due.
+
+1. Read the open Dependabot alerts (`gh api .../dependabot/alerts`), group them
+   per package; the target is the highest first-patched version of the group.
+2. Read the installed versions from the dev checkout's `pnpm-lock.yaml` and
+   `Cargo.lock` files. Already at or above the target on dev: skipped. The alert
+   stays open on GitHub until the next release PR reaches `main`.
+3. Critical and high: every day. Medium and low: Mondays only (weekly batch).
+4. Same-major bump that passes the 7-day release-age rule: one guarded fix chat
+   (`security-fix` skill via `autofix.run_fix`): own session, path guard,
+   isolated CI, `sessions.py deploy` to dev only, dev smoke check. Max
+   `autofixes_per_day` (3) shared with the other lanes. A package is tried once
+   per target version; a failed or refused try becomes a Task.
+5. Fixed version younger than 7 days: waits silently, retried daily.
+6. Major upgrade, no fixed version, GitHub Actions, failed fix: one OpenMates
+   Task per package (label `security`), created once.
+7. At most one Discord notice per day (`agent_question.py notice`), only when a
+   fix was deployed to dev or a new Task needs the owner. Otherwise silent.
+
+Never: merging to `main`, production deploys, Dependabot PR branches (the repo
+allows only `dev` and `main`, so automated security-update PRs stay off;
+`.github/dependabot.yml` lists npm, pip, cargo, docker and GitHub Actions with
+`open-pull-requests-limit: 0` so every manifest is scanned). Outside PRs stay
+suggestions. Dry run: `python3 scripts/security_monitor.py --dry-run dependabot`.
+Tests: `scripts/tests/test_security_monitoring_dependabot_lane.py`.
