@@ -493,3 +493,18 @@ def test_bundle_id_lookup_takes_only_the_exact_identifier() -> None:
     assert lookup("org.openmates.app.notification-service") == "ns"
     assert lookup("org.openmates.app.watchkitapp") == "created"
     assert calls[-1] == ("bundleIds", "POST")
+
+
+def test_ios_release_signs_every_shipped_ios_bundle_id() -> None:
+    """Each embedded iOS target needs its own App Store profile, or the export fails."""
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    ios_block = script[script.index('if target_platform == "ios"'):script.index('elif target_platform == "macos"')]
+    pbxproj = (MODULE_PATH.parents[1] / "apple/OpenMates.xcodeproj/project.pbxproj").read_text()
+    shipped = {
+        match.strip('"')
+        for match in re.findall(r"PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);", pbxproj)
+        if not match.strip('"').endswith(("tests", "macos"))
+    }
+    assert shipped
+    for identifier in sorted(shipped):
+        assert f'"{identifier}",' in ios_block, identifier

@@ -1197,6 +1197,8 @@ if target_platform == "ios":
         "org.openmates.app",
         "org.openmates.app.share",
         "org.openmates.app.notification-service",
+        "org.openmates.app.notification-content",
+        "org.openmates.app.broadcast",
         "org.openmates.app.widget",
         "org.openmates.app.watch",
     )
