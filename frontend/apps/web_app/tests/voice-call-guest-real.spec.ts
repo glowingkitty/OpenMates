@@ -25,6 +25,10 @@ const PHONE = process.env.VOICE_GUEST_REAL_PHONE === '1';
 // VOICE_GUEST_REAL_AFTER_LOGOUT=1 signs the test account in and out in the same tab first
 // (the call then starts in a tab that was signed in a moment ago, as after a real logout).
 const AFTER_LOGOUT = process.env.VOICE_GUEST_REAL_AFTER_LOGOUT === '1';
+// VOICE_GUEST_REAL_STALE_COOKIE=1 is a returning visitor: the browser still holds an old
+// login cookie whose session no longer exists anywhere (issue 9PTE6, 1 Dec: the server
+// refused such a call with 403 and the call bar vanished right after it appeared).
+const STALE_COOKIE = process.env.VOICE_GUEST_REAL_STALE_COOKIE === '1';
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
 const test = withProofAudio(playwrightTest);
 test.use({
@@ -55,6 +59,11 @@ test.describe('guest voice call on a real host', () => {
     try {
       expect(voiceWav && fs.existsSync(voiceWav), 'generated microphone question').toBe(true);
       if (!AFTER_LOGOUT) expect(await page.context().cookies(), 'fresh context has no cookies').toEqual([]);
+      if (STALE_COOKIE) {
+        const apiOrigin = new URL(BASE_URL).origin.replace('://app.', '://api.');
+        const stale = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
+        await page.context().addCookies([{ name: 'auth_refresh_token', value: stale, url: apiOrigin, secure: true, httpOnly: true, sameSite: 'Lax' }]);
+      }
       await page.addInitScript(() => {
         const proof = Object.assign(window, { __guestVoiceAudioFinished: 0 });
         const play = HTMLMediaElement.prototype.play;

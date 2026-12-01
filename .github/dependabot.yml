@@ -1,8 +1,10 @@
 version: 2
 
 # Version-update pull requests are intentionally disabled: this repository only
-# permits dev and main branches. Vulnerability alerts and the repository's
-# deterministic security scanners remain enabled without creating Git refs.
+# permits dev and main branches. Dependabot alerts stay on and every ecosystem is
+# listed so GitHub scans all manifests; the dev server's daily Dependabot lane
+# (scripts/security_monitor.py dependabot, docs/architecture/infrastructure/
+# security-monitoring.md) applies critical/high fixes on dev instead of PRs.
 updates:
   - package-ecosystem: npm
     directory: /
@@ -53,6 +55,20 @@ updates:
       timezone: Etc/UTC
     open-pull-requests-limit: 0
     labels: [dependencies, python]
+    cooldown: *safe-cooldown
+
+  - package-ecosystem: cargo
+    directories:
+      - /
+      - /scripts/native_cli_session_import
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:45"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 0
+    labels: [dependencies, rust]
     cooldown: *safe-cooldown
 
   - package-ecosystem: docker

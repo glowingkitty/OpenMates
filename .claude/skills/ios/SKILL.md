@@ -87,7 +87,9 @@ operation's required reserve. If space is insufficient, or an operation reports
 disk exhaustion, automatically inspect build caches and old worktrees, safely
 reclaim verified disposable data, then resume the interrupted work. The user's
 standing authorization covers this safe cleanup; do not ask again for identified
-reproducible caches or coordinator-approved obsolete worktrees.
+reproducible caches or coordinator-approved obsolete worktrees. Rebuildable build output
+(Cargo `target/` incl. `target/apple-core`, DerivedData, old
+`.runtime/testflight-build-*` folders) is deleted without asking (owner, 1 Dec).
 
 Resolve each candidate path and check session ownership, running jobs and open
 handles before deletion. Prefer inactive repository-local DerivedData,

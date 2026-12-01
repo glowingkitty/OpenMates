@@ -32,7 +32,12 @@ change and its lockfile (code changes, a new major of a sibling package):
 decision. Sibling packages named in `mitigation` that must move together
 (for example an SDK pinning its API package) may be bumped in the same files.
 Rust crates: `python3 scripts/heavy_slot.py run -- cargo update -p <crate> --precise <version>`
-in the directory of the `Cargo.lock` named in `target_files`.
+in the directory of the `Cargo.lock` named in `target_files`. If `--precise` lands
+on a different version, pin `=<version>` in the Cargo.toml for the update, then
+restore the range, and check new transitive crates against the 7-day rule.
+Requests with `"source": "dependabot"` come from the daily Dependabot lane:
+`incident_ids` name GitHub alerts, and npm transitive fixes go into the root
+`package.json` `pnpm.overrides` (minimal pin) plus `pnpm-lock.yaml`.
 
 ## Steps
 1. `python3 scripts/sessions.py start --mode bug --task "security fix <advisory id>"`;

@@ -15,6 +15,25 @@ for bundled Whistle support. Keep the defaults and explicit target overrides in
 app/extension minimum versions in archive receipts. The pinned Whistle device
 libraries retain their original 26.2 Mach-O deployment metadata.
 
+## Watch app size limit
+
+App Store Connect rejects the iOS build when the embedded Watch app is over 75 MB
+after app thinning (ITMS-90389; iOS build 101 was 76-77 MB). Both release paths
+(`apple_remote.py` preflight and TestFlight archive, `apple_testflight_release.py`)
+run `scripts/apple_watch_thinned_size.py` on the iOS archive and stop before upload
+above 70 MB. It counts each Mach-O at its largest architecture slice plus every
+other file, an upper bound of the thinned variant. What keeps the Watch small:
+
+- Release Watch target: Swift `-Osize` whole-module, `-Os` for the ObjC++ bridge,
+  dead-code stripped, installed product stripped, dSYM only in the archive.
+- Rust core for `watchos` Release uses the `apple-watch` Cargo profile (`z`, fat LTO,
+  one codegen unit, crypto/KDF crates at 3, unwinding kept for UniFFI errors).
+- The "Bundle Watch locales" phase (`apple/OpenMatesWatch/bundle_watch_locales.py`)
+  ships only the i18n keys the Watch sources reference (about 1.7 MB instead of
+  23.9 MB for 21 languages). A new `WatchLocalization.text("ns.key")` literal is
+  picked up automatically; a key built at runtime needs a literal prefix
+  (`"ns.sub.\(id)"`) or a namespace in `SERVER_NAMESPACES`.
+
 ## Prepare once
 
 - Freeze implementation before archive creation. One owner runs Xcode and owns

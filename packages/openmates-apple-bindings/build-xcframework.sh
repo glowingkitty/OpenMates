@@ -14,7 +14,9 @@
 #   --xcode-phase        Xcode pre-build script phase: build ONE static library
 #                        for the active PLATFORM_NAME/ARCHS (lipo for several
 #                        archs) into $DERIVED_FILE_DIR/OpenMatesCore/, always in
-#                        release (debug Argon2id is unusably slow). Cargo and
+#                        release (debug Argon2id is unusably slow; a Release
+#                        watchOS device build uses the size-optimised
+#                        apple-watch profile). Cargo and
 #                        rustup homes default to <repo>/.tmp/apple-core-{cargo,rustup}.
 #   --update-bindings    regenerate the committed bindings in apple/OpenMatesCore
 #                        (Swift, C header, modulemap) from a host build (any OS)
@@ -79,7 +81,7 @@ while (($#)); do
     --debug) profile=debug ;;
     --test-support) test_support=true ;;
     --framework-dir) shift; framework_dir="${1:?--framework-dir needs a directory}" ;;
-    -h|--help) sed -n '2,42p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,44p' "$0"; exit 0 ;;
     -*) echo "Unknown option: $1" >&2; exit 2 ;;
     *) [[ -z "$swift_out" ]] || { echo "Only one output directory is accepted." >&2; exit 2; }; swift_out="$1" ;;
   esac
@@ -113,8 +115,14 @@ if "$test_support"; then feature_flag=(--features test-support); fi
 
 # The phase must never ship a dev-profile core; generation only needs metadata,
 # so it shares the dev-profile build of the uniffi-bindgen run.
+# A Release watchOS device build uses the size-optimised apple-watch profile
+# (Cargo.toml): App Store Connect caps the thinned Watch app at 75 MB.
 case "$mode" in
-  xcode-phase) profile=release ;;
+  xcode-phase)
+    profile=release
+    if [[ "${PLATFORM_NAME:-}" == watchos && "${CONFIGURATION:-}" == Release ]]; then
+      profile=apple-watch
+    fi ;;
   update-bindings|check-bindings) profile=debug ;;
 esac
 
@@ -153,7 +161,11 @@ if command -v rustup >/dev/null 2>&1; then
   cargo_tc=("+$rust_toolchain")
 fi
 profile_flag=()
-[[ "$profile" == release ]] && profile_flag=(--release)
+case "$profile" in
+  release) profile_flag=(--release) ;;
+  debug) ;;
+  *) profile_flag=(--profile "$profile") ;;
+esac
 
 # cargo build of the static library for one target ("" = host).
 build_lib() {

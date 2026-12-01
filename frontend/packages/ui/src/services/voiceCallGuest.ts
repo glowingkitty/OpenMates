@@ -351,6 +351,8 @@ class GuestVoiceCallController implements VoiceCallControllerLike {
   }
 
   private fail(code: string): void {
+    // Issue reports carry the console; without this line a refused call left no trace (9PTE6).
+    console.warn('[guestVoiceCall] Call failed:', code);
     this.generation++;
     this.release(true);
     this.update({ status: 'error', error: code, assistantSpeaking: false, userSpeaking: false, liveTranscript: null });

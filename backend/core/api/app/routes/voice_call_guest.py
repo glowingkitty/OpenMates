@@ -127,7 +127,10 @@ async def _refused_credentials(websocket: WebSocket) -> bool:
 
     Browsers can keep the domain login cookie after a logout (30 Nov), so a
     signed-out visitor still sends it. The guest call never reads the cookie;
-    it only refuses an active session. Unknown or unverifiable states fail closed.
+    it only refuses an active session. A cookie without a session ledger row
+    (an old or cleaned-up login, issue 9PTE6 on 1 Dec) is live only while the
+    session cache still maps it to a user, the same test normal sign-in uses for
+    pre-ledger sessions. Unverifiable states fail closed.
     """
     if "token" in websocket.query_params or "authorization" in websocket.headers:
         return True
@@ -135,10 +138,12 @@ async def _refused_credentials(websocket: WebSocket) -> bool:
     if refresh_token is None:
         return False
     try:
-        await get_session_state(websocket.app.state.directus_service, token_hash(refresh_token))
+        state = await get_session_state(websocket.app.state.directus_service, token_hash(refresh_token))
     except HTTPException as error:
         return error.status_code != status.HTTP_401_UNAUTHORIZED
-    return True
+    if state is not None:
+        return True
+    return await websocket.app.state.cache_service.get_user_by_token(refresh_token) is not None
 
 
 async def _provider(websocket: WebSocket) -> Any:
@@ -190,6 +195,7 @@ async def guest_voice_call(websocket: WebSocket) -> None:
     from backend.core.api.app.utils.server_mode import validate_request_domain
 
     if await _refused_credentials(websocket):
+        logger.info("Guest voice call refused: an active sign-in was sent")
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Credentials not allowed")
         return
     if not _origin_is_allowed(websocket):

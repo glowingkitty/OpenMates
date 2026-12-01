@@ -2064,6 +2064,27 @@ def assert_ios_archive_embeds_watch_companion():
     print("archive_watch_companion=passed")
 
 
+WATCH_SIZE_STATUS = "archive_status"
+
+# A cold Release archive (no Cargo target, e.g. after the low-disk cleanup) builds the
+# Rust core for iOS and, with fat LTO (apple-watch profile), for the Watch device; it
+# exceeded 30 minutes in request c898dd1e. The release archive itself allows 45 minutes.
+ARCHIVE_TIMEOUT_SECONDS = 60 * 60
+
+
+def assert_ios_archive_watch_thinned_size():
+    # ITMS-90389: App Store Connect rejects the iOS build when the Watch app is over 75 MB
+    # after thinning (iOS build 101: 76-77 MB). scripts/apple_watch_thinned_size.py bounds the
+    # thinned size from the archive; fail above its 70 MB limit, before anything is uploaded.
+    if target_platform != "ios":
+        return
+    result = subprocess.run([sys.executable, "scripts/apple_watch_thinned_size.py", str(archive_path)],
+                            capture_output=True, text=True, timeout=300)
+    print(result.stdout.strip() or result.stderr.strip()[-2000:])
+    if result.returncode != 0:
+        print("%s=watch_over_thinned_size_limit" % WATCH_SIZE_STATUS)
+        sys.exit(1)
+
 
 preflight_signing()
 build_translations()
@@ -2142,7 +2163,7 @@ if target_platform == "watchos":
     ]
 
 print("archive_status=started")
-archive = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=1800)
+archive = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=ARCHIVE_TIMEOUT_SECONDS)
 if archive.returncode != 0:
     print_tail("archive_status", archive.stdout + archive.stderr, derived)
     sys.exit(archive.returncode)
@@ -2197,6 +2218,7 @@ repair_ios_onnx_minimum_os()
 stamp_unsigned_macos_archive_entitlements()
 assert_ios_archive_passkey_entitlements()
 assert_ios_archive_embeds_watch_companion()
+assert_ios_archive_watch_thinned_size()
 
 export_cmd = [
     "xcodebuild",
@@ -2333,6 +2355,26 @@ def assert_ios_archive_embeds_watch_companion():
         print("release_archive_preflight=invalid_watch_companion")
         sys.exit(1)
 
+WATCH_SIZE_STATUS = "release_archive_preflight"
+
+# A cold Release archive (no Cargo target, e.g. after the low-disk cleanup) builds the
+# Rust core for iOS and, with fat LTO (apple-watch profile), for the Watch device; it
+# exceeded 30 minutes in request c898dd1e. The release archive itself allows 45 minutes.
+ARCHIVE_TIMEOUT_SECONDS = 60 * 60
+
+def assert_ios_archive_watch_thinned_size():
+    # ITMS-90389: App Store Connect rejects the iOS build when the Watch app is over 75 MB
+    # after thinning (iOS build 101: 76-77 MB). scripts/apple_watch_thinned_size.py bounds the
+    # thinned size from the archive; fail above its 70 MB limit, before anything is uploaded.
+    if target_platform != "ios":
+        return
+    result = subprocess.run([sys.executable, "scripts/apple_watch_thinned_size.py", str(archive_path)],
+                            capture_output=True, text=True, timeout=300)
+    print(result.stdout.strip() or result.stderr.strip()[-2000:])
+    if result.returncode != 0:
+        print("%s=watch_over_thinned_size_limit" % WATCH_SIZE_STATUS)
+        sys.exit(1)
+
 try:
     archive_cmd = [
         "xcodebuild", "-project", "apple/OpenMates.xcodeproj", "-scheme", scheme_name,
@@ -2344,11 +2386,12 @@ try:
         "ENABLE_USER_SCRIPT_SANDBOXING=NO",
         "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "archive",
     ]
-    result = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=1800)
+    result = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=ARCHIVE_TIMEOUT_SECONDS)
     if result.returncode != 0:
         fail("archive_failed", result)
     assert_ios_archive_passkey_entitlements()
     assert_ios_archive_embeds_watch_companion()
+    assert_ios_archive_watch_thinned_size()
     print(f"release_archive_preflight=passed:{target_platform}")
 finally:
     shutil.rmtree(derived, ignore_errors=True)

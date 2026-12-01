@@ -25441,7 +25441,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 19
+  assertions: 20
   surfaces:
     web:
       status: not_planned
@@ -25483,8 +25483,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 19
-        counted: 19
+        missing: 20
+        counted: 20
       key_tests: []
       evidence: openmates server monitoring run|status|digest
       e2e_tests: []

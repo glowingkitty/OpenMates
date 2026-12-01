@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Iterable, Sequence
 
 import apple_remote
+import apple_watch_thinned_size
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +39,7 @@ VERSION_PATTERN = re.compile(r"(?m)^\s*MARKETING_VERSION:\s*[\"']?([^\s\"']+)")
 BUILD_PATTERN = re.compile(r"(?m)^\s*CURRENT_PROJECT_VERSION:\s*(\d+)")
 SOURCE_INPUTS = (
     "scripts/apple_testflight_release.py",
+    "scripts/apple_watch_thinned_size.py",
     "package.json",
     "pnpm-lock.yaml",
     "apple/project.yml",
@@ -340,6 +342,16 @@ def validate_archive(path: Path, platform: str, version: str, build_number: int)
         require_equal(watch.get("WKCompanionAppBundleIdentifier"), BUNDLE_ID, "Watch companion bundle ID")
         require_equal(watch.get("CFBundleShortVersionString"), version, "Watch marketing version")
         require_equal(str(watch.get("CFBundleVersion")), str(build_number), "Watch build number")
+        # ITMS-90389: App Store Connect rejects a Watch app over 75 MB after thinning
+        # (iOS build 101: 76-77 MB). Fail above the 70 MB bound before any upload.
+        size = apple_watch_thinned_size.measure(watch_apps[0])
+        limit = apple_watch_thinned_size.LIMIT_MB * apple_watch_thinned_size.MB
+        print(f"stage=watch-thinned-size bytes={size['thinned_bytes']} limit_mb={apple_watch_thinned_size.LIMIT_MB:g}")
+        if int(size["thinned_bytes"]) > limit:
+            raise ReleaseError(
+                f"Watch app is {int(size['thinned_bytes']) / apple_watch_thinned_size.MB:.1f} MB after thinning; "
+                f"the release limit is {apple_watch_thinned_size.LIMIT_MB:g} MB (App Store Connect rejects over 75 MB)"
+            )
     return archive_identity(path, platform)
 
 

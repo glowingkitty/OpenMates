@@ -1329,7 +1329,6 @@
 		95F7280057E7CBFFD9B7BA3E /* ProjectFileReviewCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55442FC6ABFB4B7869DB0F03 /* ProjectFileReviewCoordinator.swift */; };
 		9601438D78C89EBA2F77B00A /* NativeEmbedActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8165D086CAC2C802FEDF6D7 /* NativeEmbedActions.swift */; };
 		963C393DC2ABB11F7DC76998 /* CalledMediaInputRetentionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90A4A718B2272F52376173 /* CalledMediaInputRetentionTests.swift */; };
-		96723D3853255CD2B6E3C52F /* i18n in Resources */ = {isa = PBXBuildFile; fileRef = DCEEF6D091969B0BDB9DA1A9 /* i18n */; };
 		96776122A45515CC6F39C899 /* WhistleBundledAsset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 680E6F8C603038B76569196D /* WhistleBundledAsset.swift */; };
 		970F714FA8D6B70D27C6CDD3 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C81AB019DC95300C00108EE /* ChatView.swift */; };
 		199263AAE5326B0747812821 /* ChatTranscriptNativeList.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4C02F56CE75CCA56FCACC46 /* ChatTranscriptNativeList.swift */; };
@@ -5546,6 +5545,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				81999E3BDD34B2ABE6146F53 /* Sources */,
 				E4AADAE2C1C09C942448A0E1 /* Resources */,
 				7D3144FBB7A92C8B179ED06B /* Frameworks */,
+				659C4B4E301EBF29DCEC3447 /* Bundle Watch locales */,
 			);
 			buildRules = (
 			);
@@ -5835,7 +5835,6 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				5C7E79C442F0B12CC216756E /* Icons.xcassets in Resources */,
 				35A1F466A38A16AEB49D46E2 /* Whistle in Resources */,
 				2BE9F92CBEB29EC50F786D43 /* example_chats in Resources */,
-				96723D3853255CD2B6E3C52F /* i18n in Resources */,
 				6B9062CB6C8386B930F15C75 /* modelsMetadata.json in Resources */,
 				94BEB9C17BBE7173C2245C54 /* PrivacyInfo.xcprivacy in Resources */,
 				AB488E253F95FFBC63890B58 /* watch-whisper-tiny.json in Resources */,
@@ -6037,6 +6036,25 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "python3 \"${PROJECT_DIR}/LocalModelBridge/prepare.py\"";
+		};
+		659C4B4E301EBF29DCEC3447 /* Bundle Watch locales */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle Watch locales";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "python3 \"${PROJECT_DIR}/OpenMatesWatch/bundle_watch_locales.py\" --output \"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/i18n\"";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -8337,6 +8355,9 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				ASSETCATALOG_COMPILER_APPICON_NAME = WatchAppIcon;
 				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
 				CODE_SIGN_ENTITLEMENTS = OpenMatesWatch/OpenMatesWatch.entitlements;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				GCC_OPTIMIZATION_LEVEL = s;
 				"GCC_PREPROCESSOR_DEFINITIONS[sdk=watchos*]" = "$(inherited) OM_WHISTLE_NATIVE=1";
 				GENERATE_PKGINFO_FILE = YES;
 				INFOPLIST_FILE = OpenMatesWatch/Info.plist;
@@ -8348,9 +8369,13 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				PRODUCT_NAME = OpenMatesWatch;
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = YES;
+				STRIP_STYLE = all;
+				STRIP_SWIFT_SYMBOLS = YES;
 				"SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=watchos*]" = "$(inherited) OM_WHISTLE_NATIVE";
 				SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/WhistleBridge $(PROJECT_DIR)/OpenMatesCore/include/OpenMatesCoreFFI";
-				SWIFT_OPTIMIZATION_LEVEL = "-Owholemodule";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 26.2;
@@ -8714,7 +8739,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				MACOSX_DEPLOYMENT_TARGET = 26.2;
-				MARKETING_VERSION = 0.34.0;
+				MARKETING_VERSION = 0.35.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -8911,7 +8936,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
 				MACOSX_DEPLOYMENT_TARGET = 26.2;
-				MARKETING_VERSION = 0.34.0;
+				MARKETING_VERSION = 0.35.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
