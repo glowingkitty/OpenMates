@@ -19474,6 +19474,19 @@
       }
     },
     {
+      "long": "worker-mode",
+      "arity": "value",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/worker_layout.rs",
+          "line": 1,
+          "symbol": "resolve"
+        }
+      ]
+    },
+    {
       "long": "workflow-id",
       "arity": "value",
       "repeatable": true,
@@ -53227,7 +53240,8 @@
         "api-url",
         "help",
         "json",
-        "profile"
+        "profile",
+        "worker-mode"
       ],
       "source_locations": [
         {

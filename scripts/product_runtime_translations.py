@@ -20,6 +20,8 @@ TRANSLATION_SERVICES = frozenset({
     "core-worker", "reminder-worker", "user-init-worker", "user-tasks-worker",
     "app-ai-worker", "app-ai-routing-worker", "app-images-worker", "app-music-worker", "app-videos-worker",
     "app-pdf-worker", "app-docs-worker", "app-code-worker", "app-social-media-worker",
+    "interactive-worker", "lite-interactive-worker", "background-worker",
+    "user-work-worker", "heavy-worker", "lite-background-worker",
 })
 ARTIFACT_FORMAT_VERSION = 3
 MANIFEST_NAME = "manifest.json"

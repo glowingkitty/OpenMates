@@ -220,20 +220,32 @@ test('self-host update completes setup before target email consumers run', async
  expect(updateStatus.targetImageTag).toBe(tag);
  expect(updateStatus.step).toBe('completion-email');
  expect(updateStatus.runtimeCompletedAt).toBeTruthy();
- const plan = JSON.parse(runOpenMatesServer(['update', '--image-tag', tag, '--services', 'api', '--dry-run', '--json']));
+ const nativeCli = process.env.OPENMATES_NATIVE_CLI_PATH;
+ const nativeStateDir = process.env.OPENMATES_NATIVE_STATE_DIR;
+ if (!nativeCli || !nativeStateDir) throw new Error('The image-mode fixture must provide the native CLI and state directory');
+ const plan = JSON.parse(execFileSync(nativeCli, [
+  '--state-dir', nativeStateDir, 'server', 'update', '--path', SELFHOST_INSTALL_PATH,
+  '--image-tag', tag, '--services', 'api', '--dry-run', '--json'
+ ], { encoding: 'utf-8' }));
+ const worker = 'background-worker';
+ const required = ['api', worker, 'task-scheduler'];
  expect(plan.coreSetupGate).toEqual({
   required: true,
-  stopServices: ['api', 'task-worker', 'task-scheduler'],
+  stopServices: required,
   setupService: 'cms-setup',
   failurePolicy: 'keep-email-consumers-stopped'
  });
- expect(plan.selectedServices).toEqual(['api', 'task-worker', 'task-scheduler']);
+ expect(plan.selectedServices).toEqual(required);
  const setup = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .State}}', 'cms-setup'], { encoding: 'utf-8' }));
  expect(setup.Status).toBe('exited');
  expect(setup.ExitCode).toBe(0);
- for (const service of ['api', 'task-worker', 'task-scheduler']) {
-  const state = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .State}}', service], { encoding: 'utf-8' }));
-  const image = execFileSync('docker', ['inspect', '--format', '{{.Config.Image}}', service], { encoding: 'utf-8' }).trim();
+ for (const service of required) {
+  const container = service === worker
+   ? execFileSync('docker', ['ps', '-q', '--filter', 'label=com.docker.compose.project=openmates-core', '--filter', `label=com.docker.compose.service=${worker}`], { encoding: 'utf-8' }).trim()
+   : service;
+  expect(container).toBeTruthy();
+  const state = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .State}}', container], { encoding: 'utf-8' }));
+  const image = execFileSync('docker', ['inspect', '--format', '{{.Config.Image}}', container], { encoding: 'utf-8' }).trim();
   expect(state.Status, `${service} must run after setup`).toBe('running');
   expect(image, `${service} must use the target image`).toContain(`:${tag}`);
  }

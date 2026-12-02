@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.assistant-response-speech
-version: 10
+version: 11
 status: approved
 title: Assistant Response Speech
 summary: >
@@ -356,6 +356,10 @@ models:
       constraints: {localized_speak_response_label_visible_on_hover: true, localized_speak_response_label_visible_on_keyboard_focus: true, touch_accessible_name_required: true, smooth_width_transition: true}
 
 assertions:
+  - id: assistant-speech.delivery.separate-media-queue
+    type: invariant
+    must: Queued assistant speech is dispatched to interactive capacity so music generation cannot hold it behind the media queue.
+    depends_on: [examples.speech_queue_isolation]
   - id: assistant-speech.preference.chat-scoped-default-off
     type: behavior
     must: Auto speak response is off for a chat until the user enables it, remains enabled only for that chat until explicitly disabled, and synchronizes as an encrypted chat-scoped preference across the user's first-party clients without enabling unrelated chats.

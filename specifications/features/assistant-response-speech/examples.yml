@@ -1,5 +1,11 @@
 schema_version: 1
-specification: feature.assistant-response-speech@10
+specification: feature.assistant-response-speech@11
+
+speech_queue_isolation:
+  - id: speak-while-music-is-running
+    given: A music generation task occupies the media worker.
+    when: A user asks the assistant to read a reply aloud.
+    then: The queued speech request can start on the interactive worker while music generation continues.
 
 preferences:
   - id: manual-enable-affects-current-chat-only

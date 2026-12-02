@@ -23,6 +23,7 @@ from backend.apps.audio.assistant_speech.persistence import (
     invalidate_speech_segment,
     safe_segment_status,
 )
+from backend.core.api.app.tasks.assistant_speech_routing import SPEECH_SEGMENT_QUEUE
 from backend.apps.audio.assistant_speech.voice_profiles import resolve_assistant_voice_profile
 from backend.apps.audio.assistant_speech.worker import generate_speech_segment
 from backend.apps.audio.pricing import calculate_assistant_response_speech_credits, estimate_speech_duration_seconds
@@ -59,7 +60,7 @@ async def _delete_generated_speech_asset(task: BaseServiceTask, generated_asset_
     )
 
 
-@app.task(bind=True, name="apps.audio.tasks.assistant_speech_segment", base=BaseServiceTask, queue="app_music", soft_time_limit=180, time_limit=210)
+@app.task(bind=True, name="apps.audio.tasks.assistant_speech_segment", base=BaseServiceTask, queue=SPEECH_SEGMENT_QUEUE, soft_time_limit=180, time_limit=210)
 def assistant_speech_segment_task(self: BaseServiceTask, arguments: dict[str, Any]) -> dict[str, object]:
     """Generate exactly one approved assistant speech segment."""
     async def run() -> dict[str, object]:

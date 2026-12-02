@@ -35,6 +35,12 @@ EXPECTED_WORKER_QUEUES = {
 }
 
 
+GROUPED_QUEUE_CHECKS = {
+    "background-worker": ("task-worker", "user-init-worker", "core-worker", "reminder-worker"),
+    "user-work-worker": ("user-tasks-worker",),
+}
+
+
 class CloudOverlayBootError(RuntimeError):
     pass
 
@@ -89,6 +95,23 @@ def _docker_env(container_name: str) -> dict[str, str]:
     return dict(item.split("=", 1) for item in env_values if "=" in item)
 
 
+def _running_group_containers(service: str) -> list[str]:
+    result = subprocess.run(
+        [
+            "docker", "ps", "-q",
+            "--filter", "label=com.docker.compose.project=openmates-core",
+            "--filter", f"label=com.docker.compose.service={service}",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    if result.returncode:
+        raise CloudOverlayBootError(f"Could not list replicas of {service}")
+    return result.stdout.split()
+
+
 def _check_cli_overlay_containers() -> list[str]:
     findings: list[str] = []
     api_env = _docker_env("api")
@@ -98,19 +121,22 @@ def _check_cli_overlay_containers() -> list[str]:
         raise CloudOverlayBootError("api container does not have the OpenMatesCloud overlay marker")
     findings.append("api overlay env present")
 
-    for container_name in ("task-worker", "user-init-worker", "core-worker", "user-tasks-worker", "reminder-worker", "task-scheduler"):
-        env = _docker_env(container_name)
-        if env.get(OVERLAY_PACKAGE_ENV) != EXPECTED_OVERLAY_PACKAGE:
-            raise CloudOverlayBootError(f"{container_name} missing OpenMatesCloud overlay marker")
-        findings.append(f"{container_name} overlay env present")
+    required = {name: ([name], queues) for name, queues in EXPECTED_WORKER_QUEUES.items()}
+    for group, legacy in GROUPED_QUEUE_CHECKS.items():
+        if containers := _running_group_containers(group):
+            queues = set().union(*(required.pop(name)[1] for name in legacy))
+            required[group] = (containers, queues)
+    required["task-scheduler"] = (["task-scheduler"], set())
 
-    for container_name, expected_queues in EXPECTED_WORKER_QUEUES.items():
-        worker_queues = set((_docker_env(container_name).get("CELERY_QUEUES") or "").split(","))
-        if not expected_queues.issubset(worker_queues):
-            raise CloudOverlayBootError(
-                f"{container_name} is missing required queues: {sorted(expected_queues)}"
-            )
-        findings.append(f"{container_name} required queues present")
+    for service, (containers, queues) in required.items():
+        for container in containers:
+            env = _docker_env(container)
+            if env.get(OVERLAY_PACKAGE_ENV) != EXPECTED_OVERLAY_PACKAGE:
+                raise CloudOverlayBootError(f"{service} missing OpenMatesCloud overlay marker")
+            actual = set((env.get("CELERY_QUEUES") or "").split(","))
+            if missing := queues - actual:
+                raise CloudOverlayBootError(f"{service} is missing required queues: {sorted(missing)}")
+        findings.append(f"{service} overlay env and queue checks passed")
     return findings
 
 

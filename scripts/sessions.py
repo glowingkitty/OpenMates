@@ -9298,7 +9298,7 @@ def _translation_mount_mismatches(checkout_root: Path, overlay: Path) -> set[str
     """Find live consumers requiring recreation to adopt the selected artifact."""
     expected = str((overlay.parent / "locales").resolve())
     rc, stdout, stderr = _run_cmd(
-        _docker_compose_command("config", "--format", "json", checkout_root=checkout_root),
+        _docker_compose_command("--profile", "*", "config", "--format", "json", checkout_root=checkout_root),
         cwd=str(checkout_root),
     )
     if rc != 0:
@@ -9348,7 +9348,7 @@ def _translation_mount_mismatches(checkout_root: Path, overlay: Path) -> set[str
 
 def available_docker_services(checkout_root: Path = CONTROL_PLANE_ROOT) -> set[str]:
     rc, stdout, stderr = _run_cmd(
-        _docker_compose_command("config", "--services", checkout_root=checkout_root),
+        _docker_compose_command("--profile", "*", "config", "--services", checkout_root=checkout_root),
         cwd=str(checkout_root),
     )
     if rc != 0:
@@ -9512,7 +9512,7 @@ def _strict_running_backend_consumers(checkout_root: Path) -> set[str]:
 def _configured_backend_mount_services(checkout_root: Path) -> set[str]:
     """Return Compose services that are expected to mount product backend code."""
     rc, stdout, stderr = _run_cmd(
-        _docker_compose_command("config", "--format", "json", checkout_root=checkout_root),
+        _docker_compose_command("--profile", "*", "config", "--format", "json", checkout_root=checkout_root),
         cwd=str(checkout_root),
     )
     if rc != 0:
@@ -9613,6 +9613,8 @@ def _record_product_runtime_services(
     checkout_root: Path,
     source_commit: str,
     backend_tree: str,
+    *,
+    retired: tuple[str, ...] = (),
 ) -> None:
     live = _running_backend_mounts(checkout_root)
     backend_services = _configured_backend_mount_services(checkout_root)
@@ -9627,10 +9629,14 @@ def _record_product_runtime_services(
         raise RuntimeError(
             "Docker runtime mount coherence failed for: " + ", ".join(sorted(invalid))
         )
+    if still_running := set(retired) & live.keys():
+        raise RuntimeError("Retired workers still running: " + ", ".join(sorted(still_running)))
     with PRODUCT_RUNTIME_STATE_LOCK_FILE.open("a+") as lock_handle:
         fcntl.flock(lock_handle, fcntl.LOCK_EX)
         try:
             state = _load_product_runtime_state()
+            for service in retired:
+                state["services"].pop(service, None)
             for service in provenance_services:
                 if service in live:
                     state["services"][service] = {
@@ -10243,12 +10249,59 @@ def _run_setup_gated_docker_restart(
         raise
 
 
+_DEV_WORKER_GROUPS = {
+    "interactive": ("interactive-worker", ["app-ai-worker", "app-ai-routing-worker"]),
+    "background": (
+        "background-worker",
+        ["task-worker", "user-init-worker", "core-worker", "reminder-worker", "app-social-media-worker"],
+    ),
+    "user-work": ("user-work-worker", ["user-tasks-worker", "workflow-worker"]),
+    "heavy": (
+        "heavy-worker",
+        ["app-images-worker", "app-music-worker", "app-videos-worker", "app-pdf-worker", "app-docs-worker", "app-code-worker"],
+    ),
+}
+
+
+def _verify_worker_queues(service: str, checkout_root: Path) -> None:
+    probe = """
+import os
+import socket
+import time
+from backend.core.api.app.tasks.celery_config import app
+
+destination = "celery@" + socket.gethostname()
+expected = set(os.environ["CELERY_QUEUES"].split(","))
+for _ in range(10):
+    workers = app.control.inspect(destination=[destination], timeout=4).active_queues() or {}
+    if {queue["name"] for queue in workers.get(destination, [])} == expected:
+        break
+    time.sleep(2)
+else:
+    raise SystemExit(1)
+"""
+    command = _docker_compose_command(
+        "exec", "-T", service, "python", "-c", probe, checkout_root=checkout_root,
+    )
+    rc, _, _ = _run_cmd(command, cwd=str(checkout_root), timeout=80)
+    if rc:
+        raise RuntimeError(f"Could not verify the Celery queues on {service}; previous consumers were kept.")
+
+
 def cmd_docker_restart(args: argparse.Namespace) -> None:
     """Drain dependent tests, restart allowlisted services, and verify health."""
-    services = sorted(set(args.service))
+    worker_group = getattr(args, "worker_group", None)
+    retire = []
+    if worker_group:
+        group, layout = worker_group.split("=", 1)
+        grouped, legacy = _DEV_WORKER_GROUPS[group]
+        services, retire = ([grouped], legacy) if layout == "grouped" else (legacy, [grouped])
+        args.build = True
+    else:
+        services = sorted(set(args.service))
     checkout_root = _docker_checkout_root(args.session)
     available = available_docker_services(checkout_root)
-    invalid = sorted(set(services) - available)
+    invalid = sorted((set(services) | set(retire)) - available)
     if invalid:
         raise RuntimeError(
             f"Services are not restartable: {', '.join(invalid)}. "
@@ -10264,7 +10317,9 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
         if unsupported:
             raise RuntimeError("Setup-gated restart only accepts backend consumers: " + ", ".join(unsupported))
 
-    operation = request_docker_restart(args.session, services)
+    if setup_service and worker_group:
+        raise RuntimeError("Run setup and a worker group switch as separate operations.")
+    operation = request_docker_restart(args.session, sorted(set(services) | set(retire)))
     timing_started = time.monotonic()
     phase_timings_ms = {name: 0.0 for name in (
         "admission", "drain", "checkout", "translation", "compose", "health",
@@ -10322,7 +10377,8 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
         incoherent_services = _incoherent_docker_services(checkout_root, backend_tree)
         if translation_overlay is not None:
             incoherent_services |= _translation_mount_mismatches(checkout_root, translation_overlay)
-        coherent_services = sorted(set(services) | incoherent_services)
+        replacements = services
+        coherent_services = sorted(set(services) | (incoherent_services - set(retire)))
         added_services = sorted(set(coherent_services) - set(services))
         if added_services:
             print(
@@ -10375,8 +10431,28 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
                     update_docker_operation(operation["id"], "verifying"),
                 ),
             )
-        _record_product_runtime_services(services, checkout_root, source_commit, backend_tree)
-        completed = update_docker_operation(operation["id"], "completed", health=health)
+        if retire:
+            for service in replacements:
+                _verify_worker_queues(service, checkout_root)
+            rc, stdout, stderr = _run_cmd_with_heartbeat(
+                _docker_compose_command(
+                    "stop", "--timeout", str(DOCKER_SETUP_GATED_STOP_TIMEOUT_SECONDS),
+                    *retire, checkout_root=checkout_root,
+                ),
+                cwd=str(checkout_root),
+                timeout=DOCKER_SETUP_GATED_STOP_TIMEOUT_SECONDS + 120,
+                heartbeat=lambda: (
+                    None if persistent_coordination else _acquire_session_lock(
+                        "docker_rebuild", args.session, phase="verifying",
+                    ),
+                    update_docker_operation(operation["id"], "verifying"),
+                ),
+            )
+            if rc:
+                raise RuntimeError((stderr or stdout or "Could not retire the previous worker service").strip())
+        provenance = {"retired": tuple(retire)} if retire else {}
+        _record_product_runtime_services(services, checkout_root, source_commit, backend_tree, **provenance)
+        completed = update_docker_operation(operation["id"], "completed", health=health, retired_services=retire)
         print(
             f"Docker restart {completed['id']} completed for {', '.join(services)}; "
             "all services are running and healthy."
@@ -15852,11 +15928,16 @@ def main() -> None:
     p_docker_sub = p_docker.add_subparsers(dest="docker_action", required=True)
     p_docker_restart = p_docker_sub.add_parser("restart", help="Drain dependent tests and restart services")
     p_docker_restart.add_argument("--session", "-s", help="Requesting sessions.py ID")
-    p_docker_restart.add_argument(
+    p_restart_targets = p_docker_restart.add_mutually_exclusive_group(required=True)
+    p_restart_targets.add_argument(
         "--service",
         action="append",
-        required=True,
         help="Compose service to restart; repeat for multiple services",
+    )
+    p_restart_targets.add_argument(
+        "--worker-group",
+        choices=[f"{group}={layout}" for group in _DEV_WORKER_GROUPS for layout in ("grouped", "legacy")],
+        help="Verify and switch one dev worker group while draining its previous consumers",
     )
     p_docker_restart.add_argument(
         "--build",

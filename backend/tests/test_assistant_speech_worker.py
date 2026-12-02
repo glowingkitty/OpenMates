@@ -626,7 +626,7 @@ def test_additive_schema_and_tasks_keep_one_upload_backed_object_per_segment_wit
 
 
 # contract-test: supporting surface=rest_api assertions=assistant-speech.execution.text-stream-independent,assistant-speech.lifecycle.disable-delete-invalidate
-def test_celery_segment_billing_and_deletion_tasks_are_registered_on_the_audio_worker_queue() -> None:
+def test_celery_segment_and_maintenance_tasks_have_separate_routing() -> None:
     backend_root = Path(__file__).resolve().parents[1]
     segment_task = (backend_root / "apps/audio/assistant_speech/segment_task.py").read_text(encoding="utf-8")
     delete_task = (backend_root / "apps/audio/assistant_speech/delete_task.py").read_text(encoding="utf-8")
@@ -636,7 +636,7 @@ def test_celery_segment_billing_and_deletion_tasks_are_registered_on_the_audio_w
     assert 'name="apps.audio.tasks.assistant_speech_segment"' in segment_task
     assert 'name="apps.audio.tasks.assistant_speech_delete"' in delete_task
     assert 'name="apps.audio.tasks.assistant_speech_billing"' in billing_task
-    assert 'queue="app_music"' in segment_task
+    assert "queue=SPEECH_SEGMENT_QUEUE" in segment_task
     assert 'queue="app_music"' in delete_task
     assert 'queue="app_music"' in billing_task
     assert "backend.apps.audio.assistant_speech.billing_task" in celery_config

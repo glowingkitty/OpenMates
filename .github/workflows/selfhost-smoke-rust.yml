@@ -217,10 +217,10 @@ jobs:
           install_end=$(date +%s)
 
           start_start=$(date +%s)
-          $CLI server start --path "$IMAGE_INSTALL_PATH" || {
+          $CLI server start --path "$IMAGE_INSTALL_PATH" --worker-mode lite --server-profile minimal || {
             echo "Initial image-mode startup failed; retrying once after Docker pull backoff."
             sleep 30
-            $CLI server start --path "$IMAGE_INSTALL_PATH"
+            $CLI server start --path "$IMAGE_INSTALL_PATH" --worker-mode lite --server-profile minimal
           }
           start_end=$(date +%s)
 
@@ -236,14 +236,18 @@ jobs:
           health_end=$(date +%s)
 
           python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_chat_readiness.py" --mode image --milestone fresh --output "$GITHUB_WORKSPACE/test-results/selfhost-chat-readiness-image-fresh.json"
+          python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_worker_memory.py" lite | tee "$GITHUB_WORKSPACE/test-results/selfhost-memory-lite.json"
+          # And verify the in-place switch retires the Lite consumers.
+          $CLI server start --path "$IMAGE_INSTALL_PATH" --worker-mode standard --server-profile minimal
+          python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_worker_memory.py" standard | tee "$GITHUB_WORKSPACE/test-results/selfhost-memory-standard.json"
           $CLI server stop --path "$IMAGE_INSTALL_PATH"
-          $CLI server start --path "$IMAGE_INSTALL_PATH"
+          $CLI server start --path "$IMAGE_INSTALL_PATH" --worker-mode standard --server-profile minimal
           python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_chat_readiness.py" --mode image --milestone restart --output "$GITHUB_WORKSPACE/test-results/selfhost-chat-readiness-image-restart.json"
 
           # The update must start the routing worker even when it is not running.
           (
             cd "$IMAGE_INSTALL_PATH"
-            docker compose --env-file .env -f backend/core/docker-compose.selfhost.yml stop app-ai-routing-worker
+            docker compose --env-file .env -f backend/core/docker-compose.selfhost.yml stop interactive-worker
           )
           update_start=$(date +%s)
           $CLI server update --path "$IMAGE_INSTALL_PATH" --image-tag "$IMAGE_TAG" --dry-run --json | tee "$GITHUB_WORKSPACE/test-results/selfhost-image-update-plan.json"
@@ -260,7 +264,7 @@ jobs:
           node -e "const fs=require('node:fs'); const env=fs.readFileSync(process.env.IMAGE_INSTALL_PATH + '/.env', 'utf8'); if (!env.includes('OPENMATES_IMAGE_TAG=' + process.env.IMAGE_TAG)) process.exit(1);"
           (
             cd "$IMAGE_INSTALL_PATH"
-            docker compose --env-file .env -f backend/core/docker-compose.selfhost.yml ps --status running --services | grep -Fx app-ai-routing-worker
+            docker compose --env-file .env -f backend/core/docker-compose.selfhost.yml --profile "*" ps --status running --services | grep -Fx interactive-worker
           )
           update_end=$(date +%s)
           end_all=$(date +%s)

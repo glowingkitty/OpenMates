@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 import logging
 import json # For serializing/deserializing metadata
-from typing import Dict, Optional, List # For type hinting
+from typing import TYPE_CHECKING, Dict, Optional, List # For type hinting
 
 # Import base service and mixins
 from .cache_base import CacheServiceBase
@@ -19,8 +21,10 @@ from .cache_bank_transfer_mixin import BankTransferCacheMixin
 # For example, if ChatCacheMixin methods directly hint at CachedChatVersions, etc.
 # from backend.core.api.app.schemas.chat import CachedChatVersions, CachedChatListItemData # Already in ChatCacheMixin
 from backend.shared.python_schemas.app_metadata_schemas import AppYAML # For discovered_apps_metadata
-from backend.apps.ai.utils.mate_utils import MateConfig # For mates_configs caching
 from backend.shared.python_utils.app_memory_policy import REMOVED_APP_MEMORY_APP_IDS
+
+if TYPE_CHECKING:
+    from backend.apps.ai.utils.mate_utils import MateConfig
 
 logger = logging.getLogger(__name__)
 
@@ -291,6 +295,8 @@ class CacheService(
                 raw_configs = json.loads(configs_json)
             
             # Parse mates one by one, skipping invalid ones instead of failing entirely
+            from backend.apps.ai.utils.mate_utils import MateConfig
+
             mates_configs = []
             invalid_mates = []
             for mate_dict in raw_configs:

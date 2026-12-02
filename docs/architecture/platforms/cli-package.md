@@ -186,6 +186,30 @@ Connect to dev server: `--api-url https://api.dev.openmates.org` or `OPENMATES_A
 - Manual argument parsing (no Commander/yargs)
 - Build: `tsup` (ESM + TypeScript declarations)
 
+## Self-host worker modes
+
+The native CLI selects a mode when you run `openmates server start`. It
+reports the selected mode and the memory available to Docker. Lite is the
+default below 16 GB. Standard is the default at 16 GB and above. Docker
+Desktop users can find the memory allocation in Docker's settings. Override
+the selection with `--worker-mode lite` or `--worker-mode standard`.
+
+Lite runs one always-on prefork worker for chat, AI routing and voice, and
+one memory-capped worker for all other queues. Standard runs four always-on
+prefork groups. General background tasks, user tasks and workflows, and
+heavy jobs each have their own group. Both modes reserve worker capacity for
+voice and keep the interactive speech queue separate from music generation.
+
+The four official deployment groups can scale independently. Set
+`INTERACTIVE_WORKER_REPLICAS`, `BACKGROUND_WORKER_REPLICAS`,
+`USER_WORK_WORKER_REPLICAS`, or `HEAVY_WORKER_REPLICAS` to change the number
+of containers in that group. During the migration, set `OPENMATES_INTERACTIVE_WORKERS`, `OPENMATES_BACKGROUND_WORKERS`,
+`OPENMATES_USER_WORKERS`, or `OPENMATES_HEAVY_WORKERS` to `legacy` or `grouped`
+in the installation environment and run `openmates server start` to apply
+the setting. The official deployment defaults to `grouped` for all four.
+Use `CELERY_INTERACTIVE_SPEECH=0` to roll back speech dispatch to the previous
+queue. Finish draining old workers before removing the legacy services.
+
 ## Remote Access Architecture
 
 `openmates remote-access [--path <folder>]... [--personal|--team <team>] [--json]` is the canonical

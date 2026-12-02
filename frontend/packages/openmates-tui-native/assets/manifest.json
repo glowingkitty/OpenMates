@@ -9,7 +9,7 @@
     {
       "path": "assets/cli-command-catalog.json",
       "source": "config/cli-command-catalog.json",
-      "sha256": "906329c687153aea0e1f3e53a3c83b9051ad674bba354cd6f220b661994b6b64"
+      "sha256": "25b89a36bd695703ac6d93452ed448c1f71beb9440ab5e148923cd0525b39b01"
     },
     {
       "path": "assets/example-chat-index.json",
@@ -74,7 +74,7 @@
     {
       "path": "assets/selfhost/core/docker-compose.selfhost.yml",
       "source": "backend/core/docker-compose.selfhost.yml",
-      "sha256": "0bef4745d134f6090360dba69369f48afa7912ddbccf50ffb27349bc444fbd71"
+      "sha256": "49e8f8d14be980de6723d4a1dcd76df7b8499be6e2894ef0a6992f80203f6b7a"
     },
     {
       "path": "assets/selfhost/core/monitoring/alertmanager/alertmanager.yml",
@@ -89,7 +89,7 @@
     {
       "path": "assets/selfhost/core/monitoring/prometheus/prometheus.yml",
       "source": "frontend/packages/openmates-cli/templates/core/monitoring/prometheus/prometheus.yml",
-      "sha256": "970a3c53661eeba6836a6ccd06ad29647ea408c509fa8c16a86848e0f823da5e"
+      "sha256": "6ab351f1d844cbb6779de6e1616cdf3fcba4c8ec27e71b3e0d97e8c421cf21c9"
     },
     {
       "path": "assets/selfhost/preview/docker-compose.preview.yml",

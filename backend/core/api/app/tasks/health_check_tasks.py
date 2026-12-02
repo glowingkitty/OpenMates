@@ -1411,7 +1411,7 @@ def _get_app_worker_queue_names(app_id: str) -> set[str]:
         queues = {
             config["name"]
             for config in TASK_CONFIG
-            if config.get("module") == module_name
+            if config["module"] == module_name or config.get("app_id") == app_id
         }
     except Exception:
         queues = set()

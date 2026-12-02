@@ -608,11 +608,16 @@ async def test_event_request_creates_and_dispatches_missing_historical_segments(
 
 # contract-test: direct surface=rest_api assertions=assistant-speech.on-demand.generate-missing-only,assistant-speech.failure.nonblocking-visible-resumable,assistant-speech.privacy.transient-plaintext-encrypted-audio
 @pytest.mark.asyncio
-async def test_event_request_requeues_retryable_error_when_plaintext_is_resupplied(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("speech_queue", ["app_music", "app_speech"])
+async def test_event_request_requeues_retryable_error_when_plaintext_is_resupplied(
+    monkeypatch: pytest.MonkeyPatch, speech_queue: str,
+) -> None:
     pytest.importorskip("celery", reason="real event binder imports the Celery app")
     from backend.apps.audio.tasks import common as audio_task_common
+    from backend.core.api.app.routes.handlers.websocket_handlers import assistant_speech_handler
     from backend.core.api.app.tasks import celery_config
 
+    monkeypatch.setattr(assistant_speech_handler, "SPEECH_SEGMENT_QUEUE", speech_queue)
     text = "Retry this paragraph."
     segment = {
         "id": "row-1",
@@ -712,7 +717,7 @@ async def test_event_request_requeues_retryable_error_when_plaintext_is_resuppli
     assert [call[1]["arguments"]["segment_id"] for call in dispatched] == ["segment-retryable-error", "segment-retryable-error-2"]
     assert [call[1]["arguments"]["sequence"] for call in dispatched] == [1, 2]
     assert all(call[1]["arguments"]["speakable_text"] == text for call in dispatched)
-    assert all(call[2] == "app_music" for call in dispatched)
+    assert all(call[2] == speech_queue for call in dispatched)
     assert sent == [
         {
             "type": "assistant_speech_status",

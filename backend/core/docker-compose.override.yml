@@ -94,6 +94,31 @@ services:
     environment: *development-worker-environment
     volumes: *development-notification-spool
 
+  interactive-worker:
+    group_add: *development-runtime-groups
+    environment: *development-worker-environment
+    volumes: *development-notification-spool
+  lite-interactive-worker:
+    group_add: *development-runtime-groups
+    environment: *development-worker-environment
+    volumes: *development-notification-spool
+  background-worker:
+    group_add: *development-runtime-groups
+    environment: *development-worker-environment
+    volumes: *development-notification-spool
+  user-work-worker:
+    group_add: *development-runtime-groups
+    environment: *development-worker-environment
+    volumes: *development-notification-spool
+  heavy-worker:
+    group_add: *development-runtime-groups
+    environment: *development-worker-environment
+    volumes: *development-notification-spool
+  lite-background-worker:
+    group_add: *development-runtime-groups
+    environment: *development-worker-environment
+    volumes: *development-notification-spool
+
   api:
     user: "1000:1000"
     group_add:

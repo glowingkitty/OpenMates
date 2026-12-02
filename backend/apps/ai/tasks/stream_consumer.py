@@ -57,7 +57,7 @@ from backend.shared.providers.e2b_application_preview import (
 )
 
 
-from backend.apps.code.application_identity import derive_application_identity
+from backend.shared.python_utils.application_identity import derive_application_identity
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.apps.ai.processing.project_code_fence_commit import (
     apply_project_diff_fence, commit_code_fence, fence_project_focus, link_project_file_references,
@@ -69,6 +69,7 @@ from backend.apps.ai.assistant_speech.projection import (
     select_prerecorded_acknowledgement,
 )
 from backend.apps.ai.assistant_speech.streaming import ImmutableSpeechBoundaryTracker
+from backend.core.api.app.tasks.assistant_speech_routing import SPEECH_SEGMENT_QUEUE
 from backend.apps.ai.processing.preprocessor import PreprocessingResult
 from backend.apps.ai.processing.wellbeing_support import (
     card_due as wellbeing_card_due, create_card_embed as create_wellbeing_card_embed,
@@ -618,7 +619,7 @@ async def _dispatch_automatic_assistant_speech_segment(
                     **live_mock_context,
                 },
             },
-            queue="app_music",
+            queue=SPEECH_SEGMENT_QUEUE,
         )
     await _publish_to_redis(
         cache_service,

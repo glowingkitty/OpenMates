@@ -106,10 +106,10 @@ specifications:
     fingerprint: c83d857845771131cc1d9278b500e71078b93c3662e2d7cab0cfa543f7221516
     required_applies_to: []
   architecture.server-management:
-    version: 1
+    version: 2
     status: approved
     path: architecture/server-management
-    fingerprint: 91bc8260b7eb07974b79477c74046e823872424cfd1ddec0d04e6567cd5b8bdf
+    fingerprint: 10aae7ca8edfcc74553b2f60d512cc20aff00c773eded3c342e090fb03ccc1b5
     required_applies_to:
     - cli
   architecture.session-owner-consistency:
@@ -632,10 +632,10 @@ specifications:
     - sdks.pip
     - gui.web
   feature.assistant-response-speech:
-    version: 10
+    version: 11
     status: approved
     path: features/assistant-response-speech
-    fingerprint: 1874fec3666777f68fc791df3201ee538eee9f0f68e6c4a0eeb2aa91b4e83dd5
+    fingerprint: 23fb7ba08042af4cf63b46763cd461cf269c5cc300afb86309afe8a5b3a93c43
     required_applies_to:
     - rest_api
     - cli
@@ -2542,70 +2542,84 @@ assertions:
     fingerprint: 89605837637a25a629105e9b182b9f979b7d5021353a932665466b4b561a47b6
     required_applies_to: []
   server-management.cli.host-control-plane:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: invariant
     fingerprint: 38e4c3e53c35c7828474c78c9bb3549380beaa540e66b369640d0d842a554e14
     required_applies_to:
     - cli
   server-management.roles.services-profiles:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: behavior
     fingerprint: 34b3f584cf5d53786f4218c5352aa8ac9cd2dd471f64fee9971b818454cb62ef
     required_applies_to:
     - cli
+  server-management.workers.self-host-mode:
+    specification: architecture.server-management@2
+    specification_id: architecture.server-management
+    type: behavior
+    fingerprint: a105ff669baac8e87680faa1ee4d65004c1b89551aea165472d340db77a44141
+    required_applies_to:
+    - cli
+  server-management.workers.production-groups:
+    specification: architecture.server-management@2
+    specification_id: architecture.server-management
+    type: behavior
+    fingerprint: b0013e59074e983826135d693beed709e4dee73745b39536910c4682dadc864d
+    required_applies_to:
+    - cli
   server-management.installation.image-default-source-explicit:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: behavior
     fingerprint: 8dd9c02801f7a7f8e6a425a5d0141196dc3e9c433cd3851bf855ba980cf961e5
     required_applies_to:
     - cli
   server-management.update.safety-sequence:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: invariant
     fingerprint: 666ffde1f793c402c9f6cef2d8a68ddae2012d37826d77ff8e2ff82c0e9cd0f7
     required_applies_to:
     - cli
   server-management.update.completion-email-required:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: invariant
     fingerprint: 7ab48813bb22f204f15a83f33fae726525077b414f9bcc85fb2fb28667061f67
     required_applies_to:
     - cli
   server-management.update.durable-idempotency:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: failure
     fingerprint: e36866780546347a34b24dcb89baf0ae254082f2640b8e7ca080983b19007ac0
     required_applies_to:
     - cli
   server-management.update.installation-lock:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: invariant
     fingerprint: a0f693db1117bf21d5209f6f86235d5a5e870764326fd3df1eab70215f9dca5d
     required_applies_to:
     - cli
   server-management.backup.restore-verifiable:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: behavior
     fingerprint: 317e650fb267528ce949aa5d15268fe434ec0ba6a4270e89e7a1d4034a45d159
     required_applies_to:
     - cli
   server-management.host.preflight-caddy-continuous:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: behavior
     fingerprint: cb12ecb6fc78f619369e75a826ef080a0f22684073ee9aad79fa487d33142e41
     required_applies_to:
     - cli
   server-management.status.privacy-boundary:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: privacy
     fingerprint: b6b12a31c596be6b9c78157f07b62923bd19937e3088b84a34a159091af2078b
@@ -8483,8 +8497,18 @@ assertions:
     - sdks.npm
     - sdks.pip
     - gui.web
+  assistant-speech.delivery.separate-media-queue:
+    specification: feature.assistant-response-speech@11
+    specification_id: feature.assistant-response-speech
+    type: invariant
+    fingerprint: 471cf5dcbc8fae2bbae3e89e593397e467ac846bbd575b3c83890a011102b944
+    required_applies_to:
+    - rest_api
+    - cli
+    - gui.web
+    - gui.apple
   assistant-speech.preference.chat-scoped-default-off:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 148542f594f9abc4c5fdc93f176d5ff8e8875176f47bb3a5e62eb7affbc69177
@@ -8494,7 +8518,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.preference.voice-recording-visible-activation:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 6f19e3f1b5a3915027e63bdaa4516a9f0e8398b9825c913a59d5be850526703a
@@ -8504,7 +8528,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.acknowledgement.deterministic-free:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: invariant
     fingerprint: 5af887f69b7c8d665ccfce6ad6d1e355f32b8f5f8229a270786487785bf1b2e5
@@ -8514,7 +8538,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.acknowledgement.first-useful-feedback-within-five-seconds:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: fa05f4afcf53c4a93a2beeed902ca882fa0e4e16e9364510855c267915004b8a
@@ -8524,7 +8548,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.voice.fixed-versioned-mate-profile:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: security
     fingerprint: df81f58bef71378db68ab31acc22e6b66a8a867068dd116e9dc68fcecfb3082e
@@ -8534,7 +8558,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.segmentation.one-file-per-segment:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: invariant
     fingerprint: 91c16363f58736233cd81e45af6c7033d57a5f5353c3cb9e6549b88c30a5f526
@@ -8544,7 +8568,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.segmentation.immutable-source:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: invariant
     fingerprint: 6bcf60f02def51294ab8365021eb6e354623542f4f7c7668071e57f7f9e295d9
@@ -8554,7 +8578,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.projection.deterministic-semantic:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: privacy
     fingerprint: dd71ca709413c96339aeb1d2c31d56915086f1dfd09c9dcb063bf8536f9ebd60
@@ -8564,7 +8588,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.projection.no-cleanup-inference:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: privacy
     fingerprint: cf3d1b2ce61db812e92afc1d215dbaf7d2d6a96d304e042cd4ae693fcdd60f70
@@ -8574,7 +8598,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.execution.text-stream-independent:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: invariant
     fingerprint: 474c4436da1068537b08cdbe394222b4d6cf8b1d0d290ed8cdddde52db9f08ca
@@ -8584,7 +8608,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.execution.app-skill-progressive:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: invariant
     fingerprint: 20928f112ebe227be696437319477a76c1f6b5b9b0fc4fa1fe9178c9517071bc
@@ -8594,7 +8618,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.execution.first-segment-progressive:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 8370489e264d4551fa837620cd00ecb804d0b1e4d3c31fc271bafae6e00cc1e2
@@ -8604,7 +8628,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.playback.live-call-streaming:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 2f3f7fffaee590450c6804a01a35792788c9137fdf7fb44f35ddb301a0edd53b
@@ -8614,7 +8638,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.execution.web-paragraph-demand:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: invariant
     fingerprint: 9fb1f26883b5cf0adfb691ca9d12797c1870055c974f63f0972c41efd9f97fd1
@@ -8624,7 +8648,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.playback.single-queue-segment-control:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: e61742ab271766484184514b6af7c1923c05095ce93494dbd8033d678958c7a2
@@ -8634,7 +8658,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.playback.deterministic-chapter-labels:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 327f4239724920968e8f7f445e924d8253ed87267e7e2d6598b2d71240c25e3b
@@ -8644,7 +8668,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.playback.pinned-full-response-waveform:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 51660292c85181476bfbddcda72bcf191c0005ff52d4c4d95c641445b65c84ee
@@ -8654,7 +8678,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.playback.two-second-idle-grace:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 33416a442e755490b64119207988fa3dfaeeeb403aea5a21c8593113651f7a5d
@@ -8664,7 +8688,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.playback.os-controls-best-effort:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: parity
     fingerprint: e17ddddd5e17e7a42a3a95e3b96e32d60ef993eb4a10a87ae79227c243561576
@@ -8674,7 +8698,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.playback.autoplay-recovery-visible:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: failure
     fingerprint: 8c1d58323bf626f92830b029af488e2488d46497e4058c851e401b1b5b7d5781
@@ -8684,7 +8708,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.on-demand.generate-missing-only:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 03ba11efd4329a27153bdb13d85d9f082b840d4a685ffeaad86a92b26bf9334c
@@ -8694,7 +8718,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.cli.owner-generated-existing-messages:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
     fingerprint: 64448164c0a9786e31f9caadfd8d03d100ac7da08adcff31a31334fa11cde313
@@ -8704,7 +8728,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.public-example.reviewed-fixture-playback:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: privacy
     fingerprint: 0517fe4418778250ca4c81cc6df9302c300b1f98c95e6046b9d696d1ce51b44f
@@ -8714,7 +8738,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.access.first-party-owner-scoped:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: security
     fingerprint: bf2a3417e47918730e0d6e809bccc0e213573874c21023c82ecda05e82fbe3b9
@@ -8724,7 +8748,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.safety.provider-after-approval:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: security
     fingerprint: 9100b29b707cfe0ac3ad08762fcb76280e211ab975fdd4ea8d20d343786d74f7
@@ -8734,7 +8758,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.privacy.transient-plaintext-encrypted-audio:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: privacy
     fingerprint: 1b19df1321fdf7a0970832d41c5f881926a89e71585e24df4c31d330d99b20ad
@@ -8744,7 +8768,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.billing.segment-success-once:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: invariant
     fingerprint: 341a91ff275e6c322fac146aae8a95925ff6f6ceeeeb607df51198b417c0c4f7
@@ -8754,7 +8778,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.failure.nonblocking-visible-resumable:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: failure
     fingerprint: 42cb64e50652d3f846c1528dd842e57cfdf74b349d8d33b08fe327173d04d5a4
@@ -8764,7 +8788,7 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.lifecycle.disable-delete-invalidate:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: privacy
     fingerprint: e57a16adbc5d4fbd575a7982563b05eabb1148c71201452b13abcd0511802e26
@@ -8774,10 +8798,10 @@ assertions:
     - gui.web
     - gui.apple
   assistant-speech.surface.semantic-parity:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: parity
-    fingerprint: d591b32df9d166f853894ddc39896cf2cdbc252d3fdb3a027e34dfe59376f31b
+    fingerprint: 726b50af502d70f98dc7bdfd83cd4767dc270bd2a275bfc558b1d73a24f8acdb
     required_applies_to:
     - rest_api
     - cli

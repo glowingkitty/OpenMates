@@ -475,6 +475,51 @@ def test_restart_command_routes_all_compose_operations_through_shared_runtime(
     assert all(type(value) is float and value >= 0 for value in timings.values())
 
 
+@pytest.mark.parametrize("layout, ready", [("grouped", True), ("legacy", True), ("grouped", False)])
+def test_worker_rollout_verifies_replacement_before_retiring_consumers(monkeypatch, tmp_path, layout, ready):
+    configure_state(monkeypatch, tmp_path)
+    configure_runtime_checkout(monkeypatch, tmp_path)
+    group, legacy = sessions._DEV_WORKER_GROUPS["interactive"]
+    selected, retired = ([group], legacy) if layout == "grouped" else (legacy, [group])
+    monkeypatch.setattr(sessions, "available_docker_services", lambda _root: {group, *legacy})
+    monkeypatch.setattr(sessions, "_incoherent_docker_services", lambda *_args: set(retired))
+    monkeypatch.setattr(sessions, "_validate_dev_shared_worker_builds", lambda _root: None)
+    monkeypatch.setattr(sessions, "_docker_compose_command", lambda *args, **_kwargs: list(args))
+    events = []
+    monkeypatch.setattr(
+        sessions, "_run_cmd_with_heartbeat",
+        lambda cmd, **_kwargs: events.append(cmd) or (0, "", ""),
+    )
+    monkeypatch.setattr(sessions, "wait_for_docker_services_healthy", lambda *_args, **_kwargs: {})
+
+    def verify(service, _root):
+        events.append(["verify", service])
+        if not ready:
+            raise RuntimeError("queue unavailable")
+
+    monkeypatch.setattr(sessions, "_verify_worker_queues", verify)
+    monkeypatch.setattr(
+        sessions, "_record_product_runtime_services",
+        lambda services, *_args, retired: events.append(["record", services, retired]),
+    )
+    args = argparse.Namespace(
+        session="abcd", worker_group=f"interactive={layout}", service=None,
+        timeout=1, poll=1, health_timeout=1, build=False,
+    )
+    if ready:
+        sessions.cmd_docker_restart(args)
+        assert events == [
+            ["up", "-d", "--no-deps", "--build", *sorted(selected)],
+            *[["verify", service] for service in selected],
+            ["stop", "--timeout", str(sessions.DOCKER_SETUP_GATED_STOP_TIMEOUT_SECONDS), *retired],
+            ["record", sorted(selected), tuple(retired)],
+        ]
+    else:
+        with pytest.raises(RuntimeError, match="queue unavailable"):
+            sessions.cmd_docker_restart(args)
+        assert events == [["up", "-d", "--no-deps", "--build", group], ["verify", group]]
+
+
 def test_shared_dev_worker_build_guard_rejects_different_resolved_inputs(monkeypatch, tmp_path):
     override = tmp_path / sessions.DOCKER_COMPOSE_OVERRIDE.relative_to(sessions.CONTROL_PLANE_ROOT)
     override.parent.mkdir(parents=True)

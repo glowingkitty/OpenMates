@@ -36,9 +36,9 @@ from backend.shared.python_utils.independent_chat_reply import (
     PARALLEL_CHAT_TURNS_CAPABILITY, supports_parallel_chat_turns,
 )
 from backend.core.api.app.utils.encryption import EncryptionService
-# Import ConnectionManager from the new module
 from .connection_manager import (
     ConnectionManager,
+    manager,
     permits_canonical_embed_write,
     refresh_volatile_ai_live_session,
     register_volatile_ai_live_session,
@@ -268,8 +268,6 @@ router = APIRouter(
     prefix="/v1/ws",
     tags=["websockets"],
 )
-
-manager = ConnectionManager() # This is the correct manager instance for websockets
 
 _PERSONAL_SNAPSHOT_RATE_SCRIPT = """
 local session_count = redis.call('INCR', KEYS[1])

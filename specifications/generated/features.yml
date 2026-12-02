@@ -1218,7 +1218,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 30
+  assertions: 31
   surfaces:
     web:
       status: failing
@@ -1228,8 +1228,8 @@ features:
         passing: 11
         failing: 3
         not_run: 9
-        missing: 8
-        counted: 31
+        missing: 9
+        counted: 32
       failing_tests:
       - frontend/apps/web_app/tests/component-message-input.spec.ts › moves from minimized to expanded interactive states
       - frontend/apps/web_app/tests/example-chat-speech.spec.ts › plays reviewed immutable fixtures while logged out
@@ -1262,8 +1262,8 @@ features:
         passing: 4
         failing: 0
         not_run: 0
-        missing: 26
-        counted: 30
+        missing: 27
+        counted: 31
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AssistantSpeechBarParityUITests.swift
@@ -1287,8 +1287,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 27
-        counted: 30
+        missing: 28
+        counted: 31
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -1316,8 +1316,8 @@ features:
         passing: 8
         failing: 1
         not_run: 12
-        missing: 11
-        counted: 32
+        missing: 12
+        counted: 33
       failing_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts › completed media helpers debit the real ledger once
         per output including speech
@@ -24323,7 +24323,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 10
+  assertions: 12
   surfaces:
     web:
       status: not_planned
@@ -24365,10 +24365,10 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 4
-        counted: 10
+        missing: 6
+        counted: 12
       key_tests: []
-      evidence: .github/workflows/selfhost-smoke-rust.yml (image-mode update starts the AI routing worker)
+      evidence: .github/workflows/selfhost-smoke-rust.yml (image-mode Lite and Standard memory guards, layout switch and update)
       e2e_tests:
       - frontend/apps/web_app/tests/selfhost-smoke.spec.ts
       key_unit_tests:

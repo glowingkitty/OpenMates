@@ -15083,7 +15083,7 @@ assertions:
     surfaces: {}
     current_direct_proof: false
   server-management.cli.host-control-plane:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: 38e4c3e53c35c7828474c78c9bb3549380beaa540e66b369640d0d842a554e14
     direct_tests: []
     supporting_tests: []
@@ -15091,15 +15091,31 @@ assertions:
     surfaces: {}
     current_direct_proof: false
   server-management.roles.services-profiles:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: 34b3f584cf5d53786f4218c5352aa8ac9cd2dd471f64fee9971b818454cb62ef
     direct_tests: []
     supporting_tests: []
     tests: []
     surfaces: {}
     current_direct_proof: false
+  server-management.workers.self-host-mode:
+    specification: architecture.server-management@2
+    fingerprint: a105ff669baac8e87680faa1ee4d65004c1b89551aea165472d340db77a44141
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  server-management.workers.production-groups:
+    specification: architecture.server-management@2
+    fingerprint: b0013e59074e983826135d693beed709e4dee73745b39536910c4682dadc864d
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
   server-management.installation.image-default-source-explicit:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: 8dd9c02801f7a7f8e6a425a5d0141196dc3e9c433cd3851bf855ba980cf961e5
     direct_tests: []
     supporting_tests: []
@@ -15107,7 +15123,7 @@ assertions:
     surfaces: {}
     current_direct_proof: false
   server-management.update.safety-sequence:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: 666ffde1f793c402c9f6cef2d8a68ddae2012d37826d77ff8e2ff82c0e9cd0f7
     direct_tests:
     - &id1884
@@ -15171,7 +15187,7 @@ assertions:
       surface: cli
     - &id1880
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 243
+      line: 255
       name: self-hosted install starts, signs up a user, and promotes admin
       surface: cli
     - &id1881
@@ -15232,7 +15248,7 @@ assertions:
         - *id1883
     current_direct_proof: false
   server-management.update.completion-email-required:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: 7ab48813bb22f204f15a83f33fae726525077b414f9bcc85fb2fb28667061f67
     direct_tests:
     - &id1887
@@ -15264,7 +15280,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   server-management.update.durable-idempotency:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: e36866780546347a34b24dcb89baf0ae254082f2640b8e7ca080983b19007ac0
     direct_tests:
     - &id1890
@@ -15304,7 +15320,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   server-management.update.installation-lock:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: a0f693db1117bf21d5209f6f86235d5a5e870764326fd3df1eab70215f9dca5d
     direct_tests:
     - &id1894
@@ -15323,7 +15339,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   server-management.backup.restore-verifiable:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: 317e650fb267528ce949aa5d15268fe434ec0ba6a4270e89e7a1d4034a45d159
     direct_tests: []
     supporting_tests: []
@@ -15331,7 +15347,7 @@ assertions:
     surfaces: {}
     current_direct_proof: false
   server-management.host.preflight-caddy-continuous:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: cb12ecb6fc78f619369e75a826ef080a0f22684073ee9aad79fa487d33142e41
     direct_tests:
     - &id1902
@@ -15443,7 +15459,7 @@ assertions:
         - *id1901
     current_direct_proof: false
   server-management.status.privacy-boundary:
-    specification: architecture.server-management@1
+    specification: architecture.server-management@2
     fingerprint: b6b12a31c596be6b9c78157f07b62923bd19937e3088b84a34a159091af2078b
     direct_tests:
     - &id1908
@@ -78475,8 +78491,16 @@ assertions:
         - *id9764
         supporting_tests: []
     current_direct_proof: false
+  assistant-speech.delivery.separate-media-queue:
+    specification: feature.assistant-response-speech@11
+    fingerprint: 471cf5dcbc8fae2bbae3e89e593397e467ac846bbd575b3c83890a011102b944
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
   assistant-speech.preference.chat-scoped-default-off:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 148542f594f9abc4c5fdc93f176d5ff8e8875176f47bb3a5e62eb7affbc69177
     direct_tests:
     - &id9767
@@ -78588,7 +78612,7 @@ assertions:
         - *id9778
     current_direct_proof: false
   assistant-speech.preference.voice-recording-visible-activation:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 6f19e3f1b5a3915027e63bdaa4516a9f0e8398b9825c913a59d5be850526703a
     direct_tests:
     - &id9779
@@ -78606,7 +78630,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.acknowledgement.deterministic-free:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 5af887f69b7c8d665ccfce6ad6d1e355f32b8f5f8229a270786487785bf1b2e5
     direct_tests:
     - &id9780
@@ -78698,7 +78722,7 @@ assertions:
         - *id9789
     current_direct_proof: false
   assistant-speech.acknowledgement.first-useful-feedback-within-five-seconds:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: fa05f4afcf53c4a93a2beeed902ca882fa0e4e16e9364510855c267915004b8a
     direct_tests:
     - &id9791
@@ -78724,7 +78748,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.voice.fixed-versioned-mate-profile:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: df81f58bef71378db68ab31acc22e6b66a8a867068dd116e9dc68fcecfb3082e
     direct_tests:
     - &id9793
@@ -78777,7 +78801,7 @@ assertions:
         - *id9798
     current_direct_proof: false
   assistant-speech.segmentation.one-file-per-segment:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 91c16363f58736233cd81e45af6c7033d57a5f5353c3cb9e6549b88c30a5f526
     direct_tests:
     - &id9801
@@ -78823,7 +78847,7 @@ assertions:
         - *id9803
     current_direct_proof: false
   assistant-speech.segmentation.immutable-source:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 6bcf60f02def51294ab8365021eb6e354623542f4f7c7668071e57f7f9e295d9
     direct_tests:
     - &id9805
@@ -78833,17 +78857,17 @@ assertions:
       surface: rest_api
     - &id9806
       path: backend/tests/test_assistant_speech_api.py
-      line: 735
+      line: 740
       name: test_event_replay_falls_back_to_content_identity_after_repeated_search_dedup_shifts_prose
       surface: rest_api
     - &id9807
       path: backend/tests/test_assistant_speech_api.py
-      line: 821
+      line: 826
       name: test_event_requeues_known_localized_summary_with_canonical_text_and_hash
       surface: rest_api
     - &id9808
       path: backend/tests/test_assistant_speech_api.py
-      line: 923
+      line: 928
       name: test_event_returns_visible_segment_error_when_sealed_manifest_rejects_missing_history
       surface: rest_api
     - &id9809
@@ -78946,7 +78970,7 @@ assertions:
         - *id9819
     current_direct_proof: false
   assistant-speech.projection.deterministic-semantic:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: dd71ca709413c96339aeb1d2c31d56915086f1dfd09c9dcb063bf8536f9ebd60
     direct_tests:
     - &id9820
@@ -79023,7 +79047,7 @@ assertions:
         - *id9828
     current_direct_proof: false
   assistant-speech.projection.no-cleanup-inference:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: cf3d1b2ce61db812e92afc1d215dbaf7d2d6a96d304e042cd4ae693fcdd60f70
     direct_tests:
     - &id9829
@@ -79048,7 +79072,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.execution.text-stream-independent:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 474c4436da1068537b08cdbe394222b4d6cf8b1d0d290ed8cdddde52db9f08ca
     direct_tests:
     - &id9831
@@ -79120,7 +79144,7 @@ assertions:
     - &id9843
       path: backend/tests/test_assistant_speech_worker.py
       line: 629
-      name: test_celery_segment_billing_and_deletion_tasks_are_registered_on_the_audio_worker_queue
+      name: test_celery_segment_and_maintenance_tasks_have_separate_routing
       surface: rest_api
     - &id9845
       path: backend/tests/test_websocket_set_active_chat.py
@@ -79174,7 +79198,7 @@ assertions:
         - *id9846
     current_direct_proof: false
   assistant-speech.execution.app-skill-progressive:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 20928f112ebe227be696437319477a76c1f6b5b9b0fc4fa1fe9178c9517071bc
     direct_tests:
     - &id9847
@@ -79209,7 +79233,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.execution.first-segment-progressive:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 8370489e264d4551fa837620cd00ecb804d0b1e4d3c31fc271bafae6e00cc1e2
     direct_tests:
     - &id9850
@@ -79498,7 +79522,7 @@ assertions:
         - *id9874
     current_direct_proof: false
   assistant-speech.playback.live-call-streaming:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 2f3f7fffaee590450c6804a01a35792788c9137fdf7fb44f35ddb301a0edd53b
     direct_tests:
     - &id9904
@@ -79823,7 +79847,7 @@ assertions:
         - *id9929
     current_direct_proof: false
   assistant-speech.execution.web-paragraph-demand:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 9fb1f26883b5cf0adfb691ca9d12797c1870055c974f63f0972c41efd9f97fd1
     direct_tests:
     - &id9930
@@ -79904,7 +79928,7 @@ assertions:
         - *id9934
     current_direct_proof: false
   assistant-speech.playback.single-queue-segment-control:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: e61742ab271766484184514b6af7c1923c05095ce93494dbd8033d678958c7a2
     direct_tests:
     - &id9939
@@ -80018,7 +80042,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.playback.deterministic-chapter-labels:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 327f4239724920968e8f7f445e924d8253ed87267e7e2d6598b2d71240c25e3b
     direct_tests:
     - &id9953
@@ -80068,7 +80092,7 @@ assertions:
         - *id9957
     current_direct_proof: false
   assistant-speech.playback.pinned-full-response-waveform:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 51660292c85181476bfbddcda72bcf191c0005ff52d4c4d95c641445b65c84ee
     direct_tests:
     - &id9958
@@ -80146,7 +80170,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.playback.two-second-idle-grace:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 33416a442e755490b64119207988fa3dfaeeeb403aea5a21c8593113651f7a5d
     direct_tests:
     - &id9968
@@ -80213,7 +80237,7 @@ assertions:
         - *id9970
     current_direct_proof: false
   assistant-speech.playback.os-controls-best-effort:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: e17ddddd5e17e7a42a3a95e3b96e32d60ef993eb4a10a87ae79227c243561576
     direct_tests:
     - &id9975
@@ -80231,7 +80255,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.playback.autoplay-recovery-visible:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 8c1d58323bf626f92830b029af488e2488d46497e4058c851e401b1b5b7d5781
     direct_tests:
     - &id9976
@@ -80295,7 +80319,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.on-demand.generate-missing-only:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 03ba11efd4329a27153bdb13d85d9f082b840d4a685ffeaad86a92b26bf9334c
     direct_tests:
     - &id9983
@@ -80330,17 +80354,17 @@ assertions:
       surface: rest_api
     - &id9989
       path: backend/tests/test_assistant_speech_api.py
-      line: 611
+      line: 612
       name: test_event_request_requeues_retryable_error_when_plaintext_is_resupplied
       surface: rest_api
     - &id9990
       path: backend/tests/test_assistant_speech_api.py
-      line: 735
+      line: 740
       name: test_event_replay_falls_back_to_content_identity_after_repeated_search_dedup_shifts_prose
       surface: rest_api
     - &id9991
       path: backend/tests/test_assistant_speech_api.py
-      line: 821
+      line: 826
       name: test_event_requeues_known_localized_summary_with_canonical_text_and_hash
       surface: rest_api
     - &id9993
@@ -80480,7 +80504,7 @@ assertions:
         - *id10006
     current_direct_proof: false
   assistant-speech.cli.owner-generated-existing-messages:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 64448164c0a9786e31f9caadfd8d03d100ac7da08adcff31a31334fa11cde313
     direct_tests:
     - &id10007
@@ -80512,7 +80536,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.public-example.reviewed-fixture-playback:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 0517fe4418778250ca4c81cc6df9302c300b1f98c95e6046b9d696d1ce51b44f
     direct_tests:
     - &id10010
@@ -80530,7 +80554,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.access.first-party-owner-scoped:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: bf2a3417e47918730e0d6e809bccc0e213573874c21023c82ecda05e82fbe3b9
     direct_tests:
     - &id10011
@@ -80601,7 +80625,7 @@ assertions:
     supporting_tests:
     - &id10019
       path: backend/tests/test_assistant_speech_api.py
-      line: 1012
+      line: 1017
       name: test_authenticated_websocket_router_registers_only_the_first_party_assistant_speech_event
       surface: rest_api
     - &id10020
@@ -80764,7 +80788,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.safety.provider-after-approval:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 9100b29b707cfe0ac3ad08762fcb76280e211ab975fdd4ea8d20d343786d74f7
     direct_tests:
     - &id10042
@@ -80835,7 +80859,7 @@ assertions:
         - *id10049
     current_direct_proof: false
   assistant-speech.privacy.transient-plaintext-encrypted-audio:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 1b19df1321fdf7a0970832d41c5f881926a89e71585e24df4c31d330d99b20ad
     direct_tests:
     - &id10050
@@ -80865,7 +80889,7 @@ assertions:
       surface: rest_api
     - &id10055
       path: backend/tests/test_assistant_speech_api.py
-      line: 611
+      line: 612
       name: test_event_request_requeues_retryable_error_when_plaintext_is_resupplied
       surface: rest_api
     - &id10058
@@ -81059,7 +81083,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.billing.segment-success-once:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 341a91ff275e6c322fac146aae8a95925ff6f6ceeeeb607df51198b417c0c4f7
     direct_tests:
     - &id10080
@@ -81239,7 +81263,7 @@ assertions:
         - *id10102
     current_direct_proof: false
   assistant-speech.failure.nonblocking-visible-resumable:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: 42cb64e50652d3f846c1528dd842e57cfdf74b349d8d33b08fe327173d04d5a4
     direct_tests:
     - &id10104
@@ -81254,12 +81278,12 @@ assertions:
       surface: rest_api
     - &id10106
       path: backend/tests/test_assistant_speech_api.py
-      line: 611
+      line: 612
       name: test_event_request_requeues_retryable_error_when_plaintext_is_resupplied
       surface: rest_api
     - &id10107
       path: backend/tests/test_assistant_speech_api.py
-      line: 923
+      line: 928
       name: test_event_returns_visible_segment_error_when_sealed_manifest_rejects_missing_history
       surface: rest_api
     - &id10116
@@ -81371,7 +81395,7 @@ assertions:
     supporting_tests:
     - &id10108
       path: backend/tests/test_assistant_speech_api.py
-      line: 1012
+      line: 1017
       name: test_authenticated_websocket_router_registers_only_the_first_party_assistant_speech_event
       surface: rest_api
     - &id10109
@@ -81639,7 +81663,7 @@ assertions:
         - *id10155
     current_direct_proof: false
   assistant-speech.lifecycle.disable-delete-invalidate:
-    specification: feature.assistant-response-speech@10
+    specification: feature.assistant-response-speech@11
     fingerprint: e57a16adbc5d4fbd575a7982563b05eabb1148c71201452b13abcd0511802e26
     direct_tests:
     - &id10158
@@ -81649,7 +81673,7 @@ assertions:
       surface: rest_api
     - &id10160
       path: backend/tests/test_assistant_speech_api.py
-      line: 1037
+      line: 1042
       name: test_shared_message_deletion_tombstones_and_enqueues_speech_cleanup
       surface: rest_api
     - &id10161
@@ -81776,7 +81800,7 @@ assertions:
     supporting_tests:
     - &id10159
       path: backend/tests/test_assistant_speech_api.py
-      line: 1025
+      line: 1030
       name: test_directus_chat_deletion_service_owns_speech_tombstone_and_cleanup_dispatch
       surface: rest_api
     - &id10177
@@ -81787,7 +81811,7 @@ assertions:
     - &id10178
       path: backend/tests/test_assistant_speech_worker.py
       line: 629
-      name: test_celery_segment_billing_and_deletion_tasks_are_registered_on_the_audio_worker_queue
+      name: test_celery_segment_and_maintenance_tasks_have_separate_routing
       surface: rest_api
     tests:
     - *id10158
@@ -81857,8 +81881,8 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   assistant-speech.surface.semantic-parity:
-    specification: feature.assistant-response-speech@10
-    fingerprint: d591b32df9d166f853894ddc39896cf2cdbc252d3fdb3a027e34dfe59376f31b
+    specification: feature.assistant-response-speech@11
+    fingerprint: 726b50af502d70f98dc7bdfd83cd4767dc270bd2a275bfc558b1d73a24f8acdb
     direct_tests: []
     supporting_tests:
     - &id10187
@@ -82261,13 +82285,13 @@ assertions:
       surface: gui.web
     - &id10255
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 551
+      line: 563
       name: self-hosted passkey signup and fresh local passkey login unwrap the same
         account key
       surface: gui.web
     - &id10256
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 762
+      line: 774
       name: self-hosted account recovery schedules and cancels a reset while the old
         password still unlocks data
       surface: gui.web
@@ -83482,13 +83506,13 @@ assertions:
       surface: rest_api
     - &id10400
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 551
+      line: 563
       name: self-hosted passkey signup and fresh local passkey login unwrap the same
         account key
       surface: gui.web
     - &id10401
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 762
+      line: 774
       name: self-hosted account recovery schedules and cancels a reset while the old
         password still unlocks data
       surface: gui.web
@@ -84274,7 +84298,7 @@ assertions:
       surface: rest_api
     - &id10500
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 551
+      line: 563
       name: self-hosted passkey signup and fresh local passkey login unwrap the same
         account key
       surface: gui.web
@@ -84347,7 +84371,7 @@ assertions:
       surface: gui.web
     - &id10509
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 762
+      line: 774
       name: self-hosted account recovery schedules and cancels a reset while the old
         password still unlocks data
       surface: gui.web
@@ -84429,7 +84453,7 @@ assertions:
       surface: rest_api
     - &id10517
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 551
+      line: 563
       name: self-hosted passkey signup and fresh local passkey login unwrap the same
         account key
       surface: gui.web
@@ -85520,7 +85544,7 @@ assertions:
       surface: gui.web
     - &id10739
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 762
+      line: 774
       name: self-hosted account recovery schedules and cancels a reset while the old
         password still unlocks data
       surface: gui.web
@@ -94670,7 +94694,7 @@ assertions:
       surface: rest_api
     - &id11871
       path: frontend/apps/web_app/tests/selfhost-smoke.spec.ts
-      line: 984
+      line: 996
       name: self-hosted instance with only an OpenRouter key answers real chat turns
       surface: gui.web
     supporting_tests:

@@ -14,6 +14,7 @@ from typing import Any
 
 from backend.apps.ai.assistant_speech.projection import speech_fallback_variants, project_final_voice_clauses
 from backend.apps.ai.assistant_speech.streaming import _speech_source_identity
+from backend.core.api.app.tasks.assistant_speech_routing import SPEECH_SEGMENT_QUEUE
 
 MAX_SEGMENTS_PER_REQUEST = 20
 MAX_VOICE_REPLAY_CLAUSES = 256
@@ -497,7 +498,7 @@ async def handle_assistant_speech_event(
                 safe_results.append({"segment_id": segment["segment_id"], "sequence": segment["sequence"], "request_sequence": segment["request_sequence"], "kind": segment["kind"], "status": "error", "error": "Speech is temporarily unavailable.", "retryable": True})
                 continue
             worker_segment = {key: value for key, value in segment.items() if key != "request_sequence"}
-            app.send_task("apps.audio.tasks.assistant_speech_segment", kwargs={"arguments": {**worker_segment, "user_id": user_id, "user_vault_key_id": user_vault_key_id, "chat_id": kwargs["chat_id"], "assistant_message_id": kwargs["assistant_message_id"]}}, queue="app_music")
+            app.send_task("apps.audio.tasks.assistant_speech_segment", kwargs={"arguments": {**worker_segment, "user_id": user_id, "user_vault_key_id": user_vault_key_id, "chat_id": kwargs["chat_id"], "assistant_message_id": kwargs["assistant_message_id"]}}, queue=SPEECH_SEGMENT_QUEUE)
         queued = (
             {
                 "segment_id": segment["segment_id"],
@@ -548,7 +549,7 @@ async def handle_assistant_speech_event(
                         "voice_profile_version": row["voice_profile_version"],
                     },
                 },
-                queue="app_music",
+                queue=SPEECH_SEGMENT_QUEUE,
             )
         return {"segment_id": str(rows[0]["segment_id"]), "status": "queued"}
 

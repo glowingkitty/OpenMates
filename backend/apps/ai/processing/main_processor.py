@@ -258,7 +258,7 @@ from backend.apps.ai.processing.focus_mode_routing import (
     can_synthesize_deep_research,
     workflow_clarification_skill_scope,
 )
-from backend.apps.workflows.skills.chat_authoring_context import (
+from backend.shared.python_utils.workflow_chat_authoring_context import (
     WORKFLOW_AUTHORING_TOOL_INSTRUCTION,
     is_natural_language_authoring_call,
     with_trusted_timezone,

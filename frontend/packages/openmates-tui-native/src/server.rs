@@ -29,6 +29,7 @@ mod templates;
 mod translations;
 mod update;
 mod updater;
+mod worker_layout;
 use crate::error::{Error, Result};
 pub use quick_test::{quick_test, quick_test_preflight};
 use rand::RngCore;
@@ -275,11 +276,20 @@ fn installation(flags: &Flags, state: &Path) -> Result<Configuration> {
     Ok(selected)
 }
 fn services(c: &Configuration, flags: &Flags) -> Result<Vec<String>> {
+    let layout = worker_layout::resolve(c, flags, false)?;
+    services_with_layout(c, flags, layout.as_ref())
+}
+
+fn services_with_layout(
+    c: &Configuration,
+    flags: &Flags,
+    layout: Option<&worker_layout::Layout>,
+) -> Result<Vec<String>> {
     let compose_path = c.install_path.join(marker(&c.server_role, &c.install_mode));
     let has_worker = c.server_role == "core"
         && compose_path.try_exists()?
         && compose_has_routing_worker(&fs::read(&compose_path, 16 * 1024 * 1024)?)?;
-    services_for_compose(c, flags, has_worker)
+    services_with_workers(c, flags, has_worker, layout)
 }
 
 fn compose_has_routing_worker(contents: &[u8]) -> Result<bool> {
@@ -295,6 +305,15 @@ fn services_for_compose(
     c: &Configuration,
     flags: &Flags,
     has_routing_worker: bool,
+) -> Result<Vec<String>> {
+    services_with_workers(c, flags, has_routing_worker, None)
+}
+
+fn services_with_workers(
+    c: &Configuration,
+    flags: &Flags,
+    has_routing_worker: bool,
+    layout: Option<&worker_layout::Layout>,
 ) -> Result<Vec<String>> {
     let mut known: Vec<&str> = match c.server_role.as_str() {
         "core" => CORE
@@ -343,6 +362,15 @@ fn services_for_compose(
     if has_routing_worker {
         known.push(ROUTING_WORKER);
         defaults.push(ROUTING_WORKER);
+    }
+    if let Some(layout) = layout {
+        layout.select(&mut known, &mut defaults);
+        if layout.is_lite()
+            && !flags.contains_key("server-profile")
+            && !flags.contains_key("profile")
+        {
+            defaults.retain(|name| !worker_layout::OPTIONAL_MONITORING.contains(name));
+        }
     }
     fn entries(flags: &Flags, key: &str) -> Result<Vec<String>> {
         let Some(value) = flags.get(key) else {
@@ -469,6 +497,18 @@ fn docker(
     args.extend(suffix);
     run("docker", &args, &c.install_path, None)
 }
+/// Stop all services belonging to the installation, including inactive profiles.
+fn docker_down(c: &Configuration, options: &[&str]) -> Result<()> {
+    let mut args = Vec::new();
+    if worker_layout::supported(c)? {
+        args.extend(["--profile".to_owned(), "*".to_owned()]);
+    }
+    args.push("down".into());
+    args.extend(options.iter().map(|option| (*option).to_owned()));
+    docker(c, args)?;
+    Ok(())
+}
+
 fn env(path: &Path) -> Result<Zeroizing<String>> {
     let bytes = Zeroizing::new(fs::private_read(&path.join(".env"), 4 * 1024 * 1024)?);
     Ok(Zeroizing::new(String::from_utf8(bytes.to_vec()).map_err(
@@ -859,20 +899,39 @@ fn harden_clone_directories(root: &Path) -> Result<()> {
     Ok(())
 }
 fn lifecycle(action: &str, c: &Configuration, flags: &Flags) -> Result<Value> {
-    let selected = services(c, flags)?;
     let filtered = flags.contains_key("services")
         || flags.contains_key("exclude")
         || c.default_services.as_ref().is_some_and(|v| !v.is_empty());
+    if action == "start" && filtered && flags.contains_key("worker-mode") {
+        return Err(Error::Invalid(
+            "Select a worker mode on a full server start.",
+        ));
+    }
+    let switching = action == "start" && !filtered;
+    let layout = worker_layout::resolve(c, flags, switching)?;
+    let selected = services_with_layout(c, flags, layout.as_ref())?;
     match action {
         "start" => {
-            startup::start(c, selected)?;
+            if switching && let Some(layout) = layout.as_ref() {
+                let mut inactive = layout.inactive().collect::<Vec<_>>();
+                if layout.is_lite()
+                    && !flags.contains_key("server-profile")
+                    && !flags.contains_key("profile")
+                {
+                    inactive.extend_from_slice(worker_layout::OPTIONAL_MONITORING);
+                }
+                startup::start_with_inactive_workers(c, selected, &inactive)?;
+                layout.record_start(c)?;
+            } else {
+                startup::start(c, selected)?;
+            }
         }
         "stop" => {
             let _critical = operation::critical()?;
             if filtered {
                 docker(c, std::iter::once("stop".into()).chain(selected))?;
             } else {
-                docker(c, ["down".into()])?;
+                docker_down(c, &[])?;
             }
         }
         "restart" => {
@@ -892,7 +951,11 @@ fn lifecycle(action: &str, c: &Configuration, flags: &Flags) -> Result<Value> {
             }
         }
         "status" => {
-            let mut args = vec!["ps".into(), "--format".into(), "json".into()];
+            let mut args = Vec::new();
+            if layout.is_some() {
+                args.extend(["--profile".into(), "*".into()]);
+            }
+            args.extend(["ps".into(), "--format".into(), "json".into()]);
             if filtered {
                 args.extend(selected);
             }
@@ -985,11 +1048,11 @@ fn destructive(action: &str, c: &Configuration, flags: &Flags, state: &Path) -> 
                 Ok(plan) => plan,
                 Err(failure) => return Ok(failure.output(c, false)),
             };
-            let mut args = vec!["down".into(), "--rmi".into(), "local".into()];
+            let mut options = vec!["--rmi", "local"];
             if !boolean(flags, "keep-data") {
-                args.push("--volumes".into());
+                options.push("--volumes");
             }
-            docker(c, args)?;
+            docker_down(c, &options)?;
             if let Err(failure) = cleanup.remove() {
                 return Ok(failure.output(c, true));
             }
@@ -1030,7 +1093,15 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             "branch",
             "with-overrides",
         ],
-        "start" | "stop" | "status" => &[
+        "start" => &[
+            "role",
+            "server-profile",
+            "services",
+            "exclude",
+            "with-overrides",
+            "worker-mode",
+        ],
+        "stop" | "status" => &[
             "role",
             "server-profile",
             "services",

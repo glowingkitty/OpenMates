@@ -68,6 +68,7 @@ fn flag(name: &str, family: &str, global: bool) -> Arg {
     arg = match name {
         "profile" => arg.help("Account profile; server commands use this as the Compose profile"),
         "server-profile" => arg.help("Explicit Compose profile for server commands"),
+        "worker-mode" => arg.help("Choose auto, lite, or standard core self-host workers"),
         "api-key" => arg.help("Explicit API setup credential (never mixed with a cookie session)"),
         "state-dir" => arg.help("Isolated native state directory"),
         _ => arg,
@@ -466,7 +467,8 @@ where
                     "Missing search query. Usage: openmates chats search <query>".to_string()
                 }
                 [a, b] if a == "chats" && b == "delete" => {
-                    "Missing chat IDs. Usage: openmates chats delete <id1> [id2] [id3] ...".to_string()
+                    "Missing chat IDs. Usage: openmates chats delete <id1> [id2] [id3] ..."
+                        .to_string()
                 }
                 _ => format!(
                     "Missing positional argument for '{}'. Run 'openmates {} --help'.",
@@ -474,7 +476,10 @@ where
                     path.join(" ")
                 ),
             };
-            return Err(clap::Error::raw(ErrorKind::MissingRequiredArgument, message));
+            return Err(clap::Error::raw(
+                ErrorKind::MissingRequiredArgument,
+                message,
+            ));
         }
         // A bare `...` usage token repeats the preceding positional, as in
         // `chats delete <id1> [id2] [id3] ... [--yes]` (TS accepts any count).

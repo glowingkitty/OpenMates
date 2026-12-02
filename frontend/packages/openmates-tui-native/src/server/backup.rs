@@ -365,7 +365,7 @@ fn apply_staged(c: &Configuration, staged: &[StagedFile]) -> Result<()> {
         .into_iter()
         .chain(services(c, &Flags::new())?)
         .collect::<Vec<_>>();
-    if docker(c, ["down".into()]).is_err() {
+    if docker_down(c, &[]).is_err() {
         let restarted = docker(c, start.clone()).is_ok();
         return Err(Error::Invalid(if restarted {
             "Restore could not stop the runtime; prior runtime was restarted."
@@ -388,7 +388,7 @@ fn apply_staged(c: &Configuration, staged: &[StagedFile]) -> Result<()> {
     })();
     if result.is_err() {
         // Stop any partially started restored runtime before restoring its inputs.
-        let _ = docker(c, ["down".into()]);
+        let _ = docker_down(c, &[]);
         let mut recovered = true;
         for item in staged[..written].iter().rev() {
             let rollback = if let Some(before) = &item.before {

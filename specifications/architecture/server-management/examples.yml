@@ -1,5 +1,21 @@
 schema_version: 1
-specification: architecture.server-management@1
+specification: architecture.server-management@2
+
+worker_modes:
+  - id: choose-lite-on-small-docker-host
+    given: Docker can use 8 GB of memory and the operator starts a core self-host installation.
+    when: The operator starts the server without a worker mode override.
+    then: The CLI explains why it selected Lite and runs two persistent prefork groups with chat and voice on the interactive group.
+  - id: override-on-large-docker-host
+    given: Docker can use 16 GB of memory and the operator wants to run Lite.
+    when: The operator starts the server with the Lite worker mode override.
+    then: The CLI reports that the explicit override chose Lite and launches its two worker groups.
+
+worker_rollout:
+  - id: scale-heavy-workers
+    given: The official deployment has switched to the four worker groups.
+    when: An operator adds heavy-job capacity.
+    then: The heavy-job group scales independently of chat, general background work, and user tasks and workflows.
 
 control_plane:
   - id: browser-cannot-mutate-host

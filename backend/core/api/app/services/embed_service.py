@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 from toon_format import encode, decode
 from backend.shared.python_utils.verbatim_audio import verbatim_audio_reference_count
-from backend.apps.code.application_identity import derive_application_identity
+from backend.shared.python_utils.application_identity import derive_application_identity
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.cache_reminder_mixin import EMBED_CACHE_EXTENDED_TTL
 from backend.core.api.app.services.directus import DirectusService

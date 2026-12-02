@@ -985,3 +985,7 @@ class ConnectionManager:
                 f"broadcast_to_all: timed out after {timeout_seconds}s — "
                 f"some clients may not have received the '{message.get('type', '?')}' message."
             )
+
+
+# Shared by WebSocket routes and services that send local updates.
+manager = ConnectionManager()
