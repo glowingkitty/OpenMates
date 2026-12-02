@@ -4872,6 +4872,7 @@ features:
         missing: 1
         counted: 16
       key_tests: []
+      evidence: Continue keeps established chats ordered by chat activity when they have an unsent draft.
       e2e_tests:
       - frontend/apps/web_app/tests/apple-parity-reference-screens.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
@@ -4886,6 +4887,7 @@ features:
       - frontend/apps/web_app/tests/landing-page-header-stories.spec.ts
       - frontend/apps/web_app/tests/landing-page-onboarding-refresh.spec.ts
       - frontend/apps/web_app/tests/provider-boundary.spec.ts
+      - frontend/apps/web_app/tests/recent-chats-with-drafts.spec.ts
       - frontend/apps/web_app/tests/session-503-inspiration-recovery.spec.ts
       - frontend/apps/web_app/tests/session-revoke-flow.spec.ts
       - frontend/apps/web_app/tests/start-screens-layout.spec.ts
@@ -24038,6 +24040,7 @@ features:
       - frontend/apps/web_app/tests/draft-clear-cleanup.spec.ts
       - frontend/apps/web_app/tests/draft-embed-preview.spec.ts
       - frontend/apps/web_app/tests/offline-draft-replay.spec.ts
+      - frontend/apps/web_app/tests/recent-chats-with-drafts.spec.ts
       - frontend/apps/web_app/tests/stop-new-chat-draft.spec.ts
       - frontend/apps/web_app/tests/teams-settings-context.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-drafts.spec.ts

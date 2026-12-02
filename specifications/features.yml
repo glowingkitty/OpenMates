@@ -325,6 +325,7 @@ features:
     release: v0.7.0-alpha
     surfaces: {web: implemented, apple: in_progress, cli: implemented, tui: not_planned, rest_api: implemented, sdk_npm: implemented, sdk_pypi: implemented}
     evidence:
+      web: "Continue keeps established chats ordered by chat activity when they have an unsent draft."
       cli: "openmates inspirations"
       sdk_npm: "sdk.inspirations facade (both)"
       sdk_pypi: "sdk.inspirations facade (both)"

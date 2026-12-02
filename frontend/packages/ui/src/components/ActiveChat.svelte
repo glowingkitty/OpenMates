@@ -1,4 +1,5 @@
 <script lang="ts">
+    // figma-visual-proof: not-required (Continue card ordering uses the existing layout).
     import { openGuestAccountEntry } from '../utils/guestAccountEntry';
     import { vibrateDevice } from '../services/eventSounds';
     import { markFirstSendStopped, isDraftChatClaimedForSend } from "../services/drafts/draftSendClaims";
@@ -3654,7 +3655,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                 !c.is_sub_chat &&
                 isChatInActiveTeamContext(c, contextTeamId)
             );
-            const sorted = await sortChatsForList(filteredChats, []);
+            // In Continue, an established chat keeps its real activity rank when it has an unsent follow-up.
+            const sorted = await sortChatsForList(filteredChats, [], 'draft-only-chats');
 
             // Exclude the primary resume chat (it's rendered separately)
             // and the currently active/open chat (avoid showing a draft that's
@@ -12986,7 +12988,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                         await chatDB.init();
                         const chats = await chatDB.getAllChats();
                         const filtered = chats.filter(c => !isPublicChat(c.chat_id) && c.chat_id !== chat_id);
-                        const sorted = await sortChatsForList(filtered, []);
+                        const sorted = await sortChatsForList(filtered, [], 'draft-only-chats');
                         if (sorted.length > 0) {
                             const nextBest = sorted[0];
                             const found = await loadResumeChatFromDB(nextBest.chat_id);

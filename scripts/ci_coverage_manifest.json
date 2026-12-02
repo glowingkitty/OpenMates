@@ -753,6 +753,7 @@
         "model-override.spec.ts",
         "multi-session-encryption.spec.ts",
         "new-chat-pinned-sort.spec.ts",
+        "recent-chats-with-drafts.spec.ts",
         "personal-account-model-loading.spec.ts",
         "pii-detection-flow.spec.ts",
         "pii-slow-detector-send.spec.ts",
