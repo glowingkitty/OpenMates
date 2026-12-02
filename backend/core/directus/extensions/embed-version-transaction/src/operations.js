@@ -1362,7 +1362,10 @@ export async function commitEmbedRevision(database, raw) {
       fail(403, 'embed_access_denied');
     }
 
-    const currentRevision = embed && Number.isSafeInteger(embed.version_number) ? embed.version_number : 0;
+    // Linked Project uploads could omit the stored version. Hosted readers open
+    // these existing heads as revision 1. Reserve revision 0 for creation.
+    const currentRevision = embed ? (embed.version_number ?? 1) : 0;
+    if (!Number.isSafeInteger(currentRevision) || currentRevision < 0) fail(409, 'invalid_current_revision');
     if (currentRevision !== body.expected_revision) {
       return {
         status: 'conflict', operation_id: body.operation_id, embed_id: body.embed_id,

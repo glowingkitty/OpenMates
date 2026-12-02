@@ -1015,6 +1015,25 @@ test('sandbox video create atomically registers private ciphertext and replays w
 });
 
 // contract-test: supporting surface=rest_api assertions=projects.files.commit-replay,projects.files.hosted-ciphertext-commit
+test('a linked upload without a stored revision commits its first edit with intact initial history', async () => {
+  const seed = existingSeed();
+  seed.embeds[0].version_number = null;
+  seed.embed_diffs = [];
+  const database = fakeDatabase(seed);
+  const body = updateBody({ origin: 'project_sandbox', history_rows: [
+    { version_number: 1, encrypted_snapshot: 'cipher-snapshot-v1', created_at: 10 },
+    ...updateBody().history_rows,
+  ] });
+
+  const result = await commitEmbedRevision(database, body);
+  assert.equal(result.status, 'committed');
+  assert.equal(result.current_revision, 2);
+  assert.equal(database.rows.embeds[0].version_number, 2);
+  assert.deepEqual(database.rows.embed_diffs.map((row) => row.version_number), [1, 2]);
+  assert.equal((await commitEmbedRevision(database, body)).idempotent, true);
+});
+
+// contract-test: supporting surface=rest_api assertions=projects.files.commit-replay,projects.files.hosted-ciphertext-commit
 test('same operation and ciphertext payload replays without a second write', async () => {
   const database = fakeDatabase(existingSeed());
   const first = await commitEmbedRevision(database, updateBody());

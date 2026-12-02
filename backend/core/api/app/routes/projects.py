@@ -1949,6 +1949,8 @@ async def create_project_upload_embed(
     embed_payload.setdefault("encryption_mode", "client")
     embed_payload.setdefault("is_private", True)
     embed_payload.setdefault("is_shared", False)
+    if embed_payload.get("version_number") is None:
+        embed_payload["version_number"] = 1
 
     created_embed = await directus_service.embed.create_embed(embed_payload)
     if not created_embed:
