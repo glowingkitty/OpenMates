@@ -239,11 +239,12 @@ async def test_live_sandbox_does_not_renew_provider_lease_for_each_file_call(wor
 
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
 @pytest.mark.asyncio
-async def test_named_target_skips_full_sync_until_broad_operation(world):
+async def test_named_target_returns_before_full_sync(world):
     world.scoped = True
     world.hydrated = False
     service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
-    await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    handle = await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    assert handle.has_deferred_files is True
     assert [path for path, _ in world.calls][-3:] == ["/v1/key", "/v1/file-ids", "/v1/sync-in"]
     synced = [body for path, body in world.calls if path == "/v1/sync-in"]
     assert [head["embed"]["embed_id"] for head in synced[0]["heads"]] == ["e1"]
@@ -252,6 +253,39 @@ async def test_named_target_skips_full_sync_until_broad_operation(world):
     synced = [body for path, body in world.calls if path == "/v1/sync-in"]
     assert [head["embed"]["embed_id"] for head in synced[1]["heads"]] == ["e2"]
     assert world.created == 1
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_background_sync_hydrates_only_current_sandbox_and_activation(world, monkeypatch):
+    from backend.apps.ai.processing import project_sandbox_gate as gate
+    from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+
+    world.scoped = True
+    world.hydrated = False
+    service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    handle = await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    focus = {"project_id": KWARGS["project_id"], "activation_id": "current"}
+
+    async def active(*args, **kwargs):
+        return focus
+
+    async def allowed(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr(ProjectWriteAuthorizationService, "get_active_focus", active)
+    monkeypatch.setattr(gate, "sandbox_applies_to_project", allowed)
+    scope = {key: value for key, value in KWARGS.items() if key != "team_id"}
+    await service.hydrate_remaining(**scope, sandbox_id=handle.sandbox_id, activation_id="stale")
+    await service.hydrate_remaining(**scope, sandbox_id="old-vm", activation_id="current")
+    assert len([body for path, body in world.calls if path == "/v1/sync-in"]) == 1
+
+    await service.hydrate_remaining(**scope, sandbox_id=handle.sandbox_id, activation_id="current")
+    [first, remaining] = [body for path, body in world.calls if path == "/v1/sync-in"]
+    assert [head["embed"]["embed_id"] for head in first["heads"]] == ["e1"]
+    assert [head["embed"]["embed_id"] for head in remaining["heads"]] == ["e2"]
+    assert remaining["keep_loaded"] is True
+    assert world.hydrated and world.created == 1
 
 # contract-test: direct surface=rest_api assertions=projects.sandbox.device-fallback
 @pytest.mark.asyncio

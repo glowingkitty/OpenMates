@@ -244,7 +244,7 @@ async def prefetch_named_edit(
     read = await executor(
         request_data=request_data, operation="read_text", operation_arguments={"path": path},
         dispatch_focus=focus, cache_service=cache_service, directus_service=directus_service,
-        secrets_manager=secrets_manager, log_prefix=log_prefix,
+        secrets_manager=secrets_manager, log_prefix=log_prefix, prefetch_only=True,
     )
     if (not read or read.get("status") != "completed" or read.get("path") != path
             or read.get("truncated") is not False):

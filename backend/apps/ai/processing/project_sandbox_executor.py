@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
 from typing import Any, Optional
 
 from fastapi import HTTPException
+from kombu.exceptions import OperationalError
 
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
 from backend.core.api.app.services.project_sandbox_service import (
@@ -34,7 +36,7 @@ async def run_project_tool_in_sandbox(
     *, request_data: Any, operation: str, operation_arguments: dict, dispatch_focus: dict,
     cache_service: Any, directus_service: Any, log_prefix: str,
     secrets_manager: Any = None, sandbox_service: Optional[ProjectSandboxService] = None,
-    head_loader: Any = None,
+    head_loader: Any = None, prefetch_only: bool = False,
 ) -> Optional[dict]:
     """Return the model-facing tool result, or None when the device path must handle the operation."""
     if operation not in SANDBOX_OPERATIONS:
@@ -128,4 +130,15 @@ async def run_project_tool_in_sandbox(
         envelope["path"] = target
         if envelope.get("code") in {"invalid_patch", "stale_base", "patch_does_not_apply"} or write_back is not None:
             envelope["next_step"] = "Read the current file revision and retry the patch with its latest context."
+    activation_id = dispatch_focus.get("activation_id")
+    if handle.has_deferred_files and not prefetch_only and isinstance(activation_id, str) and activation_id:
+        from backend.core.api.app.tasks.celery_config import app
+
+        try:
+            await asyncio.to_thread(app.send_task, "project_sandbox.hydrate_remaining", kwargs={
+                "user_id": user_id, "chat_id": chat_id, "project_id": project_id,
+                "sandbox_id": handle.sandbox_id, "activation_id": activation_id,
+            }, queue="persistence", expires=60, retry=False)
+        except (OperationalError, OSError) as exc:
+            logger.info("%s Could not queue Project background hydration (%s)", log_prefix, type(exc).__name__)
     return envelope

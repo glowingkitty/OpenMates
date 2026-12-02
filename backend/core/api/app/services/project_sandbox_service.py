@@ -51,6 +51,7 @@ OPT_IN_MAX_LIFETIME_SECONDS = 24 * 3600
 ORPHAN_GRACE_SECONDS = 300
 SYNC_BATCH_SIZE = 20
 HEAD_FETCH_CONCURRENCY = 5
+BACKGROUND_HYDRATION_ITEM_LIMIT = 500
 LEASE_RENEWAL_INTERVAL_SECONDS = 60
 STARTUP_LOCK_TIMEOUT_SECONDS = 180
 STARTUP_LOCK_WAIT_SECONDS = 40
@@ -84,6 +85,7 @@ class ProjectSandboxHandle:
     sandbox_id: str
     job_id: str
     client: ProjectSandboxClient
+    has_deferred_files: bool = False
 
 
 def sandbox_record_key(user_id: str, chat_id: str, project_id: str) -> str:
@@ -172,12 +174,41 @@ class ProjectSandboxService:
                 if checkpoint_fetch is not None:
                     checkpoint_fetch.cancel()
                     await asyncio.gather(checkpoint_fetch, return_exceptions=True)
+        has_deferred_files = False
         if hello.get("hydrated") is False:
-            await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
+            has_deferred_files = await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
         if not touched:
             await self.touch(user_id=user_id, chat_id=chat_id, project_id=project_id,
                              trace_id=trace_id, active_seconds=active_seconds)
-        return ProjectSandboxHandle(record["sandbox_id"], record["job_id"], client)
+        return ProjectSandboxHandle(record["sandbox_id"], record["job_id"], client, has_deferred_files)
+
+    async def hydrate_remaining(self, *, user_id: str, chat_id: str, project_id: str,
+                                sandbox_id: str, activation_id: str) -> None:
+        """Fill a still-active scoped tree without requesting keys or creating a VM."""
+        from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+        from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+
+        redis = await self.cache.client
+        if redis is None:
+            return
+        key = sandbox_record_key(user_id, chat_id, project_id)
+        lock = redis.lock(f"project_sandbox_hydrate:{key}", timeout=90, blocking=False)
+        try:
+            async with lock, asyncio.timeout(75):
+                focus = await ProjectWriteAuthorizationService(self.directus, self.cache).get_active_focus(
+                    user_id=user_id, chat_id=chat_id,
+                )
+                if not focus or focus.get("activation_id") != activation_id or focus.get("project_id") != project_id:
+                    return
+                if not await sandbox_applies_to_project(user_id=user_id, focus=focus, directus_service=self.directus):
+                    return
+                record, client, hello = await self._attached(user_id, chat_id, project_id, activation_id)
+                if (record and record["sandbox_id"] == sandbox_id and record.get("team_id") == focus.get("team_id")
+                        and hello.get("has_key") is True and hello.get("hydrated") is False):
+                    await self._sync_in(user_id, project_id, focus.get("team_id"), client,
+                                        None, activation_id, item_limit=BACKGROUND_HYDRATION_ITEM_LIMIT)
+        except (LockError, TimeoutError, ProjectSandboxError, ProjectSandboxUnavailable, HTTPException) as exc:
+            logger.info("Project background hydration ended early (%s)", type(exc).__name__)
 
     async def prewarm(self, *, user_id: str, chat_id: str, project_id: str, team_id: str | None,
                       trace_id: str | None = None) -> None:
@@ -436,10 +467,12 @@ class ProjectSandboxService:
             logger.info("Project sandbox idle checkpoint deferred (%s)", type(exc).__name__)
             return False
 
-    async def _sync_in(self, user_id: str, project_id: str, team_id: str | None,
-                       client: ProjectSandboxClient, target_path: str | None, trace_id: str | None) -> None:
+    async def _sync_in(self, user_id: str, project_id: str, team_id: str | None, client: ProjectSandboxClient,
+                       target_path: str | None, trace_id: str | None, *, item_limit: int | None = None) -> bool:
         started = time.monotonic()
         items = await self.directus.project.list_items(project_id, user_id, team_id=team_id)
+        if item_limit is not None and len(items) > item_limit:
+            return False
         # Only the sandbox can match the requested path and policy dependencies against
         # encrypted item rows. The reply returns opaque embed ids, never the tree.
         request = {"items": items}
@@ -456,6 +489,7 @@ class ProjectSandboxService:
         log_project_edit_stage(trace_id, "fetch", started)
         if not scoped:
             await client.call("/v1/baseline", {}, timeout=120.0)
+        return scoped and 1 < len(items) <= BACKGROUND_HYDRATION_ITEM_LIMIT
 
     async def _sync_heads(self, user_id, project_id, team_id, client, file_ids, *, strict, keep_loaded):
         build_project_embed_head = self._head_loader

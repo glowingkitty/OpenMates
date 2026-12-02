@@ -254,13 +254,15 @@ async def test_always_ask_mode_refuses_sandbox_write(monkeypatch):
 # -- executor ---------------------------------------------------------------------------
 
 class FakeService:
-    def __init__(self, client=None, error=None):
+    def __init__(self, client=None, error=None, *, has_deferred_files=False):
         self.client, self.error, self.touched = client, error, 0
+        self.has_deferred_files = has_deferred_files
 
     async def ensure_ready(self, **kwargs):
         if self.error:
             raise self.error
-        return SimpleNamespace(client=self.client)
+        return SimpleNamespace(client=self.client, sandbox_id="sandbox",
+                               has_deferred_files=self.has_deferred_files)
 
     async def touch(self, **kwargs):
         self.touched += 1
@@ -327,6 +329,30 @@ async def test_happy_path_returns_envelope_with_write_back(monkeypatch, caplog):
         "path": "a.txt", "content": SECRET_TEXT, "operation_id": result["operation_id"],
     }}) in client.calls
     assert SECRET_TEXT not in caplog.text and GRANT not in caplog.text
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_remaining_files_are_queued_after_the_target_revision_is_durable(monkeypatch):
+    from backend.core.api.app.tasks.celery_config import app
+
+    directus, client = FakeDirectus(), FakeClient()
+    enqueued = []
+
+    def enqueue(task, *, kwargs, queue, expires, retry):
+        assert directus.revisions["e1"] == 2
+        assert task == "project_sandbox.hydrate_remaining"
+        assert queue == "persistence" and expires == 60 and retry is False
+        enqueued.append(kwargs)
+
+    monkeypatch.setattr(app, "send_task", enqueue)
+    result = await run_exec(
+        monkeypatch, "allowed", FakeService(client, has_deferred_files=True), directus=directus,
+        focus={"project_id": "p1", "activation_id": "active"},
+    )
+    assert result["write_back"]["committed"] == ["a.txt"]
+    assert enqueued == [{"user_id": "u1", "chat_id": "chat-1", "project_id": "p1",
+                         "sandbox_id": "sandbox", "activation_id": "active"}]
 
 
 def rev_for(embed, path, expected, digest="c"):
