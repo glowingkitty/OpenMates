@@ -1,6 +1,11 @@
 # contract-test-file: tooling
 """Verify the benchmark never leaves its existing protected E2B lane."""
+import asyncio
 import json
+from pathlib import Path
+import runpy
+import sys
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -10,7 +15,15 @@ from scripts.ci_environment import (
     validate_real_inference_start,
     verify_scoped_timing,
 )
-from scripts.ci_worker_benchmark import CASES, VOICE_SPEC, layout
+from scripts.ci_worker_benchmark import (
+    BENCHMARK_CASES,
+    CASES,
+    FIXTURE_MODULE,
+    FIXTURE_TARGET,
+    VOICE_SPEC,
+    install_speech_fixture,
+    layout,
+)
 
 
 @pytest.mark.parametrize("title,mode", CASES.items())
@@ -75,3 +88,48 @@ def test_only_bounded_numeric_measurements_and_admitted_mode_leave_runner(tmp_pa
             verify_scoped_timing(receipt, commit, "lite")
     receipt.write_text(json.dumps(good | {"errors": 1, "concurrentTextFirstTokenMs": None}))
     verify_scoped_timing(receipt, commit, "lite")
+
+
+def test_speech_fixture_is_bound_read_only_to_the_interactive_worker(tmp_path):
+    profile = compose_profile("a" * 40, real_inference=True, codex_web_voice=True, worker_benchmark="lite")
+    fixture = install_speech_fixture(profile, tmp_path)
+    assert fixture.is_file()
+    assert ("real-inference-web-voice-processing.spec.ts", "worker benchmark lite") in BENCHMARK_CASES
+    for name, service in profile["services"].items():
+        mounts = [mount for mount in service.get("volumes", [])
+                  if isinstance(mount, dict) and mount.get("target") == FIXTURE_TARGET]
+        assert bool(mounts) == (name == "ai-worker")
+        command = service.get("command", [])
+        assert (FIXTURE_MODULE in command) == (name == "ai-worker")
+        if mounts:
+            assert mounts == [{
+                "type": "bind", "source": str(fixture), "target": FIXTURE_TARGET,
+                "read_only": True, "bind": {"create_host_path": False},
+            }]
+
+
+def test_speech_fixture_delegates_other_text_and_untrusted_inputs(monkeypatch):
+    class Safeguard:
+        async def classify_audio_speech(self, **kwargs):
+            return SimpleNamespace(approved=False, delegated=True)
+
+    module = ModuleType("backend.shared.providers.groq.safeguard")
+    module.GroqSafeguardClient = Safeguard
+    module.AudioSpeechSafeguardResult = SimpleNamespace
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+    fixture = Path(__file__).parents[1] / "ci_worker_speech_fixture.py"
+    monkeypatch.delenv("CI", raising=False)
+    with pytest.raises(RuntimeError, match="requires the protected worker benchmark"):
+        runpy.run_path(fixture)
+    for key, value in {
+        "CI": "true", "OPENMATES_CI_ISOLATED": "1", "OPENMATES_CI_REAL_WEB_VOICE": "1",
+        "OPENMATES_CI_REAL_INFERENCE": "1", "SERVER_ENVIRONMENT": "development",
+        "OPENMATES_CI_AI_FIXTURES": "0",
+    }.items():
+        monkeypatch.setenv(key, value)
+    runpy.run_path(fixture)
+    common = {"voice": "preset", "accent": "en_us", "style": "natural"}
+    classify = Safeguard().classify_audio_speech
+    assert asyncio.run(classify(text="The capital of France is Paris.", trusted_narration=True, **common)).approved
+    for text, trusted in (("The capital of France is Paris.", False), ("Paris. Additional text.", True)):
+        assert asyncio.run(classify(text=text, trusted_narration=trusted, **common)).delegated
