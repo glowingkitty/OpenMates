@@ -22,7 +22,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import httpx
 from fastapi import HTTPException
@@ -39,6 +39,9 @@ from backend.shared.providers.e2b_project_sandbox import (
 )
 
 logger = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from backend.apps.ai.processing.project_folder_scope import ProjectSearchScope
 
 SANDBOX_RECORD_PREFIX = "project_sandbox:"
 KEY_REQUEST_PREFIX = "project_sandbox_key_request:"
@@ -116,7 +119,8 @@ class ProjectSandboxService:
     async def ensure_ready(self, *, user_id: str, chat_id: str, project_id: str, team_id: Optional[str],
                            max_lifetime_seconds: int = DEFAULT_MAX_LIFETIME_SECONDS,
                            target_path: str | None = None, trace_id: str | None = None,
-                           active_seconds: float = 0) -> ProjectSandboxHandle:
+                           active_seconds: float = 0,
+                           search_scope: ProjectSearchScope | None = None) -> ProjectSandboxHandle:
         if not 0 < max_lifetime_seconds <= OPT_IN_MAX_LIFETIME_SECONDS:
             raise ValueError("max_lifetime_seconds must be between 1 and 86400")
         record_key = sandbox_record_key(user_id, chat_id, project_id)
@@ -176,7 +180,10 @@ class ProjectSandboxService:
                     await asyncio.gather(checkpoint_fetch, return_exceptions=True)
         has_deferred_files = False
         if hello.get("hydrated") is False:
-            has_deferred_files = await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
+            scope_args = {"search_scope": search_scope} if search_scope is not None else {}
+            has_deferred_files = await self._sync_in(
+                user_id, project_id, team_id, client, target_path, trace_id, **scope_args,
+            )
         if not touched:
             await self.touch(user_id=user_id, chat_id=chat_id, project_id=project_id,
                              trace_id=trace_id, active_seconds=active_seconds)
@@ -468,7 +475,8 @@ class ProjectSandboxService:
             return False
 
     async def _sync_in(self, user_id: str, project_id: str, team_id: str | None, client: ProjectSandboxClient,
-                       target_path: str | None, trace_id: str | None, *, item_limit: int | None = None) -> bool:
+                       target_path: str | None, trace_id: str | None, *, item_limit: int | None = None,
+                       search_scope: ProjectSearchScope | None = None) -> bool:
         started = time.monotonic()
         items = await self.directus.project.list_items(project_id, user_id, team_id=team_id)
         if item_limit is not None and len(items) > item_limit:
@@ -478,10 +486,23 @@ class ProjectSandboxService:
         request = {"items": items}
         if target_path is not None:
             request["target_path"] = target_path
+        if search_scope is not None and len(items) > BACKGROUND_HYDRATION_ITEM_LIMIT and target_path is None:
+            request["plan_large_search"] = True
         plan = await client.call("/v1/file-ids", request)
         file_ids = list(dict.fromkeys(plan.get("embed_ids") or []))
         scoped = plan.get("scoped") is True
         log_project_edit_stage(trace_id, "manifest", started)
+        if search_scope is not None and isinstance(plan.get("search_policy_ids"), list):
+            folder_ids = await self._choose_large_search_ids(
+                user_id, project_id, team_id, client, plan, search_scope, trace_id,
+            )
+            if folder_ids is not None:
+                started = time.monotonic()
+                eager_media = await self._sync_heads(user_id, project_id, team_id, client, folder_ids,
+                                                    strict=True, keep_loaded=True)
+                await self._load_eager_media(user_id, project_id, team_id, client, eager_media)
+                log_project_edit_stage(trace_id, "fetch", started)
+                return False
         started = time.monotonic()
         eager_media = await self._sync_heads(user_id, project_id, team_id, client, file_ids,
                                             strict=scoped, keep_loaded="scoped" in plan)
@@ -490,6 +511,31 @@ class ProjectSandboxService:
         if not scoped:
             await client.call("/v1/baseline", {}, timeout=120.0)
         return scoped and 1 < len(items) <= BACKGROUND_HYDRATION_ITEM_LIMIT
+
+    async def _choose_large_search_ids(
+        self, user_id: str, project_id: str, team_id: str | None, client: ProjectSandboxClient,
+        plan: dict, search_scope: ProjectSearchScope, trace_id: str | None,
+    ) -> list[str] | None:
+        from backend.apps.ai.processing.project_folder_scope import choose_search_folder
+
+        manifest_ids = plan.get("search_manifest_ids")
+        if not isinstance(manifest_ids, list) or len(manifest_ids) <= BACKGROUND_HYDRATION_ITEM_LIMIT:
+            return None
+        policy_ids = list(dict.fromkeys(plan["search_policy_ids"]))
+        await self._sync_heads(user_id, project_id, team_id, client, policy_ids, strict=True, keep_loaded=False)
+        options = await client.call("/v1/search-scope", {"embed_ids": manifest_ids})
+        labels = options.get("folders")
+        if not isinstance(labels, list) or any(not isinstance(label, str) for label in labels):
+            return None
+        folder = await choose_search_folder(
+            query=search_scope.query, folder_labels=labels, model_id=search_scope.model_id,
+            secrets_manager=self.secrets_manager, trace_id=trace_id,
+        )
+        if folder is None:
+            return None
+        selected = await client.call("/v1/search-scope", {"embed_ids": manifest_ids, "folder": folder})
+        search_scope.folder = folder
+        return list(dict.fromkeys(selected.get("embed_ids") or []))
 
     async def _sync_heads(self, user_id, project_id, team_id, client, file_ids, *, strict, keep_loaded):
         build_project_embed_head = self._head_loader

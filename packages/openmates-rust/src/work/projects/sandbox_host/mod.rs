@@ -13,6 +13,7 @@ mod checkpoint;
 #[cfg(test)]
 mod checkpoint_tests;
 mod document_search;
+mod folder_hydration;
 mod links;
 mod media;
 mod media_output;

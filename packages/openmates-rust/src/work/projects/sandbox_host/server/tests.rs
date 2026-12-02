@@ -112,7 +112,7 @@ fn key_request(public_key: &str, job: &str) -> SandboxKeyRequest {
     }
 }
 
-const ENDPOINTS: [(&str, &str); 13] = [
+const ENDPOINTS: [(&str, &str); 20] = [
     ("GET", "/v1/hello"),
     ("POST", "/v1/key"),
     ("POST", "/v1/file-ids"),
@@ -126,7 +126,99 @@ const ENDPOINTS: [(&str, &str); 13] = [
     ("POST", "/v1/restore"),
     ("POST", "/v1/restore-manifest"),
     ("POST", "/v1/restore-heads"),
+    ("POST", "/v1/media-plan"),
+    ("POST", "/v1/load-media"),
+    ("POST", "/v1/read-only-command"),
+    ("POST", "/v1/video-edit"),
+    ("POST", "/v1/ocr-file"),
+    ("POST", "/v1/transcribe-file"),
+    ("POST", "/v1/search-scope"),
 ];
+
+#[tokio::test]
+async fn large_search_offers_only_visible_folders_and_hydrates_the_selected_one() {
+    let server = start().await;
+    let hello = server.ok("GET", "/v1/hello", json!({})).await;
+    let request = key_request(hello["sandbox_public_key"].as_str().unwrap(), JOB);
+    let grant = seal_project_key_grant(&request, &project_key(), request.expires_at - 600).unwrap();
+    server
+        .ok("POST", "/v1/key", json!({"sealed_grant": grant}))
+        .await;
+
+    let mut items: Vec<_> = (0..500)
+        .map(|index| item(&format!("archive/report-{index}.txt")))
+        .collect();
+    items.extend([
+        item("reports/quarter.txt"),
+        item("reports/secret.txt"),
+        item("confidential/plan.txt"),
+        item(".gitignore"),
+    ]);
+    let plan = server
+        .ok(
+            "POST",
+            "/v1/file-ids",
+            json!({"items":items, "plan_large_search":true}),
+        )
+        .await;
+    assert_eq!(plan["search_policy_ids"], json!([embed_id(".gitignore")]));
+    let ids = &plan["search_manifest_ids"];
+    let (status, _) = server
+        .call(
+            "POST",
+            "/v1/search-scope",
+            Some(TOKEN),
+            &json!({"embed_ids":ids}),
+        )
+        .await;
+    assert_eq!(status, 409, "unloaded policy must block folder labels");
+    server
+        .ok(
+            "POST",
+            "/v1/sync-in",
+            json!({
+                "heads":[raw_head(".gitignore", "confidential/\nreports/secret.txt", 1)],
+            }),
+        )
+        .await;
+    let folders = server
+        .ok("POST", "/v1/search-scope", json!({"embed_ids":ids}))
+        .await;
+    assert_eq!(folders["folders"], json!(["archive", "reports"]));
+    let selected = server
+        .ok(
+            "POST",
+            "/v1/search-scope",
+            json!({"embed_ids":ids,"folder":"reports"}),
+        )
+        .await;
+    assert_eq!(
+        selected["embed_ids"],
+        json!([embed_id("reports/quarter.txt")])
+    );
+    server
+        .ok(
+            "POST",
+            "/v1/sync-in",
+            json!({"heads":[raw_head("reports/quarter.txt", "Q3 revenue", 1)]}),
+        )
+        .await;
+    let result = server
+        .ok(
+            "POST",
+            "/v1/op",
+            json!({"operation":"search","arguments":{
+                "query":"Q3 revenue","target":"content","path":"reports",
+            }}),
+        )
+        .await;
+    assert_eq!(
+        result["result"]["matches"][0]["path"],
+        "reports/quarter.txt"
+    );
+    assert!(!server.project_file("archive/report-0.txt").exists());
+    assert!(!server.project_file("reports/secret.txt").exists());
+}
 
 #[tokio::test]
 async fn every_endpoint_requires_the_bearer_token() {

@@ -579,7 +579,9 @@ assertions:
     hash before its first answer call. A small edit can provide exact old and new text in place of a diff. The old text must
     match exactly once and the same base and permission checks apply. After the named operation finishes, an authorized
     active sandbox can load the remaining files in the background. The background work checks the activation and sandbox
-    identity again and stops at the ordinary Project size limit.
+    identity again and stops at the ordinary Project size limit. For a content search with no explicit path in a Project
+    with more than 500 linked files, Jev can select a relevant folder from labels the sandbox has checked against the
+    Project path policy. Results name the selected search scope. An uncertain or broad search keeps the full scope.
   depends_on:
   - examples.project_file_freshness
 - id: projects.sandbox.media-loading

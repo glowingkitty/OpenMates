@@ -162,6 +162,29 @@ fn content_text(fields: &[(String, Value)]) -> Option<String> {
 }
 
 impl ProjectTree {
+    /// Identify manifest paths safe to consider when scoping an explicit search.
+    pub(super) fn visible_manifest_paths(&mut self, ids: &[String]) -> HostedResult<Vec<String>> {
+        let files = ids
+            .iter()
+            .filter_map(|id| {
+                self.links.get(id).map(|link| HostedFile {
+                    embed_id: id.clone(),
+                    path: link.path.clone(),
+                    item_id: link.item_id.clone(),
+                    metadata: link.metadata.clone(),
+                })
+            })
+            .collect();
+        let mut io = TreeIo {
+            tree: self,
+            use_base: true,
+            captured: Vec::new(),
+        };
+        job::visible_manifest_paths(&mut io, files)
+            .now_or_never()
+            .ok_or(HostedFileError::Core(Error::Protocol))?
+    }
+
     pub(super) fn authorize_output_path(&mut self, path: &str) -> HostedResult<()> {
         let mut io = TreeIo {
             tree: self,

@@ -115,6 +115,24 @@ fn is_policy_control(path: &str) -> bool {
     path == PERMISSIONS_PATH || path == ".gitignore" || path.ends_with("/.gitignore")
 }
 
+/// Filter manifest paths using the same scope policy as Project search.
+pub(crate) async fn visible_manifest_paths<I: HostedIo>(
+    io: &mut I,
+    files: Vec<HostedFile>,
+) -> HostedResult<Vec<String>> {
+    let loaded = policy::load(io, &[], files).await?;
+    Ok(loaded
+        .files
+        .iter()
+        .filter(|file| {
+            !is_policy_control(&file.path)
+                && !loaded.policy.is_private(&file.path)
+                && !loaded.policy.is_ignored(&file.path)
+        })
+        .map(|file| file.path.clone())
+        .collect())
+}
+
 pub(super) fn assert_direct_path(
     policy: &PathPolicy,
     ctx: &HostedContext<'_>,

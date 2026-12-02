@@ -255,6 +255,8 @@ async def publish_inline_project_file_reference(
         "project_focus_candidates": list(getattr(request_data, "project_focus_candidates", None) or []),
         "team_id": getattr(request_data, "team_id", None),
     }
+    if scope := _relative_location(envelope.get("scope")):
+        operation_arguments = {**operation_arguments, "path": scope}
     preview = build_project_file_reference_preview(
         context={"app_id": "system", "skill_id": skill_id, "request_data": request,
                  "tool_arguments": operation_arguments},

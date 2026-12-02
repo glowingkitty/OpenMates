@@ -511,6 +511,14 @@ project_key_wrappers:
     hashed_team_id: true
     raw_project_key: absent
 project_sandbox_media:
+- id: limit-a-large-project-search-to-a-relevant-folder
+  input:
+    linked_files: 504
+    query: Find Q3 revenue in the reports folder
+  expect:
+    scope: reports
+    policy_checked_first: true
+    unrelated_bodies_fetched: false
 - id: find-quarterly-results-across-formats
   input:
     query: "Q3 revenue: 942,000"

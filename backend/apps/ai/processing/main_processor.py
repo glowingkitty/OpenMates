@@ -10453,6 +10453,7 @@ async def handle_main_processing(
                                     operation_arguments=operation_arguments, dispatch_focus=dispatch_focus,
                                     cache_service=cache_service, directus_service=directus_service,
                                     secrets_manager=secrets_manager, log_prefix=log_prefix,
+                                    folder_decision_model=decision_model,
                                 )
                                 if sandbox_result is not None:
                                     # Hosted sandbox ran it inline: no pending operation, no continuation.

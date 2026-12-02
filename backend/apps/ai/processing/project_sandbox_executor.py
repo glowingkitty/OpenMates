@@ -12,6 +12,7 @@ from fastapi import HTTPException
 from kombu.exceptions import OperationalError
 
 from backend.apps.ai.processing.project_file_tools import requests_project_ocr
+from backend.apps.ai.processing.project_folder_scope import ProjectSearchScope
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
 from backend.apps.ai.processing.project_transcription_intent import requests_project_transcription
 from backend.core.api.app.services.project_sandbox_service import (
@@ -41,7 +42,7 @@ async def run_project_tool_in_sandbox(
     *, request_data: Any, operation: str, operation_arguments: dict, dispatch_focus: dict,
     cache_service: Any, directus_service: Any, log_prefix: str,
     secrets_manager: Any = None, sandbox_service: Optional[ProjectSandboxService] = None,
-    head_loader: Any = None, prefetch_only: bool = False,
+    head_loader: Any = None, prefetch_only: bool = False, folder_decision_model: str | None = None,
 ) -> Optional[dict]:
     """Return the model-facing tool result, or None when the device path must handle the operation."""
     if operation not in SANDBOX_OPERATIONS:
@@ -63,6 +64,15 @@ async def run_project_tool_in_sandbox(
     if (operation == "load_media" or deriving_text) and (not isinstance(target, str) or not target.strip()):
         return {"status": "rejected", "operation": operation, "reason": "Give the exact Project-relative media path."}
     latest = getattr(request_data, "current_user_content", None)
+    query = operation_arguments.get("query")
+    search_scope: ProjectSearchScope | None = None
+    if (operation == "search" and operation_arguments.get("target") == "content"
+            and operation_arguments.get("path") in (None, "", ".")
+            and folder_decision_model and isinstance(query, str) and query):
+        search_scope = ProjectSearchScope(
+            query=f"{query}\n{latest}" if isinstance(latest, str) else query,
+            model_id=folder_decision_model,
+        )
     if operation == "ocr_file" and not requests_project_ocr(latest):
         return {"status": "rejected", "operation": operation, "code": "ocr_request_required",
                 "path": target, "next_step": "Explicitly ask for OCR on the selected file."}
@@ -71,10 +81,11 @@ async def run_project_tool_in_sandbox(
                 "path": target, "next_step": "Explicitly ask to transcribe the selected recording."}
     try:
         activity = {"active_seconds": 300} if operation == "edit_video" or deriving_text else {}
+        scope_args = {"search_scope": search_scope} if search_scope is not None else {}
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
                                             team_id=team_id,
                                             target_path=target if isinstance(target, str) else None,
-                                            trace_id=operation_id, **activity)
+                                            trace_id=operation_id, **activity, **scope_args)
     except ProjectSandboxUnavailable as exc:
         cause = exc.__cause__
         logger.warning("%s Project sandbox unavailable: %s (%s)", log_prefix, exc.reason,
@@ -139,6 +150,8 @@ async def run_project_tool_in_sandbox(
                 timeout=timeout,
             )
         else:
+            if search_scope is not None and search_scope.folder is not None:
+                operation_arguments = {**operation_arguments, "path": search_scope.folder}
             answer = await handle.client.call(
                 "/v1/op", {"operation": operation, "arguments": {**operation_arguments, "operation_id": operation_id}},
                 timeout=300.0,
@@ -175,6 +188,8 @@ async def run_project_tool_in_sandbox(
     await service.touch(user_id=user_id, chat_id=chat_id, project_id=project_id, trace_id=operation_id)
     envelope = {**result, "operation_id": operation_id, "operation": operation,
                 "status": result.get("status", "completed")}
+    if search_scope is not None and search_scope.folder is not None:
+        envelope["scope"] = search_scope.folder
     if write_back is not None:
         envelope["write_back"] = write_back
         if outcome.conflicts or outcome.rejected:

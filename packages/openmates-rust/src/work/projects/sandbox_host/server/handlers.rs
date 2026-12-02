@@ -131,6 +131,7 @@ impl Host {
             ("GET", "/v1/hello"),
             ("POST", "/v1/key"),
             ("POST", "/v1/file-ids"),
+            ("POST", "/v1/search-scope"),
             ("POST", "/v1/sync-in"),
             ("POST", "/v1/baseline"),
             ("POST", "/v1/op"),
@@ -448,8 +449,29 @@ impl Host {
                 let ids = tree
                     .register_links(&args["items"])
                     .map_err(|_| fail(400, "invalid_items", "item rows could not be read"))?;
+                if args["plan_large_search"] == true {
+                    let policy_ids = tree.search_policy_ids(&ids);
+                    let (file_ids, scoped) = tree.hydration_ids(ids.clone(), &args["target_path"]);
+                    return Ok(json!({
+                        "embed_ids": file_ids, "scoped": scoped,
+                        "search_manifest_ids": ids, "search_policy_ids": policy_ids,
+                    }));
+                }
                 let (ids, scoped) = tree.hydration_ids(ids, &args["target_path"]);
                 Ok(json!({"embed_ids": ids, "scoped": scoped}))
+            }
+            "/v1/search-scope" => {
+                let ids: Vec<String> =
+                    serde_json::from_value(args["embed_ids"].clone()).map_err(|_| {
+                        fail(400, "invalid_items", "expected manifest embed identifiers")
+                    })?;
+                let result = if args["folder"].is_null() {
+                    tree.search_folder_options(&ids)
+                } else {
+                    tree.search_folder_file_ids(&ids, &args["folder"])
+                };
+                result
+                    .map_err(|error| fail(409, error.code(), "could not scope the Project search"))
             }
             "/v1/sync-in" => {
                 let heads = args["heads"]
