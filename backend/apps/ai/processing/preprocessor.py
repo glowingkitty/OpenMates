@@ -1514,6 +1514,7 @@ class PreprocessingResult(BaseModel):
     pending_project_focus_id: Optional[str] = Field(None, exclude=True, description="Routing-only consent proposal; no main inference or Project authority.")
     pending_project_catalog_id: Optional[str] = Field(None, exclude=True, description="Selected Project needs minimal owner-client Focus metadata before consent.")
     pending_project_specialist: Optional[Dict[str, str]] = Field(None, exclude=True, repr=False, description="Validated specialist selection metadata; its body remains hidden until consent.")
+    pending_project_specialists: list[dict[str, str]] = Field(default_factory=list, exclude=True, repr=False)
     pending_project_create: Optional[Dict[str, Any]] = Field(None, exclude=True, repr=False, description="Routing-only create_project outcome (ProjectCreateProposal); a client must create the encrypted Project before main inference.")
     wellbeing_scores: Optional[Dict[str, float]] = Field(None, exclude=True, repr=False, description="Transient current-turn wellbeing likelihoods; never stored, logged or persisted.")
     routing_only: bool = Field(False, exclude=True, description="Consent-only routing must run complete preprocessing before later inference, including after rejection.")
@@ -2923,6 +2924,7 @@ async def handle_preprocessing(
                     pending_project_focus_id=routing["pending_project_focus_id"],
                     pending_project_catalog_id=routing.get("pending_project_catalog_id"),
                     pending_project_specialist=routing.get("pending_project_specialist"),
+                    pending_project_specialists=routing.get("pending_project_specialists") or [],
                 )
         except Exception as exc:
             logger.warning("%s Compact Project routing unavailable (%s); retaining the Project consent boundary",

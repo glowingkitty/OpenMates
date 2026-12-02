@@ -1,4 +1,5 @@
 /** Fresh active-Project catalogs; private bodies are resolved only for selected IDs. */
+// figma-visual-proof: not-required. This service supplies context documents.
 import { get } from 'svelte/store';
 import { parseDocument, isAlias, visit } from 'yaml';
 import { projectFocusDocumentFromMetadata, type ProjectFocusDocument } from '../../../projectFocusDocument';
@@ -256,15 +257,15 @@ export async function collectPrivateFocusForRequest(input: {
   const selected = offered
     .filter((item) => item.kind === 'focus' && typeof item.id === 'string' && typeof item.revision === 'string'
       && catalog.some((candidate) => candidate.id === item.id && candidate.revision === item.revision)).slice(0, 4);
-  const activeSpecialist = catalog.find((item) => item.id === specialistItemId(focus.project_id, focus.specialist_focus_id));
-  if (activeSpecialist && !selected.some((item) => item.id === activeSpecialist.id)) {
-    selected.push({ kind: 'focus', id: activeSpecialist.id, revision: activeSpecialist.revision });
-  }
-  const documents = await loadSelectedProjectFocusDocuments(input.chatId, focus.project_id, selected.map((item) => String(item.id)));
-  const bodies = documents.filter((item) => selected.some((candidate) => candidate.id === item.id && candidate.revision === item.revision))
+  const activeIds = (focus.specialist_focus_ids ?? [focus.specialist_focus_id])
+    .map((id) => specialistItemId(focus.project_id, id));
+  const accepted = catalog.filter((item) => activeIds.includes(item.id));
+  const eligible = [...accepted, ...selected.filter((item) => !activeIds.includes(String(item.id)))].slice(0, 5);
+  const documents = await loadSelectedProjectFocusDocuments(input.chatId, focus.project_id, eligible.map((item) => String(item.id)));
+  const bodies = documents.filter((item) => eligible.some((candidate) => candidate.id === item.id && candidate.revision === item.revision))
     .map((item) => ({ item_id: item.id, revision: item.revision, document: item.markdown }));
   // Counts and status only: shows where a stored Focus drops out before the turn is sent.
-  console.info(`[ProjectFocusContext] catalog=${catalog.length} select_status=${response.status} selected=${selected.length} bodies=${bodies.length}`);
+  console.info(`[ProjectFocusContext] catalog=${catalog.length} select_status=${response.status} selected=${eligible.length} bodies=${bodies.length}`);
   return bodies;
 }
 

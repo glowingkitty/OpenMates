@@ -586,6 +586,7 @@ async def dispatch_async_skill_continuation(
     project_focus_documents: Optional[list[dict[str, Any]]] = None,
     selected_specialist_focus_id: str | None = None,
     selected_specialist_title: str | None = None,
+    selected_specialist_catalog: list[dict[str, Any]] | None = None,
     project_routing_focus_id: str | None = None,
     selected_project_focus_candidates: Optional[list[dict[str, Any]]] = None,
 ) -> Optional[str]:
@@ -835,7 +836,7 @@ async def dispatch_async_skill_continuation(
         current_project=original_request.current_project,
         project_focus_candidates=selected_project_focus_candidates or original_request.project_focus_candidates,
         project_routing_focus_id=project_routing_focus_id,
-        project_focus_catalog=([{"id": project_focus_documents[0]["item_id"],
+        project_focus_catalog=(selected_specialist_catalog or [{"id": project_focus_documents[0]["item_id"],
                                 "title": selected_specialist_title or "Project specialist",
                                 "summary": "Selected with Project consent",
                                 "revision": project_focus_documents[0]["revision"]}]

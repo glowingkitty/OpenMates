@@ -1018,7 +1018,7 @@ specifications:
     version: 2
     status: approved
     path: features/projects
-    fingerprint: 8889fede54beb85b2b372823ddd19c00a163b2ad55b379dc8b4613ab23b6a9aa
+    fingerprint: 4d0430cee921d551e1974c5c8767571d70a5630d195702595064ad650d69fa24
     required_applies_to:
     - rest_api
     - cli
@@ -13940,6 +13940,18 @@ assertions:
     specification_id: feature.projects
     type: behavior
     fingerprint: a937403bb950848e0b08e19953600713734cfc33c12854bf49ea61151f847af5
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.focus.specialists-at-start:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: 4f199ae2a21ee9a6b6e775f2b0af50bf8c08dd380878fc5890b08dc1d828c7f2
     required_applies_to:
     - rest_api
     - cli

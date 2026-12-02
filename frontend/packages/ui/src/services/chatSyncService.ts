@@ -3,6 +3,7 @@ import { clearApplicationPreviewSessions, handleApplicationPreviewStatusUpdate }
 import { OutboundMessageSends } from "./outboundMessageSends";
 // frontend/packages/ui/src/services/chatSyncService.ts
 // Handles chat data synchronization between client and server via WebSockets.
+// figma-visual-proof: not-required. The focus offer only adds transport fields.
 import { chatDB } from "./db";
 import { clearPersonalChatTurnBarriers, failPersonalChatMessage, failPersonalChatTurn, markPersonalChatReplyEnded, markPersonalChatReplyRunning, reservePersonalChatTurn } from "./personalChatTurnBarrier";
 import { getApiEndpoint } from '../config/api';
@@ -2355,12 +2356,15 @@ export class ChatSynchronizationService extends EventTarget {
     // embed delivery never populates the transient activation store.
     webSocketService.on("focus_mode_pending", async (payload) => {
       const event = payload as { chat_id: string; focus_id: string; embed_id: string; expires_at: number; activation_policy?: "delayed" | "immediate" | "approval";
-        selected_specialist?: { focus_id: string; item_id: string; revision: string; title: string } };
+        selected_specialist?: { focus_id: string; item_id: string; revision: string; title: string };
+        selected_specialists?: Array<{ focus_id: string; item_id: string; revision: string; title: string }> };
       const { pendingFocusActivationStore } = await import("../stores/pendingFocusActivationStore");
       pendingFocusActivationStore.set(event.embed_id, {
         chatId: event.chat_id, focusId: event.focus_id, expiresAt: event.expires_at * 1000,
         activationPolicy: event.activation_policy ?? "delayed",
         selectedSpecialist: event.selected_specialist,
+        selectedSpecialists: Array.isArray(event.selected_specialists) && event.selected_specialists.length <= 3
+          ? event.selected_specialists : undefined,
       });
     });
 

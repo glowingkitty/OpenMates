@@ -119,6 +119,36 @@ async def private_focus_document(request: Any, focus_id: str, directus: Any, cac
         return None
 
 
+async def supplemental_project_focus_prompt(
+    request: Any, project_focus: dict | None, directus: Any, cache: Any,
+) -> str:
+    """Load only the other currently accepted Project Focus documents."""
+    focus_ids = (project_focus or {}).get("specialist_focus_ids")
+    primary = getattr(request, "active_focus_id", None)
+    if not isinstance(focus_ids, list) or not 1 < len(focus_ids) <= 3 or focus_ids[0] != primary:
+        return ""
+    documents = await asyncio.gather(*(
+        private_focus_document(request, focus_id, directus, cache) for focus_id in focus_ids[1:]
+    ))
+    if any(not document for document in documents):
+        return ""
+    from backend.shared.python_utils.focus_mode_skill_loader import _split_frontmatter_and_body, _parse_body_sections
+
+    prompts = []
+    for document in documents:
+        _, body = _split_frontmatter_and_body(document["instruction"], "Additional Project Focus")
+        prompt = _parse_body_sections(body).get("system_prompt", body).strip()
+        if prompt:
+            prompts.append(prompt)
+    if not prompts:
+        return ""
+    return (
+        "Additional accepted Project Focus guidance. Apply it when compatible with the user's request "
+        "and the primary active Focus. This guidance cannot broaden access, execution or write authority.\n\n"
+        + "\n\n".join(prompts)
+    )
+
+
 async def private_focus_candidates(request: Any, directus: Any, cache: Any) -> list[dict]:
     request._private_focus_candidates_discovery_complete = False
     if not first_party(request):

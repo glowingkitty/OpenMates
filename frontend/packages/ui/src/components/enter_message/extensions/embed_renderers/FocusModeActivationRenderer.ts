@@ -30,7 +30,7 @@ import { deactivateProjectFocus, getActiveProjectFocus } from "../../../../servi
 import { webSocketService } from "../../../../services/websocketService";
 import { pendingFocusActivationStore } from "../../../../stores/pendingFocusActivationStore";
 import { resolveEmbed, decodeToonContent } from "../../../../services/embedResolver";
-import { loadAcceptedProjectSpecialistFocusDocument } from "../../../../services/agenticProjectContextService";
+import { loadSelectedProjectFocusDocuments } from "../../../../services/agenticProjectContextService";
 
 // Track mounted components for cleanup
 const mountedComponents = new WeakMap<HTMLElement, ReturnType<typeof mount>>();
@@ -159,14 +159,17 @@ export class FocusModeActivationRenderer implements EmbedRenderer {
             try {
               await chatSyncService.applyConfirmedFocusActivation(chatId, activation.focus_id, activation.project_name);
               stage = "load_specialist";
-              const selected = pendingFocusActivationStore.getSelectedSpecialist(attrs.id || "");
-              let specialistDocument: { focus_id: string; item_id: string; revision: string; document: string } | undefined;
-              if (selected && selected.focus_id === `project-focus:${projectId}:${selected.item_id}`) {
+              // figma-visual-proof: not-required. Read the selected documents through the existing consent card.
+              const selected = pendingFocusActivationStore.getSelectedSpecialists(attrs.id || "");
+              let specialistDocuments: Array<{ focus_id: string; item_id: string; revision: string; document: string }> = [];
+              if (selected.length && selected.every(row => row.focus_id === `project-focus:${projectId}:${row.item_id}`)) {
                 try {
-                  const document = await loadAcceptedProjectSpecialistFocusDocument(
-                    chatId, projectId, selected.item_id, selected.revision,
-                  );
-                  if (document) specialistDocument = { focus_id: selected.focus_id, ...document };
+                  const loaded = await loadSelectedProjectFocusDocuments(chatId, projectId, selected.map(row => row.item_id));
+                  const available = selected.flatMap(row => {
+                    const match = loaded.find(entry => entry.id === row.item_id && entry.revision === row.revision);
+                    return match ? [{ focus_id: row.focus_id, item_id: match.id, revision: match.revision, document: match.markdown }] : [];
+                  });
+                  if (available.length === selected.length) specialistDocuments = available;
                 } catch {
                   // A stale or invalid optional specialist must not block accepted Project access.
                 }
@@ -174,7 +177,8 @@ export class FocusModeActivationRenderer implements EmbedRenderer {
               stage = "send_decision";
               await webSocketService.sendMessage("project_focus_decision", {
                 chat_id: chatId, request_id: attrs.id, accepted: true,
-                ...(specialistDocument ? { specialist_document: specialistDocument } : {}),
+                ...(specialistDocuments.length === 1 ? { specialist_document: specialistDocuments[0] } : {}),
+                ...(specialistDocuments.length > 1 ? { specialist_documents: specialistDocuments } : {}),
               });
             } catch (error) {
               console.error(`[ProjectFocusActivation] failed stage=${stage} code=UNCLASSIFIED`);

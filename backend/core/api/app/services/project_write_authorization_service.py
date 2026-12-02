@@ -230,7 +230,12 @@ class ProjectWriteAuthorizationService:
             user_id=user_id, chat_id=chat_id, binding=binding,
         ):
             return None
-        return {**binding, "specialist_focus_id": specialist_id}
+        related = specialist.get("additional_focus_ids") if specialist_id and isinstance(specialist, dict) else None
+        return {
+            **binding, "specialist_focus_id": specialist_id,
+            **({"specialist_focus_ids": [specialist_id, *related]}
+               if isinstance(related, list) and related else {}),
+        }
 
     async def inherit_focus_for_sub_chat(
         self,
@@ -351,7 +356,9 @@ class ProjectWriteAuthorizationService:
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUIRED")
         if require_accepted:
             specialist = await self.cache_service.get(self._specialist_key(user_id, chat_id))
-            if (not isinstance(specialist, dict) or specialist.get("focus_id") != focus_id
+            related = specialist.get("additional_focus_ids") if isinstance(specialist, dict) else None
+            if (not isinstance(specialist, dict)
+                    or (specialist.get("focus_id") != focus_id and not (isinstance(related, list) and focus_id in related))
                     or specialist.get("base_activation_id") != binding.get("activation_id")
                     or not binding.get("activation_id")):
                 raise ProjectWriteAuthorizationError("PROJECT_SPECIALIST_FOCUS_NOT_ACCEPTED")
@@ -390,12 +397,22 @@ class ProjectWriteAuthorizationService:
         return {"focus_id": focus_id, "project_id": project_id, "item_id": item_id,
                 "item_revision": revision, "instruction": instruction}
 
-    async def accept_specialist_focus(self, *, user_id: str, chat_id: str, focus_id: str, request_id: str | None = None) -> None:
+    async def accept_specialist_focus(
+        self, *, user_id: str, chat_id: str, focus_id: str, request_id: str | None = None,
+        additional_focus_ids: list[str] | None = None,
+    ) -> None:
         """Record only a shared authoritative accepted transition, retaining its base."""
         binding = await self.get_active_focus(user_id=user_id, chat_id=chat_id)
         if binding:
             value = {"focus_id": focus_id, "project_id": binding["project_id"],
                      "base_activation_id": binding.get("activation_id"), "request_id": request_id}
+            if additional_focus_ids:
+                scope_prefix = f"project-focus:{binding['project_id']}:"
+                if (not request_id or len(additional_focus_ids) > 2
+                        or len({focus_id, *additional_focus_ids}) != len(additional_focus_ids) + 1
+                        or any(not item.startswith(scope_prefix) for item in [focus_id, *additional_focus_ids])):
+                    raise ProjectWriteAuthorizationError("INVALID_PROJECT_FOCUS_ID", status_code=422)
+                value["additional_focus_ids"] = additional_focus_ids
             if not await self.cache_service.set(self._specialist_key(user_id, chat_id), value, ttl=PROJECT_FOCUS_TTL_SECONDS):
                 raise ProjectWriteAuthorizationError("PROJECT_FOCUS_CACHE_UNAVAILABLE", status_code=503)
         else:

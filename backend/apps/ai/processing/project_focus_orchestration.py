@@ -156,6 +156,7 @@ async def request_project_focus(*, task_id: str, request_data: Any,
         project_id=candidate["project_id"], message_id=request_data.message_id,
         team_id=request_data.team_id, activation_policy=policy,
         selected_specialist=getattr(preprocessing_results, "pending_project_specialist", None),
+        selected_specialists=getattr(preprocessing_results, "pending_project_specialists", None),
     )
     redis_client = await cache_service.client
     await redis_client.publish(f"user_cache_events:{request_data.user_id}", json.dumps({

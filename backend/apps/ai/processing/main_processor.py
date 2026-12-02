@@ -5742,6 +5742,11 @@ async def handle_main_processing(
         if layer_precedence_section:
             # A separate part, so a phase change that rebuilds the focus section keeps it.
             prompt_parts.insert(1, layer_precedence_section)
+        additional_focus = await agentic_context.supplemental_project_focus_prompt(
+            request_data, active_project_focus, directus_service, cache_service,
+        )
+        if additional_focus:
+            prompt_parts.insert(2 if layer_precedence_section else 1, additional_focus)
     mark_project_reference_setup("catalog_focus")
 
     follow_up_suggestions_enabled = (request_data.user_preferences or {}).get("follow_up_suggestions_enabled", True) is not False

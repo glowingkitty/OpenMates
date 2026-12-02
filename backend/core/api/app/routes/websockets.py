@@ -1380,6 +1380,15 @@ async def listen_for_cache_events(app: FastAPI):
                                                     and len(selected["title"]) <= 180):
                                                 pending_fields["selected_specialist"] = {
                                                     key: selected[key] for key in ("focus_id", "item_id", "revision", "title")}
+                                            if payload.get("selected_specialists") and isinstance(focus_id, str) and focus_id.startswith("project-"):
+                                                from backend.core.api.app.services.project_focus_request_service import (
+                                                    project_specialist_selection,
+                                                )
+                                                selected_group = project_specialist_selection(
+                                                    payload["selected_specialists"], focus_id.removeprefix("project-"),
+                                                )
+                                                if len(selected_group) > 1:
+                                                    pending_fields["selected_specialists"] = selected_group
                                         await manager.send_personal_message(
                                             {
                                                 "type": event_type,

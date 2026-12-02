@@ -517,6 +517,12 @@ assertions:
     or keyboard-activating it opens that Project's page through existing authenticated access checks. Opening a Project page
     does not grant the chat access or reactivate a historical focus. Unavailable Project names use a stable fallback without
     disclosing private data.
+- id: projects.focus.specialists-at-start
+  type: behavior
+  must: A separate bounded Jev decision may choose none, one, or several compatible specialist Focuses from
+    the selected Project's metadata. A timeout, ambiguous selection or unavailable approved document leaves
+    the normal Project Focus active. Specialist bodies are obtained from the first-party client only after
+    base Project consent and after their current identities and revisions are verified.
 - id: projects.files.chat-focus-required
   type: security
   must: Chat-initiated creation or modification of a Project file requires a currently active focus stored in that same Project,

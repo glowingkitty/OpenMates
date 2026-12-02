@@ -20,6 +20,26 @@ PROJECT_CANDIDATE_LIMIT = 40
 PROJECT_FOCUS_PREFIX = "project-"
 PROJECT_FOCUS_COUNTDOWN_SECONDS = 4
 PROJECT_FOCUS_POLICIES = frozenset({"delayed", "immediate", "approval"})
+SPECIALIST_METADATA_FIELDS = ("focus_id", "item_id", "revision", "title")
+
+
+def project_specialist_selection(value: Any, project_id: str) -> list[dict[str, str]]:
+    """Bound the selected metadata for the exact pending Project consent."""
+    if not isinstance(value, list) or not 1 <= len(value) <= 3:
+        return []
+    selected = []
+    ids = set()
+    for row in value:
+        if not isinstance(row, dict) or not all(isinstance(row.get(key), str) for key in SPECIALIST_METADATA_FIELDS):
+            return []
+        item_id, title, revision = row["item_id"], row["title"], row["revision"]
+        if (row["focus_id"] != f"project-focus:{project_id}:{item_id}"
+                or not item_id or item_id in ids or len(row["focus_id"]) > 128
+                or not 0 < len(title) <= 180 or not re.fullmatch(r"[a-f0-9]{64}", revision)):
+            return []
+        selected.append({key: row[key] for key in SPECIALIST_METADATA_FIELDS})
+        ids.add(item_id)
+    return selected
 
 
 def project_focus_activation_policy(settings: dict[str, Any] | None) -> str:
@@ -239,7 +259,8 @@ class ProjectFocusRequestService:
     async def create_pending(self, *, user_id: str, chat_id: str, request_id: str,
                              project_id: str, message_id: str, team_id: str | None = None,
                              activation_policy: str = "delayed",
-                             selected_specialist: dict[str, Any] | None = None) -> dict[str, Any]:
+                             selected_specialist: dict[str, Any] | None = None,
+                             selected_specialists: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """Start the policy-specific request; expiry always bounds its lifetime."""
         if activation_policy not in PROJECT_FOCUS_POLICIES:
             raise ValueError("Unsupported Project focus activation policy")
@@ -251,9 +272,11 @@ class ProjectFocusRequestService:
                    "activate_at": None if activation_policy == "approval" else now + (PROJECT_FOCUS_COUNTDOWN_SECONDS if activation_policy == "delayed" else 0),
                    "expires_at": now + PROJECT_FOCUS_REQUEST_TTL,
                    "expected_base_activation_id": previous.get("activation_id", "") if isinstance(previous, dict) else ""}
-        if selected_specialist:
-            pending["selected_specialist"] = {field: selected_specialist[field]
-                for field in ("focus_id", "item_id", "revision", "title") if field in selected_specialist}
+        selected = project_specialist_selection(selected_specialists or [selected_specialist], project_id)
+        if selected:
+            pending["selected_specialist"] = selected[0]
+            if len(selected) > 1:
+                pending["selected_specialists"] = selected
         key = self.key(user_id, chat_id)
         if not await self.cache.set(key + ":" + request_id, pending, ttl=PROJECT_FOCUS_REQUEST_TTL):
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_CACHE_UNAVAILABLE", status_code=503)
@@ -326,4 +349,6 @@ class ProjectFocusRequestService:
         }
         if pending.get("selected_specialist"):
             event["selected_specialist"] = pending["selected_specialist"]
+        if pending.get("selected_specialists"):
+            event["selected_specialists"] = pending["selected_specialists"]
         return event
