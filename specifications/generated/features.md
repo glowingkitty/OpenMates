@@ -14,18 +14,18 @@ Flags: dev/prod enablement from committed config (`backend_config.dev.yml` / `ba
 Apple covers the shared iOS, iPadOS and macOS app (TestFlight); Watch is shown where relevant.
 Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface apple`.
 
-**132 features** · enabled on prod: 118 · enabled on dev: 121
+**133 features** · enabled on prod: 119 · enabled on dev: 122
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Web | 4 | 0 | 21 | 54 | 14 | 19 | 0 | 0 | 0 | 20 |
-| Apple | 0 | 13 | 37 | 5 | 3 | 39 | 7 | 5 | 0 | 23 |
+| Web | 4 | 0 | 21 | 54 | 15 | 19 | 0 | 0 | 0 | 20 |
+| Apple | 0 | 13 | 37 | 5 | 3 | 39 | 7 | 5 | 0 | 24 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 0 |
-| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 2 | 2 | 0 | 33 |
-| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 48 |
-| REST API | 5 | 2 | 34 | 16 | 30 | 15 | 0 | 1 | 0 | 29 |
-| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 59 |
-| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 60 |
+| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 2 | 2 | 1 | 33 |
+| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 49 |
+| REST API | 5 | 2 | 34 | 16 | 30 | 15 | 0 | 1 | 1 | 29 |
+| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 60 |
+| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 61 |
 
 ## Core product
 
@@ -255,6 +255,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Daily Test Orchestration And Recovery](#test-orchestration) | — | — |  | not run 0/8 | — | — | — | — | on (no flag) | on (no flag) | unverified |
 | [External Status Monitoring And Public Status Page](#external-status-monitoring) | — | — |  | — | — | partial 2/11 | — | — | on (no flag) | on (no flag) | unverified |
 | [Operational Monitoring And Operator Alerts](#operational-monitoring) | **live** 1/1 | — |  | not run 0/17 | — | **FAIL** 2/17 | — | — | on (no flag) | on (no flag) | untagged-main |
+| [Provider Credits and Spend Guard](#provider-spend) | not run 0/1 | — |  | ? | — | ? | — | — | on (no flag) | on (no flag) | unverified |
 | [Specifications](#specifications) | partial 7/18 | partial 2/5 |  | impl | — | partial 3/18 | — | — | on (no flag) | on (no flag) | v0.19.0 |
 
 ## Surfaces
@@ -2521,6 +2522,29 @@ Organize chats, files, embeds, and project workspaces.
 | REST API | partial 28/76 | 28 pass · 0 fail · 18 not run · 30 no test | [jev-project-context-api.spec.ts](../../frontend/apps/web_app/tests/jev-project-context-api.spec.ts)<br>53 unit test file(s), e.g. [test_project_write_authorization.py](../../backend/tests/test_project_write_authorization.py), [test_project_remote_sources.py](../../backend/tests/test_project_remote_sources.py) |
 | npm SDK | not run 0/76 | 0 pass · 0 fail · 6 not run · 70 no test | 3 unit test file(s), e.g. [sdk-projects.test.ts](../../frontend/packages/openmates-cli/tests/sdk-projects.test.ts), [remoteAccessReadBudget.test.ts](../../frontend/packages/openmates-cli/tests/remoteAccessReadBudget.test.ts) |
 | PyPI SDK | not run 0/76 | 0 pass · 0 fail · 5 not run · 71 no test | 1 unit test file(s), e.g. [test_projects.py](../../packages/openmates-python/tests/test_projects.py) |
+
+</details>
+
+### Provider Credits and Spend Guard
+<a id="provider-spend"></a>
+
+Track supplier credit pools and alert operators before they run out or expire.
+
+- Specifications: [architecture.provider-spend](../../specifications/architecture/provider-spend/specification.yml) (draft) · 5 assertion(s)
+- Flags: none · dev on (no flag) · prod on (no flag) · release unverified
+- Check intent: Web: marked not_planned, but tests on web exist
+
+<details><summary>Tests per surface</summary>
+
+| Surface | Status | Assertions | Proof |
+|---|---|---|---|
+| Web | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | [real-inference-provider-credits.spec.ts](../../frontend/apps/web_app/tests/real-inference-provider-credits.spec.ts) |
+| Apple | — | — | — |
+| CLI | ? | 0 pass · 0 fail · 0 not run · 5 no test | — |
+| TUI | — | — | — |
+| REST API | ? | 0 pass · 0 fail · 0 not run · 5 no test | — |
+| npm SDK | — | — | — |
+| PyPI SDK | — | — | — |
 
 </details>
 

@@ -1275,3 +1275,40 @@ def test_last_route_of_the_last_model_waits_longer_for_the_first_chunk(monkeypat
     assert _first_chunk_timeout_for_history(
         monkeypatch, first_turn, final_model=False, fallback_servers=False,
     ) == [timeout_utils.REASONING_FIRST_CHUNK_TIMEOUT_SECONDS]
+
+
+@pytest.mark.asyncio
+async def test_credit_attempt_never_adapts_to_openrouter_or_vertex(monkeypatch):
+    direct_routes = ["google_ai_studio/gemini-3.5-flash-lite", "openrouter/google/gemini-3.5-flash-lite"]
+    monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config",
+                        lambda *_: ("google", "google/gemini-3.5-flash-lite"))
+    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda *_: direct_routes)
+    calls = []
+
+    async def reserve(**kwargs):
+        calls.append(("hold", kwargs["host"], kwargs["credit_only"]))
+        return object()
+
+    async def provider(**kwargs):
+        calls.append(("dispatch", kwargs["model_id"], kwargs["request_attempts"]))
+
+        async def failed_stream():
+            raise IOError("provider unavailable")
+            yield
+
+        return failed_stream()
+
+    def get_provider(host):
+        assert host == "google_ai_studio"
+        return provider
+
+    monkeypatch.setattr(llm_utils, "reserve_supplier_attempt", reserve)
+    monkeypatch.setattr(llm_utils, "_get_provider_client", get_provider)
+    with pytest.raises(llm_utils.AllServersFailedError):
+        async for _ in llm_utils.call_main_llm_stream(
+            task_id="test", model_id="google/gemini-3.5-flash-lite", system_prompt="System",
+            message_history=[{"role": "user", "content": "Hello"}], temperature=1.0,
+            credit_direct_host="google_ai_studio", allowed_server_ids={"google_ai_studio", "google", "openrouter"},
+        ):
+            pass
+    assert calls == [("hold", "google_ai_studio", True), ("dispatch", "gemini-3.5-flash-lite", 1)]

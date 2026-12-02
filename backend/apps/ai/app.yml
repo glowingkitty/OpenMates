@@ -409,6 +409,21 @@ skills:
         - images-search
         - videos-search
 
+      # Operator opt-in uses provider credit pools before automatic answer models.
+      credit_routing:
+        customer_price: normal_default
+        models:
+          anthropic:
+            low: anthropic/claude-haiku-5-5
+            medium: anthropic/claude-sonnet-5-5
+            high: anthropic/claude-sonnet-5-5
+            max: anthropic/claude-opus-5-5
+          google_ai_studio:
+            low: google/gemini-3.5-flash-lite
+            medium: google/gemini-3.8-flash
+            high: google/gemini-3.8-flash
+            max: google/gemini-4-argon
+
 marketing_discovery:
   skills:
     ask:

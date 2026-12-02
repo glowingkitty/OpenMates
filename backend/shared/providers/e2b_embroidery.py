@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 from backend.shared.providers.e2b_code_runner import get_e2b_api_key_async
 
 if TYPE_CHECKING:
@@ -139,7 +141,7 @@ SandboxFactory = Callable[..., Any]
 def _default_factory(**kwargs: Any) -> Any:
     from e2b import Sandbox
 
-    return Sandbox.create(**kwargs)
+    return guarded_e2b_call(Sandbox.create, **kwargs)
 
 
 def pipeline_files(pipeline_dir: Path = PIPELINE_DIR) -> dict[str, bytes]:

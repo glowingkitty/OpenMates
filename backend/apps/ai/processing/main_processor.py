@@ -7579,8 +7579,10 @@ async def handle_main_processing(
                         getattr(preprocessing_results, "complexity", "medium"), current_model_id,
                     ) if current_model_index > 0 else None),
                 )
+                credit_host = (getattr(preprocessing_results, "credit_direct_hosts", None) or {}).get(current_model_id)
+                credit_customer_model = getattr(preprocessing_results, "credit_customer_model", None) if credit_host else None
                 permitted_automatic_servers = None
-                if automatic_attempt_level or current_model_id == MERCURY_MODEL:
+                if credit_host or automatic_attempt_level or current_model_id == MERCURY_MODEL:
                     permitted_automatic_servers = automatic_model_allowed_servers(
                         current_model_id, request_data.user_preferences,
                         config_manager.get_provider_config(current_model_id.split("/", 1)[0]),
@@ -7916,7 +7918,7 @@ async def handle_main_processing(
                 if needs_authenticated_hold:
                     current_output_token_limit = await _reserve_authenticated_ai_turn(
                         task_id=logical_billing_task_id, request_data=request_data,
-                        model_id=current_model_id,
+                        model_id=credit_customer_model or current_model_id,
                         system_prompt=reservation_system_prompt,
                         message_history=reservation_history,
                         tools=reservation_tools,
@@ -7930,7 +7932,7 @@ async def handle_main_processing(
                     ) -> int:
                         return await _reserve_authenticated_ai_turn(
                             task_id=logical_billing_task_id, request_data=request_data,
-                            model_id=current_model_id,
+                            model_id=credit_customer_model or current_model_id,
                             system_prompt=reservation_system_prompt,
                             message_history=reservation_history,
                             tools=reservation_tools,
@@ -7952,7 +7954,7 @@ async def handle_main_processing(
                             directus_service=directus_service,
                             encryption_service=encryption_service,
                             model_usage_tracker=model_usage_tracker,
-                            model_id=current_model_id,
+                            model_id=credit_customer_model or current_model_id,
                             system_prompt=reservation_system_prompt,
                             message_history=reservation_history,
                             tools=reservation_tools,
@@ -8012,6 +8014,8 @@ async def handle_main_processing(
                             and _prefer_instant_voice_reasoning(request_data, preprocessing_results, current_model_id)
                         ),
                         final_model=current_model_index >= len(models_to_try) - 1,
+                        credit_direct_host=credit_host,
+                        credit_customer_model=credit_customer_model,
                     )
                 # Stream created successfully - break out of retry loop
                 break

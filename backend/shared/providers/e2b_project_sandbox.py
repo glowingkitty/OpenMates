@@ -19,6 +19,7 @@ from typing import Any, Optional
 
 import httpx
 
+from backend.shared.providers.e2b_spend import guarded_async_e2b_call
 from backend.shared.providers.e2b_code_runner import get_e2b_api_key_async
 
 logger = logging.getLogger(__name__)
@@ -161,7 +162,8 @@ async def create_project_sandbox(
     bearer = secrets.token_urlsafe(32)
     for attempt in range(CREATE_RATE_LIMIT_ATTEMPTS):
         try:
-            sandbox = await AsyncSandbox.create(
+            sandbox = await guarded_async_e2b_call(
+                AsyncSandbox.create,
                 template=template, api_key=api_key, timeout=PROJECT_SANDBOX_IDLE_TIMEOUT_SECONDS,
                 metadata=dict(PROJECT_SANDBOX_METADATA), secure=True, allow_internet_access=True,
                 network={"allow_public_traffic": False}, lifecycle={"on_timeout": "kill"},
@@ -217,13 +219,16 @@ async def connect_project_sandbox(sandbox_id: str, *, secrets_manager: Any = Non
 
     api_key = await _api_key(secrets_manager)
     try:
-        return await AsyncSandbox.connect(sandbox_id, api_key=api_key)
+        return await guarded_async_e2b_call(AsyncSandbox.connect, sandbox_id, api_key=api_key)
     except _sdk_errors() as exc:
         raise ProjectSandboxError("gone", type(exc).__name__) from exc
 
 
 async def extend_idle(sandbox: Any) -> None:
-    await sandbox.set_timeout(PROJECT_SANDBOX_IDLE_TIMEOUT_SECONDS)
+    await guarded_async_e2b_call(
+        sandbox.set_timeout, PROJECT_SANDBOX_IDLE_TIMEOUT_SECONDS,
+        supplier_runtime_seconds=PROJECT_SANDBOX_IDLE_TIMEOUT_SECONDS,
+    )
 
 
 async def kill_project_sandbox(sandbox_id: str, *, secrets_manager: Any = None) -> bool:

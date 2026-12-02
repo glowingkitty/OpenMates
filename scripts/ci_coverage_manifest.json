@@ -1411,6 +1411,7 @@
         "real-inference-life-compass-focus.spec.ts",
         "real-inference-task-inline-embeds.spec.ts",
         "real-inference-press-release-project-memory.spec.ts",
+        "real-inference-provider-credits.spec.ts",
         "real-inference-project-layered-focus.spec.ts",
         "real-inference-safety-suspension.spec.ts",
         "real-inference-slides-focus-modes.spec.ts",

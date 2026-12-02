@@ -84,6 +84,14 @@ specifications:
     required_applies_to:
     - rest_api
     - cli
+  architecture.provider-spend:
+    version: 1
+    status: draft
+    path: architecture/provider-spend
+    fingerprint: 2da8d885c0b8ffae2ca31963da4888419e00428bba6edc9e40565f16b70a893f
+    required_applies_to:
+    - rest_api
+    - cli
   architecture.security-monitoring:
     version: 1
     status: draft
@@ -2302,6 +2310,46 @@ assertions:
     specification_id: architecture.operational-monitoring
     type: behavior
     fingerprint: 3dec6e705ae3abf59ed58604f1cd58df6953fe2cff9f8981e79befb9e6e76246
+    required_applies_to:
+    - rest_api
+    - cli
+  provider-spend.balance.track-and-renew:
+    specification: architecture.provider-spend@1
+    specification_id: architecture.provider-spend
+    type: behavior
+    fingerprint: 568e009fc67c443fc628e94f06ea90c6652a2c3295d17986606c3ce04c38dd67
+    required_applies_to:
+    - rest_api
+    - cli
+  provider-spend.dispatch.require-balance:
+    specification: architecture.provider-spend@1
+    specification_id: architecture.provider-spend
+    type: behavior
+    fingerprint: 99a50ff33e487dee2c6220a0ff51a4127c7550b058ad6a7fb4c134ca7ab38208
+    required_applies_to:
+    - rest_api
+    - cli
+  provider-spend.alerts.shared:
+    specification: architecture.provider-spend@1
+    specification_id: architecture.provider-spend
+    type: behavior
+    fingerprint: 041d7e2c53c5eef080ef23ebf863f3cd360bdb0749f00f78c40e548e65037688
+    required_applies_to:
+    - rest_api
+    - cli
+  provider-spend.routing.credits-first:
+    specification: architecture.provider-spend@1
+    specification_id: architecture.provider-spend
+    type: behavior
+    fingerprint: e1f30657e1e5249253977e05b1f4477a3d9a1636f7aa11f28268e91c1c3513ce
+    required_applies_to:
+    - rest_api
+    - cli
+  provider-spend.billing.normal-default-tariff:
+    specification: architecture.provider-spend@1
+    specification_id: architecture.provider-spend
+    type: behavior
+    fingerprint: 1824b7607adf83c8d157969b79070b6cd865e9532542d3854d4278f1c53445d7
     required_applies_to:
     - rest_api
     - cli

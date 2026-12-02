@@ -48,6 +48,8 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Optional, Sequence
 
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 from backend.shared.providers.e2b_code_runner import get_e2b_api_key_async
 
 if TYPE_CHECKING:
@@ -201,7 +203,7 @@ SandboxFactory = Callable[..., Any]
 def _default_factory(**kwargs: Any) -> Any:
     from e2b import Sandbox
 
-    return Sandbox.create(**kwargs)
+    return guarded_e2b_call(Sandbox.create, **kwargs)
 
 
 def safe_file_name(index: int, item: ImageEditInput) -> str:

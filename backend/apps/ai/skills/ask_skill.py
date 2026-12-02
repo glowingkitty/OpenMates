@@ -46,6 +46,13 @@ class SkillPreprocessingThresholdsConfig(BaseModel):
     harmful_content_score: int
     misuse_risk_score: int
 
+class CreditRoutingConfig(BaseModel):
+    """Automatic model roles and customer price policy for provider credits."""
+
+    customer_price: Literal["normal_default", "actual_model"] = "normal_default"
+    models: Dict[str, Dict[str, str]]
+
+
 class AskSkillDefaultConfig(BaseModel):
     """Pydantic model for ask skill's specific default configurations from backend.core.api.app.yml."""
     # Model Selection Configuration
@@ -53,6 +60,7 @@ class AskSkillDefaultConfig(BaseModel):
     # When true, uses intelligent auto-selection based on leaderboard rankings.
     enable_auto_model_selection: bool = False
     default_llms: Optional[SkillDefaultLLMsConfig] = None
+    credit_routing: Optional[CreditRoutingConfig] = None
     preprocessing_thresholds: Optional[SkillPreprocessingThresholdsConfig] = None
     # Per-purpose decision model order; parsed and validated by backend/shared/providers/typesafe/routing.py.
     decision_routing: Optional[Dict[str, Any]] = None

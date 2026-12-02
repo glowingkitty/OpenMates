@@ -69,6 +69,7 @@ from backend.apps.ai.processing.use_case_routing import (
 )
 from backend.apps.ai.processing.ai_model_topic_routing import complete_ai_model_topics
 from backend.apps.ai.processing.workflow_preprocessing import workflow_deterministic_preprocessing_arguments
+from backend.apps.ai.utils.provider_credit_routing import eligible_credit_models
 from backend.apps.ai.processing.model_routing import (
     HIGH_TIER,
     MERCURY_MODEL,
@@ -1549,6 +1550,9 @@ class PreprocessingResult(BaseModel):
         None, description="Server-selected reasoning level for the automatic default model profile.",
     )
 
+    credit_direct_hosts: Dict[str, str] = Field(default_factory=dict)
+    credit_customer_model: Optional[str] = None
+
     use_case: Optional[str] = Field(
         None, description="Recognised specialised use case that selected the automatic answer model, if any.",
     )
@@ -2321,6 +2325,29 @@ async def _select_main_model(
             model_selection_reason = f"Use case '{use_case_val}': {selected_llm_for_main_id}; {model_selection_reason}"
         model_selection_reason = f"{model_selection_reason}; Permitted automatic chain: {candidates}"
 
+    credit_hosts: Dict[str, str] = {}
+    credit_customer_model = None
+    credit_config = getattr(skill_config, "credit_routing", None)
+    if (credit_config and not model_override_applied and selected_llm_for_main_id
+            and not getattr(request_data, "is_anonymous", False)
+            and (request_data.user_preferences or {}).get("workflow_budget") is None):
+        credit_hosts = await eligible_credit_models(
+            routes=credit_config.models, role=complexity_val,
+            preferences=request_data.user_preferences, config_manager=config_manager,
+        )
+        if credit_hosts:
+            if credit_config.customer_price == "normal_default":
+                credit_customer_model = selected_llm_for_main_id
+            ordered_models = list(dict.fromkeys([*credit_hosts, *candidates]))
+            selected_llm_for_main_id = ordered_models[0]
+            selected_secondary_model_id = ordered_models[1] if len(ordered_models) > 1 else None
+            selected_fallback_model_id = ordered_models[2] if len(ordered_models) > 2 else None
+            provider, model = selected_llm_for_main_id.split("/", 1)
+            selected_llm_for_main_name = config_manager.get_model_display_name(model, provider) or model
+            selection_path = "provider_credits"
+            model_selection_reason = f"Provider credits in expiry order: {ordered_models}"
+            use_case_applied = False
+
     selected_llm_thinking_level = None
     if not model_override_applied:
         selected_llm_thinking_level = (
@@ -2368,6 +2395,8 @@ async def _select_main_model(
         "filtered_cn_models": filtered_cn_models,
         "model_override_applied": model_override_applied,
         "model_selection_unavailable": not bool(selected_llm_for_main_id),
+        "credit_direct_hosts": credit_hosts,
+        "credit_customer_model": credit_customer_model,
         "selected_llm_thinking_level": selected_llm_thinking_level,
     }
 
@@ -4684,6 +4713,8 @@ async def handle_preprocessing(
         requires_advice_disclaimer=requires_disclaimer,  # Hardcoded disclaimer type to inject (or None if not needed)
         selected_main_llm_model_id=selected_llm_for_main_id,
         selected_main_llm_model_name=selected_llm_for_main_name,
+        credit_direct_hosts=model_selection.get("credit_direct_hosts", {}),
+        credit_customer_model=model_selection.get("credit_customer_model"),
         requested_reasoning_level=_canonical_requested_reasoning_level(llm_analysis_args.get("reasoning_level")),
         selected_main_llm_thinking_level=selected_llm_thinking_level,
         use_case=model_selection.get("use_case_val"),

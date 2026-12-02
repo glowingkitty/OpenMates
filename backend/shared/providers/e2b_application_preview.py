@@ -24,6 +24,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 from backend.shared.providers.e2b_html_renderer import PLAYWRIGHT_INSTALL_COMMAND
 
 
@@ -264,7 +266,8 @@ def start_application_preview_in_e2b(
     plan = plan_application_preview_startup(files=files, entrypoints=entrypoints)
     warm_template = os.getenv(APPLICATION_PREVIEW_WARM_TEMPLATE_ENV) if _can_warm_start_preview(plan) else None
     template = warm_template or os.getenv(APPLICATION_PREVIEW_TEMPLATE_ENV) or None
-    sandbox = Sandbox.create(
+    sandbox = guarded_e2b_call(
+        Sandbox.create,
         template=template,
         envs={"PLAYWRIGHT_BROWSERS_PATH": f"{APPLICATION_CAPTURE_DIRECTORY}/browsers"} if template else None,
         api_key=api_key,

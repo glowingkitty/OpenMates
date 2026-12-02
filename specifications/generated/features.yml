@@ -4,15 +4,15 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 132
-  enabled_on_prod: 118
-  enabled_on_dev: 121
+  features: 133
+  enabled_on_prod: 119
+  enabled_on_dev: 122
   status_by_surface:
     web:
       live: 4
       partial: 21
       failing: 54
-      not_run: 14
+      not_run: 15
       implemented: 19
       not_planned: 20
     apple:
@@ -23,7 +23,7 @@ summary:
       implemented: 39
       in_progress: 7
       planned: 5
-      not_planned: 23
+      not_planned: 24
     watchos:
       tested: 7
       partial: 3
@@ -36,6 +36,7 @@ summary:
       implemented: 38
       in_progress: 2
       planned: 2
+      unverified: 1
       not_planned: 33
     tui:
       live: 2
@@ -43,7 +44,7 @@ summary:
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 48
+      not_planned: 49
     rest_api:
       live: 5
       tested: 2
@@ -52,18 +53,19 @@ summary:
       not_run: 30
       implemented: 15
       planned: 1
+      unverified: 1
       not_planned: 29
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 59
+      not_planned: 60
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 60
+      not_planned: 61
 unmapped:
   specifications: []
   apps: []
@@ -25416,6 +25418,127 @@ features:
       - backend/tests/test_apps_api.py
       - backend/tests/test_chat_completion_recovery_retention.py
       unit_test_files: 15
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: provider-spend
+  name: Provider Credits and Spend Guard
+  kind: internal
+  description: Track supplier credit pools and alert operators before they run out or expire.
+  specifications:
+  - id: architecture.provider-spend
+    status: draft
+    path: specifications/architecture/provider-spend
+  apps: []
+  product_features: []
+  release: unverified
+  flags:
+    ids: []
+    dev: no_flag
+    prod: no_flag
+  assertions: 5
+  surfaces:
+    web:
+      status: not_run
+      source: tests
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 1
+        missing: 0
+        counted: 1
+      conflict: marked not_planned, but tests on web exist
+      key_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/real-inference-provider-credits.spec.ts
+      key_unit_tests: []
+      unit_test_files: 0
+    apple:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+      platforms:
+      - ios
+      - ipados
+      - macos
+    cli:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 5
+        counted: 5
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 5
+        counted: 5
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
     sdk_npm:
       status: not_planned
       source: intent

@@ -1,0 +1,73 @@
+schema_version: 1
+id: architecture.provider-spend
+version: 1
+status: draft
+title: Provider Credits and Spend Guard
+summary: >-
+  Server operators manage provider credits, control paid spend, and receive
+  alerts in dev, production and self-hosted environments.
+scope:
+  includes:
+    - Operator management of prepaid balances and provider key expiry metadata.
+    - Supplier spend accounting and operator notifications.
+  excludes:
+    - Changing the normal defaults or personal credit balances.
+assertions:
+  - id: provider-spend.balance.track-and-renew
+    type: behavior
+    must: >-
+      Operators can record the remaining provider balance, the expiry and the
+      monthly renewal amount for the keys covered by a credit pool. Use a
+      documented balance API where available and otherwise estimate the balance
+      from recorded supplier usage.
+  - id: provider-spend.dispatch.require-balance
+    type: behavior
+    must: >-
+      Check available provider credits before starting an attempt. A managed
+      provider can incur paid usage only if an operator permits it.
+  - id: provider-spend.alerts.shared
+    type: behavior
+    must: >-
+      Use the shared operator monitoring system for notifications at 50, 80 and
+      95 percent usage and before credit expiry. Use the same system for key
+      expiry, budgets, daily cost anomalies and the weekly cost email.
+
+  - id: provider-spend.routing.credits-first
+    type: behavior
+    surfaces: [rest_api, gui.web]
+    must: >-
+      Route eligible automatic chat requests to a comparable model backed by
+      the earliest-expiring usable balance. Use that provider's direct API
+      for the credited attempt. Keep exact model choices and user provider
+      restrictions in control. Resume ordinary selection when no eligible
+      credits remain.
+  - id: provider-spend.billing.normal-default-tariff
+    type: behavior
+    must: >-
+      By default, charge automatic credit-routed chats the normal default
+      model's tariff. Keep the actual model and provider on the usage record
+      and track their supplier cost separately. An operator can configure the
+      actual model's tariff as a different pricing policy.
+
+applies_to:
+  rest_api:
+    required: true
+    role: The existing authenticated chat contract uses the pricing and routing policy. The supplier ledger stays internal.
+  cli:
+    required: true
+    role: Server operators manage credit pools from the local CLI.
+  sdks:
+    required: false
+    role: Supplier-spend data is private to the server.
+    implementations:
+      npm: {required: false}
+      pip: {required: false}
+  gui:
+    required: false
+    role: Operators receive notifications by email.
+    implementations:
+      web: {required: false}
+      apple: {required: false}
+examples:
+  file: examples.yml
+  required_groups: [provider_credit_examples]
