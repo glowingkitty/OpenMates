@@ -20,6 +20,10 @@ pub(crate) trait HostedIo {
     fn document_search_text(&self, _head: &HostedHead) -> Option<Vec<(Value, String)>> {
         None
     }
+    /// Text-layer search results from a loaded PDF or other native workspace asset.
+    fn media_search_text(&self, _embed_id: &str) -> Option<Vec<(Value, String)>> {
+        None
+    }
     /// The authorized device's current Team revision key, when the scope has rotated.
     async fn revision_cipher(
         &mut self,

@@ -109,7 +109,13 @@ impl ProjectTree {
                 .files
                 .get(&link.path)
                 .filter(|entry| entry.embed_id == *embed_id)
-                .and_then(|entry| entry.base_version);
+                .and_then(|entry| entry.base_version)
+                .or_else(|| {
+                    self.media
+                        .get(&link.path)
+                        .filter(|entry| entry.embed_id == *embed_id)
+                        .map(|entry| entry.revision)
+                });
             if latest.is_none() || latest != loaded {
                 return refused("checkpoint_heads_incomplete");
             }
@@ -137,7 +143,11 @@ impl ProjectTree {
                     let loaded = self
                         .files
                         .get(&link.path)
-                        .is_some_and(|entry| &entry.embed_id == id);
+                        .is_some_and(|entry| &entry.embed_id == id)
+                        || self
+                            .media
+                            .get(&link.path)
+                            .is_some_and(|entry| &entry.embed_id == id);
                     !loaded
                         && (!scoped
                             || target.as_ref() == Some(&link.path)
@@ -175,10 +185,14 @@ impl ProjectTree {
                 continue;
             };
             if keep_loaded
-                && self
+                && (self
                     .files
                     .get(&link.path)
                     .is_some_and(|entry| entry.embed_id == embed_id)
+                    || self
+                        .media
+                        .get(&link.path)
+                        .is_some_and(|entry| entry.embed_id == embed_id))
             {
                 continue;
             }

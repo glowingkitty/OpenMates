@@ -35,6 +35,11 @@ def _object_key(scope: str, digest: str) -> str:
     return f"{_CHECKPOINT_PREFIX}{scope}/{digest}.json"
 
 
+async def checkpoint_pointer(cache: Any, scope: str) -> str | None:
+    digest = await cache.get(_POINTER_PREFIX + scope)
+    return digest if isinstance(digest, str) and _DIGEST.fullmatch(digest) else None
+
+
 class ProjectSandboxCheckpointStore:
     """S3 stores the daemon's authenticated ciphertext without opening the bundle."""
 
@@ -64,8 +69,8 @@ class ProjectSandboxCheckpointStore:
                 logger.warning("Could not remove superseded Project checkpoint (status %s)", exc.status_code)
 
     async def get(self, scope: str) -> str | None:
-        digest = await self.cache.get(_POINTER_PREFIX + scope)
-        if not isinstance(digest, str) or not _DIGEST.fullmatch(digest):
+        digest = await checkpoint_pointer(self.cache, scope)
+        if digest is None:
             return None
         bucket_name = get_bucket_name(_CHECKPOINT_BUCKET, self.storage.environment)
         data = await self.storage.get_file(

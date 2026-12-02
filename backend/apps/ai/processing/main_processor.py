@@ -5951,7 +5951,17 @@ async def handle_main_processing(
         )
 
     if project_file_tools_enabled and active_project_focus:
-        project_tools = build_project_file_tools(code_fences=project_code_fences)
+        latest_content = request_data.current_user_content
+        load_cloud_media = False
+        if (isinstance(latest_content, str)
+                and re.search(r"\b(?:audio|video|clips?|images?|photos?|recordings?)\b", latest_content, re.IGNORECASE)
+                and not any(source.get("status") != "revoked" for source in active_project_sources)):
+            from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+            load_cloud_media = await sandbox_applies_to_project(
+                user_id=request_data.user_id, focus=active_project_focus,
+                directus_service=directus_service, log_prefix=log_prefix,
+            )
+        project_tools = build_project_file_tools(code_fences=project_code_fences, load_cloud_media=load_cloud_media)
         available_tools_for_llm.extend(project_tools)
         logger.info("%s Added %s authorized Project file tool(s)", log_prefix, len(project_tools))
 
@@ -10448,6 +10458,19 @@ async def handle_main_processing(
                                     completed_skill_calls[call_hash] = project_result
                                     sandbox_inline_call_hashes.add(call_hash)
                                     sandbox_inline_calls += 1
+                                    continue
+                                if operation == "load_media":
+                                    project_result = {
+                                        "status": "rejected", "code": "cloud_sandbox_unavailable",
+                                        "reason": "The cloud Project workspace could not load this file.",
+                                        "path": operation_arguments.get("path"),
+                                        "next_step": "Check Project focus and reopen the Project on an authorized device, then retry.",
+                                    }
+                                    current_message_history.append({
+                                        "tool_call_id": tool_call_id, "role": "tool", "name": tool_name,
+                                        "content": json.dumps(project_result),
+                                    })
+                                    completed_skill_calls[call_hash] = project_result
                                     continue
                                 awaiting_before_operation = bool(request_data.awaiting_async_skill_continuation)
                                 await cache_async_skill_continuation_context(

@@ -43,6 +43,7 @@ pub struct ProjectTree {
     pub(super) chat_id: String,
     pub(super) chat_key: Option<Key>,
     pub(super) files: BTreeMap<String, Entry>,
+    pub(super) media: BTreeMap<String, super::media::MediaPlaceholder>,
     /// Link facts by embed id, learned from the Project item rows.
     pub(super) links: BTreeMap<String, super::links::Link>,
     /// Broad operations wait for the full initial hydration and git baseline.
@@ -65,6 +66,7 @@ impl ProjectTree {
             chat_id: String::new(),
             chat_key: None,
             files: BTreeMap::new(),
+            media: BTreeMap::new(),
             links: BTreeMap::new(),
             hydrated: false,
             needs_reconciliation: false,
@@ -130,10 +132,11 @@ impl ProjectTree {
         for head in heads {
             let embed_id = head["embed"]["embed_id"].as_str().unwrap_or_default();
             match self.apply_one(head, embed_id) {
-                Ok(bytes) => {
+                Ok(Some(bytes)) => {
                     report.written += 1;
                     report.bytes += bytes;
                 }
+                Ok(None) => {}
                 Err(error) => report
                     .failed
                     .push((embed_id.to_owned(), error.code().to_owned())),
@@ -142,21 +145,51 @@ impl ProjectTree {
         report
     }
 
-    fn apply_one(&mut self, head: &Value, embed_id: &str) -> HostedResult<usize> {
+    fn apply_one(&mut self, head: &Value, embed_id: &str) -> HostedResult<Option<usize>> {
         let path = normalize_path(&head["path"])?;
         let decoded = decode_head(head, embed_id, &self.project_id, &self.project_key)?;
-        let text = decoded.text()?.to_owned();
-        self.write_disk(&path, &text)?;
         let metadata = match &head["metadata"] {
             Value::Object(_) => head["metadata"].clone(),
             _ => json!({"path": path, "source": HOSTED_SOURCE}),
         };
+        let item_id = head["project_item_id"].as_str().map(str::to_owned);
+        if let Some(media) = super::media::MediaPlaceholder::from_head(
+            &decoded,
+            embed_id,
+            item_id.clone(),
+            metadata.clone(),
+        ) {
+            if let Some(current) = self.media.get_mut(&path) {
+                if current.embed_id == media.embed_id && current.revision == media.revision {
+                    current.item_id = media.item_id;
+                    current.metadata = media.metadata;
+                    return Ok(None);
+                }
+                current.discard(&self.root, &path)?;
+            }
+            if self.files.contains_key(&path) {
+                match std::fs::remove_file(self.resolve(&path)?) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(_) => return Err(Error::Protocol.into()),
+                }
+                self.files.remove(&path);
+            }
+            self.media.insert(path, media);
+            return Ok(None);
+        }
+        let text = decoded.text()?.to_owned();
+        if let Some(current) = self.media.get_mut(&path) {
+            current.discard(&self.root, &path)?;
+        }
+        self.write_disk(&path, &text)?;
+        self.media.remove(&path);
         let bytes = text.len();
         self.files.insert(
             path,
             Entry {
                 embed_id: embed_id.to_owned(),
-                item_id: head["project_item_id"].as_str().map(str::to_owned),
+                item_id,
                 metadata,
                 embed_key: decoded.embed_key.clone(),
                 fields: decoded.content.clone(),
@@ -166,7 +199,7 @@ impl ProjectTree {
                 has_initial_history: decoded.has_initial_history,
             },
         );
-        Ok(bytes)
+        Ok(Some(bytes))
     }
 
     /// The server committed a revision of this file: it becomes the new base.

@@ -44,12 +44,30 @@ impl HostedIo for TreeIo<'_> {
                 item_id: entry.item_id.clone(),
                 metadata: entry.metadata.clone(),
             })
+            .chain(self.tree.media.iter().map(|(path, entry)| HostedFile {
+                embed_id: entry.embed_id.clone(),
+                path: path.clone(),
+                item_id: entry.item_id.clone(),
+                metadata: entry.metadata.clone(),
+            }))
             .collect())
     }
 
     async fn read_head(&mut self, embed_id: &str) -> HostedResult<HostedHead> {
         let Some((path, entry)) = self.tree.files.iter().find(|(_, e)| e.embed_id == embed_id)
         else {
+            if let Some(media) = self
+                .tree
+                .media
+                .values()
+                .find(|entry| entry.embed_id == embed_id)
+            {
+                return refused(if media.loaded {
+                    "media_not_text"
+                } else {
+                    "media_not_loaded"
+                });
+            }
             return refused("file_not_found");
         };
         let text = if self.use_base {
@@ -75,6 +93,29 @@ impl HostedIo for TreeIo<'_> {
 
     fn document_search_text(&self, head: &HostedHead) -> Option<Vec<(Value, String)>> {
         super::document_search::extract(head)
+    }
+
+    fn media_search_text(&self, embed_id: &str) -> Option<Vec<(Value, String)>> {
+        let media = self
+            .tree
+            .media
+            .values()
+            .find(|entry| entry.embed_id == embed_id)?;
+        if !media.loaded || media.search_pages.is_empty() {
+            return None;
+        }
+        Some(
+            media
+                .search_pages
+                .iter()
+                .enumerate()
+                .flat_map(|(page, text)| {
+                    text.lines().map(move |line| {
+                        (json!({"kind": "page", "number": page + 1}), line.to_owned())
+                    })
+                })
+                .collect(),
+        )
     }
 
     async fn receipt(&mut self, _: &str, _: &str, _: &str, _: &str) -> HostedResult<Option<Value>> {
@@ -121,6 +162,56 @@ fn content_text(fields: &[(String, Value)]) -> Option<String> {
 }
 
 impl ProjectTree {
+    fn media_path(&self, arguments: &Value) -> HostedResult<String> {
+        if arguments.get("path").is_some() {
+            return normalize_path(&arguments["path"]);
+        }
+        let embed_id = string(arguments, "embed_id")?;
+        let mut paths = self
+            .media
+            .iter()
+            .filter(|(_, entry)| entry.embed_id == embed_id);
+        let (path, _) = paths
+            .next()
+            .ok_or(HostedFileError::Refused("file_not_found"))?;
+        if paths.next().is_some() {
+            return refused("ambiguous_file_path");
+        }
+        Ok(path.clone())
+    }
+
+    pub(super) fn media_plan(&mut self, arguments: &Value) -> HostedResult<Value> {
+        let path = self.media_path(arguments)?;
+        match self.run_op("read_text", &json!({"path": path})) {
+            Err(error) if matches!(error.code(), "media_not_loaded" | "media_not_text") => {}
+            Err(error) => return Err(error),
+            Ok(_) => return refused("media_required"),
+        }
+        let entry = self
+            .media
+            .get(&path)
+            .ok_or(HostedFileError::Refused("file_not_found"))?;
+        Ok(json!({"embed_id": entry.embed_id, "revision": entry.revision, "loaded": entry.loaded}))
+    }
+
+    pub(super) fn load_media(&mut self, arguments: &Value) -> HostedResult<Value> {
+        let path = self.media_path(arguments)?;
+        let planned = self.media_plan(arguments)?;
+        if planned["embed_id"] != arguments["embed_id"]
+            || planned["revision"] != arguments["revision"]
+        {
+            return refused("media_head_changed");
+        }
+        let Some(entry) = self.media.get_mut(&path) else {
+            return refused("file_not_found");
+        };
+        if !entry.loaded {
+            let url = string(arguments, "encrypted_url")?;
+            entry.materialize(&self.root, &path, url)?;
+        }
+        Ok(json!({"path": path, "media": entry.projection()}))
+    }
+
     /// Run one Project file operation (`list`, `search`, `read_text`,
     /// `create_file`, `update_file`, `rename_file`, `delete_file`; arguments
     /// as the device executor takes them, plus an optional `operation_id`).
@@ -176,7 +267,7 @@ impl ProjectTree {
             arguments,
         };
         let placeholder: Key = crypto::random_key();
-        let (result, captured) = {
+        let (mut result, captured) = {
             let ctx = HostedContext {
                 project_id: &self.project_id,
                 project_key: &self.project_key,
@@ -195,6 +286,17 @@ impl ProjectTree {
                 .ok_or(HostedFileError::Core(Error::Protocol))??;
             (result, io.captured)
         };
+        if operation == HostedFileOperation::List {
+            if let Some(entries) = result.get_mut("entries").and_then(Value::as_array_mut) {
+                for entry in entries {
+                    if let Some(media) =
+                        entry["path"].as_str().and_then(|path| self.media.get(path))
+                    {
+                        entry["media"] = media.projection();
+                    }
+                }
+            }
+        }
         let revisions = self.apply_captured(&result, captured)?;
         Ok(OpOutcome { result, revisions })
     }
@@ -293,6 +395,22 @@ impl ProjectTree {
     ) -> HostedResult<Revision> {
         let new_path = normalize_path(&result["path"])?;
         let old_path = normalize_path(&result["previous_path"])?;
+        if let Some(media) = self.media.get_mut(&old_path) {
+            media.discard(&self.root, &old_path)?;
+        }
+        if let Some(mut media) = self.media.remove(&old_path) {
+            media.item_id = result["project_item_id"].as_str().map(str::to_owned);
+            media.metadata["path"] = json!(new_path);
+            let revision = Revision {
+                path: new_path.clone(),
+                embed_id: media.embed_id.clone(),
+                base_version: i64::try_from(media.revision).ok(),
+                kind: RevisionKind::Move,
+                transaction: json!({"action": "rename", "item_id": item_id, "body": body}),
+            };
+            self.media.insert(new_path, media);
+            return Ok(revision);
+        }
         let (from, to) = (self.resolve(&old_path)?, self.resolve(&new_path)?);
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent).map_err(|_| Error::Protocol)?;
@@ -322,6 +440,18 @@ impl ProjectTree {
         body: Value,
     ) -> HostedResult<Revision> {
         let path = normalize_path(&result["path"])?;
+        if let Some(media) = self.media.get_mut(&path) {
+            media.discard(&self.root, &path)?;
+        }
+        if let Some(media) = self.media.remove(&path) {
+            return Ok(Revision {
+                path,
+                embed_id: media.embed_id,
+                base_version: i64::try_from(media.revision).ok(),
+                kind: RevisionKind::Delete,
+                transaction: json!({"action": "delete", "item_id": item_id, "body": body}),
+            });
+        }
         // A file the command already removed is fine; anything else is not.
         match std::fs::remove_file(self.resolve(&path)?) {
             Ok(()) => {}

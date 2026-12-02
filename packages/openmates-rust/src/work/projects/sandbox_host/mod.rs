@@ -14,6 +14,7 @@ mod checkpoint;
 mod checkpoint_tests;
 mod document_search;
 mod links;
+mod media;
 mod merge;
 mod ops;
 mod revision;

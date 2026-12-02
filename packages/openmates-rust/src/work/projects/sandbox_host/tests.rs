@@ -139,6 +139,43 @@ fn document_search_reports_paragraph_cell_and_slide_without_indexing_markup() {
 }
 
 #[test]
+fn large_media_is_listed_as_metadata_without_materializing_or_revealing_keys() {
+    let (directory, mut tree) = tree_with(&[("notes.txt", "cut the intro and outro")]);
+    let path = "clips/intro.mp4";
+    let mut projection = head(path, "", 1);
+    let content = json!({
+        "type": "video", "file_type": "video/mp4", "file_size": 3_000_000,
+        "duration_seconds": 4.25, "aes_key": "do-not-export-key",
+    });
+    projection["embed"]["encrypted_content"] =
+        json!(seal(&content.to_string(), &EMBED_KEY).unwrap());
+    let report = tree.apply_heads(&[projection]);
+    assert!(report.failed.is_empty());
+    assert_eq!((report.written, report.bytes), (0, 0));
+    assert!(!directory.path().join(path).exists());
+
+    let list = tree
+        .run_op("list", &json!({"path": "clips"}))
+        .unwrap()
+        .result;
+    assert_eq!(
+        list["entries"],
+        json!([{
+            "path": path, "kind": "file",
+            "media": {"type": "video", "mime_type": "video/mp4", "size_bytes": 3_000_000,
+                      "duration_seconds": 4.25, "state": "not_loaded"},
+        }])
+    );
+    assert_eq!(
+        tree.run_op("read_text", &json!({"path": path}))
+            .unwrap_err()
+            .code(),
+        "media_not_loaded",
+    );
+    assert!(!list.to_string().contains("do-not-export-key"));
+}
+
+#[test]
 fn unsupported_operation_and_protected_paths_are_refused() {
     let (_dir, mut tree) = tree_with(&[("a.txt", "x")]);
     assert_eq!(

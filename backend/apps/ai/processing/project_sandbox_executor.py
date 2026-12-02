@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 # Operations the sandbox runs itself (openmates-sandbox-host `/v1/op`). Others, such as
 # `commit` (a Project Timeline commit), keep the device path (projects.sandbox.jobs).
 SANDBOX_OPERATIONS = frozenset(
-    {"list", "search", "read_text", "create_file", "update_file", "rename_file", "delete_file"}
+    {"list", "search", "read_text", "create_file", "update_file", "rename_file", "delete_file", "load_media"}
 )
 
 
@@ -47,7 +47,9 @@ async def run_project_tool_in_sandbox(
                                                        secrets_manager=secrets_manager)
     operation_id = str(uuid.uuid4())
     logger.info("%s [project_edit] trace=%s operation=%s", log_prefix, operation_id, operation)
-    target = operation_arguments.get("path") if operation in {"read_text", "update_file", "create_file"} else None
+    target = operation_arguments.get("path") if operation in {"read_text", "update_file", "create_file", "load_media"} else None
+    if operation == "load_media" and (not isinstance(target, str) or not target.strip()):
+        return {"status": "rejected", "operation": operation, "reason": "Give the exact Project-relative media path."}
     try:
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
                                             team_id=team_id,
@@ -64,14 +66,23 @@ async def run_project_tool_in_sandbox(
         return None
     started = time.monotonic()
     try:
-        answer = await handle.client.call(
-            "/v1/op", {"operation": operation, "arguments": {**operation_arguments, "operation_id": operation_id}},
-            timeout=300.0,
-        )
-    except ProjectSandboxError as exc:
-        logger.warning("%s Project sandbox operation failed: %s", log_prefix, exc.code)
+        if operation == "load_media":
+            from backend.apps.ai.processing.project_media_loading import load_project_media
+            result = await load_project_media(
+                client=handle.client, path=target, user_id=user_id, project_id=project_id, team_id=team_id,
+                directus=directus_service, secrets_manager=secrets_manager, head_loader=head_loader,
+            )
+            answer = {"result": result}
+        else:
+            answer = await handle.client.call(
+                "/v1/op", {"operation": operation, "arguments": {**operation_arguments, "operation_id": operation_id}},
+                timeout=300.0,
+            )
+    except (ProjectSandboxError, HTTPException) as exc:
+        code = exc.code if isinstance(exc, ProjectSandboxError) else "media_storage_unavailable"
+        logger.warning("%s Project sandbox operation failed: %s", log_prefix, code)
         return {"status": "rejected", "operation_id": operation_id, "operation": operation,
-                "reason": "Project sandbox operation failed.", "code": exc.code}
+                "reason": "Project sandbox operation failed.", "code": code}
     log_project_edit_stage(operation_id, "apply" if operation == "update_file" else operation, started)
     result = answer.get("result") if isinstance(answer.get("result"), dict) else {}
     write_back = None

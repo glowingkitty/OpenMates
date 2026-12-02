@@ -574,6 +574,21 @@ assertions:
     match exactly once and the same base and permission checks apply. The wider working tree remains available when needed.
   depends_on:
   - examples.project_file_freshness
+- id: projects.sandbox.media-loading
+  type: privacy
+  must: In an authorized cloud Project sandbox, linked PDFs and images smaller than 1 MB load from encrypted originals.
+    Larger images and all audio or video files initially expose only their Project-relative path, type, size and
+    available duration. Loading one such file checks the path policy, current Project access and file revision, then
+    decrypts only that file in the sandbox. The model never receives its object-access URL or decryption key.
+  depends_on:
+  - examples.project_sandbox_media
+- id: projects.sandbox.document-locations
+  type: behavior
+  must: Cloud Project search extracts the text layer of PDFs inside the sandbox and locates results by page. Native
+    documents, spreadsheets and slides locate results by paragraph, cell or slide. Extracting a text layer starts
+    no OCR or transcription. A PDF without a text layer remains available as a file.
+  depends_on:
+  - examples.project_sandbox_media
 - id: projects.sandbox.lifetime
   type: privacy
   must: Activating hosted Project focus starts a sandbox in the background without requesting the key. After about 8 to 10

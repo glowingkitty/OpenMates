@@ -261,17 +261,24 @@ async fn search<I: HostedIo>(
             }
             matches.push(found);
         } else {
-            let head = match io.read_head(&file.embed_id).await {
-                Err(HostedFileError::Core(Error::Cancelled)) => {
-                    return Err(HostedFileError::Core(Error::Cancelled));
+            let media = io.media_search_text(&file.embed_id);
+            let head = if media.is_none() {
+                match io.read_head(&file.embed_id).await {
+                    Err(HostedFileError::Core(Error::Cancelled)) => {
+                        return Err(HostedFileError::Core(Error::Cancelled));
+                    }
+                    Err(_) => {
+                        excluded += 1;
+                        continue;
+                    }
+                    Ok(head) => Some(head),
                 }
-                Err(_) => {
-                    excluded += 1;
-                    continue;
-                }
-                Ok(head) => head,
+            } else {
+                None
             };
-            if let Some(sections) = io.document_search_text(&head) {
+            if let Some(sections) =
+                media.or_else(|| head.as_ref().and_then(|head| io.document_search_text(head)))
+            {
                 incomplete |= sections.len() > SEARCH_MAX_LINES;
                 for (location, text) in sections.into_iter().take(SEARCH_MAX_LINES) {
                     if !text.contains(query) {
@@ -286,7 +293,7 @@ async fn search<I: HostedIo>(
                 }
                 continue;
             }
-            let Ok(text) = head.text() else {
+            let Some(text) = head.as_ref().and_then(|head| head.text().ok()) else {
                 excluded += 1;
                 continue;
             };

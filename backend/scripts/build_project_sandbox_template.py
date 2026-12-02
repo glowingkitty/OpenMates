@@ -61,6 +61,10 @@ def main() -> None:
     binary = Path(args.binary).resolve()
     if not binary.is_file():
         parser.error(f"binary not found: {binary}")
+    with binary.open("rb") as source:
+        elf = source.read(20)
+    if len(elf) != 20 or elf[:6] != b"\x7fELF\x02\x01" or int.from_bytes(elf[18:20], "little") != 62:
+        parser.error("--binary must be a Linux x86-64 ELF executable")
     template = Template(file_context_path=str(binary.parent))
     if args.base_template:
         builder = template.from_template(args.base_template)
@@ -76,12 +80,12 @@ def main() -> None:
     builder = (
         builder.set_user("root")
         .run_cmd("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y "
-                 "--no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*")
+                 "--no-install-recommends git ca-certificates curl poppler-utils ffmpeg && rm -rf /var/lib/apt/lists/*")
         .copy(binary.name, BINARY_TARGET, user="root", mode=0o755)
         .run_cmd(f"chown root:root {BINARY_TARGET} && chmod 0755 {BINARY_TARGET}")
         .run_cmd("mkdir -p /home/user/project && chown user:user /home/user/project")
         .run_cmd(REMOVE_SUDO)
-        .run_cmd("git --version && openmates-sandbox-host serve </dev/null 2>&1 | head -1; true")
+        .run_cmd("git --version && test -x /usr/local/bin/openmates-sandbox-host")
         .set_user("user")
         .set_workdir("/home/user")
     )

@@ -14,6 +14,7 @@ PROJECT_FILE_TOOL_TO_OPERATION = {
     "project_search_files": "search",
     "project_search_text": "search",
     "project_read_text": "read_text",
+    "project_load_file": "load_media",
     "project_create_file": "create_file",
     "project_update_file": "update_file",
     "project_rename_file": "rename_file",
@@ -186,9 +187,25 @@ def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
     return set()
 
 
-def build_project_file_tools(*, code_fences: bool = False) -> list[dict[str, Any]]:
-    """The Project file tools; with ``code_fences`` files are written as reply code fences instead."""
+def build_project_file_tools(*, code_fences: bool = False, load_cloud_media: bool = False) -> list[dict[str, Any]]:
+    """Offer the file tools supported by this turn's Project workspace."""
     tools = _project_file_tools()
+    if load_cloud_media:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "project_load_file",
+                "description": ("Load one explicitly needed audio, video or image from the Project into the cloud "
+                                "workspace for commands. Call only for a file needed by the user's current task. "
+                                "Loading does not transcribe, perform OCR or send media to the model."),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string", "description": "Exact Project-relative path."}},
+                    "required": ["path"],
+                    "additionalProperties": False,
+                },
+            },
+        })
     if code_fences:
         return [tool for tool in tools if tool["function"]["name"] not in FENCE_WRITTEN_TOOLS]
     return tools

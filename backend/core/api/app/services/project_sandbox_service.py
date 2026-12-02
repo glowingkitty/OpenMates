@@ -29,7 +29,7 @@ from fastapi import HTTPException
 from redis.exceptions import LockError
 
 from backend.core.api.app.services.project_sandbox_checkpoint import (
-    ProjectSandboxCheckpointStore, checkpoint_scope, current_checkpoint_versions,
+    ProjectSandboxCheckpointStore, checkpoint_pointer, checkpoint_scope, current_checkpoint_versions,
 )
 from backend.shared.providers import e2b_project_sandbox as sandbox_provider
 from backend.shared.providers.e2b_project_sandbox import (
@@ -124,10 +124,15 @@ class ProjectSandboxService:
         touched = False
         if not record or not hello.get("has_key") or record.get("startup_pending") or near_idle:
             lock = await self._startup_lock(record_key)
+            checkpoint_fetch: asyncio.Task[str | None] | None = None
             try:
                 async with lock:
                     # An earlier focus warmup or operation may have created or keyed the VM.
                     record, client, hello = await self._attached(user_id, chat_id, project_id, trace_id, retire=True)
+                    if record is None or (record.get("startup_pending") and record.get("checkpoint_format") == 1):
+                        checkpoint_fetch = asyncio.create_task(
+                            self._fetch_checkpoint(user_id, chat_id, project_id, trace_id)
+                        )
                     if record is None:
                         started = time.monotonic()
                         record, hello = await self._create(user_id, chat_id, project_id, team_id, max_lifetime_seconds)
@@ -138,7 +143,11 @@ class ProjectSandboxService:
                         hello = {"hydrated": False}
                     if record.get("startup_pending") and record.get("checkpoint_format") == 1:
                         try:
-                            if await self._restore_checkpoint(user_id, chat_id, project_id, team_id, client, trace_id):
+                            ciphertext = await checkpoint_fetch if checkpoint_fetch is not None else None
+                            if ciphertext:
+                                await self._restore_checkpoint(
+                                    user_id, project_id, team_id, client, ciphertext, trace_id,
+                                )
                                 hello["hydrated"] = True
                         except (ProjectSandboxError, ProjectSandboxUnavailable, HTTPException) as exc:
                             logger.info("Project checkpoint could not be reconciled (%s); rebuilding", type(exc).__name__)
@@ -159,6 +168,10 @@ class ProjectSandboxService:
                         touched = True
             except LockError as exc:
                 raise ProjectSandboxUnavailable("setup_busy") from exc
+            finally:
+                if checkpoint_fetch is not None:
+                    checkpoint_fetch.cancel()
+                    await asyncio.gather(checkpoint_fetch, return_exceptions=True)
         if hello.get("hydrated") is False:
             await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
         if not touched:
@@ -363,35 +376,41 @@ class ProjectSandboxService:
             self._s3_service = storage
         return ProjectSandboxCheckpointStore(self._s3_service, self.cache)
 
-    async def _restore_checkpoint(self, user_id: str, chat_id: str, project_id: str,
-                                  team_id: str | None, client: ProjectSandboxClient, trace_id: str | None) -> bool:
+    async def _fetch_checkpoint(self, user_id: str, chat_id: str, project_id: str, trace_id: str | None) -> str | None:
         started = time.monotonic()
-        store = await self._checkpoint_store()
-        if store is None:
-            return False
+        scope = checkpoint_scope(user_id, chat_id, project_id)
         try:
-            ciphertext = await store.get(checkpoint_scope(user_id, chat_id, project_id))
+            if await checkpoint_pointer(self.cache, scope) is None:
+                return None
+            store = await self._checkpoint_store()
+            return await store.get(scope) if store else None
         except HTTPException as exc:
             logger.info("Project checkpoint storage unavailable (status %s)", exc.status_code)
-            return False
-        if not ciphertext:
-            return False
-        await client.call("/v1/restore", {"ciphertext": ciphertext}, timeout=120.0)
+            return None
+        finally:
+            log_project_edit_stage(trace_id, "checkpoint_storage", started)
+
+    async def _restore_checkpoint(self, user_id: str, project_id: str, team_id: str | None,
+                                  client: ProjectSandboxClient, ciphertext: str, trace_id: str | None) -> None:
+        started = time.monotonic()
+        _, items = await asyncio.gather(
+            client.call("/v1/restore", {"ciphertext": ciphertext}, timeout=120.0),
+            self.directus.project.list_items(project_id, user_id, team_id=team_id),
+        )
         log_project_edit_stage(trace_id, "restore_decrypt", started)
 
         changed_started = time.monotonic()
-        items = await self.directus.project.list_items(project_id, user_id, team_id=team_id)
         plan = await client.call("/v1/restore-manifest", {"items": items})
         embed_ids = list(dict.fromkeys(plan.get("embed_ids") or []))
         loaded = plan.get("loaded_versions") or {}
         versions = await current_checkpoint_versions(self.directus, items, embed_ids)
         changed = [embed_id for embed_id, version in versions.items() if loaded.get(embed_id) != version]
-        await self._sync_heads(user_id, project_id, team_id, client, changed, strict=True, keep_loaded=False)
+        eager_media = await self._sync_heads(user_id, project_id, team_id, client, changed, strict=True, keep_loaded=False)
         await client.call("/v1/restore-heads", {"versions": versions})
+        await self._load_eager_media(user_id, project_id, team_id, client, eager_media)
         await client.call("/v1/baseline", {}, timeout=120.0)
         log_project_edit_stage(trace_id, "restore_reconcile", changed_started)
         log_project_edit_stage(trace_id, "restore", started)
-        return True
 
     async def checkpoint_idle(self, *, user_id: str, chat_id: str, project_id: str, now: float) -> bool:
         """Save ciphertext and delete an idle capable VM under its startup lock."""
@@ -431,7 +450,9 @@ class ProjectSandboxService:
         scoped = plan.get("scoped") is True
         log_project_edit_stage(trace_id, "manifest", started)
         started = time.monotonic()
-        await self._sync_heads(user_id, project_id, team_id, client, file_ids, strict=scoped, keep_loaded="scoped" in plan)
+        eager_media = await self._sync_heads(user_id, project_id, team_id, client, file_ids,
+                                            strict=scoped, keep_loaded="scoped" in plan)
+        await self._load_eager_media(user_id, project_id, team_id, client, eager_media)
         log_project_edit_stage(trace_id, "fetch", started)
         if not scoped:
             await client.call("/v1/baseline", {}, timeout=120.0)
@@ -456,6 +477,7 @@ class ProjectSandboxService:
                         raise ProjectSandboxUnavailable("target_hydration_failed") from exc
                     return None
 
+        eager_media = set()
         for start in range(0, len(file_ids), SYNC_BATCH_SIZE):
             loaded = await asyncio.gather(*(fetch(embed_id) for embed_id in file_ids[start:start + SYNC_BATCH_SIZE]))
             heads = [head for head in loaded if head is not None]
@@ -467,6 +489,31 @@ class ProjectSandboxService:
                 raise ProjectSandboxUnavailable("target_hydration_failed")
             if answer.get("failed"):
                 logger.info("Sandbox sync-in: %d heads could not be materialized", len(answer["failed"]))
+            eager_media.update(row["embed_id"] for row in (answer.get("eager_media") or [])
+                               if isinstance(row, dict) and row.get("embed_id") in file_ids)
+        return eager_media
+
+    async def _load_eager_media(self, user_id, project_id, team_id, client, embed_ids):
+        if not embed_ids:
+            return
+        from backend.apps.ai.processing.project_media_loading import load_project_media
+        try:
+            store = await self._checkpoint_store()
+        except HTTPException as exc:
+            logger.info("Project eager media storage unavailable (status %s)", exc.status_code)
+            return
+        if store is None:
+            return
+        for embed_id in sorted(embed_ids):
+            try:
+                await load_project_media(
+                    client=client, requested_embed_id=embed_id, user_id=user_id, project_id=project_id,
+                    team_id=team_id, directus=self.directus, secrets_manager=self.secrets_manager,
+                    head_loader=self._head_loader, storage=store.storage,
+                )
+            except (ProjectSandboxError, HTTPException) as exc:
+                code = exc.code if isinstance(exc, ProjectSandboxError) else exc.status_code
+                logger.info("Project eager media remained unavailable (code %s)", code)
 
     async def _bill(self, user_id: str, record: dict) -> None:
         from backend.shared.python_utils.metered_author_billing import code_execution_credits, post_skill_charge

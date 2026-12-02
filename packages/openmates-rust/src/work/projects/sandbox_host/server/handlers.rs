@@ -118,6 +118,8 @@ impl Host {
             ("POST", "/v1/restore"),
             ("POST", "/v1/restore-manifest"),
             ("POST", "/v1/restore-heads"),
+            ("POST", "/v1/media-plan"),
+            ("POST", "/v1/load-media"),
         ];
         if !known.iter().any(|(_, p)| *p == path) {
             return Err(fail(404, "not_found", "unknown endpoint"));
@@ -282,6 +284,36 @@ impl Host {
                 "checkpoint_reconciliation_required",
                 "reconcile current heads before using the workspace",
             )),
+            "/v1/media-plan" => tree.media_plan(args).map_err(|error| {
+                fail(
+                    409,
+                    error.code(),
+                    "could not resolve the Project media path",
+                )
+            }),
+            "/v1/load-media" => {
+                let mut result = tree.load_media(args).map_err(|error| {
+                    fail(
+                        409,
+                        error.code(),
+                        "could not load the encrypted Project media",
+                    )
+                })?;
+                let path = result["path"]
+                    .as_str()
+                    .ok_or_else(|| fail(500, "protocol_error", "missing loaded media path"))?;
+                let absolute = tree.resolve(path).map_err(|error| {
+                    fail(409, error.code(), "could not resolve the loaded media path")
+                })?;
+                self.own(&[absolute]);
+                if args.get("path").is_none() {
+                    result
+                        .as_object_mut()
+                        .ok_or_else(|| fail(500, "protocol_error", "missing loaded media result"))?
+                        .remove("path");
+                }
+                Ok(result)
+            }
             "/v1/file-ids" => {
                 let ids = tree
                     .register_links(&args["items"])
@@ -309,7 +341,16 @@ impl Host {
                     .iter()
                     .map(|(id, reason)| json!({"embed_id": id, "reason": reason}))
                     .collect();
-                Ok(json!({"written": report.written, "bytes": report.bytes, "failed": failed}))
+                let eager_media: Vec<_> = heads.iter().filter_map(|head| {
+                    let embed_id = head["embed"]["embed_id"].as_str()?;
+                    tree.media.values()
+                        .find(|media| media.embed_id == embed_id && media.should_load_eagerly())
+                        .map(|media| json!({"embed_id": embed_id, "revision": media.revision, "loaded": false}))
+                }).collect();
+                Ok(
+                    json!({"written": report.written, "bytes": report.bytes, "failed": failed,
+                    "eager_media": eager_media}),
+                )
             }
             "/v1/baseline" => {
                 if tree.files.values().any(|entry| entry.pending.is_some()) {

@@ -20,6 +20,60 @@ SECRET_TEXT = "SECRET-FILE-CONTENT-123"
 GRANT = "GRANT-SYNTHETIC-777"
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.files.no-server-decryption-authority
+@pytest.mark.asyncio
+async def test_media_load_resolves_only_the_requested_upload_record(monkeypatch):
+    from backend.apps.ai.processing import project_media_loading
+
+    calls = []
+
+    async def daemon_call(endpoint, body, **kwargs):
+        calls.append((endpoint, body))
+        if endpoint == "/v1/media-plan":
+            return {"embed_id": "clip-1", "revision": 2, "loaded": False}
+        return {"path": body["path"], "media": {"state": "loaded"}}
+
+    async def head_loader(**kwargs):
+        assert kwargs["embed_id"] == "clip-1" and kwargs["project_id"] == "project"
+        return {"embed": {"version_number": 2}}
+
+    async def items(collection, *, params, no_cache):
+        assert collection == "upload_files" and no_cache
+        assert params["filter"] == {"embed_id": {"_eq": "clip-1"}}
+        return [{"embed_id": "clip-1", "files_metadata": {
+            "original": {"s3_key": "owner/hash/clip-1/original.bin", "active_region": "nbg1"},
+        }}]
+
+    class Storage:
+        environment = "development"
+        region_clients = {"nbg1": object()}
+
+        def __init__(self, _secrets, **kwargs):
+            pass
+
+        async def initialize(self, *, configure_buckets):
+            assert configure_buckets is False
+
+        def generate_presigned_url(self, bucket, key, *, expiration, region):
+            assert (bucket, key, expiration, region) == (
+                "dev-openmates-chatfiles", "owner/hash/clip-1/original.bin", 90, "nbg1",
+            )
+            return "https://private.example.test/opaque"
+
+    monkeypatch.setattr(project_media_loading, "S3UploadService", Storage)
+    path = "clips/intro.mp4"
+    result = await project_media_loading.load_project_media(
+        client=SimpleNamespace(call=daemon_call), path=path, user_id="owner", project_id="project",
+        team_id=None, directus=SimpleNamespace(get_items=items), secrets_manager=object(), head_loader=head_loader,
+    )
+    assert result == {"path": path, "media": {"state": "loaded"}}
+    assert calls == [
+        ("/v1/media-plan", {"path": path}),
+        ("/v1/load-media", {"path": path, "embed_id": "clip-1", "revision": 2,
+                            "encrypted_url": "https://private.example.test/opaque"}),
+    ]
+
+
 class FakeCache:
     def __init__(self):
         self.store = {}

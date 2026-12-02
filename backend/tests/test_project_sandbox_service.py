@@ -313,12 +313,14 @@ async def test_idle_checkpoint_restores_only_changed_heads_after_fresh_grant(wor
     world.scoped = True
     service, cache = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
     stored = {}
+    storage_read_started = asyncio.Event()
 
     async def put(**kwargs):
         assert kwargs["content_type"] == "application/json"
         stored[kwargs["file_key"]] = kwargs["content"]
 
     async def get(**kwargs):
+        storage_read_started.set()
         return stored.get(kwargs["object_key"])
 
     async def delete(bucket, key):
@@ -344,6 +346,13 @@ async def test_idle_checkpoint_restores_only_changed_heads_after_fresh_grant(wor
     assert [json.loads(body) for body in stored.values()] == [{"ciphertext": "YWFh" * 22}]
     assert not [key for key in cache.store if key.startswith(svc.SANDBOX_RECORD_PREFIX)]
 
+    create = service._create
+
+    async def create_while_fetching(*args):
+        await asyncio.wait_for(storage_read_started.wait(), 1)
+        return await create(*args)
+
+    service._create = create_while_fetching
     world.calls.clear()
     fresh = await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
     assert fresh.sandbox_id == "sb2"
