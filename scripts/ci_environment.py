@@ -390,9 +390,11 @@ def selected_worker_benchmark(environ) -> str | None:
 
 
 def verify_web_voice_services(services: dict, mode: str | None = None) -> bool:
-    """Only API transcription and the dedicated speech worker may use the WSS opt-in."""
+    """Limit the WSS opt-in to the API and workers that synthesize live speech."""
     speech = benchmark.speech_worker(mode)
     required = {"api", speech}
+    if mode == "baseline":
+        required.add("ai-worker")
     if mode:
         split = "0" if mode == "baseline" else "1"
         if services["api"]["environment"].get("CELERY_INTERACTIVE_SPEECH") != split:
@@ -1905,7 +1907,9 @@ def compose_profile(
             provider_services = [api, services["ai-worker"], services["core-worker"]]
             if worker_benchmark == "baseline":
                 provider_services.extend((speech, services["routing-worker"]))
-            for service in (api, speech):
+            # Realtime voice calls synthesize inside the inference task. The
+            # baseline also needs the separate consumer for queued speech.
+            for service in (api, services["ai-worker"], speech):
                 service["environment"].update(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
                 )

@@ -27,6 +27,11 @@ def test_worker_benchmark_preserves_protected_voice_boundary(title, mode):
     profile = compose_profile("a" * 40, real_inference=True, codex_web_voice=True, worker_benchmark=mode)
     allowed = {VOICE_SPEC}
     validate_real_inference_start(profile, env, allowed, check_credentials=False)
+    ai_environment = profile["services"]["ai-worker"]["environment"]
+    assert ai_environment.pop("OPENMATES_CI_REAL_WEB_VOICE") == "1"
+    with pytest.raises(RuntimeError, match="dedicated isolated provider profile"):
+        validate_real_inference_start(profile, env, allowed, check_credentials=False)
+    ai_environment["OPENMATES_CI_REAL_WEB_VOICE"] = "1"
     for invalid in (
         {"CI_CODEX_WEB_VOICE": ""},
         {"RUNNER_ENVIRONMENT": "github-hosted"},
