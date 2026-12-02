@@ -61239,7 +61239,7 @@ assertions:
       surface: gui.apple
     - &id7586
       path: backend/tests/test_anonymous_skill_access.py
-      line: 584
+      line: 650
       name: test_anonymous_sse_forwards_transient_app_skill_embeds
       surface: rest_api
     - &id7606
@@ -72194,7 +72194,7 @@ assertions:
     direct_tests:
     - &id8985
       path: backend/tests/test_anonymous_skill_access.py
-      line: 263
+      line: 329
       name: test_anonymous_direct_skill_uses_shared_cap_without_content_rows
       surface: rest_api
     - &id8996
@@ -90942,77 +90942,77 @@ assertions:
       surface: rest_api
     - &id11413
       path: backend/tests/test_anonymous_skill_access.py
-      line: 180
+      line: 246
       name: test_skill_without_connected_account_requirement_is_allowed
       surface: rest_api
     - &id11414
       path: backend/tests/test_anonymous_skill_access.py
-      line: 189
+      line: 255
       name: test_connected_account_skill_is_rejected_for_anonymous_callers
       surface: rest_api
     - &id11415
       path: backend/tests/test_anonymous_skill_access.py
-      line: 203
+      line: 269
       name: test_missing_connected_account_classification_fails_closed
       surface: rest_api
     - &id11416
       path: backend/tests/test_anonymous_skill_access.py
-      line: 220
+      line: 286
       name: test_file_background_and_account_state_skills_are_rejected_even_if_misclassified
       surface: rest_api
     - &id11418
       path: backend/tests/test_anonymous_skill_access.py
-      line: 247
+      line: 313
       name: test_anonymous_chat_offers_inline_search_but_no_file_or_system_tools
       surface: rest_api
     - &id11419
       path: backend/tests/test_anonymous_skill_access.py
-      line: 263
+      line: 329
       name: test_anonymous_direct_skill_uses_shared_cap_without_content_rows
       surface: rest_api
     - &id11420
       path: backend/tests/test_anonymous_skill_access.py
-      line: 341
+      line: 407
       name: test_anonymous_direct_skill_rejects_private_references
       surface: rest_api
     - &id11421
       path: backend/tests/test_anonymous_skill_access.py
-      line: 348
+      line: 414
       name: test_anonymous_input_cannot_multiply_a_single_provider_quote
       surface: rest_api
     - &id11422
       path: backend/tests/test_anonymous_skill_access.py
-      line: 360
+      line: 426
       name: test_anonymous_rate_limit_rejects_before_background_queue
       surface: rest_api
     - &id11423
       path: backend/tests/test_anonymous_skill_access.py
-      line: 397
+      line: 463
       name: test_anonymous_chat_rejects_file_upload_payloads_before_inference
       surface: rest_api
     - &id11424
       path: backend/tests/test_anonymous_skill_access.py
-      line: 415
+      line: 481
       name: test_anonymous_chat_rejects_embed_upload_references_before_inference
       surface: rest_api
     - &id11427
       path: backend/tests/test_anonymous_skill_access.py
-      line: 656
+      line: 722
       name: test_anonymous_sse_reports_pre_dispatch_usage_limit_without_generic_error
       surface: rest_api
     - &id11429
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1077
+      line: 1143
       name: test_anonymous_sse_sanitizes_internal_inference_errors
       surface: rest_api
     - &id11431
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1229
+      line: 1295
       name: test_anonymous_chat_keeps_json_response_for_native_clients
       surface: rest_api
     - &id11432
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1285
+      line: 1351
       name: test_anonymous_json_does_not_double_finalize_worker_usage
       surface: rest_api
     - &id11439
@@ -91150,67 +91150,67 @@ assertions:
       surface: rest_api
     - &id11411
       path: backend/tests/test_anonymous_skill_access.py
-      line: 66
+      line: 69
       name: test_anonymous_postprocessor_uses_detected_language_and_actual_usage
       surface: rest_api
     - &id11412
       path: backend/tests/test_anonymous_skill_access.py
-      line: 134
+      line: 200
       name: test_anonymous_postprocessor_skips_provider_when_quote_denied
       surface: rest_api
     - &id11417
       path: backend/tests/test_anonymous_skill_access.py
-      line: 227
+      line: 293
       name: test_every_app_skill_has_reviewed_anonymous_classification
       surface: rest_api
     - &id11425
       path: backend/tests/test_anonymous_skill_access.py
-      line: 447
+      line: 513
       name: test_anonymous_follow_up_still_rejects_attachment_or_forged_history
       surface: rest_api
     - &id11426
       path: backend/tests/test_anonymous_skill_access.py
-      line: 478
+      line: 544
       name: test_anonymous_chat_dispatches_ai_with_open_request_ledger
       surface: rest_api
     - &id11428
       path: backend/tests/test_anonymous_skill_access.py
-      line: 998
+      line: 1064
       name: test_anonymous_sse_does_not_double_finalize_worker_usage
       surface: rest_api
     - &id11430
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1158
+      line: 1224
       name: test_anonymous_sse_admits_before_opening_response
       surface: rest_api
     - &id11433
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1346
+      line: 1412
       name: test_anonymous_untrusted_peers_cannot_select_forwarded_ip
       surface: rest_api
     - &id11434
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1353
+      line: 1419
       name: test_anonymous_chat_caller_identity_is_optional
       surface: rest_api
     - &id11435
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1360
+      line: 1426
       name: test_headerless_meter_failure_is_distinct_from_signup
       surface: rest_api
     - &id11436
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1377
+      line: 1443
       name: test_anonymous_proxy_uses_managed_forwarding_header_not_caller_real_ip
       surface: rest_api
     - &id11437
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1387
+      line: 1453
       name: test_anonymous_malformed_or_chained_forwarding_uses_stable_peer
       surface: rest_api
     - &id11438
       path: backend/tests/test_anonymous_skill_access.py
-      line: 1395
+      line: 1461
       name: test_ip_status_and_execution_rate_buckets_are_independent
       surface: rest_api
     - &id11443
@@ -91702,12 +91702,12 @@ assertions:
       surface: rest_api
     - &id11501
       path: backend/tests/test_anonymous_skill_access.py
-      line: 263
+      line: 329
       name: test_anonymous_direct_skill_uses_shared_cap_without_content_rows
       surface: rest_api
     - &id11503
       path: backend/tests/test_anonymous_skill_access.py
-      line: 734
+      line: 800
       name: test_anonymous_sse_uses_authoritative_final_snapshot_after_redis_prefix_rewrite
       surface: rest_api
     - &id11504
@@ -91756,12 +91756,12 @@ assertions:
       surface: rest_api
     - &id11500
       path: backend/tests/test_anonymous_skill_access.py
-      line: 66
+      line: 69
       name: test_anonymous_postprocessor_uses_detected_language_and_actual_usage
       surface: rest_api
     - &id11502
       path: backend/tests/test_anonymous_skill_access.py
-      line: 478
+      line: 544
       name: test_anonymous_chat_dispatches_ai_with_open_request_ledger
       surface: rest_api
     - &id11510
@@ -119437,17 +119437,17 @@ assertions:
       surface: gui.apple
     - &id15091
       path: backend/tests/test_anonymous_skill_access.py
-      line: 584
+      line: 650
       name: test_anonymous_sse_forwards_transient_app_skill_embeds
       surface: rest_api
     - &id15092
       path: backend/tests/test_anonymous_skill_access.py
-      line: 656
+      line: 722
       name: test_anonymous_sse_reports_pre_dispatch_usage_limit_without_generic_error
       surface: rest_api
     - &id15093
       path: backend/tests/test_anonymous_skill_access.py
-      line: 734
+      line: 800
       name: test_anonymous_sse_uses_authoritative_final_snapshot_after_redis_prefix_rewrite
       surface: rest_api
     - &id15096
@@ -119550,7 +119550,7 @@ assertions:
       surface: gui.web
     - &id15094
       path: backend/tests/test_anonymous_skill_access.py
-      line: 893
+      line: 959
       name: test_openai_stream_missing_terminal_frame_notifies_once_and_returns_error_frame
       surface: rest_api
     - &id15095

@@ -319,6 +319,7 @@ class PostProcessingResult(BaseModel):
     notification_type: Optional[str] = Field(None, description="done | question | info label for the push/email of the latest reply; None when unavailable")
     notification_summary: Optional[str] = Field(None, description="One-line summary (about 90 characters, chat language) for push/email; set only together with notification_type")
     usage_telemetry: Optional[Dict[str, Any]] = Field(default=None, exclude=True, repr=False)
+    provider_failed: bool = Field(default=False, exclude=True, repr=False)
     recommendations: List[Dict[str, Any]] = Field(
         default_factory=list, repr=False,
         description="Chat Recommendations {id, kind, action, target_id, title, summary}; metadata only, persisted client-side as encrypted_recommendations",
@@ -379,6 +380,8 @@ async def handle_postprocessing(
     memory_catalog: Optional[List[Any]] = None,
     existing_workflows: Optional[List[Dict[str, Any]]] = None,
     written_entries: Optional[List[Dict[str, Any]]] = None,
+    *,
+    model_id: Optional[str] = None,
 ) -> Optional[PostProcessingResult]:
     """
     Generate post-processing suggestions using LLM.
@@ -410,6 +413,7 @@ async def handle_postprocessing(
             can decide whether the title still fits the conversation. None for new chats (first message).
         follow_up_suggestions_enabled: Whether active-chat follow-up suggestion chips should be returned.
         recommendations_enabled: Whether memory/workflow Recommendations should be generated.
+        model_id: Override the default model for a caller that reserves its own provider budget.
         memory_catalog: Personal memory catalog metadata (aliased m1.. in the prompt).
         existing_workflows: In-memory workflow metadata (workflow_id, title, description, updated_at); never logged.
         written_entries: Memories/workflows the main turn already wrote ({kind, target_id, title}); never
@@ -652,7 +656,7 @@ async def handle_postprocessing(
     # Use the low-latency utility model for optional metadata. Keeping this
     # post-answer call fast prevents CLI/task completion from waiting on a slow
     # fallback chain after the assistant answer is already available.
-    model_id = POSTPROCESSING_MODEL_ID
+    model_id = model_id or POSTPROCESSING_MODEL_ID
 
     # Use independent Mercury recovery before the alternate Google server, with
     # the same deadline and attempt count as foreground routing.
@@ -691,6 +695,7 @@ async def handle_postprocessing(
             harmful_response=0.0,
             top_recommended_apps_for_user=[],
             usage_telemetry=llm_result.usage_telemetry,
+            provider_failed=True,
         )
 
     # Handle case where LLM returns empty arguments (might be valid - LLM chose not to generate suggestions)
