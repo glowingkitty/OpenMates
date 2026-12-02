@@ -142,7 +142,9 @@ jobs:
           - {runner: ubuntu-22.04, platform: linux-x64}
           - {runner: ubuntu-22.04-arm, platform: linux-arm64}
           - {runner: macos-15-intel, platform: darwin-x64}
-          - {runner: macos-26, platform: darwin-arm64}
+          # Intel macOS can cross-build with the same Apple SDK when hosted
+          # Apple Silicon capacity is exhausted.
+          - {runner: macos-15-intel, platform: darwin-arm64, rust_target: aarch64-apple-darwin}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -156,12 +158,26 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_DEV_INCREMENTAL: 'false'
           CARGO_PROFILE_DEV_STRIP: symbols
+          NATIVE_RUST_TARGET: ${{ matrix.rust_target }}
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          python3 scripts/build_sdk_native.py --language npm --debug
+          args=(--language npm --debug)
+          if [[ -n "$NATIVE_RUST_TARGET" ]]; then
+            rustup target add "$NATIVE_RUST_TARGET" --toolchain "$RUSTUP_TOOLCHAIN"
+            args+=(--target "$NATIVE_RUST_TARGET")
+          fi
+          python3 scripts/build_sdk_native.py "${args[@]}"
 
       - name: Load the transcription binding
+        if: matrix.rust_target == ''
         run: node -e "if (typeof require('./frontend/packages/openmates-cli/native/${{ matrix.platform }}.node').cliTranscribeLocalMedia !== 'function') process.exit(1)"
+
+      - name: Check the cross-built Apple Silicon binding
+        if: matrix.rust_target != ''
+        run: |
+          addon=frontend/packages/openmates-cli/native/darwin-arm64.node
+          lipo -verify_arch arm64 "$addon"
+          strings "$addon" | grep cliTranscribeLocalMedia >/dev/null
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
