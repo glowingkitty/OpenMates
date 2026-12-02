@@ -176,7 +176,7 @@ jobs:
         if: matrix.rust_target != ''
         run: |
           addon=frontend/packages/openmates-cli/native/darwin-arm64.node
-          lipo -verify_arch arm64 "$addon"
+          lipo "$addon" -verify_arch arm64
           strings "$addon" | grep cliTranscribeLocalMedia >/dev/null
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
