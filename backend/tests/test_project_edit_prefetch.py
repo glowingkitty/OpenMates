@@ -1,0 +1,142 @@
+"""A named edit seeds one transient, authorized Project read before inference."""
+
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from backend.apps.ai.processing.project_edit_prefetch import (
+    NamedProjectRead, ProjectModelTiming, exact_literal_edit, named_edit_path, prefetch_named_edit,
+    replacement_patch, with_exact_replacement,
+)
+
+
+@pytest.mark.parametrize(("prompt", "path"), [
+    ('Read web-app/index.html and change its existing h1 from "Old" to "New".', "web-app/index.html"),
+    ('In `src/app.ts`, replace "Old" with "New".', "src/app.ts"),
+    ('@Gemini-3.8-Flash Edit README.md so the name is current.', "README.md"),
+    ("Read src/main.ts and docs/guide.md before changing the heading.", None),
+    ("Do not read src/main.ts. Change the heading in src/main.ts.", None),
+    ("Read /etc/example.conf and edit the heading.", None),
+    ("Read ../settings.txt and edit the heading.", None),
+    ("Read README.md and summarize the content.", None),
+])
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+def test_named_edit_requires_one_relative_path(prompt, path):
+    assert named_edit_path(prompt) == path
+
+
+@pytest.mark.parametrize(("path", "prompt", "content", "updated"), [
+    ("README.md", 'In README.md, replace "first" with "second".', "first\nend", "second\nend"),
+    ("README.md", 'In README.md, replace "first" with "second".', "first\nfirst", None),
+    ("app/index.html", 'Read app/index.html and change its existing h1 from "Old" to "New".',
+     '<main><h1 class="page-title">Old</h1><p>Old</p></main>', '<main><h1 class="page-title">New</h1><p>Old</p></main>'),
+    ("app/index.html", 'Read app/index.html and change its existing h1 from "Old" to "New".',
+     '<!-- <h1>Old</h1> --><script>const text = "<h1>Old</h1>";</script>', None),
+    ("app/index.html", 'Read app/index.html and change its existing h1 from "Old" to "New".',
+     '<h1>Old</h1><h1>Old</h1>', None),
+    ("app/index.html", 'Read app/index.html and change its existing h1 from "Old" to "New". Then run checks.',
+     '<h1>Old</h1>', None),
+])
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+def test_closed_literal_edits_require_an_exact_unique_match(path, prompt, content, updated):
+    edit = exact_literal_edit(prompt, NamedProjectRead(path=path, expected_base="a" * 64, content=content))
+    assert (edit.text if edit else None) == updated
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.anyio
+async def test_prefetch_attaches_complete_read_to_the_current_user_message():
+    user_text = "Edit src/main.ts and replace the old label."
+    old_history = [{"role": "user", "content": "Earlier request"}, {"role": "user", "content": user_text}]
+    request = SimpleNamespace(current_user_content=user_text, message_id="turn")
+    focus = {"project_id": "project"}
+    executor = AsyncMock(return_value={
+        "status": "completed", "path": "src/main.ts", "content": "const label = 'old';\n",
+        "expected_base": "e" * 64, "truncated": False,
+    })
+
+    attached = await prefetch_named_edit(
+        history=old_history, request_data=request, focus=focus, cache_service=None,
+        directus_service=None, secrets_manager=None, log_prefix="Project test", executor=executor,
+    )
+
+    assert attached
+    requested = executor.await_args.kwargs
+    assert requested["operation"] == "read_text"
+    assert requested["operation_arguments"] == {"path": "src/main.ts"}
+    assert requested["dispatch_focus"] is focus
+    assert old_history[0]["content"] == "Earlier request"
+    user_message, payload = old_history[1]["content"].rsplit("\n", 1)
+    assert old_history[1]["role"] == "user"
+    assert user_message.startswith(user_text)
+    assert json.loads(payload)["expected_base"] == "e" * 64
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.anyio
+async def test_prefetch_omits_incomplete_result():
+    text = "Edit src/main.ts and replace the old label."
+    history = [{"role": "user", "content": text}]
+    result = await prefetch_named_edit(
+        history=history, request_data=SimpleNamespace(current_user_content=text, message_id="turn"),
+        focus={"project_id": "project"}, cache_service=None, directus_service=None, secrets_manager=None,
+        log_prefix="Project test", executor=AsyncMock(return_value={
+            "status": "completed", "path": "src/main.ts", "content": "partial", "truncated": True,
+        }),
+    )
+    assert not result
+    assert history == [{"role": "user", "content": text}]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+@pytest.mark.parametrize(("content", "old"), [("aa", "missing"), ("aaa", "aa"), ("abc abc", "abc")])
+def test_exact_replacement_rejects_missing_or_ambiguous_anchors(content, old):
+    read = NamedProjectRead("file.txt", "a" * 64, content)
+    with pytest.raises(ValueError, match="match once"):
+        replacement_patch(read, {"path": read.path, "expected_base": read.expected_base,
+                                 "old_text": old, "new_text": "new"})
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+def test_exact_replacement_uses_current_hash_and_preserves_no_final_newline():
+    read = NamedProjectRead("file.txt", "a" * 64, "keep first\nremove this")
+    args = {"path": read.path, "expected_base": read.expected_base,
+            "old_text": "remove this", "new_text": "replace this"}
+    patch = replacement_patch(read, args)
+    assert '+replace this\n\\ No newline at end of file\n' in patch
+    with pytest.raises(ValueError, match="current base hash"):
+        replacement_patch(read, {**args, "expected_base": "b" * 64})
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+def test_replacement_tool_variant_keeps_the_diff_and_does_not_change_base_schema():
+    tool = {"type": "function", "function": {"name": "project_update_file", "parameters": {
+        "properties": {"path": {"type": "string"}, "expected_base": {"type": "string"},
+                       "patch": {"type": "string"}},
+        "required": ["path", "expected_base", "patch"],
+    }}}
+    [variant] = with_exact_replacement([tool])
+    assert set(variant["function"]["parameters"]["properties"]) == {
+        "path", "expected_base", "patch", "old_text", "new_text",
+    }
+    assert tool["function"]["parameters"]["required"] == ["path", "expected_base", "patch"]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+@pytest.mark.anyio
+async def test_timing_separates_provider_wait_from_processing(monkeypatch):
+    stamps = iter([0.0, 0.0, 0.1, 0.4, 0.6, 1.4, 1.5, 1.5])
+    monkeypatch.setattr("backend.apps.ai.processing.project_edit_prefetch.time",
+                        SimpleNamespace(monotonic=lambda: next(stamps)))
+
+    async def stream():
+        yield None
+        yield "output"
+
+    timing = ProjectModelTiming()
+    assert [item async for item in timing.observe(stream(), lambda value: isinstance(value, str))] == [None, "output"]
+    assert timing.first_output_seconds == pytest.approx(0.3)
+    assert timing.waiting_seconds == pytest.approx(0.4)
+    assert timing.finished_at == 1.5

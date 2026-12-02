@@ -225,6 +225,14 @@ project_file_freshness:
   given: Kitchen renovation has a header file, a permissions file and a folder of unrelated notes.
   when: The user asks for an edit to the header file in a new cloud sandbox.
   then: The sandbox can read and apply the edit before it fetches the notes, using the same permissions and encrypted revision checks.
+- id: named-file-exact-replacement
+  assertion_ids:
+  - projects.sandbox.target-first
+  - projects.sandbox.jobs
+  given: The event site has a heading and footer that both contain Winter market.
+  when: The user asks to change the heading in index.html to Spring market.
+  then: The authorized read supplies the file and its base hash. Matching the complete heading changes just that heading.
+    A replacement that only matches Winter market in both places is rejected with a step to retry using more context.
 - id: stale-update-preserves-new-content
   assertion_ids:
   - projects.files.expected-base

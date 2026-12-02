@@ -180,6 +180,29 @@ async def test_ensure_ready_creates_requests_key_relays_syncs_and_baselines(worl
     assert again.sandbox_id == "sb1" and world.created == 1
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+@pytest.mark.asyncio
+async def test_live_sandbox_does_not_renew_provider_lease_for_each_file_call(world, monkeypatch):
+    service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    await service.ensure_ready(**KWARGS)
+    clock = time.time()
+    renewals = []
+
+    async def extend(sandbox):
+        renewals.append(sandbox)
+
+    monkeypatch.setattr(provider, "extend_idle", extend)
+    await service.ensure_ready(**KWARGS)
+    scope = {name: KWARGS[name] for name in ("user_id", "chat_id", "project_id")}
+    await service.touch(**scope)
+    assert renewals == []
+
+    monkeypatch.setattr(time, "time", lambda: clock + svc.LEASE_RENEWAL_INTERVAL_SECONDS + 1)
+    await service.touch(**scope)
+    await service.touch(**scope)
+    assert len(renewals) == 1
+
+
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
 @pytest.mark.asyncio
 async def test_named_target_skips_full_sync_until_broad_operation(world):

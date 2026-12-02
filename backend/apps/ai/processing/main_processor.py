@@ -202,6 +202,7 @@ from backend.apps.ai.processing.project_file_tools import (
     uniquely_named_project_focus_id,
     without_unscoped_project_search,
 )
+from backend.apps.ai.processing.project_edit_prefetch import ProjectModelTiming
 from backend.apps.ai.processing.embed_update_history import apply_embed_update_history
 from backend.apps.ai.processing.task_queue_continuation import (
     TASK_QUEUE_GUARD_MAX_RETRIES,
@@ -5015,6 +5016,7 @@ async def handle_main_processing(
     phase_redis = await cache_service.client if cache_service else None
     active_project_focus = None
     active_project_sources: list[dict[str, Any]] = []
+    hosted_project_scope_verified = False
     # Focus instructions remain active even when the current client cannot
     # execute files. Execution capability controls tools, never focus semantics.
     if not request_data.is_incognito and cache_service is not None:
@@ -5043,6 +5045,7 @@ async def handle_main_processing(
                 request_data.user_id,
                 team_id=active_project_focus.get("team_id"),
             )
+            hosted_project_scope_verified = not any(source.get("status") != "revoked" for source in source_rows)
             connected_source_ids: set[str] = set()
             remote_access = ProjectRemoteAccessService(cache_service)
             for source in source_rows:
@@ -6472,6 +6475,32 @@ async def handle_main_processing(
     current_message_history: List[Dict[str, Any]] = apply_embed_update_history(
         [_llm_history_message(msg) for msg in request_data.message_history]
     )
+    prefetched_edit = None
+    if (project_file_tools_enabled and hosted_project_scope_verified and active_project_focus
+            and preprocessing_results.can_proceed and not request_data.is_external
+            and not request_data.is_async_skill_continuation
+            and not getattr(request_data, "project_access_declined", False)):
+        from backend.apps.ai.processing.project_edit_prefetch import (
+            PREFETCH_INSTRUCTIONS, apply_exact_literal_edit, prefetch_named_edit, with_exact_replacement,
+        )
+        prefetched_edit = await prefetch_named_edit(
+            history=current_message_history, request_data=request_data, focus=active_project_focus,
+            cache_service=cache_service, directus_service=directus_service,
+            secrets_manager=secrets_manager, log_prefix=log_prefix,
+        )
+        if prefetched_edit is not None:
+            if not user_requested_skills_only and (preprocessing_results.output_language or "en") == "en":
+                exact_reply = await apply_exact_literal_edit(
+                    read=prefetched_edit, request_data=request_data, focus=active_project_focus,
+                    cache_service=cache_service, directus_service=directus_service,
+                    secrets_manager=secrets_manager, log_prefix=log_prefix,
+                )
+                if exact_reply is not None:
+                    logger.info("%s [project_edit] route=exact_literal", log_prefix)
+                    yield exact_reply
+                    return
+            available_tools_for_llm = with_exact_replacement(available_tools_for_llm)
+            full_system_prompt += f"\n\n{PREFETCH_INSTRUCTIONS}"
     
     # Size the initial history for the selected answer model. Jev's independent
     # bounded projection never participates in this calculation.
@@ -7378,6 +7407,7 @@ async def handle_main_processing(
             start_artifact_revision(completed, [])
             artifact_fallback = True
 
+    previous_project_model_end: float | None = None
     for iteration in itertools.count(start_iteration):
         budget_iteration = iteration - sandbox_free_iterations
         if budget_iteration >= max_iterations_with_recovery:
@@ -8100,13 +8130,19 @@ async def handle_main_processing(
         iteration_native_output: Optional[NativeCacheProviderOutput] = None
         native_terminal_ready = False
         project_inference_started = time.monotonic() if active_project_focus else None
+        project_model_timing = ProjectModelTiming() if active_project_focus else None
         try:
           with ai_phase_span("main.iteration"):
            # Observe raw provider delivery before paragraph aggregation so
            # ai.ttft_ms/ai.first_text_ms are not inflated by presentation
            # buffering. The downstream paragraph contract remains unchanged.
            observed_llm_stream = observe_ai_stream(
-               llm_stream,
+               project_model_timing.observe(
+                   llm_stream, lambda value: bool(value) and isinstance(
+                       value, (str, ParsedMistralToolCall, ParsedGoogleToolCall, ParsedAnthropicToolCall,
+                               ParsedBedrockToolCall, ParsedOpenAIToolCall),
+                   ),
+               ) if project_model_timing else llm_stream,
                "provider",
                provider_purpose="main",
            )
@@ -8803,8 +8839,25 @@ async def handle_main_processing(
 
         finally:
             if project_inference_started is not None:
-                logger.info("%s [project_edit] stage=model elapsed_ms=%.1f", log_prefix,
+                logger.info("%s [project_edit] stage=model_loop_wall elapsed_ms=%.1f", log_prefix,
                             (time.monotonic() - project_inference_started) * 1000)
+            if project_model_timing is not None:
+                timing = project_model_timing
+                first = timing.first_output_seconds
+                gap = (timing.started_at - previous_project_model_end
+                       if timing.started_at is not None and previous_project_model_end is not None else None)
+                logger.info(
+                    "%s [project_edit] stage=model_call call=%d model=%s first_output_ms=%s "
+                    "generation_wait_ms=%s provider_wait_ms=%.1f gap_ms=%s input_tokens=%d output_tokens=%d hosts=%s",
+                    log_prefix, iteration + 1, current_model_id or preprocessing_results.selected_main_llm_model_id,
+                    round(first * 1000, 1) if first is not None else None,
+                    round((timing.waiting_seconds - first) * 1000, 1) if first is not None else None,
+                    timing.waiting_seconds * 1000, round(gap * 1000, 1) if gap is not None else None,
+                    iteration_input_tokens, iteration_output_tokens,
+                    ",".join(sorted({usage.inference_host for usage in iteration_normalized_usage_by_attempt.values()
+                                     if usage.inference_host})) or "unreported",
+                )
+                previous_project_model_end = timing.finished_at or time.monotonic()
 
         # === MODEL FALLBACK AFTER STREAM FAILURE ===
         # If all servers failed for the current model during stream consumption,
@@ -10298,6 +10351,26 @@ async def handle_main_processing(
                                     raise PermissionError("Project focus changed before file operation dispatch")
 
                                 operation_arguments = dict(parsed_args) if isinstance(parsed_args, dict) else {}
+                                if operation == "update_file" and (
+                                    "old_text" in operation_arguments or "new_text" in operation_arguments
+                                ):
+                                    from backend.apps.ai.processing.project_edit_prefetch import replacement_patch
+
+                                    try:
+                                        operation_arguments["patch"] = replacement_patch(prefetched_edit, operation_arguments)
+                                    except ValueError as replacement_error:
+                                        project_result = {
+                                            "status": "rejected", "code": "invalid_replacement",
+                                            "path": operation_arguments.get("path"), "next_step": str(replacement_error),
+                                        }
+                                        current_message_history.append({
+                                            "tool_call_id": tool_call_id, "role": "tool", "name": tool_name,
+                                            "content": json.dumps(project_result),
+                                        })
+                                        completed_skill_calls[call_hash] = project_result
+                                        continue
+                                    operation_arguments.pop("old_text")
+                                    operation_arguments.pop("new_text")
                                 requested_source_id = operation_arguments.pop("source_id", None)
                                 if operation == "search":
                                     # The model sees two separate search tools. Pin the executor

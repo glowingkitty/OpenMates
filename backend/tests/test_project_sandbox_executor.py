@@ -117,8 +117,16 @@ async def run_commit(client, directus, cache, revs):
 
 # contract-test: direct surface=rest_api assertions=projects.sandbox.jobs
 @pytest.mark.asyncio
-async def test_clean_commit_tells_daemon_and_devices():
+async def test_clean_commit_tells_daemon_and_devices(monkeypatch):
     directus, cache, client = FakeDirectus(), FakeCache(), FakeClient()
+    call = client.call
+
+    async def ensure_device_notified_before_receipt(endpoint, body=None, timeout=None):
+        if endpoint == "/v1/committed":
+            assert cache.events and cache.events[0][1]["event_type"] == "send_embed_revision_committed"
+        return await call(endpoint, body, timeout)
+
+    monkeypatch.setattr(client, "call", ensure_device_notified_before_receipt)
     result = await run_commit(client, directus, cache, [client.rev(1)])
     assert result.committed == ["a.txt"] and directus.revisions["e1"] == 2
     assert ("/v1/committed", {"path": "a.txt", "embed_id": "e1", "version_number": 2}) in client.calls
@@ -261,7 +269,9 @@ async def test_happy_path_returns_envelope_with_write_back(monkeypatch, caplog):
     assert result["status"] == "completed" and result["operation"] == "update_file" and result["operation_id"]
     assert result["write_back"]["committed"] == ["a.txt"] and directus.revisions["e1"] == 2
     assert service.touched == 1
-    assert ("/v1/op", {"operation": "update_file", "arguments": {"path": "a.txt", "content": SECRET_TEXT}}) in client.calls
+    assert ("/v1/op", {"operation": "update_file", "arguments": {
+        "path": "a.txt", "content": SECRET_TEXT, "operation_id": result["operation_id"],
+    }}) in client.calls
     assert SECRET_TEXT not in caplog.text and GRANT not in caplog.text
 
 

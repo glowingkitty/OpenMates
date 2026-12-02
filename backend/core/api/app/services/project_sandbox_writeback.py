@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
@@ -15,7 +16,7 @@ from backend.core.api.app.services.embed_version_transaction_service import (
     EmbedVersionTransactionError,
     EmbedVersionTransactionService,
 )
-from backend.core.api.app.services.project_sandbox_service import ProjectSandboxHandle
+from backend.core.api.app.services.project_sandbox_service import ProjectSandboxHandle, log_project_edit_stage
 from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
     ProjectWriteAuthorizationService,
@@ -167,14 +168,18 @@ async def _commit_one(handle, rev, path, embed_id, kind, transaction, result, *,
         else:
             payload.pop("team_id", None)
         try:
+            started = time.monotonic()
             await _authorize(authorization, user_id=user_id, chat_id=chat_id, project_id=project_id,
                              team_id=team_id, operation_id=op_id, digest=digest)
+            log_project_edit_stage(op_id, "write_authorization", started)
             live_edit = kind == "update" and live_collaboration_enabled(ConfigManager())
             if live_edit:
                 await publish_project_editor_event(cache_service, user_id, "embed_assistant_editing", {
                     "embed_id": embed_id, "scope": [], "mate_name": "Assistant",
                 })
+            started = time.monotonic()
             outcome = await transactions.commit_sandbox_revision(payload, user_id=user_id)
+            log_project_edit_stage(op_id, "durable_transaction", started)
         except (ProjectWriteAuthorizationError, EmbedVersionTransactionError) as exc:
             logger.warning("Sandbox write-back rejected: code=%s", exc.code)
             result.rejected.append({"path": path, "code": exc.code})
@@ -227,14 +232,20 @@ async def _load_head(head_loader, directus_service, user_id, project_id, embed_i
 
 async def _after_commit(handle, publish, path, embed_id, version, *, chat_id, project_id, operation_id,
                         kind, tell_daemon: bool = True) -> None:
-    if tell_daemon and version is not None:
-        try:
-            await handle.client.call("/v1/committed",
-                                     {"path": path, "embed_id": embed_id, "version_number": version})
-        except ProjectSandboxError as exc:
-            logger.warning("Sandbox daemon did not take the committed base: %s", exc.code)
-    # No path and no content: the client decrypts the embed itself. `project_id` lets the
-    # device pick the Project key and show the applied change in the chat.
-    await publish(COMMITTED_EVENT, {
-        "embed_id": embed_id, "current_revision": version, "operation_id": operation_id,
-        "chat_id": chat_id, "project_id": project_id, "kind": kind, "source": "project_sandbox"})
+    # Storage has already committed. Let the client show the verified revision while
+    # the sandbox updates its next-edit base. The receipt contains no file content.
+    try:
+        started = time.monotonic()
+        await publish(COMMITTED_EVENT, {
+            "embed_id": embed_id, "current_revision": version, "operation_id": operation_id,
+            "chat_id": chat_id, "project_id": project_id, "kind": kind, "source": "project_sandbox"})
+        log_project_edit_stage(operation_id, "client_publish", started)
+    finally:
+        if tell_daemon and version is not None:
+            started = time.monotonic()
+            try:
+                await handle.client.call("/v1/committed",
+                                         {"path": path, "embed_id": embed_id, "version_number": version})
+            except ProjectSandboxError as exc:
+                logger.warning("Sandbox daemon did not take the committed base: %s", exc.code)
+            log_project_edit_stage(operation_id, "daemon_ack", started)

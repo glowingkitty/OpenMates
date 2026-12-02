@@ -46,6 +46,7 @@ async def run_project_tool_in_sandbox(
     service = sandbox_service or ProjectSandboxService(cache_service, directus_service,
                                                        secrets_manager=secrets_manager)
     operation_id = str(uuid.uuid4())
+    logger.info("%s [project_edit] trace=%s operation=%s", log_prefix, operation_id, operation)
     target = operation_arguments.get("path") if operation in {"read_text", "update_file", "create_file"} else None
     try:
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
@@ -64,7 +65,9 @@ async def run_project_tool_in_sandbox(
     started = time.monotonic()
     try:
         answer = await handle.client.call(
-            "/v1/op", {"operation": operation, "arguments": operation_arguments}, timeout=300.0)
+            "/v1/op", {"operation": operation, "arguments": {**operation_arguments, "operation_id": operation_id}},
+            timeout=300.0,
+        )
     except ProjectSandboxError as exc:
         logger.warning("%s Project sandbox operation failed: %s", log_prefix, exc.code)
         return {"status": "rejected", "operation_id": operation_id, "operation": operation,
@@ -81,7 +84,7 @@ async def run_project_tool_in_sandbox(
             head_loader=head_loader)
         write_back = outcome.summary()
         log_project_edit_stage(operation_id, "writeback", started)
-    await service.touch(user_id=user_id, chat_id=chat_id, project_id=project_id)
+    await service.touch(user_id=user_id, chat_id=chat_id, project_id=project_id, trace_id=operation_id)
     envelope = {**result, "operation_id": operation_id, "operation": operation,
                 "status": result.get("status", "completed")}
     if write_back is not None:

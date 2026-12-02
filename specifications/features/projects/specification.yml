@@ -559,8 +559,9 @@ assertions:
 - id: projects.sandbox.jobs
   type: behavior
   must: Every agent job in a chat on a hosted Project of a user who allows E2B processing runs its Project file operations
-    and commands in that chat's E2B sandbox, which holds the decrypted Project as a normal file tree. The job uses the model
-    that the user or model routing picks, as in any other chat. Sandbox time is billed per second.
+    and commands in that chat's E2B sandbox, which holds the decrypted Project as a normal file tree. Inference uses the
+    selected model. A literal edit with an unambiguous exact match can use the normal revision transaction directly.
+    Sandbox time is billed per second.
   depends_on:
   - models.ProjectKeyWrapper
   - examples.project_key_wrappers
@@ -568,7 +569,9 @@ assertions:
   type: behavior
   must: When a hosted Project operation names an existing file, the sandbox can fetch that file and the files governing
     access first, so a read or edit can finish before unrelated file bodies arrive. The sandbox decrypts the Project
-    links and selects the required bodies. The wider working tree remains available for operations that need it.
+    links and selects the required bodies. An authorized complete read can supply the selected model with the file and base
+    hash before its first answer call. A small edit can provide exact old and new text in place of a diff. The old text must
+    match exactly once and the same base and permission checks apply. The wider working tree remains available when needed.
   depends_on:
   - examples.project_file_freshness
 - id: projects.sandbox.lifetime

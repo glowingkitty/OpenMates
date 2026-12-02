@@ -46,10 +46,11 @@ OPT_IN_MAX_LIFETIME_SECONDS = 24 * 3600
 ORPHAN_GRACE_SECONDS = 300
 SYNC_BATCH_SIZE = 20
 HEAD_FETCH_CONCURRENCY = 5
+LEASE_RENEWAL_INTERVAL_SECONDS = 60
 SANDBOX_CREDITS_PER_SECOND = "0.05"  # code app: 3 credits per minute, billed per second
 RECORD_FIELDS = (
     "sandbox_id", "job_id", "team_id", "created_at", "last_active_at", "max_lifetime_seconds",
-    "sandbox_host", "bearer_token", "traffic_access_token",
+    "sandbox_host", "bearer_token", "traffic_access_token", "lease_renewed_at",
 )
 
 
@@ -123,7 +124,7 @@ class ProjectSandboxService:
                     # Older VM templates omit hydrated and provision the full tree.
                     if hello.get("hydrated") is False:
                         await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
-                    await self.touch(user_id=user_id, chat_id=chat_id, project_id=project_id)
+                    await self.touch(user_id=user_id, chat_id=chat_id, project_id=project_id, trace_id=trace_id)
                     return ProjectSandboxHandle(record["sandbox_id"], record["job_id"], client)
         if record is None:
             started = time.monotonic()
@@ -140,18 +141,26 @@ class ProjectSandboxService:
             raise
         return ProjectSandboxHandle(record["sandbox_id"], record["job_id"], client)
 
-    async def touch(self, *, user_id: str, chat_id: str, project_id: str) -> None:
+    async def touch(self, *, user_id: str, chat_id: str, project_id: str, trace_id: str | None = None) -> None:
         record_key = sandbox_record_key(user_id, chat_id, project_id)
         record = _clean_record(await self.cache.get(record_key))
         if not record:
             return
-        try:
-            sandbox = await sandbox_provider.connect_project_sandbox(
-                record["sandbox_id"], secrets_manager=self.secrets_manager)
-            await sandbox_provider.extend_idle(sandbox)
-        except ProjectSandboxError:
-            logger.warning("Project sandbox %s could not renew its idle timeout", record["sandbox_id"])
-        record["last_active_at"] = time.time()
+        now = time.time()
+        renewed_at = record.get("lease_renewed_at") or record["created_at"]
+        if now - renewed_at >= LEASE_RENEWAL_INTERVAL_SECONDS:
+            started = time.monotonic()
+            try:
+                sandbox = await sandbox_provider.connect_project_sandbox(
+                    record["sandbox_id"], secrets_manager=self.secrets_manager,
+                )
+                await sandbox_provider.extend_idle(sandbox)
+            except ProjectSandboxError:
+                logger.warning("Project sandbox %s could not renew its idle timeout", record["sandbox_id"])
+            else:
+                record["lease_renewed_at"] = time.time()
+            log_project_edit_stage(trace_id, "lease_renewal", started)
+        record["last_active_at"] = now
         await self._store(record_key, record)
 
     async def kill(self, *, user_id: str, chat_id: str, project_id: str, reason: str) -> None:
@@ -186,7 +195,7 @@ class ProjectSandboxService:
         now = time.time()
         record = {
             "sandbox_id": connection.sandbox_id, "job_id": job_id, "team_id": team_id, "created_at": now,
-            "last_active_at": now, "max_lifetime_seconds": max_lifetime_seconds,
+            "last_active_at": now, "lease_renewed_at": now, "max_lifetime_seconds": max_lifetime_seconds,
             "sandbox_host": connection.sandbox_host, "bearer_token": connection.bearer_token,
             "traffic_access_token": connection.traffic_access_token,
         }
