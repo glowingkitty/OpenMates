@@ -91,3 +91,18 @@ test('location choices show only available destinations and default to the first
   await page.getByTestId('project-create-at-location').click();
   await expect(page.locator('html')).toHaveAttribute('data-chosen-project-location', 'cloud');
 });
+
+// contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
+test('document search previews show paragraph and spreadsheet cell locations', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/dev/preview/embeds/projects/ProjectReferenceEmbedPreview?chrome=0&width=390&variant=documentLocations');
+  await waitForComponentPreview(page);
+  const preview = page.getByTestId('project-reference-preview');
+  await expect(preview).toContainText('“Quarterly revenue” in OpenMates');
+  await expect(preview).toContainText('2 matches');
+  await expect(preview.getByTestId('project-reference-hit')).toHaveText([
+    /reports\/quarterly\.html\s*Paragraph 2/,
+    /reports\/quarterly\.md\s*Cell B1/,
+  ]);
+  await testInfo.attach('project-search-document-locations', { body: await preview.screenshot(), contentType: 'image/png' });
+});

@@ -271,6 +271,21 @@ async fn search<I: HostedIo>(
                 }
                 Ok(head) => head,
             };
+            if let Some(sections) = io.document_search_text(&head) {
+                incomplete |= sections.len() > SEARCH_MAX_LINES;
+                for (location, text) in sections.into_iter().take(SEARCH_MAX_LINES) {
+                    if !text.contains(query) {
+                        continue;
+                    }
+                    if matches.len() < limit {
+                        matches.push(json!({"path": file.path, "embed_id": file.embed_id,
+                            "location": location, "snippet": utf16_prefix(&text, SNIPPET_UNITS)}));
+                    } else {
+                        omitted += 1;
+                    }
+                }
+                continue;
+            }
             let Ok(text) = head.text() else {
                 excluded += 1;
                 continue;

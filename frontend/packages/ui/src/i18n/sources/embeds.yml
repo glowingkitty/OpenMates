@@ -11793,6 +11793,26 @@ projects.references.files_fallback:
   en: Files
   de: Dateien
   verified_by_human: []
+projects.references.location_page:
+  context: Location of a search hit in a Project PDF
+  en: 'Page {value}'
+  de: 'Seite {value}'
+  verified_by_human: []
+projects.references.location_paragraph:
+  context: Location of a search hit in a Project document
+  en: 'Paragraph {value}'
+  de: 'Absatz {value}'
+  verified_by_human: []
+projects.references.location_slide:
+  context: Location of a search hit in Project slides
+  en: 'Slide {value}'
+  de: 'Folie {value}'
+  verified_by_human: []
+projects.references.location_cell:
+  context: Location of a search hit in a Project spreadsheet
+  en: 'Cell {value}'
+  de: 'Zelle {value}'
+  verified_by_human: []
 
 business.search_trademarks.records:
   context: Number of trademark records; neutral label supports any count

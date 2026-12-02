@@ -9,6 +9,10 @@ use super::hosted::HostedHead;
 use super::hosted_base::{HOSTED_SOURCE, normalize_path, refused, seal};
 use super::*;
 
+mod checkpoint;
+#[cfg(test)]
+mod checkpoint_tests;
+mod document_search;
 mod links;
 mod merge;
 mod ops;

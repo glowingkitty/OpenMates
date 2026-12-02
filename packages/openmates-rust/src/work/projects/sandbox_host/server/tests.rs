@@ -112,7 +112,7 @@ fn key_request(public_key: &str, job: &str) -> SandboxKeyRequest {
     }
 }
 
-const ENDPOINTS: [(&str, &str); 9] = [
+const ENDPOINTS: [(&str, &str); 13] = [
     ("GET", "/v1/hello"),
     ("POST", "/v1/key"),
     ("POST", "/v1/file-ids"),
@@ -122,6 +122,10 @@ const ENDPOINTS: [(&str, &str); 9] = [
     ("POST", "/v1/scan"),
     ("POST", "/v1/committed"),
     ("POST", "/v1/merge"),
+    ("POST", "/v1/checkpoint"),
+    ("POST", "/v1/restore"),
+    ("POST", "/v1/restore-manifest"),
+    ("POST", "/v1/restore-heads"),
 ];
 
 #[tokio::test]
@@ -151,6 +155,10 @@ async fn needs_the_key_before_tree_endpoints() {
         "/v1/sync-in",
         "/v1/baseline",
         "/v1/scan",
+        "/v1/checkpoint",
+        "/v1/restore",
+        "/v1/restore-manifest",
+        "/v1/restore-heads",
     ] {
         let (status, body) = server.call("POST", path, Some(TOKEN), &json!({})).await;
         assert_eq!(
@@ -233,6 +241,61 @@ async fn named_file_hydrates_with_policy_before_the_rest_of_the_project() {
         server.ok("GET", "/v1/hello", json!({})).await["hydrated"],
         true
     );
+}
+
+#[tokio::test]
+async fn checkpoint_routes_save_ciphertext_and_restore_after_fresh_grant() {
+    async fn start_keyed() -> Server {
+        let server = start().await;
+        let hello = server.ok("GET", "/v1/hello", json!({})).await;
+        assert_eq!(hello["checkpoint_format"], 1);
+        let request = key_request(hello["sandbox_public_key"].as_str().unwrap(), JOB);
+        let grant =
+            seal_project_key_grant(&request, &project_key(), request.expires_at - 600).unwrap();
+        server
+            .ok("POST", "/v1/key", json!({"sealed_grant": grant}))
+            .await;
+        server
+    }
+
+    let path = "quarter.txt";
+    let old = start_keyed().await;
+    old.ok("POST", "/v1/file-ids", json!({"items": [item(path)]}))
+        .await;
+    old.ok(
+        "POST",
+        "/v1/sync-in",
+        json!({"heads": [raw_head(path, "private quarterly figure", 2)]}),
+    )
+    .await;
+    let saved = old.ok("POST", "/v1/checkpoint", json!({})).await;
+    assert!(!saved.to_string().contains("private quarterly figure"));
+
+    let fresh = start_keyed().await;
+    fresh.ok("POST", "/v1/restore", saved).await;
+    let manifest = fresh
+        .ok(
+            "POST",
+            "/v1/restore-manifest",
+            json!({"items": [item(path)]}),
+        )
+        .await;
+    assert_eq!(manifest["loaded_versions"][embed_id(path)], 2);
+    fresh
+        .ok(
+            "POST",
+            "/v1/restore-heads",
+            json!({"versions": {(embed_id(path)): 2}}),
+        )
+        .await;
+    let read = fresh
+        .ok(
+            "POST",
+            "/v1/op",
+            json!({"operation": "read_text", "arguments": {"path": path}}),
+        )
+        .await;
+    assert_eq!(read["result"]["content"], "private quarterly figure");
 }
 
 #[tokio::test]

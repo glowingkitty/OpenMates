@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from pydantic import ValidationError
 from starlette.requests import Request
 
@@ -749,6 +749,7 @@ async def test_focus_activation_route_returns_no_plaintext_instruction() -> None
     directus = personal_directus(settings_ref)
     response = await activate_project_focus(
         request=make_request(MemoryCache()),
+        background_tasks=BackgroundTasks(),
         project_id="project-a",
         body=ProjectFocusActivateRequest(
             chat_id="chat-a",

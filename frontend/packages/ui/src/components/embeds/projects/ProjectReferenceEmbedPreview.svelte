@@ -2,7 +2,7 @@
 <script lang="ts">
   import UnifiedEmbedPreview from '../UnifiedEmbedPreview.svelte';
   import { text } from '@repo/ui';
-  import { projectFileReferences, stringField } from './projectReferenceData';
+  import { projectFileReferences, referenceHitKey, referenceLocation, stringField } from './projectReferenceData';
   import { buildProjectReferenceTree } from './projectReferenceTree';
 
   interface Props {
@@ -72,10 +72,12 @@
         <span>{scope ? `${scope} · ${summary}` : summary}</span>
         {#if skillId === 'search' && currentStatus === 'finished'}
           <div class="tree">
-            {#each refs.slice(0, 2) as hit (JSON.stringify([hit.embed_id ?? hit.source_id, hit.path, hit.line]))}
+            {#each refs.slice(0, 2) as hit (referenceHitKey(hit))}
+              {@const location = referenceLocation(hit)}
               <span class="tree-row" data-testid="project-reference-hit">
                 <span class="tree-name" title={hit.path}>{hit.path}</span>
-                {#if hit.line}<span>L{hit.line}</span>{/if}
+                {#if location}<span>{$text(`embeds.projects.references.location_${location.kind}`, { values: { value: location.value } })}</span>
+                {:else if hit.line}<span>L{hit.line}</span>{/if}
               </span>
             {/each}
           </div>

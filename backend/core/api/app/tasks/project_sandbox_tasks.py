@@ -1,4 +1,4 @@
-"""Periodic reaper for hosted Project sandboxes (past their hard maximum, or without a cache record)."""
+"""Checkpoint idle Project sandboxes and reap past their hard lifetime."""
 
 import asyncio
 
@@ -10,7 +10,8 @@ from backend.core.api.app.tasks.celery_config import app
 async def run_reaper(task: BaseServiceTask) -> dict:
     try:
         await task.initialize_services()
-        return await reap_project_sandboxes(task.cache_service, secrets_manager=getattr(task, "secrets_manager", None))
+        return await reap_project_sandboxes(task.cache_service, secrets_manager=task.secrets_manager,
+                                            s3_service=task.s3_service)
     finally:
         await task.cleanup_services()
 

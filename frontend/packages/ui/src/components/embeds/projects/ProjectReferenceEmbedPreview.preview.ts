@@ -20,6 +20,10 @@ export const variants = {
     { ...references[1], path: 'reports/architecture.md' },
   ] } },
   textSearch: { ...standard, content: { ...standard.content, search_target: 'content' } },
+  documentLocations: { ...standard, content: { ...standard.content, query: 'Quarterly revenue', search_target: 'content', results: [
+    { ...references[1], path: 'reports/quarterly.html', location: { kind: 'paragraph', number: 2 }, match_count: 2 },
+    { ...references[1], embed_id: 'preview-hosted-sheet', path: 'reports/quarterly.md', location: { kind: 'cell', row: 1, column: 2 } },
+  ] } },
   empty: { ...standard, content: { ...standard.content, results: [] } },
   legacyEmpty: { ...standard, content: { type: 'projects-search', app_id: 'projects', skill_id: 'search', query: 'README', results: [] } },
   read: { ...standard, skillId: 'read' as const, content: { ...standard.content, skill_id: 'read' } },

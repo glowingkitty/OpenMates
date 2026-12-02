@@ -510,6 +510,18 @@ project_key_wrappers:
     team_wrapper: true
     hashed_team_id: true
     raw_project_key: absent
+project_sandbox_checkpoints:
+- id: restore-tracked-text-after-idle
+  input:
+    idle_minutes: 8
+    saved_files: [notes/quarter.txt, notes/changed-later.txt]
+    changed_after_shutdown: [notes/changed-later.txt]
+  expect:
+    saved_checkpoint: ciphertext
+    old_sandbox: deleted
+    device_grant: fresh
+    fetched_heads: [notes/changed-later.txt]
+    previous_committed_edit: restored
 project_item_links:
 - id: link-supported-objects
   input:

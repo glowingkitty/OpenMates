@@ -9823,6 +9823,18 @@
         },
         "files_fallback": {
           "text": "Dateien"
+        },
+        "location_page": {
+          "text": "Seite {value}"
+        },
+        "location_paragraph": {
+          "text": "Absatz {value}"
+        },
+        "location_slide": {
+          "text": "Folie {value}"
+        },
+        "location_cell": {
+          "text": "Zelle {value}"
         }
       },
       "progress": {

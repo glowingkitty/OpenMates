@@ -11,7 +11,7 @@
   import { buildVirtualRemoteFullscreenDetail, classifyRemotePreviewPath, normalizeRemoteFilePreview, type VirtualRemoteFullscreenDetail } from '../../../services/projectRemoteSources';
   import { PROJECT_RUST_CORE, decideProject } from '../../../services/projectState/decide';
   import { hasFullscreenComponent, loadFullscreenComponent, resolveRegistryKey } from '../../../services/embedFullscreenResolver';
-  import { projectFileReferences, stringField, type ProjectFileReference } from './projectReferenceData';
+  import { projectFileReferences, referenceHitKey, referenceLocation, stringField, type ProjectFileReference } from './projectReferenceData';
   import { connectedReferenceSource, hostedReferenceContentHash, referenceRevisionStatus } from './projectReferenceRevision';
 
   interface Props {
@@ -48,10 +48,8 @@
   const title = $derived(projectName
     ? $text('embeds.projects.references.query_in_project', { values: { query, project: projectName } })
     : $text('embeds.projects.references.query_only', { values: { query } }));
-  const selectedIndex = $derived(selected ? refs.findIndex((ref) =>
-    ref.project_id === selected?.project_id && ref.source_id === selected?.source_id
-    && ref.embed_id === selected?.embed_id && ref.path === selected?.path
-    && ref.line === selected?.line) : -1);
+  const selectedKey = $derived(selected ? referenceHitKey(selected) : undefined);
+  const selectedIndex = $derived(selectedKey ? refs.findIndex((ref) => referenceHitKey(ref) === selectedKey) : -1);
 
   async function openReference(ref: ProjectFileReference): Promise<void> {
     controller?.abort();
@@ -142,10 +140,14 @@
     <div class="reference-list" data-testid="project-reference-list">
       {#if refs.length}
         {#each refs as ref, index (`${ref.project_id}:${ref.source_id || ref.embed_id}:${ref.path}:${index}`)}
+          {@const location = referenceLocation(ref)}
           <button type="button" class="reference-row" data-testid="project-reference-row"
             onclick={() => void openReference(ref)}>
             <span class="file-icon" aria-hidden="true"></span>
-            <span class="reference-text"><strong>{ref.path}</strong><small>{ref.project_name || projectName}{ref.line ? ` · L${ref.line}` : ''}</small></span>
+            <span class="reference-text">
+              <strong>{ref.path}</strong>
+              <small>{ref.project_name || projectName}{#if location} · {$text(`embeds.projects.references.location_${location.kind}`, { values: { value: location.value } })}{:else if ref.line} · L{ref.line}{/if}</small>
+            </span>
             <span class="open-icon" aria-hidden="true">›</span>
           </button>
         {/each}
@@ -172,13 +174,15 @@
         hasPreviousEmbed={selectedIndex > 0} hasNextEmbed={selectedIndex < refs.length - 1}
         onNavigatePrevious={() => moveSelection(-1)} onNavigateNext={() => moveSelection(1)} />
     {:else if hosted}
+      {@const location = referenceLocation(selected)}
       {#if revisionStatus === 'changed'}<p class="revision-notice" data-testid="project-reference-changed" role="status">{$text('embeds.projects.references.changed_since_answer')}</p>{/if}
       {@const registryKey = resolveRegistryKey(hosted.type, hosted.content)}
       {#if registryKey && hasFullscreenComponent(registryKey)}
         {#await loadFullscreenComponent(registryKey) then FullscreenComponent}
           {#if FullscreenComponent}
             <FullscreenComponent data={{ decodedContent: hosted.content, embedData: { type: hosted.type, status: 'finished' },
-              focusLineRange: selected.line ? { start: selected.line, end: selected.line } : null }}
+              focusLineRange: selected.line ? { start: selected.line, end: selected.line } : null,
+              focusSheetRange: location?.kind === 'cell' ? String(location.value) : null }}
               embedId={hosted.embedId} projectId={hosted.projectId} teamId={hosted.teamId} onClose={closeSelected}
               hasPreviousEmbed={selectedIndex > 0} hasNextEmbed={selectedIndex < refs.length - 1}
               onNavigatePrevious={() => moveSelection(-1)} onNavigateNext={() => moveSelection(1)} />

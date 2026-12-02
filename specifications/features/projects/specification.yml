@@ -576,12 +576,15 @@ assertions:
   - examples.project_file_freshness
 - id: projects.sandbox.lifetime
   type: privacy
-  must: A Project sandbox is killed 15 minutes after its last activity and at the latest 4 hours after it started; the user
-    can opt in per job to up to 24 hours, for jobs that should go on while every device is closed. A sandbox is never paused,
-    so neither the key nor plaintext rests at E2B, and the server kills any sandbox past its maximum or without a job record.
+  must: Activating hosted Project focus starts a sandbox in the background without requesting the key. After about 8 to 10
+    idle minutes, a checkpoint-capable sandbox encrypts its loaded working state with a key derived from the Project key
+    and is deleted with its key and plaintext. OpenMates keeps one current encrypted checkpoint. A new sandbox needs a
+    fresh device grant and must reconcile committed heads before using restored files. A sandbox is never paused. The
+    maximum lifetime is 4 hours, with an opt-in of up to 24 hours per job, and the server kills orphans and expired sandboxes.
   depends_on:
   - models.ProjectKeyWrapper
   - examples.project_key_wrappers
+  - examples.project_sandbox_checkpoints
 - id: projects.sandbox.write-back
   type: invariant
   must: Each file change in the sandbox is committed as it happens as a new encrypted revision against the revision it was

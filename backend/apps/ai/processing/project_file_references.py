@@ -26,6 +26,21 @@ def _match_count(value: Any) -> int | None:
     return value if type(value) is int and 0 <= value <= 1_000_000_000 else None
 
 
+def _document_location(value: Any) -> dict[str, Any] | None:
+    if not isinstance(value, dict):
+        return None
+    kind = value.get("kind")
+    if kind == "cell":
+        fields = ("row", "column")
+    elif kind in ("page", "paragraph", "slide"):
+        fields = ("number",)
+    else:
+        return None
+    if any(type(value.get(field)) is not int or not 1 <= value[field] <= 1_000_000 for field in fields):
+        return None
+    return {"kind": kind, **{field: value[field] for field in fields}}
+
+
 def build_project_file_reference_preview(
     *, context: dict[str, Any], completed_results: list[dict[str, Any]], result_status: str,
 ) -> dict[str, Any] | None:
@@ -51,7 +66,7 @@ def build_project_file_reference_preview(
     references: list[dict[str, Any]] = []
     matches_found = 0
     incomplete = False
-    seen: set[tuple[str, str | None, str | None, int | None]] = set()
+    seen: set[tuple] = set()
     for result in completed_results:
         if result.get("status") != "completed":
             continue
@@ -87,7 +102,8 @@ def build_project_file_reference_preview(
                 continue
             line = row.get("line")
             line = line if isinstance(line, int) and not isinstance(line, bool) and line > 0 else None
-            identity = (path, source, embed_id, line)
+            location = _document_location(row.get("location")) if skill_id == "project_search_text" else None
+            identity = (path, source, embed_id, line, tuple(location.items()) if location else ())
             if identity in seen:
                 continue
             seen.add(identity)
@@ -98,6 +114,8 @@ def build_project_file_reference_preview(
                 reference["embed_id"] = embed_id
             if line:
                 reference["line"] = line
+            if location:
+                reference["location"] = location
             revision_hash = _valid_revision_hash(row.get("expected_base"))
             if revision_hash:
                 reference["expected_base"] = revision_hash
@@ -150,6 +168,8 @@ async def publish_project_file_reference_preview(
         if not isinstance(row, dict) or row.get("project_id") != focus["project_id"]:
             continue
         reference = {key: value for key, value in row.items() if key in allowed}
+        if preview.get("search_target") == "content" and (location := _document_location(row.get("location"))):
+            reference["location"] = location
         revision_hash = _valid_revision_hash(row.get("expected_base"))
         if revision_hash:
             reference["expected_base"] = revision_hash

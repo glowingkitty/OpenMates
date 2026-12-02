@@ -74,6 +74,70 @@ fn read_list_search_have_the_device_shapes() {
     assert_eq!(by_name["matches"][0]["path"], "b.txt");
 }
 
+// contract-test: supporting surface=rest_api assertions=projects.files.search-scoped
+#[test]
+fn document_search_reports_paragraph_cell_and_slide_without_indexing_markup() {
+    let (_directory, mut tree) = tree_with(&[]);
+    let mut typed_head = |path: &str, kind: &str, field: &str, content: &str| {
+        let mut projection = head(path, "", 1);
+        projection["embed"]["encrypted_content"] = json!(
+            seal(
+                &json!({"type": kind, (field): content}).to_string(),
+                &EMBED_KEY
+            )
+            .unwrap()
+        );
+        assert_eq!(tree.apply_heads(&[projection]).written, 1);
+    };
+    typed_head(
+        "notes.html",
+        "document",
+        "html",
+        "<p>Results</p><p title=\"metadata-only\"><strong>Quarterly revenue</strong> &amp; expenses</p>",
+    );
+    typed_head(
+        "results.md",
+        "sheet",
+        "table",
+        "| Metric | Value |\n| --- | --- |\n| Q3 | Quarterly revenue |",
+    );
+    typed_head(
+        "quarter.deck",
+        "deck",
+        "slides_markup",
+        concat!(
+            "<deck title=\"Quarter\" aspect=\"16:9\" template=\"builtin:plain\">\n",
+            "  <slide id=\"s1\">\n",
+            "    <text id=\"e1\" x=\"0\" y=\"0\" w=\"500\" h=\"100\">Quarterly revenue</text>\n",
+            "  </slide>\n",
+            "</deck>\n",
+        ),
+    );
+    let args = json!({"query": "Quarterly revenue", "target": "content"});
+    let result = tree.run_op("search", &args).unwrap().result;
+    let locations: std::collections::BTreeMap<_, _> = result["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| (hit["path"].as_str().unwrap(), hit["location"].clone()))
+        .collect();
+    assert_eq!(
+        locations,
+        std::collections::BTreeMap::from([
+            ("notes.html", json!({"kind": "paragraph", "number": 2})),
+            ("quarter.deck", json!({"kind": "slide", "number": 1})),
+            ("results.md", json!({"kind": "cell", "row": 1, "column": 2})),
+        ])
+    );
+    let hidden = tree
+        .run_op(
+            "search",
+            &json!({"query": "metadata-only", "target": "content"}),
+        )
+        .unwrap();
+    assert_eq!(hidden.result["matches"], json!([]));
+}
+
 #[test]
 fn unsupported_operation_and_protected_paths_are_refused() {
     let (_dir, mut tree) = tree_with(&[("a.txt", "x")]);

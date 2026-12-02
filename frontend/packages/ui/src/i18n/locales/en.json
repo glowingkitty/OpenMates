@@ -9882,6 +9882,18 @@
         },
         "files_fallback": {
           "text": "Files"
+        },
+        "location_page": {
+          "text": "Page {value}"
+        },
+        "location_paragraph": {
+          "text": "Paragraph {value}"
+        },
+        "location_slide": {
+          "text": "Slide {value}"
+        },
+        "location_cell": {
+          "text": "Cell {value}"
         }
       },
       "progress": {

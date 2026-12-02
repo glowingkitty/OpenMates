@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -1602,6 +1602,7 @@ async def activate_project_focus(
     request: Request,
     project_id: str,
     body: ProjectFocusActivateRequest,
+    background_tasks: BackgroundTasks,
     team_id: str | None = None,
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
@@ -1631,6 +1632,13 @@ async def activate_project_focus(
         )
     except ProjectWriteAuthorizationError as exc:
         _raise_project_authorization_error(exc)
+    from backend.core.api.app.services.project_sandbox_service import prewarm_focused_project
+
+    background_tasks.add_task(
+        prewarm_focused_project, user_id=current_user.id, chat_id=body.chat_id, focus=binding,
+        cache_service=request.app.state.cache_service, directus_service=directus_service,
+        secrets_manager=getattr(request.app.state, "secrets_manager", None),
+    )
     return {"focus": _safe_project_focus_projection(binding)}
 
 

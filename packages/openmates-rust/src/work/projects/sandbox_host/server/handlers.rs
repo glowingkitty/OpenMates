@@ -114,6 +114,10 @@ impl Host {
             ("POST", "/v1/scan"),
             ("POST", "/v1/committed"),
             ("POST", "/v1/merge"),
+            ("POST", "/v1/checkpoint"),
+            ("POST", "/v1/restore"),
+            ("POST", "/v1/restore-manifest"),
+            ("POST", "/v1/restore-heads"),
         ];
         if !known.iter().any(|(_, p)| *p == path) {
             return Err(fail(404, "not_found", "unknown endpoint"));
@@ -138,6 +142,7 @@ impl Host {
                 "job_id": self.cfg.job_id,
                 "project_id": self.cfg.project_id,
                 "has_key": state.tree.is_some(),
+                "checkpoint_format": 1,
                 "hydrated": state.tree.as_ref().is_some_and(|tree| tree.hydrated),
                 "files": state.tree.as_ref().map_or(0, |t| t.paths().len()),
             })),
@@ -218,6 +223,65 @@ impl Host {
 
     fn tree_endpoint(&self, tree: &mut ProjectTree, path: &str, args: &Value) -> Reply {
         match path {
+            "/v1/checkpoint" => {
+                if tree.needs_reconciliation {
+                    return Err(fail(
+                        409,
+                        "checkpoint_reconciliation_required",
+                        "reconcile before checkpointing",
+                    ));
+                }
+                let ciphertext = tree.checkpoint().map_err(|error| {
+                    fail(
+                        409,
+                        error.code(),
+                        "could not checkpoint the Project workspace",
+                    )
+                })?;
+                Ok(json!({"ciphertext": ciphertext}))
+            }
+            "/v1/restore" => {
+                let ciphertext = args["ciphertext"].as_str().ok_or_else(|| {
+                    fail(
+                        400,
+                        "checkpoint_missing",
+                        "checkpoint ciphertext is required",
+                    )
+                })?;
+                let count = tree.restore_checkpoint(ciphertext).map_err(|error| {
+                    fail(409, error.code(), "could not restore the Project workspace")
+                })?;
+                let paths: Vec<PathBuf> = tree
+                    .paths()
+                    .iter()
+                    .filter_map(|path| tree.resolve(path).ok())
+                    .collect();
+                self.own(&paths);
+                Ok(json!({"restored_files": count}))
+            }
+            "/v1/restore-manifest" => tree.checkpoint_manifest(&args["items"]).map_err(|error| {
+                fail(
+                    409,
+                    error.code(),
+                    "could not reconcile the Project manifest",
+                )
+            }),
+            "/v1/restore-heads" => {
+                tree.accept_checkpoint_heads(&args["versions"])
+                    .map_err(|error| {
+                        fail(
+                            409,
+                            error.code(),
+                            "checkpoint requires current file revisions",
+                        )
+                    })?;
+                Ok(json!({"ok": true}))
+            }
+            _ if tree.needs_reconciliation && path != "/v1/sync-in" => Err(fail(
+                409,
+                "checkpoint_reconciliation_required",
+                "reconcile current heads before using the workspace",
+            )),
             "/v1/file-ids" => {
                 let ids = tree
                     .register_links(&args["items"])

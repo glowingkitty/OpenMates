@@ -18,6 +18,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import time
 import uuid
 from dataclasses import dataclass
@@ -25,7 +26,11 @@ from typing import Any, Optional
 
 import httpx
 from fastapi import HTTPException
+from redis.exceptions import LockError
 
+from backend.core.api.app.services.project_sandbox_checkpoint import (
+    ProjectSandboxCheckpointStore, checkpoint_scope, current_checkpoint_versions,
+)
 from backend.shared.providers import e2b_project_sandbox as sandbox_provider
 from backend.shared.providers.e2b_project_sandbox import (
     ProjectSandboxClient,
@@ -47,10 +52,15 @@ ORPHAN_GRACE_SECONDS = 300
 SYNC_BATCH_SIZE = 20
 HEAD_FETCH_CONCURRENCY = 5
 LEASE_RENEWAL_INTERVAL_SECONDS = 60
+STARTUP_LOCK_TIMEOUT_SECONDS = 180
+STARTUP_LOCK_WAIT_SECONDS = 40
+CHECKPOINT_IDLE_SECONDS = 8 * 60
+CHECKPOINT_REAPER_MARGIN_SECONDS = 30
 SANDBOX_CREDITS_PER_SECOND = "0.05"  # code app: 3 credits per minute, billed per second
 RECORD_FIELDS = (
     "sandbox_id", "job_id", "team_id", "created_at", "last_active_at", "max_lifetime_seconds",
     "sandbox_host", "bearer_token", "traffic_access_token", "lease_renewed_at",
+    "checkpoint_format", "startup_pending", "active_until",
 )
 
 
@@ -87,7 +97,7 @@ def key_grant_channel(request_id: str) -> str:
 class ProjectSandboxService:
     def __init__(self, cache_service: Any, directus_service: Any, connection_manager: Any = None, *,
                  secrets_manager: Any = None, transport: Optional[httpx.AsyncBaseTransport] = None,
-                 grant_wait_seconds: float = KEY_GRANT_WAIT_SECONDS, head_loader: Any = None) -> None:
+                 grant_wait_seconds: float = KEY_GRANT_WAIT_SECONDS, head_loader: Any = None, s3_service: Any = None) -> None:
         self.cache = cache_service
         self.directus = directus_service
         # The AI task runs in a Celery worker without live sockets; events reach devices over
@@ -97,51 +107,113 @@ class ProjectSandboxService:
         self.transport = transport
         self.grant_wait_seconds = grant_wait_seconds
         self._head_loader = head_loader
+        self._s3_service = s3_service
 
     # -- public API -------------------------------------------------------------------
 
     async def ensure_ready(self, *, user_id: str, chat_id: str, project_id: str, team_id: Optional[str],
                            max_lifetime_seconds: int = DEFAULT_MAX_LIFETIME_SECONDS,
-                           target_path: str | None = None, trace_id: str | None = None) -> ProjectSandboxHandle:
+                           target_path: str | None = None, trace_id: str | None = None,
+                           active_seconds: float = 0) -> ProjectSandboxHandle:
         if not 0 < max_lifetime_seconds <= OPT_IN_MAX_LIFETIME_SECONDS:
             raise ValueError("max_lifetime_seconds must be between 1 and 86400")
         record_key = sandbox_record_key(user_id, chat_id, project_id)
-        record = _clean_record(await self.cache.get(record_key))
-        if record and time.time() - record["created_at"] >= record["max_lifetime_seconds"]:
-            await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason="max_lifetime")
-            record = None
-        if record:
+        record, client, hello = await self._attached(user_id, chat_id, project_id, trace_id)
+        near_idle = bool(record and record.get("checkpoint_format") == 1
+                         and time.time() - record["last_active_at"] >= CHECKPOINT_IDLE_SECONDS - CHECKPOINT_REAPER_MARGIN_SECONDS)
+        touched = False
+        if not record or not hello.get("has_key") or record.get("startup_pending") or near_idle:
+            lock = await self._startup_lock(record_key)
+            try:
+                async with lock:
+                    # An earlier focus warmup or operation may have created or keyed the VM.
+                    record, client, hello = await self._attached(user_id, chat_id, project_id, trace_id, retire=True)
+                    if record is None:
+                        started = time.monotonic()
+                        record, hello = await self._create(user_id, chat_id, project_id, team_id, max_lifetime_seconds)
+                        log_project_edit_stage(trace_id, "cold_start", started)
+                        client = self._client(record)
+                    if not hello.get("has_key"):
+                        await self._grant_key(user_id, chat_id, project_id, record, hello, client, trace_id)
+                        hello = {"hydrated": False}
+                    if record.get("startup_pending") and record.get("checkpoint_format") == 1:
+                        try:
+                            if await self._restore_checkpoint(user_id, chat_id, project_id, team_id, client, trace_id):
+                                hello["hydrated"] = True
+                        except (ProjectSandboxError, ProjectSandboxUnavailable, HTTPException) as exc:
+                            logger.info("Project checkpoint could not be reconciled (%s); rebuilding", type(exc).__name__)
+                            if not await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason="restore_failed"):
+                                raise ProjectSandboxUnavailable("termination_pending") from exc
+                            started = time.monotonic()
+                            record, hello = await self._create(user_id, chat_id, project_id, team_id, max_lifetime_seconds)
+                            log_project_edit_stage(trace_id, "cold_start", started)
+                            client = self._client(record)
+                            await self._grant_key(user_id, chat_id, project_id, record, hello, client, trace_id)
+                            hello = {"hydrated": False}
+                    if record.get("startup_pending"):
+                        record["startup_pending"] = False
+                        await self._store(record_key, record)
+                    if near_idle:
+                        await self.touch(user_id=user_id, chat_id=chat_id, project_id=project_id,
+                                         trace_id=trace_id, active_seconds=active_seconds)
+                        touched = True
+            except LockError as exc:
+                raise ProjectSandboxUnavailable("setup_busy") from exc
+        if hello.get("hydrated") is False:
+            await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
+        if not touched:
+            await self.touch(user_id=user_id, chat_id=chat_id, project_id=project_id,
+                             trace_id=trace_id, active_seconds=active_seconds)
+        return ProjectSandboxHandle(record["sandbox_id"], record["job_id"], client)
+
+    async def prewarm(self, *, user_id: str, chat_id: str, project_id: str, team_id: str | None,
+                      trace_id: str | None = None) -> None:
+        """Reserve a clean VM without asking a device for its key or loading file bodies."""
+        if not os.getenv(sandbox_provider.PROJECT_SANDBOX_TEMPLATE_ENV, "").strip():
+            return
+        record_key = sandbox_record_key(user_id, chat_id, project_id)
+        lock = await self._startup_lock(record_key)
+        try:
+            async with lock:
+                if _clean_record(await self.cache.get(record_key)):
+                    return
+                started = time.monotonic()
+                await self._create(user_id, chat_id, project_id, team_id, DEFAULT_MAX_LIFETIME_SECONDS)
+                log_project_edit_stage(trace_id, "prewarm", started)
+        except LockError as exc:
+            raise ProjectSandboxUnavailable("setup_busy") from exc
+
+    async def _startup_lock(self, record_key: str):
+        redis = await self.cache.client
+        if redis is None:
+            raise ProjectSandboxUnavailable("no_device")
+        return redis.lock(
+            f"project_sandbox_setup:{record_key}", timeout=STARTUP_LOCK_TIMEOUT_SECONDS,
+            blocking_timeout=STARTUP_LOCK_WAIT_SECONDS,
+        )
+
+    async def _attached(self, user_id, chat_id, project_id, trace_id, *, retire: bool = False):
+        """Read a live sandbox independently of the provider's idempotent connect call."""
+        record = _clean_record(await self.cache.get(sandbox_record_key(user_id, chat_id, project_id)))
+        if not record:
+            return None, None, {}
+        reason = "max_lifetime"
+        if time.time() - record["created_at"] < record["max_lifetime_seconds"]:
             client = self._client(record)
             try:
                 started = time.monotonic()
                 hello = await client.call("/v1/hello", timeout=10.0)
                 log_project_edit_stage(trace_id, "attach", started)
             except ProjectSandboxError:
-                await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason="unreachable")
-                record = None
+                reason = "unreachable"
             else:
-                if hello.get("has_key"):
-                    # Older VM templates omit hydrated and provision the full tree.
-                    if hello.get("hydrated") is False:
-                        await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
-                    await self.touch(user_id=user_id, chat_id=chat_id, project_id=project_id, trace_id=trace_id)
-                    return ProjectSandboxHandle(record["sandbox_id"], record["job_id"], client)
-        if record is None:
-            started = time.monotonic()
-            record, hello = await self._create(user_id, chat_id, project_id, team_id, max_lifetime_seconds)
-            log_project_edit_stage(trace_id, "cold_start", started)
-            client = self._client(record)
-        try:
-            started = time.monotonic()
-            await self._request_and_relay_key(user_id, chat_id, project_id, record, hello, client)
-            log_project_edit_stage(trace_id, "grant", started)
-            await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
-        except (ProjectSandboxUnavailable, ProjectSandboxError, HTTPException):
-            await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason="setup_failed")
-            raise
-        return ProjectSandboxHandle(record["sandbox_id"], record["job_id"], client)
+                return record, client, hello
+        if retire and not await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason=reason):
+            raise ProjectSandboxUnavailable("termination_pending")
+        return None, None, {}
 
-    async def touch(self, *, user_id: str, chat_id: str, project_id: str, trace_id: str | None = None) -> None:
+    async def touch(self, *, user_id: str, chat_id: str, project_id: str, trace_id: str | None = None,
+                    active_seconds: float = 0) -> None:
         record_key = sandbox_record_key(user_id, chat_id, project_id)
         record = _clean_record(await self.cache.get(record_key))
         if not record:
@@ -161,24 +233,30 @@ class ProjectSandboxService:
                 record["lease_renewed_at"] = time.time()
             log_project_edit_stage(trace_id, "lease_renewal", started)
         record["last_active_at"] = now
+        if active_seconds > 0:
+            record["active_until"] = max(record.get("active_until") or 0, now + active_seconds)
         await self._store(record_key, record)
 
-    async def kill(self, *, user_id: str, chat_id: str, project_id: str, reason: str) -> None:
+    async def kill(self, *, user_id: str, chat_id: str, project_id: str, reason: str) -> bool:
         record_key = sandbox_record_key(user_id, chat_id, project_id)
         record = _clean_record(await self.cache.get(record_key))
-        await self.cache.delete(record_key)
         if not record:
-            return
-        await self.kill_record(user_id, record, reason)
+            return True
+        if not await self.kill_record(user_id, record, reason):
+            return False
+        await self.cache.delete(record_key)
+        return True
 
-    async def kill_record(self, user_id: str, record: dict, reason: str) -> None:
+    async def kill_record(self, user_id: str, record: dict, reason: str) -> bool:
         """Kill the sandbox of ``record`` and bill its lifetime per second."""
         try:
             await sandbox_provider.kill_project_sandbox(record["sandbox_id"], secrets_manager=self.secrets_manager)
         except ProjectSandboxError as exc:
             logger.error("Project sandbox %s kill failed: %s", record["sandbox_id"], exc.code)
+            return False
         logger.info("Project sandbox %s killed (%s)", record["sandbox_id"], reason)
         await self._bill(user_id, record)
+        return True
 
     # -- creation, key relay, sync ----------------------------------------------------
 
@@ -198,6 +276,8 @@ class ProjectSandboxService:
             "last_active_at": now, "lease_renewed_at": now, "max_lifetime_seconds": max_lifetime_seconds,
             "sandbox_host": connection.sandbox_host, "bearer_token": connection.bearer_token,
             "traffic_access_token": connection.traffic_access_token,
+            "checkpoint_format": hello.get("checkpoint_format"),
+            "startup_pending": True,
         }
         await self._store(sandbox_record_key(user_id, chat_id, project_id), record)
         return record, hello
@@ -210,6 +290,15 @@ class ProjectSandboxService:
     async def _store(self, key: str, record: dict) -> None:
         ttl = int(record["max_lifetime_seconds"] + 600)
         await self.cache.set(key, {name: record.get(name) for name in RECORD_FIELDS}, ttl=ttl)
+
+    async def _grant_key(self, user_id, chat_id, project_id, record, hello, client, trace_id):
+        started = time.monotonic()
+        try:
+            await self._request_and_relay_key(user_id, chat_id, project_id, record, hello, client)
+        except (ProjectSandboxUnavailable, ProjectSandboxError, HTTPException):
+            await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason="setup_failed")
+            raise
+        log_project_edit_stage(trace_id, "grant", started)
 
     async def _request_and_relay_key(self, user_id, chat_id, project_id, record, hello, client) -> None:
         request_id = str(uuid.uuid4())
@@ -263,13 +352,74 @@ class ProjectSandboxService:
                 return parsed
         return None
 
+    async def _checkpoint_store(self) -> ProjectSandboxCheckpointStore | None:
+        if self._s3_service is None:
+            if self.secrets_manager is None:
+                return None
+            from backend.core.api.app.services.s3 import S3UploadService
+
+            storage = S3UploadService(self.secrets_manager, directus_service=self.directus)
+            await storage.initialize(configure_buckets=False)
+            self._s3_service = storage
+        return ProjectSandboxCheckpointStore(self._s3_service, self.cache)
+
+    async def _restore_checkpoint(self, user_id: str, chat_id: str, project_id: str,
+                                  team_id: str | None, client: ProjectSandboxClient, trace_id: str | None) -> bool:
+        started = time.monotonic()
+        store = await self._checkpoint_store()
+        if store is None:
+            return False
+        try:
+            ciphertext = await store.get(checkpoint_scope(user_id, chat_id, project_id))
+        except HTTPException as exc:
+            logger.info("Project checkpoint storage unavailable (status %s)", exc.status_code)
+            return False
+        if not ciphertext:
+            return False
+        await client.call("/v1/restore", {"ciphertext": ciphertext}, timeout=120.0)
+        log_project_edit_stage(trace_id, "restore_decrypt", started)
+
+        changed_started = time.monotonic()
+        items = await self.directus.project.list_items(project_id, user_id, team_id=team_id)
+        plan = await client.call("/v1/restore-manifest", {"items": items})
+        embed_ids = list(dict.fromkeys(plan.get("embed_ids") or []))
+        loaded = plan.get("loaded_versions") or {}
+        versions = await current_checkpoint_versions(self.directus, items, embed_ids)
+        changed = [embed_id for embed_id, version in versions.items() if loaded.get(embed_id) != version]
+        await self._sync_heads(user_id, project_id, team_id, client, changed, strict=True, keep_loaded=False)
+        await client.call("/v1/restore-heads", {"versions": versions})
+        await client.call("/v1/baseline", {}, timeout=120.0)
+        log_project_edit_stage(trace_id, "restore_reconcile", changed_started)
+        log_project_edit_stage(trace_id, "restore", started)
+        return True
+
+    async def checkpoint_idle(self, *, user_id: str, chat_id: str, project_id: str, now: float) -> bool:
+        """Save ciphertext and delete an idle capable VM under its startup lock."""
+        key = sandbox_record_key(user_id, chat_id, project_id)
+        lock = await self._startup_lock(key)
+        try:
+            async with lock:
+                record = _clean_record(await self.cache.get(key))
+                if (not record or record.get("checkpoint_format") != 1
+                        or now - record["last_active_at"] < CHECKPOINT_IDLE_SECONDS
+                        or (record.get("active_until") or 0) > now):
+                    return False
+                client = self._client(record)
+                hello = await client.call("/v1/hello", timeout=10.0)
+                if hello.get("has_key"):
+                    store = await self._checkpoint_store()
+                    if store is None:
+                        return False
+                    saved = await client.call("/v1/checkpoint", {}, timeout=120.0)
+                    await store.put(checkpoint_scope(user_id, chat_id, project_id), saved.get("ciphertext"))
+                return await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason="idle")
+        except (LockError, ProjectSandboxError, HTTPException) as exc:
+            logger.info("Project sandbox idle checkpoint deferred (%s)", type(exc).__name__)
+            return False
+
     async def _sync_in(self, user_id: str, project_id: str, team_id: str | None,
                        client: ProjectSandboxClient, target_path: str | None, trace_id: str | None) -> None:
         started = time.monotonic()
-        build_project_embed_head = self._head_loader
-        if build_project_embed_head is None:
-            from backend.core.api.app.routes.embeds_api import build_project_embed_head
-
         items = await self.directus.project.list_items(project_id, user_id, team_id=team_id)
         # Only the sandbox can match the requested path and policy dependencies against
         # encrypted item rows. The reply returns opaque embed ids, never the tree.
@@ -281,6 +431,15 @@ class ProjectSandboxService:
         scoped = plan.get("scoped") is True
         log_project_edit_stage(trace_id, "manifest", started)
         started = time.monotonic()
+        await self._sync_heads(user_id, project_id, team_id, client, file_ids, strict=scoped, keep_loaded="scoped" in plan)
+        log_project_edit_stage(trace_id, "fetch", started)
+        if not scoped:
+            await client.call("/v1/baseline", {}, timeout=120.0)
+
+    async def _sync_heads(self, user_id, project_id, team_id, client, file_ids, *, strict, keep_loaded):
+        build_project_embed_head = self._head_loader
+        if build_project_embed_head is None:
+            from backend.core.api.app.routes.embeds_api import build_project_embed_head
         fetch_slots = asyncio.Semaphore(HEAD_FETCH_CONCURRENCY)
 
         async def fetch(embed_id: str) -> dict | None:
@@ -291,7 +450,7 @@ class ProjectSandboxService:
                         embed_id=embed_id, team_id=team_id)
                 except HTTPException as exc:
                     logger.info("Sandbox sync-in skipped one file head (status %s)", exc.status_code)
-                    if scoped:
+                    if strict:
                         # Applying a scoped edit without all its policy dependencies
                         # would turn an unreadable permissions file into an absent one.
                         raise ProjectSandboxUnavailable("target_hydration_failed") from exc
@@ -302,15 +461,12 @@ class ProjectSandboxService:
             heads = [head for head in loaded if head is not None]
             if not heads:
                 continue
-            answer = await client.call("/v1/sync-in", {"heads": heads, "keep_loaded": "scoped" in plan},
+            answer = await client.call("/v1/sync-in", {"heads": heads, "keep_loaded": keep_loaded},
                                        timeout=120.0)
-            if scoped and answer.get("failed"):
+            if strict and answer.get("failed"):
                 raise ProjectSandboxUnavailable("target_hydration_failed")
             if answer.get("failed"):
                 logger.info("Sandbox sync-in: %d heads could not be materialized", len(answer["failed"]))
-        log_project_edit_stage(trace_id, "fetch", started)
-        if not scoped:
-            await client.call("/v1/baseline", {}, timeout=120.0)
 
     async def _bill(self, user_id: str, record: dict) -> None:
         from backend.shared.python_utils.metered_author_billing import code_execution_credits, post_skill_charge
@@ -334,6 +490,36 @@ class ProjectSandboxService:
             logger.error("Project sandbox %s billing failed: %s", record["sandbox_id"], type(exc).__name__)
 
 
+async def prewarm_focused_project(*, user_id: str, chat_id: str, focus: dict,
+                                  cache_service: Any, directus_service: Any,
+                                  secrets_manager: Any = None) -> None:
+    """Prewarm only a still-active hosted Project whose user enabled sandbox processing."""
+    if not os.getenv(sandbox_provider.PROJECT_SANDBOX_TEMPLATE_ENV, "").strip():
+        return
+    from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+    from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+
+    project_id, team_id = focus["project_id"], focus.get("team_id")
+    try:
+        scope = await ProjectWriteAuthorizationService(directus_service, cache_service).get_active_focus(
+            user_id=user_id, chat_id=chat_id,
+        )
+        activation_id = focus.get("activation_id")
+        if not activation_id or not scope or scope.get("activation_id") != activation_id:
+            return
+        if not await sandbox_applies_to_project(user_id=user_id, focus=scope, directus_service=directus_service):
+            return
+        sources = await directus_service.project.list_sources(project_id, user_id, team_id=team_id)
+        if any(source.get("status") != "revoked" for source in sources):
+            return
+        await ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager).prewarm(
+            user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
+            trace_id=str(focus["activation_id"]),
+        )
+    except (ProjectSandboxUnavailable, ProjectSandboxError, HTTPException) as exc:
+        logger.info("Project sandbox warmup ended early (%s)", type(exc).__name__)
+
+
 def _clean_record(value: Any) -> Optional[dict]:
     if isinstance(value, str):
         try:
@@ -346,32 +532,44 @@ def _clean_record(value: Any) -> Optional[dict]:
 
 
 async def reap_project_sandboxes(cache_service: Any, *, secrets_manager: Any = None,
-                                 now: Optional[float] = None) -> dict:
-    """Kill sandboxes past their hard maximum or without a cache record; drop records of dead sandboxes."""
+                                 s3_service: Any = None, now: Optional[float] = None) -> dict:
+    """Checkpoint idle compatible sandboxes and bound every sandbox lifetime."""
     now = now if now is not None else time.time()
     running = await sandbox_provider.list_project_sandbox_ids(secrets_manager=secrets_manager)
     redis = await cache_service.client
-    service = ProjectSandboxService(cache_service, None, None, secrets_manager=secrets_manager)
+    service = ProjectSandboxService(cache_service, None, secrets_manager=secrets_manager, s3_service=s3_service)
     known: set[str] = set()
-    killed = orphaned = dropped = 0
+    killed = orphaned = dropped = idle = 0
     async for raw_key in redis.scan_iter(match=f"{SANDBOX_RECORD_PREFIX}*"):
         key = raw_key.decode("utf-8") if isinstance(raw_key, bytes) else raw_key
         record = _clean_record(await cache_service.get(key))
         if not record:
             continue
         known.add(record["sandbox_id"])
-        user_id = key[len(SANDBOX_RECORD_PREFIX):].split(":", 1)[0]
+        user_id, chat_id, project_id = key[len(SANDBOX_RECORD_PREFIX):].split(":", 2)
         if record["sandbox_id"] not in running:
             await cache_service.delete(key)
             dropped += 1
         elif now - record["created_at"] >= record["max_lifetime_seconds"]:
-            await cache_service.delete(key)
-            await service.kill_record(user_id, record, "reaper_max_lifetime")
-            killed += 1
+            lock = await service._startup_lock(key)
+            try:
+                async with lock:
+                    latest = _clean_record(await cache_service.get(key))
+                    if latest and now - latest["created_at"] >= latest["max_lifetime_seconds"]:
+                        if await service.kill(user_id=user_id, chat_id=chat_id, project_id=project_id,
+                                              reason="reaper_max_lifetime"):
+                            killed += 1
+            except LockError:
+                logger.info("Expired Project sandbox cleanup deferred during startup")
+        elif (record.get("checkpoint_format") == 1
+              and now - record["last_active_at"] >= CHECKPOINT_IDLE_SECONDS
+              and (record.get("active_until") or 0) <= now):
+            if await service.checkpoint_idle(user_id=user_id, chat_id=chat_id, project_id=project_id, now=now):
+                idle += 1
     for sandbox_id, started_at in running.items():
         if sandbox_id in known or now - started_at < ORPHAN_GRACE_SECONDS:
             continue  # a sandbox being created has no record yet
         await sandbox_provider.kill_project_sandbox(sandbox_id, secrets_manager=secrets_manager)
         orphaned += 1
-    return {"killed_expired": killed, "killed_orphaned": orphaned, "dropped_records": dropped}
+    return {"killed_expired": killed, "killed_idle": idle, "killed_orphaned": orphaned, "dropped_records": dropped}
 

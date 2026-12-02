@@ -1904,11 +1904,11 @@ app.conf.beat_schedule['compact-embed-session-versions'] = {
     'schedule': timedelta(hours=6),
     'options': {'queue': 'persistence', 'expires': 5400},
 }
-# Hosted Project sandboxes: kill those past their hard maximum or without a cache record.
+# Hosted Project sandboxes: checkpoint idle workspaces and reap expired instances.
 app.conf.beat_schedule['reap-project-sandboxes'] = {
     'task': 'project_sandbox.reap',
-    'schedule': timedelta(minutes=5),
-    'options': {'queue': 'persistence', 'expires': 240},
+    'schedule': timedelta(minutes=2),
+    'options': {'queue': 'persistence', 'expires': 110},
 }
 app.conf.timezone = 'UTC'
 

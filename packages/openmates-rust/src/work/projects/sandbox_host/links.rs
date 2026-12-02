@@ -5,6 +5,7 @@
 use super::hosted::io::linked_files;
 use super::tree::ProjectTree;
 use super::*;
+use std::collections::BTreeMap;
 
 /// What the Project link of one embed says.
 pub(super) struct Link {
@@ -34,6 +35,87 @@ impl ProjectTree {
             );
         }
         Ok(ids)
+    }
+
+    /// Reconcile link identities after restoring a local checkpoint. Return
+    /// loaded revision numbers by opaque embed id without exposing any paths.
+    pub(super) fn checkpoint_manifest(&mut self, items: &Value) -> HostedResult<Value> {
+        if !self.needs_reconciliation {
+            return refused("checkpoint_not_restored");
+        }
+        let current = linked_files(items, &self.project_key)?;
+        let links: BTreeMap<_, _> = current
+            .into_iter()
+            .map(|file| {
+                (
+                    file.embed_id,
+                    Link {
+                        path: file.path,
+                        item_id: file.item_id,
+                        metadata: file.metadata,
+                    },
+                )
+            })
+            .collect();
+        let stale: Vec<String> = self
+            .files
+            .iter()
+            .filter(|(path, entry)| {
+                links
+                    .get(&entry.embed_id)
+                    .is_none_or(|link| link.path.as_str() != path.as_str())
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in stale {
+            let disk_path = self.resolve(&path)?;
+            match std::fs::remove_file(disk_path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err(Error::Protocol.into()),
+            }
+            self.files.remove(&path);
+        }
+        let mut versions = serde_json::Map::new();
+        for entry in self.files.values_mut() {
+            if let Some(link) = links.get(&entry.embed_id) {
+                entry.metadata = link.metadata.clone();
+                entry.item_id = link.item_id.clone();
+                versions.insert(entry.embed_id.clone(), json!(entry.base_version));
+            }
+        }
+        self.links = links;
+        Ok(json!({"embed_ids": self.links.keys().collect::<Vec<_>>(), "loaded_versions": versions}))
+    }
+
+    /// The current manifest and known head versions must agree before reads
+    /// or writes can use a restored workspace.
+    pub(super) fn accept_checkpoint_heads(&mut self, versions: &Value) -> HostedResult<()> {
+        if !self.needs_reconciliation {
+            return refused("checkpoint_not_restored");
+        }
+        let known = versions.as_object().ok_or(Error::Protocol)?;
+        if known.len() != self.links.len()
+            || self
+                .files
+                .values()
+                .any(|entry| !self.links.contains_key(&entry.embed_id))
+        {
+            return refused("checkpoint_heads_incomplete");
+        }
+        for (embed_id, link) in &self.links {
+            let latest = known.get(embed_id).and_then(Value::as_u64);
+            let loaded = self
+                .files
+                .get(&link.path)
+                .filter(|entry| entry.embed_id == *embed_id)
+                .and_then(|entry| entry.base_version);
+            if latest.is_none() || latest != loaded {
+                return refused("checkpoint_heads_incomplete");
+            }
+        }
+        self.needs_reconciliation = false;
+        Ok(())
     }
 
     /// Select only the requested file and its policy dependencies, inside the sandbox.

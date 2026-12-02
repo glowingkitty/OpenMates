@@ -201,8 +201,10 @@ def execute_sandbox_command(
     started = time.monotonic()
     on_output("status", "Starting sandbox...\n")
     try:
-        handle = run_async(service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
-                                                team_id=team_id))
+        handle = run_async(service.ensure_ready(
+            user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
+            active_seconds=command.timeout_seconds + SCAN_TIMEOUT_SECONDS,
+        ))
         sandbox = run_async(connect_project_sandbox(handle.sandbox_id, secrets_manager=secrets_manager))
     except ProjectSandboxUnavailable as exc:
         raise ProjectSandboxCommandError(f"The Project sandbox is unavailable ({exc.reason}).") from exc

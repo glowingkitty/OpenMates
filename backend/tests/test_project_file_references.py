@@ -88,6 +88,26 @@ def test_combined_search_keeps_only_valid_revision_and_location():
 
 
 # contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
+def test_document_search_preserves_distinct_locations_and_discards_private_metadata():
+    preview = build_project_file_reference_preview(
+        context=context("project_search_text"), result_status="completed",
+        completed_results=[{"status": "completed", "matches": [
+            {"embed_id": "doc", "path": "report.html", "location": {"kind": "paragraph", "number": 2, "text": "PRIVATE"}},
+            {"embed_id": "doc", "path": "report.html", "location": {"kind": "paragraph", "number": 5}},
+            {"embed_id": "sheet", "path": "report.md", "location": {"kind": "cell", "row": 1, "column": 2}},
+            {"embed_id": "pdf", "path": "report.pdf", "location": {"kind": "page", "number": False}},
+        ]}],
+    )
+    assert [row.get("location") for row in preview["results"]] == [
+        {"kind": "paragraph", "number": 2},
+        {"kind": "paragraph", "number": 5},
+        {"kind": "cell", "row": 1, "column": 2},
+        None,
+    ]
+    assert "PRIVATE" not in json.dumps(preview)
+
+
+# contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
 def test_truncated_search_counts_omitted_hits_as_a_lower_bound():
     preview = build_project_file_reference_preview(
         context={**context(), "tool_arguments": {"query": "budget", "path": "reports"}},

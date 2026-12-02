@@ -59,25 +59,22 @@ impl HostedIo for TreeIo<'_> {
                 .disk_text(path)
                 .ok_or(HostedFileError::Refused("file_not_found"))?
         };
-        let mut fields = entry.fields.clone();
-        let has = |name: &str, fields: &[(String, Value)]| {
-            fields.iter().any(|(k, v)| k == name && !v.is_null())
-        };
-        let name = if has("code", &fields) || !has("content", &fields) {
-            "code"
-        } else {
-            "content"
-        };
-        match fields.iter_mut().find(|(k, _)| k == name) {
-            Some(slot) => slot.1 = json!(text),
-            None => fields.push((name.to_owned(), json!(text))),
-        }
-        Ok(HostedHead {
+        let mut head = HostedHead {
             embed_key: entry.embed_key.clone(),
-            content: fields,
+            content: entry.fields.clone(),
             revision: entry.base_version.unwrap_or(1).max(1),
             has_initial_history: entry.has_initial_history,
-        })
+        };
+        let name = head.text_field();
+        match head.content.iter_mut().find(|(k, _)| k == name) {
+            Some(slot) => slot.1 = json!(text),
+            None => head.content.push((name.to_owned(), json!(text))),
+        }
+        Ok(head)
+    }
+
+    fn document_search_text(&self, head: &HostedHead) -> Option<Vec<(Value, String)>> {
+        super::document_search::extract(head)
     }
 
     async fn receipt(&mut self, _: &str, _: &str, _: &str, _: &str) -> HostedResult<Option<Value>> {
@@ -115,12 +112,12 @@ impl Entry {
 }
 
 fn content_text(fields: &[(String, Value)]) -> Option<String> {
-    let get = |name: &str| fields.iter().find(|(k, _)| k == name).map(|(_, v)| v);
-    let value = match get("code") {
-        Some(Value::Null) | None => get("content"),
-        other => other,
-    };
-    value.and_then(Value::as_str).map(str::to_owned)
+    let name = HostedHead::stored_text_field(fields);
+    fields
+        .iter()
+        .find(|(key, _)| key == name)
+        .and_then(|(_, value)| value.as_str())
+        .map(str::to_owned)
 }
 
 impl ProjectTree {

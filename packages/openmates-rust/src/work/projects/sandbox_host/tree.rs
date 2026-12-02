@@ -47,6 +47,8 @@ pub struct ProjectTree {
     pub(super) links: BTreeMap<String, super::links::Link>,
     /// Broad operations wait for the full initial hydration and git baseline.
     pub(super) hydrated: bool,
+    /// Loaded checkpoint must be checked against the current encrypted manifest.
+    pub(super) needs_reconciliation: bool,
 }
 
 impl ProjectTree {
@@ -65,6 +67,7 @@ impl ProjectTree {
             files: BTreeMap::new(),
             links: BTreeMap::new(),
             hydrated: false,
+            needs_reconciliation: false,
         })
     }
 
