@@ -39646,8 +39646,8 @@ assertions:
     fingerprint: 08983133070fa9b3167e7dd251775bb14a4f03e8ab79e6cbc5ba0de81b0aac51
     direct_tests:
     - &id4997
-      path: frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
-      line: 14
+      path: frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
+      line: 16
       name: transcribes long M4A and local video and attributes a verbatim chat attachment
       surface: cli
     supporting_tests:
@@ -39678,8 +39678,8 @@ assertions:
     fingerprint: 5065dced8a0ac5407c7932ac1bf438358fd1ec8de3cb9c442c94ff611371ac47
     direct_tests:
     - &id4998
-      path: frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
-      line: 14
+      path: frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
+      line: 16
       name: transcribes long M4A and local video and attributes a verbatim chat attachment
       surface: cli
     supporting_tests: []
@@ -39696,8 +39696,8 @@ assertions:
     fingerprint: b179ff77f51f9d6ebcc48defa4e617edaee5dc027533ab8450aff8d89c0db4a7
     direct_tests:
     - &id4999
-      path: frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
-      line: 14
+      path: frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
+      line: 16
       name: transcribes long M4A and local video and attributes a verbatim chat attachment
       surface: cli
     supporting_tests: []
@@ -39714,8 +39714,8 @@ assertions:
     fingerprint: 86693eec270f179153f5f82531609dc0db6fec32ce22b76af04d9cecef4f12fa
     direct_tests:
     - &id5002
-      path: frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
-      line: 14
+      path: frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
+      line: 16
       name: transcribes long M4A and local video and attributes a verbatim chat attachment
       surface: cli
     supporting_tests:
@@ -39746,8 +39746,8 @@ assertions:
     fingerprint: 2e8d42b9dd100bbf48e4cad13e8f8b28cdcb6179b62d123643e95cb6ee8a6136
     direct_tests:
     - &id5003
-      path: frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
-      line: 14
+      path: frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
+      line: 16
       name: transcribes long M4A and local video and attributes a verbatim chat attachment
       surface: cli
     supporting_tests: []

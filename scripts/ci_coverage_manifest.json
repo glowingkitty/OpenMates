@@ -673,6 +673,7 @@
         "voice-call-guest.spec.ts",
         "voice-call-screen-share.spec.ts",
         "authored-results-media.spec.ts",
+        "real-inference-cli-audio-transcribe.spec.ts",
         "real-inference-image-model.spec.ts"
       ]
     },
@@ -1395,6 +1396,7 @@
       "enabling_work": "Real provider inference in the run's own isolated stack. Only the protected real-inference GitHub environment (dev branch) supplies the dev-only provider keys, which reach only that run's throwaway Vault; the stack's only egress is the gateway's HTTPS allowlist for those providers. Own batch; never mixed with replay fixtures.",
       "specs": [
         "real-inference-chat-notice-headline.spec.ts",
+        "real-inference-cli-audio-transcribe.spec.ts",
         "real-inference-cli-workflows-ai-chat.spec.ts",
         "real-inference-tui-artifact-steering.spec.ts",
         "real-inference-tui-chat-processing.spec.ts",

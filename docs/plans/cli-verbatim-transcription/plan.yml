@@ -35,13 +35,14 @@ acceptance_criteria:
 tests:
   - id: T-E2E-001
     type: playwright
-    file: frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
-    command: python3 scripts/ci_coordinator.py submit --mode e2e --spec cli-audio-transcribe.spec.ts
-    target: app.dev.openmates.org
+    file: frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
+    command: python3 scripts/ci_coordinator.py submit --mode e2e --spec real-inference-cli-audio-transcribe.spec.ts
+    target: isolated GitHub CI with the real-inference profile
+    execution_environment: isolated_github_ci
     covers: [AC-1]
     assertions: [Verbatim file contents, Audio-only video upload, Chat usage entry and total]
     red_phase: {required: false, expected: fail, evidence: {status: pending}}
-    green_phase: {required: true, expected: pass_after_deploy, evidence: {status: pending}}
+    green_phase: {required: true, expected: pass, evidence: {status: pending}}
 implementation_state:
   subject_commit: worktree-candidate
 approvals:

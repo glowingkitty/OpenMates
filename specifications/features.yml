@@ -691,7 +691,7 @@ features:
       tui: "generic app skill via /apps, /app-run, /app-skill (ui/apps.rs) and generic embed rendering (ui/embeds.rs)"
     key_tests:
       web: [frontend/apps/web_app/tests/skill-audio-speech-models.spec.ts]
-      cli: [frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts]
+      cli: [frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts]
   - id: books
     name: "Books"
     kind: app

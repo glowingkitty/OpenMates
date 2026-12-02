@@ -8,11 +8,15 @@ import { test, expect } from './helpers/cookie-audit';
 const { finishDifferential, setupDifferential } = require('./helpers/cli-native-differential');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- existing CLI proof harness
 const { recordRust, rustEnv } = require('./helpers/rust-cli-terminal');
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- existing real-provider guard
+const { requireRealInference } = require('./helpers/real-inference-guard');
 
 // proof-audio: not_required reason=The browser pairs the CLI; the CLI reads files from disk and plays no audio.
 // contract-test: direct surface=cli assertions=audio.transcribe.cli-verbatim,audio.transcribe.cli-video-privacy,audio.transcribe.cli-credit-rate,audio.transcribe.chat-verbatim,audio.transcribe.chat-usage
 test('transcribes long M4A and local video and attributes a verbatim chat attachment', async ({ page }, testInfo) => {
   test.setTimeout(1_200_000);
+  const launch = process.env.PLAYWRIGHT_TEST_BASE_URL ?? 'https://app.dev.openmates.org';
+  requireRealInference('CLI audio transcription', launch);
   const work = mkdtempSync(join(tmpdir(), 'openmates-transcription-'));
   const ffmpeg = (args: string[]) => execFileSync('ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', ...args], { timeout: 120_000 });
   const short = join(work, 'retake.m4a');
@@ -22,7 +26,6 @@ test('transcribes long M4A and local video and attributes a verbatim chat attach
   const video = join(work, 'retake.mov');
   const silent = join(work, 'silent.mp4');
   const output = join(work, 'long.txt');
-  const launch = process.env.PLAYWRIGHT_TEST_BASE_URL ?? 'https://app.dev.openmates.org';
   const diff = await setupDifferential(page, testInfo, 'audio-transcribe');
   try {
     const aac = ['-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '128k'];

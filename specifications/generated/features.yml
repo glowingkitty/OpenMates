@@ -11427,10 +11427,10 @@ features:
         missing: 26
         counted: 32
       key_tests:
-      - frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
+      - frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
       evidence: openmates apps audio generate|speak|transcribe
       e2e_tests:
-      - frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
+      - frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
       key_unit_tests:
       - backend/tests/test_apps_metadata_availability.py
       - backend/tests/test_audio_recording_embed_filter.py
