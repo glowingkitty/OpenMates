@@ -594,7 +594,9 @@ assertions:
   type: behavior
   must: Cloud Project search extracts the text layer of PDFs inside the sandbox and locates results by page. Native
     documents, spreadsheets and slides locate results by paragraph, cell or slide. Extracting a text layer starts
-    no OCR or transcription. A PDF without a text layer remains available as a file.
+    no OCR or transcription. A PDF without a text layer remains available as a file. When explicitly requested for
+    a selected image or PDF page, OCR runs inside the cloud sandbox. With Project write permission, the extracted
+    text is saved as a new encrypted sibling file and is searchable when the Project is reopened.
   depends_on:
   - examples.project_sandbox_media
 - id: projects.sandbox.video-edits

@@ -5956,16 +5956,22 @@ async def handle_main_processing(
         )
 
     if project_file_tools_enabled and active_project_focus:
+        from backend.apps.ai.processing.project_file_tools import requests_project_ocr
+
         latest_content = request_data.current_user_content
-        load_cloud_media = False
-        if (isinstance(latest_content, str)
-                and re.search(r"\b(?:audio|video|clips?|images?|photos?|recordings?)\b", latest_content, re.IGNORECASE)
+        ocr_requested = requests_project_ocr(latest_content)
+        media_requested = isinstance(latest_content, str) and bool(re.search(
+            r"\b(?:audio|video|clips?|images?|photos?|recordings?)\b", latest_content, re.IGNORECASE,
+        ))
+        hosted_media = False
+        if ((media_requested or ocr_requested)
                 and not any(source.get("status") != "revoked" for source in active_project_sources)):
             from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
-            load_cloud_media = await sandbox_applies_to_project(
+            hosted_media = await sandbox_applies_to_project(
                 user_id=request_data.user_id, focus=active_project_focus,
                 directus_service=directus_service, log_prefix=log_prefix,
             )
+        load_cloud_media = hosted_media and media_requested
         edit_cloud_video = (
             load_cloud_media and isinstance(latest_content, str)
             and bool(re.search(r"\b(?:video|clips?|footage)\b", latest_content, re.IGNORECASE))
@@ -5973,6 +5979,7 @@ async def handle_main_processing(
         )
         project_tools = build_project_file_tools(
             code_fences=project_code_fences, load_cloud_media=load_cloud_media, edit_cloud_video=edit_cloud_video,
+            ocr_cloud_media=hosted_media and ocr_requested,
         )
         available_tools_for_llm.extend(project_tools)
         logger.info("%s Added %s authorized Project file tool(s)", log_prefix, len(project_tools))
@@ -10471,7 +10478,7 @@ async def handle_main_processing(
                                     sandbox_inline_call_hashes.add(call_hash)
                                     sandbox_inline_calls += 1
                                     continue
-                                if operation in {"load_media", "edit_video"}:
+                                if operation in {"load_media", "edit_video", "ocr_file"}:
                                     project_result = {
                                         "status": "rejected", "code": "cloud_sandbox_unavailable",
                                         "reason": "The cloud Project workspace could not complete the media request.",

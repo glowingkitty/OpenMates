@@ -272,6 +272,22 @@ def request():
     return SimpleNamespace(user_id="u1", chat_id="chat-1")
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+@pytest.mark.asyncio
+async def test_ocr_cannot_touch_the_workspace_without_an_explicit_request(monkeypatch):
+    async def admitted(**kwargs):
+        return True
+
+    monkeypatch.setattr(executor, "sandbox_applies_to_project", admitted)
+    result = await executor.run_project_tool_in_sandbox(
+        request_data=SimpleNamespace(user_id="u1", chat_id="chat-1", current_user_content="Search the scanned PDF"),
+        operation="ocr_file", operation_arguments={"path": "scan.pdf"}, dispatch_focus={"project_id": "p1"},
+        cache_service=FakeCache(), directus_service=FakeDirectus(), log_prefix="[t]",
+        sandbox_service=FakeService(error=AssertionError("workspace must remain untouched")),
+    )
+    assert result["status"] == "rejected" and result["code"] == "ocr_request_required"
+
+
 async def run_exec(monkeypatch, decision, service, focus=None, directus=None, cache=None):
     async def get_decision(user_id, directus_service=None):
         if isinstance(decision, Exception):

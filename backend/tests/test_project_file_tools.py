@@ -1,10 +1,27 @@
 """Focused tests for Project file-tool source discovery metadata."""
 
 from backend.apps.ai.processing.project_file_tools import (
+    build_project_file_tools,
     build_project_focus_prompt,
     build_project_source_routing_context,
     default_operation_source_id,
+    requests_project_ocr,
 )
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+def test_project_ocr_requires_an_explicit_request():
+    assert requests_project_ocr("OCR reports/scan.pdf")
+    assert requests_project_ocr("Could you run OCR on page 2 of reports/scan.pdf?")
+    assert requests_project_ocr("Please perform optical character recognition on the photo.")
+    assert not requests_project_ocr("Search the PDF for Q3 revenue.")
+    assert not requests_project_ocr("What does OCR mean?")
+    assert not requests_project_ocr("Do not OCR this PDF.")
+    assert not requests_project_ocr("OCR reports/scan.pdf. Actually, avoid OCR.")
+    default = {tool["function"]["name"] for tool in build_project_file_tools(load_cloud_media=True)}
+    explicit = {tool["function"]["name"] for tool in build_project_file_tools(ocr_cloud_media=True)}
+    assert "project_ocr_file" not in default
+    assert "project_ocr_file" in explicit
 
 
 # contract-test: supporting surface=rest_api assertions=projects.access.explicit-context,projects.files.chat-focus-required

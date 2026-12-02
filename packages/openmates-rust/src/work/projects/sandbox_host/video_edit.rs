@@ -55,14 +55,14 @@ impl Drop for Workspace {
     }
 }
 
-struct MediaExecutor {
+pub(super) struct MediaExecutor {
     workspace: Workspace,
     sandbox: Sandbox,
     plan: ConfinementPlan,
 }
 
 impl MediaExecutor {
-    fn new() -> HostedResult<Self> {
+    pub(super) fn new() -> HostedResult<Self> {
         let workspace = Workspace::new()?;
         let sandbox =
             detect().map_err(|_| super::HostedFileError::Refused("confinement_unavailable"))?;
@@ -101,7 +101,7 @@ impl MediaExecutor {
         })
     }
 
-    fn media_command(
+    pub(super) fn media_command(
         &self,
         arguments: &[String],
         duration: Duration,
@@ -127,6 +127,22 @@ impl MediaExecutor {
             return refused("video_processing_failed");
         }
         Ok(result.stdout.bytes)
+    }
+
+    pub(super) fn stage_source(
+        &self,
+        name: &str,
+        mut source: impl Read,
+        max_bytes: u64,
+    ) -> HostedResult<()> {
+        let mut file =
+            std::fs::File::create_new(self.workspace.0.join(name)).map_err(|_| Error::Protocol)?;
+        let copied = io::copy(&mut source.by_ref().take(max_bytes + 1), &mut file)
+            .map_err(|_| Error::Protocol)?;
+        if copied > max_bytes {
+            return refused("media_inputs_too_large");
+        }
+        Ok(())
     }
 
     fn stage_clip(

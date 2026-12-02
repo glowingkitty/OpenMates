@@ -81,7 +81,7 @@ def main() -> None:
         builder.set_user("root")
         .run_cmd("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y "
                  "--no-install-recommends git ca-certificates curl poppler-utils ffmpeg "
-                 "bubblewrap ripgrep jq && rm -rf /var/lib/apt/lists/*")
+                 "bubblewrap ripgrep jq tesseract-ocr tesseract-ocr-deu && rm -rf /var/lib/apt/lists/*")
         .copy(binary.name, BINARY_TARGET, user="root", mode=0o755)
         .run_cmd(f"chown root:root {BINARY_TARGET} && chmod 0755 {BINARY_TARGET}")
         .run_cmd("mkdir -p /home/user/project && chown user:user /home/user/project")

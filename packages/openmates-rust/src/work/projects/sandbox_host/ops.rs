@@ -202,7 +202,10 @@ impl ProjectTree {
             .media
             .get(&path)
             .ok_or(HostedFileError::Refused("file_not_found"))?;
-        Ok(json!({"embed_id": entry.embed_id, "revision": entry.revision, "loaded": entry.loaded}))
+        Ok(json!({
+            "embed_id": entry.embed_id, "revision": entry.revision, "loaded": entry.loaded,
+            "type": entry.projection()["type"],
+        }))
     }
 
     pub(super) fn load_media(&mut self, arguments: &Value) -> HostedResult<Value> {

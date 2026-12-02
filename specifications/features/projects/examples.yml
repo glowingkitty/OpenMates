@@ -520,6 +520,15 @@ project_sandbox_media:
     document_paragraph: 2
     spreadsheet_cell: B1
     ocr_started: false
+- id: explicitly-read-a-scanned-pdf
+  input:
+    selected_file: reports/scanned.pdf
+    request: OCR page 1 of reports/scanned.pdf
+  expect:
+    sibling: reports/scanned.pdf.page-1.ocr.txt
+    encrypted_revision: true
+    searchable_after_reopening: true
+    other_media_processed: false
 - id: load-only-the-requested-clip
   input:
     clips: [clips/intro.mp4, clips/unused.mp4]

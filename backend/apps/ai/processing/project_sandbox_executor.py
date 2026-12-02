@@ -11,6 +11,7 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from kombu.exceptions import OperationalError
 
+from backend.apps.ai.processing.project_file_tools import requests_project_ocr
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
 from backend.core.api.app.services.project_sandbox_service import (
     ProjectSandboxService,
@@ -18,7 +19,10 @@ from backend.core.api.app.services.project_sandbox_service import (
     log_project_edit_stage,
 )
 from backend.core.api.app.services.project_sandbox_writeback import commit_revisions
-from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationError
+from backend.core.api.app.services.project_write_authorization_service import (
+    ProjectWriteAuthorizationError,
+    ProjectWriteAuthorizationService,
+)
 from backend.shared.providers.e2b_project_sandbox import ProjectSandboxError
 
 logger = logging.getLogger(__name__)
@@ -28,7 +32,7 @@ logger = logging.getLogger(__name__)
 # `commit` (a Project Timeline commit), keep the device path (projects.sandbox.jobs).
 SANDBOX_OPERATIONS = frozenset(
     {"list", "search", "read_text", "create_file", "update_file", "rename_file", "delete_file",
-     "load_media", "edit_video"}
+     "load_media", "edit_video", "ocr_file"}
 )
 
 
@@ -51,11 +55,16 @@ async def run_project_tool_in_sandbox(
                                                        secrets_manager=secrets_manager)
     operation_id = str(uuid.uuid4())
     logger.info("%s [project_edit] trace=%s operation=%s", log_prefix, operation_id, operation)
-    target = operation_arguments.get("path") if operation in {"read_text", "update_file", "create_file", "load_media"} else None
-    if operation == "load_media" and (not isinstance(target, str) or not target.strip()):
+    target = operation_arguments.get("path") if operation in {
+        "read_text", "update_file", "create_file", "load_media", "ocr_file",
+    } else None
+    if operation in {"load_media", "ocr_file"} and (not isinstance(target, str) or not target.strip()):
         return {"status": "rejected", "operation": operation, "reason": "Give the exact Project-relative media path."}
+    if operation == "ocr_file" and not requests_project_ocr(getattr(request_data, "current_user_content", None)):
+        return {"status": "rejected", "operation": operation, "code": "ocr_request_required",
+                "path": target, "next_step": "Explicitly ask for OCR on the selected file."}
     try:
-        activity = {"active_seconds": 300} if operation == "edit_video" else {}
+        activity = {"active_seconds": 300} if operation in {"edit_video", "ocr_file"} else {}
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
                                             team_id=team_id,
                                             target_path=target if isinstance(target, str) else None,
@@ -93,6 +102,30 @@ async def run_project_tool_in_sandbox(
             except (ProjectSandboxError, ProjectSandboxUnavailable, HTTPException) as exc:
                 logger.info("%s Project video link will refresh on reopening (%s)", log_prefix, type(exc).__name__)
             answer = {"result": result}
+        elif operation == "ocr_file":
+            from backend.apps.ai.processing.project_media_loading import load_project_media
+
+            policy = await ProjectWriteAuthorizationService(directus_service, cache_service)._current_write_decision(
+                user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
+            )
+            if policy["write_mode"] != "apply_and_show":
+                raise ProjectSandboxError("ocr_output_needs_project_write_permission")
+            page = operation_arguments.get("page", 1)
+            language = operation_arguments.get("language", "eng")
+            if type(page) is not int or not 1 <= page <= 2000 or language not in ("eng", "deu"):
+                raise ProjectSandboxError("invalid_ocr_options")
+            loaded = await load_project_media(
+                client=handle.client, path=target, user_id=user_id, project_id=project_id, team_id=team_id,
+                directus=directus_service, secrets_manager=secrets_manager, head_loader=head_loader,
+                allowed_types=frozenset({"image", "pdf"}),
+            )
+            answer = await handle.client.call(
+                "/v1/ocr-file", {
+                    "path": target, "page": page, "language": language, "operation_id": operation_id,
+                    "revision": loaded.get("revision"), "embed_id": loaded.get("embed_id"),
+                },
+                timeout=35,
+            )
         else:
             answer = await handle.client.call(
                 "/v1/op", {"operation": operation, "arguments": {**operation_arguments, "operation_id": operation_id}},
@@ -105,6 +138,10 @@ async def run_project_tool_in_sandbox(
             return {"status": "rejected", "operation_id": operation_id, "operation": operation,
                     "path": operation_arguments.get("output_path"), "code": code,
                     "next_step": "Check the selected clip paths, cuts and Project write permissions, then retry."}
+        if operation == "ocr_file":
+            return {"status": "rejected", "operation_id": operation_id, "operation": operation,
+                    "path": target, "code": code,
+                    "next_step": "Check the image or PDF path, page and Project write permissions, then retry."}
         return {"status": "rejected", "operation_id": operation_id, "operation": operation,
                 "reason": "Project sandbox operation failed.", "code": code}
     log_project_edit_stage(operation_id, "apply" if operation == "update_file" else operation, started)

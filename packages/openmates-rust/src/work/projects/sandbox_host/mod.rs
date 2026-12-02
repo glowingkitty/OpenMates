@@ -17,6 +17,7 @@ mod links;
 mod media;
 mod media_output;
 mod merge;
+mod ocr;
 mod ops;
 mod read_only;
 mod revision;

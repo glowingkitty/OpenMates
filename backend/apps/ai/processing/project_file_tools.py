@@ -16,6 +16,7 @@ PROJECT_FILE_TOOL_TO_OPERATION = {
     "project_read_text": "read_text",
     "project_load_file": "load_media",
     "project_edit_video": "edit_video",
+    "project_ocr_file": "ocr_file",
     "project_create_file": "create_file",
     "project_update_file": "update_file",
     "project_rename_file": "rename_file",
@@ -174,6 +175,19 @@ def default_operation_source_id(
 
 FENCE_WRITTEN_TOOLS = frozenset({"project_create_file", "project_update_file"})
 
+def requests_project_ocr(text: str | None) -> bool:
+    """Recognize explicit OCR requests in the current user turn."""
+    if not text:
+        return False
+    phrase = r"(?:OCR|optical character recognition)"
+    if re.search(rf"\b(?:no|never|avoid|without|do not|don't)\b[^.!?\n]{{0,40}}\b{phrase}\b", text, re.I):
+        return False
+    return bool(re.search(
+        rf"(?:^|[.!?\n]\s*)(?:please\s+|(?:can|could|would) you\s+)?"
+        rf"(?:(?:run|perform|use|apply)\s+)?{phrase}\s+(?:(?:on|for)\s+)?\S",
+        text.lstrip(), re.I,
+    ))
+
 
 def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
     """`code-run` when a connected source of the focused Project may run commands.
@@ -190,6 +204,7 @@ def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
 
 def build_project_file_tools(
     *, code_fences: bool = False, load_cloud_media: bool = False, edit_cloud_video: bool = False,
+    ocr_cloud_media: bool = False,
 ) -> list[dict[str, Any]]:
     """Offer the file tools supported by this turn's Project workspace."""
     tools = _project_file_tools()
@@ -236,6 +251,27 @@ def build_project_file_tools(
                         },
                     },
                     "required": ["output_path", "clips"],
+                    "additionalProperties": False,
+                },
+            },
+        })
+    if ocr_cloud_media:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "project_ocr_file",
+                "description": (
+                    "Run explicitly requested OCR on one image or PDF page in the cloud Project. "
+                    "Saves the extracted text as a new encrypted sibling file."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "description": "Exact Project-relative source path."},
+                        "page": {"type": "integer", "minimum": 1, "maximum": 2000, "default": 1},
+                        "language": {"type": "string", "enum": ["eng", "deu"], "default": "eng"},
+                    },
+                    "required": ["path"],
                     "additionalProperties": False,
                 },
             },

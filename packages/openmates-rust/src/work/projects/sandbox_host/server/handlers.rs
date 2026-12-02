@@ -122,6 +122,7 @@ impl Host {
             ("POST", "/v1/load-media"),
             ("POST", "/v1/read-only-command"),
             ("POST", "/v1/video-edit"),
+            ("POST", "/v1/ocr-file"),
         ];
         if !known.iter().any(|(_, p)| *p == path) {
             return Err(fail(404, "not_found", "unknown endpoint"));
@@ -151,6 +152,42 @@ impl Host {
                 "files": state.tree.as_ref().map_or(0, |t| t.paths().len()),
             })),
             "/v1/key" => self.key(&mut state, &args),
+            "/v1/ocr-file" => {
+                let tree = state
+                    .tree
+                    .as_mut()
+                    .ok_or_else(|| fail(409, "no_key", "the Project key was not handed over"))?;
+                if tree.needs_reconciliation {
+                    return Err(fail(
+                        409,
+                        "checkpoint_reconciliation_required",
+                        "reconcile current heads first",
+                    ));
+                }
+                let plan = super::super::ocr::OcrPlan::stage(tree, &args)
+                    .map_err(|error| fail(409, error.code(), "could not prepare the OCR source"))?;
+                drop(state);
+                let text = plan.extract().map_err(|error| {
+                    fail(409, error.code(), "could not extract text from the source")
+                })?;
+                let mut state = self
+                    .state
+                    .lock()
+                    .map_err(|_| fail(500, "state_poisoned", "daemon state unavailable"))?;
+                let tree = state
+                    .tree
+                    .as_mut()
+                    .ok_or_else(|| fail(409, "no_key", "the Project key was not handed over"))?;
+                let outcome = plan.save(tree, &text).map_err(|error| {
+                    fail(
+                        409,
+                        error.code(),
+                        "could not prepare the encrypted OCR file",
+                    )
+                })?;
+                self.own_revisions(tree, &outcome.revisions);
+                Ok(json!({"result": outcome.result, "revisions": outcome.revisions}))
+            }
             "/v1/video-edit" => {
                 let tree = state
                     .tree

@@ -17,10 +17,13 @@ async def load_project_media(
     *, client: Any, user_id: str, project_id: str, team_id: str | None,
     directus: Any, secrets_manager: Any, path: str | None = None, requested_embed_id: str | None = None,
     head_loader: Any = None, storage: Any = None,
+    allowed_types: frozenset[str] | None = None,
 ) -> dict:
     """Resolve the path in the sandbox, then presign the recorded encrypted storage object."""
     arguments = {"path": path} if path is not None else {"embed_id": requested_embed_id}
     plan = await client.call("/v1/media-plan", arguments)
+    if allowed_types is not None and plan.get("type") not in allowed_types:
+        raise ProjectSandboxError("unsupported_media_type")
     embed_id = plan.get("embed_id")
     if not isinstance(embed_id, str) or not _EMBED_ID.fullmatch(embed_id):
         raise ProjectSandboxError("invalid_media_plan")
@@ -62,4 +65,7 @@ async def load_project_media(
             bucket, object_key, expiration=90,
             region=region if isinstance(region, str) and region in storage.region_clients else None,
         )
-    return await client.call("/v1/load-media", request, timeout=60)
+    loaded = await client.call("/v1/load-media", request, timeout=60)
+    if allowed_types is not None:
+        return {**loaded, "embed_id": embed_id, "revision": revision}
+    return loaded

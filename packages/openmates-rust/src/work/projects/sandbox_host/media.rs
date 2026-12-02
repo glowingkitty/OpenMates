@@ -141,6 +141,20 @@ impl MediaPlaceholder {
         open_workspace_file(root, path)
     }
 
+    pub(super) fn open_image_or_pdf(
+        &self,
+        root: &Path,
+        path: &str,
+    ) -> HostedResult<(std::fs::File, bool)> {
+        if !matches!(self.media_type.as_str(), "image" | "pdf") {
+            return refused("ocr_source_required");
+        }
+        if !self.loaded {
+            return refused("media_not_loaded");
+        }
+        Ok((open_workspace_file(root, path)?, self.media_type == "pdf"))
+    }
+
     pub(super) fn checkpoint_state(&self, root: &Path, path: &str, budget: usize) -> SavedMedia {
         let body = self.body_digest.and_then(|expected| {
             let file = open_workspace_file(root, path).ok()?;
