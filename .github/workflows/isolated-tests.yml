@@ -262,6 +262,12 @@ jobs:
             .github/workflows
             .github/requirements
           persist-credentials: false
+      - name: Require the protected E2B runner for worker benchmarks
+        if: startsWith(inputs.case_title, 'worker benchmark ')
+        run: |
+          test "$CI_CODEX_WEB_VOICE" = '1'
+          test "$RUNNER_ENVIRONMENT" = 'self-hosted'
+          case "$RUNNER_NAME" in openmates-e2b-*) ;; *) exit 1 ;; esac
       - name: Require the dev workflow's own harness for scoped real inference
         if: env.CI_CODEX_REAL_INFERENCE == '1' || env.CI_CODEX_WEB_VOICE == '1'
         working-directory: tooling

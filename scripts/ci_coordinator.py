@@ -29,6 +29,11 @@ try:
 except ImportError:
     import host_load_guard
 
+try:
+    from scripts.ci_worker_benchmark import BENCHMARK_CASES
+except ModuleNotFoundError:
+    from ci_worker_benchmark import BENCHMARK_CASES
+
 POLL_SECONDS = 30
 MAX_ACTIVE = 20  # Confirmed GitHub Free hosted-job entitlement.
 MAX_SELFHOSTED = 1
@@ -74,6 +79,7 @@ APPROVED_RECOVERY_CASES = frozenset(
         ("cli-recovery-discovery.spec.ts", RECOVERY_FAILURE_CASE_TITLE),
         ("storage-recovery-replay.spec.ts", COMPOSITE_RECOVERY_CASE_TITLE),
         ("voice-call.spec.ts", VOICE_CLEANUP_CASE_TITLE),
+        *BENCHMARK_CASES,
         (
             "startup-sync-contract.spec.ts",
             "authenticated startup observes HTTP-cache cold fill and two same-route warm reloads",

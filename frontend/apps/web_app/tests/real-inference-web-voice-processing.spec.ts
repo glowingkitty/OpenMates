@@ -2,14 +2,17 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Page, TestInfo } from '@playwright/test';
+import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import {
   installRealVoicePlayback, qualifiedVoiceTiming, VOICE_PCM_PHASES, voicePcmProgress, type RealVoicePlayback,
 } from './helpers/real-voice-playback';
 import { installProofAudio, proofAudioLaunchArgs } from './helpers/proof-audio';
 
 const { test, expect } = require('./helpers/cookie-audit');
-const { loginToTestAccount, sendMessage, waitForAssistantMessage, waitForChatReady } = require('./helpers/chat-test-helpers');
+const {
+  createIsolatedBrowserContext, declareTestState, loginToTestAccount, sendMessage,
+  waitForAssistantMessage, waitForChatReady,
+} = require('./helpers/chat-test-helpers');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { requireRealInference } = require('./helpers/real-inference-guard');
 const { createVideoProofRuntime, defineVideoProof } = require('./helpers/video-proof');
@@ -21,6 +24,20 @@ const MODEL_ID = 'inception/mercury-3';
 const MODEL_NAME = 'Mercury 3';
 const FOLLOW_UP = 'And Spain?';
 const PAID_CALL_LIMIT_MS = 45_000;
+const CASES = new Map([
+  ['worker benchmark baseline', 'baseline'],
+  ['worker benchmark lite', 'lite'],
+  ['worker benchmark standard', 'standard'],
+]);
+const BENCHMARK = CASES.get(process.env.CI_CASE_TITLE ?? '');
+const concurrentAccountState = declareTestState({
+  auth: 'Second isolated CI account signs in with password and TOTP',
+  browserStorage: 'fresh',
+  account: 'Fresh account reserved for the concurrent text turn',
+  chat: 'Starts a new chat for the measured text turn',
+  notifications: 'Fresh account defaults',
+  securityReminders: 'Handled by the shared sign-in helper',
+});
 
 const VOICE_PHASES = [
   'started', 'runtime_verified', 'fixture_verified', 'frontend_version_verified',
@@ -89,7 +106,8 @@ function exactVoiceProofRuntime() {
     || receipt.frontend?.source_commit !== commit || receipt.real_inference_profile !== PROFILE
     || receipt.shared_dev_https !== 'rejected' || receipt.provider_egress !== 'real-inference-allowlist'
     || !receipt.services?.api?.running || !receipt.services?.['ai-worker']?.running
-    || !receipt.services?.['speech-worker']?.running
+    || receipt.worker_benchmark_profile !== BENCHMARK
+    || ((BENCHMARK === undefined || BENCHMARK === 'baseline') && !receipt.services?.['speech-worker']?.running)
     || JSON.stringify(receipt.real_inference_providers) !== JSON.stringify(['elevenlabs', 'inception_labs', 'mistral_ai', 'typesafe'])) {
     throw new Error('The runner did not attest the exact web voice source and providers');
   }
@@ -98,6 +116,56 @@ function exactVoiceProofRuntime() {
 
 function probeSnapshot(page: Page) {
   return page.evaluate(() => (window as unknown as { __omRealVoicePlayback: RealVoicePlayback }).__omRealVoicePlayback.snapshot());
+}
+
+function observeTextStream(page: Page) {
+  const submitted = new Map<string, number>();
+  const firstToken = new Map<string, number>();
+  const finished = new Set<string>();
+  page.on('websocket', socket => {
+    if (new URL(socket.url()).pathname !== '/v1/ws') return;
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      let event;
+      try { event = JSON.parse(payload); } catch { return; }
+      if (event?.type !== 'chat_turn_admit') return;
+      const id = event.payload?.message_id;
+      if (typeof id === 'string' && !submitted.has(id)) submitted.set(id, performance.now());
+    });
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      let event;
+      try { event = JSON.parse(payload); } catch { return; }
+      if (event?.type !== 'ai_message_update' || !event.payload) return;
+      const { user_message_id: id, is_final_chunk: final, full_content_so_far: content } = event.payload;
+      const start = submitted.get(id);
+      if (start === undefined || typeof content !== 'string' || !content.trim()
+        || content === 'chat.an_error_occured') return;
+      if (!final && !firstToken.has(id)) firstToken.set(id, performance.now() - start);
+      if (final) finished.add(id);
+    });
+  });
+  return async (id: string, timeout: number) => {
+    await expect.poll(() => finished.has(id) && firstToken.has(id), { timeout }).toBe(true);
+    const elapsed = firstToken.get(id);
+    if (elapsed === undefined) throw new Error('No matching streamed text token');
+    return Math.round(elapsed);
+  };
+}
+
+async function saveModel(page: Page, api: string) {
+  const saved = await page.evaluate(async ({ api, model }) => {
+    const response = await fetch(api + '/v1/settings/ai-model-defaults', {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        default_ai_model_simple: model,
+        default_ai_model_complex: model,
+        default_ai_model_most_demanding: model,
+      }),
+    });
+    return response.ok;
+  }, { api, model: MODEL_ID });
+  expect(saved).toBe(true);
 }
 
 async function verifyEncryptedRows(page: Page, api: string, chatId: string, turns: string[]) {
@@ -124,10 +192,8 @@ test.use({
   launchOptions: { args: proofAudioLaunchArgs({ voiceWav: null }), ignoreDefaultArgs: ['--mute-audio'] },
 });
 
-// contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission
-test('a real signed-in web voice turn plays audible speech and keeps its encrypted chat for the typed follow-up',
-  async ({ page: loginPage }: { page: Page }, testInfo: TestInfo) => {
-    test.setTimeout(150_000);
+async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: TestInfo) {
+    test.setTimeout(BENCHMARK ? 230_000 : 150_000);
     const phase = recordVoiceProgress(testInfo.outputPath('real-web-voice-progress.json'));
     const { app, api, commit } = exactVoiceProofRuntime();
     phase('runtime_verified');
@@ -149,6 +215,7 @@ test('a real signed-in web voice turn plays audible speech and keeps its encrypt
     // context. Only the new tab is allowed to produce published proof.
     const page = await loginPage.context().newPage();
     phase('second_tab_open');
+    const primaryTiming = BENCHMARK ? observeTextStream(page) : undefined;
     const recording = await installProofAudio(page, testInfo.outputPath('voice-proof-local'));
     phase('capture_ready');
     const timeline = createVideoProofRuntime(voiceProof, {
@@ -159,20 +226,42 @@ test('a real signed-in web voice turn plays audible speech and keeps its encrypt
     await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
     await waitForChatReady(page);
     phase('chat_ready');
-    const modelSaved = await page.evaluate(async ({ api, model }) => {
-      const response = await fetch(api + '/v1/settings/ai-model-defaults', {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          default_ai_model_simple: model,
-          default_ai_model_complex: model,
-          default_ai_model_most_demanding: model,
-        }),
-      });
-      return response.ok;
-    }, { api, model: MODEL_ID });
-    expect(modelSaved).toBe(true);
+    await saveModel(page, api);
     phase('model_saved');
 
+    let concurrentTurn: (() => Promise<number>) | undefined;
+    let backgroundContext: BrowserContext | undefined;
+    if (BENCHMARK) {
+      const account = getTestAccount(2);
+      if (!account.email || account.email === getTestAccount().email) {
+        throw new Error('The benchmark requires a second isolated browser test account');
+      }
+      const browser = page.context().browser();
+      if (!browser) throw new Error('The benchmark requires a second browser context');
+      const background: BrowserContext = await createIsolatedBrowserContext(browser, concurrentAccountState);
+      backgroundContext = background;
+      const textPage = await background.newPage();
+      const textTiming = observeTextStream(textPage);
+      await loginToTestAccount(textPage, undefined, undefined, { credentials: account });
+      await waitForChatReady(textPage);
+      await saveModel(textPage, api);
+      concurrentTurn = async () => {
+        try {
+          const question = 'What is the capital of Italy? Reply in one short sentence.';
+          await sendMessage(textPage, question);
+          const input = textPage.getByTestId('message-user').filter({ hasText: question });
+          const answer = await waitForAssistantMessage(textPage, { contains: /Rome/i, timeout: 35_000 });
+          await expect(answer.getByTestId('generated-by')).toContainText(MODEL_NAME);
+          const id = await input.getAttribute('data-message-id');
+          if (!id) throw new Error('The concurrent text turn lacks its message identity');
+          return await textTiming(id, 4_000);
+        } finally {
+          await background.close();
+        }
+      };
+      await page.bringToFront();
+    }
+    let concurrentResult: Promise<number | null> | undefined;
     const active = page.getByTestId('voice-call-hangup');
     const hangup = async () => {
       if (await active.isVisible()) await active.click({ timeout: 4_000 });
@@ -205,6 +294,7 @@ test('a real signed-in web voice turn plays audible speech and keeps its encrypt
       await expect(listening).toBeVisible({ timeout: budget() });
       phase('listening');
       phase('mic_injection_started');
+      concurrentResult = concurrentTurn?.().then(timing => timing, () => null);
       await page.evaluate(() => (window as unknown as {
         __omRealVoicePlayback: RealVoicePlayback;
       }).__omRealVoicePlayback.playQuestion());
@@ -277,15 +367,22 @@ test('a real signed-in web voice turn plays audible speech and keeps its encrypt
       });
       await timeline.checkpoint('saved-turns');
 
+      const concurrentTextFirstTokenMs = await concurrentResult;
+      const followUpFirstTokenMs = await primaryTiming?.(typedId, 4_000);
+      const load = BENCHMARK ? {
+        workerProfile: BENCHMARK, concurrentTextFirstTokenMs, followUpFirstTokenMs,
+        requests: 3, errors: concurrentTextFirstTokenMs === null ? 1 : 0,
+      } : {};
       const artifact = testInfo.outputPath('real-web-voice-timing.json');
       writeFileSync(artifact, JSON.stringify({ sourceCommit: commit, lastVoicedToCueMs: timing.cueMs,
         lastVoicedToSubstantiveMs: timing.substantiveMs, sampleRate: timing.sampleRate, sameEncryptedChat: true,
-        ...timing.milestones }));
+        ...timing.milestones, ...load }));
       await testInfo.attach('real-web-voice-timing', { path: artifact, contentType: 'application/json' });
       phase('timing_written');
     } finally {
       clearTimeout(forceHangup);
       if (callOpen) await hangup().catch(() => {});
+      await backgroundContext?.close();
     }
 
     await timeline.attach();
@@ -297,4 +394,18 @@ test('a real signed-in web voice turn plays audible speech and keeps its encrypt
     phase('mux_finished');
     await testInfo.attach('signed-in-voice-with-audio', { path: proof, contentType: 'video/webm' });
     phase('passed');
-  });
+}
+
+if (BENCHMARK === 'baseline') {
+  // contract-test: tooling
+  test('worker benchmark baseline', exerciseVoice);
+} else if (BENCHMARK === 'lite') {
+  // contract-test: tooling
+  test('worker benchmark lite', exerciseVoice);
+} else if (BENCHMARK === 'standard') {
+  // contract-test: tooling
+  test('worker benchmark standard', exerciseVoice);
+} else {
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission
+  test('a real signed-in web voice turn plays audible speech and keeps its encrypted chat for the typed follow-up', exerciseVoice);
+}
