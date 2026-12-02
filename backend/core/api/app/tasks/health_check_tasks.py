@@ -584,8 +584,7 @@ def _get_cheapest_model_for_server(server_id: str) -> Optional[str]:
                     logger.debug(f"Using first Haiku model '{provider_id}/{model_id}' for Anthropic health check")
                     return f"{provider_id}/{model_id}"
         
-        # For OpenRouter, use Gemini 3.5 Flash — avoids upstream rate limits from models
-        # that OpenRouter routes through other providers (e.g., OSS safeguard → Groq).
+        # Use the configured Gemini health probe for OpenRouter to limit upstream rate failures.
         # Mistral models are never an automatic choice (owner decision, 21 Nov).
         if server_id == "openrouter":
             logger.debug("Using '%s' for OpenRouter health check", OPENROUTER_HEALTH_MODEL_ID)

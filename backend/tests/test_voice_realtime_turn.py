@@ -66,7 +66,7 @@ class Provider:
                 return
 
 
-def make_turn(provider=None, *, safety=True, active=None, publish=None, seconds=2):
+def make_turn(provider=None, *, active=None, publish=None, seconds=2):
     provider = provider or Provider()
     events = []
     first_audio = asyncio.Event()
@@ -84,7 +84,7 @@ def make_turn(provider=None, *, safety=True, active=None, publish=None, seconds=
                  "segment_id": "track", "sequence": 0, "kind": "voice_prose_turn",
                  "source_version": 1, "user_id_hash": "owner"},
         provider_factory=lambda: provider, prepare=AsyncMock(return_value=3),
-        ensure_active=active or AsyncMock(), safety_check=AsyncMock(return_value=safety),
+        ensure_active=active or AsyncMock(),
         credit_check=credits, publish_event=publish or publish_event, finalize=finalize, max_seconds=seconds,
     )
     return owner, provider, events, first_audio, finalize, credits
@@ -132,19 +132,6 @@ async def test_duplicate_immutable_handoff_never_resubmits_or_reopens():
     assert provider.inputs == ["First. "] and provider.open_count == 1
     with pytest.raises(RealtimeTurnUnavailable):
         await owner.enqueue(span(1, "Late text."))
-
-
-# contract-test: supporting surface=rest_api assertions=video-call.chat.ethics
-async def test_safety_denial_sends_no_text_and_does_not_bill():
-    owner, provider, events, _first, finalize, credits = make_turn(safety=False)
-    await owner.enqueue(span(0, "Denied private prose."))
-    owner.finish_input()
-    await owner.wait()
-    # Synthesis runs concurrently with the check, but no audio is released.
-    assert {row["payload"]["phase"] for row in events} == {"error"}
-    finalize.assert_awaited_once_with(False, 0)
-    assert events[-1]["payload"]["phase"] == "error"
-    assert "Denied private prose" not in str(events)
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.chat.ethics,video-call.audio.spoken-rich-response
@@ -406,7 +393,7 @@ async def test_first_useful_audio_stops_waiting_preparation_before_playback_star
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.audio.spoken-rich-response,video-call.chat.ethics,video-call.privacy
-async def test_expressive_provider_input_safeguards_and_credits_bind_exact_tagged_text():
+async def test_expressive_provider_input_credits_bind_exact_tagged_text():
     from backend.apps.ai.assistant_speech.projection import project_streaming_speech_segment
     owner, provider, events, _first, finalize, credits = make_turn()
     _, text = project_streaming_speech_segment(
@@ -416,7 +403,6 @@ async def test_expressive_provider_input_safeguards_and_credits_bind_exact_tagge
     await owner.wait()
     submitted = '[curious] A useful answer. '
     assert provider.inputs == [submitted]
-    owner._safety_check.assert_awaited_once_with(submitted)
     assert credits.await_args_list[-1].args == (len(submitted),)
     finalize.assert_awaited_once_with(True, len(submitted))
     assert 'curious' not in str(events) and 'A useful answer' not in str(events)
@@ -518,14 +504,11 @@ async def test_first_complete_model_clause_checks_run_while_registering_but_no_a
     monkeypatch.setattr(streaming, "_token_secret", lambda: b"test-only-key")
     registration_started = asyncio.Event()
     registered = asyncio.Event()
-    safety_started = asyncio.Event()
-    safety_finished = asyncio.Event()
+    credit_started = asyncio.Event()
     release_claim = asyncio.Event()
 
-    async def safety(_text):
-        safety_started.set()
-        await safety_finished.wait()
-        return True
+    async def credit(_characters):
+        credit_started.set()
 
     async def prepare():
         await release_claim.wait()
@@ -533,7 +516,7 @@ async def test_first_complete_model_clause_checks_run_while_registering_but_no_a
 
     owner, provider, events, first, finalize, credits = make_turn()
     owner._prepare = prepare
-    owner._safety_check = safety
+    credits.side_effect = credit
 
     async def register():
         registration_started.set()
@@ -555,9 +538,8 @@ async def test_first_complete_model_clause_checks_run_while_registering_but_no_a
     assert not registration_started.is_set()
     tracker.observe("The cache reuses completed results. ")
     try:
-        await asyncio.wait_for(asyncio.gather(registration_started.wait(), safety_started.wait()), 1)
+        await asyncio.wait_for(asyncio.gather(registration_started.wait(), credit_started.wait()), 1)
         credits.assert_awaited_once_with(len("The cache reuses completed results. "))
-        safety_finished.set()
         assert provider.inputs == [] and events == []
         registered.set()
         await tracker.wait_for_handoff()
@@ -630,32 +612,6 @@ async def test_unconfirmed_registration_never_sends_paid_input_or_allows_later_s
         await owner.cancel()
 
 
-# contract-test: supporting surface=rest_api assertions=assistant-speech.safety.provider-after-approval
-async def test_later_span_text_waits_for_approval_while_earlier_audio_plays():
-    gate = asyncio.Event()
-    started = []
-
-    async def safety(text):
-        started.append(text)
-        if text.startswith("Second"):
-            await gate.wait()
-        return True
-
-    owner, provider, _events, first, finalize, _credits = make_turn()
-    owner._safety_check = safety
-    await owner.enqueue(span(0, "First released prose."))
-    await owner.enqueue(span(1, "Second released prose."))
-    # Span 1 audio is released while span 2's check is still pending.
-    await asyncio.wait_for(first.wait(), 1)
-    assert started == ["First released prose. ", "Second released prose. "]
-    assert provider.inputs == ["First released prose. "]
-    gate.set()
-    owner.finish_input()
-    await owner.wait()
-    assert provider.inputs == ["First released prose. ", "Second released prose. "]
-    finalize.assert_awaited_once_with(True, sum(map(len, provider.inputs)))
-
-
 class AlignedProvider(Provider):
     """Real v4 shape: leading words unaligned, each event's times restart at 0."""
 
@@ -725,34 +681,15 @@ async def test_delivery_cue_tags_are_voiced_but_never_counted_as_shown_words():
     assert [index for batch in words for index, _ in batch] == [0, 1, 2]
 
 
-# contract-test: supporting surface=rest_api assertions=assistant-speech.safety.provider-after-approval
-async def test_safety_timeout_fails_closed_without_audio(monkeypatch):
-    from backend.apps.audio.assistant_speech import realtime_turn
-    monkeypatch.setattr(realtime_turn, "SAFETY_TIMEOUT_SECONDS", 0.05)
-
-    async def never(_text):
-        await asyncio.Event().wait()
-
-    owner, _provider, events, _first, finalize, _credits = make_turn()
-    owner._safety_check = never
-    await owner.enqueue(span(0, "Slow check prose."))
-    owner.finish_input()
-    await owner.wait()
-    assert {row["payload"]["phase"] for row in events} == {"error"}
-    finalize.assert_awaited_once_with(False, 0)
-
-
 # contract-test: supporting surface=rest_api assertions=assistant-speech.safety.provider-after-approval,assistant-speech.playback.live-call-streaming
-async def test_one_check_per_sentence_and_audio_released_in_order():
+async def test_assistant_reply_and_status_lines_are_spoken_without_safety_review(monkeypatch):
     owner, provider, events, first, finalize, _credits = make_turn(seconds=4)
-    approval = owner._safety_check
+    from backend.apps.audio import speech_safety
+    from backend.apps.audio.skills import speak_skill
 
-    async def approve(text):
-        if "used web search" in text:
-            await asyncio.sleep(1.6)
-        return await approval(text)
-
-    owner._safety_check = approve
+    forbidden = AsyncMock(side_effect=AssertionError("Assistant speech must not be sent to a classifier"))
+    monkeypatch.setattr(speech_safety, "classify_audio_speech_safety", forbidden)
+    monkeypatch.setattr(speak_skill, "classify_audio_speech_safety", forbidden)
     announcement = span(0, "I will look that up.") | {"kind": "voice_status"}
     recap = span(1, "I used web search.") | {"kind": "voice_status"}
     await owner.enqueue(announcement)
@@ -762,7 +699,7 @@ async def test_one_check_per_sentence_and_audio_released_in_order():
     owner.finish_input()
     await owner.wait()
 
-    assert approval.await_count == 3
+    forbidden.assert_not_called()
     assert provider.inputs == ["I will look that up. ", "I used web search. ", "Here is what I found. "]
     assert [row["payload"]["phase"] for row in events] == ["start", "chunk", "chunk", "chunk", "end"]
     finalize.assert_awaited_once_with(True, sum(map(len, provider.inputs)))
@@ -783,7 +720,7 @@ async def test_first_audio_waits_for_claim_and_runs_concurrently_with_check():
     owner._prepare = slow_prepare
     await owner.enqueue(span(0, "Claimed first prose."))
     await asyncio.sleep(0.05)
-    # Claim, check and synthesis all started; no audio before the claim lands.
+    # Claim and synthesis both started; no audio before the claim lands.
     assert order == ["prepare-start"] and provider.inputs and not events
     release.set()
     await asyncio.wait_for(first.wait(), 1)

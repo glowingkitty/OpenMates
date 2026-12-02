@@ -111,6 +111,9 @@ function exactVoiceProofRuntime() {
     || JSON.stringify(receipt.real_inference_providers) !== JSON.stringify(['elevenlabs', 'inception_labs', 'mistral_ai', 'typesafe'])) {
     throw new Error('The runner did not attest the exact web voice source and providers');
   }
+  // The isolated egress list above permits the call's transcription, chat,
+  // decision and synthesis providers. Successful reply playback therefore
+  // also covers speech when the former speech classifier is unreachable.
   return { app: app.origin, api: api.origin, commit };
 }
 
@@ -406,6 +409,6 @@ if (BENCHMARK === 'baseline') {
   // contract-test: tooling
   test('worker benchmark standard', exerciseVoice);
 } else {
-  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission,assistant-speech.safety.provider-after-approval
   test('a real signed-in web voice turn plays audible speech and keeps its encrypted chat for the typed follow-up', exerciseVoice);
 }

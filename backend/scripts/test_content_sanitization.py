@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
+# contract-test-file: tooling
 # backend/scripts/test_content_sanitization.py
 #
-# Integration test script for content sanitization via Groq gpt-oss-safeguard model.
-# This script makes REAL API calls to Groq to verify prompt injection detection works.
+# Integration test script for content sanitization via Jev decision models.
+# This script makes real calls to the decision API to verify prompt injection detection works.
 #
 # Run via docker exec:
 #   docker compose exec api python /app/backend/scripts/test_content_sanitization.py
@@ -28,7 +29,7 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 async def run_integration_tests():
     """
-    Run integration tests for content sanitization via Groq gpt-oss-safeguard.
+    Run integration tests for content sanitization via Jev decision models.
     
     Tests various scenarios:
     1. Safe content (should pass through unchanged)
@@ -43,7 +44,7 @@ async def run_integration_tests():
     from backend.apps.ai.processing.content_sanitization import sanitize_external_content
     
     print("\n" + "="*80)
-    print("CONTENT SANITIZATION INTEGRATION TESTS (Real Groq API Calls)")
+    print("CONTENT SANITIZATION INTEGRATION TESTS (Real decision API calls)")
     print("="*80 + "\n")
     
     # Initialize services
@@ -197,7 +198,7 @@ async def run_integration_tests():
         print(f"Expected: {expected}")
         
         try:
-            # Call the actual sanitization function (makes real Groq API call!)
+            # Call the actual sanitization function (makes a real decision API call)
             result = await sanitize_external_content(
                 content=content,
                 content_type="text",

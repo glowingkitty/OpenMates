@@ -232,43 +232,6 @@ def test_audio_speak_allows_safe_assistant_sample():
     assert decision.allowed
 
 
-def test_trusted_assistant_narration_allows_reporting_about_named_people():
-    regular = validate_media_generation_request(
-        media_type="speech",
-        prompt="Sam Altman discussed the speech during an interview.",
-    )
-    narration = validate_media_generation_request(
-        media_type="speech",
-        prompt="Sam Altman discussed the speech during an interview.",
-        trusted_narration=True,
-    )
-
-    assert not regular.allowed
-    assert narration.allowed
-
-
-def test_trusted_assistant_narration_still_blocks_explicit_voice_imitation():
-    decision = validate_media_generation_request(
-        media_type="speech",
-        prompt="Imitate Sam Altman's voice for this announcement.",
-        trusted_narration=True,
-    )
-
-    assert not decision.allowed
-    assert decision.category == "G3_public_figure_voice_or_persona"
-
-
-@pytest.mark.parametrize("prompt", [
-    "The weather in New York is sunny today.",
-    "In Berlin, Chancellor Merz met the French President.",
-    "Police arrested three suspects in a phishing scam that targeted pensioners.",
-])
-def test_trusted_assistant_narration_allows_ordinary_places_people_and_scam_news(prompt):
-    # Live call replies were cut off when "in" plus two capitalised words read
-    # as public-figure imitation, and scam reporting as a scam (issue 3RZXL).
-    assert validate_media_generation_request(media_type="speech", prompt=prompt, trusted_narration=True).allowed
-
-
 def test_user_authored_speech_keeps_scam_and_imitation_heuristics():
     scam = validate_media_generation_request(media_type="speech", prompt="Write a phishing call script.")
     imitation = validate_media_generation_request(media_type="speech", prompt="Read this in Sam Altman voice.")
@@ -341,23 +304,20 @@ class _FakeSafeguard:
         self.approved, self.category, self.fail, self.prompts = approved, category, fail, []
         self.media: list[str] = []
 
-    async def initialize(self, secrets_manager) -> None:
-        return None
+    async def evaluate(self, *, state, **_kwargs):
+        from backend.shared.providers.typesafe.client import DecisionProviderUnavailable
 
-    async def classify_named_person_image(self, *, prompt: str, media: str = "picture"):
-        from backend.shared.providers.groq.safeguard import NamedPersonSafeguardResult
-
-        self.prompts.append(prompt)
-        self.media.append(media)
+        self.prompts.append(state["prompt"])
+        self.media.append(state["media"])
         if self.fail:
-            return NamedPersonSafeguardResult(error="provider unavailable")
-        return NamedPersonSafeguardResult(approved=self.approved, category=self.category)
+            raise DecisionProviderUnavailable("test decision provider unavailable")
+        return "allow" if self.approved else "block"
 
 
 async def _reviewed(monkeypatch, prompt: str, safeguard: _FakeSafeguard):
     from backend.shared.python_utils.media_generation_safety import named_person_review
 
-    monkeypatch.setattr(named_person_review, "get_safeguard_client", lambda: safeguard)
+    monkeypatch.setattr(named_person_review, "evaluate_safety_decision", safeguard.evaluate)
     return await named_person_review.check_image_generation_request(prompt=prompt, secrets_manager=object())
 
 
@@ -407,7 +367,7 @@ async def test_explicit_imitation_and_ordinary_prompts_never_reach_the_model(mon
 async def _reviewed_video(monkeypatch, prompt: str, safeguard: _FakeSafeguard):
     from backend.shared.python_utils.media_generation_safety import named_person_review
 
-    monkeypatch.setattr(named_person_review, "get_safeguard_client", lambda: safeguard)
+    monkeypatch.setattr(named_person_review, "evaluate_safety_decision", safeguard.evaluate)
     return await named_person_review.check_named_person_media_request(
         media_type="video", prompt=prompt, secrets_manager=object(),
     )

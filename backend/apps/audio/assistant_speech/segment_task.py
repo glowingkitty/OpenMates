@@ -156,23 +156,6 @@ async def _async_generate_assistant_speech_segment(task: BaseServiceTask, argume
         )
         live_mock_audio = assistant_speech_live_mock_audio(arguments)
 
-        async def safety_check(*, text: str) -> dict[str, object]:
-            await ensure_active()
-            if live_mock_audio is not None:
-                return {"approved": True, "safe_error": ""}
-            # Resolve the optional safeguard SDK only when a worker executes a segment.
-            from backend.apps.audio.skills.speak_skill import classify_audio_speech_safety
-
-            decision = await classify_audio_speech_safety(
-                text=text,
-                voice=profile.key,
-                accent="en_us",
-                style="natural",
-                secrets_manager=task._secrets_manager,
-                trusted_narration=True,
-            )
-            return {"approved": decision.approved, "safe_error": decision.user_facing_message}
-
         async def provider_generate(*, text: str, voice_profile: dict[str, object]) -> dict[str, object]:
             await ensure_active()
             if live_mock_audio is not None:
@@ -277,42 +260,36 @@ async def _async_generate_assistant_speech_segment(task: BaseServiceTask, argume
         if live_call:
             if profile.provider != "mistral" and profile.version != 3:
                 raise RuntimeError("Live speech profile is unavailable")
-            decision = await safety_check(text=text)
-            if not decision.get("approved"):
-                result = {"segment_id": segment_id, "status": "error", "retryable": False,
-                          "error": str(decision.get("safe_error") or "Speech is unavailable for this paragraph.")}
-            else:
-                client = AssistantSpeechReplayStreamClient(live_mock_audio) if live_mock_audio else MistralSpeechClient(secrets_manager=task._secrets_manager)
-                live_request = profile.mistral_request() if profile.provider == "mistral" else {
-                    "voice_id": str(profile.elevenlabs_request()["voice_id"]), "model": profile.model,
-                }
-                if profile.version == 3 and live_mock_audio is None:
-                    from backend.apps.audio.assistant_speech.realtime_turn import ElevenRealtimeFiniteClient
-                    client = ElevenRealtimeFiniteClient(secrets_manager=task._secrets_manager)
-                completion = await generate_live_speech(
-                    client=client, text=text, **live_request,
-                    context={
-                        "chat_id": str(arguments.get("chat_id") or ""),
-                        "message_id": str(arguments.get("assistant_message_id") or ""),
-                        "user_id_hash": hashlib.sha256(user_id.encode()).hexdigest(),
-                        "voice_call_id": str(arguments["voice_call_id"]),
-                        "segment_id": segment_id, "sequence": int(existing.get("sequence", arguments.get("sequence", 0))),
-                        "kind": str(arguments.get("kind") or existing.get("kind") or ""),
-                        "source_version": int(existing.get("source_version") or arguments.get("source_version") or 1),
-                        "execution_version": int(claimed["execution_version"]),
-                    },
-                    publish_event=task._cache_service.publish_event, ensure_active=ensure_active,
-                )
-                # A terminal metadata row settles this one completed synthesis.
-                # No audio, generated asset, upload record or replay file exists.
-                result = {"segment_id": segment_id, "status": "ready",
-                          "duration_seconds": estimate_speech_duration_seconds(text),
-                          "billable_character_count": completion.submitted_characters}
+            client = AssistantSpeechReplayStreamClient(live_mock_audio) if live_mock_audio else MistralSpeechClient(secrets_manager=task._secrets_manager)
+            live_request = profile.mistral_request() if profile.provider == "mistral" else {
+                "voice_id": str(profile.elevenlabs_request()["voice_id"]), "model": profile.model,
+            }
+            if profile.version == 3 and live_mock_audio is None:
+                from backend.apps.audio.assistant_speech.realtime_turn import ElevenRealtimeFiniteClient
+                client = ElevenRealtimeFiniteClient(secrets_manager=task._secrets_manager)
+            completion = await generate_live_speech(
+                client=client, text=text, **live_request,
+                context={
+                    "chat_id": str(arguments.get("chat_id") or ""),
+                    "message_id": str(arguments.get("assistant_message_id") or ""),
+                    "user_id_hash": hashlib.sha256(user_id.encode()).hexdigest(),
+                    "voice_call_id": str(arguments["voice_call_id"]),
+                    "segment_id": segment_id, "sequence": int(existing.get("sequence", arguments.get("sequence", 0))),
+                    "kind": str(arguments.get("kind") or existing.get("kind") or ""),
+                    "source_version": int(existing.get("source_version") or arguments.get("source_version") or 1),
+                    "execution_version": int(claimed["execution_version"]),
+                },
+                publish_event=task._cache_service.publish_event, ensure_active=ensure_active,
+            )
+            # A terminal metadata row settles this one completed synthesis.
+            # No audio, generated asset, upload record or replay file exists.
+            result = {"segment_id": segment_id, "status": "ready",
+                      "duration_seconds": estimate_speech_duration_seconds(text),
+                      "billable_character_count": completion.submitted_characters}
         else:
             result = await generate_speech_segment(
                 segment={"segment_id": segment_id, "speakable_text": text},
                 voice_profile={"profile_id": f"{profile.key}-v{profile.version}", "provider": profile.provider},
-                safety_check=safety_check,
                 provider_generate=provider_generate,
                 store_encrypted=store_encrypted,
                 record_submission=record_submission,

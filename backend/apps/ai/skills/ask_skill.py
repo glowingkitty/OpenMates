@@ -33,9 +33,7 @@ OPENAI_STREAM_COMPLETION_TIMEOUT_SECONDS = 1830.0
 class SkillDefaultLLMsConfig(BaseModel):
     preprocessing_model: str
     decision_model: Optional[str] = None
-    request_safety_model: Optional[str] = None
     prompt_injection_decision_model: Optional[str] = None
-    content_sanitization_model: Optional[str] = None
     chat_import_sanitization_model: Optional[str] = None
     # Note: preprocessing_fallbacks are now resolved automatically from provider config (e.g., mistral.yml)
     # No need to configure them in app.yml anymore - they're derived from the servers list in provider YAML files

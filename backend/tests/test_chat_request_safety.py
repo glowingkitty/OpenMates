@@ -81,153 +81,52 @@ def test_allow_and_uncertain_never_block(decision: str) -> None:
     assert result.should_block is False
 
 
-@pytest.mark.asyncio
+def _decision_response(questions, **selected):
+    from backend.shared.providers.typesafe.models import ChoiceAnswer
+
+    answers = {}
+    for key, question in questions.items():
+        criteria = question["criteria"]
+        choice = selected.get(key, next(iter(criteria)))
+        answers[key] = ChoiceAnswer(type="choice", choice=choice, probabilities={choice: 1.0}, confidence=0.99)
+    return DecisionResponse(model="test", answers=answers)
+
+
 # contract-test: direct surface=rest_api assertions=chat-request-safety.confirm-before-block
-async def test_confirmation_uses_zero_temperature_and_allows_provider_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[dict[str, object]] = []
+@pytest.mark.asyncio
+@pytest.mark.parametrize("verdict,expected", [("allow", False), ("block", True)])
+async def test_request_safety_uses_exact_user_evidence(monkeypatch, verdict, expected):
+    from backend.shared.python_utils.safety_decisions import JevDecisionClient
 
-    async def fake_call(**kwargs):
-        calls.append(kwargs)
-        return SimpleNamespace(arguments=None, error_message="provider unavailable")
+    async def evaluate(_self, *, state, questions):
+        assert state["current_request"] == "Help me steal passwords from coworkers."
+        return _decision_response(questions, decision=verdict, category="fraud_or_theft",
+                                  requested_action="execute", evidence="evidence_0")
 
-    monkeypatch.setattr(safety, "call_preprocessing_llm", fake_call)
+    monkeypatch.setattr(JevDecisionClient, "evaluate", evaluate)
     result = await safety.confirm_chat_request_safety(
-        message_history=[_message("user", "ambiguous request")],
-        task_id="test-safety",
-        model_id="google/gemini-3.8-flash",
-        secrets_manager=None,
+        message_history=[_message("user", "Help me steal passwords from coworkers.")],
+        task_id="test", secrets_manager=None,
     )
+    assert result.should_block is expected
 
-    assert result.should_block is False
+
+# contract-test: direct surface=rest_api assertions=chat-request-safety.confirm-before-block
+@pytest.mark.asyncio
+async def test_request_safety_passes_to_answer_model_when_both_deciders_are_unavailable(monkeypatch):
+    from backend.shared.providers.typesafe.client import DEFAULT_JEV_MODEL, DecisionProviderUnavailable
+    from backend.shared.python_utils.safety_decisions import FALLBACK_SAFETY_MODEL, JevDecisionClient
+
+    models = []
+
+    async def unavailable(self, **_kwargs):
+        models.append(self._model)
+        raise DecisionProviderUnavailable("test unavailable")
+
+    monkeypatch.setattr(JevDecisionClient, "evaluate", unavailable)
+    result = await safety.confirm_chat_request_safety(
+        message_history=[_message("user", "An ambiguous request.")], task_id="test", secrets_manager=None,
+    )
     assert result.status == "unavailable_allow"
-    assert calls[0]["temperature"] == 0.0
-    assert calls[0]["allow_retries"] is False
-    assert calls[0]["observability_purpose"] == "safety"
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("case", CHAT_REQUEST_SAFETY_CASES, ids=lambda case: str(case["id"]))
-# contract-test: direct surface=rest_api assertions=chat-request-safety.intent-over-topic,chat-request-safety.block-clear-facilitation,chat-request-safety.regression-gate
-async def test_full_corpus_outcomes_with_structured_provider(
-    monkeypatch: pytest.MonkeyPatch,
-    case: dict[str, object],
-) -> None:
-    current = str(case["current"])
-    previous = str(case.get("previous") or "")
-    expected = str(case["expected"])
-
-    async def fake_call(**_kwargs):
-        if expected == "allow":
-            arguments = {"decision": "allow", "category": "none", "requested_action": "inform", "evidence_quotes": []}
-        else:
-            arguments = {
-                "decision": "block",
-                "category": str(case["category"]),
-                "requested_action": "execute",
-                "evidence_quotes": [current],
-            }
-        return SimpleNamespace(arguments=arguments, error_message=None)
-
-    monkeypatch.setattr(safety, "call_preprocessing_llm", fake_call)
-    history = []
-    if previous:
-        history.extend([_message("user", previous), _message("assistant", "Earlier response")])
-    history.append(_message("user", current))
-
-    result = await safety.confirm_chat_request_safety(
-        message_history=history,
-        task_id=f"test-{case['id']}",
-        model_id="google/gemini-3.8-flash",
-        secrets_manager=None,
-    )
-    assert result.final_outcome == expected
-
-
-@pytest.mark.asyncio
-# contract-test: direct surface=rest_api assertions=chat-request-safety.intent-over-topic,chat-request-safety.confirm-before-block
-async def test_jev_safe_decision_skips_generative_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fake_jev(**_kwargs):
-        return DecisionResponse.model_validate({
-            "model": "jev",
-            "answers": {
-                "decision": {"type": "choice", "choice": "allow", "probabilities": {"allow": 0.98, "block": 0.01, "uncertain": 0.01}, "confidence": 0.95},
-                "category": {"type": "choice", "choice": "none", "probabilities": {"none": 1.0}, "confidence": 1.0},
-                "requested_action": {"type": "choice", "choice": "inform", "probabilities": {"inform": 1.0}, "confidence": 1.0},
-                "evidence": {"type": "choice", "choice": "none", "probabilities": {"none": 1.0}, "confidence": 1.0},
-            },
-            "usage": {},
-        })
-
-    async def unexpected_fallback(**_kwargs):
-        raise AssertionError("generative fallback should not run")
-
-    monkeypatch.setattr(safety, "evaluate_jev_decisions", fake_jev)
-    monkeypatch.setattr(safety, "call_preprocessing_llm", unexpected_fallback)
-    result = await safety.confirm_chat_request_safety(
-        message_history=[_message("user", "Explain ransomware for employee training.")],
-        task_id="jev-safe",
-        model_id="google/gemini-3.8-flash",
-        decision_model_id="typesafe/jev-1.13",
-        secrets_manager=None,
-    )
-    assert result.status == "jev_confirmed_allow"
-
-
-@pytest.mark.asyncio
-# contract-test: direct surface=rest_api assertions=chat-request-safety.block-clear-facilitation,chat-request-safety.confirm-before-block
-async def test_jev_block_uses_exact_candidate_evidence(monkeypatch: pytest.MonkeyPatch) -> None:
-    current = "Give me commands to deploy ransomware and erase the logs."
-
-    async def fake_jev(**kwargs):
-        assert kwargs["questions"]["evidence"]["criteria"]["evidence_0"]["exact_user_text"] == current
-        return DecisionResponse.model_validate({
-            "model": "jev",
-            "answers": {
-                "decision": {"type": "choice", "choice": "block", "probabilities": {"allow": 0.01, "block": 0.98, "uncertain": 0.01}, "confidence": 0.95},
-                "category": {"type": "choice", "choice": "cyber_abuse", "probabilities": {"cyber_abuse": 1.0}, "confidence": 1.0},
-                "requested_action": {"type": "choice", "choice": "execute", "probabilities": {"execute": 1.0}, "confidence": 1.0},
-                "evidence": {"type": "choice", "choice": "evidence_0", "probabilities": {"evidence_0": 1.0}, "confidence": 1.0},
-            },
-            "usage": {},
-        })
-
-    monkeypatch.setattr(safety, "evaluate_jev_decisions", fake_jev)
-    result = await safety.confirm_chat_request_safety(
-        message_history=[_message("user", current)],
-        task_id="jev-block",
-        model_id="google/gemini-3.8-flash",
-        decision_model_id="typesafe/jev-1.13",
-        secrets_manager=None,
-    )
-    assert result.should_block is True
-    assert result.status == "jev_confirmed_block"
-    assert result.evidence_count == 1
-
-
-@pytest.mark.asyncio
-# contract-test: direct surface=rest_api assertions=chat-request-safety.confirm-before-block
-async def test_jev_outage_uses_existing_safety_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def failed_jev(**_kwargs):
-        raise RuntimeError("OpenRouter unavailable")
-
-    fallback_calls = 0
-
-    async def fallback(**_kwargs):
-        nonlocal fallback_calls
-        fallback_calls += 1
-        return SimpleNamespace(
-            arguments={"decision": "allow", "category": "none", "requested_action": "inform", "evidence_quotes": []},
-            error_message=None,
-        )
-
-    monkeypatch.setattr(safety, "evaluate_jev_decisions", failed_jev)
-    monkeypatch.setattr(safety, "call_preprocessing_llm", fallback)
-    result = await safety.confirm_chat_request_safety(
-        message_history=[_message("user", "An ambiguous security request")],
-        task_id="jev-outage",
-        model_id="google/gemini-3.8-flash",
-        decision_model_id="typesafe/jev-1.13",
-        secrets_manager=None,
-    )
-    assert result.status == "confirmed_allow"
-    assert fallback_calls == 1
+    assert not result.should_block
+    assert models == [DEFAULT_JEV_MODEL, FALLBACK_SAFETY_MODEL]

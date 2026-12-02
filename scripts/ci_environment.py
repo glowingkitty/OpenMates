@@ -2959,9 +2959,6 @@ def run_action(action: str):
             else:
                 if PROVIDER_KEY_ALIASES.intersection(os.environ):
                     raise RuntimeError("Provider aliases are forbidden during candidate startup")
-                if selected_worker_benchmark(os.environ):
-                    benchmark.install_speech_fixture(profile, COMPOSE_PATH.parent)
-                    COMPOSE_PATH.write_text(json.dumps(profile))
                 start_with_evidence(providers)
         else:
             # Compose's wait limit may not bound one-shot dependency startup.
@@ -3264,20 +3261,6 @@ def run_action(action: str):
                 ):
                     raise RuntimeError("Running benchmark worker differs from the admitted layout")
                 identities[service]["queues"] = actual
-                if service == "ai-worker":
-                    benchmark_mounts = [
-                        mount for mount in info["Mounts"]
-                        if mount["Destination"] == benchmark.FIXTURE_TARGET
-                    ]
-                    if (
-                        len(benchmark_mounts) != 1
-                        or benchmark_mounts[0]["RW"]
-                        or Path(benchmark_mounts[0]["Source"]).resolve()
-                        != (COMPOSE_PATH.parent / "ci_worker_speech_fixture.py").resolve()
-                        or benchmark.FIXTURE_MODULE not in info["Config"]["Cmd"]
-                    ):
-                        raise RuntimeError("Running benchmark worker is missing its scoped speech fixture")
-                    evidence["worker_benchmark_speech_safeguard"] = "fixed-geography-fixture"
             elif service == "speech-worker":
                 identities[service]["queues"] = inspect_speech_worker_queues(container)
             elif service == "ai-worker" or service.startswith("ai-worker-"):

@@ -261,10 +261,10 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
   'app_namespace_py': 'audio',
   'app_namespace_ts': 'audio',
   'description': 'Convert explicit user-provided text into short speech audio using an OpenMates '
-                 'voice preset after a required GPT OSS safeguard approval. Do not use this for '
-                 'automatic assistant voice replies, long narration, voice cloning, raw provider '
-                 'voice IDs, impersonation, scams, or deceptive speech. Not for the sound of a '
-                 "video: videos.generate makes a video's voice-over, sound effects and music "
+                 'voice preset after required safety approval from a decision model. Do not use '
+                 'this for automatic assistant voice replies, long narration, voice cloning, raw '
+                 'provider voice IDs, impersonation, scams, or deceptive speech. Not for the sound '
+                 "of a video: videos.generate makes a video's voice-over, sound effects and music "
                  'itself.',
   'description_key': 'app_skills.audio.speak.description',
   'schema': {'properties': {'requests': {'description': 'REQUIRED: Array of explicit '
@@ -11188,7 +11188,7 @@ class AudioAppSkills:
         return self._run_skill("audio", "generate", input_data, prompt_injection_protection=prompt_injection_protection)
 
     def speak(self, input_data: dict[str, Any], *, prompt_injection_protection: bool | None = None) -> dict[str, Any]:
-        """Convert explicit user-provided text into short speech audio using an OpenMates voice preset after a required GPT OSS safeguard approval. Do not use this for automatic assistant voice replies, long narration, voice cloning, raw provider voice IDs, impersonation, scams, or deceptive speech. Not for the sound of a video: videos.generate makes a video's voice-over, sound effects and music itself.
+        """Convert explicit user-provided text into short speech audio using an OpenMates voice preset after required safety approval from a decision model. Do not use this for automatic assistant voice replies, long narration, voice cloning, raw provider voice IDs, impersonation, scams, or deceptive speech. Not for the sound of a video: videos.generate makes a video's voice-over, sound effects and music itself.
 
         Description key: app_skills.audio.speak.description
         Skill: audio/speak

@@ -21725,7 +21725,7 @@
         "audio",
         "speak"
       ],
-      "summary": "Convert explicit user-provided text into short speech audio using an OpenMates voice preset after a required GPT OSS safeguard approval. Do not use this for automatic assistant voice replies, long narration, voice cloning, raw provider voice IDs, impersonation, scams, or deceptive speech.",
+      "summary": "Convert explicit user-provided text into short speech audio using an OpenMates voice preset after required safety approval from a decision model. Do not use this for automatic assistant voice replies, long narration, voice cloning, raw provider voice IDs, impersonation, scams, or deceptive speech.",
       "usages": [
         "apps audio speak [value]"
       ],

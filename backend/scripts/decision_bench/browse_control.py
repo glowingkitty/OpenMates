@@ -16,7 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from backend.apps.ai.processing.content_sanitization import JEV_SAFE_THRESHOLD
+from backend.shared.python_utils.prompt_injection_decisions import SAFE_THRESHOLD as JEV_SAFE_THRESHOLD
 from backend.shared.providers.browser_models import SAFE_QUESTION, SAFE_THRESHOLD
 from backend.shared.python_utils.structured_content_sanitization import JEV_INJECTION_QUESTION
 

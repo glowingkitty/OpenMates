@@ -805,7 +805,7 @@ async def test_workflow_voice_uses_raw_transcript_without_correction_by_default(
 
 # contract-test: supporting surface=gui.web assertions=workflows-ui.mvp.authoring
 @pytest.mark.asyncio
-async def test_workflow_voice_correction_routes_by_language_and_falls_back(
+async def test_workflow_voice_correction_uses_cerebras_with_gemini_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("WORKFLOW_TRANSCRIPT_CORRECTION_ENABLED", "true")
@@ -819,11 +819,6 @@ async def test_workflow_voice_correction_routes_by_language_and_falls_back(
     async def get_secret(path: str, _key: str) -> str:
         requested_secrets.append(path)
         return "test-key"
-
-    async def groq_correct(raw: str, _key: str, language: str | None) -> dict[str, str]:
-        assert language == "en"
-        assert "actually no" in raw
-        return {"corrected_transcript": "Move this workflow to 8:30 Berlin time."}
 
     async def gemini_correct(
         raw: str, _key: str, language: str | None
@@ -843,9 +838,6 @@ async def test_workflow_voice_correction_routes_by_language_and_falls_back(
     socket = Socket()
     socket.app.state.secrets_manager = SimpleNamespace(get_secret=get_secret)
     monkeypatch.setattr(
-        audio_realtime, "correct_workflow_transcript_with_groq", groq_correct
-    )
-    monkeypatch.setattr(
         audio_realtime, "correct_workflow_transcript_with_cerebras", cerebras_correct
     )
     monkeypatch.setattr(
@@ -854,9 +846,9 @@ async def test_workflow_voice_correction_routes_by_language_and_falls_back(
     await audio_realtime._correct_and_send(
         socket, "Move this to 8, actually no, 8:30 Berlin time.", "en", "workflow"
     )
-    assert sent[-1]["correction_model"] == audio_realtime.GROQ_WORKFLOW_CORRECTION_MODEL
+    assert sent[-1]["correction_model"] == audio_realtime.CEREBRAS_WORKFLOW_CORRECTION_MODEL
     assert sent[-1]["transcript"] == "Move this workflow to 8:30 Berlin time."
-    assert requested_secrets == ["kv/data/providers/groq"]
+    assert requested_secrets == ["kv/data/providers/cerebras"]
 
     sent.clear()
     requested_secrets.clear()
@@ -869,28 +861,10 @@ async def test_workflow_voice_correction_routes_by_language_and_falls_back(
     )
     assert requested_secrets == ["kv/data/providers/cerebras"]
 
-    async def unavailable_groq(*_args: object) -> dict[str, str]:
-        raise RuntimeError("Provider unavailable")
-
-    sent.clear()
-    requested_secrets.clear()
-    monkeypatch.setattr(
-        audio_realtime, "correct_workflow_transcript_with_groq", unavailable_groq
-    )
-    await audio_realtime._correct_and_send(
-        socket, "Move this to 8, actually no, 8:30 Berlin time.", "en", "workflow"
-    )
-    assert (
-        sent[-1]["correction_model"]
-        == audio_realtime.CEREBRAS_WORKFLOW_CORRECTION_MODEL
-    )
-    assert requested_secrets == [
-        "kv/data/providers/groq",
-        "kv/data/providers/cerebras",
-    ]
-
     async def unavailable_cerebras(*_args: object) -> dict[str, str]:
-        raise RuntimeError("Provider unavailable")
+        import httpx
+
+        raise httpx.ConnectError("Provider unavailable")
 
     sent.clear()
     requested_secrets.clear()

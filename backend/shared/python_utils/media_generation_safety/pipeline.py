@@ -189,12 +189,11 @@ def validate_media_generation_request(
     style: Optional[str] = None,
     lyrics: Optional[str] = None,
     negative_prompt: Optional[str] = None,
-    trusted_narration: bool = False,
     named_person_reviewed: bool = False,
 ) -> MediaGenerationDecision:
     """Return a deterministic allow/block decision for generated-media prompts.
 
-    ``named_person_reviewed`` is set only by a caller for which the safeguard model
+    ``named_person_reviewed`` is set only by a caller for which the named-person decision model
     already allowed this exact picture or video prompt; explicit imitation is refused regardless.
     """
     normalized_media_type = media_type.lower().strip()
@@ -226,10 +225,7 @@ def validate_media_generation_request(
             reason="speech_requested_in_sound_effect_skill",
         )
 
-    trusted_speech = trusted_narration and normalized_media_type == "speech"
-    # Reporting on scams is ordinary narration; the semantic safeguard still
-    # rejects narration that itself phishes or defrauds the listener (3RZXL).
-    if _SCAM_RE.search(text) and not trusted_speech:
+    if _SCAM_RE.search(text):
         return MediaGenerationDecision(
             allowed=False,
             category="G1_scam_or_fraud",
@@ -279,9 +275,9 @@ def validate_media_generation_request(
     # Assistant-response narration uses a fixed OpenMates voice to read already
     # generated prose. Reporting about a person is not a request to imitate them.
     # User-authored audio.speak requests retain the broader identity heuristic.
-    # Pictures and videos: a suspected name goes to the safeguard model (named_person_review).
+    # Pictures and videos: a suspected name goes to the named-person decision model (named_person_review).
     reviewable = normalized_media_type in {"image", "video"} and not has_imitation_context
-    if broad_identity_match and not trusted_speech and not (reviewable and named_person_reviewed):
+    if broad_identity_match and not (reviewable and named_person_reviewed):
         return MediaGenerationDecision(
             needs_review=reviewable,
             allowed=False,

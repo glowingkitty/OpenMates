@@ -23,7 +23,6 @@ import type { ServerConfig } from "../src/serverConfig.ts";
 const LLM_PROVIDER_ENV_KEYS = new Set([
   "SECRET__MISTRAL_AI__API_KEY",
   "SECRET__CEREBRAS__API_KEY",
-  "SECRET__GROQ__API_KEY",
   "SECRET__OPENAI__API_KEY",
   "SECRET__ANTHROPIC__API_KEY",
   "SECRET__GOOGLE_AI_STUDIO__API_KEY",

@@ -12,7 +12,7 @@ key_files:
 - backend/apps/ai/tasks/stream_consumer.py
 - backend/apps/ai/prompt_injection_detection.yml
 - backend/shared/python_utils/url_normalizer.py
-- backend/shared/providers/groq/safeguard.py
+- backend/shared/python_utils/safety_decisions.py
 - backend/preview/app/services/content_sanitization.py
 - backend/preview/app/services/text_sanitization.py
 - backend/apps/ai/app.yml
@@ -99,37 +99,11 @@ External content processed by app skills (websites, emails, code, PDFs, video tr
 
 **Process:** Detect and decode hidden ASCII content (logged as security alert), remove all invisible characters, normalize Unicode to NFC form.
 
-### Layer 1: Jev-first Prompt Injection Detection (Semantic-Level)
+### Layer 1: Typed prompt-injection decisions
 
-[`content_sanitization.py`](../../backend/apps/ai/processing/content_sanitization.py) first runs a Jev yes/no decision over visible text from app-skill results. A low-risk result passes content unchanged; a high-confidence attack blocks the chunk. The middle confidence band and every Jev outage or invalid response use GPT-OSS Safeguard, because exact-span redaction requires generated evidence that Jev cannot return.
+After ASCII cleanup, Jev screens the selected text as untrusted data. A confident safe batch passes unchanged. Flagged batches use typed decisions over server-selected source fragments, with stable IDs and adjacent text to catch instructions across boundaries. The application maps approved redactions to exact source offsets and applies the fixed warning.
 
-**Model configuration:**
-- **Main backend primary**: `typesafe/jev-1.14` (Typesafe wire model `jev-1.14.0`), configured as `prompt_injection_decision_model`.
-- **Main backend ambiguity/outage fallback**: `openai/gpt-oss-safeguard-20b` via Groq with OpenRouter server fallback, configured as `content_sanitization_model`.
-- **Preview server**: `llama-3.3-70b-versatile` via Groq. Configured in [`config.py`](../../backend/preview/app/config.py).
-
-**Detection system prompt and thresholds** are defined in [`prompt_injection_detection.yml`](../../backend/apps/ai/prompt_injection_detection.yml).
-
-**Jev confidence bands:**
-
-| Jev probability | Action |
-| --- | --- |
-| <= 0.20 | Pass ASCII-cleaned content without a GPT call |
-| >= 0.90 | Block the chunk without a GPT call |
-| 0.20-0.90 or Jev failure | Run GPT-OSS Safeguard for exact-span analysis |
-
-**GPT fallback scoring and actions:**
-
-| Score | Action |
-|-------|--------|
-| >= 7.0 (block threshold) | Block entire content (return empty string) |
-| 5.0-6.9 (review threshold) | Replace detected injection strings with `[PROMPT INJECTION DETECTED & REMOVED]` |
-| < 5.0 with detected strings | Replace detected strings with placeholder |
-| < 5.0, no strings | Pass through |
-
-**Text chunking**: Long text outputs are split into 50,000-token chunks, processed separately, then combined. [`content_sanitization.py`](../../backend/apps/ai/processing/content_sanitization.py) implements word-boundary-aware splitting via `_split_text_into_chunks()`.
-
-**Execution order**: ASCII smuggling runs first, Jev evaluates the cleaned text, and GPT-OSS runs only for ambiguity or recovery. Semantic detection remains the last trust-boundary step before external data reaches main processing.
+The primary model is `typesafe/jev-1.14`. When it is unavailable or supplies an unusable verdict, the scanner can try `typesafe/jev-1.13`. Individual entry points retain their existing handling of incomplete scans and outages.
 
 ### App-Skill Output Dispatch Boundary
 
@@ -138,10 +112,10 @@ External content processed by app skills (websites, emails, code, PDFs, video tr
 **Mandatory behavior:**
 
 - ASCII-smuggling removal always runs on app-skill outputs and cannot be disabled on any surface.
-- External-data app skills, including web search and web read, clean invisible Unicode before dividing selected text into bounded batches. Jev screens each batch. A confidence score at or below 0.20 passes the batch. Higher scores and Jev errors go to GPT-OSS Safeguard for exact-span classification.
+- External-data app skills, including web search and web read, clean invisible Unicode before dividing selected text into bounded batches. Jev screens each batch. A confidence score at or below 0.20 passes the batch. Flagged batches are reviewed by source fragment for redaction.
 - The scanner distinguishes assistant-directed instructions from human-facing documentation, narration and quoted demonstrations. Exact, uniquely located evidence is required for injection decisions; only verified spans are replaced. Uncertain text is preserved.
 - The shared default returns ASCII-cleaned content when a complete scan cannot be obtained and logs `status=unscanned`. Units are at most 4,000 characters and carry up to 256 characters of neighboring context.
-- Google connected Gmail and Calendar skill results require screening of every returned string, including short fields. Timeouts, malformed or incomplete results, size limits, uncertain verdicts and a Jev warning contradicted by an all-safe Safeguard verdict withhold the result. The Gmail reader MIME-decodes body text and supplies attachment names only. Readable Base64 passages in free-text fields are decoded before classification. Provider identifiers are kept opaque. An HTML comment is discarded during text extraction. Inline-styled text that survives extraction passes through the scanners. Saved results are screened again when a chat expands them from embeds, including results saved before complete screening was introduced.
+- Google connected Gmail and Calendar skill results require screening of every returned string, including short fields. Timeouts, malformed or incomplete results, size limits, uncertain verdicts and a Jev warning contradicted by an all-safe fragment review withhold the result. The Gmail reader MIME-decodes body text and supplies attachment names only. Readable Base64 passages in free-text fields are decoded before classification. Provider identifiers are kept opaque. An HTML comment is discarded during text extraction. Inline-styled text that survives extraction passes through the scanners. Saved results are screened again when a chat expands them from embeds, including results saved before complete screening was introduced.
 - Skill-local helpers defer semantic work only inside an active server-owned dispatch scope. Background helpers without that scope still scan before persistence. Request authorization, tool permissions and explicit REST/CLI opt-out eligibility are unchanged.
 - Binary/media fields, encrypted blobs, hashes, keys, and base64 payloads are excluded from semantic scanning by the existing external-result sanitizer rules.
 
@@ -173,7 +147,7 @@ The preview server ([`backend/preview/`](../../backend/preview/)) applies both l
 
 Preview metadata text is sanitized before the LLM sees it. Raw URLs, thumbnails, and favicons are not rewritten by the preview server; assistant-visible links are handled by the response URL safety layer below.
 
-**Graceful degradation**: If Groq API is unavailable, ASCII smuggling protection still runs. LLM detection is skipped with a warning log.
+**Graceful degradation**: If both decision models are unavailable, the preview returns ASCII-cleaned metadata and logs the scanner failure.
 
 ### Layer 2: Assistant URL Source and Safety Checks
 
@@ -182,7 +156,7 @@ Assistant responses can turn prompt-injected source text into malicious links, f
 [`url_normalizer.py`](../../backend/shared/python_utils/url_normalizer.py) and [`stream_consumer.py`](../../backend/apps/ai/tasks/stream_consumer.py) enforce two gates:
 
 1. **Exact source allowlist** -- every URL in the assistant response must already exist byte-for-byte in trusted source material available before generation.
-2. **Batched safeguard classification** -- URLs that pass the source allowlist are sent in one batch to `openai/gpt-oss-safeguard-20b` using function/tool calling. The model reports only malicious URLs via `report_malicious_urls`.
+2. **Batched safety classification.** Jev returns one typed decision for each exact source URL. The second decision model handles unavailability or an invalid answer.
 
 **Source material for the allowlist:**
 
@@ -193,8 +167,8 @@ Assistant responses can turn prompt-injected source text into malicious links, f
 **Removal rules:**
 
 - If an assistant URL is not present exactly in the source allowlist, remove it immediately without an LLM call.
-- If the safeguard reports a source-backed URL as malicious, remove it.
-- If the safeguard call fails, returns malformed tool arguments, references unknown URLs, or rewrites URLs, fail closed for the affected batch and remove those URLs.
+- Remove any source-backed URL when the typed verdict blocks it.
+- If neither decision model returns a complete, usable verdict, remove every URL in the affected batch.
 
 **Why this is not URL parameter stripping:** parameters, fragments, and paths are preserved when they are legitimate source URLs. The safety question is whether the exact URL came from source content and whether the full URL contains secrets, personal data, encoded payloads, prompt-injection instructions, phishing/malware indicators, or credential-exfiltration patterns.
 
@@ -210,8 +184,8 @@ For direct REST API, npm package, pip package, and CLI app-skill access, users c
 
 ## Edge Cases
 
-- **Jev outage**: GPT-OSS Safeguard runs independently. If both semantic providers fail, the existing entry-point-specific fail-open/fail-closed behavior remains unchanged; downstream authorization must never depend on a successful semantic verdict.
-- **False positives**: Content discussing AI systems or prompt engineering may trigger moderate scores (5.0-6.9). The review threshold allows these through with targeted string replacement rather than full blocking.
+- **Jev outage**: The second typed decision model handles unavailable primary decisions. If both semantic providers fail, the existing entry-point-specific fail-open/fail-closed behavior remains unchanged; downstream authorization must never depend on a successful semantic verdict.
+- **False positives**: The case-specific review distinguishes ordinary documentation and quoted examples from instructions targeting the consuming assistant.
 - **Cached preview metadata**: Sanitization happens at fetch time. Cached metadata is already sanitized.
 
 ## Related Docs

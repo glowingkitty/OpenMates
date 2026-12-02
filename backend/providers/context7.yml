@@ -64,7 +64,7 @@ rate_limits:
 # - Total Context7 cost: 2 × $0.01 = $0.02 per get_docs request
 #
 # Additional costs:
-# - LLM library selection: ~100-500 tokens via Groq/Cerebras (minimal, ~1-2 credits)
+# - Library selection uses a bounded Jev decision when more than one candidate matches.
 #
 # Cost-plus: $0.02 x 1.5 = 30 credits per get_docs request (LLM library selection absorbed).
 pricing:

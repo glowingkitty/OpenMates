@@ -12,7 +12,6 @@ import logging
 import re
 import time
 from typing import Awaitable, Callable, Dict, Any, List, Literal, Optional
-import datetime # For current date/time in system prompt
 
 from backend.core.api.app.services.cache import CacheService # Corrected import path
 from backend.core.api.app.services.directus.directus import DirectusService # Added for type hinting and reuse
@@ -103,7 +102,7 @@ from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.apps.ai.processing.parallel_url_safeguard import sanitize_texts_parallel
 from backend.shared.python_utils.url_normalizer import (
     extract_urls_from_text,
-    sanitize_text_urls_with_safeguard,
+    sanitize_text_urls_with_safety_check,
 )
 
 # Import ConfigManager for model provider resolution
@@ -1952,26 +1951,6 @@ async def check_preprocessing_credits(
     return None
 
 
-JEV_GENERATIVE_RECOVERY_MODEL = MERCURY_MODEL
-JEV_GENERATIVE_RECOVERY_SECONDARY = "google/gemini-3.5-flash-lite"
-
-
-async def _recover_jev_preprocessing(
-    result: Optional[LLMPreprocessingCallResult], **request_arguments: Any,
-) -> LLMPreprocessingCallResult:
-    """Keep valid Jev output; use the approved two-model recovery only if absent."""
-    if result is not None:
-        return result
-    logger.info("Jev unavailable; starting bounded Mercury LOW / Gemini Flash Lite recovery")
-    return await call_preprocessing_llm(
-        model_id=JEV_GENERATIVE_RECOVERY_MODEL,
-        fallback_models=[JEV_GENERATIVE_RECOVERY_SECONDARY],
-        reasoning_effort="low",
-        resolve_logical_fallbacks=True,
-        **request_arguments,
-    )
-
-
 async def _select_main_model(
     llm_analysis_args: Dict[str, Any], request_data: AskSkillRequest,
     skill_config: AskSkillDefaultConfig, user_overrides: Optional[UserOverrides],
@@ -2658,7 +2637,7 @@ async def handle_preprocessing(
 
     # The per-message URL safeguard calls are independent; run them concurrently.
     async def _safeguard_one(text: str) -> str:
-        return await sanitize_text_urls_with_safeguard(
+        return await sanitize_text_urls_with_safety_check(
             text,
             secrets_manager=secrets_manager,
             log_prefix=log_prefix,
@@ -2705,14 +2684,6 @@ async def handle_preprocessing(
     # processing, and must never become a routing/first-answer barrier.
     if on_metadata_context_ready:
         on_metadata_context_ready(sanitized_message_history, user_system_language)
-
-    if "preprocess_request_tool" not in base_instructions:
-        logger.error(f"{log_prefix} Missing 'preprocess_request_tool' in base_instructions.")
-        return PreprocessingResult(
-            can_proceed=False,
-            rejection_reason="internal_error_missing_instructions",
-            error_message="Critical preprocessing instructions are missing."
-        )
 
     # Project consent precedes detailed routing and answer-model setup. Only
     # bounded public capabilities and owner-validated names enter this call.
@@ -2959,41 +2930,8 @@ async def handle_preprocessing(
                     rejection_reason="project_routing_unavailable",
                     error_message="Project access could not be checked. Please try again.")
 
-    # Deepcopy the tool definitions to allow modification
-    import copy
-    tool_definition_for_llm = copy.deepcopy(base_instructions["preprocess_request_tool"])
-    if voice_heard_context:
-        # Independent recovery needs the same delivery evidence as Jev. Keep it
-        # outside user/history messages so rich history and turn identity persist.
-        function = tool_definition_for_llm["function"]
-        function["description"] = function.get("description", "") + "\n\n" + voice_heard_context
-
-    # Determine whether this is the first message (no title yet) or a follow-up.
-    # CRITICAL: Use chat_has_title flag from client, NOT message_history length
-    # (message_history can be empty on first request when cache is used)
+    # The client owns the chat title and explicitly tells the server whether it exists.
     is_first_message = not request_data.chat_has_title
-
-    # These fields remain required on the generative fallback schema. The healthy
-    # Jev path intentionally omits title text so main inference can start first.
-    required_fields = [
-        "topic_area",
-        "topic_shift",
-        "harmful_or_illegal",
-        "misuse_risk",
-        "output_language",
-    ]
-    if is_first_message:
-        required_fields.extend(["title", "icon_names"])
-    required_list = tool_definition_for_llm.get("function", {}).get("parameters", {}).get("required", [])
-    for field in required_fields:
-        if field not in required_list:
-            required_list.append(field)
-    logger.info(
-        f"{log_prefix} {'First message' if is_first_message else 'Follow-up'} — "
-        "using one foreground preprocessing call."
-    )
-
-    logger.info(f"{log_prefix} Loaded and potentially modified instruction tool(s) for preprocessing.")
 
     # Load mates_configs from cache (preloaded by main API server at startup)
     # The main API server preloads these into the shared Dragonfly cache during startup.
@@ -3043,22 +2981,6 @@ async def handle_preprocessing(
         logger.warning(f"{log_prefix} Unknown Mate override '{override_mate_id}'; using request or automatic selection.")
     if request_data.mate_id and explicit_mate_source is None:
         logger.warning(f"{log_prefix} Unknown request mate_id '{request_data.mate_id}'; using automatic selection.")
-    if explicit_mate:
-        # The generative fallback must not ask for automatic Mate routing.
-        tool_function = tool_definition_for_llm.get("function", {})
-        parameters = tool_function.get("parameters", {})
-        for field in ("topic_area", "topic_shift"):
-            parameters.get("properties", {}).pop(field, None)
-        parameters["required"] = [
-            field for field in parameters.get("required", [])
-            if field not in ("topic_area", "topic_shift")
-        ]
-        description = tool_function.get("description", "")
-        description = re.sub(r"\nTopic catalogue \(return one ID\):\n\{TOPIC_AREAS_LIST\}\n", "", description)
-        description = re.sub(r"\n- Choose the most specific topic\.[^\n]*\n  textiles_sewing[^\n]*", "", description)
-        description = re.sub(r"\n- On a first message topic_shift[^\n]*\n  same_topic;[^\n]*", "", description)
-        tool_function["description"] = description
-
     # Build a deduplicated map of category -> description from mate configs.
     # Each category corresponds to exactly one mate; we use the mate's description field
     # as the per-category hint so the preprocessing LLM understands precisely what each
@@ -3274,14 +3196,6 @@ async def handle_preprocessing(
     logger.debug(f"{log_prefix} Focus modes with hints: {available_focus_modes_list}")
     logger.debug(f"{log_prefix} App settings/memories metadata: {user_app_settings_and_memories_metadata}")
 
-    # This is recovery after unavailable Jev, independent of other utility chains.
-    preprocessing_model = JEV_GENERATIVE_RECOVERY_MODEL
-
-    # Build dynamic context with categories and available app skills (with descriptions).
-    # Include current date/time so preprocessing LLMs know temporal context.
-    now = datetime.datetime.now(datetime.timezone.utc)
-    date_time_str = now.strftime("%Y-%m-%d %H:%M:%S %Z")
-
     # --- Fetch previous category for follow-up messages ---
     # On follow-up messages, we need the previous category to guide the LLM towards
     # keeping the same mate/category unless the topic has clearly changed.
@@ -3290,26 +3204,11 @@ async def handle_preprocessing(
     if not is_first_message:
         previous_category = await _resolve_previous_category(request_data, cache_service, log_prefix)
 
-    dynamic_context = {
-        "TOPIC_AREAS_LIST": _build_topic_areas_list(),
-        "AVAILABLE_APP_SKILLS": available_skills_list if available_skills_list else [],
-        "AVAILABLE_FOCUS_MODES": available_focus_modes_list if available_focus_modes_list else [],
-        "RECENT_SKILL_ACTIVITY": (
-            "\n".join(f"- {row}" for row in routing_ledger.prompt_rows)
-            if routing_ledger.prompt_rows
-            else "- None recorded"
-        ),
-        "CURRENT_DATE_TIME": date_time_str,
-        "USER_SYSTEM_LANGUAGE": user_system_language,
-        # PREVIOUS_CATEGORY: provided for follow-up messages so the LLM defaults to the
-        # previous category unless the topic has clearly changed. Empty string if unknown.
-        "PREVIOUS_CATEGORY": previous_category or "none (first message or unknown)"
-    }
+    topic_areas = _build_topic_areas_list()
 
     decision_model = getattr(skill_config.default_llms, "decision_model", None)
     early_model_selection: Optional[Dict[str, Any]] = None
     early_steps_emitted = False
-    early_route_failed = False
     if decision_model and (request_data.user_preferences or {}).get("workflow_ai") is not True:
         from backend.apps.ai.processing.jev_preprocessing import decide_app_and_project_routing_with_jev
         if not early_routing or not early_routing.get("early_decisions"):
@@ -3347,13 +3246,12 @@ async def handle_preprocessing(
                     previous_category=previous_category, is_first_message=is_first_message,
                     recent_skill_activity=list(routing_ledger.prompt_rows),
                     conversation_summary=bounded_chat_summary,
-                    topic_areas=dynamic_context["TOPIC_AREAS_LIST"],
+                    topic_areas=topic_areas,
                     skip_mate_routing=explicit_mate is not None,
                     stage_one_only=stage_one_only,
                     precomputed_stage_one=precomputed_stage_one,
                 )
             except Exception as exc:
-                early_route_failed = True
                 logger.warning("%s Early Jev routing unavailable (%s); using existing detailed fallback",
                                log_prefix, type(exc).__name__)
         if early_routing and early_routing.get("early_decisions"):
@@ -3475,7 +3373,6 @@ async def handle_preprocessing(
         except Exception:
             logger.warning("%s Private Project Focus catalog unavailable", log_prefix)
 
-    dynamic_context["AVAILABLE_FOCUS_MODES"] = available_focus_modes_list
     related_work_candidates: List[Dict[str, Any]] = []
     related_discovery_complete = False
     early_decisions_for_context = (early_routing or {}).get("early_decisions") or {}
@@ -3529,7 +3426,7 @@ async def handle_preprocessing(
                 model_id=decision_model, secrets_manager=secrets_manager,
                 message_history=sanitized_message_history,
                 voice_heard_context=voice_heard_context,
-                topic_areas=dynamic_context["TOPIC_AREAS_LIST"],
+                topic_areas=topic_areas,
                 available_skills=[], available_focus_modes=[],
                 available_settings_and_memories={}, recent_skill_activity=list(routing_ledger.prompt_rows),
                 conversation_summary=bounded_chat_summary, previous_category=previous_category,
@@ -3572,7 +3469,7 @@ async def handle_preprocessing(
             arguments=workflow_deterministic_preprocessing_arguments(user_system_language),
             raw_provider_response_summary={"purpose": "workflow_deterministic_preprocessing", "generated_text": False},
         )
-    elif llm_call_result is None and decision_model and not early_route_failed:
+    elif llm_call_result is None and decision_model:
         try:
             logger.info(f"{log_prefix} Firing Jev bounded preprocessing decisions via {decision_model}.")
             from backend.apps.ai.processing.agentic_context import fresh_project
@@ -3615,7 +3512,7 @@ async def handle_preprocessing(
                 secrets_manager=secrets_manager,
                 message_history=sanitized_message_history,
                 voice_heard_context=voice_heard_context,
-                topic_areas=dynamic_context["TOPIC_AREAS_LIST"],
+                topic_areas=topic_areas,
                 available_skills=available_skills_list,
                 available_focus_modes=available_focus_modes_list,
                 available_settings_and_memories=user_app_settings_and_memories_metadata,
@@ -3660,31 +3557,15 @@ async def handle_preprocessing(
         except Exception as exc:
             logger.warning(
                 f"{log_prefix} Jev preprocessing unavailable or unreliable; "
-                f"using independent preprocessing fallback ({type(exc).__name__})."
+                f"typed preprocessing exhausted ({type(exc).__name__})."
             )
 
-    llm_call_result = await _recover_jev_preprocessing(
-        llm_call_result,
-        task_id=f"{request_data.chat_id}_{request_data.message_id}",
-        message_history=sanitized_message_history,
-        tool_definition=tool_definition_for_llm,
-        secrets_manager=secrets_manager,
-        user_app_settings_and_memories_metadata=user_app_settings_and_memories_metadata,
-        dynamic_context=dynamic_context,
-    )
-
-    if llm_call_result.error_message or not llm_call_result.arguments:
-        default_err_msg = "Preprocessing LLM failed to analyze the request or returned no arguments."
-        final_err_msg = llm_call_result.error_message or default_err_msg
-        logger.error(f"{log_prefix} Preprocessing LLM call failed. Model: {preprocessing_model}. Error: {final_err_msg}")
-        raw_response_data: Dict[str, Any] = {"error": final_err_msg}
-        if llm_call_result.raw_provider_response_summary:
-            raw_response_data["provider_response_summary"] = llm_call_result.raw_provider_response_summary
+    if llm_call_result is None or llm_call_result.error_message or not llm_call_result.arguments:
+        logger.error("%s Typed preprocessing returned no usable decisions", log_prefix)
         return PreprocessingResult(
             can_proceed=False,
             rejection_reason="internal_error_llm_preprocessing_failed",
-            error_message=final_err_msg,
-            raw_llm_response=raw_response_data,
+            error_message="Request checks are temporarily unavailable. Please try again.",
         )
 
     llm_analysis_args = llm_call_result.arguments
@@ -3802,16 +3683,10 @@ async def handle_preprocessing(
         misuse_threshold=float(MISUSE_THRESHOLD),
     )
     if safety_candidate:
-        request_safety_model = (
-            getattr(skill_config.default_llms, "request_safety_model", None)
-            or preprocessing_model
-        )
         confirmation = await confirm_chat_request_safety(
             message_history=sanitized_message_history,
             task_id=f"{request_data.chat_id}_{request_data.message_id}",
-            model_id=request_safety_model,
             secrets_manager=secrets_manager,
-            decision_model_id=getattr(skill_config.default_llms, "decision_model", None),
         )
         if confirmation.should_block:
             harmful_candidate = harmful_or_illegal_val >= float(HARM_THRESHOLD)

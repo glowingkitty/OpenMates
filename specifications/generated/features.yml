@@ -167,7 +167,8 @@ features:
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_account_import_scan_endpoint.py
-      unit_test_files: 1
+      - backend/tests/test_account_import_fail_closed.py
+      unit_test_files: 2
     sdk_npm:
       status: implemented
       source: intent
@@ -343,9 +344,9 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 13
+        passing: 14
         failing: 4
-        not_run: 3
+        not_run: 2
         missing: 4
         counted: 24
       failing_tests:
@@ -1222,15 +1223,16 @@ features:
       assertions:
         passing: 11
         failing: 3
-        not_run: 7
-        missing: 9
-        counted: 30
+        not_run: 9
+        missing: 8
+        counted: 31
       failing_tests:
       - frontend/apps/web_app/tests/component-message-input.spec.ts › moves from minimized to expanded interactive states
       - frontend/apps/web_app/tests/example-chat-speech.spec.ts › plays reviewed immutable fixtures while logged out
       - frontend/apps/web_app/tests/voice-first-preflight-order.spec.ts › voice-first chat preflights before persisting its
         speech preference
-      key_tests: []
+      key_tests:
+      - frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
       e2e_tests:
       - frontend/apps/web_app/tests/assistant-speech-availability.spec.ts
       - frontend/apps/web_app/tests/assistant-speech-player.spec.ts
@@ -1238,6 +1240,7 @@ features:
       - frontend/apps/web_app/tests/component-message-input.spec.ts
       - frontend/apps/web_app/tests/components/assistant-speech-action.spec.ts
       - frontend/apps/web_app/tests/example-chat-speech.spec.ts
+      - frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-first-preflight-order.spec.ts
       key_unit_tests:
@@ -1306,15 +1309,17 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 7
+        passing: 8
         failing: 1
-        not_run: 11
+        not_run: 12
         missing: 11
-        counted: 30
+        counted: 32
       failing_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts › completed media helpers debit the real ledger once
         per output including speech
-      key_tests: []
+      key_tests:
+      - backend/tests/test_voice_realtime_turn.py
+      - backend/tests/test_assistant_speech_worker.py
       e2e_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts
       key_unit_tests:
@@ -11458,23 +11463,24 @@ features:
       assertions:
         passing: 17
         failing: 1
-        not_run: 0
+        not_run: 1
         missing: 8
-        counted: 26
+        counted: 27
       failing_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts › completed media helpers debit the real ledger once
         per output including speech
-      key_tests: []
+      key_tests:
+      - backend/tests/test_safety_decisions.py
       e2e_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts
       - frontend/apps/web_app/tests/skill-audio-generate-speak.spec.ts
       - frontend/apps/web_app/tests/skill-audio-speech-models.spec.ts
       key_unit_tests:
       - backend/tests/test_rest_api_audio.py
-      - backend/tests/test_groq_safeguard_structured_output.py
       - backend/tests/test_media_generation_safety.py
       - backend/tests/test_apps_api.py
       - backend/tests/test_main_processor_invalid_tool_calls.py
+      - backend/tests/test_safety_decisions.py
       unit_test_files: 5
     sdk_npm:
       status: not_run

@@ -247,9 +247,6 @@ failures:
   - id: autoplay-blocked
     given: {segment_0: ready, browser_autoplay: rejected}
     expect: {auto_speak_enabled: true, provider_error_shown: false, regeneration: false, tap_to_continue_visible: true, additional_credits: 0}
-  - id: safety-rejects-segment
-    given: {segment_safety_decision: rejected}
-    expect: {mistral_called: false, credits_charged: 0, text_response_continues: true, safe_visible_error: true}
 
 privacy:
   - id: automatic-current-paragraph-provider-payload
@@ -264,7 +261,7 @@ privacy:
     expect: {chat_owner_authorized: true, assistant_message_membership_verified: true, other_user_access: forbidden, developer_api_key_access: forbidden}
   - id: no-cleanup-provider
     given: {speakable_segment_ready: true}
-    expect: {rewrite_llm_called: false, compression_llm_called: false, semantic_safety_may_classify_without_rewriting: true}
+    expect: {rewrite_llm_called: false, compression_llm_called: false, speech_safety_classifier_called: false}
 
 lifecycle:
   - id: delete-message-deletes-paragraph-files
@@ -327,11 +324,10 @@ voxtral_lazy_mistral_generation:
 
 voxtral_safety_before_generation:
 - id: safety-before-generation
-  given: A response paragraph or incrementally released call clause is rejected by the normal deterministic
-    or semantic speech safety decision.
-  when: The speech path considers dispatching that text.
-  then: Neither Mistral nor ElevenLabs receives the rejected text, no speech credits are charged, and a safe
-    visible speech error leaves the canonical text response intact.
+  given: A listener has sufficient credits and hears an OpenMates assistant reply in a live call.
+  when: The assistant releases its first sentence, or the listener later chooses Speak on the stored reply.
+  then: The sentence can be synthesized immediately after deterministic projection and the normal authorization
+    and credit checks. Neither path sends the reply to a speech safety model.
 voxtral_segment_privacy:
 - id: segment-privacy
   given: A permitted stored-message paragraph is ready for speech synthesis.

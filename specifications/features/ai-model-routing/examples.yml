@@ -18,6 +18,11 @@ decision_routing:
     when: The decision is evaluated.
     then: Only Jev is called; Google receives nothing.
 skill_internal_models:
+  - id: context7-matching-preserves-disabled-decision-models
+    assertion_ids: [ai-model-routing.skills.internal-llm-follows-settings]
+    given: Mira asks for library documentation and Context7 returns multiple plausible matching projects.
+    when: The saved chat model is a text generator and Mira disables the primary decision model.
+    then: Library matching uses an eligible typed fallback or the first Context7 result when both decision routes are disabled.
   - id: saved-complex-model-authors-and-judges
     assertion_ids: [ai-model-routing.skills.internal-llm-follows-settings]
     given: The user saved an image-capable model for complex tasks and asks for a picture edit with a stated requirement.
@@ -224,16 +229,16 @@ composer_layout:
     expect: {options: [Drawing, Location, Files], keyboard_operable: true, camera_still_direct: true, audio_still_direct: true}
 
 preprocessing_recovery_policy:
-  - id: jev-unavailable-mercury-output-recovery
+  - id: jev-unavailable-typed-recovery
     assertion_ids: [ai-model-routing.preprocessing.missing-output-recovery]
-    given: Alice sends a request whose answer model is already selected, but Jev cannot complete the preprocessing decisions.
-    when: Direct Mercury 3 low returns no required tool output, and Gemini 3.5 Flash-Lite returns valid routing properties within the remaining deadline.
-    then: Preprocessing succeeds through Flash-Lite without retrying Mercury, inventing properties or changing Alice's selected answer model. A healthy Jev result would have skipped both generative providers.
-  - id: recovery-disabled-does-not-call-lite
+    given: Alice sends a request with an explicit chat model choice and the primary Jev model is unavailable.
+    when: The second decision model returns every required routing and safety answer within the deadline.
+    then: Preprocessing succeeds and the reply uses Alice's chosen chat model.
+  - id: typed-recovery-exhausted
     assertion_ids: [ai-model-routing.preprocessing.missing-output-recovery]
-    given: An output-safety scan explicitly disables retries and its Mercury attempt cannot produce the required result.
-    when: The attempt fails or its deadline expires.
-    then: The operation fails without calling Flash-Lite or fabricating a successful classification.
+    given: Both typed decision models are unavailable when Alice sends a request.
+    when: The preprocessing deadline expires.
+    then: The request shows a retryable error and creates no answer from incomplete routing or safety results.
 
 preprocessing_recovery:
   - id: missing-required-output-uses-configured-fallback

@@ -1,13 +1,10 @@
 """Fixed worker layouts for the protected signed-in voice benchmark."""
 
 from copy import deepcopy
-from pathlib import Path
 
 VOICE_SPEC = "real-inference-web-voice-processing.spec.ts"
 CASES = {f"worker benchmark {name}": name for name in ("baseline", "lite", "standard")}
 BENCHMARK_CASES = frozenset((VOICE_SPEC, title) for title in CASES)
-FIXTURE_MODULE = "--include=ci_worker_speech_fixture"
-FIXTURE_TARGET = "/app/ci_worker_speech_fixture.py"
 
 CORE = "persistence,health_check,server_stats,demo,e2e_tests,push,leaderboard"
 GENERAL = ("email", "user_init", "reminder", "app_social_media")
@@ -61,18 +58,3 @@ def configure_workers(services: dict, template: dict, mode: str, mib: int) -> No
         ] + ["--pool=prefork", f"--queues={queues}", f"--concurrency={slots}", "--prefetch-multiplier=1"]
         worker["mem_limit"] = limit * mib
         services[name] = worker
-
-
-def install_speech_fixture(profile: dict, private: Path) -> Path:
-    """Mount the trusted fixture on the AI worker after protected admission."""
-    source = private / "ci_worker_speech_fixture.py"
-    with source.open("xb") as handle:
-        handle.write(Path(__file__).with_name(source.name).read_bytes())
-    source.chmod(0o644)
-    worker = profile["services"]["ai-worker"]
-    worker["volumes"].append({
-        "type": "bind", "source": str(source), "target": FIXTURE_TARGET,
-        "read_only": True, "bind": {"create_host_path": False},
-    })
-    worker["command"].append(FIXTURE_MODULE)
-    return source

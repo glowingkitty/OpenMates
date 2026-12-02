@@ -12406,14 +12406,6 @@
               "text": "Together AI, OpenAI-संगत एंडपॉइंट पर Kimi K2.6 जैसे थर्ड-पार्टी मॉडल होस्ट करता है। इसका उपयोग केवल तब किया जाता है जब आप Together-होस्टेड मॉडल चुनते हैं। Together आपके चैट संदेशों को क्लाइंट-साइड पर पहले से ही बदले गए PII प्लेसहोल्डर्स के साथ प्राप्त करता है।"
             }
           },
-          "groq": {
-            "heading": {
-              "text": "Groq (अमेरिका, कंटेंट सैनिटाइजेशन)"
-            },
-            "description": {
-              "text": "Groq का उपयोग सर्वर-साइड पर बाहरी कंटेंट (खोज परिणाम और स्क्रैप किए गए वेब पेज) को AI प्रतिक्रियाओं में शामिल करने से पहले साफ़ (sanitize) करने के लिए किया जाता है। Groq वह बाहरी कंटेंट देखता है जिसे हमने आपकी ओर से प्राप्त किया है, न कि आपके चैट संदेश, और उसे कभी पता नहीं चलता कि किस उपयोगकर्ता ने किस कंटेंट के लिए अनुरोध किया था।"
-            }
-          },
           "alibaba": {
             "heading": {
               "text": "Alibaba Cloud (Qwen मॉडल्स)"
@@ -12491,7 +12483,7 @@
               "text": "ElevenLabs (sound effects and text-to-speech)"
             },
             "description": {
-              "text": "ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription, not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs may retain API request data under its own policies."
+              "text": "ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription, not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs may retain API request data under its own policies."
             }
           }
         },
@@ -12873,12 +12865,6 @@
         }
       },
       "groq": {
-        "heading": {
-          "text": "3.12 Groq (बाहरी डेटा प्रसंस्करण)"
-        },
-        "description": {
-          "text": "हम Groq (अमेरिकी कंपनी) का उपयोग LLM अनुरोध प्रसंस्करण के लिए करते हैं जब आप ऐसी क्षमताओं का उपयोग करते हैं जो बाहरी डेटा पुनर्प्राप्त करती हैं, जैसे Brave से खोज परिणाम या ExampleReader से वेबसाइट सामग्री। Groq खोज परिणामों और स्क्रैप किए गए वेब पेजों की वास्तविक सामग्री को देखता है और संसाधित करता है ताकि उन्हें आपकी चैट प्रतिक्रियाओं में शामिल करने से पहले उन्हें साफ किया जा सके। सभी डेटा उपयोगकर्ता पहचानकर्ताओं के बिना साझा किया जाता है - Groq नहीं जानता कि किस विशिष्ट उपयोगकर्ता ने प्रत्येक सामग्री के प्रसंस्करण का अनुरोध किया। यह डेटा साझाकरण केवल तब होता है जब आप ऐसी क्षमताओं का उपयोग करते हैं जो बाहरी डेटा पुनर्प्राप्त करती हैं और उस सामग्री को संसाधित करने की आवश्यकता होती है।"
-        },
         "privacy_policy_link": {
           "text": "Groq गोपनीयता नीति"
         }

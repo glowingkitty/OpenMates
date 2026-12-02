@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any, Mapping, Optional
 
 from backend.core.api.app.utils.secrets_manager import SecretsManager
-from backend.shared.providers.typesafe.client import JevDecisionClient
+from backend.shared.providers.typesafe.client import DecisionResponseInvalid, JevDecisionClient
 from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse, NoulAnswer, ScoreAnswer
+from backend.shared.python_utils.safety_decisions import evaluate_safety_decision
 
 
 async def evaluate_jev_decisions(
@@ -24,6 +25,16 @@ async def evaluate_jev_decisions(
         fixture = jev_response(questions=questions, model=model_id)
         if fixture is not None:
             return fixture
+    if telemetry_purpose in {"preprocess_decision", "postprocess_decision"}:
+        def decode(response: DecisionResponse) -> DecisionResponse:
+            if any(response.answers[key].type != question["type"] for key, question in questions.items()):
+                raise DecisionResponseInvalid("Invalid preprocessing decision types")
+            return response
+
+        return await evaluate_safety_decision(
+            state=state, questions=questions, secrets_manager=secrets_manager,
+            task_id=telemetry_task_id, purpose=telemetry_purpose, decode=decode,
+        )
     client = JevDecisionClient(secrets_manager=secrets_manager, model=model_id, max_retries=max_retries,
                                telemetry_task_id=telemetry_task_id, telemetry_purpose=telemetry_purpose)
     return await client.evaluate(state=state, questions=questions)

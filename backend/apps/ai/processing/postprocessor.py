@@ -456,7 +456,7 @@ async def handle_postprocessing(
         except Exception as exc:
             logger.warning(
                 f"[Task ID: {task_id}] [PostProcessor] Jev decisions unavailable; "
-                f"keeping generative fallback fields ({type(exc).__name__})"
+                f"omitting unavailable decision fields ({type(exc).__name__})"
             )
 
     # Get the post-processing tool definition from base_instructions
@@ -467,11 +467,10 @@ async def handle_postprocessing(
     tool_parameters = postprocess_tool.get("function", {}).get("parameters", {})
     tool_properties = tool_parameters.get("properties", {})
     tool_required = tool_parameters.get("required", [])
-    if jev_decisions is not None:
-        for field in ("harmful_response", "top_recommended_apps_for_user"):
-            tool_properties.pop(field, None)
-            if field in tool_required:
-                tool_required.remove(field)
+    for field in ("harmful_response", "top_recommended_apps_for_user"):
+        tool_properties.pop(field, None)
+        if field in tool_required:
+            tool_required.remove(field)
     if not follow_up_suggestions_enabled or is_sub_chat:
         for field in ("follow_up_app_skill_suggestions", "follow_up_general_suggestions"):
             tool_properties.pop(field, None)
@@ -708,7 +707,7 @@ async def handle_postprocessing(
     raw_top_recommended_apps = (
         jev_decisions["top_recommended_apps_for_user"]
         if jev_decisions is not None
-        else llm_result.arguments.get("top_recommended_apps_for_user", [])
+        else []
     )
     
     # Validate and filter app IDs to ensure only real apps are included
@@ -880,7 +879,7 @@ async def handle_postprocessing(
         harmful_response=(
             jev_decisions["harmful_response"]
             if jev_decisions is not None
-            else llm_result.arguments.get("harmful_response", 0.0)
+            else 0.0
         ),
         top_recommended_apps_for_user=validated_app_ids[:5],  # Limit to 5 and use validated IDs
         chat_summary=postproc_chat_summary,  # Updated summary including latest exchange (may be None)

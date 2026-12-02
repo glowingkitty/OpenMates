@@ -167,7 +167,7 @@ from backend.apps.ai.processing.url_validator import (
 )
 from backend.shared.python_utils.url_normalizer import (
     extract_urls_from_content,
-    sanitize_text_urls_with_safeguard,
+    sanitize_text_urls_with_safety_check,
 )
 from backend.shared.python_utils.markdown_links import iter_markdown_links
 from backend.shared.python_utils.learning_mode import (
@@ -12459,7 +12459,7 @@ async def _consume_main_processing_stream(
                 "tool_calls_info": tool_calls_info or [],
             }
         )
-        cleaned_response = await sanitize_text_urls_with_safeguard(
+        cleaned_response = await sanitize_text_urls_with_safety_check(
             aggregated_response,
             secrets_manager=secrets_manager,
             log_prefix=log_prefix,

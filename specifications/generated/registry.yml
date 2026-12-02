@@ -19,7 +19,7 @@ specifications:
     version: 1
     status: draft
     path: architecture/app-skill-execution
-    fingerprint: fa3fc1d925dd6efe8d38d6b4dbb5f442500f04b1f99b6681435c21cdd2341bc8
+    fingerprint: 8515fe2d755c8841d3940e42de338c4260074b9e30ff8a2f113a33e538cf0e0c
     required_applies_to:
     - rest_api
     - cli
@@ -167,7 +167,7 @@ specifications:
     version: 14
     status: approved
     path: features/ai-model-routing
-    fingerprint: ad9cc3324069e36e26e392f05c836e6e677e1aa4a0e59e2eb67a0211da97bae1
+    fingerprint: 16314b8a659d2ce6397a64cb127ac1fa3291cb51e781e7438bcb961681d725ba
     required_applies_to:
     - rest_api
     - cli
@@ -225,7 +225,7 @@ specifications:
     version: 1
     status: approved
     path: features/app-skills/audio-speak
-    fingerprint: f892b48af9c473e5e0733bfe720b4a244d37530c1f8ae023bf698ebf94a8d605
+    fingerprint: 2c776fa995dbff2c1b7d8f553217e0c8256681d66c9ecd6e1e3ed76f04f884b7
     required_applies_to:
     - rest_api
     - cli
@@ -509,7 +509,7 @@ specifications:
     version: 1
     status: draft
     path: features/app-skills/web-search
-    fingerprint: 84a5178658b821f1f22fe23489cc5ca8f9874f2ebb48ff74316db1482e479833
+    fingerprint: b80a73546ea5dfcd6822a1e80a0902331ae9a1d6a9a1e6d03300103d8d9c29ea
     required_applies_to:
     - rest_api
     - cli
@@ -627,7 +627,7 @@ specifications:
     version: 10
     status: approved
     path: features/assistant-response-speech
-    fingerprint: 2a5472aa3098534629b5f5b524dc120b8241270ef70fafaa21d5686add0beb8d
+    fingerprint: 1874fec3666777f68fc791df3201ee538eee9f0f68e6c4a0eeb2aa91b4e83dd5
     required_applies_to:
     - rest_api
     - cli
@@ -1196,7 +1196,7 @@ specifications:
     version: 1
     status: draft
     path: features/wikipedia-mentions
-    fingerprint: c780b89843f481502f8f0fdb5c239cce1e44eb9909ecae249d1a96f918480674
+    fingerprint: 777aaa0217bf039859083115aafc0c77786cdaf3cdfc4d56ea9c97b62a07f94a
     required_applies_to:
     - rest_api
     - cli
@@ -1525,7 +1525,7 @@ assertions:
     specification: architecture.app-skill-execution@1
     specification_id: architecture.app-skill-execution
     type: security
-    fingerprint: a95a8c9fb45205125dd94d4d6b67572b918e36ea07268764563b3530312bf4d5
+    fingerprint: c4054af4f2fc901a12298ff3566119ef447a57eaa02551577e571a4172b70f45
     required_applies_to:
     - rest_api
     - cli
@@ -1549,7 +1549,7 @@ assertions:
     specification: architecture.app-skill-execution@1
     specification_id: architecture.app-skill-execution
     type: failure
-    fingerprint: 4013cfc9c2a5bf6a7f0e3db823b1acc55bfda607ab5a790212c4773330b08bf4
+    fingerprint: 26d65146d228e2caf6532ee868ba2ee853ef6cd1a98978e562634922b9444443
     required_applies_to:
     - rest_api
     - cli
@@ -1645,7 +1645,7 @@ assertions:
     specification: architecture.app-skill-execution@1
     specification_id: architecture.app-skill-execution
     type: security
-    fingerprint: 527a6d85d08caa5f207f6f978cd1b958299998ade18c9d704a30f33b7d1fa4b9
+    fingerprint: b16b9cd33ce6a42cc9270ecfc14577544b968eab3ff1d1ca926088e563905b0d
     required_applies_to:
     - rest_api
     - cli
@@ -1657,7 +1657,7 @@ assertions:
     specification: architecture.app-skill-execution@1
     specification_id: architecture.app-skill-execution
     type: failure
-    fingerprint: 34de8a74814c91de9438b4b939b269d08b5617007b168c384051649c717c4460
+    fingerprint: 50c8d92848816b78f58365c570664a740e12ff7d420ad1c4f126ab55279abae1
     required_applies_to:
     - rest_api
     - cli
@@ -1681,7 +1681,7 @@ assertions:
     specification: architecture.app-skill-execution@1
     specification_id: architecture.app-skill-execution
     type: behavior
-    fingerprint: 74017c04540c00d5f52ca5e4bd913b24224a37bad09f16dce0c812b76f0a4ccd
+    fingerprint: 7e6b10c3a12c5b4f477f323730e8302c73ef281d3942cb77b4413303a9bfb405
     required_applies_to:
     - rest_api
     - cli
@@ -3523,7 +3523,7 @@ assertions:
     specification: feature.ai-model-routing@14
     specification_id: feature.ai-model-routing
     type: privacy
-    fingerprint: 098f40ff52e275473f1bc56fc5f460bbbf284628abd40867f11c57b53b7b0f89
+    fingerprint: 1c8a310881e6080995b5d02af1ca879fcf55577dddbdb35509afe0aa5f147680
     required_applies_to:
     - rest_api
     - cli
@@ -3583,7 +3583,7 @@ assertions:
     specification: feature.ai-model-routing@14
     specification_id: feature.ai-model-routing
     type: failure
-    fingerprint: b56a22db2a9119afdebc4dee7cf040fb1e722482c13df6e6a0dc518bc7a316c2
+    fingerprint: 2bff9e1668f0c913b2d6eda1aa36a4bedd1328c7295ddaef1a95f934726bc674
     required_applies_to:
     - rest_api
     - cli
@@ -3643,7 +3643,7 @@ assertions:
     specification: feature.ai-model-routing@14
     specification_id: feature.ai-model-routing
     type: parity
-    fingerprint: 68dfecee6f072b3ed04063c67e35ddb1aad5e6faa2a9b5773dda61749d23c819
+    fingerprint: 898de7ba7d841ed75f370594bfb3b6573de18d92a1b37170de16875d0d3b1e79
     required_applies_to:
     - rest_api
     - cli
@@ -4293,7 +4293,7 @@ assertions:
     specification: feature.app-skill.audio-speak@1
     specification_id: feature.app-skill.audio-speak
     type: security
-    fingerprint: 0446e44d65d11ef1c5efd41e5af23b57b01e244788c5d9aa96290198dee2eb5e
+    fingerprint: 7c795a0aef2617580f91e4fe0c4ed3d52e9d82890e651e371f02cc7eb976ddbb
     required_applies_to:
     - rest_api
     - cli
@@ -4305,7 +4305,7 @@ assertions:
     specification: feature.app-skill.audio-speak@1
     specification_id: feature.app-skill.audio-speak
     type: security
-    fingerprint: d7f28e75c35784ba5cac0a55460fad00b9d746b82c5d9f80fcf9e461afefc282
+    fingerprint: 389feee99b99e41f2bd024e2071d4b9dfd17d6a6d720c7adca5babadb087ca13
     required_applies_to:
     - rest_api
     - cli
@@ -4401,7 +4401,7 @@ assertions:
     specification: feature.app-skill.audio-speak@1
     specification_id: feature.app-skill.audio-speak
     type: parity
-    fingerprint: fe281cf3605ba68c56dfdfb7afd6c12668fa2ddb6b68f7bfea5d1baaa625b78e
+    fingerprint: e5a97ac92da770fbdf80fcadaae4ca45b8a18f446426635268be675c8c8b7935
     required_applies_to:
     - rest_api
     - cli
@@ -7448,7 +7448,7 @@ assertions:
     specification: feature.app-skill.web-search@1
     specification_id: feature.app-skill.web-search
     type: invariant
-    fingerprint: 03f85413e55167f641bdcfe05c9797a6eccc765ea90449838827fdf74b97ab9f
+    fingerprint: 2d864b0f587e39e4e2649186cb1168878c9f5de9db35a79c2d9cbfc95cbc9060
     required_applies_to:
     - rest_api
     - cli
@@ -8507,7 +8507,7 @@ assertions:
     specification: feature.assistant-response-speech@10
     specification_id: feature.assistant-response-speech
     type: privacy
-    fingerprint: 413acdbe620c7274a9fd7b311423b5fcaf72d4816bbebfc3ede8e8cbca6a5ab7
+    fingerprint: cf3d1b2ce61db812e92afc1d215dbaf7d2d6a96d304e042cd4ae693fcdd60f70
     required_applies_to:
     - rest_api
     - cli
@@ -8517,7 +8517,7 @@ assertions:
     specification: feature.assistant-response-speech@10
     specification_id: feature.assistant-response-speech
     type: invariant
-    fingerprint: adb13f975bd57ca222ca5858b81ef9fa895a354406cfe527a451d6a12b9ca926
+    fingerprint: 474c4436da1068537b08cdbe394222b4d6cf8b1d0d290ed8cdddde52db9f08ca
     required_applies_to:
     - rest_api
     - cli
@@ -8617,7 +8617,7 @@ assertions:
     specification: feature.assistant-response-speech@10
     specification_id: feature.assistant-response-speech
     type: failure
-    fingerprint: 1067558cb045a7c6a449a32021cbdce66231c173c86f193e999425556cf35264
+    fingerprint: 8c1d58323bf626f92830b029af488e2488d46497e4058c851e401b1b5b7d5781
     required_applies_to:
     - rest_api
     - cli
@@ -8657,7 +8657,7 @@ assertions:
     specification: feature.assistant-response-speech@10
     specification_id: feature.assistant-response-speech
     type: security
-    fingerprint: 55b12c69fc2eace58c65552443f1cd2f362fbe9d063d9bee80002ddeb0bd5d5c
+    fingerprint: bf2a3417e47918730e0d6e809bccc0e213573874c21023c82ecda05e82fbe3b9
     required_applies_to:
     - rest_api
     - cli
@@ -8667,7 +8667,7 @@ assertions:
     specification: feature.assistant-response-speech@10
     specification_id: feature.assistant-response-speech
     type: security
-    fingerprint: 063486e7469068605dc891e9d7ba17e24071cd820f00a26d530571a8bb3b4f30
+    fingerprint: 9100b29b707cfe0ac3ad08762fcb76280e211ab975fdd4ea8d20d343786d74f7
     required_applies_to:
     - rest_api
     - cli
@@ -8697,7 +8697,7 @@ assertions:
     specification: feature.assistant-response-speech@10
     specification_id: feature.assistant-response-speech
     type: failure
-    fingerprint: 892387caa5bb52202af1c0a2ee91281a96d1cabdf4a9cdf47d9e112441ee7f45
+    fingerprint: 42cb64e50652d3f846c1528dd842e57cfdf74b349d8d33b08fe327173d04d5a4
     required_applies_to:
     - rest_api
     - cli
@@ -8717,7 +8717,7 @@ assertions:
     specification: feature.assistant-response-speech@10
     specification_id: feature.assistant-response-speech
     type: parity
-    fingerprint: 601248a978de64aa98e2a63f5a998c133dab6b11cc0585002d036e6af921e255
+    fingerprint: d591b32df9d166f853894ddc39896cf2cdbc252d3fdb3a027e34dfe59376f31b
     required_applies_to:
     - rest_api
     - cli
@@ -16818,7 +16818,7 @@ assertions:
     specification: feature.wikipedia-mentions@1
     specification_id: feature.wikipedia-mentions
     type: security
-    fingerprint: a0e9dbcaf0812c131c9b2ae1fec74dd78fabaaefa32650353bee5f8d25ddb5fc
+    fingerprint: 6761df0e8947388472e3a47b9ad45a53706160fc22d97881e985d75364eea1a1
     required_applies_to:
     - rest_api
     - cli
@@ -16866,7 +16866,7 @@ assertions:
     specification: feature.wikipedia-mentions@1
     specification_id: feature.wikipedia-mentions
     type: parity
-    fingerprint: d866dd6d11781d02d331b6c09b6699aed6420ed530ae59c6fd5e8123606240ed
+    fingerprint: 94142874979a38b69974aff5dbbe4d6861ba1b54cf9f2c966cc68fb19e0c875d
     required_applies_to:
     - rest_api
     - cli

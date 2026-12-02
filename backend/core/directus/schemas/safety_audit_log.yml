@@ -61,7 +61,7 @@ safety_audit_log:
     safeguard_reasoning:
       type: text
       nullable: true
-      note: "gpt-oss-safeguard chain-of-thought reasoning (truncated)"
+      note: "Legacy reasoning field retained for existing audit rows"
 
     provider:
       type: string

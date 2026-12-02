@@ -2,7 +2,7 @@
 
 > **Status:** Initial rollout — Strict stance. Revisit after production data.
 > **Loaded by:** `backend/shared/python_utils/image_safety/policy.py` at API process start.
-> **Consumed by:** `openai/gpt-oss-safeguard-20b` on Groq during the reasoning step of the image safety pipeline.
+> **Consumed by:** Jev and the typed fallback during image generation moderation.
 > **Update workflow:** edit this file → PR → code review → deploy. Every change creates a git history entry that serves as the audit trail for policy decisions.
 > **Architecture:** see `docs/architecture/image-safety-pipeline.md`
 

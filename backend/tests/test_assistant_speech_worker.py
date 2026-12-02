@@ -78,10 +78,6 @@ def test_live_mock_marker_context_is_server_validated_and_required_by_the_speech
 async def test_generates_one_encrypted_asset_and_records_exact_submitted_characters_without_segment_billing() -> None:
     calls: list[tuple[str, object]] = []
 
-    async def safety_check(*, text: str) -> dict[str, object]:
-        calls.append(("safety", text))
-        return {"approved": True}
-
     async def provider_generate(*, text: str, voice_profile: dict[str, object]) -> dict[str, object]:
         calls.append(("provider", text))
         assert voice_profile == {"profile_id": "mate-a-v1", "provider": "elevenlabs"}
@@ -104,14 +100,13 @@ async def test_generates_one_encrypted_asset_and_records_exact_submitted_charact
             "speakable_text": "First paragraph.",
         },
         voice_profile={"profile_id": "mate-a-v1", "provider": "elevenlabs"},
-        safety_check=safety_check,
+
         provider_generate=provider_generate,
         store_encrypted=store_encrypted,
         record_submission=record_submission,
     )
 
     assert calls == [
-        ("safety", "First paragraph."),
         ("provider", "First paragraph."),
         ("submission", len("First paragraph.")),
         ("store", b"segment-mp3"),
@@ -298,44 +293,9 @@ async def test_legacy_committed_aggregate_is_not_billed_again() -> None:
     assert manifest["billing_settled_characters"] == 29
 
 
-# contract-test: direct surface=rest_api assertions=assistant-speech.safety.provider-after-approval,assistant-speech.failure.nonblocking-visible-resumable
-@pytest.mark.asyncio
-async def test_safety_rejection_does_not_call_provider_storage_or_billing() -> None:
-    called = False
-
-    async def safety_check(*, text: str) -> dict[str, object]:
-        assert text == "Rejected paragraph."
-        return {"approved": False, "safe_error": "Speech is unavailable for this paragraph."}
-
-    async def must_not_run(**_kwargs):
-        nonlocal called
-        called = True
-        raise AssertionError("rejected speech must not reach a side-effect dependency")
-
-    result = await generate_speech_segment(
-        segment={"segment_id": "segment-1", "speakable_text": "Rejected paragraph."},
-        voice_profile={"profile_id": "mate-a-v1"},
-        safety_check=safety_check,
-        provider_generate=must_not_run,
-        store_encrypted=must_not_run,
-        record_submission=must_not_run,
-    )
-
-    assert called is False
-    assert result == {
-        "segment_id": "segment-1",
-        "status": "error",
-        "error": "Speech is unavailable for this paragraph.",
-        "retryable": False,
-    }
-
-
 # contract-test: direct surface=rest_api assertions=assistant-speech.billing.segment-success-once,assistant-speech.failure.nonblocking-visible-resumable
 @pytest.mark.asyncio
 async def test_provider_failure_records_no_billable_characters() -> None:
-    async def safety_check(**_kwargs) -> dict[str, object]:
-        return {"approved": True}
-
     async def provider_generate(**_kwargs) -> dict[str, object]:
         raise RuntimeError("provider unavailable")
 
@@ -349,7 +309,7 @@ async def test_provider_failure_records_no_billable_characters() -> None:
         await generate_speech_segment(
             segment={"segment_id": "segment-2", "speakable_text": "Bill me."},
             voice_profile={"profile_id": "mate-a-v1"},
-            safety_check=safety_check,
+
             provider_generate=provider_generate,
             store_encrypted=store_encrypted,
             record_submission=record_submission,
@@ -414,8 +374,7 @@ async def test_real_segment_task_reuses_ready_redelivery_and_links_the_decryptab
         return {"files": {"original": {"s3_key": "private/key"}}, "aes_key": "key", "aes_nonce": "nonce", "vault_wrapped_aes_key": "wrapped"}
 
     async def fake_safety(**_kwargs):
-        assert _kwargs["trusted_narration"] is True
-        return type("Decision", (), {"approved": True, "user_facing_message": ""})()
+        raise AssertionError("Assistant speech must not be classified")
 
     class Provider:
         def __init__(self, **_kwargs):
@@ -861,7 +820,7 @@ async def test_cancellation_after_storage_deletes_the_new_upload_before_worker_e
         return {"files": {}}
 
     async def fake_safety(**_kwargs):
-        return type("Decision", (), {"approved": True, "user_facing_message": ""})()
+        raise AssertionError("Assistant speech must not be classified")
 
     class Provider:
         def __init__(self, **_kwargs):
@@ -973,7 +932,7 @@ async def test_final_ready_requires_claim_lease_and_version_and_compensates_when
         return {"files": {}}
 
     async def fake_safety(**_kwargs):
-        return type("Decision", (), {"approved": True, "user_facing_message": ""})()
+        raise AssertionError("Assistant speech must not be classified")
 
     class Provider:
         def __init__(self, **_kwargs):

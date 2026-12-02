@@ -147,7 +147,6 @@ async def test_rich_turn_requires_real_image_search_output_before_prose(isolated
     from backend.shared.python_utils.markdown_links import iter_markdown_links
     from backend.apps.ai.assistant_speech.projection import project_final_voice_clauses
     from backend.shared.python_utils import url_normalizer
-    from backend.shared.providers.groq.safeguard import GroqSafeguardClient
     from backend.apps.ai.processing.url_validator import check_url_status
 
     admitted = request(fixture.RICH_REQUEST)
@@ -183,10 +182,9 @@ async def test_rich_turn_requires_real_image_search_output_before_prose(isolated
         "results_toon": encode({key: value for key, value in image_result.items() if key != "embed_ref"})}}]
     sources = url_normalizer.extract_urls_from_content({"message_history": [], "tool_calls_info": tool_calls_info})
     assert source_url in sources
-    monkeypatch.setattr(url_normalizer, "_get_safeguard_client", GroqSafeguardClient)
-    assert await url_normalizer.sanitize_text_urls_with_safeguard(response, allowed_source_urls=sources) == response
+    assert await url_normalizer.sanitize_text_urls_with_safety_check(response, allowed_source_urls=sources) == response
     assert (await check_url_status(source_url))["is_valid"] is True
-    without_source = await url_normalizer.sanitize_text_urls_with_safeguard(response, allowed_source_urls=set())
+    without_source = await url_normalizer.sanitize_text_urls_with_safety_check(response, allowed_source_urls=set())
     assert f"[the source]({source_url})" not in without_source
     spoken = project_final_voice_clauses(response)
     assert any("Here are the images I found" in clause for clause in spoken)
@@ -210,7 +208,6 @@ def test_rich_fixture_never_invents_refs_from_missing_or_unrelated_tool_data(nam
 @pytest.mark.parametrize("missing_guard", [None, *GUARDS])
 async def test_url_provider_substitutes_require_every_guard_and_exact_public_fixture(isolated, monkeypatch, missing_guard):
     from backend.shared.testing.voice_call_fixture import VOICE_RICH_SOURCE_URL
-    from backend.shared.providers.groq.safeguard import GroqSafeguardClient
     from backend.apps.ai.processing import url_validator
 
     if missing_guard:
@@ -227,14 +224,20 @@ async def test_url_provider_substitutes_require_every_guard_and_exact_public_fix
             return SimpleNamespace(status_code=404)
 
     monkeypatch.setattr(url_validator.httpx, "AsyncClient", lambda **kwargs: HTTPClient())
-    client = GroqSafeguardClient()
-    report = await client.report_malicious_urls(urls=[VOICE_RICH_SOURCE_URL], assistant_response="fixture")
+    from backend.shared.providers.typesafe.client import DecisionProviderUnavailable
+    from backend.shared.python_utils import safety_decisions, url_normalizer
+
+    async def unavailable(**_kwargs):
+        raise DecisionProviderUnavailable("test decision provider unavailable")
+
+    monkeypatch.setattr(safety_decisions, "evaluate_safety_decision", unavailable)
+    text = f"Read {VOICE_RICH_SOURCE_URL}."
+    result = await url_normalizer.sanitize_text_urls_with_safety_check(text)
     status = await url_validator.check_url_status(VOICE_RICH_SOURCE_URL)
-    assert report.all_urls_safe is (missing_guard is None)
+    assert (result == text) is (missing_guard is None)
     assert status["is_valid"] is (missing_guard is None)
     unrelated_url = VOICE_RICH_SOURCE_URL + "?private=do-not-allow"
-    report = await client.report_malicious_urls(urls=[unrelated_url], assistant_response="fixture")
-    assert report.all_urls_safe is False and unrelated_url in report.malicious_urls
+    assert await url_normalizer.sanitize_text_urls_with_safety_check(unrelated_url) == "[link removed]"
     assert (await url_validator.check_url_status(unrelated_url))["is_valid"] is False
 
 

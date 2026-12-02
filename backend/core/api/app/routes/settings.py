@@ -93,7 +93,6 @@ ISSUE_REPORT_TITLE_MAX_CHARS = 5_000
 LLM_PROVIDER_ENV_KEYS = (
     "SECRET__MISTRAL_AI__API_KEY",
     "SECRET__CEREBRAS__API_KEY",
-    "SECRET__GROQ__API_KEY",
     "SECRET__OPENAI__API_KEY",
     "SECRET__ANTHROPIC__API_KEY",
     "SECRET__GOOGLE_AI_STUDIO__API_KEY",
@@ -105,7 +104,6 @@ LLM_PROVIDER_ENV_KEYS = (
 LLM_PROVIDER_VAULT_PATHS = (
     "kv/data/providers/mistral_ai",
     "kv/data/providers/cerebras",
-    "kv/data/providers/groq",
     "kv/data/providers/openai",
     "kv/data/providers/anthropic",
     "kv/data/providers/google_ai_studio",
@@ -6740,7 +6738,7 @@ async def import_chat(
     """
     Import one or more chats from a parsed YAML export file.
 
-    Each message is safety-scanned via gpt-oss-safeguard-20b on OpenRouter
+    Each message is safety-scanned by the typed decision service
     before being stored. Blocked messages are replaced with a visible
     placeholder. The user is charged for input tokens consumed by non-blocked
     chats only.

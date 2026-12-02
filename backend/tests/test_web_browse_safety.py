@@ -30,7 +30,7 @@ async def test_strict_scope_uses_the_supplied_accounting_evaluator_and_never_gen
         )
     )
     forbidden = AsyncMock(side_effect=AssertionError("Unmetered fallback was invoked"))
-    monkeypatch.setattr(classifier, "call_preprocessing_llm", forbidden)
+    monkeypatch.setattr(classifier, "injection_probability", forbidden)
     with strict_output_safety(evaluator):
         result = await safety.sanitize_app_skill_output(
             {"text": "An observed public fact."},

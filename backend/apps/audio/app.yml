@@ -345,7 +345,7 @@ skills:
       expose_post: true
     preprocessor_hint: >
       Convert explicit user-provided text into short speech audio using an
-      OpenMates voice preset after a required GPT OSS safeguard approval. Do not
+      OpenMates voice preset after required safety approval from a decision model. Do not
       use this for automatic assistant voice replies, long narration, voice
       cloning, raw provider voice IDs, impersonation, scams, or deceptive speech.
       Not for the sound of a video: videos.generate makes a video's voice-over, sound effects and music itself.

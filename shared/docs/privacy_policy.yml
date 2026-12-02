@@ -540,6 +540,8 @@ provider_groups:
         used_for:
           - direct bounded request routing, model-tier, skill, focus-mode, language, and metadata decisions
           - direct request-safety, response-safety, and prompt-injection classification
+          - safety decisions for user-authored speech, composed video narration, generated pictures and reference images
+          - named-person and source-backed link safety decisions
           - direct optional relevance ranking for supported public search results
           - direct optional shopping visual matching, only when reference images are provided
           - deciding whether text-only composer dictation needs transcript correction
@@ -548,6 +550,9 @@ provider_groups:
         data_shared:
           - Bounded recent chat context with PII placeholders substituted client-side
           - External text being checked for prompt injection, without OpenMates user identifiers
+          - Requested speech text and stock voice settings for user-authored speech and composed video narration
+          - Prompts and prepared reference or generated images for image generation safety, and named-person request text for picture or video review
+          - Exact source-backed links and bounded text needed for URL safety, plus imported chat messages selected for safety scanning
           - Short raw transcript parts and the detected language when available, without the recording audio or OpenMates user identifiers. Transcript parts can contain personal data. The dictation check uses TypeSafe directly.
           - User-stated relevance criteria, search parameters, and minimized public result metadata, without OpenMates user identifiers
           - Caller-supplied ai.decide state, instructions, criteria, and inline image content; send only information needed for the decision, since image bytes and raw API inputs are not protected by typed-message placeholder substitution
@@ -574,12 +579,16 @@ provider_groups:
           - Gemini image generation and editing
           - Gemini Omni video generation
           - screenshot-to-HTML conversion
+          - bounded image generation safety fallback through Google's Decisions API
+          - structured extraction of contents and glossary entries from selected uploaded PDF pages
         data_shared:
           - Chat messages with PII placeholders substituted client-side
           - Raw voice transcript and language hint for transcript correction; the audio itself is not sent to Google for this step
           - Raw microphone audio, submitted call text, and permitted chat context for Gemini Live voice calls
           - Image or video prompts, generation settings, and reference images when those features are used
           - Uploaded screenshot and generated code inputs needed for screenshot-to-HTML conversion
+          - Prepared JPEG and request text if the primary image generation safety decision is unavailable
+          - Text of selected contents or glossary pages for PDF structure extraction
           - Note: Raw transcripts, reference images, and screenshots are not protected by typed-message placeholder substitution and may contain personal data
           - Note: Google's paid Gemini API terms say prompts and outputs are not used to improve its products, but they may be logged for a limited abuse-monitoring period; Google's current abuse-monitoring documentation states 55 days
       google_vertex_maas:
@@ -600,14 +609,9 @@ provider_groups:
         privacy_policy: https://groq.com/privacy-policy
         location: US
         used_for:
-          - server-side sanitization of external content (search results) before inclusion in chat responses
-          - safety classification of audio.speak text before ElevenLabs text-to-speech generation
-          - extracting the chapter list from the contents pages of an uploaded PDF that has no built-in outline
+          - fallback generation of questions and related topics for the Wikipedia learning panel
         data_shared:
-          - External content retrieved from search providers (Brave) for processing and sanitization
-          - Text requested for audio.speak text-to-speech when that skill is invoked
-          - Text of up to a few contents pages of an uploaded PDF, only when the PDF has no built-in outline
-          - No user identifiers; Groq does not know which user requested each piece of content or speech sample
+          - Selected public Wikipedia article text, language and title without OpenMates user identifiers
       alibaba:
         privacy_policy: https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-privacy-policy
         location: Hong Kong
@@ -695,7 +699,7 @@ provider_groups:
           - Requested speech text, voice preset, accent, style, speed, and output settings when audio.speak passes the required safeguard
           - Speakable assistant reply text and curated voice settings during voice calls; microphone audio is sent to Mistral for transcription, not ElevenLabs
           - Generated call audio is streamed transiently and is not saved as an OpenMates audio asset; ElevenLabs may retain API request data under its own policies
-          - Note: audio.speak text is checked by the Groq safeguard before ElevenLabs is called; rejected requests are not sent to ElevenLabs and are not charged generation credits
+          - Note: audio.speak text is checked by a Jev safety decision before ElevenLabs is called; rejected requests are not sent to ElevenLabs and are not charged generation credits
 
   # =====================================================================
   # Group E — 3D model generation. Only used when you invoke a 3D skill.
