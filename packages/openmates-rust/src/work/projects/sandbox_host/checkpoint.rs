@@ -1,4 +1,5 @@
 //! Authenticated working-state checkpoints shared by successive Project sandboxes.
+use super::media::{MediaPlaceholder, SavedMedia};
 use super::tree::{Entry, ProjectTree};
 use super::*;
 use std::collections::BTreeMap;
@@ -8,11 +9,14 @@ const FORMAT_VERSION: u8 = 1;
 const FORMAT_CONTEXT: &[u8] = b"openmates-project-sandbox-checkpoint-v1";
 const MAX_CHECKPOINT_PLAINTEXT: usize = 40 * 1024 * 1024;
 const MAX_CHECKPOINT_WIRE: usize = 56 * 1024 * 1024;
+const MAX_MEDIA_CACHE_BYTES: usize = 18 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
 struct Checkpoint {
     version: u8,
     files: BTreeMap<String, SavedFile>,
+    #[serde(default)]
+    media: BTreeMap<String, SavedMedia>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -44,7 +48,7 @@ impl ProjectTree {
         let scope = self.checkpoint_scope()?;
         let key = crypto::hkdf_sha256(self.project_key.as_ref(), &scope, FORMAT_CONTEXT)?;
         let mut files = BTreeMap::new();
-        let mut body_bytes = 0usize;
+        let mut remaining = MAX_CHECKPOINT_PLAINTEXT - 256;
         for (path, entry) in &self.files {
             if entry.pending.is_some() {
                 return refused("pending_writeback");
@@ -52,34 +56,48 @@ impl ProjectTree {
             let Some(version) = entry.base_version else {
                 continue;
             };
-            body_bytes = body_bytes
-                .saturating_add(entry.base_text.len())
-                .saturating_add(path.len());
-            if body_bytes > MAX_CHECKPOINT_PLAINTEXT {
-                return refused("checkpoint_too_large");
+            if entry.base_text.len().saturating_add(path.len()) > remaining {
+                continue;
             }
-            files.insert(
-                path.clone(),
-                SavedFile {
-                    embed_id: entry.embed_id.clone(),
-                    item_id: entry.item_id.clone(),
-                    metadata: entry.metadata.clone(),
-                    wrapped_key: crypto::server_fields::encrypt_bytes(
-                        entry.embed_key.as_ref(),
-                        &self.project_key,
-                        &[],
-                    )?,
-                    fields: entry.fields.clone(),
-                    version,
-                    text: entry.base_text.clone(),
-                    has_initial_history: entry.has_initial_history,
-                },
-            );
+            let saved = SavedFile {
+                embed_id: entry.embed_id.clone(),
+                item_id: entry.item_id.clone(),
+                metadata: entry.metadata.clone(),
+                wrapped_key: crypto::server_fields::encrypt_bytes(
+                    entry.embed_key.as_ref(),
+                    &self.project_key,
+                    &[],
+                )?,
+                fields: entry.fields.clone(),
+                version,
+                text: entry.base_text.clone(),
+                has_initial_history: entry.has_initial_history,
+            };
+            let cost = checkpoint_entry_bytes(path, &saved)?;
+            if cost <= remaining {
+                remaining -= cost;
+                files.insert(path.clone(), saved);
+            }
+        }
+        let mut budget = remaining.min(MAX_MEDIA_CACHE_BYTES);
+        let mut media = BTreeMap::new();
+        for (path, entry) in &self.media {
+            if budget == 0 {
+                break;
+            }
+            let saved =
+                entry.checkpoint_state(&self.root, path, budget.saturating_sub(4096) / 4 * 3);
+            let cost = checkpoint_entry_bytes(path, &saved)?;
+            if cost <= budget {
+                budget -= cost;
+                media.insert(path.clone(), saved);
+            }
         }
         let plaintext = Zeroizing::new(
             serde_json::to_vec(&Checkpoint {
                 version: FORMAT_VERSION,
                 files,
+                media,
             })
             .map_err(|_| Error::Protocol)?,
         );
@@ -101,6 +119,7 @@ impl ProjectTree {
             return refused("checkpoint_too_large");
         }
         if !self.files.is_empty()
+            || !self.media.is_empty()
             || !self.links.is_empty()
             || self.hydrated
             || self.needs_reconciliation
@@ -141,8 +160,23 @@ impl ProjectTree {
         for (path, file) in &files {
             self.write_disk(path, &file.base_text)?;
         }
+        let mut media = BTreeMap::new();
+        for (path, item) in snapshot.media {
+            self.resolve(&path)?;
+            media.insert(
+                path.clone(),
+                MediaPlaceholder::restore_state(item, &self.root, &path)?,
+            );
+        }
         self.files = files;
+        self.media = media;
         self.needs_reconciliation = true;
-        Ok(self.files.len())
+        Ok(self.files.len() + self.media.len())
     }
+}
+
+fn checkpoint_entry_bytes(path: &str, value: &impl Serialize) -> HostedResult<usize> {
+    let encoded = Zeroizing::new(serde_json::to_vec(value).map_err(|_| Error::Protocol)?);
+    // Reserve room for JSON quoting, the key and map punctuation.
+    Ok(encoded.len().saturating_add(path.len() * 6 + 8))
 }

@@ -76,12 +76,36 @@ impl ProjectTree {
             }
             self.files.remove(&path);
         }
+        let stale_media: Vec<String> = self
+            .media
+            .iter()
+            .filter(|(path, entry)| {
+                links
+                    .get(&entry.embed_id)
+                    .is_none_or(|link| &link.path != *path)
+            })
+            .map(|(path, _)| path.clone())
+            .collect();
+        for path in stale_media {
+            if let Some(mut item) = self.media.remove(&path) {
+                item.discard(&self.root, &path)?;
+            }
+        }
         let mut versions = serde_json::Map::new();
         for entry in self.files.values_mut() {
             if let Some(link) = links.get(&entry.embed_id) {
                 entry.metadata = link.metadata.clone();
                 entry.item_id = link.item_id.clone();
                 versions.insert(entry.embed_id.clone(), json!(entry.base_version));
+            }
+        }
+        for entry in self.media.values_mut() {
+            if let Some(link) = links.get(&entry.embed_id) {
+                entry.metadata = link.metadata.clone();
+                entry.item_id = link.item_id.clone();
+                if !entry.should_load_eagerly() {
+                    versions.insert(entry.embed_id.clone(), json!(entry.revision));
+                }
             }
         }
         self.links = links;

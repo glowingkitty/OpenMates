@@ -1,5 +1,8 @@
 //! Checkpoint encryption, scope, revision and retry checks.
 use super::tests_support::*;
+use super::{json, seal};
+use crate::crypto::media::{MEDIA_ENCRYPTION_V2, encrypt_media_v2};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 // contract-test: supporting surface=rest_api assertions=projects.sandbox.lifetime,projects.keys.sandbox-sealed-handover
 #[test]
@@ -53,4 +56,82 @@ fn checkpoint_restores_working_text_only_with_a_matching_project_and_chat_key_sc
         old.checkpoint().is_err(),
         "in-flight writes cannot be snapshotted as committed files"
     );
+}
+
+// contract-test: supporting surface=rest_api assertions=projects.sandbox.lifetime,projects.sandbox.media-loading
+#[test]
+fn checkpoint_keeps_only_materialized_media_and_reconciles_changed_heads() {
+    let old_dir = tempfile::tempdir().unwrap();
+    let mut old = new_tree(old_dir.path());
+    let clip = "clips/intro.mp4";
+    let unused = "clips/unused.mp4";
+    let pdf = "quarter.pdf";
+    let key = [17; 32];
+    let media_head = |path: &str, mime: &str, revision: u64| {
+        let mut row = head(path, "", revision);
+        row["embed"]["encrypted_content"] = json!(
+            seal(
+                &json!({
+                    "type": "file", "filename": path, "file_type": mime,
+                    "aes_key": STANDARD.encode(key), "encryption": MEDIA_ENCRYPTION_V2,
+                })
+                .to_string(),
+                &EMBED_KEY,
+            )
+            .unwrap()
+        );
+        row
+    };
+    let links = [clip, unused, pdf].map(|path| json!({
+        "item_type": "embed",
+        "project_item_id": embed_id(path),
+        "target_id_encrypted": seal(&embed_id(path), &project_key()).unwrap(),
+        "encrypted_metadata": seal(&json!({"path": path, "source": "hosted"}).to_string(), &project_key()).unwrap(),
+    }));
+    assert!(
+        old.apply_heads(&[
+            media_head(clip, "video/mp4", 1),
+            media_head(unused, "video/mp4", 1),
+            media_head(pdf, "application/pdf", 1),
+        ])
+        .failed
+        .is_empty()
+    );
+    old.media
+        .get_mut(clip)
+        .unwrap()
+        .materialize_ciphertext(
+            old_dir.path(),
+            clip,
+            &encrypt_media_v2(b"selected synthetic clip", &key).unwrap(),
+        )
+        .unwrap();
+    old.media.get_mut(pdf).unwrap().search_pages = vec!["Q3 revenue: 942,000".to_owned()];
+    let ciphertext = old.checkpoint().unwrap();
+    assert!(!ciphertext.contains("selected synthetic clip") && !ciphertext.contains("Q3 revenue"));
+
+    let new_dir = tempfile::tempdir().unwrap();
+    let mut reopened = new_tree(new_dir.path());
+    assert_eq!(reopened.restore_checkpoint(&ciphertext).unwrap(), 3);
+    assert_eq!(
+        std::fs::read(new_dir.path().join(clip)).unwrap(),
+        b"selected synthetic clip"
+    );
+    assert!(!new_dir.path().join(unused).exists());
+    assert_eq!(reopened.media[pdf].search_pages, ["Q3 revenue: 942,000"]);
+    let plan = reopened.checkpoint_manifest(&json!(links)).unwrap();
+    assert_eq!(plan["loaded_versions"][embed_id(clip)], 1);
+    assert!(
+        reopened
+            .apply_heads(&[media_head(clip, "video/mp4", 2)])
+            .failed
+            .is_empty()
+    );
+    reopened
+        .accept_checkpoint_heads(&json!({
+            (embed_id(clip)): 2, (embed_id(unused)): 1, (embed_id(pdf)): 1
+        }))
+        .unwrap();
+    assert!(!new_dir.path().join(clip).exists() && !reopened.media[clip].loaded);
+    assert_eq!(reopened.media[clip].revision, 2);
 }

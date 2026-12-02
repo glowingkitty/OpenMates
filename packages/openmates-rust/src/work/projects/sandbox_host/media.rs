@@ -3,8 +3,11 @@ use super::{HostedHead, Value, json};
 use crate::crypto::media::{MediaEncryption, decrypt_media};
 use crate::error::Error;
 use crate::work::projects::{HostedResult, hosted_base::refused};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use rustix::fs::{AtFlags, Mode, OFlags, mkdirat, open, openat, unlinkat};
 use rustix::io::Errno;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -36,6 +39,26 @@ pub(super) struct MediaPlaceholder {
     pub(super) loaded: bool,
     pub(super) search_pages: Vec<String>,
     text_status: Option<&'static str>,
+    body_digest: Option<[u8; 32]>,
+}
+
+/// Already-authorized media carried inside the encrypted working-state bundle.
+#[derive(Serialize, Deserialize)]
+pub(super) struct SavedMedia {
+    embed_id: String,
+    item_id: Option<String>,
+    metadata: Value,
+    revision: u64,
+    media_type: String,
+    mime: String,
+    size: Option<u64>,
+    duration: Option<f64>,
+    key: Option<String>,
+    nonce: Option<String>,
+    layout: Option<String>,
+    body: Option<String>,
+    search_pages: Vec<String>,
+    text_status: Option<String>,
 }
 
 impl MediaPlaceholder {
@@ -86,6 +109,7 @@ impl MediaPlaceholder {
             loaded: false,
             search_pages: Vec::new(),
             text_status: None,
+            body_digest: None,
         })
     }
 
@@ -103,7 +127,7 @@ impl MediaPlaceholder {
 
     pub(super) fn should_load_eagerly(&self) -> bool {
         !self.loaded
-            && (self.media_type == "pdf"
+            && (self.media_type == "pdf" && self.text_status.is_none()
                 || self.media_type == "image" && self.size.is_some_and(|size| size < 1_000_000))
     }
 
@@ -114,19 +138,73 @@ impl MediaPlaceholder {
         if !self.loaded {
             return refused("media_not_loaded");
         }
-        let (parent, name) = workspace_parent(root, path, false).map_err(|_| Error::Protocol)?;
-        let descriptor = openat(
-            parent,
-            name.as_str(),
-            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK,
-            Mode::empty(),
-        )
-        .map_err(|_| Error::Protocol)?;
-        let file = std::fs::File::from(descriptor);
-        if !file.metadata().map_err(|_| Error::Protocol)?.is_file() {
-            return refused("video_required");
+        open_workspace_file(root, path)
+    }
+
+    pub(super) fn checkpoint_state(&self, root: &Path, path: &str, budget: usize) -> SavedMedia {
+        let body = self.body_digest.and_then(|expected| {
+            let file = open_workspace_file(root, path).ok()?;
+            if file.metadata().ok()?.len() > budget as u64 {
+                return None;
+            }
+            let mut bytes = Zeroizing::new(Vec::new());
+            file.take(budget as u64 + 1).read_to_end(&mut bytes).ok()?;
+            let current: [u8; 32] = Sha256::digest(&*bytes).into();
+            (bytes.len() <= budget && current == expected).then(|| STANDARD.encode(&*bytes))
+        });
+        SavedMedia {
+            embed_id: self.embed_id.clone(),
+            item_id: self.item_id.clone(),
+            metadata: self.metadata.clone(),
+            revision: self.revision,
+            media_type: self.media_type.clone(),
+            mime: self.mime.clone(),
+            size: self.size,
+            duration: self.duration,
+            key: self.cipher.as_ref().map(|cipher| cipher.key.to_string()),
+            nonce: self.cipher.as_ref().and_then(|cipher| cipher.nonce.clone()),
+            layout: self
+                .cipher
+                .as_ref()
+                .and_then(|cipher| cipher.layout.clone()),
+            body,
+            search_pages: self.search_pages.clone(),
+            text_status: self.text_status.map(str::to_owned),
         }
-        Ok(file)
+    }
+
+    pub(super) fn restore_state(saved: SavedMedia, root: &Path, path: &str) -> HostedResult<Self> {
+        let body_digest = if let Some(encoded) = saved.body {
+            let bytes = Zeroizing::new(STANDARD.decode(encoded).map_err(|_| Error::Protocol)?);
+            write_new_file(root, path, &bytes)?;
+            Some(Sha256::digest(&*bytes).into())
+        } else {
+            None
+        };
+        Ok(Self {
+            embed_id: saved.embed_id,
+            item_id: saved.item_id,
+            metadata: saved.metadata,
+            revision: saved.revision,
+            media_type: saved.media_type,
+            mime: saved.mime,
+            size: saved.size,
+            duration: saved.duration,
+            cipher: saved.key.map(|key| MediaCipher {
+                key: Zeroizing::new(key),
+                nonce: saved.nonce,
+                layout: saved.layout,
+            }),
+            loaded: body_digest.is_some(),
+            search_pages: saved.search_pages,
+            text_status: match saved.text_status.as_deref() {
+                Some("ready") => Some("ready"),
+                Some("no_text_layer") => Some("no_text_layer"),
+                Some("unavailable") => Some("unavailable"),
+                _ => None,
+            },
+            body_digest,
+        })
     }
 
     pub(super) fn materialize(
@@ -149,10 +227,11 @@ impl MediaPlaceholder {
         self.loaded = false;
         self.search_pages.clear();
         self.text_status = None;
+        self.body_digest = None;
         Ok(())
     }
 
-    fn materialize_ciphertext(
+    pub(super) fn materialize_ciphertext(
         &mut self,
         root: &Path,
         path: &str,
@@ -172,6 +251,7 @@ impl MediaPlaceholder {
         )
         .map_err(|_| Error::Crypto)?;
         let file = write_new_file(root, path, &plaintext)?;
+        self.body_digest = Some(Sha256::digest(&plaintext).into());
         if self.media_type == "pdf" {
             match pdf_text_pages(file) {
                 Ok(pages) => {
@@ -188,6 +268,22 @@ impl MediaPlaceholder {
         self.loaded = true;
         Ok(())
     }
+}
+
+fn open_workspace_file(root: &Path, path: &str) -> HostedResult<std::fs::File> {
+    let (parent, name) = workspace_parent(root, path, false).map_err(|_| Error::Protocol)?;
+    let descriptor = openat(
+        parent,
+        name.as_str(),
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK,
+        Mode::empty(),
+    )
+    .map_err(|_| Error::Protocol)?;
+    let file = std::fs::File::from(descriptor);
+    if !file.metadata().map_err(|_| Error::Protocol)?.is_file() {
+        return refused("invalid_media_file");
+    }
+    Ok(file)
 }
 
 #[cfg(test)]
