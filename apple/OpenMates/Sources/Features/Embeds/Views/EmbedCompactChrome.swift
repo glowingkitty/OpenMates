@@ -286,12 +286,12 @@ struct EmbedContentTextEditingKey: PreferenceKey {
 }
 
 /// EmbedFollowupComposer: the sticky "Ask a follow-up" input at the bottom of
-/// every content fullscreen. Sending hands the text plus a reference to this
-/// embed to the chat composer, which runs the normal PII-checked send.
+/// every content fullscreen. The host submits the selected embed with the question.
 struct EmbedFollowupComposer: View {
     let embedID: String
-    let onSubmit: (String) -> Void
+    let onSubmit: (String) async -> Bool
     @State private var text = ""
+    @State private var submitting = false
 
     var body: some View {
         WorkspacePromptComposerView(
@@ -299,16 +299,19 @@ struct EmbedFollowupComposer: View {
             placeholder: AppStrings.embedFollowupPlaceholder,
             submitLabel: AppStrings.send,
             submittingLabel: AppStrings.sendingMessage,
-            disabled: false, submitting: false,
+            disabled: submitting, submitting: submitting,
             identifier: "embed-followup-composer",
             inputIdentifier: "embed-followup-input",
             submitIdentifier: "embed-followup-submit",
             micIdentifier: "embed-followup-mic",
             onSubmit: { value in
                 let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                text = ""
-                onSubmit(trimmed)
+                guard !trimmed.isEmpty, !submitting else { return }
+                submitting = true
+                Task { @MainActor in
+                    defer { submitting = false }
+                    if await onSubmit(trimmed) { text = "" }
+                }
             },
             onMic: {}
         )
@@ -317,13 +320,17 @@ struct EmbedFollowupComposer: View {
         .onChange(of: embedID) { _, _ in text = "" }
     }
 
-    /// Message markdown for a follow-up: the question, then a reference-only
-    /// embed block (web `appsRequestContextDocument` with `embedReference`).
-    static func message(text: String, embed: EmbedRecord) -> String {
-        let reference: [String: Any] = ["type": embed.type, "embed_id": embed.id, "reference_only": true]
-        guard let data = try? JSONSerialization.data(withJSONObject: reference, options: [.sortedKeys]),
-              let json = String(data: data, encoding: .utf8) else { return text }
-        return "\(text)\n```json\n\(json)\n```"
+}
+
+extension EmbedRecord {
+    /// An existing stored reference carries no plaintext or duplicate embed bundle.
+    @MainActor var fullscreenFollowupReference: ComposerPendingEmbed? {
+        guard status == .finished, UUID(uuidString: id) != nil,
+              !isAppSkillUse, !type.hasPrefix("app:") else { return nil }
+        let kind = EmbedType.normalized(rawValue: type)?.rawValue ?? type
+        return ComposerPendingEmbed(id: id, type: kind, referenceType: kind, status: status.rawValue,
+            content: nil, textPreview: nil, record: self, localData: nil, filename: "",
+            size: 0, piiMappings: [], storageDisposition: .existingStoredReference(.current))
     }
 }
 

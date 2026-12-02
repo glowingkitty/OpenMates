@@ -41,6 +41,22 @@ final class CoreSendMappingTests: XCTestCase {
         XCTAssertNil(record?.referenceType)
     }
 
+    // contract-test: supporting surface=gui.apple assertions=shared-embed-fullscreen.followup
+    @MainActor func testFullscreenFollowupMapsOnlyTheSelectedStoredEmbed() throws {
+        let id = "babeaeed-9203-472b-98f7-b9727849c870"
+        let embed = EmbedRecord(id: id, type: "code-code", status: .finished,
+            data: .raw(["code": AnyCodable("private fixture")]), parentEmbedId: nil,
+            appId: "code", skillId: nil, embedIds: nil, createdAt: nil)
+        let reference = try XCTUnwrap(embed.fullscreenFollowupReference)
+        let record = try XCTUnwrap(CoreSendMapping.embedRecord(from: reference))
+        XCTAssertEqual(record.embedId, id)
+        XCTAssertEqual(record.embedType, "code-code")
+        XCTAssertNil(record.content)
+        XCTAssertNil(record.textPreview)
+        XCTAssertNil(record.childEmbedIds)
+        XCTAssertTrue(reference.piiMappings.isEmpty)
+    }
+
     // contract-test: supporting surface=gui.apple assertions=client-core.viewmodel.capability-contract
     func testNodesTheRecordCannotExpressAreReportedNotApproximated() {
         let document = ComposerDocumentV1(version: 1, nodes: [

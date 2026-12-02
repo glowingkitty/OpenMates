@@ -80,7 +80,8 @@ struct EmbedFullscreenContainer: View {
     var loadVersionHistory: ((EmbedRecord) async -> EmbedVersionHistorySession?)? = nil
     /// Sends a follow-up question about the shown embed (web EmbedFollowupComposer).
     /// Hosts without a chat composer pass nil and show no follow-up input.
-    var onFollowup: ((String, EmbedRecord) -> Void)? = nil
+    var onFollowup: ((String, EmbedRecord) async -> Bool)? = nil
+    var canFollowUp: (EmbedRecord) -> Bool = { _ in true }
 
     @State private var quoteAnchor: SourceQuoteHighlightAnchor?
     @State private var quoteContentSize: CGSize = .zero
@@ -517,7 +518,11 @@ struct EmbedFullscreenContainer: View {
     }
 
     /// Web shows the follow-up input everywhere except the Apps catalog presentation.
-    private var showsFollowup: Bool { onFollowup != nil && headerPresentation == nil && !contentTextEditing }
+    private var showsFollowup: Bool {
+        guard onFollowup != nil, headerPresentation == nil, !contentTextEditing,
+              let currentEmbed else { return false }
+        return canFollowUp(currentEmbed)
+    }
 
     @ViewBuilder
     private func contentHeader(for embed: EmbedRecord, viewportWidth: CGFloat, topInset: CGFloat) -> some View {
@@ -536,9 +541,12 @@ struct EmbedFullscreenContainer: View {
     private func followupComposer(for embed: EmbedRecord, bottomInset: CGFloat) -> some View {
         if showsFollowup, let onFollowup {
             EmbedFollowupComposer(embedID: embed.id) { text in
-                onFollowup(text, embed)
-                closeWithAnimation()
+                guard currentEmbed?.id == embed.id, canFollowUp(embed),
+                      await onFollowup(text, embed) else { return false }
+                if currentEmbed?.id == embed.id { closeWithAnimation() }
+                return true
             }
+            .id(embed.id)
             .padding(.bottom, bottomInset)
             .background(Color.grey20)
         }

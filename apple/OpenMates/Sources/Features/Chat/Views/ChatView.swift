@@ -1538,6 +1538,7 @@ struct ChatView: View {
 
     @ViewBuilder
     private func embedFullscreenSheet(for embed: EmbedRecord) -> some View {
+        let referenceScope = ComposerEmbedReferenceScope.current
         let displayedSelectedEmbed = displayEmbed(viewModel.embedRecords[embed.id] ?? embed)
         let matchingMessage = viewModel.messages.first { msg in
             msg.embedRefs?.contains(where: { $0.id == embed.id }) == true
@@ -1576,12 +1577,31 @@ struct ChatView: View {
             onReportEmbedIssue: onReportIssue.map { callback in { _ in callback(.init(title: "", category: "bug")) } },
             highlightQuoteText: sourceQuoteTarget?.embedID == displayedSelectedEmbed.id ? sourceQuoteTarget?.text : nil,
             onFollowup: { text, embed in
-                // Web EmbedFollowupComposer: the question plus a reference to the
-                // embed goes through this chat's normal PII-checked composer send.
-                messageText = EmbedFollowupComposer.message(text: text, embed: embed)
-                sendMessage()
+                await submitEmbedFollowup(embed, text: text, scope: referenceScope)
+            },
+            canFollowUp: { embed in
+                canSendEmbedFollowup && viewModel.embedRecords[embed.id]?.fullscreenFollowupReference != nil
             }
         )
+    }
+
+    private var canSendEmbedFollowup: Bool {
+        authManager.state == .authenticated && !isDemoOrLegalChat && !isExampleChat
+            && !IncognitoChatSession.isIncognitoChatId(chatId) && presentedChat?.isSharedByOthers != true
+            && TeamWorkspaceContext.shared.selectedTeam?.canContribute != false
+            && viewModel.coreActions.isAttached && viewModel.ownsCoreWindow(chatId)
+    }
+
+    private func submitEmbedFollowup(_ embed: EmbedRecord, text: String, scope: ComposerEmbedReferenceScope) async -> Bool {
+        guard showEmbedFullscreen, scope == .current, canSendEmbedFollowup,
+              !isVerifyingPIISend, queuedEditEntry == nil, editingContextMessage == nil,
+              let chat = viewModel.chat, chat.id == chatId,
+              let stored = viewModel.embedRecords[embed.id], let reference = stored.fullscreenFollowupReference,
+              let admission = NativeVoiceCallSendAdmission.shared.beginOrdinary(chatID: chatId) else { return false }
+        defer { NativeVoiceCallSendAdmission.shared.endOrdinary(admission) }
+        return await viewModel.sendThroughCore(text, in: chat, piiMappings: [],
+            excludedPIIOriginals: [], excludedPIIPlaceholders: [], composerEmbeds: [reference],
+            messageId: nil, editingMessageID: nil, consumeComposerAttachments: false)
     }
 
     private func openEmbedFullscreen(_ embed: EmbedRecord, quote: String? = nil) {
