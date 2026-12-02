@@ -56,6 +56,21 @@ def test_staged_patch_never_pushed_is_kept(tmp_path):
     assert expiry.integration_checkout_landed(repo, "origin/dev") is False
 
 
+def test_candidate_commit_with_additional_changes_does_not_match(tmp_path):
+    _root, repo = checkout(tmp_path)
+    base = git(repo, "rev-parse", "HEAD")
+    stage_change(repo, "two\n")
+    (repo / "extra.py").write_text("extra\n")
+    git(repo, "add", "extra.py")
+    git(repo, "commit", "-qm", "different full patch")
+    stage_change(repo, "three\n")
+    git(repo, "commit", "-qm", "later")
+    git(repo, "update-ref", "refs/remotes/origin/dev", "HEAD")
+    git(repo, "reset", "-q", "--hard", base)
+    stage_change(repo, "two\n")
+    assert expiry.integration_checkout_landed(repo, "origin/dev") is False
+
+
 def test_untracked_file_is_kept(tmp_path):
     _root, repo = checkout(tmp_path)
     (repo / "notes.txt").write_text("only here\n")

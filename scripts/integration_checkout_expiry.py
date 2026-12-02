@@ -94,8 +94,16 @@ def integration_checkout_landed(path: Path, target_ref: str) -> bool:
     mine = _patch_id(path, staged) if code == 0 else ""
     if not mine:
         return False
-    code, history = _git(path, "log", "-p", "--binary", "--format=commit %H", "-n",
-                         str(PATCH_SEARCH_LIMIT), f"{head_text}..{target_ref}")
+    # Find candidate commits touching the staged paths before generating patches.
+    # Compare each candidate's full patch so a partially matching commit cannot
+    # prove that the integration checkout is disposable.
+    code, candidates = _git(path, "log", "--format=%H", "-n", str(PATCH_SEARCH_LIMIT),
+                            f"{head_text}..{target_ref}", "--",
+                            *(f":(literal){name}" for name in changed))
+    if code != 0 or not candidates.strip():
+        return False
+    code, history = _git(path, "log", "--no-walk=unsorted", "-p", "--binary",
+                         "--format=commit %H", *candidates.decode().split())
     if code != 0:
         return False
     _code, ids = _git(path, "patch-id", "--stable", stdin=history)

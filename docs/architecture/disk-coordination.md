@@ -54,8 +54,10 @@ Diagnostics include both the percentage ceiling and the absolute shortfall.
 Impossible peaks are
 rejected before queueing. Only requests with reserved space can resume.
 
-The supervised service runs cleanup through one coalesced worker; admission keeps
-ticking while a sweep runs. Recovery snapshots are capped at 256 MiB of input
+The supervised service serializes filesystem cleanup and runs Docker cleanup on
+its own worker. A slow Git history scan cannot delay Docker reclamation, and
+admission keeps ticking while either worker is busy. Entering the 45 GiB
+emergency window queues cleanup immediately. Recovery snapshots are capped at 256 MiB of input
 plus metadata and must preserve the free-space reserve. Larger unique payloads
 stay in their original worktree while cleanup proceeds to other candidates.
 
@@ -86,9 +88,12 @@ protected. Managed payloads retain reviewed opt-in and receipt revalidation.
 Worktrees use existing 96-hour expiry and verified recovery snapshots. A stale
 writing marker is not a permanent lease: recent activity, live edit leases,
 the running agent session's own binding, process references and container mounts protect work.
-Unavailable relevant runtime inspection retains the worktree. Docker removes unused
-build cache and aged dangling images, preserving every tagged rollback candidate,
-container, volume and network.
+Unavailable relevant runtime inspection retains the worktree. Docker drops the
+unused build cache budget below 45 GiB free and shortens dangling-image retention
+to ten minutes. Container-referenced images, containers, volumes and networks
+stay in place. Host cleanup expires generated translation bundles after one day
+and keeps the runtime HEAD's bundle and any bundle mounted by a running or stopped
+container.
 
 After cutover, manual/scheduled cleanup entry points queue maintenance. Only the
 elected service passes its inherited owner-lock descriptor to cleanup children;

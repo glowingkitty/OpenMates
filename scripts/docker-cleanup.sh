@@ -93,16 +93,16 @@ CACHE_KEEP_MB=$((BUDGET_MB - IMAGES_MB))
 if [ "$CACHE_KEEP_MB" -lt 0 ]; then
     CACHE_KEEP_MB=0
 fi
-# Below the cleanup target (resource_budget.CLEANUP_TARGET_FREE, 40 GiB) the shared
+# Below the cleanup target (resource_budget.CLEANUP_TARGET_FREE, 45 GiB) the shared
 # image budget no longer protects build cache: a chat once had to prune 8 GB of it by
 # hand to get CI moving (TASK-5181). Cache of a running build is in use and stays.
-CLEANUP_TARGET_GIB="${OPENMATES_DISK_CLEANUP_TARGET_GIB:-40}"
-DISK_FREE_GIB=$(df -P -B1G / | awk 'NR == 2 {print $4}')
-DISK_FREE_GIB="${DISK_FREE_GIB:-0}"
+CLEANUP_TARGET_BYTES=$(PYTHONPATH="$DISK_REPO_ROOT/scripts" python3 -c 'from resource_budget import CLEANUP_TARGET_FREE; print(CLEANUP_TARGET_FREE)')
+DISK_FREE_BYTES=$(df -P -B1 / | awk 'NR == 2 {print $4}')
 EMERGENCY=false
-if [ "$DISK_FREE_GIB" -lt "${CLEANUP_TARGET_GIB%.*}" ]; then
+if [ "${OPENMATES_DISK_EMERGENCY:-0}" = 1 ] || [ "${DISK_FREE_BYTES:-0}" -lt "$CLEANUP_TARGET_BYTES" ]; then
     EMERGENCY=true
     CACHE_KEEP_MB=0
+    IMAGE_AGE_FILTER="until=10m"
 fi
 run_docker "Capping unused BuildKit cache at ${CACHE_KEEP_MB}MB (budget ${BUDGET_MB}MB minus ${IMAGES_MB}MB of images):" \
     builder prune -a -f --keep-storage "${CACHE_KEEP_MB}MB" || true

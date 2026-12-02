@@ -52,6 +52,8 @@ ALERT_AFTER_SECONDS = 20 * 60
 DISK_FLOOR_BYTES = 10 * guard.GIB
 DISK_WARN_PERCENT = 75.0
 DISK_HIGH_PERCENT = 85.0
+DISK_RUNWAY_BYTES = 25 * guard.GIB
+DISK_RUNWAY_REARM_BYTES = 5 * guard.GIB
 DISK_REARM_POINTS = 2.0
 DISK_SERVICE = "openmates-disk-coordinator.service"
 ALERT_CHAT_ID = "host-resources-guard"
@@ -93,8 +95,11 @@ def disk_problem(path: Path, min_free: int = DISK_FLOOR_BYTES, max_percent: floa
 def disk_levels(path: Path, state: dict) -> dict[str, str | None]:
     """Problem text per disk alert level; an open incident stays open until DISK_REARM_POINTS below its level."""
     levels = {"disk": DISK_WARN_PERCENT, "disk_high": DISK_HIGH_PERCENT}
-    return {key: disk_problem(path, DISK_FLOOR_BYTES, level - DISK_REARM_POINTS if key in state else level)
-            for key, level in levels.items()}
+    problems = {key: disk_problem(path, DISK_FLOOR_BYTES, level - DISK_REARM_POINTS if key in state else level)
+                for key, level in levels.items()}
+    runway = DISK_RUNWAY_BYTES + (DISK_RUNWAY_REARM_BYTES if "disk_runway" in state else 0)
+    problems["disk_runway"] = disk_problem(path, runway, 100.0)
+    return problems
 
 
 def load(directory: Path) -> dict:
@@ -226,7 +231,7 @@ def track(state: dict, key: str, problem: str | None, now: float,
         return None, False
     if not incident:
         state[key] = {"since": now, "alerted": False, "problem": problem}
-        return problem, False
+        return problem, after == 0
     incident["problem"] = problem
     return problem, not incident["alerted"] and now - incident["since"] >= after
 
@@ -235,6 +240,8 @@ def alert(problem: str, healed: str, directory: Path, after: float = ALERT_AFTER
           recommendation: str = DEFAULT_RECOMMENDATION) -> bool:
     question = (f"The dev server is short on resources and could not fix it itself for "
                 f"{int(after) // 60} min: {problem}. Self-healing tried: {healed}.")
+    if after == 0:
+        question = f"Can you check the dev disk? {problem.split(' (', 1)[0].capitalize()}."
     env = dict(os.environ, CLAUDE_CODE_SESSION_ID=ALERT_CHAT_ID, CLAUDE_CHAT_TITLE="Host resources guard")
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "agent_question.py"), "ask", "--force", "--question", question,
@@ -305,6 +312,7 @@ def tick(sample: guard.Sample, decision: guard.Decision, directory: Path | None 
     checks = (("memory", memory, ALERT_AFTER_SECONDS, DEFAULT_RECOMMENDATION),
               ("disk", disk["disk"], ALERT_AFTER_SECONDS, DISK_RECOMMENDATION),
               ("disk_high", disk["disk_high"], ALERT_AFTER_SECONDS, DISK_RECOMMENDATION),
+              ("disk_runway", disk["disk_runway"], 0, "Check what is growing and free rebuildable data."),
               ("zellij", zellij, ZELLIJ_ALERT_AFTER_SECONDS, ZELLIJ_RECOMMENDATION))
     for key, problem, after, recommendation in checks:
         was = state.get(key)

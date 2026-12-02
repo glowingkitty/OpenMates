@@ -19,6 +19,8 @@ Also applies the approved retention rule (age by mtime, never while in use):
   * per-session agent scratch in ~/.cache (entries named after a 4-hex session
     id, e.g. ``3e82-pkgs``) untouched for CACHE_SCRATCH_MAX_AGE_DAYS and not in
     use. Shared tool caches (pip, uv, ms-playwright, ...) are never touched.
+  * generated product-runtime translations older than one day, preserving the
+    runtime checkout's commit and every container bind mount.
 
 Then enforces the per-category size budgets (scripts/host_disk_budgets.py).
 
@@ -38,6 +40,7 @@ import re
 import shutil
 import sqlite3
 import stat
+import subprocess
 import sys
 import time
 
@@ -49,6 +52,8 @@ PROOF_MEDIA_MAX_AGE_DAYS = 14
 PROOF_MEDIA_SUFFIXES = {".webm", ".mp4", ".mov", ".mkv", ".png", ".jpg", ".jpeg"}
 RUST_IDLE_HOURS = 24
 CACHE_SCRATCH_MAX_AGE_DAYS = 3
+TRANSLATION_MAX_AGE_DAYS = 1
+TRANSLATION_ARTIFACT_RE = re.compile(r"([0-9a-f]{40})-v[0-9]+")
 SESSION_SCRATCH_RE = re.compile(r"^[0-9a-f]{4}-[A-Za-z0-9._-]+$")
 # Sibling folders holding one-off worktree recovery archives (same retention).
 EXTRA_RECOVERY_DIRS = ("OpenMates-worktree-recovery-archives",)
@@ -126,6 +131,57 @@ def _active_job_references(repository: Path) -> set[str] | None:
     except sqlite3.Error:
         return None
     return {str(value) for row in rows for value in row if value}
+
+
+def _translation_references(runtime: Path) -> tuple[str, list[str]] | None:
+    """Keep generated data when either Git or Docker cannot report its users."""
+    try:
+        containers = subprocess.check_output(
+            ["docker", "ps", "-aq"], text=True, timeout=30).split()
+        mounts = subprocess.check_output(
+            ["docker", "inspect", "--format", "{{range .Mounts}}{{println .Source}}{{end}}",
+             *containers], text=True, timeout=30).splitlines() if containers else []
+        commit = subprocess.check_output(
+            ["git", "-C", str(runtime / "product-stack"), "rev-parse", "--verify", "HEAD"],
+            text=True, timeout=15).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return None
+    return commit, [mount for mount in mounts if mount.startswith("/")]
+
+
+def _translation_candidates(repository: Path, now: float) -> list[tuple[Path, str, float, None]]:
+    runtime = repository.parent / ".openmates-runtime"
+    store = runtime / "translations"
+    if not store.is_dir() or store.resolve() != store:
+        return []
+    references = _translation_references(runtime)
+    if references is None:
+        return []
+    commit, mounts = references
+    cutoff = now - TRANSLATION_MAX_AGE_DAYS * 86400
+    found = []
+    for path in store.iterdir():
+        match = TRANSLATION_ARTIFACT_RE.fullmatch(path.name)
+        if not match or match[1] == commit or path.is_symlink() or not path.is_dir():
+            continue
+        if _mtime_after(path, cutoff) or any(
+            _within(mount, str(path)) or _within(str(path), mount) for mount in mounts
+        ):
+            continue
+        if {entry.name for entry in path.iterdir()} == {
+            "manifest.json", "locales", "docker-compose.translations.json",
+        }:
+            found.append((path, "translations", cutoff, None))
+    return found
+
+
+def _mtime_after(path: Path, cutoff: float) -> bool:
+    try:
+        return path.stat().st_mtime > cutoff
+    except OSError:
+        return True
 
 
 def _retention_candidates(repository: Path, cache_root: Path, now: float,
@@ -241,6 +297,8 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         jobs = _retention_candidates(repository, cache_root or Path.home() / ".cache",
                                      now, references)
     work = [(p, c, cut, None) for p, c, cut in _candidates(tmp_root, recovery_root, now, uid)]
+    if repository is not None:
+        jobs = _translation_candidates(repository, now) + jobs
     for path, category, cutoff, owner in work + jobs:
         report["inspected"] += 1
         prefix = str(path)

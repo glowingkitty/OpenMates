@@ -122,7 +122,8 @@ def test_short_overload_that_heals_never_alerts(tmp_path, calls):
 
 
 def test_sustained_disk_problem_alerts_and_names_a_stopped_disk_coordinator(tmp_path, calls, monkeypatch):
-    monkeypatch.setattr(res, "disk_problem", lambda path, *args: "disk 95% used, 12 GiB free")
+    monkeypatch.setattr(res, "disk_problem",
+                        lambda path, floor, percent: "disk 95% used, 12 GiB free" if percent < 100 else None)
     monkeypatch.setattr(res, "_service_active", lambda unit: False)
     for minute in range(0, 25, 5):
         res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + minute * 60)
@@ -145,7 +146,8 @@ class _Disk:
 def test_disk_levels_warn_at_75_and_85_and_rearm_two_points_below(tmp_path, monkeypatch):
     def levels(available, state):
         monkeypatch.setattr(res.os, "statvfs", lambda path: _Disk(available))
-        return {key: bool(problem) for key, problem in res.disk_levels(tmp_path, state).items()}
+        return {key: bool(problem) for key, problem in res.disk_levels(tmp_path, state).items()
+                if key != "disk_runway"}
 
     assert levels(30, {}) == {"disk": False, "disk_high": False}   # 70% used
     assert levels(24, {}) == {"disk": True, "disk_high": False}    # 76%
@@ -161,8 +163,25 @@ def test_disk_floor_of_10_gib_counts_as_the_high_level(tmp_path, monkeypatch):
     assert "GiB free" in res.disk_levels(tmp_path, {})["disk_high"]
 
 
+def test_database_disk_warning_alerts_immediately_and_rearms_after_recovery(tmp_path, calls, monkeypatch):
+    monkeypatch.setattr(res, "disk_problem", REAL_DISK_PROBLEM)
+    monkeypatch.setattr(res.os, "statvfs", lambda _path: _Disk(24))
+    res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW)
+    assert len(calls.alerts) == 1
+    assert "24 GiB free" in calls.alerts[0]
+    monkeypatch.setattr(res.os, "statvfs", lambda _path: _Disk(27))
+    res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + 60)
+    assert len(calls.alerts) == 1
+    monkeypatch.setattr(res.os, "statvfs", lambda _path: _Disk(30))
+    res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + 120)
+    monkeypatch.setattr(res.os, "statvfs", lambda _path: _Disk(24))
+    res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + 180)
+    assert len(calls.alerts) == 2
+
+
 def test_disk_alert_names_the_largest_growers(tmp_path, calls, monkeypatch):
     monkeypatch.setattr(res, "disk_problem", REAL_DISK_PROBLEM)
+    monkeypatch.setattr(res, "DISK_RUNWAY_BYTES", 20 * GIB)
     monkeypatch.setattr(res.os, "statvfs", lambda path: _Disk(24))
     monkeypatch.setattr(res, "_service_active", lambda unit: True)
     log = tmp_path / "logs" / "host-disk"
