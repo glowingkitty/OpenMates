@@ -748,7 +748,7 @@ def test_overload_refuses_even_forced_synchronous_chat(monkeypatch):
     monkeypatch.setattr(dispatch, "queue_launch", lambda *a, **kw: pytest.fail("queued a synchronous start"))
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *a, **kw: pytest.fail("launched under overload"))
 
-    with pytest.raises(dispatch.DispatchError, match="host overloaded"):
+    with pytest.raises(dispatch.HostStartBlocked, match="host overloaded"):
         dispatch._launch_routed_chat("Host check", "Run now", "claude", dispatch.CLAUDE_MODEL,
                                      dispatch.CLAUDE_EFFORT, force=True, queue_if_unavailable=False)
 

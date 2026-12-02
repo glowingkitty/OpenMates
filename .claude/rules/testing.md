@@ -51,8 +51,8 @@ paths:
 
 ## Where checks run
 - Locally in the worktree: lint, `tsc`, `cargo
-  fmt/metadata/tree`, and pytest of `scripts/` tooling (light; still refused
-  while the host is overloaded).
+  fmt/metadata/tree`. Pytest runs in E2B or isolated GitHub CI. Use
+  the E2B repository runner for `scripts/` tooling tests.
 - Builds, unit tests and benchmarks (`cargo build/test/check/clippy/run/bench`,
   `rustc`, `wasm-pack`, vitest, `svelte-check` (several GB per run),
   `vite`/`svelte-kit`/`pnpm build`, local
@@ -88,7 +88,7 @@ paths:
     `heavy_slot.py remote-template` when it reports a stale baseline.
   - Local runs wait for a healthy host and size by class: heavy (builds,
     other Rust, docker; 6 GB, 4 CPUs, max 2 at once), browser (3 GB) and light
-    (translation build, pytest, tsc, eslint; 2 GB), each started only when its
+    (translation build, tsc, eslint; 2 GB), each started only when its
     cap fits in free memory, in a systemd scope at low priority.
   Prefer isolated GitHub CI (`ci_coordinator.py submit --mode
   rust-check|rust-wasm|rust-native-dev|vitest|pytest`) for full suites.

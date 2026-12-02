@@ -29,7 +29,10 @@ GIT_TIMEOUT = 120
 
 
 def _git(cwd: Path, *args: str, stdin: bytes | None = None) -> tuple[int, bytes]:
-    result = subprocess.run(["git", *args], cwd=cwd, input=stdin, capture_output=True,
+    # Whole patches can be expensive in large histories, particularly binary diffs.
+    background = args[:1] == ("log",) or args[:1] == ("patch-id",)
+    command = ["nice", "-n", "15", "ionice", "-c", "3"] if background else []
+    result = subprocess.run([*command, "git", *args], cwd=cwd, input=stdin, capture_output=True,
                             timeout=GIT_TIMEOUT, check=False)
     return result.returncode, result.stdout
 

@@ -64,14 +64,20 @@ _heavy_override = False
 def heavy_local_reason(command: str, args: list[str], full_command: str) -> str | None:
     """Block builds/tests/benchmarks on the shared host (see heavy_local_guard)."""
     reason = heavy_local_guard.heavy_reason(command, args)
-    is_python_pytest = command.startswith("python") and args[:2] == ["-m", "pytest"]
-    if reason is None and command not in LOAD_GATED_BINARIES and not is_python_pytest:
+    if heavy_local_guard.pytest_invocation(command, args) and reason:
+        return f"BLOCKED: {reason}"
+    if "--" in args:
+        prefix, wrapped = args[:args.index("--")], args[args.index("--") + 1:]
+        if (any(Path(arg).name == "heavy_slot.py" for arg in [command, *prefix])
+                and heavy_local_guard.pytest_command(wrapped)):
+            return f"BLOCKED: {heavy_local_guard.PYTEST_CI_HINT}"
+    if reason is None and command not in LOAD_GATED_BINARIES:
         return None
     if reason is not None and not _heavy_override:
         return heavy_local_guard.block_message(reason)
     import host_load_guard  # Lazy: only commands that add real load pay for /proc sampling.
 
-    what = f"heavy local command ({reason})" if reason else f"local {'pytest' if is_python_pytest else command} run"
+    what = f"heavy local command ({reason})" if reason else f"local {command} run"
     if reason is not None:
         try:
             host_load_guard.append_event(

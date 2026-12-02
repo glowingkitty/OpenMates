@@ -121,6 +121,10 @@ class DispatchError(RuntimeError):
     pass
 
 
+class HostStartBlocked(DispatchError):
+    """The host cannot start a chat until resource pressure subsides."""
+
+
 class ChatQueued(DispatchError):
     """The running-chat cap is full: the chat waits in PENDING_DIR and starts by itself later."""
 
@@ -379,13 +383,14 @@ def _launch_routed_chat(title: str, prompt: str, engine: str, model: str, effort
         model = claude_weekly_model.new_chat_model(model, explicit_model)
         effort = cap_effort(effort)
     prompt = with_push_rule(prompt)
-    why = (host_load_guard.gate("starting a new chat") or unavailable
+    host_block = host_load_guard.gate("starting a new chat")
+    why = (host_block or unavailable
            or (None if force or admitted else admit_new_chat()))
     if force and not why:
         _record_launch({"kind": "forced", "title": title, "model": model, "why": "owner force: slot limit skipped"})
     if why:
         if not queue_if_unavailable:
-            raise DispatchError(why)
+            raise (HostStartBlocked if host_block else DispatchError)(why)
         media = {"images": images} if images else {}
         pending_model, pending_effort = queue_default or (model, effort)
         path = queue_launch(title, prompt, pending_model, pending_effort, explicit_model, why, change_scope, engine,

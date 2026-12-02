@@ -11,8 +11,7 @@ caps CPU/memory per run. Product E2E suites still use isolated GitHub CI.
 (including package-script bodies) before its other checks.
 
 Allowed directly: `cargo fmt|metadata|tree|...` (see CARGO_LIGHT), `rustfmt`,
-version and help flags, pytest (light script/unit tests; still refused while the
-host is overloaded). `svelte-check` is heavy (several GB per run); eslint and
+version and help flags. Pytest runs on isolated E2B or GitHub CI. `svelte-check` is heavy (several GB per run); eslint and
 single-file checks stay direct. Legacy override for real-AI-inference runs on dev:
 prefix the command with `OPENMATES_ALLOW_LOCAL_HEAVY=real-inference`; every use
 is appended to logs/host-load-guard/events.jsonl and is still refused while
@@ -113,10 +112,37 @@ def _script_path_reason(path: str) -> str | None:
     return None
 
 
+def pytest_invocation(command: str, args: list[str]) -> bool:
+    """Recognize pytest executables and Python module invocations."""
+    tool = Path(command).name
+    return (tool in {"pytest", "py.test"}
+            or bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?", tool)
+                    and any(a == "-m" and b == "pytest" for a, b in zip(args, args[1:]))))
+
+
+def pytest_command(argv: list[str]) -> bool:
+    """Recognize pytest in a wrapper command or an inline shell payload."""
+    if not argv:
+        return False
+    if pytest_invocation(argv[0], argv[1:]):
+        return True
+    if Path(argv[0]).name not in {"bash", "sh", "dash", "zsh"}:
+        return False
+    return any(re.search(r"(?:^|[\s/])(?:pytest|py\.test)(?:\s|$)", arg)
+               for index, arg in enumerate(argv[1:], 1)
+               if re.fullmatch(r"-[a-z]*c", argv[index - 1]))
+
+
+PYTEST_CI_HINT = ("Pytest runs on isolated CI. For product tests use sessions.py ci-source and "
+                  "ci_coordinator.py submit --mode pytest. For tooling tests use an E2B repository run.")
+
+
 def heavy_reason(command: str, args: list[str]) -> str | None:
     """Return why `command args` is heavy local work, or None when allowed."""
     if not command or _info_only(args):
         return None
+    if pytest_invocation(command, args):
+        return PYTEST_CI_HINT
     if command == "cargo":
         return _cargo_reason(args)
     if command in RUST_COMPILERS:
