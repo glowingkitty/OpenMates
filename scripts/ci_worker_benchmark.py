@@ -4,7 +4,8 @@ from copy import deepcopy
 
 VOICE_SPEC = "real-inference-web-voice-processing.spec.ts"
 CASES = {f"worker benchmark {name}": name for name in ("baseline", "lite", "standard")}
-BENCHMARK_CASES = frozenset((VOICE_SPEC, title) for title in CASES)
+TEXT_CASES = {f"worker benchmark text {mode}": mode for mode in CASES.values()}
+BENCHMARK_CASES = frozenset((VOICE_SPEC, title) for title in CASES.keys() | TEXT_CASES.keys())
 
 CORE = "persistence,health_check,server_stats,demo,e2e_tests,push,leaderboard"
 GENERAL = ("email", "user_init", "reminder", "app_social_media")
@@ -58,3 +59,19 @@ def configure_workers(services: dict, template: dict, mode: str, mib: int) -> No
         ] + ["--pool=prefork", f"--queues={queues}", f"--concurrency={slots}", "--prefetch-multiplier=1"]
         worker["mem_limit"] = limit * mib
         services[name] = worker
+
+
+def verify_text_measurements(values: dict, commit: str, mode: str) -> None:
+    """Admit only six bounded first-token results and their matching error count."""
+    if (
+        values.keys() != {"sourceCommit", "workerProfile", "firstTokenMs", "requests", "errors"}
+        or values["sourceCommit"] != commit
+        or values["workerProfile"] != mode
+        or type(values["requests"]) is not int or values["requests"] != 6
+        or type(values["firstTokenMs"]) is not list or len(values["firstTokenMs"]) != 6
+        or type(values["errors"]) is not int
+        or values["errors"] != values["firstTokenMs"].count(None)
+        or any(sample is not None and (type(sample) is not int or not 0 <= sample <= 45_000)
+               for sample in values["firstTokenMs"])
+    ):
+        raise ValueError("Scoped text benchmark receipt has invalid measurements")

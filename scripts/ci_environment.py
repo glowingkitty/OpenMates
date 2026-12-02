@@ -379,7 +379,8 @@ def selects_codex_web_voice(selected: list[str], real_specs: set[str], environ) 
 
 
 def selected_worker_benchmark(environ) -> str | None:
-    mode = benchmark.CASES.get(environ.get("CI_CASE_TITLE", ""))
+    title = environ.get("CI_CASE_TITLE", "")
+    mode = benchmark.CASES.get(title) or benchmark.TEXT_CASES.get(title)
     if mode and (
         environ.get("CI_CODEX_WEB_VOICE") != "1"
         or environ.get("RUNNER_ENVIRONMENT") != "self-hosted"
@@ -2588,9 +2589,13 @@ def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path
     cases = _scoped_playwright_cases(source)
     paths = []
     case_dirs = set()
-    for name in SCOPED_PROOF_FILES[spec]:
+    text_mode = benchmark.TEXT_CASES.get(os.environ.get("CI_CASE_TITLE", ""))
+    proof_files = ("worker-text.webm", "worker-text-timing.json") if text_mode else SCOPED_PROOF_FILES[spec]
+    for name in proof_files:
         case, path = _scoped_proof_file(cases, name)
-        if path.suffix == ".json":
+        if name == "worker-text-timing.json":
+            benchmark.verify_text_measurements(_bounded_scoped_receipt(path), source_commit, text_mode)
+        elif path.suffix == ".json":
             verify_scoped_timing(path, source_commit, selected_worker_benchmark(os.environ))
         paths.append(path.relative_to(source))
         case_dirs.add(case)

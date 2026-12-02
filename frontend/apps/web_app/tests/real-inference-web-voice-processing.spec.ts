@@ -29,7 +29,9 @@ const CASES = new Map([
   ['worker benchmark lite', 'lite'],
   ['worker benchmark standard', 'standard'],
 ]);
-const BENCHMARK = CASES.get(process.env.CI_CASE_TITLE ?? '');
+const CASE_TITLE = process.env.CI_CASE_TITLE ?? '';
+const TEXT_ONLY = CASE_TITLE.startsWith('worker benchmark text ');
+const BENCHMARK = CASES.get(CASE_TITLE.replace('worker benchmark text ', 'worker benchmark '));
 const concurrentAccountState = declareTestState({
   auth: 'Second isolated CI account signs in with password and TOTP',
   browserStorage: 'fresh',
@@ -399,7 +401,79 @@ async function exerciseVoice({ page: loginPage }: { page: Page }, testInfo: Test
     phase('passed');
 }
 
-if (BENCHMARK === 'baseline') {
+async function exerciseText({ page: loginPage }: { page: Page }, testInfo: TestInfo) {
+  test.setTimeout(300_000);
+  const phase = recordVoiceProgress(testInfo.outputPath('real-web-voice-progress.json'));
+  const { app, api, commit } = exactVoiceProofRuntime();
+  phase('runtime_verified');
+  const account = getTestAccount(2);
+  if (!account.email || account.email === getTestAccount().email) {
+    throw new Error('The benchmark requires two isolated test accounts');
+  }
+  const browser = loginPage.context().browser();
+  if (!browser) throw new Error('The benchmark requires a second browser context');
+  const second: BrowserContext = await createIsolatedBrowserContext(browser, concurrentAccountState);
+  try {
+    await loginToTestAccount(loginPage);
+    await loginToTestAccount(await second.newPage(), undefined, undefined, { credentials: account });
+    phase('signed_in');
+    const pages = [await loginPage.context().newPage(), await second.newPage()];
+    const timers = pages.map(observeTextStream);
+    await Promise.all(pages.map(async page => {
+      await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
+      await waitForChatReady(page);
+      await saveModel(page, api);
+    }));
+    phase('model_saved');
+    const rounds = [
+      [['France', 'Paris'], ['Italy', 'Rome']],
+      [['Spain', 'Madrid'], ['Japan', 'Tokyo']],
+      [['Canada', 'Ottawa'], ['Portugal', 'Lisbon']],
+    ];
+    const firstTokenMs: (number | null)[] = [];
+    for (const questions of rounds) {
+      const results = await Promise.allSettled(pages.map(async (page, index) => {
+        const [country, capital] = questions[index];
+        const question = `What is the capital of ${country}? Reply in one short sentence.`;
+        await sendMessage(page, question);
+        const user = page.getByTestId('message-user').filter({ hasText: question });
+        const id = await user.getAttribute('data-message-id');
+        if (!id) throw new Error('The text turn lacks its message identity');
+        const answer = await waitForAssistantMessage(page, { contains: new RegExp(capital, 'i'), timeout: 35_000 });
+        await expect(answer.getByTestId('generated-by')).toContainText(MODEL_NAME);
+        return timers[index](id, 4_000);
+      }));
+      firstTokenMs.push(...results.map(result => result.status === 'fulfilled' ? result.value : null));
+    }
+    const artifact = testInfo.outputPath('worker-text-timing.json');
+    writeFileSync(artifact, JSON.stringify({
+      sourceCommit: commit, workerProfile: BENCHMARK, firstTokenMs,
+      requests: firstTokenMs.length, errors: firstTokenMs.filter(value => value === null).length,
+    }));
+    phase('timing_written');
+    await testInfo.attach('worker-text-timing', { path: artifact, contentType: 'application/json' });
+    const video = pages[0].video();
+    await pages[0].close();
+    if (!video) throw new Error('CI did not record the benchmark');
+    const proof = testInfo.outputPath('worker-text.webm');
+    await video.saveAs(proof);
+    await testInfo.attach('worker-text', { path: proof, contentType: 'video/webm' });
+    phase('passed');
+  } finally {
+    await second.close();
+  }
+}
+
+if (TEXT_ONLY && BENCHMARK === 'baseline') {
+  // contract-test: tooling
+  test('worker benchmark text baseline', exerciseText);
+} else if (TEXT_ONLY && BENCHMARK === 'lite') {
+  // contract-test: tooling
+  test('worker benchmark text lite', exerciseText);
+} else if (TEXT_ONLY && BENCHMARK === 'standard') {
+  // contract-test: tooling
+  test('worker benchmark text standard', exerciseText);
+} else if (BENCHMARK === 'baseline') {
   // contract-test: tooling
   test('worker benchmark baseline', exerciseVoice);
 } else if (BENCHMARK === 'lite') {
