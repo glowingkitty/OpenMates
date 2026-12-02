@@ -9850,6 +9850,21 @@
         "empty": {
           "text": "No file references found"
         },
+        "no_matches": {
+          "text": "0 matches"
+        },
+        "reconnect_and_retry": {
+          "text": "Reconnect the Project machine and retry."
+        },
+        "verify_path": {
+          "text": "Check the file path in Files and retry."
+        },
+        "retry_revision": {
+          "text": "Reopen the current revision and retry."
+        },
+        "load_media": {
+          "text": "Ask to load this file, then retry."
+        },
         "opening": {
           "text": "Opening original file…"
         },

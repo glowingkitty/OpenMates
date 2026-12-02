@@ -11,7 +11,7 @@
   import { buildVirtualRemoteFullscreenDetail, classifyRemotePreviewPath, normalizeRemoteFilePreview, type VirtualRemoteFullscreenDetail } from '../../../services/projectRemoteSources';
   import { PROJECT_RUST_CORE, decideProject } from '../../../services/projectState/decide';
   import { hasFullscreenComponent, loadFullscreenComponent, resolveRegistryKey } from '../../../services/embedFullscreenResolver';
-  import { projectFileReferences, referenceHitKey, referenceLocation, stringField, type ProjectFileReference } from './projectReferenceData';
+  import { projectFileReferences, projectReferenceOutcome, referenceHitKey, referenceLocation, stringField, type ProjectFileReference } from './projectReferenceData';
   import { connectedReferenceSource, hostedReferenceContentHash, referenceRevisionStatus } from './projectReferenceRevision';
 
   interface Props {
@@ -154,7 +154,8 @@
       {:else if status === 'processing'}
         <p class="empty" aria-busy="true">{$text('embeds.projects.references.waiting')}</p>
       {:else}
-        <p class="empty" data-testid="project-reference-empty">{$text('embeds.projects.references.empty')}</p>
+        {@const outcome = projectReferenceOutcome(currentContent)}
+        <p class="empty" data-testid="project-reference-empty">{$text(outcome ?? 'embeds.projects.references.empty')}</p>
       {/if}
     </div>
   {/snippet}

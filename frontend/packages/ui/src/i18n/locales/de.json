@@ -9791,6 +9791,21 @@
         "empty": {
           "text": "Keine Dateiverweise gefunden"
         },
+        "no_matches": {
+          "text": "0 Treffer"
+        },
+        "reconnect_and_retry": {
+          "text": "Verbinde den Projektcomputer erneut und versuche es noch einmal."
+        },
+        "verify_path": {
+          "text": "Prüfe den Dateipfad unter Dateien und versuche es noch einmal."
+        },
+        "retry_revision": {
+          "text": "Öffne die aktuelle Version und versuche es noch einmal."
+        },
+        "load_media": {
+          "text": "Bitte darum, diese Datei zu laden, und versuche es erneut."
+        },
         "opening": {
           "text": "Originaldatei wird geöffnet…"
         },

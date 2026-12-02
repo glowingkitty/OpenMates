@@ -8,6 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
+_ACTIONABLE_READ_FAILURES = {
+    "source_offline": "reconnect",
+    "protocol_timeout": "reconnect",
+    "file_not_found": "verify_path",
+    "stale_base": "retry_revision",
+    "media_not_loaded": "load_media",
+}
+
 
 def _valid_revision_hash(value: Any) -> str | None:
     """Only a full SHA-256 fingerprint may cross the durable boundary."""
@@ -49,8 +57,6 @@ def build_project_file_reference_preview(
     search_tools = {"project_search_files", "project_search_text"}
     if context.get("app_id") != "system" or skill_id not in search_tools | {"project_read_text"}:
         return None
-    if result_status != "completed":
-        return None
     request = context.get("request_data") or {}
     focus = request.get("active_project_focus") or {}
     project_id = focus.get("project_id")
@@ -60,12 +66,29 @@ def build_project_file_reference_preview(
                       if row.get("project_id") == project_id), {})
     project_name = str(candidate.get("name") or "Project")[:160]
     arguments = context.get("tool_arguments") or {}
-    query = str(arguments.get("query") if skill_id in search_tools
+    query = str((arguments.get("query") or "") if skill_id in search_tools
                 else arguments.get("path") or ", ".join(
                     p for p in arguments.get("paths") or [] if isinstance(p, str)) or "")[:640]
+    search_target = ("files" if skill_id == "project_search_files" else "content") if skill_id in search_tools else None
+    preview = {
+        "project_id": project_id, "project_name": project_name, "query": query,
+        "skill_id": "search" if search_target else "read",
+        "results": [],
+    }
+    if search_target:
+        preview["search_target"] = search_target
+    if result_status in {"completed", "failed", "rejected", "waiting_for_executor"}:
+        retry = next((_ACTIONABLE_READ_FAILURES[result["code"]] for result in completed_results
+                      if result.get("status") in {"failed", "rejected", "waiting_for_executor", "conflict"}
+                      and isinstance(result.get("code"), str) and result["code"] in _ACTIONABLE_READ_FAILURES), None)
+    else:
+        retry = None
+    if result_status != "completed" and not retry:
+        return None
     references: list[dict[str, Any]] = []
     matches_found = 0
     incomplete = False
+    completed_search = False
     seen: set[tuple] = set()
     for result in completed_results:
         if result.get("status") != "completed":
@@ -79,6 +102,7 @@ def build_project_file_reference_preview(
         if not isinstance(rows, list):
             continue
         if skill_id in search_tools:
+            completed_search = True
             omitted = _match_count(result.get("omitted"))
             matches_found += len(rows) + (omitted or 0)
             incomplete |= result.get("truncated") is True
@@ -123,14 +147,17 @@ def build_project_file_reference_preview(
                 reference["team_id"] = request["team_id"]
             references.append(reference)
     if not references:
-        return None
-    preview = {
-        "project_id": project_id, "project_name": project_name, "query": query,
-        "skill_id": "search" if skill_id in search_tools else "read",
-        "results": references[:100],
-    }
-    if skill_id in search_tools:
-        preview["search_target"] = "files" if skill_id == "project_search_files" else "content"
+        if retry:
+            preview["operation_outcome"] = retry
+        elif search_target and completed_search and matches_found == 0 and not incomplete:
+            preview["operation_outcome"] = "no_matches"
+        else:
+            return None
+        if scope := _relative_location(arguments.get("path")):
+            preview["scope"] = scope
+        return preview
+    preview["results"] = references[:100]
+    if search_target:
         # Put bounded diagnostics alongside the first encrypted reference so
         # older cards keep their shape and no file bytes are copied into chat.
         if (scope := _relative_location(arguments.get("path"))) is not None:
@@ -181,7 +208,10 @@ async def publish_project_file_reference_preview(
                 if row.get("match_count_lower_bound") is True:
                     reference["match_count_lower_bound"] = True
         results.append(reference)
-    if not results or preview.get("skill_id") not in {"search", "read"}:
+    outcome = preview.get("operation_outcome")
+    if (preview.get("skill_id") not in {"search", "read"}
+            or not results and (not isinstance(outcome, str)
+                                or outcome not in {"no_matches", *_ACTIONABLE_READ_FAILURES.values()})):
         return None
     # Dispatch-time fencing cannot cover time spent queued in Celery. Recheck
     # the original user turn immediately before recoverable publication.
@@ -202,6 +232,8 @@ async def publish_project_file_reference_preview(
         user_vault_key_id=user_vault_key_id, task_id=task_id, log_prefix=log_prefix,
         request_metadata={
             "query": preview.get("query", ""),
+            **({"project_reference_outcome": outcome, "project_name": str(preview.get("project_name") or "")[:160],
+                "scope": _relative_location(preview.get("scope"))} if not results else {}),
             **({"search_target": preview["search_target"]}
                if preview.get("skill_id") == "search"
                and preview.get("search_target") in {"files", "content"} else {}),

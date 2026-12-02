@@ -222,6 +222,22 @@ def test_incomplete_or_rejected_file_result_has_no_durable_reference(status):
     ) is None
 
 
+# contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
+def test_empty_search_and_offline_read_keep_only_query_scope_and_recovery_action():
+    empty = build_project_file_reference_preview(
+        context=context(), result_status="completed",
+        completed_results=[{"status": "completed", "matches": []}],
+    )
+    assert empty["operation_outcome"] == "no_matches"
+    assert empty["results"] == [] and empty["query"] == "README" and empty["scope"] == "README.md"
+    failed = build_project_file_reference_preview(
+        context=context("project_read_text"), result_status="failed",
+        completed_results=[{"status": "failed", "code": "source_offline", "reason": "PRIVATE", "path": "/private"}],
+    )
+    assert failed["operation_outcome"] == "reconnect" and failed["results"] == []
+    assert failed["query"] == "README.md" and "PRIVATE" not in json.dumps(failed)
+
+
 # contract-test: supporting surface=gui.web assertions=projects.files.search-scoped
 @pytest.mark.parametrize("path", ["../README.md", "/README.md", "docs/../../README.md", "docs\\README.md"])
 def test_invalid_file_location_cannot_be_published(path):

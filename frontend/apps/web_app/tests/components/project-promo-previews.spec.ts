@@ -106,3 +106,21 @@ test('document search previews show paragraph and spreadsheet cell locations', a
   ]);
   await testInfo.attach('project-search-document-locations', { body: await preview.screenshot(), contentType: 'image/png' });
 });
+
+// contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
+test('empty search and offline read show what to do without inventing file hits', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const component = '/dev/preview/embeds/projects/ProjectReferenceEmbedPreview?chrome=0&width=390';
+  const preview = page.getByTestId('project-reference-preview');
+  await page.goto(`${component}&variant=noMatches`);
+  await waitForComponentPreview(page);
+  await expect(preview).toContainText('“Budget” in Recipe Manager');
+  await expect(preview).toContainText('reports · 0 matches');
+  await expect(preview.getByTestId('project-reference-hit')).toHaveCount(0);
+  await page.goto(`${component}&variant=remoteOffline`);
+  await waitForComponentPreview(page);
+  await expect(preview).toContainText('reports/budget.md');
+  await expect(preview).toContainText('Reconnect the Project machine and retry.');
+  await expect(preview.getByTestId('project-reference-hit')).toHaveCount(0);
+  await testInfo.attach('project-file-reconnect', { body: await preview.screenshot(), contentType: 'image/png' });
+});

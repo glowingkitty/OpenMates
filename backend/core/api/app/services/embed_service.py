@@ -7207,7 +7207,12 @@ class EmbedService(SlidesEmbedMixin):
             and isinstance(request_metadata, dict)
             and bool(sanitize_shopping_visual_evaluations(request_metadata.get("visual_evaluations")))
         )
-        if not embed_results and not hosting_graph and not shopping_visual_graph:
+        outcome = request_metadata.get("project_reference_outcome") if isinstance(request_metadata, dict) else None
+        project_reference_outcome = (
+            app_id == "projects" and skill_id in {"read", "search"} and isinstance(outcome, str)
+            and outcome in {"no_matches", "reconnect", "verify_path", "retry_revision", "load_media"}
+        )
+        if not embed_results and not hosting_graph and not shopping_visual_graph and not project_reference_outcome:
             logger.warning(f"{log_prefix} No results to create embeds from")
             return None
 
@@ -7528,6 +7533,10 @@ class EmbedService(SlidesEmbedMixin):
                     if app_id == "projects" and skill_id == "search":
                         if safe_request_metadata.get("search_target") in {"files", "content"}:
                             content_with_metadata["search_target"] = safe_request_metadata["search_target"]
+                    if project_reference_outcome:
+                        for key in ("project_reference_outcome", "project_name", "scope"):
+                            if key in safe_request_metadata:
+                                content_with_metadata[key] = safe_request_metadata[key]
                 owner_pii_mappings = EmbedService._extract_finance_owner_pii_mappings(
                     app_id,
                     skill_id,

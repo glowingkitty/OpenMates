@@ -49,6 +49,19 @@ export function referenceHitKey(ref: ProjectFileReference): string {
   return JSON.stringify([ref.project_id, ref.source_id, ref.embed_id, ref.path, ref.line, ref.location]);
 }
 
+const OUTCOME_TRANSLATIONS: Record<string, string> = {
+  no_matches: 'embeds.projects.references.no_matches',
+  reconnect: 'embeds.projects.references.reconnect_and_retry',
+  verify_path: 'embeds.projects.references.verify_path',
+  retry_revision: 'embeds.projects.references.retry_revision',
+  load_media: 'embeds.projects.references.load_media',
+};
+
+export function projectReferenceOutcome(content: Record<string, unknown>): string | undefined {
+  const outcome = stringField(content.project_reference_outcome);
+  return outcome && Object.hasOwn(OUTCOME_TRANSLATIONS, outcome) ? OUTCOME_TRANSLATIONS[outcome] : undefined;
+}
+
 export function projectFileReferences(content: Record<string, unknown>): ProjectFileReference[] {
   const results = Array.isArray(content.results) ? content.results : [];
   return results.flatMap((value): ProjectFileReference[] => {

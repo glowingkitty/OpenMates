@@ -11738,6 +11738,31 @@ projects.references.empty:
   en: No file references found
   de: Keine Dateiverweise gefunden
   verified_by_human: []
+projects.references.no_matches:
+  context: Completed Project search when exactly zero matches were found
+  en: 0 matches
+  de: 0 Treffer
+  verified_by_human: []
+projects.references.reconnect_and_retry:
+  context: A Project read or search failed because the connected machine is unavailable
+  en: Reconnect the Project machine and retry.
+  de: Verbinde den Projektcomputer erneut und versuche es noch einmal.
+  verified_by_human: []
+projects.references.verify_path:
+  context: A requested Project file could not be found
+  en: Check the file path in Files and retry.
+  de: Prüfe den Dateipfad unter Dateien und versuche es noch einmal.
+  verified_by_human: []
+projects.references.retry_revision:
+  context: The referenced Project file changed while the operation was running
+  en: Reopen the current revision and retry.
+  de: Öffne die aktuelle Version und versuche es noch einmal.
+  verified_by_human: []
+projects.references.load_media:
+  context: A requested Project media file has not entered the sandbox
+  en: Ask to load this file, then retry.
+  de: Bitte darum, diese Datei zu laden, und versuche es erneut.
+  verified_by_human: []
 projects.references.opening:
   context: Loading the original project file on demand
   en: Opening original file…
