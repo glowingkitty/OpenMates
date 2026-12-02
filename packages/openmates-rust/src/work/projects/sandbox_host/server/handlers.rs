@@ -121,6 +121,7 @@ impl Host {
             ("POST", "/v1/media-plan"),
             ("POST", "/v1/load-media"),
             ("POST", "/v1/read-only-command"),
+            ("POST", "/v1/video-edit"),
         ];
         if !known.iter().any(|(_, p)| *p == path) {
             return Err(fail(404, "not_found", "unknown endpoint"));
@@ -150,6 +151,37 @@ impl Host {
                 "files": state.tree.as_ref().map_or(0, |t| t.paths().len()),
             })),
             "/v1/key" => self.key(&mut state, &args),
+            "/v1/video-edit" => {
+                let tree = state
+                    .tree
+                    .as_mut()
+                    .ok_or_else(|| fail(409, "no_key", "the Project key was not handed over"))?;
+                if tree.needs_reconciliation {
+                    return Err(fail(
+                        409,
+                        "checkpoint_reconciliation_required",
+                        "reconcile current heads first",
+                    ));
+                }
+                let plan = crate::work::projects::sandbox_host::media_output::VideoPlan::stage(
+                    tree, &args,
+                )
+                .map_err(|error| {
+                    fail(
+                        409,
+                        error.code(),
+                        "could not prepare the requested Project clips",
+                    )
+                })?;
+                drop(state);
+                plan.render().map_err(|error| {
+                    fail(
+                        409,
+                        error.code(),
+                        "could not render the requested Project video",
+                    )
+                })
+            }
             "/v1/read-only-command" => {
                 let tree = state
                     .tree

@@ -162,6 +162,17 @@ fn content_text(fields: &[(String, Value)]) -> Option<String> {
 }
 
 impl ProjectTree {
+    pub(super) fn authorize_output_path(&mut self, path: &str) -> HostedResult<()> {
+        let mut io = TreeIo {
+            tree: self,
+            use_base: true,
+            captured: Vec::new(),
+        };
+        job::authorize_output_path(&mut io, path)
+            .now_or_never()
+            .ok_or(HostedFileError::Core(Error::Protocol))?
+    }
+
     fn media_path(&self, arguments: &Value) -> HostedResult<String> {
         if arguments.get("path").is_some() {
             return normalize_path(&arguments["path"]);

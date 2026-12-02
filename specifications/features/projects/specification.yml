@@ -589,6 +589,14 @@ assertions:
     no OCR or transcription. A PDF without a text layer remains available as a file.
   depends_on:
   - examples.project_sandbox_media
+- id: projects.sandbox.video-edits
+  type: privacy
+  must: Given two to six explicitly selected cloud Project videos, the sandbox can trim and join them in the
+    requested order. It loads only the selected source video bodies and starts no transcription. The sandbox
+    encrypts the MP4 and the new Project file metadata before transfer. A successful write atomically commits the
+    private ciphertext record, encrypted Project file and revision. The user can reopen the output from Files.
+  depends_on:
+  - examples.project_sandbox_media
 - id: projects.sandbox.lifetime
   type: privacy
   must: Activating hosted Project focus starts a sandbox in the background without requesting the key. After about 8 to 10

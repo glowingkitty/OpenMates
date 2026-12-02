@@ -980,6 +980,40 @@ test('sandbox-origin create stores only the Project key wrapper; ordinary create
   }
 });
 
+// contract-test: supporting surface=rest_api assertions=projects.sandbox.write-back,projects.files.no-server-decryption-authority
+test('sandbox video create atomically registers private ciphertext and replays without a duplicate', async () => {
+  const seed = existingSeed();
+  seed.project_items = [];
+  seed.embeds = [];
+  seed.embed_diffs = [];
+  seed.projects[0].item_count = 0;
+  const ownerId = 'c4e850ca-00f9-4bf1-84e3-7d7ac47b6db8';
+  const digest = (value) => createHash('sha256').update(value).digest('hex');
+  const operationId = '6bce5ff0-d275-4c79-9f22-fac2fd2b01a5';
+  const body = createBody({ origin: 'project_sandbox', operation_id: operationId, actor_user_hash: digest(ownerId) });
+  seed.projects[0].hashed_user_id = body.actor_user_hash;
+  body.create.key_wrappers = [body.create.key_wrappers[0]];
+  const objectKey = `project-outputs/${body.actor_user_hash}/${digest(body.project_id)}/${operationId}.enc`;
+  body.sandbox_media = {
+    user_id: ownerId, object_key: objectKey, base_url: 'https://nbg1.your-objectstorage.com/private',
+    region: 'nbg1', size_bytes: 4096, ciphertext_sha256: 'a'.repeat(64),
+  };
+  const database = fakeDatabase(seed);
+  const first = await commitEmbedRevision(database, body);
+  const second = await commitEmbedRevision(database, body);
+  assert.equal(first.status, 'committed');
+  assert.equal(second.idempotent, true);
+  assert.equal(database.rows.upload_files.length, 1);
+  const [record] = database.rows.upload_files;
+  assert.equal(record.embed_id, EMBED_ID);
+  assert.equal(JSON.parse(record.files_metadata).original.s3_key, objectKey);
+  assert.equal(record.aes_key, undefined);
+  assert.equal(database.rows.embeds[0].encrypted_content, 'cipher-head-v1');
+  assert.throws(() => testing.validateRequest({
+    ...body, sandbox_media: { ...body.sandbox_media, object_key: 'another-owner/object.enc' },
+  }), (error) => error.code === 'invalid_sandbox_media');
+});
+
 // contract-test: supporting surface=rest_api assertions=projects.files.commit-replay,projects.files.hosted-ciphertext-commit
 test('same operation and ciphertext payload replays without a second write', async () => {
   const database = fakeDatabase(existingSeed());

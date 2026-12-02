@@ -15,6 +15,7 @@ PROJECT_FILE_TOOL_TO_OPERATION = {
     "project_search_text": "search",
     "project_read_text": "read_text",
     "project_load_file": "load_media",
+    "project_edit_video": "edit_video",
     "project_create_file": "create_file",
     "project_update_file": "update_file",
     "project_rename_file": "rename_file",
@@ -187,7 +188,9 @@ def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
     return set()
 
 
-def build_project_file_tools(*, code_fences: bool = False, load_cloud_media: bool = False) -> list[dict[str, Any]]:
+def build_project_file_tools(
+    *, code_fences: bool = False, load_cloud_media: bool = False, edit_cloud_video: bool = False,
+) -> list[dict[str, Any]]:
     """Offer the file tools supported by this turn's Project workspace."""
     tools = _project_file_tools()
     if load_cloud_media:
@@ -202,6 +205,37 @@ def build_project_file_tools(*, code_fences: bool = False, load_cloud_media: boo
                     "type": "object",
                     "properties": {"path": {"type": "string", "description": "Exact Project-relative path."}},
                     "required": ["path"],
+                    "additionalProperties": False,
+                },
+            },
+        })
+    if edit_cloud_video:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "project_edit_video",
+                "description": (
+                    "Trim and join the explicitly selected Project clips in their requested order. "
+                    "Loads only those clips and saves one encrypted MP4 in Files. "
+                    "This does not transcribe the clips. Use exact paths and an unused output path."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "output_path": {"type": "string", "description": "New Project-relative .mp4 path."},
+                        "clips": {
+                            "type": "array", "minItems": 2, "maxItems": 6,
+                            "items": {
+                                "type": "object", "additionalProperties": False, "required": ["path"],
+                                "properties": {
+                                    "path": {"type": "string", "description": "One existing Project video path."},
+                                    "start_seconds": {"type": "number", "minimum": 0, "description": "Optional trim start."},
+                                    "end_seconds": {"type": "number", "minimum": 0, "description": "Optional trim end."},
+                                },
+                            },
+                        },
+                    },
+                    "required": ["output_path", "clips"],
                     "additionalProperties": False,
                 },
             },

@@ -107,6 +107,28 @@ impl MediaPlaceholder {
                 || self.media_type == "image" && self.size.is_some_and(|size| size < 1_000_000))
     }
 
+    pub(super) fn open_video(&self, root: &Path, path: &str) -> HostedResult<std::fs::File> {
+        if self.media_type != "video" {
+            return refused("video_required");
+        }
+        if !self.loaded {
+            return refused("media_not_loaded");
+        }
+        let (parent, name) = workspace_parent(root, path, false).map_err(|_| Error::Protocol)?;
+        let descriptor = openat(
+            parent,
+            name.as_str(),
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK,
+            Mode::empty(),
+        )
+        .map_err(|_| Error::Protocol)?;
+        let file = std::fs::File::from(descriptor);
+        if !file.metadata().map_err(|_| Error::Protocol)?.is_file() {
+            return refused("video_required");
+        }
+        Ok(file)
+    }
+
     pub(super) fn materialize(
         &mut self,
         root: &Path,

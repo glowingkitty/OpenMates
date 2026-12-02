@@ -92,7 +92,7 @@ pub(crate) struct HostedContext<'k> {
     pub(crate) ignored_read_approved: bool,
 }
 
-fn now_seconds() -> u64 {
+pub(crate) fn now_seconds() -> u64 {
     now()
 }
 
@@ -140,6 +140,23 @@ fn marked(files: &[HostedFile], policy: &PathPolicy) -> Vec<Value> {
         .iter()
         .map(|f| json!({"path": f.path, "hidden": policy.is_private(&f.path) || policy.is_ignored(&f.path)}))
         .collect()
+}
+
+/// Check a new file against the same Project path policy before staging its bytes.
+pub(crate) async fn authorize_output_path<I: HostedIo>(io: &mut I, path: &str) -> HostedResult<()> {
+    let path = normalize_path(&json!(path))?;
+    let files = io.list_files().await?;
+    let loaded = policy::load(io, &[], files).await?;
+    if loaded.policy.is_private(&path) || is_policy_control(&path) {
+        return refused("protected_path");
+    }
+    if loaded.policy.is_ignored(&path) {
+        return refused("ignored_path_requires_approval");
+    }
+    if loaded.files.iter().any(|entry| entry.path == path) {
+        return refused("file_exists");
+    }
+    Ok(())
 }
 
 /// Run one hosted file job. A mutation must be supplied for create/update and

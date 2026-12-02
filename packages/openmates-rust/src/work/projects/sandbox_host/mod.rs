@@ -15,6 +15,7 @@ mod checkpoint_tests;
 mod document_search;
 mod links;
 mod media;
+mod media_output;
 mod merge;
 mod ops;
 mod read_only;
@@ -25,6 +26,7 @@ mod tests;
 #[cfg(test)]
 mod tests_support;
 mod tree;
+mod video_edit;
 
 pub use merge::MergeOutcome;
 pub use ops::OpOutcome;

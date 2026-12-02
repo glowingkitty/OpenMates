@@ -528,6 +528,15 @@ project_sandbox_media:
     loaded: [clips/intro.mp4]
     placeholders: [clips/unused.mp4]
     transcription_started: false
+- id: trim-and-join-two-clips
+  input:
+    clips: [clips/intro.mp4, clips/outro.mp4]
+    output: edits/combined.mp4
+  expect:
+    loaded: [clips/intro.mp4, clips/outro.mp4]
+    unused_clips_loaded: false
+    output: encrypted_mp4
+    transcription_started: false
 project_sandbox_checkpoints:
 - id: restore-tracked-text-after-idle
   input:

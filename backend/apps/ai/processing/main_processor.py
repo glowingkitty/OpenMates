@@ -5961,7 +5961,14 @@ async def handle_main_processing(
                 user_id=request_data.user_id, focus=active_project_focus,
                 directus_service=directus_service, log_prefix=log_prefix,
             )
-        project_tools = build_project_file_tools(code_fences=project_code_fences, load_cloud_media=load_cloud_media)
+        edit_cloud_video = (
+            load_cloud_media and isinstance(latest_content, str)
+            and bool(re.search(r"\b(?:video|clips?|footage)\b", latest_content, re.IGNORECASE))
+            and bool(re.search(r"\b(?:cut|join|splice|trim|combine|stitch|merge)\b", latest_content, re.IGNORECASE))
+        )
+        project_tools = build_project_file_tools(
+            code_fences=project_code_fences, load_cloud_media=load_cloud_media, edit_cloud_video=edit_cloud_video,
+        )
         available_tools_for_llm.extend(project_tools)
         logger.info("%s Added %s authorized Project file tool(s)", log_prefix, len(project_tools))
 
@@ -10459,11 +10466,11 @@ async def handle_main_processing(
                                     sandbox_inline_call_hashes.add(call_hash)
                                     sandbox_inline_calls += 1
                                     continue
-                                if operation == "load_media":
+                                if operation in {"load_media", "edit_video"}:
                                     project_result = {
                                         "status": "rejected", "code": "cloud_sandbox_unavailable",
-                                        "reason": "The cloud Project workspace could not load this file.",
-                                        "path": operation_arguments.get("path"),
+                                        "reason": "The cloud Project workspace could not complete the media request.",
+                                        "path": operation_arguments.get("path") or operation_arguments.get("output_path"),
                                         "next_step": "Check Project focus and reopen the Project on an authorized device, then retry.",
                                     }
                                     current_message_history.append({

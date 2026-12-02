@@ -16,6 +16,7 @@ from backend.core.api.app.services.project_sandbox_service import (
     log_project_edit_stage,
 )
 from backend.core.api.app.services.project_sandbox_writeback import commit_revisions
+from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationError
 from backend.shared.providers.e2b_project_sandbox import ProjectSandboxError
 
 logger = logging.getLogger(__name__)
@@ -24,7 +25,8 @@ logger = logging.getLogger(__name__)
 # Operations the sandbox runs itself (openmates-sandbox-host `/v1/op`). Others, such as
 # `commit` (a Project Timeline commit), keep the device path (projects.sandbox.jobs).
 SANDBOX_OPERATIONS = frozenset(
-    {"list", "search", "read_text", "create_file", "update_file", "rename_file", "delete_file", "load_media"}
+    {"list", "search", "read_text", "create_file", "update_file", "rename_file", "delete_file",
+     "load_media", "edit_video"}
 )
 
 
@@ -51,10 +53,11 @@ async def run_project_tool_in_sandbox(
     if operation == "load_media" and (not isinstance(target, str) or not target.strip()):
         return {"status": "rejected", "operation": operation, "reason": "Give the exact Project-relative media path."}
     try:
+        activity = {"active_seconds": 300} if operation == "edit_video" else {}
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
                                             team_id=team_id,
                                             target_path=target if isinstance(target, str) else None,
-                                            trace_id=operation_id)
+                                            trace_id=operation_id, **activity)
     except ProjectSandboxUnavailable as exc:
         cause = exc.__cause__
         logger.warning("%s Project sandbox unavailable: %s (%s)", log_prefix, exc.reason,
@@ -73,14 +76,33 @@ async def run_project_tool_in_sandbox(
                 directus=directus_service, secrets_manager=secrets_manager, head_loader=head_loader,
             )
             answer = {"result": result}
+        elif operation == "edit_video":
+            from backend.core.api.app.services.project_media_writeback import edit_project_video
+
+            result = await edit_project_video(
+                handle=handle, arguments=operation_arguments, user_id=user_id, chat_id=chat_id,
+                project_id=project_id, team_id=team_id, directus=directus_service, cache=cache_service,
+                secrets_manager=secrets_manager, head_loader=head_loader,
+            )
+            # The sealed link is durable. Refresh it in the warm sandbox without
+            # loading the new binary body.
+            try:
+                await service._sync_in(user_id, project_id, team_id, handle.client, result["path"], operation_id)
+            except (ProjectSandboxError, ProjectSandboxUnavailable, HTTPException) as exc:
+                logger.info("%s Project video link will refresh on reopening (%s)", log_prefix, type(exc).__name__)
+            answer = {"result": result}
         else:
             answer = await handle.client.call(
                 "/v1/op", {"operation": operation, "arguments": {**operation_arguments, "operation_id": operation_id}},
                 timeout=300.0,
             )
-    except (ProjectSandboxError, HTTPException) as exc:
-        code = exc.code if isinstance(exc, ProjectSandboxError) else "media_storage_unavailable"
+    except (ProjectSandboxError, ProjectWriteAuthorizationError, HTTPException) as exc:
+        code = exc.code if isinstance(exc, (ProjectSandboxError, ProjectWriteAuthorizationError)) else "media_storage_unavailable"
         logger.warning("%s Project sandbox operation failed: %s", log_prefix, code)
+        if operation == "edit_video":
+            return {"status": "rejected", "operation_id": operation_id, "operation": operation,
+                    "path": operation_arguments.get("output_path"), "code": code,
+                    "next_step": "Check the selected clip paths, cuts and Project write permissions, then retry."}
         return {"status": "rejected", "operation_id": operation_id, "operation": operation,
                 "reason": "Project sandbox operation failed.", "code": code}
     log_project_edit_stage(operation_id, "apply" if operation == "update_file" else operation, started)
