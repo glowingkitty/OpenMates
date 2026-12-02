@@ -889,10 +889,11 @@ project_machine_creation:
 - id: new-project-on-own-machine
   assertion_ids:
   - projects.creation.machine-folder
-  given: Alice's laptop is connected through remote access and she set ~/projects as its folder for new Projects.
-  when: She asks for a new Project "Recipe Manager" on her laptop and confirms the request shown in the chat.
-  then: The laptop creates ~/projects/recipe-manager as a Git repository on main with a first commit, and the folder
-    appears as a connected source of the new Project. Before she confirmed, nothing existed on the laptop.
+  given: Alice set ~/projects for new Projects on her laptop and desktop. Both are online and the laptop was used last.
+    A third machine used more recently is offline.
+  when: Alice asks for a new Project "Recipe Manager" and lets the location countdown finish.
+  then: The picker preselects her laptop and offers the desktop and Cloud. The laptop creates ~/projects/recipe-manager
+    as a Git repository on main with a first commit. Creation, focus and Files show the laptop as the location.
 - id: existing-folder-is-never-overwritten
   assertion_ids:
   - projects.creation.machine-folder

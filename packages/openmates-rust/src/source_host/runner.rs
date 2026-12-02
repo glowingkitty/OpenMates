@@ -36,8 +36,10 @@ pub struct SourceHostRunSource {
 /// Inputs of one host run.
 #[derive(Clone, Debug)]
 pub struct SourceHostRun {
-    /// Sources to serve (1 to 16, one owner and context).
+    /// Sources to serve (up to 16, one owner and context).
     pub sources: Vec<SourceHostRunSource>,
+    /// Context to advertise when the machine can create Projects.
+    pub team_id: Option<String>,
     /// Stable session ID for this process; reused across reconnects.
     pub source_session_id: String,
     /// The user confirmed taking over sources owned by another process.
@@ -116,6 +118,23 @@ fn terminal(error: &Error) -> bool {
     )
 }
 
+/// Platform display name sealed inside the account or Project boundary.
+pub(crate) fn local_machine_name() -> String {
+    let command = if cfg!(target_os = "macos") {
+        std::process::Command::new("/usr/sbin/scutil")
+            .args(["--get", "ComputerName"])
+            .output()
+    } else {
+        std::process::Command::new("hostname").output()
+    };
+    command
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .map(|name| name.trim().chars().take(80).collect::<String>())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Remote machine".into())
+}
 /// How often a host that may create folders re-checks for new placeholders
 /// while it idles (placeholders are also discovered at start and on reconnect).
 const RESCAN_INTERVAL: Duration = Duration::from_secs(20);
@@ -162,10 +181,14 @@ async fn bind(
         confirmed_takeover: run.confirmed_takeover,
         remote_command_jobs: run.enable_commands,
     };
-    client
-        .prepare_source_host(bindings, options, cancel.child_token())?
-        .connect()
-        .await
+    let start = if creation_host::creation_configured(&run.state_dir) {
+        client.prepare_creation_machine(
+            bindings, options, cancel.child_token(), run.team_id.clone(), &local_machine_name(),
+        )?
+    } else {
+        client.prepare_source_host(bindings, options, cancel.child_token())?
+    };
+    start.connect().await
 }
 
 fn report_notes(notes: Vec<String>, on_event: &mut (dyn FnMut(SourceHostEvent) + Send)) {

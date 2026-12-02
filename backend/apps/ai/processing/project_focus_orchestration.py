@@ -54,17 +54,30 @@ async def request_project_creation(*, task_id: str, directus_service: Any, reque
         PROJECT_CREATE_EVENT, PROJECT_CREATE_REQUEST_TTL, ProjectCreateRequestService,
         build_project_create_action, new_project_create_request_id,
     )
+    from backend.core.api.app.services.project_focus_request_service import PROJECT_FOCUS_COUNTDOWN_SECONDS
+    from backend.core.api.app.services.project_remote_access_service import ProjectRemoteAccessService
     # Recheck the request-field gate: a resumed or replayed result cannot bypass it.
     if not cache_service or project_creation_skip_reason(request_data) is not None:
         raise PermissionError("Project creation was not offered for this turn")
+    has_location_picker = "project_create_location_picker" in (request_data.client_capabilities or [])
     action = build_project_create_action(
         request_id=new_project_create_request_id(), name=proposal["proposed_name"],
         chat_id=request_data.chat_id, message_id=request_data.message_id,
         team_id=request_data.team_id, origin="preprocessor", kind=proposal["kind"],
-        location=proposal.get("location", "cloud"), machine_hint=proposal.get("machine_hint", ""),
+        location="cloud" if has_location_picker else proposal.get("location", "cloud"),
+        machine_hint=proposal.get("machine_hint", ""),
         description=proposal.get("description", ""), icon=proposal.get("icon", ""),
         category=proposal.get("category", ""),
     )
+    if has_location_picker:
+        machines = await ProjectRemoteAccessService(cache_service).creation_machines(
+            user_id=request_data.user_id, team_id=request_data.team_id, now=action["created_at"],
+        )
+        if machines:
+            action["location_picker"] = {
+                "countdown_seconds": PROJECT_FOCUS_COUNTDOWN_SECONDS,
+                "machines": machines[:5],
+            }
     await cache_async_skill_continuation_context(
         cache_service=cache_service, async_task_id=action["request_id"], request_data=request_data,
         skill_config_dict=skill_config_dict, app_id="system", skill_id="project_create_request",

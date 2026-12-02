@@ -170,6 +170,7 @@ def parse_project_create_result(payload: Any) -> dict[str, Any]:
 
 MACHINE_FAILURE_MEANINGS: dict[str, str] = {
     "no_machine_host": "no machine is connected through remote access",
+    "source_offline": "the selected machine is offline; reconnect it and retry, or choose Cloud",
     "creation_not_configured": ("the machine owner has not set a folder for new Projects; they can set one with "
                                 "the CLI command `openmates remote-access new-projects-folder set <path>`"),
     "invalid_project_name": "the Project name cannot be used as a folder name",
@@ -182,7 +183,9 @@ MACHINE_FAILURE_MEANINGS: dict[str, str] = {
 def require_report_matches_location(pending: dict[str, Any], report: dict[str, Any]) -> None:
     """Machine requests accept only confirmed, declined or failed; cloud ones never those."""
     machine_report = report["status"] == "declined" or "machine" in report
-    if pending.get("location") == PROJECT_CREATE_LOCATION_MACHINE:
+    if pending.get("offered_machine_hashes"):
+        valid = report["status"] != "declined"
+    elif pending.get("location") == PROJECT_CREATE_LOCATION_MACHINE:
         valid = machine_report or report["status"] == "failed"
     else:
         valid = not machine_report
@@ -216,7 +219,7 @@ def machine_continuation_result(report: dict[str, Any]) -> dict[str, Any]:
 
 def continuation_result(pending: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
     """Tool-completion row for the original turn. Contains no Project name."""
-    if pending.get("location") == PROJECT_CREATE_LOCATION_MACHINE:
+    if pending.get("location") == PROJECT_CREATE_LOCATION_MACHINE or "machine" in report:
         return machine_continuation_result(report)
     subfolder = pending.get("subfolder")
     if report["status"] == "created":
@@ -258,12 +261,14 @@ class ProjectCreateRequestService:
             "request_id": request_id, "user_id": user_id, "chat_id": chat_id,
             "message_id": action["message_id"], "team_id": action.get("team_id"),
             "kind": action.get("kind"), "subfolder": action.get("subfolder"),
-        "location": action.get("location", "cloud"),
+            "location": action.get("location", "cloud"),
             # The plaintext proposal the client was asked to encrypt; kept only
             # for the short-lived activation card on the resumed turn.
             "name": action.get("name"),
             "created_at": action["created_at"], "expires_at": action["expires_at"],
         }
+        if picker := action.get("location_picker"):
+            pending["offered_machine_hashes"] = [machine["host_device_hash"] for machine in picker["machines"]]
         key = self.key(user_id, chat_id)
         if not await self.cache.set(key + ":" + request_id, pending, ttl=PROJECT_CREATE_REQUEST_TTL):
             raise ProjectWriteAuthorizationError("PROJECT_CREATE_CACHE_UNAVAILABLE", status_code=503)

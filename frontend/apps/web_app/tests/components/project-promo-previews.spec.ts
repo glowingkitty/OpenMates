@@ -58,3 +58,36 @@ test('scoped result shows the lower-bound match count and top locations', async 
   await testInfo.attach('scoped-project-search', { body: await preview.screenshot(), contentType: 'image/png' });
 });
 
+// contract-test: supporting surface=gui.web assertions=projects.creation.machine-folder
+test('location choices show only available destinations and default to the first machine', async ({ page }, testInfo) => {
+  await page.addInitScript(() => window.addEventListener('preview-project-location', (event) => {
+    document.documentElement.dataset.chosenProjectLocation = (event as CustomEvent<string>).detail;
+  }));
+  const notice = '/dev/preview/projects/ProjectCreationLocationNotice?chrome=0';
+  const select = page.getByTestId('project-creation-destination');
+  const countdown = page.getByTestId('project-creation-countdown');
+  await page.goto(notice);
+  await waitForComponentPreview(page);
+  await expect(page.getByRole('status').getByText('Creating in the cloud')).toBeVisible();
+  await expect(select).toHaveCount(0);
+  await expect(countdown).toHaveCount(0);
+
+  await page.goto(`${notice}&variant=online`);
+  await waitForComponentPreview(page);
+  await expect(select).toHaveValue('desktop');
+  await expect(select.locator('option')).toHaveText(["Marco's Mac", 'Cloud']);
+  await expect(countdown).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-chosen-project-location', 'desktop', { timeout: 8_000 });
+
+  await page.goto(`${notice}&variant=several`);
+  await waitForComponentPreview(page);
+  await expect(select).toHaveValue('laptop');
+  await expect(select.locator('option')).toHaveText(['Studio laptop', "Marco's Mac", 'Cloud']);
+  await testInfo.attach('project-creation-location', {
+    body: await page.getByTestId('project-creation-location').screenshot(),
+    contentType: 'image/png',
+  });
+  await select.selectOption('cloud');
+  await page.getByTestId('project-create-at-location').click();
+  await expect(page.locator('html')).toHaveAttribute('data-chosen-project-location', 'cloud');
+});

@@ -9,7 +9,7 @@
     {
       "path": "assets/cli-command-catalog.json",
       "source": "config/cli-command-catalog.json",
-      "sha256": "5b029a373847f6188cfee804cd1bf0a0e7ff106abcddc67260fdc2385371290e"
+      "sha256": "906329c687153aea0e1f3e53a3c83b9051ad674bba354cd6f220b661994b6b64"
     },
     {
       "path": "assets/example-chat-index.json",

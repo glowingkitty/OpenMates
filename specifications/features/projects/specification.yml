@@ -735,8 +735,9 @@ assertions:
 - id: projects.creation.assistant-inferred
   type: behavior
   must: When a chat without an active Project asks the assistant to build a multi-file application such as a web app or
-    a native app, preprocessing decides that a new Project is needed and the Project is created without a confirmation
-    step. The chat shows the system event "Created <name> project · Undo" in the style of the other chat system
+    a native app, preprocessing decides that a new Project is needed. The chat offers a location choice when there is an
+    eligible online machine. With only Cloud available, the chat shows "Creating in the cloud" and starts immediately.
+    The chat shows the system event "Created <name> project · Undo" in the style of the other chat system
     events, with the Project name as a link and Undo as a small text link, followed by the regular focus activation
     embed; the Project uses the Apply and show write policy, and its default Work on (project) focus becomes active in
     that chat at once. The assistant reply starts with that focus
@@ -749,10 +750,11 @@ assertions:
   - examples.project_assistant_creation
 - id: projects.creation.machine-folder
   type: behavior
-  must: A new Project is created in the cloud unless the user asks for it on their own machine. Only then, and only for
-    a machine that is connected through remote access and whose owner configured one folder for new Projects, the chat
-    shows a confirmation with the Project name and the target machine, and nothing is created on the machine before the
-    user confirms that exact request. After confirmation the remote-access host creates a new folder for the Project
+  must: When the chat starts creating a Project, the server uses authenticated presence to offer a short list of online
+    machines with a configured folder for new Projects, followed by Cloud. It preselects the most recently used online machine.
+    The user can change or confirm the destination during the countdown. If only Cloud is available, creation starts with
+    no list or countdown. A machine that goes offline must be reconnected before it can create the Project. The chosen
+    location stays visible in the creation notice, focus event and Files tab. The selected remote-access host creates a new folder for the Project
     inside the configured folder, initializes a Git repository on the branch main with a first commit, and serves it as
     a connected source of the Project. While that folder is the Project's only remote source, an assistant Project file
     operation that names no source goes to it, so the files land in the machine folder and not in hosted storage. Every

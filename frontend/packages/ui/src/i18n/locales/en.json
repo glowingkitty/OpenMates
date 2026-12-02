@@ -18862,6 +18862,18 @@
     "creating_in_cloud": {
       "text": "Creating in the cloud"
     },
+    "choose_creation_location": {
+      "text": "Where should {name} be created?"
+    },
+    "create_at_location_now": {
+      "text": "Create now"
+    },
+    "creation_location_countdown": {
+      "text": "Creating in {seconds} s"
+    },
+    "creating_on_machine": {
+      "text": "Creating on {machine}"
+    },
     "created_in_cloud": {
       "text": "Project created in the cloud"
     },

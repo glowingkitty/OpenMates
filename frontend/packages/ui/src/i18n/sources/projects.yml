@@ -449,6 +449,26 @@ creating_in_cloud:
   en: Creating in the cloud
   de: Wird in der Cloud erstellt
   verified_by_human: []
+choose_creation_location:
+  context: Label for the location picker when creating a Project
+  en: "Where should {name} be created?"
+  de: "Wo soll {name} erstellt werden?"
+  verified_by_human: []
+create_at_location_now:
+  context: Button that creates a Project at the selected location immediately
+  en: Create now
+  de: Jetzt erstellen
+  verified_by_human: []
+creation_location_countdown:
+  context: Seconds remaining to select the location of a new Project
+  en: "Creating in {seconds} s"
+  de: "Wird in {seconds} s erstellt"
+  verified_by_human: []
+creating_on_machine:
+  context: Status while a new Project is being created on a named machine
+  en: "Creating on {machine}"
+  de: "Wird auf {machine} erstellt"
+  verified_by_human: []
 created_in_cloud:
   context: Confirmation after a hosted Project is created
   en: Project created in the cloud

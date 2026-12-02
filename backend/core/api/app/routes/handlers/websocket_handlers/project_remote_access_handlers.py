@@ -10,6 +10,8 @@ Spec: docs/specs/cli-remote-access-live-bridge/spec.yml
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import time
 from typing import Any
@@ -64,12 +66,16 @@ async def handle_project_remote_access_register(
         try:
             source_session_id = _required_string(payload, "source_session_id")
             team_id = _optional_string(payload, "team_id")
+            encrypted_machine_name = _encrypted_creation_machine_name(payload)
         except ProjectRemoteAccessError as exc:
             await _send_error(websocket, exc.code)
             return
         raw_bindings = payload.get("bindings")
-        if not isinstance(raw_bindings, list) or not raw_bindings or len(raw_bindings) > 16:
+        if (not isinstance(raw_bindings, list) or len(raw_bindings) > 16
+                or (not raw_bindings and encrypted_machine_name is None)):
             await _send_error(websocket, "source_bindings_required")
+            return
+        if not await _require_team_membership(websocket, directus_service, team_id, user_id):
             return
 
         bindings: list[dict[str, Any]] = []
@@ -82,8 +88,6 @@ async def handle_project_remote_access_register(
                 source_id = _required_string(raw, "source_id")
             except ProjectRemoteAccessError as exc:
                 await _send_error(websocket, exc.code)
-                return
-            if not await _require_team_membership(websocket, directus_service, team_id, user_id):
                 return
             project = await directus_service.project.get_project(project_id, user_id, team_id=team_id)
             source = await directus_service.project.get_source(
@@ -127,6 +131,7 @@ async def handle_project_remote_access_register(
                 bindings=bindings,
                 confirmed_takeover=payload.get("confirmed_takeover") is True,
                 now=int(time.time()),
+                encrypted_creation_machine_name=encrypted_machine_name,
             )
         except ProjectRemoteAccessError as exc:
             await _send_error(websocket, exc.code)
@@ -301,6 +306,19 @@ def _required_string(
     value = payload.get(field)
     if not isinstance(value, str) or not value or len(value) > max_length:
         raise ProjectRemoteAccessError(f"invalid_{field}")
+    return value
+
+
+def _encrypted_creation_machine_name(payload: dict[str, Any]) -> str | None:
+    if "encrypted_creation_machine_name" not in payload:
+        return None
+    value = _required_string(payload, "encrypted_creation_machine_name", max_length=1024)
+    try:
+        decoded = base64.b64decode(value, validate=True)
+    except binascii.Error as exc:
+        raise ProjectRemoteAccessError("invalid_encrypted_creation_machine_name") from exc
+    if len(decoded) < 29:
+        raise ProjectRemoteAccessError("invalid_encrypted_creation_machine_name")
     return value
 
 

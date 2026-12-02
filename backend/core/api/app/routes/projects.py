@@ -962,6 +962,21 @@ async def update_project(
     return {"project": updated, "history": history}
 
 
+@router.get("/source-creations/machines")
+@limiter.limit("30/minute")
+async def list_project_creation_machines(
+    request: Request,
+    team_id: str | None = None,
+    current_user: User = Depends(get_current_user),
+    directus_service: DirectusService = Depends(get_directus_service),
+) -> Dict[str, Any]:
+    """First-party device presence for project creation, scoped to the signed-in member."""
+    await _require_project_role(directus_service, team_id, current_user.id, TEAM_MUTATE_ROLES)
+    service = ProjectRemoteAccessService(request.app.state.cache_service)
+    machines = await service.creation_machines(user_id=current_user.id, team_id=team_id, now=int(time.time()))
+    return {"machines": machines}
+
+
 @router.get("/source-creations/pending")
 @limiter.limit("60/minute")
 async def list_pending_source_creations(
@@ -1021,6 +1036,9 @@ async def complete_project_source_creation(
     )
     if not updated:
         raise HTTPException(status_code=409, detail="SOURCE_NOT_CREATION_PENDING")
+    await ProjectRemoteAccessService(request.app.state.cache_service).record_machine_source_creation(
+        user_id=current_user.id, project_id=project_id, source_id=source_id, device_hash=device_hash,
+    )
     return {"source": updated}
 
 

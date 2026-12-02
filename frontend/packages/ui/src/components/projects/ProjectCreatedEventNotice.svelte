@@ -8,9 +8,10 @@
   import { text } from '../../i18n/translations';
   import SystemMessageNotice from '../SystemMessageNotice.svelte';
 
-  let { projectName, location, undone = false, undoing = false, failed = false, onOpen, onUndo }: {
+  let { projectName, location, machineName, undone = false, undoing = false, failed = false, onOpen, onUndo }: {
     projectName: string;
     location?: 'cloud' | 'machine';
+    machineName?: string | null;
     undone?: boolean;
     undoing?: boolean;
     failed?: boolean;
@@ -30,7 +31,7 @@
     {:else}
       <span>{parts[0]}<button type="button" class="event-link" data-testid="project-created-name" onclick={onOpen}>{projectName}</button>{parts[1] ?? ''}</span>
       {#if location}
-        <span data-testid="project-created-location"> · {$text(location === 'cloud' ? 'projects.location_cloud' : 'projects.location_machine')}</span>
+        <span data-testid="project-created-location"> · {machineName ?? $text(location === 'cloud' ? 'projects.location_cloud' : 'projects.location_machine')}</span>
       {/if}
       {#if onUndo}
         <button type="button" class="event-link undo" data-testid="project-created-undo" disabled={undoing}

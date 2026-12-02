@@ -112,6 +112,7 @@ fn a_placeholder_binding_serves_only_the_creation_operation() {
 fn run_with(sources: Vec<SourceHostRunSource>) -> SourceHostRun {
     SourceHostRun {
         sources,
+        team_id: None,
         source_session_id: "session".into(),
         confirmed_takeover: false,
         state_dir: PathBuf::from("/state"),

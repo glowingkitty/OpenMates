@@ -26,6 +26,7 @@
   import SpecificationEmbedPreview from '../embeds/specifications/SpecificationEmbedPreview.svelte';
   import type { SpecificationListItem } from '../embeds/specifications/SpecificationRevision';
   import { projectSpecificationFiles } from './projectSpecificationFiles.svelte';
+  import { creationMachineName } from './projectLocationDisplay';
   import ProjectChecksPanel from './ProjectChecksPanel.svelte';
   import ProjectTimelinePanel from './ProjectTimelinePanel.svelte';
   import ProjectCreateFileEntries from './ProjectCreateFileEntries.svelte';
@@ -452,6 +453,7 @@
   let pageSpecifications = $derived(pageEntries(visibleBrowserSpecifications, storedPageStart,
     visibleBrowserFolders.length + visibleVirtualFolders.length + visibleBrowserItems.length + visibleBrowserSources.length));
   let activeRemoteSource = $derived(sources.find((source) => source.source_id === activeRemoteSourceId) ?? null);
+  let projectMachineName = $derived(creationMachineName(sources));
   let remoteBrowserRows = $derived(activeRemoteSourceId ? projectRemoteBrowserRows(items, folders, folderHashes, activeRemoteSourceId, remotePath, remoteEntries, specificationFiles.items) : []);
   // Before the cursor is exhausted, a chat-derived folder may coincide with an
   // unfetched remote directory. Report the known prefix rather than double-count it.
@@ -2442,7 +2444,9 @@
         {/if}
 
           <p class="muted" data-testid="project-files-location">
-            {activeRemoteSource ? activeRemoteSource.displayName || $text('projects.location_machine') : $text('projects.location_cloud')}
+            {projectMachineName ?? (activeRemoteSource
+              ? activeRemoteSource.displayName || $text('projects.location_machine')
+              : $text('projects.location_cloud'))}
           </p>
           {#if specificationFiles.failed && (atFilesRoot || !!activeRemoteSourceId && remotePath === '.' || projectSearchActive)}
             <p class="remote-error" role="alert" data-testid="project-specifications-error">
@@ -3165,7 +3169,7 @@
     max-width: none;
     padding: 10px 16px;
     border: 1px solid var(--color-grey-30);
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     background: var(--color-grey-0);
     color: var(--color-font-primary);
     font-size: var(--font-size-p);
@@ -3198,7 +3202,7 @@
     min-width: 0;
     height: 100%;
     overflow: hidden;
-    border-radius: 17px;
+    border-radius: var(--radius-7);
     background: var(--color-grey-20);
     box-shadow: 0 0 12px rgba(0, 0, 0, 0.25);
     color: var(--color-font-primary);
@@ -3293,7 +3297,7 @@
   }
 
   .group-title {
-    font-size: 0.85em;
+    font-size: var(--font-size-small);
     color: var(--color-grey-60);
     margin: 0 0 var(--spacing-3);
     padding: 15px 15px 0;
@@ -3565,7 +3569,7 @@
     min-width: 0;
     flex: 1 1 auto;
     border: 0;
-    border-radius: 0;
+    border-radius: var(--radius-0);
     padding: var(--spacing-3) 0;
     background: transparent;
     box-shadow: none;
@@ -3664,7 +3668,7 @@
     align-content: center;
     gap: var(--spacing-4);
     border-inline-end: 1px solid var(--color-grey-30);
-    border-radius: 0;
+    border-radius: var(--radius-0);
     background: transparent;
     box-shadow: none;
     color: var(--color-font-secondary);
@@ -3718,7 +3722,7 @@
     min-height: 10rem;
     border: 0;
     border-inline-start: 1px solid var(--color-grey-30);
-    border-radius: 0;
+    border-radius: var(--radius-0);
     background: transparent;
     box-shadow: none;
   }
@@ -3745,7 +3749,7 @@
     align-items: center;
     gap: var(--spacing-6);
     padding: var(--spacing-6);
-    border-radius: 0;
+    border-radius: var(--radius-0);
     background: transparent;
     color: var(--color-font-primary);
     text-align: start;
@@ -4024,7 +4028,7 @@
     font-size: var(--font-size-xs);
   }
 
-  .folder-child-row small { color: inherit; font-size: 0.72rem; }
+  .folder-child-row small { color: inherit; font-size: var(--font-size-xxs); }
   .folder-empty-row { color: var(--color-font-secondary); font-size: var(--font-size-xs); }
   .folder-more-row { color: var(--color-font-secondary); font-size: var(--font-size-xs); font-weight: 700; }
 
@@ -4059,7 +4063,7 @@
   .breadcrumb-separator,
   .breadcrumb-current {
     color: var(--color-font-secondary);
-    font-size: 0.9rem;
+    font-size: var(--font-size-small);
   }
 
   .empty-state {

@@ -5225,6 +5225,18 @@
       ]
     },
     {
+      "long": "creation-only",
+      "arity": "switch",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/remote_access.rs",
+          "symbol": "FLAGS"
+        }
+      ]
+    },
+    {
       "long": "enable-internet",
       "arity": "value",
       "repeatable": true,
@@ -50621,12 +50633,14 @@
       "usages": [
         "remote-access [--path <folder>] [--enable-commands]",
         "remote-access [--path <folder>]... [--project <slug|id|new>] [--write-policy apply_and_show|always_ask] [--task-cache <folder>] [--enable-commands] [--publish-landed] [--json]",
+        "remote-access --creation-only [--personal|--team <id>] [--json]",
         "remote-access"
       ],
       "positionals": [],
       "flags": [
         "api-key",
         "api-url",
+        "creation-only",
         "enable-commands",
         "help",
         "json",

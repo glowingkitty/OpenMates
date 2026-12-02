@@ -3551,6 +3551,7 @@ async def websocket_endpoint(
         supports_chat_metadata_recovery=supports_chat_metadata_recovery,
         supports_project_file_jobs=supports_project_file_jobs,
         supports_project_create_requests=supports_project_create_requests,
+        supports_project_create_location_picker="project_create_location_picker" in connection_capabilities,
         supports_plan_create_requests=supports_plan_create_requests,
         supports_remote_command_jobs=supports_remote_command_jobs,
         supports_memory_write_jobs=supports_memory_write_jobs,
