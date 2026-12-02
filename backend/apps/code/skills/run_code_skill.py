@@ -94,6 +94,7 @@ class RunCodeRequest(BaseModel):
     background: bool = Field(default=False, description="Run as a finite tracked background job.")
     timeout_seconds: int = Field(default=600, ge=1, le=86_400, description="Finite remote execution deadline.")
     source_access: Literal["read_only", "read_write"] = Field(default="read_only")
+    read_only_analysis: bool = Field(default=False, description="Use a confined read-only cloud Project view.")
     writable_profiles: list[str] = Field(default_factory=list)
     network_profile: str | None = None
     credential_profiles: list[str] = Field(default_factory=list)
@@ -610,6 +611,18 @@ class RunCodeSkill(BaseSkill):
                     error="The user has not yet decided whether files may be sent to E2B; nothing was uploaded.",
                 )
 
+        if request.read_only_analysis and not (
+            request.target == "e2b" and request.project_sandbox and request.argv
+            and request.argv[0] in {"rg", "jq", "python3", "python", "node"}
+            and request.source_access == "read_only"
+            and not (request.test_run or request.files or request.background or request.ready_url
+                     or request.target_embed_id or request.entry_path or request.selected_embed_ids or request.dependency_installs
+                     or request.writable_profiles or request.credential_profiles or request.network_profile)
+        ):
+            return RunCodeResponse(status="error", error=(
+                "Read-only analysis needs a focused cloud Project and a foreground rg, jq, or short script command. "
+                "Choose a Project-relative folder or use the Project file tools."
+            ))
         if request.argv and request.test_run is None:
             refusal = file_command_refusal(request.argv)
             if refusal:
@@ -784,6 +797,8 @@ class RunCodeSkill(BaseSkill):
         timeout_seconds, limit_error = cloud_command_limits(
             background=request.background, timeout_seconds=request.timeout_seconds, ready_url=request.ready_url,
         )
+        if request.read_only_analysis:
+            timeout_seconds, limit_error = min(request.timeout_seconds, 10), None
         if limit_error:
             return RunCodeResponse(status="error", error=limit_error)
         if not request.project_snapshot:
@@ -802,6 +817,7 @@ class RunCodeSkill(BaseSkill):
 
         fingerprint = cloud_command_repeat.command_fingerprint(
             list(request.argv), request.cwd, [(file.path, file.code) for file in request.files],
+            read_only_analysis=request.read_only_analysis,
         )
         previous = await cloud_command_repeat.previous_success(
             cache_service, chat_id=chat_id, message_id=message_id, fingerprint=fingerprint,
@@ -859,12 +875,13 @@ class RunCodeSkill(BaseSkill):
             logger.error("Cloud command card for %s not published while running: %s", target_embed_id, card_exc, exc_info=True)
         execution = await start_code_run_for_assistant(
             current_user=current_user, cache_service=cache_service, files=files, target_path=card_path,
-            enable_internet=True, chat_id=chat_id, target_embed_id=target_embed_id, message_id=message_id,
+            enable_internet=not request.read_only_analysis, chat_id=chat_id, target_embed_id=target_embed_id, message_id=message_id,
             dependency_installs=[], api_key_hash=kwargs.get("api_key_hash"), device_hash=kwargs.get("device_hash"),
             assistant_async_task=True, same_turn_batch_id=kwargs.get("same_turn_batch_id"),
             command_run={
                 "argv": list(request.argv), "cwd": request.cwd, "timeout_seconds": timeout_seconds,
                 "background": request.background, "ready_url": request.ready_url, "project_id": project_id,
+                "read_only_analysis": request.read_only_analysis,
                 "repeat_fingerprint": fingerprint,
                 "parent_embed_id": (kwargs.get("placeholder_embed_ids") or [None])[0],
                 "focus_id_hash": (focus or {}).get("focus_id_hash"),

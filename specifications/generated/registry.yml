@@ -263,7 +263,7 @@ specifications:
     version: 3
     status: approved
     path: features/app-skills/code-run
-    fingerprint: 019de6ec12372de23efb03932fe0fa6bb7d28813f7c3654c7a09ef32aa39df44
+    fingerprint: 757044f7a62a4403cb979b756eb19a6978f038a25c7bdf268c807f2a8d9981b7
     required_applies_to:
     - rest_api
     - cli
@@ -4654,7 +4654,7 @@ assertions:
     specification: feature.app-skill.code-run@3
     specification_id: feature.app-skill.code-run
     type: behavior
-    fingerprint: 875ccfbfa7796e55090e9af1d4250d35f37a1d0def68ac693ce6dc71ab436d46
+    fingerprint: 5a439e7cbb642410c61d8b1a2a9bfed29e16d0812d3cb23b6649dce2c3bd7a12
     required_applies_to:
     - rest_api
     - cli
@@ -4667,6 +4667,18 @@ assertions:
     specification_id: feature.app-skill.code-run
     type: behavior
     fingerprint: 8054182248673423f6755507c235fb046b956ae8b9f16270551871a57553681b
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  code-run.cloud.read-only-analysis:
+    specification: feature.app-skill.code-run@3
+    specification_id: feature.app-skill.code-run
+    type: security
+    fingerprint: c100d0634db853d58825000b7202b0852f6f8545a3a5919049618be3b7674c10
     required_applies_to:
     - rest_api
     - cli

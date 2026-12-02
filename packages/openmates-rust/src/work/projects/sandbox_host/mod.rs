@@ -17,6 +17,7 @@ mod links;
 mod media;
 mod merge;
 mod ops;
+mod read_only;
 mod revision;
 pub mod server;
 #[cfg(test)]

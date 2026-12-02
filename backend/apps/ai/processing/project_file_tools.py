@@ -468,6 +468,13 @@ def build_project_focus_prompt(
     code_fences: bool = False,
 ) -> str:
     instruction = str(focus.get("instruction") or "").strip()
+    analysis = (
+        "For read-only analysis on a connected machine use code-run with an exact enabled read-only "
+        "preset and a routine Jev verdict. "
+        if any(source.get("status") != "revoked" for source in (sources or []))
+        else "For rg, jq or a short script use code-run with target e2b, argv, and read_only_analysis true. "
+             "This view has no network, credentials or Project writeback. "
+    )
     if code_fences:
         return _code_fence_project_prompt(instruction, sources)
     if default_operation_source_id(sources or [], "write_request") is not None:
@@ -512,8 +519,8 @@ def build_project_focus_prompt(
         "request requires inspecting or changing Project files. Read a file before updating it and "
         "use the exact expected_base returned by the read. Change, rename or delete Project files only with "
         "the Project file tools; a raw diff block in the reply that targets a Project file is not applied. "
-        "Terminal commands are only for work that needs execution; never use them to read or edit files "
-        "(no cat, head, sed, tee or echo > file). "
+        f"{analysis}"
+        "Use the Project file tools for ordinary reads, edits, diffs and commits. "
         f"{new_application}"
         "Never invent, weaken, or change Project "
         "authority, write policy, approval, or source readiness. A pending client operation means "
@@ -551,8 +558,8 @@ def _code_fence_project_prompt(instruction: str, sources: list[dict[str, Any]] |
         "another subfolder; never emit an application_preview block, the code blocks are the application. "
         "Use the Project file tools only to list, search and read files, and to rename or delete them. "
         "Run installs, builds, tests, linters and dev servers as code-run commands (target e2b with argv) in this "
-        "Project's cloud workspace; never use a command to read or write files (no cat, head, sed, tee or "
-        "echo > file). "
+        "Project's cloud workspace. For rg, jq or a short script use code-run with target e2b, argv, "
+        "and read_only_analysis true. This view has no network, credentials or Project writeback. "
         "In your text, mention a file you wrote with an inline link to its Project path, for example "
         "[App.tsx](embed:web-app/src/App.tsx), instead of listing folder or file names as plain text. "
         "Never invent, weaken, or change Project authority, write policy, approval, or source readiness.\n\n"

@@ -12259,7 +12259,7 @@ features:
     - app:code
     dev: enabled
     prod: enabled
-  assertions: 39
+  assertions: 40
   surfaces:
     web:
       status: failing
@@ -12269,8 +12269,8 @@ features:
         passing: 7
         failing: 1
         not_run: 14
-        missing: 19
-        counted: 41
+        missing: 20
+        counted: 42
       failing_tests:
       - frontend/apps/web_app/tests/skill-code-docs.spec.ts
       key_tests:
@@ -12309,8 +12309,8 @@ features:
         passing: 9
         failing: 0
         not_run: 0
-        missing: 30
-        counted: 39
+        missing: 31
+        counted: 40
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AgenticCodingPreviewUITests.swift
@@ -12334,8 +12334,8 @@ features:
         passing: 9
         failing: 0
         not_run: 9
-        missing: 21
-        counted: 39
+        missing: 22
+        counted: 40
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -12371,9 +12371,9 @@ features:
       assertions:
         passing: 17
         failing: 0
-        not_run: 7
+        not_run: 8
         missing: 15
-        counted: 39
+        counted: 40
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -12391,8 +12391,8 @@ features:
         passing: 0
         failing: 0
         not_run: 2
-        missing: 37
-        counted: 39
+        missing: 38
+        counted: 40
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -12406,8 +12406,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 39
-        counted: 39
+        missing: 40
+        counted: 40
       key_tests: []
       evidence: generated/app_skills.py apps.code (generic skill call)
       e2e_tests: []

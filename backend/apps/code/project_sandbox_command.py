@@ -198,32 +198,57 @@ def execute_sandbox_command(
         timeout_seconds=int(command_run["timeout_seconds"]), background=bool(command_run.get("background")),
         ready_url=command_run.get("ready_url"))
     line = command_line(command)
+    read_only = command_run.get("read_only_analysis") is True
     started = time.monotonic()
     on_output("status", "Starting sandbox...\n")
     try:
         handle = run_async(service.ensure_ready(
             user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
-            active_seconds=command.timeout_seconds + SCAN_TIMEOUT_SECONDS,
+            active_seconds=command.timeout_seconds + (15 if read_only else SCAN_TIMEOUT_SECONDS),
         ))
-        sandbox = run_async(connect_project_sandbox(handle.sandbox_id, secrets_manager=secrets_manager))
+        if not read_only:
+            sandbox = run_async(connect_project_sandbox(handle.sandbox_id, secrets_manager=secrets_manager))
     except ProjectSandboxUnavailable as exc:
         raise ProjectSandboxCommandError(f"The Project sandbox is unavailable ({exc.reason}).") from exc
     except ProjectSandboxError as exc:
         raise ProjectSandboxCommandError(f"The Project sandbox could not be reached ({exc.code}).") from exc
     on_output("status", f"Running {shlex.join(command.argv)}...\n")
     ready: bool | None = None
-    if command.background:
+    write_back = None
+    truncated = False
+    if read_only:
+        if should_cancel():
+            raise CodeRunCancelled("Code run cancelled by user")
+        try:
+            result = run_async(handle.client.call("/v1/read-only-command", {
+                "argv": list(command.argv), "cwd": command.cwd, "timeout_seconds": command.timeout_seconds,
+            }, timeout=25))
+        except ProjectSandboxError as exc:
+            raise ProjectSandboxCommandError(
+                f"Read-only Project analysis is unavailable ({exc.code}). "
+                "Use the Project file tools, or choose a smaller Project folder."
+            ) from exc
+        for stream in ("stdout", "stderr"):
+            if isinstance(result.get(stream), str) and result[stream]:
+                on_output(stream, result[stream])
+        truncated = result.get("truncated") is True
+        exit_code = 124 if result.get("timed_out") else result.get("exit_code")
+        if type(exit_code) is not int:
+            exit_code = 1
+        run_async(service.touch(user_id=user_id, chat_id=chat_id, project_id=project_id))
+    elif command.background:
         exit_code, ready = _run_background(run_async, sandbox, command, line, on_output, should_cancel)
     else:
         exit_code = _run_foreground(run_async, sandbox, line, command, on_output, should_cancel)
-    write_back = run_async(_scan_and_commit(
-        handle, service, user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
-        directus_service=directus_service, cache_service=cache_service))
+    if not read_only:
+        write_back = run_async(_scan_and_commit(
+            handle, service, user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
+            directus_service=directus_service, cache_service=cache_service))
     duration = time.monotonic() - started
     outcome = SandboxCommandOutcome(
         exit_code=exit_code, duration_seconds=duration, sandbox_id=handle.sandbox_id, reused=True,
         state=WorkspaceState(sandbox_id=handle.sandbox_id, created_at=time.time()), changes=[],
         not_synced=[], ready=ready, write_back=write_back)
-    result = CodeRunResult(exit_code=exit_code, duration_seconds=duration, output_truncated=False,
+    result = CodeRunResult(exit_code=exit_code, duration_seconds=duration, output_truncated=truncated,
                            sandbox_id=handle.sandbox_id, artifacts=[], skipped_artifacts=[])
     return result, outcome
