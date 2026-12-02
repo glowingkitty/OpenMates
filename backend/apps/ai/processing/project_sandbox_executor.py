@@ -13,6 +13,7 @@ from kombu.exceptions import OperationalError
 
 from backend.apps.ai.processing.project_file_tools import requests_project_ocr
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+from backend.apps.ai.processing.project_transcription_intent import requests_project_transcription
 from backend.core.api.app.services.project_sandbox_service import (
     ProjectSandboxService,
     ProjectSandboxUnavailable,
@@ -32,7 +33,7 @@ logger = logging.getLogger(__name__)
 # `commit` (a Project Timeline commit), keep the device path (projects.sandbox.jobs).
 SANDBOX_OPERATIONS = frozenset(
     {"list", "search", "read_text", "create_file", "update_file", "rename_file", "delete_file",
-     "load_media", "edit_video", "ocr_file"}
+     "load_media", "edit_video", "ocr_file", "transcribe_media"}
 )
 
 
@@ -56,15 +57,20 @@ async def run_project_tool_in_sandbox(
     operation_id = str(uuid.uuid4())
     logger.info("%s [project_edit] trace=%s operation=%s", log_prefix, operation_id, operation)
     target = operation_arguments.get("path") if operation in {
-        "read_text", "update_file", "create_file", "load_media", "ocr_file",
+        "read_text", "update_file", "create_file", "load_media", "ocr_file", "transcribe_media",
     } else None
-    if operation in {"load_media", "ocr_file"} and (not isinstance(target, str) or not target.strip()):
+    deriving_text = operation in {"ocr_file", "transcribe_media"}
+    if (operation == "load_media" or deriving_text) and (not isinstance(target, str) or not target.strip()):
         return {"status": "rejected", "operation": operation, "reason": "Give the exact Project-relative media path."}
-    if operation == "ocr_file" and not requests_project_ocr(getattr(request_data, "current_user_content", None)):
+    latest = getattr(request_data, "current_user_content", None)
+    if operation == "ocr_file" and not requests_project_ocr(latest):
         return {"status": "rejected", "operation": operation, "code": "ocr_request_required",
                 "path": target, "next_step": "Explicitly ask for OCR on the selected file."}
+    if operation == "transcribe_media" and not requests_project_transcription(latest):
+        return {"status": "rejected", "operation": operation, "code": "transcription_request_required",
+                "path": target, "next_step": "Explicitly ask to transcribe the selected recording."}
     try:
-        activity = {"active_seconds": 300} if operation in {"edit_video", "ocr_file"} else {}
+        activity = {"active_seconds": 300} if operation == "edit_video" or deriving_text else {}
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
                                             team_id=team_id,
                                             target_path=target if isinstance(target, str) else None,
@@ -102,29 +108,35 @@ async def run_project_tool_in_sandbox(
             except (ProjectSandboxError, ProjectSandboxUnavailable, HTTPException) as exc:
                 logger.info("%s Project video link will refresh on reopening (%s)", log_prefix, type(exc).__name__)
             answer = {"result": result}
-        elif operation == "ocr_file":
+        elif deriving_text:
             from backend.apps.ai.processing.project_media_loading import load_project_media
 
             policy = await ProjectWriteAuthorizationService(directus_service, cache_service)._current_write_decision(
                 user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
             )
             if policy["write_mode"] != "apply_and_show":
-                raise ProjectSandboxError("ocr_output_needs_project_write_permission")
-            page = operation_arguments.get("page", 1)
-            language = operation_arguments.get("language", "eng")
-            if type(page) is not int or not 1 <= page <= 2000 or language not in ("eng", "deu"):
-                raise ProjectSandboxError("invalid_ocr_options")
+                raise ProjectSandboxError("extracted_text_needs_project_write_permission")
+            options = {}
+            if operation == "ocr_file":
+                page = operation_arguments.get("page", 1)
+                language = operation_arguments.get("language", "eng")
+                if type(page) is not int or not 1 <= page <= 2000 or language not in ("eng", "deu"):
+                    raise ProjectSandboxError("invalid_ocr_options")
+                options = {"page": page, "language": language}
+                endpoint, timeout, allowed_types = "/v1/ocr-file", 35, frozenset({"image", "pdf"})
+            else:
+                endpoint, timeout, allowed_types = "/v1/transcribe-file", 125, frozenset({"audio", "video"})
             loaded = await load_project_media(
                 client=handle.client, path=target, user_id=user_id, project_id=project_id, team_id=team_id,
                 directus=directus_service, secrets_manager=secrets_manager, head_loader=head_loader,
-                allowed_types=frozenset({"image", "pdf"}),
+                allowed_types=allowed_types,
             )
             answer = await handle.client.call(
-                "/v1/ocr-file", {
-                    "path": target, "page": page, "language": language, "operation_id": operation_id,
+                endpoint, {
+                    "path": target, "operation_id": operation_id, **options,
                     "revision": loaded.get("revision"), "embed_id": loaded.get("embed_id"),
                 },
-                timeout=35,
+                timeout=timeout,
             )
         else:
             answer = await handle.client.call(
@@ -142,6 +154,10 @@ async def run_project_tool_in_sandbox(
             return {"status": "rejected", "operation_id": operation_id, "operation": operation,
                     "path": target, "code": code,
                     "next_step": "Check the image or PDF path, page and Project write permissions, then retry."}
+        if operation == "transcribe_media":
+            return {"status": "rejected", "operation_id": operation_id, "operation": operation,
+                    "path": target, "code": code,
+                    "next_step": "Check Project write permissions and use an audio or video file up to three minutes."}
         return {"status": "rejected", "operation_id": operation_id, "operation": operation,
                 "reason": "Project sandbox operation failed.", "code": code}
     log_project_edit_stage(operation_id, "apply" if operation == "update_file" else operation, started)

@@ -597,6 +597,9 @@ assertions:
     no OCR or transcription. A PDF without a text layer remains available as a file. When explicitly requested for
     a selected image or PDF page, OCR runs inside the cloud sandbox. With Project write permission, the extracted
     text is saved as a new encrypted sibling file and is searchable when the Project is reopened.
+    Explicitly requested transcription of a selected cloud Project recording runs inside the same sandbox without
+    sending the source to a speech provider. With Project write permission, the transcript is saved as an encrypted
+    sibling text file. Ordinary loading, search and video editing start no transcription.
   depends_on:
   - examples.project_sandbox_media
 - id: projects.sandbox.video-edits

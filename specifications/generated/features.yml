@@ -17121,8 +17121,8 @@ features:
       assertions:
         passing: 29
         failing: 0
-        not_run: 17
-        missing: 34
+        not_run: 18
+        missing: 33
         counted: 80
       key_tests: []
       e2e_tests:
@@ -17133,7 +17133,7 @@ features:
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
       - backend/tests/test_project_sandbox_executor.py
-      unit_test_files: 54
+      unit_test_files: 55
     sdk_npm:
       status: not_run
       source: tests

@@ -155,6 +155,16 @@ impl MediaPlaceholder {
         Ok((open_workspace_file(root, path)?, self.media_type == "pdf"))
     }
 
+    pub(super) fn open_recording(&self, root: &Path, path: &str) -> HostedResult<std::fs::File> {
+        if !matches!(self.media_type.as_str(), "audio" | "video") {
+            return refused("recording_required");
+        }
+        if !self.loaded {
+            return refused("media_not_loaded");
+        }
+        open_workspace_file(root, path)
+    }
+
     pub(super) fn checkpoint_state(&self, root: &Path, path: &str, budget: usize) -> SavedMedia {
         let body = self.body_digest.and_then(|expected| {
             let file = open_workspace_file(root, path).ok()?;

@@ -537,6 +537,15 @@ project_sandbox_media:
     loaded: [clips/intro.mp4]
     placeholders: [clips/unused.mp4]
     transcription_started: false
+- id: explicitly-transcribe-a-selected-recording
+  input:
+    selected_file: interviews/selected.mp4
+    request: Transcribe interviews/selected.mp4
+  expect:
+    sibling: interviews/selected.mp4.transcript.txt
+    encrypted_revision: true
+    searchable_after_reopening: true
+    other_media_loaded: false
 - id: trim-and-join-two-clips
   input:
     clips: [clips/intro.mp4, clips/outro.mp4]

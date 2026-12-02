@@ -5957,14 +5957,16 @@ async def handle_main_processing(
 
     if project_file_tools_enabled and active_project_focus:
         from backend.apps.ai.processing.project_file_tools import requests_project_ocr
+        from backend.apps.ai.processing.project_transcription_intent import requests_project_transcription
 
         latest_content = request_data.current_user_content
         ocr_requested = requests_project_ocr(latest_content)
+        transcription_requested = requests_project_transcription(latest_content)
         media_requested = isinstance(latest_content, str) and bool(re.search(
             r"\b(?:audio|video|clips?|images?|photos?|recordings?)\b", latest_content, re.IGNORECASE,
         ))
         hosted_media = False
-        if ((media_requested or ocr_requested)
+        if ((media_requested or ocr_requested or transcription_requested)
                 and not any(source.get("status") != "revoked" for source in active_project_sources)):
             from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
             hosted_media = await sandbox_applies_to_project(
@@ -5980,6 +5982,7 @@ async def handle_main_processing(
         project_tools = build_project_file_tools(
             code_fences=project_code_fences, load_cloud_media=load_cloud_media, edit_cloud_video=edit_cloud_video,
             ocr_cloud_media=hosted_media and ocr_requested,
+            transcribe_cloud_media=hosted_media and transcription_requested,
         )
         available_tools_for_llm.extend(project_tools)
         logger.info("%s Added %s authorized Project file tool(s)", log_prefix, len(project_tools))
@@ -10478,7 +10481,7 @@ async def handle_main_processing(
                                     sandbox_inline_call_hashes.add(call_hash)
                                     sandbox_inline_calls += 1
                                     continue
-                                if operation in {"load_media", "edit_video", "ocr_file"}:
+                                if operation in {"load_media", "edit_video", "ocr_file", "transcribe_media"}:
                                     project_result = {
                                         "status": "rejected", "code": "cloud_sandbox_unavailable",
                                         "reason": "The cloud Project workspace could not complete the media request.",

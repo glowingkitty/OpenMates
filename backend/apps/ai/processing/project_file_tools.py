@@ -17,6 +17,7 @@ PROJECT_FILE_TOOL_TO_OPERATION = {
     "project_load_file": "load_media",
     "project_edit_video": "edit_video",
     "project_ocr_file": "ocr_file",
+    "project_transcribe_file": "transcribe_media",
     "project_create_file": "create_file",
     "project_update_file": "update_file",
     "project_rename_file": "rename_file",
@@ -204,7 +205,7 @@ def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
 
 def build_project_file_tools(
     *, code_fences: bool = False, load_cloud_media: bool = False, edit_cloud_video: bool = False,
-    ocr_cloud_media: bool = False,
+    ocr_cloud_media: bool = False, transcribe_cloud_media: bool = False,
 ) -> list[dict[str, Any]]:
     """Offer the file tools supported by this turn's Project workspace."""
     tools = _project_file_tools()
@@ -271,6 +272,23 @@ def build_project_file_tools(
                         "page": {"type": "integer", "minimum": 1, "maximum": 2000, "default": 1},
                         "language": {"type": "string", "enum": ["eng", "deu"], "default": "eng"},
                     },
+                    "required": ["path"],
+                    "additionalProperties": False,
+                },
+            },
+        })
+    if transcribe_cloud_media:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "project_transcribe_file",
+                "description": (
+                    "Transcribe one explicitly requested Project audio or video recording of up to three minutes. "
+                    "Keeps media inside the sandbox and saves the speech as a new encrypted sibling text file."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string", "description": "Exact Project-relative recording path."}},
                     "required": ["path"],
                     "additionalProperties": False,
                 },

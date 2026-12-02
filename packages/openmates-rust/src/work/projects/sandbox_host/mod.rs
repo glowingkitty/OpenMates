@@ -26,6 +26,7 @@ pub mod server;
 mod tests;
 #[cfg(test)]
 mod tests_support;
+mod transcription;
 mod tree;
 mod video_edit;
 

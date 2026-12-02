@@ -2,7 +2,9 @@
 //! section 2). Pure `(method, path, body) -> (status, json)`, so it is testable
 //! without sockets. Errors never carry file contents or key material: details
 //! are fixed strings or stable codes.
-use super::super::{ProjectTree, Revision};
+use super::super::ocr::OcrPlan;
+use super::super::transcription::TranscriptionPlan;
+use super::super::{HostedResult, OpOutcome, ProjectTree, Revision};
 use super::owner::RunUser;
 use crate::Error;
 use crate::work::sandbox_key::{
@@ -37,6 +39,27 @@ pub struct HostConfig {
 struct State {
     keypair: Option<SandboxKeyPair>,
     tree: Option<ProjectTree>,
+}
+
+enum MediaTextPlan {
+    Ocr(OcrPlan),
+    Transcription(TranscriptionPlan),
+}
+
+impl MediaTextPlan {
+    fn extract(&self) -> HostedResult<Zeroizing<String>> {
+        match self {
+            Self::Ocr(plan) => plan.extract(),
+            Self::Transcription(plan) => plan.extract(),
+        }
+    }
+
+    fn save(self, tree: &mut ProjectTree, text: &str) -> HostedResult<OpOutcome> {
+        match self {
+            Self::Ocr(plan) => plan.save(tree, text),
+            Self::Transcription(plan) => plan.save(tree, text),
+        }
+    }
 }
 
 /// The daemon: configuration, the key pair until the grant arrives, then the tree.
@@ -123,6 +146,7 @@ impl Host {
             ("POST", "/v1/read-only-command"),
             ("POST", "/v1/video-edit"),
             ("POST", "/v1/ocr-file"),
+            ("POST", "/v1/transcribe-file"),
         ];
         if !known.iter().any(|(_, p)| *p == path) {
             return Err(fail(404, "not_found", "unknown endpoint"));
@@ -152,7 +176,7 @@ impl Host {
                 "files": state.tree.as_ref().map_or(0, |t| t.paths().len()),
             })),
             "/v1/key" => self.key(&mut state, &args),
-            "/v1/ocr-file" => {
+            "/v1/ocr-file" | "/v1/transcribe-file" => {
                 let tree = state
                     .tree
                     .as_mut()
@@ -164,8 +188,14 @@ impl Host {
                         "reconcile current heads first",
                     ));
                 }
-                let plan = super::super::ocr::OcrPlan::stage(tree, &args)
-                    .map_err(|error| fail(409, error.code(), "could not prepare the OCR source"))?;
+                let plan = if path == "/v1/ocr-file" {
+                    OcrPlan::stage(tree, &args).map(MediaTextPlan::Ocr)
+                } else {
+                    TranscriptionPlan::stage(tree, &args).map(MediaTextPlan::Transcription)
+                }
+                .map_err(|error| {
+                    fail(409, error.code(), "could not prepare the selected source")
+                })?;
                 drop(state);
                 let text = plan.extract().map_err(|error| {
                     fail(409, error.code(), "could not extract text from the source")
@@ -182,7 +212,7 @@ impl Host {
                     fail(
                         409,
                         error.code(),
-                        "could not prepare the encrypted OCR file",
+                        "could not prepare the encrypted result file",
                     )
                 })?;
                 self.own_revisions(tree, &outcome.revisions);
