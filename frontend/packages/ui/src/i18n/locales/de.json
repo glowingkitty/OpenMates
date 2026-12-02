@@ -9812,6 +9812,15 @@
         "query_only": {
           "text": "„{query}“"
         },
+        "match_one": {
+          "text": "1 Treffer"
+        },
+        "matches": {
+          "text": "{count} Treffer"
+        },
+        "matches_at_least": {
+          "text": "Mindestens {count} Treffer"
+        },
         "files_fallback": {
           "text": "Dateien"
         }
@@ -18097,6 +18106,18 @@
     },
     "workspace_entry_range": {
       "text": "{start}–{end} von {total} Einträgen"
+    },
+    "location_cloud": {
+      "text": "Cloud"
+    },
+    "location_machine": {
+      "text": "Auf deinem Computer"
+    },
+    "creating_in_cloud": {
+      "text": "Wird in der Cloud erstellt"
+    },
+    "created_in_cloud": {
+      "text": "Projekt in der Cloud erstellt"
     },
     "home": {
       "suggestion_1": {

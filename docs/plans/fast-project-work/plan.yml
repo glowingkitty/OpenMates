@@ -1,0 +1,67 @@
+schema_version: 2
+profile: concise
+status: implementing
+id: fast-project-work
+title: Fast project work on cloud and connected machines
+goal: >-
+  Make a simple Project edit take seconds and deliver the workflows for next week's
+  agentic working promo. Ship location, Specifications as files, cards, timing, and
+  target-file-first loading to dev in the first release, then ship the remaining work.
+scope:
+  in:
+  - Offer online project-capable machines and Cloud with a countdown, default to the most recently used online machine, and show the location in Files and chat. Cloud-only creation goes straight to Cloud.
+  - Keep machine files on the machine. Show Specifications as Files entries with revision history and approvals.
+  - Show search, read, command and failure details with locations and recovery actions.
+  - Time Jev, attach, restore, cold start, grant, fetch, model, apply, writeback and visible revision for cloud and machine edits.
+  - Read the encrypted manifest in the sandbox, prioritize the target, hydrate ordinary documents and small images, and defer large images and media behind load_file.
+  - Prewarm at focus activation and select relevant project focus modes with a separate bounded Jev decision.
+  - Extract searchable document text with page, paragraph, cell or slide locations. Persist explicitly requested derivations beside the encrypted source.
+  - Allow bounded read-only cloud analysis with no egress, credentials or writeback. Machine analysis also needs a read-only preset and routine Jev verdict.
+  - Checkpoint fetched working state as one project-key-derived ciphertext bundle and delete the VM after 5–10 idle minutes. Restore in a new VM with a fresh sealed device grant, checking current heads before use.
+  out:
+  - Machine-file sync to OpenMates.
+  - Automatic transcription and OCR.
+  - E2B native pause or snapshots.
+  - Production deployment or merge of the release PR.
+scenarios:
+- id: S-1
+  title: Create and edit on Cloud or a connected machine
+  given: [A user has zero, one or several paired machines with differing online status.]
+  when: [The user creates a project and asks for a one-file edit.]
+  then: [The location stays visible and the target reaches a durable visible revision while remaining files can hydrate separately.]
+- id: S-2
+  title: Find a quarterly figure and cut two clips
+  given: [A project contains PDF, document, spreadsheet and video files.]
+  when: [The user searches for the quarterly figure and asks to cut two named clips together.]
+  then: [Search reports document locations, only the requested clips load, and the result saves encrypted without initiating transcription.]
+- id: S-3
+  title: Reopen after idle shutdown
+  given: [A committed edit exists and another device updates the project after the cloud sandbox shuts down.]
+  when: [The user reopens the project and starts a new question.]
+  then: [A new sandbox uses a fresh sealed grant and the encrypted bundle, then resolves the current head before using it.]
+- id: S-4
+  title: Open and approve a Specification from Files
+  given: [A project holds an ordinary file and a Specification with multiple revisions.]
+  when: [The user visits Overview, opens Files, searches by title, and approves the current revision.]
+  then: [The Specification appears among Files entries and the reader preserves history and exact revision approval.]
+acceptance_criteria:
+- id: AC-1
+  scenario: S-1
+  text: Cloud-only, online, offline and multi-machine creation select and display the correct location.
+  required: true
+- id: AC-2
+  scenario: S-1
+  text: Record timed edits and actual warm, restore and first-use p95 against 5, 8 and 12 seconds respectively, with coverage for connected machines reported separately.
+  required: true
+- id: AC-3
+  scenario: S-2
+  text: Prove quarterly figure search, the placeholder and explicit load, two-source video cutting, encrypted output and zero automatic transcriptions on E2B.
+  required: true
+- id: AC-4
+  scenario: S-3
+  text: Prove persisted commit, idle deletion, fresh authorization, ciphertext restore and head reconciliation on E2B.
+  required: true
+- id: AC-5
+  scenario: S-4
+  text: Prove Files placement, title search, revision history and exact approval in the web client.
+  required: true

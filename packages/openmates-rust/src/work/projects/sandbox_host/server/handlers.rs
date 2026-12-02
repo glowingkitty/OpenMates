@@ -138,6 +138,7 @@ impl Host {
                 "job_id": self.cfg.job_id,
                 "project_id": self.cfg.project_id,
                 "has_key": state.tree.is_some(),
+                "hydrated": state.tree.as_ref().is_some_and(|tree| tree.hydrated),
                 "files": state.tree.as_ref().map_or(0, |t| t.paths().len()),
             })),
             "/v1/key" => self.key(&mut state, &args),
@@ -221,13 +222,18 @@ impl Host {
                 let ids = tree
                     .register_links(&args["items"])
                     .map_err(|_| fail(400, "invalid_items", "item rows could not be read"))?;
-                Ok(json!({"embed_ids": ids}))
+                let (ids, scoped) = tree.hydration_ids(ids, &args["target_path"]);
+                Ok(json!({"embed_ids": ids, "scoped": scoped}))
             }
             "/v1/sync-in" => {
                 let heads = args["heads"]
                     .as_array()
                     .ok_or_else(|| fail(400, "invalid_heads", "heads must be a list"))?;
-                let report = tree.apply_linked_heads(heads);
+                let report = if args["keep_loaded"] == true {
+                    tree.apply_linked_heads_with_mode(heads, true)
+                } else {
+                    tree.apply_linked_heads(heads)
+                };
                 let paths: Vec<PathBuf> = tree
                     .paths()
                     .iter()
@@ -241,7 +247,18 @@ impl Host {
                     .collect();
                 Ok(json!({"written": report.written, "bytes": report.bytes, "failed": failed}))
             }
-            "/v1/baseline" => self.baseline(tree),
+            "/v1/baseline" => {
+                if tree.files.values().any(|entry| entry.pending.is_some()) {
+                    return Err(fail(
+                        409,
+                        "pending_writeback",
+                        "cannot baseline during writeback",
+                    ));
+                }
+                let response = self.baseline(tree)?;
+                tree.hydrated = true;
+                Ok(response)
+            }
             "/v1/op" => {
                 let operation = args["operation"]
                     .as_str()

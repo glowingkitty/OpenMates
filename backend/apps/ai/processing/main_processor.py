@@ -8099,6 +8099,7 @@ async def handle_main_processing(
         iteration_normalized_usage_by_attempt: Dict[str, Any] = {}
         iteration_native_output: Optional[NativeCacheProviderOutput] = None
         native_terminal_ready = False
+        project_inference_started = time.monotonic() if active_project_focus else None
         try:
           with ai_phase_span("main.iteration"):
            # Observe raw provider delivery before paragraph aggregation so
@@ -8799,6 +8800,11 @@ async def handle_main_processing(
                 f"for model '{models_to_try[current_model_index]}': {asf_err}. "
                 f"Will attempt next model if available."
             )
+
+        finally:
+            if project_inference_started is not None:
+                logger.info("%s [project_edit] stage=model elapsed_ms=%.1f", log_prefix,
+                            (time.monotonic() - project_inference_started) * 1000)
 
         # === MODEL FALLBACK AFTER STREAM FAILURE ===
         # If all servers failed for the current model during stream consumption,

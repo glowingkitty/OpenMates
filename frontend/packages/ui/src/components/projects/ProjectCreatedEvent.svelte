@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required — Project behavior is verified in the component preview and Files browser flow. -->
 <!-- frontend/packages/ui/src/components/projects/ProjectCreatedEvent.svelte
      Connects the "Created <name> project" chat event to the client core: the undo decision runs in
      the core (projectUndoCreatedGuard, via undoCreatedProject); the persisted undone state is the
@@ -8,7 +9,9 @@
   import ProjectCreatedEventNotice from './ProjectCreatedEventNotice.svelte';
   import { createdProjectIsGone, createdProjectUndoAvailable, undoCreatedProject } from '../../services/projectCreatedUndo';
 
-  let { chatId, projectId, projectName }: { chatId: string; projectId: string; projectName: string } = $props();
+  let { chatId, projectId, projectName, location }: {
+    chatId: string; projectId: string; projectName: string; location?: 'cloud' | 'machine';
+  } = $props();
 
   let undone = $state(false);
   let undoing = $state(false);
@@ -34,6 +37,6 @@
   }
 </script>
 
-<ProjectCreatedEventNotice {projectName} {undone} {undoing} {failed}
+<ProjectCreatedEventNotice {projectName} {location} {undone} {undoing} {failed}
   onOpen={() => { window.location.hash = `project-id=${encodeURIComponent(projectId)}`; }}
   onUndo={createdProjectUndoAvailable() && chatId ? undo : undefined} />

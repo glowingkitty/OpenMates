@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 import secrets
 import time
@@ -19,6 +20,8 @@ from contextlib import asynccontextmanager
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+
+logger = logging.getLogger(__name__)
 
 HEARTBEAT_INTERVAL_SECONDS = 15
 HEARTBEAT_MIN_INTERVAL_SECONDS = 10
@@ -491,6 +494,7 @@ class ProjectRemoteAccessService:
                 "key_epoch": key_epoch,
                 "encrypted_envelope": encrypted_envelope,
                 "deadline_at": now + REQUEST_TIMEOUT_SECONDS,
+                "dispatched_at": time.time(),
                 "status": status,
             }
             if operation in WRITE_OPERATIONS:
@@ -682,6 +686,10 @@ class ProjectRemoteAccessService:
                 session,
                 ttl=SESSION_TIMEOUT_SECONDS,
             )
+            dispatched_at = request.get("dispatched_at")
+            if request.get("operation") == "update_file" and isinstance(dispatched_at, (int, float)):
+                logger.info("[project_edit] trace=%s executor=machine stage=relay elapsed_ms=%.1f",
+                            request.get("operation_id"), max(0, time.time() - dispatched_at) * 1000)
             return True
 
     async def get_request_result(

@@ -35,7 +35,7 @@ test.describe('Web Project Specifications', () => {
     test.setTimeout(2_700_000);
     require('./helpers/rust-cli-terminal').buildRustCli();
   });
-  // contract-test: supporting surface=gui.web assertions=contracts.revision.exact-approval,contracts.ui.human-readable-default
+  // contract-test: supporting surface=gui.web assertions=contracts.project.encrypted-embed,contracts.revision.exact-approval,contracts.ui.human-readable-default
   test('a Project shows its Specification, opens the readable document with revisions and approves the shown revision', async ({ page }: { page: Page }) => {
     skipWithoutCredentials(test, email, password, otpKey);
     const apiUrl = workflowApiUrl();
@@ -57,9 +57,10 @@ test.describe('Web Project Specifications', () => {
       const headRevisionId = revised.revision.revision_id;
 
       await page.goto(getE2EDebugUrl(`/#project-id=${encodeURIComponent(projectId)}`), { waitUntil: 'domcontentloaded' });
-      const section = page.getByTestId('project-specifications-section');
-      await expect(section).toBeVisible({ timeout: 60_000 });
-      const card = page.getByTestId(`project-specification-${specificationId}`);
+      await expect(page.getByTestId('project-tab-folders')).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId('project-specifications-section')).toHaveCount(0);
+      await page.getByTestId('project-tab-folders').click();
+      const card = page.getByTestId('project-browser-list').getByTestId(`project-specification-${specificationId}`);
       await expect(card).toContainText('Recipe planning', { timeout: 30_000 });
       await expect(page.getByTestId('project-specifications-error')).toHaveCount(0);
 

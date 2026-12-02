@@ -36,10 +36,52 @@ impl ProjectTree {
         Ok(ids)
     }
 
+    /// Select only the requested file and its policy dependencies, inside the sandbox.
+    /// If there isn't one unambiguous linked target, hydrate the normal full scope.
+    /// Previously loaded heads are retained so later hydration cannot overlay an edit.
+    pub(super) fn hydration_ids(&self, ids: Vec<String>, target: &Value) -> (Vec<String>, bool) {
+        let target = normalize_path(target).ok();
+        let scoped = target.as_ref().is_some_and(|target| {
+            self.links
+                .values()
+                .filter(|link| &link.path == target)
+                .count()
+                == 1
+        });
+        let remaining = ids
+            .into_iter()
+            .filter(|id| {
+                self.links.get(id).is_some_and(|link| {
+                    let loaded = self
+                        .files
+                        .get(&link.path)
+                        .is_some_and(|entry| &entry.embed_id == id);
+                    !loaded
+                        && (!scoped
+                            || target.as_ref() == Some(&link.path)
+                            || link.path == ".openmates/permissions.yml"
+                            || link.path == ".gitignore"
+                            || link.path.ends_with("/.gitignore"))
+                })
+            })
+            .collect();
+        (remaining, scoped)
+    }
+
     /// [`ProjectTree::apply_heads`] for raw `/v1/embeds/{id}/encrypted`
     /// responses: path, item id and metadata come from the registered links.
     /// A head whose embed was never registered fails with `unknown_embed`.
     pub fn apply_linked_heads(&mut self, heads: &[Value]) -> SyncReport {
+        self.apply_linked_heads_with_mode(heads, false)
+    }
+
+    /// Initial hydration batches may overlap across requests. Keep the first
+    /// loaded revision so a late batch cannot replace an in-progress edit.
+    pub(super) fn apply_linked_heads_with_mode(
+        &mut self,
+        heads: &[Value],
+        keep_loaded: bool,
+    ) -> SyncReport {
         let mut report = SyncReport::default();
         let mut known = Vec::new();
         for head in heads {
@@ -50,6 +92,14 @@ impl ProjectTree {
                     .push((embed_id.to_owned(), "unknown_embed".to_owned()));
                 continue;
             };
+            if keep_loaded
+                && self
+                    .files
+                    .get(&link.path)
+                    .is_some_and(|entry| entry.embed_id == embed_id)
+            {
+                continue;
+            }
             let mut head = head.clone();
             head["path"] = json!(link.path);
             head["project_item_id"] = json!(link.item_id);

@@ -219,6 +219,12 @@ project_encrypted_file_writes:
     content requires its existing authorized client access flow; a focus name or model request cannot supply missing keys
     or widen the authorized scope.
 project_file_freshness:
+- id: named-file-is-ready-first
+  assertion_ids:
+  - projects.sandbox.target-first
+  given: Kitchen renovation has a header file, a permissions file and a folder of unrelated notes.
+  when: The user asks for an edit to the header file in a new cloud sandbox.
+  then: The sandbox can read and apply the edit before it fetches the notes, using the same permissions and encrypted revision checks.
 - id: stale-update-preserves-new-content
   assertion_ids:
   - projects.files.expected-base

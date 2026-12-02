@@ -11773,6 +11773,21 @@ projects.references.query_only:
   en: '“{query}”'
   de: '„{query}“'
   verified_by_human: []
+projects.references.match_one:
+  context: Project search result count when exactly one match was found
+  en: 1 match
+  de: 1 Treffer
+  verified_by_human: []
+projects.references.matches:
+  context: Project search result count
+  en: '{count} matches'
+  de: '{count} Treffer'
+  verified_by_human: []
+projects.references.matches_at_least:
+  context: Lower bound when Project search stopped after reaching its limits
+  en: 'At least {count} matches'
+  de: 'Mindestens {count} Treffer'
+  verified_by_human: []
 projects.references.files_fallback:
   context: Fallback title when a Project file search query is unavailable
   en: Files

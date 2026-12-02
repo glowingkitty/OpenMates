@@ -317,6 +317,7 @@ class ProjectCreateRequestService:
             "request_id": report["request_id"], "user_id": user_id, "chat_id": report["chat_id"],
             "message_id": pending.get("message_id"), "team_id": pending.get("team_id"),
             "project_id": report["project_id"], "focus_id": report["focus_id"], "name": name,
+            "location": "machine" if "machine" in report else "cloud",
         }, ttl=PROJECT_CREATE_REQUEST_TTL))
 
     async def take_created(self, *, user_id: str, request_id: str) -> dict[str, Any] | None:

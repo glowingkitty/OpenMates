@@ -493,3 +493,88 @@ test.describe('Cloud agentic coding from the web app (real inference, dev only)'
     await proof.attach();
   });
 });
+
+test.describe('One-file cloud Project edit timing', () => {
+  test.use({ actionTimeout: 60_000, navigationTimeout: 60_000 });
+  test.beforeAll(() => { requireDirectDevRealInference(); });
+
+  // contract-test: supporting surface=gui.web assertions=projects.sandbox.target-first,projects.sandbox.write-back
+  test('times a warm one-file edit through durable cloud acknowledgement', async ({ page }: { page: Page }, testInfo: any) => {
+    test.setTimeout(600_000);
+    test.skip(!getTestAccount().email, 'Test account credentials required.');
+    ownedChatIds.clear();
+    ownedProjectId = '';
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const committed: Array<{ at: number; revision: number; embed: string }> = [];
+    page.on('websocket', (socket) => {
+      socket.on('framereceived', ({ payload }) => {
+        if (typeof payload !== 'string' || !payload.includes('embed_revision_committed')) return;
+        try {
+          const event = JSON.parse(payload);
+          const revision = event.payload;
+          if (event.type === 'embed_revision_committed' && revision?.source === 'project_sandbox'
+            && revision.project_id === ownedProjectId && Number.isInteger(revision.current_revision)
+            && typeof revision.embed_id === 'string') {
+            committed.push({ at: Date.now(), revision: revision.current_revision, embed: revision.embed_id });
+          }
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+      });
+    });
+
+    await closeUpdateNoticeWhenInTheWay(page);
+    await loginToTestAccount(page);
+    await allowE2bUpload(page);
+    try {
+      await startNewChat(page);
+      await send(page, 'Create a small recipe web app Project named Recipe planning. Write web-app/index.html '
+        + 'with one h1 reading Recipe planning, and link web-app/style.css with a simple body style. '
+        + 'Write just those two files and do not run any commands.', 'new-chat');
+      await waitForTurn(page);
+      await recordOwnedProject(page, [...ownedChatIds][0] ?? '');
+      expect(ownedProjectId, 'the test owns the created Project').not.toBe('');
+
+      const times: Array<{ sample: number; durableMs: number; visibleMs: number }> = [];
+      const headings = ['Recipe planning', 'Dinner planning', 'Weekend recipes', 'Family recipes'];
+      let editedEmbed = '';
+      for (let index = 1; index < headings.length; index += 1) {
+        const previous = committed.length;
+        await page.evaluate(() => {
+          performance.clearMarks('project-edit-test-send');
+          document.addEventListener('click', function markSend(event) {
+            if (!(event.target instanceof Element) || !event.target.closest('[data-testid="composer-send-button"]')) return;
+            performance.mark('project-edit-test-send');
+            document.removeEventListener('click', markSend, true);
+          }, true);
+        });
+        await send(page, `In web-app/index.html, change the existing h1 from "${headings[index - 1]}" to "${headings[index]}". `
+          + 'Edit this one Project file. Do not write to other files or run commands. Confirm the new heading after it is applied.');
+        await expect.poll(() => committed.length, { timeout: 90_000 }).toBe(previous + 1);
+        await expect(lastAssistant(page)).toContainText(headings[index], { timeout: 90_000 });
+        const visibleAt = Date.now();
+        const startedAt = await page.evaluate(() => {
+          const start = performance.getEntriesByName('project-edit-test-send')[0]?.startTime;
+          return start === undefined ? null : performance.timeOrigin + start;
+        });
+        expect(startedAt, 'browser sent the measured request').not.toBeNull();
+        if (startedAt === null) throw new Error('Send timing unavailable');
+        const event = committed[previous];
+        if (editedEmbed) expect(event.embed).toBe(editedEmbed);
+        editedEmbed = event.embed;
+        expect(event.revision).toBeGreaterThan(1);
+        const timing = { sample: index, durableMs: Math.round(event.at - startedAt), visibleMs: Math.round(visibleAt - startedAt) };
+        expect(timing.durableMs).toBeGreaterThan(0);
+        expect(timing.visibleMs).toBeGreaterThanOrEqual(timing.durableMs);
+        times.push(timing);
+        await waitForTurn(page);
+        expect(committed).toHaveLength(previous + 1);
+      }
+      await testInfo.attach('warm-project-edit-timings', { body: JSON.stringify(times, null, 2), contentType: 'application/json' });
+      await shot(page, testInfo, 'warm-project-edit-visible');
+    } finally {
+      expect(await deleteOwnedData(page), 'test Project and chats are cleaned up').toEqual([]);
+    }
+  });
+});

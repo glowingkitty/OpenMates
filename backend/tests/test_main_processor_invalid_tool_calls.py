@@ -512,6 +512,7 @@ async def _run_mocked_protocol_guard_main_processor(
     request_data.__dict__.update(request_overrides or {})
     request_data.model_dump = lambda **_kwargs: request_data.__dict__.copy()
     preprocessing_results = SimpleNamespace(
+        can_proceed=True,
         complexity="medium",
         load_app_settings_and_memories=[],
         rejection_reason=None,

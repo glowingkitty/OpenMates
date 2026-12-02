@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required — Project behavior is verified in the component preview and Files browser flow. -->
 <script lang="ts">
 import { storageArchiveFetch } from "../config/api";
   import { memoryResponseMappings } from '../services/rustCore/memory/memoryResponseMappings';
@@ -3628,7 +3629,7 @@ import { storageArchiveFetch } from "../config/api";
                       {@const createdProject = readProjectCreatedEvent(msg.original_message?.content ?? msg.content)}
                       {#if createdProject}
                         <div class="context-entry-row">
-                          <ProjectCreatedEvent chatId={msg.original_message?.chat_id ?? currentChatId ?? ''} projectId={createdProject.projectId} projectName={createdProject.projectName} />
+                          <ProjectCreatedEvent chatId={msg.original_message?.chat_id ?? currentChatId ?? ''} projectId={createdProject.projectId} projectName={createdProject.projectName} location={createdProject.location} />
                         </div>
                       {/if}
                     {/if}

@@ -45,6 +45,8 @@ pub struct ProjectTree {
     pub(super) files: BTreeMap<String, Entry>,
     /// Link facts by embed id, learned from the Project item rows.
     pub(super) links: BTreeMap<String, super::links::Link>,
+    /// Broad operations wait for the full initial hydration and git baseline.
+    pub(super) hydrated: bool,
 }
 
 impl ProjectTree {
@@ -62,6 +64,7 @@ impl ProjectTree {
             chat_key: None,
             files: BTreeMap::new(),
             links: BTreeMap::new(),
+            hydrated: false,
         })
     }
 

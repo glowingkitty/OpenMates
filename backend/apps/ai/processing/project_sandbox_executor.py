@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from typing import Any, Optional
 
@@ -12,6 +13,7 @@ from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_p
 from backend.core.api.app.services.project_sandbox_service import (
     ProjectSandboxService,
     ProjectSandboxUnavailable,
+    log_project_edit_stage,
 )
 from backend.core.api.app.services.project_sandbox_writeback import commit_revisions
 from backend.shared.providers.e2b_project_sandbox import ProjectSandboxError
@@ -43,9 +45,13 @@ async def run_project_tool_in_sandbox(
     team_id = dispatch_focus.get("team_id")
     service = sandbox_service or ProjectSandboxService(cache_service, directus_service,
                                                        secrets_manager=secrets_manager)
+    operation_id = str(uuid.uuid4())
+    target = operation_arguments.get("path") if operation in {"read_text", "update_file", "create_file"} else None
     try:
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
-                                            team_id=team_id)
+                                            team_id=team_id,
+                                            target_path=target if isinstance(target, str) else None,
+                                            trace_id=operation_id)
     except ProjectSandboxUnavailable as exc:
         cause = exc.__cause__
         logger.warning("%s Project sandbox unavailable: %s (%s)", log_prefix, exc.reason,
@@ -55,7 +61,7 @@ async def run_project_tool_in_sandbox(
         logger.warning("%s Project sandbox setup failed: %s", log_prefix,
                        getattr(exc, "code", None) or getattr(exc, "status_code", "error"))
         return None
-    operation_id = str(uuid.uuid4())
+    started = time.monotonic()
     try:
         answer = await handle.client.call(
             "/v1/op", {"operation": operation, "arguments": operation_arguments}, timeout=300.0)
@@ -63,18 +69,27 @@ async def run_project_tool_in_sandbox(
         logger.warning("%s Project sandbox operation failed: %s", log_prefix, exc.code)
         return {"status": "rejected", "operation_id": operation_id, "operation": operation,
                 "reason": "Project sandbox operation failed.", "code": exc.code}
+    log_project_edit_stage(operation_id, "apply" if operation == "update_file" else operation, started)
     result = answer.get("result") if isinstance(answer.get("result"), dict) else {}
     write_back = None
     revisions = answer.get("revisions") or []
     if revisions:
+        started = time.monotonic()
         outcome = await commit_revisions(
             handle, revisions, user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
             operation_id=operation_id, directus_service=directus_service, cache_service=cache_service,
             head_loader=head_loader)
         write_back = outcome.summary()
+        log_project_edit_stage(operation_id, "writeback", started)
     await service.touch(user_id=user_id, chat_id=chat_id, project_id=project_id)
     envelope = {**result, "operation_id": operation_id, "operation": operation,
                 "status": result.get("status", "completed")}
     if write_back is not None:
         envelope["write_back"] = write_back
+        if outcome.conflicts or outcome.rejected:
+            envelope["status"] = "partial" if outcome.committed or outcome.merged else "rejected"
+    if operation == "update_file" and envelope["status"] == "rejected" and isinstance(target, str):
+        envelope["path"] = target
+        if envelope.get("code") in {"invalid_patch", "stale_base", "patch_does_not_apply"} or write_back is not None:
+            envelope["next_step"] = "Read the current file revision and retry the patch with its latest context."
     return envelope

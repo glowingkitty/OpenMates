@@ -42,7 +42,8 @@ def test_remote_search_persists_locations_without_any_file_content_or_key():
                                          "metadata": {"content": "DO_NOT_COPY_NESTED_CONTENT"}}]}],
     )
     assert preview["results"] == [{"project_id": "project", "project_name": "OpenMates",
-                                   "source_id": "remote-source", "path": "README.md", "line": 2}]
+                                   "source_id": "remote-source", "path": "README.md", "line": 2,
+                                   "scope": "README.md", "match_count": 1}]
     assert "DO_NOT_COPY" not in json.dumps(preview)
     assert preview["query"] == "README"
     assert preview["search_target"] == "files"
@@ -61,6 +62,7 @@ def test_content_search_uses_same_reference_embed_without_snippet() -> None:
     assert preview["results"] == [{
         "project_id": "project", "project_name": "OpenMates",
         "source_id": "remote-source", "path": "docs/README.md", "line": 5,
+        "scope": "README.md", "match_count": 1,
     }]
     assert "PRIVATE_MATCH" not in json.dumps(preview)
 
@@ -78,11 +80,25 @@ def test_combined_search_keeps_only_valid_revision_and_location():
     )
     assert preview["results"] == [
         {"project_id": "project", "project_name": "OpenMates", "source_id": "remote-source",
-         "path": "README.md", "expected_base": fingerprint},
+         "path": "README.md", "expected_base": fingerprint, "scope": "README.md", "match_count": 2},
         {"project_id": "project", "project_name": "OpenMates", "source_id": "remote-source",
          "path": "other.md"},
     ]
     assert "PRIVATE_" not in json.dumps(preview)
+
+
+# contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
+def test_truncated_search_counts_omitted_hits_as_a_lower_bound():
+    preview = build_project_file_reference_preview(
+        context={**context(), "tool_arguments": {"query": "budget", "path": "reports"}},
+        result_status="completed",
+        completed_results=[{"status": "completed", "source_id": "remote-source", "omitted": 4,
+                            "truncated": True, "matches": [{"path": "reports/budget.md", "line": 2}]}],
+    )
+    assert preview is not None
+    assert preview["results"][0]["scope"] == "reports"
+    assert preview["results"][0]["match_count"] == 5
+    assert preview["results"][0]["match_count_lower_bound"] is True
 
 
 # contract-test: supporting surface=gui.web assertions=projects.files.no-server-decryption-authority,projects.files.search-scoped

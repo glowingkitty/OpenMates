@@ -9871,6 +9871,15 @@
         "query_only": {
           "text": "“{query}”"
         },
+        "match_one": {
+          "text": "1 match"
+        },
+        "matches": {
+          "text": "{count} matches"
+        },
+        "matches_at_least": {
+          "text": "At least {count} matches"
+        },
         "files_fallback": {
           "text": "Files"
         }
@@ -18843,6 +18852,18 @@
     },
     "workspace_error_source_timeout": {
       "text": "The remote machine did not respond. Retry the Project read."
+    },
+    "location_cloud": {
+      "text": "Cloud"
+    },
+    "location_machine": {
+      "text": "On your machine"
+    },
+    "creating_in_cloud": {
+      "text": "Creating in the cloud"
+    },
+    "created_in_cloud": {
+      "text": "Project created in the cloud"
     },
     "created_project_event": {
       "text": "Created {name} project"

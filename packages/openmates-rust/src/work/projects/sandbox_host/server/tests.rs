@@ -162,6 +162,80 @@ async fn needs_the_key_before_tree_endpoints() {
 }
 
 #[tokio::test]
+async fn named_file_hydrates_with_policy_before_the_rest_of_the_project() {
+    let server = start().await;
+    let hello = server.ok("GET", "/v1/hello", json!({})).await;
+    let request = key_request(hello["sandbox_public_key"].as_str().unwrap(), JOB);
+    let grant = seal_project_key_grant(&request, &project_key(), request.expires_at - 600).unwrap();
+    server
+        .ok("POST", "/v1/key", json!({"sealed_grant": grant}))
+        .await;
+
+    let items = [
+        item("header.txt"),
+        item("unrelated.txt"),
+        item(".gitignore"),
+    ];
+    let plan = server
+        .ok(
+            "POST",
+            "/v1/file-ids",
+            json!({"items":items, "target_path":"header.txt"}),
+        )
+        .await;
+    assert_eq!(plan["scoped"], true);
+    assert_eq!(
+        plan["embed_ids"],
+        json!([embed_id("header.txt"), embed_id(".gitignore")])
+    );
+    server
+        .ok(
+            "POST",
+            "/v1/sync-in",
+            json!({"heads":[
+        raw_head("header.txt", "Old heading", 1), raw_head(".gitignore", "private.txt", 1)
+    ], "keep_loaded":true}),
+        )
+        .await;
+
+    let read = server
+        .ok(
+            "POST",
+            "/v1/op",
+            json!({
+                "operation":"read_text", "arguments":{"path":"header.txt"}
+            }),
+        )
+        .await;
+    assert_eq!(read["result"]["content"], "Old heading");
+    assert!(!server.project_file("unrelated.txt").exists());
+    assert_eq!(
+        server.ok("GET", "/v1/hello", json!({})).await["hydrated"],
+        false
+    );
+
+    let rest = server
+        .ok("POST", "/v1/file-ids", json!({"items":items}))
+        .await;
+    assert_eq!(rest["scoped"], false);
+    assert_eq!(rest["embed_ids"], json!([embed_id("unrelated.txt")]));
+    server
+        .ok(
+            "POST",
+            "/v1/sync-in",
+            json!({"heads":[
+        raw_head("unrelated.txt", "Other content", 1)
+    ], "keep_loaded":true}),
+        )
+        .await;
+    server.ok("POST", "/v1/baseline", json!({})).await;
+    assert_eq!(
+        server.ok("GET", "/v1/hello", json!({})).await["hydrated"],
+        true
+    );
+}
+
+#[tokio::test]
 async fn full_flow_never_leaks_key_or_plaintext() {
     let server = start().await;
     let hello = server.ok("GET", "/v1/hello", json!({})).await;

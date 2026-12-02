@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — Project behavior is verified in the component preview and Files browser flow.
 const references = [
   { project_id: 'preview-project', project_name: 'OpenMates', source_id: 'preview-source', path: 'README.md', line: 12 },
   { project_id: 'preview-project', project_name: 'OpenMates', embed_id: 'preview-hosted-file', path: 'docs/architecture.md' },
@@ -14,6 +15,10 @@ const standard = {
 export default standard;
 export const variants = {
   processing: { ...standard, status: 'processing' as const, content: { ...standard.content, results: [] } },
+  scopedSearch: { ...standard, content: { ...standard.content, search_target: 'content', results: [
+    { ...references[0], path: 'reports/README.md', scope: 'reports', match_count: 21, match_count_lower_bound: true },
+    { ...references[1], path: 'reports/architecture.md' },
+  ] } },
   textSearch: { ...standard, content: { ...standard.content, search_target: 'content' } },
   empty: { ...standard, content: { ...standard.content, results: [] } },
   legacyEmpty: { ...standard, content: { type: 'projects-search', app_id: 'projects', skill_id: 'search', query: 'README', results: [] } },

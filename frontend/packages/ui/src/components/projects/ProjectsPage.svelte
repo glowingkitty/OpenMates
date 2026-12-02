@@ -22,7 +22,10 @@
   import ProjectChatsSection from './ProjectChatsSection.svelte';
   import type { ProjectChatPresentation } from '../../services/projectChatPreviewService';
   import ProjectReadme from './ProjectReadme.svelte';
-  import ProjectSpecificationsPanel from './ProjectSpecificationsPanel.svelte';
+  import ProjectSpecificationReader from './ProjectSpecificationReader.svelte';
+  import SpecificationEmbedPreview from '../embeds/specifications/SpecificationEmbedPreview.svelte';
+  import type { SpecificationListItem } from '../embeds/specifications/SpecificationRevision';
+  import { projectSpecificationFiles } from './projectSpecificationFiles.svelte';
   import ProjectChecksPanel from './ProjectChecksPanel.svelte';
   import ProjectTimelinePanel from './ProjectTimelinePanel.svelte';
   import ProjectCreateFileEntries from './ProjectCreateFileEntries.svelte';
@@ -122,6 +125,7 @@
     startAtHome?: boolean;
     folders?: ProjectFolderViewModel[];
     items?: ProjectItemViewModel[];
+    specifications?: SpecificationListItem[];
     sources?: ProjectSourceViewModel[];
     readme?: ProjectReadmeState;
     tasks?: TasksBoardItem[];
@@ -154,6 +158,7 @@
   type ProjectFileSearchEntry =
     | { kind: 'remote'; sourceId: string; path: string; entryKind: 'file' | 'directory' }
     | { kind: 'item'; item: ProjectItemViewModel }
+    | { kind: 'specification'; item: SpecificationListItem }
     | { kind: 'folder'; folder: ProjectFolderViewModel }
     | { kind: 'virtual-folder'; folder: ProjectVirtualFolder };
 
@@ -353,6 +358,17 @@
   let browserItems = $derived(activeRemoteSourceId ? [] : currentFolderHash === null
     ? virtualBrowserView.items
     : items.filter((item) => (item.encrypted.hashed_folder_id ?? null) === currentFolderHash));
+  const specificationFiles = projectSpecificationFiles(
+    () => activeTab === 'folders' ? selectedProject : null,
+    () => previewState ? previewState.specifications ?? [] : null,
+  );
+  let openSpecificationId = $state<string | null>(null);
+  $effect(() => {
+    if (activeTab !== 'folders') openSpecificationId = null;
+  });
+
+  let atFilesRoot = $derived(!activeRemoteSourceId && currentFolderHash === null && currentVirtualPath === null);
+  let browserSpecifications = $derived(atFilesRoot ? specificationFiles.items : []);
   let browserSources = $derived(!activeRemoteSourceId && currentFolderHash === null && currentVirtualPath === null ? sources : []);
   // A categorised Project uses its category's chat gradient (empty appId skips the
   // Projects app gradient); without a category the tile keeps the Projects look.
@@ -407,13 +423,22 @@
     (source) => source.encrypted.updated_at || source.encrypted.created_at,
     (source) => source.displayName || source.source_id,
   ));
-  let currentSearchResults = $derived(projectSearchResults.filter(isCurrentFolderSearchResult));
-  let acrossSearchResults = $derived(projectSearchResults.filter((entry) => !isCurrentFolderSearchResult(entry)));
+  let visibleBrowserSpecifications = $derived(sortEntries(
+    browserSpecifications.filter((item) => !normalizedFolderSearch || item.title.toLocaleLowerCase().includes(normalizedFolderSearch)),
+    (item) => Date.parse(item.updatedAt) / 1000 || 0,
+    (item) => item.title,
+  ));
+  let matchingSpecifications = $derived<ProjectFileSearchEntry[]>(specificationFiles.items
+    .filter((item) => item.title.toLocaleLowerCase().includes(normalizedFolderSearch))
+    .map((item) => ({ kind: 'specification', item })));
+  let searchResultsWithSpecifications = $derived([...projectSearchResults, ...matchingSpecifications]);
+  let currentSearchResults = $derived(searchResultsWithSpecifications.filter(isCurrentFolderSearchResult));
+  let acrossSearchResults = $derived(searchResultsWithSpecifications.filter((entry) => !isCurrentFolderSearchResult(entry)));
   let orderedSearchResults = $derived([...currentSearchResults, ...acrossSearchResults]);
   let searchPageResults = $derived(orderedSearchResults.slice(searchPageIndex * FILES_PAGE_SIZE, (searchPageIndex + 1) * FILES_PAGE_SIZE));
   let searchPageCurrent = $derived(searchPageResults.filter(isCurrentFolderSearchResult));
   let searchPageAcross = $derived(searchPageResults.filter((entry) => !isCurrentFolderSearchResult(entry)));
-  let storedEntryCount = $derived(visibleBrowserFolders.length + visibleVirtualFolders.length + visibleBrowserItems.length + visibleBrowserSources.length);
+  let storedEntryCount = $derived(visibleBrowserFolders.length + visibleVirtualFolders.length + visibleBrowserItems.length + visibleBrowserSources.length + visibleBrowserSpecifications.length);
   $effect(() => {
     if (storedPageIndex > 0 && storedPageIndex * FILES_PAGE_SIZE >= storedEntryCount) {
       storedPageIndex = Math.max(0, Math.ceil(storedEntryCount / FILES_PAGE_SIZE) - 1);
@@ -424,8 +449,10 @@
   let pageVirtualFolders = $derived(pageEntries(visibleVirtualFolders, storedPageStart, visibleBrowserFolders.length));
   let pageBrowserItems = $derived(pageEntries(visibleBrowserItems, storedPageStart, visibleBrowserFolders.length + visibleVirtualFolders.length));
   let pageBrowserSources = $derived(pageEntries(visibleBrowserSources, storedPageStart, visibleBrowserFolders.length + visibleVirtualFolders.length + visibleBrowserItems.length));
+  let pageSpecifications = $derived(pageEntries(visibleBrowserSpecifications, storedPageStart,
+    visibleBrowserFolders.length + visibleVirtualFolders.length + visibleBrowserItems.length + visibleBrowserSources.length));
   let activeRemoteSource = $derived(sources.find((source) => source.source_id === activeRemoteSourceId) ?? null);
-  let remoteBrowserRows = $derived(activeRemoteSourceId ? projectRemoteBrowserRows(items, folders, folderHashes, activeRemoteSourceId, remotePath, remoteEntries) : []);
+  let remoteBrowserRows = $derived(activeRemoteSourceId ? projectRemoteBrowserRows(items, folders, folderHashes, activeRemoteSourceId, remotePath, remoteEntries, specificationFiles.items) : []);
   // Before the cursor is exhausted, a chat-derived folder may coincide with an
   // unfetched remote directory. Report the known prefix rather than double-count it.
   let remoteEntryCount = $derived(remoteBrowserRows.length);
@@ -457,6 +484,7 @@
     if (entry.kind === 'remote') {
       return entry.sourceId === activeRemoteSourceId && directParentPath(entry.path) === remotePath;
     }
+    if (entry.kind === 'specification') return atFilesRoot || !!activeRemoteSourceId && remotePath === '.';
     if (activeRemoteSourceId) return entry.kind === 'item' && projectChatFolderPath(entry.item, activeRemoteSourceId, folders, folderHashes) === remotePath;
     if (entry.kind === 'folder') return currentVirtualPath === null && (entry.folder.parentHash ?? null) === currentFolderHash;
     if (entry.kind === 'virtual-folder') return currentFolderHash === null && directParentPath(entry.folder.path) === (currentVirtualPath ?? '.');
@@ -473,6 +501,7 @@
     if (entry.kind === 'remote') return entry.path.split('/').at(-1) || entry.path;
     if (entry.kind === 'folder') return entry.folder.name || 'Untitled folder';
     if (entry.kind === 'virtual-folder') return entry.folder.name;
+    if (entry.kind === 'specification') return entry.item.title;
     return projectBrowserItemName(entry.item);
   }
 
@@ -480,6 +509,7 @@
     if (entry.kind === 'remote') return `remote:${entry.sourceId}:${entry.path}`;
     if (entry.kind === 'folder') return `folder:${entry.folder.folder_id}`;
     if (entry.kind === 'virtual-folder') return `virtual:${entry.folder.path}`;
+    if (entry.kind === 'specification') return `specification:${entry.item.id}`;
     return `item:${entry.item.project_item_id}`;
   }
 
@@ -851,6 +881,7 @@
   async function selectProject(project: ProjectViewModel, updateHash = true): Promise<void> {
     if (project.teamId !== getActiveTeamContextSnapshot().teamId) return;
     selectedProject = project;
+    openSpecificationId = null;
     projectTaskOverlay = null;
     activeTab = 'overview';
     currentFolder = null;
@@ -949,7 +980,7 @@
       setProjectUrlState(project.project_id);
       broadcastProjectFilesChanged(project.project_id);
       broadcastProjectSelected(project);
-      notificationStore.success('Project created');
+      notificationStore.success($text('projects.created_in_cloud'));
     } catch (error) {
       if (!isActiveTeamContext(context.teamId, context.epoch)) return;
       console.error('[ProjectsPage] Failed to create project:', error);
@@ -2142,6 +2173,22 @@
   });
 </script>
 
+{#snippet specificationFile(item: SpecificationListItem)}
+  {#if viewMode === 'tile'}
+    <div class="folder-preview" data-testid={`project-specification-${item.id}`}>
+      <SpecificationEmbedPreview id={`project-spec-${item.id}`} {item} onFullscreen={() => { openSpecificationId = item.id; }} />
+    </div>
+  {:else}
+    <button class="remote-list-entry specification-file" data-testid={`project-specification-${item.id}`} type="button" onclick={() => { openSpecificationId = item.id; }}>
+      <span class="remote-list-icon" data-app="files" aria-hidden="true"></span>
+      <span class="specification-file-label">
+        <strong>{item.title}</strong>
+        <small>{$text('specifications.preview.revision', { values: { number: item.revisionNumber } })}</small>
+      </span>
+    </button>
+  {/if}
+{/snippet}
+
 {#snippet projectSearchCard(entry: ProjectFileSearchEntry)}
   {#if entry.kind === 'remote'}
     {@const source = sources.find((candidate) => candidate.source_id === entry.sourceId)}
@@ -2190,6 +2237,10 @@
         </div>
       {/if}
     {/if}
+  {:else if entry.kind === 'specification'}
+    <div class="search-result-card" data-testid="project-search-result">
+      {@render specificationFile(entry.item)}
+    </div>
   {:else if entry.kind === 'item'}
     <div class="search-result-card stored-item-entry" class:selected={storedItemSelected(entry.item.project_item_id)} data-testid="project-search-result"
       onclickcapture={(event) => handleStoredSelectionClick(event, entry.item)}
@@ -2300,7 +2351,6 @@
       {#if activeTab === 'overview'}
         <section class="project-panel overview-panel" role="tabpanel" id="tabpanel-overview" data-testid="project-overview-panel">
           <ProjectChatsSection {items} presentations={previewState?.chatPresentations} />
-          {#if selectedProject && !previewState}<ProjectSpecificationsPanel project={selectedProject} onProjectUpdated={(updated) => { updateProjectInList(updated); if (selectedProject?.project_id === updated.project_id) selectedProject = updated; }} />{/if}
           {#if selectedProject && !previewState}<ProjectChecksPanel project={selectedProject} />{/if}
           <ProjectReadme
             state={readmeState}
@@ -2334,7 +2384,7 @@
       {:else if activeTab === 'folders'}
       <section class="project-panel folders-panel" class:viewer-split-open={viewerSplitOpen} role="tabpanel" id="tabpanel-folders" data-testid="project-folders-panel">
         <div class="folder-summary-row">
-          <strong>{projectSearchActive ? `${orderedSearchResults.length} search results` : activeRemoteSource ? `${remoteEntryCountLabel} entries` : `${browserFolders.length + browserVirtualFolders.length} folders, ${browserItems.length} files and embeds`}</strong>
+          <strong>{projectSearchActive ? `${orderedSearchResults.length} search ${orderedSearchResults.length === 1 ? 'result' : 'results'}` : activeRemoteSource ? `${remoteEntryCountLabel} entries` : `${browserFolders.length + browserVirtualFolders.length} folders, ${browserItems.length + browserSpecifications.length} files and embeds`}</strong>
           <label class="folder-search">
             <span class="search-icon" aria-hidden="true"></span>
             <span class="sr-only">Search project files</span>
@@ -2391,8 +2441,32 @@
           {/if}
         {/if}
 
+          <p class="muted" data-testid="project-files-location">
+            {activeRemoteSource ? activeRemoteSource.displayName || $text('projects.location_machine') : $text('projects.location_cloud')}
+          </p>
+          {#if specificationFiles.failed && (atFilesRoot || !!activeRemoteSourceId && remotePath === '.' || projectSearchActive)}
+            <p class="remote-error" role="alert" data-testid="project-specifications-error">
+              {$text('specifications.project.load_error')}
+              <button type="button" data-testid="project-specification-list-retry" onclick={() => { specificationFiles.refresh(); }}>{$text('specifications.project.retry')}</button>
+            </p>
+          {/if}
+          {#if openSpecificationId && !previewState}
+            {#key `${selectedProject.project_id}:${openSpecificationId}`}
+              <ProjectSpecificationReader
+                project={selectedProject}
+                specificationId={openSpecificationId}
+                onClose={() => { openSpecificationId = null; }}
+                onApproved={() => { specificationFiles.refresh(); }}
+                onProjectUpdated={(updated) => {
+                  updateProjectInList(updated);
+                  if (selectedProject?.project_id === updated.project_id) selectedProject = updated;
+                }}
+              />
+            {/key}
+          {/if}
+
           <div class="browser-toolbar">
-            <span class="muted">{projectSearchActive ? `${orderedSearchResults.length} matches` : activeRemoteSource ? `${remotePageIndex * FILES_PAGE_SIZE + (visibleRemoteRows.length ? 1 : 0)}–${remotePageIndex * FILES_PAGE_SIZE + visibleRemoteRows.length} of ${remoteEntryCountLabel} entries` : `${storedEntryCount} entries`}</span>
+            <span class="muted">{projectSearchActive ? `${orderedSearchResults.length} ${orderedSearchResults.length === 1 ? 'match' : 'matches'}` : activeRemoteSource ? `${remotePageIndex * FILES_PAGE_SIZE + (visibleRemoteRows.length ? 1 : 0)}–${remotePageIndex * FILES_PAGE_SIZE + visibleRemoteRows.length} of ${remoteEntryCountLabel} entries` : `${storedEntryCount} entries`}</span>
             <div class="file-selection-actions" data-testid="project-file-selection-actions">
               {#if selectingRemoteEntries}
                 <span class="selected-count">{selectedRemoteEntries.length + selectedStoredItems.length} selected</span>
@@ -2424,7 +2498,7 @@
         <div class:browser-grid={viewMode === 'tile'} class:browser-list={viewMode === 'list'} data-testid="project-browser-list">
             <div class="project-action-expander" class:expanded={showCreateMenu} data-testid="project-action-expander">
             <div class="project-actions" data-testid="project-folder-actions">
-              <button type="button" onclick={() => void refreshSelectedProject()} disabled={isSaving}>
+              <button type="button" onclick={() => { specificationFiles.refresh(); void refreshSelectedProject(); }} disabled={isSaving}>
                 <span class="tray-icon sync-icon" aria-hidden="true"></span><span>Sync</span>
               </button>
               <button type="button" onclick={() => uploadInput?.click()} disabled={isSaving} data-testid="project-upload-button">
@@ -2484,7 +2558,7 @@
                 {/if}
               </div>
             {:else}
-            {#if visibleBrowserFolders.length === 0 && visibleVirtualFolders.length === 0 && visibleBrowserItems.length === 0 && visibleBrowserSources.length === 0 && !activeRemoteSource}
+            {#if storedEntryCount === 0 && !activeRemoteSource && !specificationFiles.loading && !specificationFiles.failed}
               <div class="empty-state" data-testid="project-empty-items">
                 <h3>{normalizedFolderSearch ? 'No matching project items' : 'No project items yet'}</h3>
                 <p>{normalizedFolderSearch ? 'Try a different search.' : 'Upload a file or use “Add to project” from chats and embed fullscreen views.'}</p>
@@ -2641,6 +2715,9 @@
                 </button>
               {/if}
             {/each}
+            {#each pageSpecifications as item (item.id)}
+              {@render specificationFile(item)}
+            {/each}
             {#if !activeRemoteSource && storedEntryCount > FILES_PAGE_SIZE}
               <nav class="files-page-controls" data-testid="project-files-page-controls" aria-label="Project file pages">
                 <button type="button" disabled={storedPageIndex === 0} onclick={() => showStoredPage(storedPageIndex - 1)}>Previous</button>
@@ -2666,7 +2743,9 @@
             {:else}
               <div class="remote-results" data-testid="project-remote-directory-results">
                 {#each visibleRemoteRows as row (row.key)}
-                  {#if row.kind === 'chat'}
+                  {#if row.kind === 'specification'}
+                    {@render specificationFile(row.item)}
+                  {:else if row.kind === 'chat'}
                     <div class="stored-item-entry" data-project-entry={row.key} class:selected={storedItemSelected(row.item.project_item_id)}
                       onclickcapture={(event) => handleStoredSelectionClick(event, row.item)}
                       oncontextmenucapture={(event) => openStoredContextMenu(event, row.item)}>
@@ -3064,7 +3143,7 @@
       <div class="project-policy-actions">
         <button class="secondary-action" data-testid="project-write-policy-cancel" type="button" onclick={cancelProjectCreation}>Cancel</button>
         <button data-testid="project-write-policy-confirm" type="button" disabled={isSaving || !newProjectWriteMode} onclick={() => void handleCreateProject()}>
-          {isSaving ? 'Creating...' : 'Create project'}
+          {isSaving ? $text('projects.creating_in_cloud') : 'Create project'}
         </button>
       </div>
     </div>
@@ -3478,18 +3557,19 @@
     align-items: center;
     justify-self: center;
     gap: var(--spacing-3);
-    width: auto;
+    width: min(100%, 16rem);
   }
 
   .folder-search input {
-    width: 5rem;
-    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
     border: 0;
     border-radius: 0;
     padding: var(--spacing-3) 0;
     background: transparent;
     box-shadow: none;
-    text-align: center;
+    text-align: start;
   }
 
   .sort-button {
@@ -3819,6 +3899,10 @@
   .remote-list-entry.selected { background: var(--color-grey-20); outline: 2px solid var(--color-primary); }
   .remote-list-entry strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .remote-list-entry small { color: var(--color-font-secondary); }
+  .specification-file { grid-template-columns: 2.5rem minmax(0, 1fr); }
+  .specification-file-label { display: grid; min-width: 0; gap: var(--spacing-1); }
+  .specification-file .specification-file-label small { display: block; }
+  .specification-file .specification-file-label strong { white-space: normal; overflow-wrap: anywhere; }
   .remote-list-entry:focus-visible { outline: 2px solid var(--color-focus, var(--color-font-primary)); }
   .remote-list-icon { position: relative; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--color-app-files); }
   .remote-list-icon::after { position: absolute; inset: 0.65rem; content: ''; background: var(--color-white-fixed, #fff); -webkit-mask: var(--icon-url-files) center / contain no-repeat; mask: var(--icon-url-files) center / contain no-repeat; }

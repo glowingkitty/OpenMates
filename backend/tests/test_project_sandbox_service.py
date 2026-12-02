@@ -89,22 +89,30 @@ class FakeProject:
 
 @pytest.fixture
 def world(monkeypatch):
-    state = SimpleNamespace(created=0, killed=[], calls=[], has_key=False, running={}, charges=[])
+    state = SimpleNamespace(created=0, killed=[], calls=[], has_key=False, hydrated=None, scoped=False, running={}, charges=[])
 
     def daemon(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = json.loads(request.content) if request.content else None
         state.calls.append((path, body))
         if path == "/v1/hello":
-            return httpx.Response(200, json={"sandbox_public_key": "pk", "has_key": state.has_key})
+            return httpx.Response(200, json={"sandbox_public_key": "pk", "has_key": state.has_key, "hydrated": state.hydrated})
         if path == "/v1/key":
             state.has_key = True
             return httpx.Response(200, json={"ok": True})
         if path == "/v1/file-ids":
+            if state.scoped:
+                if body.get("target_path"):
+                    return httpx.Response(200, json={"embed_ids": ["e1"], "scoped": True})
+                return httpx.Response(200, json={"embed_ids": ["e2"], "scoped": False})
             return httpx.Response(200, json={"embed_ids": ["e1", "e2"]})
         if path == "/v1/sync-in":
+            if state.scoped:
+                return httpx.Response(200, json={"written": len(body["heads"]), "failed": []})
             return httpx.Response(200, json={"written": len(body["heads"]), "failed": [
                 {"embed_id": "e2", "reason": "unknown_embed"}]})
+        if path == "/v1/baseline":
+            state.hydrated = True
         return httpx.Response(200, json={"files": 2})
 
     async def create(**kwargs):
@@ -171,6 +179,22 @@ async def test_ensure_ready_creates_requests_key_relays_syncs_and_baselines(worl
     again = await service.ensure_ready(**KWARGS)
     assert again.sandbox_id == "sb1" and world.created == 1
 
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_named_target_skips_full_sync_until_broad_operation(world):
+    world.scoped = True
+    world.hydrated = False
+    service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    assert [path for path, _ in world.calls][-3:] == ["/v1/key", "/v1/file-ids", "/v1/sync-in"]
+    synced = [body for path, body in world.calls if path == "/v1/sync-in"]
+    assert [head["embed"]["embed_id"] for head in synced[0]["heads"]] == ["e1"]
+    await service.ensure_ready(**KWARGS)
+    assert [path for path, _ in world.calls][-3:] == ["/v1/file-ids", "/v1/sync-in", "/v1/baseline"]
+    synced = [body for path, body in world.calls if path == "/v1/sync-in"]
+    assert [head["embed"]["embed_id"] for head in synced[1]["heads"]] == ["e2"]
+    assert world.created == 1
 
 # contract-test: direct surface=rest_api assertions=projects.sandbox.device-fallback
 @pytest.mark.asyncio

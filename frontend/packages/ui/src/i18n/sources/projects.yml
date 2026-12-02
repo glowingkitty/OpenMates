@@ -434,6 +434,26 @@ workspace_entry_range:
 
 workspace_error_source_offline: { context: Remote Project source confirmed disconnected by presence or backend source_offline code, en: "Remote machine is offline", verified_by_human: [] }
 workspace_error_source_timeout: { context: Remote Project read timed out without confirmed offline presence, en: "The remote machine did not respond. Retry the Project read.", verified_by_human: [] }
+location_cloud:
+  context: Location label for Project files hosted by OpenMates
+  en: Cloud
+  de: Cloud
+  verified_by_human: []
+location_machine:
+  context: Location label for Project files on a connected machine without a display name
+  en: On your machine
+  de: Auf deinem Computer
+  verified_by_human: []
+creating_in_cloud:
+  context: Status while a new hosted Project is being created
+  en: Creating in the cloud
+  de: Wird in der Cloud erstellt
+  verified_by_human: []
+created_in_cloud:
+  context: Confirmation after a hosted Project is created
+  en: Project created in the cloud
+  de: Projekt in der Cloud erstellt
+  verified_by_human: []
 created_project_event:
   context: Chat-history system event saying the assistant created a Project; {name} is replaced by the Project name as a link that opens the Project
   en: Created {name} project

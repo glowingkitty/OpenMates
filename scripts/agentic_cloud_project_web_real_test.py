@@ -27,4 +27,4 @@ SPEC = "tests/agentic-cloud-project-web-real.spec.ts"
 if __name__ == "__main__":
     # Passed into the E2B sandbox (OPENMATES_PROOF_* prefix); the spec's CI guard accepts this marker.
     os.environ["OPENMATES_PROOF_REAL_DEV"] = "1"
-    raise SystemExit(main(spec=SPEC, title="Cloud Project web", doc=__doc__))
+    raise SystemExit(main(spec=SPEC, title="Cloud Project web", doc=__doc__, grep_option=True))

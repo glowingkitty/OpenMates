@@ -201,7 +201,8 @@ async def created_project_activation_reference(*, task_id: str, request_data: An
         user_id=request_data.user_id, user_id_hash=request_data.user_id_hash,
         user_vault_key_id=user_vault_key_id, task_id=task_id, log_prefix=log_prefix,
         extra_fields={"project_created": True, "project_id": record["project_id"],
-                      "project_focus_id": record["focus_id"], "project_name": name},
+                      "project_focus_id": record["focus_id"], "project_name": name,
+                      **({"project_location": record["location"]} if record.get("location") in {"cloud", "machine"} else {})},
     )
     if not embed:
         logger.warning("%s Created Project activation card could not be created", log_prefix)

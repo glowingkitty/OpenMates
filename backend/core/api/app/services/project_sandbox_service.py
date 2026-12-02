@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -44,11 +45,19 @@ DEFAULT_MAX_LIFETIME_SECONDS = 4 * 3600
 OPT_IN_MAX_LIFETIME_SECONDS = 24 * 3600
 ORPHAN_GRACE_SECONDS = 300
 SYNC_BATCH_SIZE = 20
+HEAD_FETCH_CONCURRENCY = 5
 SANDBOX_CREDITS_PER_SECOND = "0.05"  # code app: 3 credits per minute, billed per second
 RECORD_FIELDS = (
     "sandbox_id", "job_id", "team_id", "created_at", "last_active_at", "max_lifetime_seconds",
     "sandbox_host", "bearer_token", "traffic_access_token",
 )
+
+
+def log_project_edit_stage(trace_id: str | None, stage: str, started: float) -> None:
+    """Emit stage timing without commands, paths, file bodies or key data."""
+    if trace_id:
+        logger.info("[project_edit] trace=%s executor=cloud stage=%s elapsed_ms=%.1f",
+                    trace_id, stage, (time.monotonic() - started) * 1000)
 
 
 class ProjectSandboxUnavailable(Exception):
@@ -91,7 +100,8 @@ class ProjectSandboxService:
     # -- public API -------------------------------------------------------------------
 
     async def ensure_ready(self, *, user_id: str, chat_id: str, project_id: str, team_id: Optional[str],
-                           max_lifetime_seconds: int = DEFAULT_MAX_LIFETIME_SECONDS) -> ProjectSandboxHandle:
+                           max_lifetime_seconds: int = DEFAULT_MAX_LIFETIME_SECONDS,
+                           target_path: str | None = None, trace_id: str | None = None) -> ProjectSandboxHandle:
         if not 0 < max_lifetime_seconds <= OPT_IN_MAX_LIFETIME_SECONDS:
             raise ValueError("max_lifetime_seconds must be between 1 and 86400")
         record_key = sandbox_record_key(user_id, chat_id, project_id)
@@ -102,20 +112,29 @@ class ProjectSandboxService:
         if record:
             client = self._client(record)
             try:
+                started = time.monotonic()
                 hello = await client.call("/v1/hello", timeout=10.0)
+                log_project_edit_stage(trace_id, "attach", started)
             except ProjectSandboxError:
                 await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason="unreachable")
                 record = None
             else:
                 if hello.get("has_key"):
+                    # Older VM templates omit hydrated and provision the full tree.
+                    if hello.get("hydrated") is False:
+                        await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
                     await self.touch(user_id=user_id, chat_id=chat_id, project_id=project_id)
                     return ProjectSandboxHandle(record["sandbox_id"], record["job_id"], client)
         if record is None:
+            started = time.monotonic()
             record, hello = await self._create(user_id, chat_id, project_id, team_id, max_lifetime_seconds)
+            log_project_edit_stage(trace_id, "cold_start", started)
             client = self._client(record)
         try:
+            started = time.monotonic()
             await self._request_and_relay_key(user_id, chat_id, project_id, record, hello, client)
-            await self._sync_in(user_id, project_id, team_id, client)
+            log_project_edit_stage(trace_id, "grant", started)
+            await self._sync_in(user_id, project_id, team_id, client, target_path, trace_id)
         except (ProjectSandboxUnavailable, ProjectSandboxError, HTTPException):
             await self.kill(user_id=user_id, chat_id=chat_id, project_id=project_id, reason="setup_failed")
             raise
@@ -235,31 +254,54 @@ class ProjectSandboxService:
                 return parsed
         return None
 
-    async def _sync_in(self, user_id, project_id, team_id, client) -> None:
+    async def _sync_in(self, user_id: str, project_id: str, team_id: str | None,
+                       client: ProjectSandboxClient, target_path: str | None, trace_id: str | None) -> None:
+        started = time.monotonic()
         build_project_embed_head = self._head_loader
         if build_project_embed_head is None:
             from backend.core.api.app.routes.embeds_api import build_project_embed_head
 
         items = await self.directus.project.list_items(project_id, user_id, team_id=team_id)
-        # Only the sandbox can read the encrypted item rows, so it names the file embeds to fetch.
-        file_ids = (await client.call("/v1/file-ids", {"items": items})).get("embed_ids") or []
-        heads: list[dict] = []
-        unknown = 0
-        for embed_id in file_ids:
-            try:
-                heads.append(await build_project_embed_head(
-                    directus_service=self.directus, user_id=user_id, project_id=project_id,
-                    embed_id=str(embed_id), team_id=team_id))
-            except HTTPException as exc:
-                logger.info("Sandbox sync-in skipped one file head (status %s)", exc.status_code)
-        for start in range(0, len(heads), SYNC_BATCH_SIZE):
-            answer = await client.call("/v1/sync-in", {"heads": heads[start:start + SYNC_BATCH_SIZE]},
+        # Only the sandbox can match the requested path and policy dependencies against
+        # encrypted item rows. The reply returns opaque embed ids, never the tree.
+        request = {"items": items}
+        if target_path is not None:
+            request["target_path"] = target_path
+        plan = await client.call("/v1/file-ids", request)
+        file_ids = list(dict.fromkeys(plan.get("embed_ids") or []))
+        scoped = plan.get("scoped") is True
+        log_project_edit_stage(trace_id, "manifest", started)
+        started = time.monotonic()
+        fetch_slots = asyncio.Semaphore(HEAD_FETCH_CONCURRENCY)
+
+        async def fetch(embed_id: str) -> dict | None:
+            async with fetch_slots:
+                try:
+                    return await build_project_embed_head(
+                        directus_service=self.directus, user_id=user_id, project_id=project_id,
+                        embed_id=embed_id, team_id=team_id)
+                except HTTPException as exc:
+                    logger.info("Sandbox sync-in skipped one file head (status %s)", exc.status_code)
+                    if scoped:
+                        # Applying a scoped edit without all its policy dependencies
+                        # would turn an unreadable permissions file into an absent one.
+                        raise ProjectSandboxUnavailable("target_hydration_failed") from exc
+                    return None
+
+        for start in range(0, len(file_ids), SYNC_BATCH_SIZE):
+            loaded = await asyncio.gather(*(fetch(embed_id) for embed_id in file_ids[start:start + SYNC_BATCH_SIZE]))
+            heads = [head for head in loaded if head is not None]
+            if not heads:
+                continue
+            answer = await client.call("/v1/sync-in", {"heads": heads, "keep_loaded": "scoped" in plan},
                                        timeout=120.0)
-            unknown += sum(1 for f in answer.get("failed") or []
-                           if isinstance(f, dict) and f.get("reason") == "unknown_embed")
-        if unknown:
-            logger.info("Sandbox sync-in: %d heads were not known to the sandbox", unknown)
-        await client.call("/v1/baseline", {}, timeout=120.0)
+            if scoped and answer.get("failed"):
+                raise ProjectSandboxUnavailable("target_hydration_failed")
+            if answer.get("failed"):
+                logger.info("Sandbox sync-in: %d heads could not be materialized", len(answer["failed"]))
+        log_project_edit_stage(trace_id, "fetch", started)
+        if not scoped:
+            await client.call("/v1/baseline", {}, timeout=120.0)
 
     async def _bill(self, user_id: str, record: dict) -> None:
         from backend.shared.python_utils.metered_author_billing import code_execution_credits, post_skill_charge

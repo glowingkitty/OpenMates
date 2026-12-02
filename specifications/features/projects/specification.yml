@@ -564,6 +564,13 @@ assertions:
   depends_on:
   - models.ProjectKeyWrapper
   - examples.project_key_wrappers
+- id: projects.sandbox.target-first
+  type: behavior
+  must: When a hosted Project operation names an existing file, the sandbox can fetch that file and the files governing
+    access first, so a read or edit can finish before unrelated file bodies arrive. The sandbox decrypts the Project
+    links and selects the required bodies. The wider working tree remains available for operations that need it.
+  depends_on:
+  - examples.project_file_freshness
 - id: projects.sandbox.lifetime
   type: privacy
   must: A Project sandbox is killed 15 minutes after its last activity and at the latest 4 hours after it started; the user

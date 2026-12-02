@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
+import time
 from typing import Any, Awaitable, Callable, Iterable, Mapping, Optional
 
 from backend.apps.ai.processing.request_purpose_policy import (
@@ -743,8 +745,9 @@ async def _select_project_specialist_with_jev(
         return None
     state = {"messages": messages, "selected_project": target}
     _add_voice_delivery_context(state, voice_heard_context)
+    started = time.monotonic()
     try:
-        specialist = await _evaluate_preprocessing_questions(
+        specialist = await asyncio.wait_for(_evaluate_preprocessing_questions(
             state=state,
             questions={"project_specialist": {
                 "type": "choice",
@@ -753,11 +756,14 @@ async def _select_project_specialist_with_jev(
                     row["focus_id"]: f"{row['title']}. {row.get('description', '')}. {row.get('when_to_use', '')}"
                     for row in focuses}},
             }}, secrets_manager=secrets_manager, model_id=model_id, telemetry_task_id=telemetry_task_id,
-        )
+        ), timeout=1.0)
         chosen = choice_value(specialist, "project_specialist", min_confidence=.65)
     except Exception as exc:
         logger.warning("Optional Project Focus choice unavailable (%s); proposing base Project consent", type(exc).__name__)
         return None
+    finally:
+        logger.info("[project_edit] task=%s stage=jev_focus elapsed_ms=%.1f",
+                    telemetry_task_id, (time.monotonic() - started) * 1000)
     selected = next((row for row in focuses if row["focus_id"] == chosen), None)
     return {key: selected[key] for key in ("focus_id", "item_id", "revision", "title")} if selected else None
 
