@@ -21920,6 +21920,45 @@
     {
       "path": [
         "apps",
+        "audio",
+        "transcribe"
+      ],
+      "summary": "Transcribe local audio verbatim for 3 credits per started minute. FFmpeg extracts audio locally from audio and video files.",
+      "usages": [
+        "apps audio transcribe --file <path> [--output <path>] [--json]"
+      ],
+      "positionals": [],
+      "flags": [
+        "api-url",
+        "file",
+        "help",
+        "json",
+        "output",
+        "profile"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/audio_transcribe.rs",
+          "line": 1,
+          "symbol": "execute"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "client.transcribe_local_media",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/cli/audio_transcribe.rs"
+      },
+      "gaps": [],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "apps",
         "books",
         "translate"
       ],
@@ -31432,6 +31471,50 @@
         "Embeds linked to a message only through sync embed rows (not referenced in message text) are not listed.",
         "Live backend integration and platform verification remain open."
       ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "chats",
+        "usage"
+      ],
+      "summary": "Show every attributed usage entry and the total credits for a chat.",
+      "usages": [
+        "chats usage <chat-id> [--json]"
+      ],
+      "positionals": [
+        {
+          "name": "chat-id",
+          "required": true,
+          "variadic": false,
+          "at": 2,
+          "synopsis": "<chat-id>"
+        }
+      ],
+      "flags": [
+        "api-url",
+        "help",
+        "json",
+        "profile"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/handlers.rs",
+          "line": 1,
+          "symbol": "execute_inner"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "client.chat_usage_json",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/cli/handlers.rs"
+      },
+      "gaps": [],
       "platforms": {
         "linux": "not_verified",
         "macos": "not_verified",

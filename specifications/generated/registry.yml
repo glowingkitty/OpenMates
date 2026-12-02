@@ -233,6 +233,13 @@ specifications:
     - sdks.pip
     - gui.web
     - gui.apple
+  feature.app-skill.audio-transcribe:
+    version: 1
+    status: draft
+    path: features/app-skills/audio-transcribe
+    fingerprint: b40b706acd8330e4cd103d191ee69a6072b504d1d4dc9f6b62d10620a7305877
+    required_applies_to:
+    - cli
   feature.app-skills.calendar:
     version: 3
     status: draft
@@ -4402,6 +4409,41 @@ assertions:
     - sdks.pip
     - gui.web
     - gui.apple
+  audio.transcribe.cli-verbatim:
+    specification: feature.app-skill.audio-transcribe@1
+    specification_id: feature.app-skill.audio-transcribe
+    type: behavior
+    fingerprint: 08983133070fa9b3167e7dd251775bb14a4f03e8ab79e6cbc5ba0de81b0aac51
+    required_applies_to:
+    - cli
+  audio.transcribe.cli-video-privacy:
+    specification: feature.app-skill.audio-transcribe@1
+    specification_id: feature.app-skill.audio-transcribe
+    type: privacy
+    fingerprint: 5065dced8a0ac5407c7932ac1bf438358fd1ec8de3cb9c442c94ff611371ac47
+    required_applies_to:
+    - cli
+  audio.transcribe.cli-credit-rate:
+    specification: feature.app-skill.audio-transcribe@1
+    specification_id: feature.app-skill.audio-transcribe
+    type: behavior
+    fingerprint: b179ff77f51f9d6ebcc48defa4e617edaee5dc027533ab8450aff8d89c0db4a7
+    required_applies_to:
+    - cli
+  audio.transcribe.chat-verbatim:
+    specification: feature.app-skill.audio-transcribe@1
+    specification_id: feature.app-skill.audio-transcribe
+    type: behavior
+    fingerprint: 86693eec270f179153f5f82531609dc0db6fec32ce22b76af04d9cecef4f12fa
+    required_applies_to:
+    - cli
+  audio.transcribe.chat-usage:
+    specification: feature.app-skill.audio-transcribe@1
+    specification_id: feature.app-skill.audio-transcribe
+    type: behavior
+    fingerprint: 2e8d42b9dd100bbf48e4cad13e8f8b28cdcb6179b62d123643e95cb6ee8a6136
+    required_applies_to:
+    - cli
   calendar.connection.scopes:
     specification: feature.app-skills.calendar@3
     specification_id: feature.app-skills.calendar

@@ -79,6 +79,7 @@ fn transcription() -> AudioTranscription {
         use_corrected: json!(false),
         correction_model: Value::Null,
         model: json!("whisper"),
+        duration_seconds: Value::Null,
         waveform: json!({"duration_seconds":2.5,"kind":"rms-envelope","samples":[0,0.5,1],"version":1}),
     }
 }

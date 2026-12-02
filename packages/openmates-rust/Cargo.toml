@@ -68,7 +68,7 @@ tempfile = "3"
 tokio = { version = "=1.54.1", features = ["test-util"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs"] }
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process"] }
 rustix = { version = "1", features = ["fs", "process"] }
 
 # TLS stack (rustls over ring) on every target except the 32-bit (ILP32)

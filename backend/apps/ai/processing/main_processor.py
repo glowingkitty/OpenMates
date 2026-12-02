@@ -4128,6 +4128,16 @@ async def handle_main_processing(
             yield active_input_reply
             return
 
+    if preprocessing_results.can_proceed and not request_data.is_anonymous:
+        from backend.shared.python_utils.verbatim_audio import resolved_verbatim_audio_reply
+
+        transcript = resolved_verbatim_audio_reply(
+            request_data.current_user_content, request_data.message_id, request_data.message_history,
+        )
+        if transcript is not None:
+            yield transcript or "No speech was detected."
+            return
+
     if is_independent_reply(request_data):
         async for chunk in _stream_independent_answer(
             task_id=task_id, request=request_data, preprocessing=preprocessing_results,

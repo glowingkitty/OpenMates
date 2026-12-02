@@ -1176,6 +1176,32 @@ async fn execute_context_with_inventory(
             let results = client.search_chats(&query).await?;
             super::history::chat_search_output(invocation, results)
         }
+        "chats usage" => {
+            flags(invocation, &[])?;
+            let id = positional(invocation, 0, "chat ID")?;
+            let report = client.chat_usage_json(id).await?;
+            if invocation.boolean("json") {
+                CliOutput::json(&report)
+            } else {
+                let mut lines = vec![format!("Chat {id} · {} credits", report["total_credits"])];
+                for row in report["entries"].as_array().ok_or(Error::Protocol)? {
+                    lines.push(format!(
+                        "{} / {} · {} credits (Unix time {})",
+                        row["app_id"].as_str().unwrap_or("unknown"),
+                        row["skill_id"].as_str().unwrap_or("unknown"),
+                        row["credits"],
+                        row["created_at"],
+                    ));
+                }
+                Ok(CliOutput::text(lines.join("\n")))
+            }
+        }
+        "apps audio transcribe" => {
+            Box::pin(super::audio_transcribe::execute(invocation, client, cancel)).await
+        }
+        "apps skill-info" if super::audio_transcribe::is_skill_info(invocation) => {
+            Box::pin(super::audio_transcribe::skill_info(invocation, client)).await
+        }
         _ if super::apps_metadata::handles(invocation) => {
             Box::pin(super::apps_metadata::execute(invocation, client)).await
         }

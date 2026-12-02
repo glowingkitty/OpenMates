@@ -172,7 +172,7 @@ skills:
       - Mistral
     full_model_reference: mistral/voxtral-mini-2602
     pricing:
-      per_minute: 5
+      per_minute: 3
     supplier_costs:
       per_minute:
         model: mistral/voxtral-mini-2602
@@ -217,6 +217,10 @@ skills:
                 type: string
                 enum: [none, segment, word]
                 description: "Optional timestamp detail. Explicit selection overrides the contract default; segment and word cannot be combined with language."
+              verbatim:
+                type: boolean
+                default: false
+                description: "Return the speech recognition text without cleanup or title generation."
               filename:
                 type: string
                 description: "Original filename of the audio recording."

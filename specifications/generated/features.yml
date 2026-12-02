@@ -32,8 +32,8 @@ summary:
     cli:
       partial: 20
       failing: 8
-      not_run: 28
-      implemented: 39
+      not_run: 29
+      implemented: 38
       in_progress: 2
       planned: 2
       not_planned: 33
@@ -11354,6 +11354,9 @@ features:
   - id: feature.app-skill.audio-speak
     status: approved
     path: specifications/features/app-skills/audio-speak
+  - id: feature.app-skill.audio-transcribe
+    status: draft
+    path: specifications/features/app-skills/audio-transcribe
   apps:
   - audio
   product_features:
@@ -11364,7 +11367,7 @@ features:
     - app:audio
     dev: enabled
     prod: enabled
-  assertions: 26
+  assertions: 31
   surfaces:
     web:
       status: failing
@@ -11414,20 +11417,25 @@ features:
       - ipados
       - macos
     cli:
-      status: implemented
-      source: intent
+      status: not_run
+      source: tests
       intent: implemented
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
+        not_run: 6
         missing: 26
-        counted: 26
-      key_tests: []
-      evidence: openmates apps audio generate|speak
-      e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+        counted: 32
+      key_tests:
+      - frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
+      evidence: openmates apps audio generate|speak|transcribe
+      e2e_tests:
+      - frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
+      key_unit_tests:
+      - backend/tests/test_apps_metadata_availability.py
+      - backend/tests/test_audio_recording_embed_filter.py
+      - backend/tests/test_transcribe_skill.py
+      unit_test_files: 3
     tui:
       status: implemented
       source: intent

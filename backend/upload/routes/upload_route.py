@@ -790,6 +790,7 @@ async def upload_file(
     request: Request,
     file: UploadFile = File(...),
     user: Dict[str, Any] = Depends(get_authenticated_user),
+    chat_id: Optional[uuid.UUID] = Form(None),
 ) -> UploadFileResponse:
     """
     Upload a file (Phase 1: images only).
@@ -968,6 +969,7 @@ async def upload_file(
                 log_prefix=log_prefix,
                 target_env=target_env,
                 reuse_s3_data=existing_record,
+                chat_id=str(chat_id) if chat_id is not None else None,
             )
 
         else:
@@ -1101,6 +1103,7 @@ async def upload_file(
             core_api_url=core_api_url,
             internal_token=internal_token,
             log_prefix=log_prefix,
+            chat_id=str(chat_id) if chat_id is not None else None,
             target_env=target_env,
         )
 
@@ -1488,6 +1491,7 @@ async def _handle_pdf_dedup(
     ocr_page_count: int,
     page_routes: list,
     target_env: str = "prod",
+    chat_id: Optional[str] = None,
 ) -> UploadFileResponse:
     """
     Safe PDF dedup: reuse existing S3 object with a fresh embed_id.
@@ -1540,6 +1544,7 @@ async def _handle_pdf_dedup(
                     credits_per_page=PDF_CREDITS_PER_OCR_PAGE,
                     ocr_pages=ocr_page_count,
                     filename=filename,
+                    chat_id=chat_id,
                     deduplicated=True,
                 ),
                 headers={"X-Internal-Service-Token": internal_token},
@@ -1671,6 +1676,7 @@ async def _handle_pdf_upload(
     internal_token: str,
     log_prefix: str,
     target_env: str = "prod",
+    chat_id: Optional[str] = None,
     reuse_s3_data: Optional[Dict[str, Any]] = None,
 ) -> UploadFileResponse:
     """
@@ -1774,6 +1780,7 @@ async def _handle_pdf_upload(
             ocr_page_count=ocr_page_count,
             page_routes=page_routes,
             target_env=target_env,
+            chat_id=chat_id,
         )
 
     # --- PDF 2. Charge the exact price (2 credits/file + 2 per OCR page) ---
@@ -1798,6 +1805,7 @@ async def _handle_pdf_upload(
                     credits_per_page=PDF_CREDITS_PER_OCR_PAGE,
                     ocr_pages=ocr_page_count,
                     filename=filename,
+                    chat_id=chat_id,
                 ),
                 headers={"X-Internal-Service-Token": internal_token},
             )

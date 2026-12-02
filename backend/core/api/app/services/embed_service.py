@@ -18,6 +18,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 
 from toon_format import encode, decode
+from backend.shared.python_utils.verbatim_audio import verbatim_audio_reference_count
 from backend.apps.code.application_identity import derive_application_identity
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.cache_reminder_mixin import EMBED_CACHE_EXTENDED_TTL
@@ -4743,6 +4744,7 @@ class EmbedService(SlidesEmbedMixin):
         seen_embed_refs: Optional[Dict[str, int]] = None,
         *,
         decoded: Optional[dict[str, Any]] = None,
+        prefer_original_audio: bool = False,
     ) -> Tuple[str, Optional[str]]:
         """
         Filter a TOON-encoded embed content string for LLM consumption.
@@ -4837,8 +4839,11 @@ class EmbedService(SlidesEmbedMixin):
                 #           vault_wrapped_aes_key — all crypto/infra, resolved server-side.
                 #           app_id, skill_id — internal routing metadata, not useful to LLM.
                 #           embed_id (UUID) — not shown to LLM; use embed_ref instead.
-                if decoded.get("use_corrected") is False and isinstance(decoded.get("transcript_original"), str):
-                    decoded["transcript"] = decoded["transcript_original"]
+                if (
+                    (prefer_original_audio or decoded.get("use_corrected") is False)
+                    and isinstance(decoded.get("transcript_original"), str)
+                ):
+                    decoded = {**decoded, "transcript": decoded["transcript_original"]}
 
                 _AUDIO_KEEP = frozenset({
                     "type", "transcript", "duration", "mime_type", "filename", "status",
@@ -5427,6 +5432,7 @@ class EmbedService(SlidesEmbedMixin):
 
     async def _filter_history_embed_for_llm(
         self, toon_content: str, embed_id: str, log_prefix: str, seen_embed_refs: dict[str, int],
+        *, prefer_original_audio: bool = False,
     ) -> tuple[str, str | None, dict[str, Any] | None]:
         """Protect decrypted app results before they are inserted into model history."""
         try:
@@ -5445,6 +5451,7 @@ class EmbedService(SlidesEmbedMixin):
 
         filtered, embed_ref = self._filter_toon_for_llm(
             toon_content, embed_id, log_prefix, seen_embed_refs, decoded=decoded,
+            prefer_original_audio=prefer_original_audio,
         )
         return filtered, embed_ref, decoded
 
@@ -5539,6 +5546,9 @@ class EmbedService(SlidesEmbedMixin):
         if not embed_refs:
             return content, file_path_index
 
+        # Transcript-only requests receive the recognizer text even if a cleaned
+        # version was selected when the recording was originally attached.
+        prefer_original_audio = verbatim_audio_reference_count(content) > 0
         # Resolve all embed references (async)
         resolved_parts = []
         last_end = 0
@@ -5582,6 +5592,7 @@ class EmbedService(SlidesEmbedMixin):
                 # or filename) for image/audio embeds instead of the raw UUID embed_id.
                 filtered_toon, embed_ref, decoded_for_type = await self._filter_history_embed_for_llm(
                     toon_content, embed_id, log_prefix, seen_embed_refs,
+                    prefer_original_audio=prefer_original_audio,
                 )
 
                 # If an embed_ref was assigned, record it in the file_path_index so

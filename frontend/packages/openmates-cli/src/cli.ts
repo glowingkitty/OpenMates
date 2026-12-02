@@ -109,8 +109,9 @@ import { embroiderySummary, parseEmbroideryOptions, runDesignEmbroidery } from "
 import { processFilesAsync, formatEmbedsForMessage } from "./fileEmbed.js";
 import type { PreparedEmbed } from "./embedCreator.js";
 import type { ShareDuration } from "./shareEncryption.js";
+import { handleLocalTranscription } from "./cliAudioTranscription.js";
 import { adoptUploadEmbedId, transcribeUploadedAudio, uploadFile, type UploadFileResponse } from "./uploadService.js";
-import { createEmbedRef, createEmbedReferenceBlock, toonEncodeContent } from "./embedCreator.js";
+import { createEmbedJsonReferenceBlock, createEmbedRef, createEmbedReferenceBlock, toonEncodeContent } from "./embedCreator.js";
 import { prepareUrlEmbeds } from "./urlEmbed.js";
 import { renderEmbedPreview, renderEmbedFullscreen } from "./embedRenderers.js";
 import { buildCalendarEventFile, sanitizeCalendarFilename } from "../../ui/src/utils/calendarDownload.js";
@@ -5632,6 +5633,31 @@ async function handleChats(
     return;
   }
 
+  if (subcommand === "usage") {
+    if (apiKey) throw new Error("Chat usage requires a signed-in CLI session.");
+    const chatId = requiredStringFlag(rest[0], "<chat-id>");
+    const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+    const id = uuid.test(chatId) ? chatId : await client.resolveFullChatId(chatId, teamContext);
+    if (!id) throw new Error("Chat could not be resolved.");
+    const params = new URLSearchParams({chat_id: id, include_archived: "true"});
+    const report = await client.settingsGet(`usage/chat-entries?${params}`) as {
+      total_credits: number;
+      entries: Array<{ app_id: string; skill_id: string; credits: number; created_at: number }>;
+    };
+    if (!Array.isArray(report.entries) || typeof report.total_credits !== "number") {
+      throw new Error("This OpenMates server has not enabled complete chat usage yet.");
+    }
+    if (flags.json === true) {
+      printJson(report);
+    } else {
+      console.log(`Chat ${id} · ${report.total_credits} credits`);
+      for (const row of report.entries) {
+        console.log(`${row.app_id} / ${row.skill_id} · ${row.credits} credits · ${new Date(row.created_at * 1000).toISOString()}`);
+      }
+    }
+    return;
+  }
+
   if (subcommand === "files") {
     const chatId = rest[0];
     if (!chatId) {
@@ -8358,6 +8384,11 @@ async function handleApps(
 
   if (!subcommand || subcommand === "help") {
     printAppsHelp();
+    return;
+  }
+
+  if (subcommand === "audio" && rest[0] === "transcribe") {
+    await handleLocalTranscription(client, rest.slice(1), flags, apiKey);
     return;
   }
 
@@ -12020,6 +12051,7 @@ async function sendMessageStreaming(
   }>;
   acceptedTaskProposals: Array<Record<string, unknown>>;
 } | WaitingForUserResult | SignupRequiredResult> {
+  let newChatId: string | undefined;
   const preparationStartedAt = performance.now();
   let memorySnapshot: DecryptedMemoryEntry[] = [];
   const needsMemorySnapshot = client.hasSession() && (
@@ -12340,12 +12372,26 @@ async function sendMessageStreaming(
           }
         }
 
-        // Upload files that require S3 upload (images, PDFs)
+        // Paid file processing happens before the send. Allocate the same
+        // chat ID the send will use, so its usage is attributed from the start.
+        let uploadChatId: string | undefined;
+        if (!params.incognito && fileResult.embeds.some((entry) => entry.requiresUpload)) {
+          if (params.chatId) {
+            uploadChatId = await client.resolveFullChatId(params.chatId, {
+              teamId: params.teamId,
+              personal: params.personal,
+            });
+            if (!uploadChatId) throw new Error("Chat could not be resolved for upload usage.");
+          } else {
+            newChatId ??= client.preparedNewChatId();
+            uploadChatId = newChatId;
+          }
+        }
         for (const fe of fileResult.embeds) {
           if (fe.requiresUpload && fe.localPath) {
             try {
               const session = client.getSession();
-              const uploadResult = await uploadFile(fe.localPath, session);
+              const uploadResult = await uploadFile(fe.localPath, session, { chatId: uploadChatId });
               adoptUploadEmbedId(fe.embed, uploadResult.embed_id);
 
               const embedType = fe.embed.type;
@@ -12355,7 +12401,7 @@ async function sendMessageStreaming(
                       uploadResult,
                       fe.displayName,
                       session,
-                      { chatId: params.chatId, requestId: fe.embed.embedId },
+                      { chatId: uploadChatId, requestId: fe.embed.embedId },
                     )
                   : null;
               const embedRef = fe.embed.embedRef ?? createEmbedRef(embedType, uploadResult.embed_id);
@@ -12419,7 +12465,9 @@ async function sendMessageStreaming(
               fe.embed.status = embedType === "pdf" ? "processing" : "finished";
               fe.embed.contentHash = uploadResult.content_hash;
 
-              fe.referenceBlock = createEmbedReferenceBlock(embedRef);
+              fe.referenceBlock = embedType === "audio-recording"
+                ? createEmbedJsonReferenceBlock(embedType, uploadResult.embed_id)
+                : createEmbedReferenceBlock(embedRef);
 
               if (!params.json) {
                 process.stderr.write(
@@ -12533,6 +12581,7 @@ async function sendMessageStreaming(
   const result = await client.sendMessage({
       message: finalMessage,
       chatId: params.chatId,
+      newChatId,
       projectId: params.projectId,
       onProjectWriteApproval,
       onProjectReadApproval,
@@ -13092,6 +13141,9 @@ async function printChatConversationRaw(
 // ---------------------------------------------------------------------------
 
 interface SkillMetadata {
+  cli_usage?: string;
+  cli_parameters?: Array<{ name: string; required: boolean; description: string }>;
+  credits_per_started_minute?: number;
   id: string;
   name: string;
   description?: string;
@@ -13281,6 +13333,18 @@ async function printSkillInfo(
     process.stdout.write(
       `\x1b[1mRun from the CLI\x1b[0m\n  This skill runs inside chats: openmates chats new "<request that needs ${data.name ?? data.id}>"\n\n`,
     );
+  }
+
+  if (data.cli_parameters?.length) {
+    if (data.cli_usage) console.log(data.cli_usage);
+    for (const parameter of data.cli_parameters) {
+      console.log(`  ${parameter.name}${parameter.required ? " (required)" : ""}  ${parameter.description}`);
+    }
+    if (data.credits_per_started_minute !== undefined) {
+      console.log(`
+${data.credits_per_started_minute} credits per started minute.`);
+    }
+    return;
   }
 
   // Fetch input parameter schema from OpenAPI spec
@@ -14785,6 +14849,7 @@ function printChatsHelp(): void {
   openmates chats show <chat-id> [--raw] [--json] [--all]
   openmates chats speak <chat-id> (--message <message-id> | --all) [--json]
   openmates chats messages <chat-id> [--json]
+  openmates chats usage <chat-id> [--json]   Show chat usage history and total credits
   openmates chats files <chat-id> [--json]
   openmates chats <chat-id> add-to-project <project-id> [--folder <folder-id>] [--openmates-only|--repo-copy|--remote-cache-copy|--remote-copy] [--json]
   openmates chats <chat-id> remove-from-project <project-id> [--json]
@@ -15199,6 +15264,7 @@ function printAppsHelp(): void {
   openmates apps list [--json]
   openmates apps <app-id> [--json]                    App info
   openmates apps info <app-id> [--json]               App info (explicit)
+  openmates apps audio transcribe --file <path> [--output <path>] [--json]
   openmates apps skill-info <app-id> <skill-id> [--json]
   openmates apps examples <app-id> [skill-id] [--json]
   openmates apps <app-id> <skill-id> [value] [options] [--json]

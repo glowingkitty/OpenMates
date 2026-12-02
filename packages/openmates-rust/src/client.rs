@@ -271,6 +271,8 @@ pub mod voice_call_media;
 mod toon;
 pub(crate) mod transport;
 #[cfg(not(target_arch = "wasm32"))] pub mod upload;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod media_transcription;
 #[cfg(target_arch = "wasm32")]
 #[path = "client/upload_wasm.rs"]
 pub mod upload;

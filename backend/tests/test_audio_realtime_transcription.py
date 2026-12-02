@@ -54,7 +54,7 @@ def test_message_input_realtime_pricing_is_separate_from_batch_skill() -> None:
     )
     assert VOXTRAL_MODEL != audio_realtime.MISTRAL_REALTIME_MODEL
     # Cost + 50%: $0.003/min batch -> 4.5 -> 5 credits; $0.008/min realtime -> 12 -> 15 credits.
-    assert BATCH_TRANSCRIPTION_CREDITS_PER_STARTED_MINUTE == 5
+    assert BATCH_TRANSCRIPTION_CREDITS_PER_STARTED_MINUTE == 3
     assert REALTIME_TRANSCRIPTION_CREDITS_PER_MINUTE == 15
     assert REALTIME_TRANSCRIPTION_MINIMUM_CREDITS == 1
 
@@ -69,7 +69,7 @@ def test_batch_skill_and_realtime_model_metadata_keep_separate_prices() -> None:
         skill for skill in app_config["skills"] if skill["id"] == "transcribe"
     )
     assert transcribe_skill["full_model_reference"] == "mistral/voxtral-mini-2602"
-    assert transcribe_skill["pricing"]["per_minute"] == 5
+    assert transcribe_skill["pricing"]["per_minute"] == 3
 
     provider_config = yaml.safe_load(
         (backend_root / "providers/mistral.yml").read_text(encoding="utf-8")

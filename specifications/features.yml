@@ -680,17 +680,18 @@ features:
     name: "Audio"
     kind: app
     description: "Record voice notes and get transcripts."
-    specifications: [feature.app-skill.audio-generate, feature.app-skill.audio-speak]
+    specifications: [feature.app-skill.audio-generate, feature.app-skill.audio-speak, feature.app-skill.audio-transcribe]
     apps: [audio]
     product_features: [audio-messages]
     release: v0.5.0-alpha
     surfaces: {web: implemented, apple: implemented, cli: implemented, tui: implemented, rest_api: implemented, sdk_npm: implemented, sdk_pypi: implemented}
     evidence:
       apple: "apple/OpenMates/Sources/Features/Embeds/Renderers/MediaRenderers.swift (audio-generate/speak, recording), AppSkillUseRenderer"
-      cli: "openmates apps audio generate|speak"
+      cli: "openmates apps audio generate|speak|transcribe"
       tui: "generic app skill via /apps, /app-run, /app-skill (ui/apps.rs) and generic embed rendering (ui/embeds.rs)"
     key_tests:
       web: [frontend/apps/web_app/tests/skill-audio-speech-models.spec.ts]
+      cli: [frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts]
   - id: books
     name: "Books"
     kind: app

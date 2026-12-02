@@ -1,0 +1,81 @@
+schema_version: 2
+id: cli-verbatim-transcription
+title: CLI Verbatim Audio Transcription
+status: implementing
+specification_refs:
+  - id: feature.app-skill.audio-transcribe
+    role: primary
+    fingerprint: b40b706acd8330e4cd103d191ee69a6072b504d1d4dc9f6b62d10620a7305877
+goal: >
+  Make the OpenMates CLI able to transcribe a local audio file directly and return
+  the verbatim transcript. Accept video and extract only its audio locally.
+  Make the full activity and cost of a chat visible in the CLI.
+scope:
+  in:
+    - Authenticated direct audio transcription, local video extraction, and CLI help and documentation.
+    - Complete verbatim output and usage attribution for chat attachments.
+    - Real CLI verification with a long recording, local video and a chat usage receipt.
+  out:
+    - A generic per-skill cost flag, tracked separately.
+scenarios:
+  - id: S-1
+    title: Transcribe local media and inspect chat costs
+    given: [A local audio or video recording, An authenticated CLI session]
+    when: [The user transcribes it directly or requests a verbatim transcript in chat]
+    then: [The recognition text is complete, The chat usage shows attributable recording charges]
+acceptance_criteria:
+  - id: AC-1
+    scenario: S-1
+    text: Direct transcription preserves speech through the end, sends only audio and discloses credits. Chat verbatim and usage work through the CLI.
+    required: true
+    status: pending
+    coverage_status: covered
+    verification_scope: playwright
+    verification_ids: [T-E2E-001]
+tests:
+  - id: T-E2E-001
+    type: playwright
+    file: frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts
+    command: python3 scripts/ci_coordinator.py submit --mode e2e --spec cli-audio-transcribe.spec.ts
+    target: app.dev.openmates.org
+    covers: [AC-1]
+    assertions: [Verbatim file contents, Audio-only video upload, Chat usage entry and total]
+    red_phase: {required: false, expected: fail, evidence: {status: pending}}
+    green_phase: {required: true, expected: pass_after_deploy, evidence: {status: pending}}
+implementation_state:
+  subject_commit: worktree-candidate
+approvals:
+  specification: {status: approved, approved_at: '2026-12-02', fingerprint: b40b706acd8330e4cd103d191ee69a6072b504d1d4dc9f6b62d10620a7305877}
+  plan: {status: approved, approved_at: '2026-12-02', reason: Owner receipts provide the implementation and verification requirements}
+decisions:
+  - id: D-1
+    status: active
+    decision: Use the existing authenticated encrypted audio upload and transcription route.
+    reason: Both CLI implementations can reuse the existing server skill and billing.
+    decided_at: '2026-12-02'
+tasks:
+  - id: TASK-1459
+    title: CLI direct verbatim audio transcription and chat usage
+    status: in_progress
+    phase: working_tasks
+    covers: {scenarios: [S-1], acceptance_criteria: [AC-1]}
+    expected_files: [backend/apps/audio/skills/transcribe_skill.py, packages/openmates-rust/src/client/media_transcription.rs]
+    verification_ids: [T-E2E-001]
+    dependencies: []
+    blockers: []
+    follow_up_tasks: []
+    ownership:
+      files: [packages/openmates-rust/src/client/media_transcription.rs]
+      shared_files: []
+attempts:
+  - id: ATTEMPT-1
+    task_id: TASK-1459
+    approach: Create an isolated worktree, implement the CLI and attribution, then exercise the real stack.
+    outcome: planned
+    recorded_at: '2026-12-02'
+handoff:
+  current_task_id: TASK-1459
+  next_action: Run the focused checks and live CLI proof.
+  command: python3 scripts/plan_verify.py docs/plans/cli-verbatim-transcription/plan.yml --phase complete
+  expected_outcome: The CLI returns the complete transcript and the chat usage includes its attachment charges.
+  last_verified_commit: pending

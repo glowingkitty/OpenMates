@@ -1773,7 +1773,9 @@ class UsageMethods:
         user_id_hash: str,
         user_vault_key_id: str,
         chat_id: str,
-        limit: int = 100
+        limit: int = 100,
+        *,
+        strict: bool = False,
     ) -> List[Dict[str, Any]]:
         """
         Fetch all usage entries for a specific chat across all time (no month filter).
@@ -1810,7 +1812,7 @@ class UsageMethods:
             params = {
                 "filter": filter_dict,
                 "fields": "*",
-                "sort": ["-created_at"],
+                "sort": ["-created_at", "-id"],
                 "limit": limit
             }
             
@@ -1827,7 +1829,26 @@ class UsageMethods:
             
         except Exception as e:
             logger.error(f"{log_prefix} Error fetching chat entries: {e}", exc_info=True)
+            if strict:
+                raise
             return []
+
+    async def get_archived_chat_months(self, user_id_hash: str, chat_id: str) -> list[str]:
+        """Find this owner's archived usage months for one chat."""
+        rows = await self.sdk.get_items(
+            "usage_monthly_chat_summaries",
+            params={
+                "filter": {
+                    "user_id_hash": {"_eq": user_id_hash},
+                    "chat_id": {"_eq": chat_id},
+                    "is_archived": {"_eq": True},
+                },
+                "fields": "year_month",
+                "limit": -1,
+            },
+            no_cache=True,
+        )
+        return sorted({row["year_month"] for row in rows})
 
     async def get_chat_total_credits(
         self,

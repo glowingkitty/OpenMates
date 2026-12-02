@@ -60,4 +60,17 @@ impl Client {
         }
         Ok(response)
     }
+    /// Complete usage history for an authenticated user's canonical chat ID.
+    pub async fn chat_usage_json(&mut self, chat_id: &str) -> Result<Value> {
+        self.require_credentials()?;
+        let chat = uuid::Uuid::parse_str(chat_id)
+            .map_err(|_| Error::Invalid("Supply the full chat ID."))?;
+        let path = format!("/v1/settings/usage/chat-entries?chat_id={chat}&include_archived=true");
+        let value = self.request(Method::GET, &path, None).await?;
+        if !value["entries"].is_array() || !value["total_credits"].is_number() {
+            return Err(Error::Protocol);
+        }
+        Ok(value)
+    }
+
 }

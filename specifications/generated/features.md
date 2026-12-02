@@ -21,7 +21,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Web | 4 | 0 | 21 | 54 | 14 | 19 | 0 | 0 | 0 | 20 |
 | Apple | 0 | 13 | 37 | 5 | 3 | 39 | 7 | 5 | 0 | 23 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 0 |
-| CLI | 0 | 0 | 20 | 8 | 28 | 39 | 2 | 2 | 0 | 33 |
+| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 2 | 2 | 0 | 33 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 48 |
 | REST API | 5 | 2 | 34 | 16 | 30 | 15 | 0 | 1 | 0 | 29 |
 | npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 59 |
@@ -118,7 +118,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | [3D Models](#models3d) | impl | impl |  | impl | wip | impl | impl | impl | partly on | partly on | v0.19.0 |
 | [AI](#ai) | impl | impl |  | not run 0/5 | impl | not run 0/5 | not run 0/5 | not run 0/5 | on | on | v0.1-alpha-1 |
-| [Audio](#audio) | **FAIL** 1/27 | impl |  | impl | impl | **FAIL** 17/26 | not run 0/26 | not run 0/26 | on | on | v0.5.0-alpha |
+| [Audio](#audio) | **FAIL** 1/27 | impl |  | not run 0/32 | impl | **FAIL** 17/26 | not run 0/26 | not run 0/26 | on | on | v0.5.0-alpha |
 | [Books](#books) | impl | wip |  | impl | impl | — | impl | impl | on | on | v0.1-alpha-1 |
 | [Business](#business) | **FAIL** 6/20 | impl |  | not run 0/17 | impl | partial 11/17 | impl | impl | on | on | v0.19.0 |
 | [Calendar](#calendar) | partial 7/19 | impl |  | not run 0/19 | impl | partial 13/19 | not run 0/19 | not run 0/19 | on | on | v0.12.0-alpha |
@@ -765,7 +765,7 @@ The assistant turns researched or supplied information into rich result embeds (
 
 Record voice notes and get transcripts.
 
-- Specifications: [feature.app-skill.audio-generate](../../specifications/features/app-skills/audio-generate/specification.yml) (approved), [feature.app-skill.audio-speak](../../specifications/features/app-skills/audio-speak/specification.yml) (approved) · 26 assertion(s)
+- Specifications: [feature.app-skill.audio-generate](../../specifications/features/app-skills/audio-generate/specification.yml) (approved), [feature.app-skill.audio-speak](../../specifications/features/app-skills/audio-speak/specification.yml) (approved), [feature.app-skill.audio-transcribe](../../specifications/features/app-skills/audio-transcribe/specification.yml) (draft) · 31 assertion(s)
 - Apps: `audio`
 - Flags: `app:audio` · dev on · prod on · release v0.5.0-alpha
 
@@ -775,7 +775,7 @@ Record voice notes and get transcripts.
 |---|---|---|---|
 | Web | **FAIL** 1/27 | 1 pass · 3 fail · 5 not run · 18 no test | [skill-audio-speech-models.spec.ts](../../frontend/apps/web_app/tests/skill-audio-speech-models.spec.ts)<br>[example-chat-settings-usage.spec.ts](../../frontend/apps/web_app/tests/example-chat-settings-usage.spec.ts)<br>[example-chats-load.spec.ts](../../frontend/apps/web_app/tests/example-chats-load.spec.ts)<br>[skill-audio-generate-speak.spec.ts](../../frontend/apps/web_app/tests/skill-audio-generate-speak.spec.ts)<br>2 unit test file(s), e.g. [chatDownloadableFiles.test.ts](../../frontend/packages/ui/src/components/chats/__tests__/chatDownloadableFiles.test.ts), [chatUsageRows.test.ts](../../frontend/packages/ui/src/components/chats/__tests__/chatUsageRows.test.ts)<br>❌ [example-chat-settings-usage.spec.ts › generated audio example chats expose static MP3 files in settings and ZIP exports](../../frontend/apps/web_app/tests/example-chat-settings-usage.spec.ts › generated audio example chats expose static MP3 files in settings and ZIP exports)<br>❌ [example-chat-settings-usage.spec.ts › generated audio example chats include audio app-skill usage rows](../../frontend/apps/web_app/tests/example-chat-settings-usage.spec.ts › generated audio example chats include audio app-skill usage rows)<br>❌ [example-chats-load.spec.ts › generated audio examples use natural prompts and recording-style playback](../../frontend/apps/web_app/tests/example-chats-load.spec.ts › generated audio examples use natural prompts and recording-style playback) |
 | Apple | impl | 0 pass · 0 fail · 0 not run · 26 no test | — |
-| CLI | impl | 0 pass · 0 fail · 0 not run · 26 no test | — |
+| CLI | not run 0/32 | 0 pass · 0 fail · 6 not run · 26 no test | [cli-audio-transcribe.spec.ts](../../frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts)<br>[cli-audio-transcribe.spec.ts](../../frontend/apps/web_app/tests/cli-audio-transcribe.spec.ts)<br>3 unit test file(s), e.g. [test_apps_metadata_availability.py](../../backend/tests/test_apps_metadata_availability.py), [test_audio_recording_embed_filter.py](../../backend/tests/test_audio_recording_embed_filter.py) |
 | TUI | impl | — | — |
 | REST API | **FAIL** 17/26 | 17 pass · 1 fail · 0 not run · 8 no test | [billing-reservation-summary.spec.ts](../../frontend/apps/web_app/tests/billing-reservation-summary.spec.ts)<br>[skill-audio-generate-speak.spec.ts](../../frontend/apps/web_app/tests/skill-audio-generate-speak.spec.ts)<br>[skill-audio-speech-models.spec.ts](../../frontend/apps/web_app/tests/skill-audio-speech-models.spec.ts)<br>5 unit test file(s), e.g. [test_rest_api_audio.py](../../backend/tests/test_rest_api_audio.py), [test_groq_safeguard_structured_output.py](../../backend/tests/test_groq_safeguard_structured_output.py)<br>❌ [billing-reservation-summary.spec.ts › completed media helpers debit the real ledger once per output including speech](../../frontend/apps/web_app/tests/billing-reservation-summary.spec.ts › completed media helpers debit the real ledger once per output including speech) |
 | npm SDK | not run 0/26 | 0 pass · 0 fail · 2 not run · 24 no test | 1 unit test file(s), e.g. [sdkGenerator.test.ts](../../frontend/packages/openmates-cli/tests/sdkGenerator.test.ts) |

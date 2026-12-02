@@ -118,8 +118,48 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  publish:
+  build-cli-native-addon:
     needs: build-test
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-22.04, platform: linux-x64}
+          - {runner: ubuntu-22.04-arm, platform: linux-arm64}
+          - {runner: macos-15-intel, platform: darwin-x64}
+          - {runner: macos-26, platform: darwin-arm64}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Build native CLI addon
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.1'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_DEV_INCREMENTAL: 'false'
+          CARGO_PROFILE_DEV_STRIP: symbols
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          python3 scripts/build_sdk_native.py --language npm --debug
+
+      - name: Load the transcription binding
+        run: node -e "if (typeof require('./frontend/packages/openmates-cli/native/${{ matrix.platform }}.node').cliTranscribeLocalMedia !== 'function') process.exit(1)"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: openmates-cli-native-${{ matrix.platform }}
+          path: frontend/packages/openmates-cli/native/${{ matrix.platform }}.node
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [build-test, build-cli-native-addon]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
     outputs:
@@ -140,6 +180,12 @@ jobs:
         with:
           name: openmates-cli-dist
           path: frontend/packages/openmates-cli/dist
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: openmates-cli-native-*
+          merge-multiple: true
+          path: frontend/packages/openmates-cli/native
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

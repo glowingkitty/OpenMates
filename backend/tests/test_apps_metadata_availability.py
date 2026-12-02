@@ -8,6 +8,9 @@ frontend does not hide them after user-specific skill filtering.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
 import pytest
 
 from backend.core.api.app.routes.apps import SkillMetadataItem, _skill_models, build_app_metadata_item, check_provider_api_key_available
@@ -22,6 +25,24 @@ class FakeSecretsManager:
         if secret_path == "kv/data/providers/edamam" and secret_key in {"app_id", "app_key"}:
             return "configured"
         return None
+
+
+# contract-test: supporting surface=cli assertions=audio.transcribe.cli-verbatim
+@pytest.mark.anyio
+async def test_cli_discovery_reads_mistral_key_path_from_provider_config() -> None:
+    from backend.core.api.app.routes.apps_api import check_provider_api_key_available
+
+    vault = SimpleNamespace(
+        vault_token=FakeSecretsManager.vault_token,
+        vault_url=FakeSecretsManager.vault_url,
+        get_secret=AsyncMock(return_value="configured"),
+    )
+    config = SimpleNamespace(get_provider_config=lambda _: {"required_keys": [{
+        "vault_key": "api_key", "vault_path": "kv/data/providers/mistral_ai",
+    }]})
+
+    assert await check_provider_api_key_available("mistral", vault, config)
+    vault.get_secret.assert_awaited_once_with(secret_path="kv/data/providers/mistral_ai", secret_key="api_key")
 
 
 # contract-test: infrastructure reason=provider_credential_shape_unit

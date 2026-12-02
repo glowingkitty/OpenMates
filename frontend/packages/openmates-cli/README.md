@@ -150,6 +150,29 @@ and binding requirements. It excludes run history and account-specific bindings.
 Import creates a disabled workflow so you can review its bindings before enabling
 it. The optional `--project` and `--folder` flags add an encrypted Project link.
 
+### Transcribe a local recording
+
+```bash
+openmates apps audio transcribe --file ./recording.m4a
+openmates apps audio transcribe --file ./meeting.mov --output transcript.txt
+openmates apps audio transcribe --file ./recording.mp4 --json
+openmates apps skill-info audio transcribe
+```
+
+Sign in with `openmates login` and install FFmpeg on the device running the
+CLI. It prepares the first audio track locally and uploads only the audio.
+Standard output contains the original speech recognition text. `--output`
+writes the text to a new file, and `--json` includes the transcript, model,
+processed duration and minute rate.
+
+Batch transcription costs 3 credits per started minute. The extracted audio
+must fit within the 100 MiB upload limit. Transcribing a recording around an
+hour long can take several minutes.
+
+Run `openmates chats usage <chat-id> [--json]` for attributed charges and a
+total, including chat-triggered skills and paid attachment processing. Older
+attachment charges stored without a chat ID remain in account usage.
+
 ### Account settings and data
 
 ```bash
