@@ -31,7 +31,7 @@ acceptance_criteria:
     status: pending
     coverage_status: covered
     verification_scope: playwright
-    verification_ids: [T-E2E-001]
+    verification_ids: [T-E2E-001, T-LIVE-001]
 tests:
   - id: T-E2E-001
     type: playwright
@@ -42,7 +42,33 @@ tests:
     covers: [AC-1]
     assertions: [Verbatim file contents, Audio-only video upload, Chat usage entry and total]
     red_phase: {required: false, expected: fail, evidence: {status: pending}}
-    green_phase: {required: true, expected: pass, evidence: {status: pending}}
+    green_phase:
+      required: true
+      expected: pass
+      evidence:
+        status: blocked
+        timestamp: '2026-12-02T14:56:06Z'
+        actor: GitHub Actions
+        reason: The environment protection rules rejected the dev branch before the runner started.
+        run_id: '46908332986'
+        subject_commit: 2b92c70b3941f8ccb4baca108b57a4822bf7042d
+        recheck_condition: The real-inference environment admits the dev branch.
+  - id: T-LIVE-001
+    type: manual
+    target: api.dev.openmates.org
+    covers: [AC-1]
+    assertions: [Live long M4A, Audio-only MOV and MP4, Verbatim chat usage]
+    red_phase: {required: false, expected: fail, evidence: {status: pending}}
+    green_phase:
+      required: true
+      expected: pass
+      evidence:
+        status: passed
+        timestamp: '2026-12-02T14:51:08Z'
+        subject_commit: 5ec0890c217f25a2b716176869526be960156092
+        deployment_reference: 647d0aaf331d057cb0140776e95e19f9120c864b
+        run_id: openmates-proof-long-7153, openmates-proof-video-final-7153, openmates-proof-chat-long-7153
+        reason: A 68.3 MB M4A returned 8,742 words through the last phrase and matched the saved text exactly. MOV and MP4 preserved the retake. A 52-minute chat reply matched all 6,876 original words and the ledger attributed 159 credits to the chat.
 implementation_state:
   subject_commit: worktree-candidate
 approvals:
@@ -76,7 +102,7 @@ attempts:
     recorded_at: '2026-12-02'
 handoff:
   current_task_id: TASK-1459
-  next_action: Run the focused checks and live CLI proof.
+  next_action: Rerun the isolated provider check when the real-inference environment admits the dev branch.
   command: python3 scripts/plan_verify.py docs/plans/cli-verbatim-transcription/plan.yml --phase complete
   expected_outcome: The CLI returns the complete transcript and the chat usage includes its attachment charges.
-  last_verified_commit: pending
+  last_verified_commit: 5ec0890c217f25a2b716176869526be960156092

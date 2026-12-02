@@ -18,10 +18,16 @@ on:
       - frontend/packages/openmates-cli/**
       - frontend/packages/ui/src/demo_chats/**
       - frontend/packages/ui/src/i18n/locales/en.json
+      - packages/openmates-rust/**
+      - packages/openmates-session-bindings/**
+      - packages/third_party/**
+      - Cargo.toml
+      - Cargo.lock
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - scripts/ci_impact.py
+      - scripts/build_sdk_native.py
       - scripts/generate_sdk_app_skills.py
       - scripts/prepare_cli_publish_version.mjs
       - scripts/tests/test_ci_impact.py
@@ -37,10 +43,16 @@ on:
       - frontend/packages/openmates-cli/**
       - frontend/packages/ui/src/demo_chats/**
       - frontend/packages/ui/src/i18n/locales/en.json
+      - packages/openmates-rust/**
+      - packages/openmates-session-bindings/**
+      - packages/third_party/**
+      - Cargo.toml
+      - Cargo.lock
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - scripts/ci_impact.py
+      - scripts/build_sdk_native.py
       - scripts/generate_sdk_app_skills.py
       - scripts/prepare_cli_publish_version.mjs
       - scripts/tests/test_ci_impact.py
