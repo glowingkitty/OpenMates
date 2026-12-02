@@ -555,6 +555,7 @@
         "components/rule-document-manager.spec.ts",
         "components/workflow-memory-snapshots.spec.ts",
         "components/wiki-learning.spec.ts",
+        "components/memory-inclusion-settings.spec.ts",
         "components/published-memories.spec.ts",
         "components/memory-mention-dropdown.spec.ts",
         "components/memory-card.spec.ts",

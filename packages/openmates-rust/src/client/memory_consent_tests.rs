@@ -145,7 +145,7 @@ async fn auto_include_memories_are_answered_without_a_request_to_approve() {
     assert_eq!(response["action"], "included");
     assert_eq!(
         response["categories"],
-        json!([{"appId":"memory","itemType":"memories","entryCount":1}])
+        json!([{"appId":"memory","itemType":"personal:auto","entryCount":1}])
     );
 }
 

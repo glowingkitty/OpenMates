@@ -17500,7 +17500,7 @@
       "text": "App-provided"
     },
     "sources_help": {
-      "text": "Public memories are provided by apps and load automatically when relevant. Private memories are encrypted. Personal memories are shared with your approval or an explicit mention; Project memories load with active Project access."
+      "text": "Public memories are provided by apps and load automatically when relevant. Private memories are encrypted. Personal memories default to automatic inclusion when relevant. You can change this for each memory. Project memories load with active Project access."
     },
     "visibility_public": {
       "text": "Public"
@@ -17632,22 +17632,22 @@
       "text": "Public · Provided by the app · Read-only · Loads automatically when relevant"
     },
     "load_mode": {
-      "text": "Load mode"
+      "text": "When to include this memory"
     },
     "load_mode_auto_include": {
-      "text": "Auto include"
+      "text": "Include automatically"
     },
     "load_mode_ask_first": {
-      "text": "Ask first"
+      "text": "Always ask"
     },
     "load_mode_mention_only": {
-      "text": "Only when mentioned"
+      "text": "Only when I mention it"
     },
     "when_to_use_optional": {
       "text": "When to use (optional)"
     },
     "when_to_use_hint": {
-      "text": "Leave blank to always consider this Memory. The title and when-to-use text are visible to AI processing stages for Auto include and Ask first memories."
+      "text": "Leave blank to always consider this Memory. With Include automatically or Always ask, the AI can see the title and when-to-use text. With Only when I mention it, the memory stays hidden until you mention it."
     },
     "valid_from": {
       "text": "Start date (optional)"

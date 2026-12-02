@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.app-memories
-version: 6
+version: 7
 status: draft
 title: Memories
 summary: Memories are free-form documents (title, memory, when to use, optional start and expiry, load mode) that replace
@@ -25,8 +25,7 @@ scope:
   excludes:
   - Chat history, account profile fields, tasks, plans, connected-account credentials, Focus procedures and required Specifications.
   - Retained backup expiry and account-wide deletion policy owned by storage lifecycle Specifications.
-  - Automatic inference access to personal/team memory content without current conversation approval or a specific explicit
-    mention.
+  - Inference access to private memory content outside its selected load mode and authorized ownership.
   - Assistant writes to Team Memories (never) and to the active Project's Memory (owned by the press-release focus mode work).
   - Saved events, stays, connections and listings, reminder defaults and appointments, which belong to their own features,
     not to Memories.
@@ -331,8 +330,7 @@ assertions:
   must: Automatically select relevant published app Memories from eligible registered apps and relevant Project Memories only
     under fresh authoritative active Project access. Refresh relevance on Focus or phase changes; recheck activation/access
     and exact revisions after selection before inclusion, rejecting invented IDs, forged app ownership and stale or revoked
-    Project content. Personal/team content stays on its existing consent or explicit-mention path, even when it describes
-    a Project. Ask first Project Memories are offered only as catalog metadata of the active Project and use the same
+    Project content. Personal/team content follows its own load mode, even when it describes a Project. Ask first Project Memories are offered only as catalog metadata of the active Project and use the same
     approval path as personal ones.
   depends_on:
   - models.MemoryDocument
@@ -385,12 +383,14 @@ assertions:
 - id: app-memories.load-modes
   type: privacy
   must: Each private Memory (personal, team or Project) has exactly one load mode, and the three modes behave the same for
-    every source. Auto include and Ask first expose only title and when-to-use to the
+    every source. New personal Memories are stored as Auto include by default. Existing personal Memories with no stored mode
+    use Auto include. A stored choice is preserved. Auto include and Ask first expose only title and when-to-use to the
     preprocessor and post-processor; Mention only exposes nothing to any model stage until the user mentions it. Memory bodies
     are never sent with a chat request, except Auto include Project Memory bodies, which accompany the request only under
     authorized active Project Focus and are revision-checked before use. After the preprocessor selects a memory by title and when-to-use, the server asks
     the client for just that body using the existing memory request; the client answers automatically for Auto include and
-    only after user approval for Ask first, and a mention supplies only that memory. Because an Ask first selection only
+    only after user approval for Ask first, and a mention supplies only that memory. Web and Apple show an inclusion receipt
+    in the chat when a private Memory is shared. Because an Ask first selection only
     offers the title for approval, the preprocessor selects Ask first memories at a lower relevance bar than Auto include
     ones (a near match is offered, not loaded). Received bodies are used transiently
     and may be cached only vault-encrypted for the lifetime of the chat, never stored durably or logged. Memories outside
@@ -450,7 +450,8 @@ assertions:
   must: When the user asks the mate to remember something, or agrees to its offer to save something, the assistant may create
     one personal Memory or update one personal Memory that was loaded in the same turn, without a review step. The server
     validates the document and passes it only to the requesting user's client, which encrypts and stores it; the server keeps
-    no plaintext copy. A new Memory defaults to Ask first. The chat history shows an event with the Memory's title, a link
+    no plaintext copy. A new personal Memory is stored as Auto include by default. An update without a requested mode change
+    keeps the Memory's load mode. The chat history shows an event with the Memory's title, a link
     that opens it and Undo; Undo deletes a created Memory or restores the previous document of an updated one, refuses when
     the Memory was edited since, survives reload and syncs to the user's other devices. The assistant never writes Team Memories.
   depends_on:

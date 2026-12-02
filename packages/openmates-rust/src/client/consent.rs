@@ -448,11 +448,8 @@ impl Client {
                 .collect::<Vec<_>>();
             categories.push(json!({"appId":matching.first().map(|m|text(m,"app_id")).unwrap_or(""),"itemType":matching.first().map(|m|text(m,"item_type")).unwrap_or(""),"entryCount":matching.len()}));
         }
-        for memory in &released_ask {
+        for memory in decision.auto.iter().chain(released_ask.iter().copied()) {
             categories.push(json!({"appId":memory_catalog::MEMORY_RESPONSE_APP_ID,"itemType":memory.id,"entryCount":1}));
-        }
-        if !decision.auto.is_empty() {
-            categories.push(json!({"appId":memory_catalog::MEMORY_RESPONSE_APP_ID,"itemType":"memories","entryCount":decision.auto.len()}));
         }
         // The web client stores no response for a silent answer without content.
         if needs_dialog || !entries.is_empty() {

@@ -2743,7 +2743,11 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         else:
             learning_mode_context = {"enabled": False}
         
-        mentioned_settings_memories_cleartext = message_payload_from_client.get("mentioned_settings_memories_cleartext")
+        # Current clients send explicit Memory context as a turn-level field.
+        mentioned_settings_memories_cleartext = payload.get(
+            "mentioned_settings_memories_cleartext",
+            message_payload_from_client.get("mentioned_settings_memories_cleartext"),
+        ) if not is_incognito else None
         if mentioned_settings_memories_cleartext is not None and not isinstance(mentioned_settings_memories_cleartext, dict):
             mentioned_settings_memories_cleartext = None
             logger.warning("mentioned_settings_memories_cleartext is not a dict, ignoring")

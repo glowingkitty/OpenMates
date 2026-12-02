@@ -88,7 +88,7 @@ features:
   - id: app-memories
     name: "Memories"
     kind: core
-    description: "Free-form memories (with when-to-use, start and expiry) that the assistant loads only when relevant."
+    description: "Free-form memories with relevance-based automatic inclusion by default and per-memory approval or explicit mention."
     specifications: [feature.app-memories, feature.rules]
     product_features: [relevant-memories]
     release: v0.7.0-alpha

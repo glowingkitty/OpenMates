@@ -521,7 +521,8 @@ features:
 - id: app-memories
   name: Memories
   kind: core
-  description: Free-form memories (with when-to-use, start and expiry) that the assistant loads only when relevant.
+  description: Free-form memories with relevance-based automatic inclusion by default and per-memory approval or explicit
+    mention.
   specifications:
   - id: feature.app-memories
     status: draft
@@ -544,10 +545,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 19
+        passing: 20
         failing: 3
-        not_run: 5
-        missing: 6
+        not_run: 6
+        missing: 4
         counted: 33
       failing_tests:
       - frontend/apps/web_app/tests/ai-settings-breadcrumb.spec.ts › model and provider detail pages use banner shell and
@@ -569,6 +570,7 @@ features:
       - frontend/apps/web_app/tests/components/loaded-memory-pills.spec.ts
       - frontend/apps/web_app/tests/components/memory-card.spec.ts
       - frontend/apps/web_app/tests/components/memory-consent.spec.ts
+      - frontend/apps/web_app/tests/components/memory-inclusion-settings.spec.ts
       - frontend/apps/web_app/tests/components/memory-mention-dropdown.spec.ts
       - frontend/apps/web_app/tests/components/published-memories.spec.ts
       - frontend/apps/web_app/tests/components/result-preview-standard.spec.ts
@@ -611,8 +613,8 @@ features:
       - apple/OpenMatesTests/ChatRecommendationsContainerTests.swift
       - apple/OpenMatesTests/MemoryDraftDiffTests.swift
       - scripts/tests/test_apple_settings_parity_audit.py
-      - apple/OpenMatesTests/CoreChatActionsTests.swift
-      unit_test_files: 7
+      - apple/OpenMatesTests/ChatHistoryRenderDocumentTests.swift
+      unit_test_files: 8
       platforms:
       - ios
       - ipados

@@ -5719,6 +5719,7 @@ struct ChatMessageRenderPresentation {
     let stableRenderDocument: ChatHistoryRenderDocument?
     let agentContextEvent: AgentContextEvent?
     let voiceCallNotice: VoiceCallEventNoticeModel?
+    let includedMemoryNotice: IncludedMemoryNotice?
     let topLevelAppSkillEmbeds: [EmbedRecord]
     let hiddenInlineEmbedIds: Set<String>
 
@@ -5752,6 +5753,7 @@ struct ChatMessageRenderPresentation {
         }
         agentContextEvent = message.role == .system ? AgentContextEvent.parse(displayContent) : nil
         voiceCallNotice = message.role == .system ? VoiceCallEventNoticeModel.systemMessage(displayContent) : nil
+        includedMemoryNotice = message.role == .system ? IncludedMemoryNotice.parse(raw) : nil
         topLevelAppSkillEmbeds = message.role == .assistant
             ? parentResolver(embeds, allEmbedRecords, displayContent) : []
         hiddenInlineEmbedIds = Set(topLevelAppSkillEmbeds.map(\.id))
@@ -5849,6 +5851,7 @@ struct MessageBubble: View {
     }
 
     private func semanticAccessibilityLabel(_ presentation: ChatMessageRenderPresentation) -> String {
+        if let notice = presentation.includedMemoryNotice { return notice.label }
         if isSystem, FocusPhaseEvent.isTypedPayload(presentation.displayContent) {
             if let event = FocusPhaseEvent.parse(presentation.displayContent) {
                 let prefix = AppStrings.localized(event.direction == "backward" ? "focus_phases.returned" : "focus_phases.switched")
@@ -6261,6 +6264,12 @@ struct MessageBubble: View {
                         try await NativeProjectAuthoringClient.shared.start(recommendation, messages: store.messages(for: chatId))
                     }
                 })
+            } else if let notice = presentation.includedMemoryNotice {
+                // Web ChatMessage.svelte .app-settings-memories-summary and .summary-label.
+                Text(notice.label)
+                    .font(.omMicro.weight(.medium))
+                    .foregroundStyle(Color.grey60)
+                    .accessibilityIdentifier("app-settings-memories-summary")
             } else if let notice = presentation.voiceCallNotice {
                 VoiceCallEventNoticeView(model: notice)
             } else if let event = FocusPhaseEvent.parse(presentation.displayContent) {

@@ -23,8 +23,8 @@ GOOD = {"action": "create", "title": TITLE, "when_to_use": WHEN, "content": BODY
 PRIVATE = (TITLE, WHEN, BODY, "Zebracorn")
 
 
-def _prepare(args, loaded=frozenset()):
-    return tool.prepare_memory_write(args, loaded_ids=set(loaded), chat_id="chat-1", message_id="msg-1")
+def _prepare(args, loaded=None):
+    return tool.prepare_memory_write(args, loaded_modes=loaded or {}, chat_id="chat-1", message_id="msg-1")
 
 
 def _request(**overrides):
@@ -80,8 +80,7 @@ class FakeCache:
 def test_create_builds_canonical_document_with_default_load_mode():
     job = _prepare(GOOD)
     parsed = parse_memory_md(job["document"], memory_id=job["memory_id"], source="personal")
-    assert parsed.title == TITLE and parsed.when_to_use == WHEN and parsed.load_mode == "ask_first"
-    assert tool.DEFAULT_ASSISTANT_MEMORY_LOAD_MODE == "ask_first"
+    assert parsed.title == TITLE and parsed.when_to_use == WHEN and parsed.load_mode == "auto_include"
     assert job["action"] == "create" and len(job["memory_id"]) == 36
 
 
@@ -93,8 +92,8 @@ def test_payload_shape():
     assert "load_mode: auto_include" in job["document"] and "valid_until" in job["document"]
 
 
-def test_build_memory_document_load_mode_parameter_defaults_to_ask_first():
-    assert "load_mode: ask_first" in build_memory_document("T", "W", "B")
+def test_build_memory_document_load_mode_parameter_defaults_to_auto_include():
+    assert "load_mode: auto_include" in build_memory_document("T", "W", "B")
     assert "load_mode: mention_only" in build_memory_document("T", "W", "B", load_mode="mention_only")
 
 
@@ -122,18 +121,30 @@ def test_validation_rejects(bad, fragment):
 
 def test_update_requires_memory_loaded_in_this_turn():
     with pytest.raises(tool.MemoryWriteToolError) as exc:
-        _prepare({**GOOD, "action": "update", "memory_id": "mem-9"}, loaded={"mem-1"})
+        _prepare({**GOOD, "action": "update", "memory_id": "mem-9"}, loaded={"mem-1": "ask_first"})
     assert "not loaded" in str(exc.value) and "create a new Memory" in str(exc.value)
     with pytest.raises(tool.MemoryWriteToolError):
-        _prepare({**GOOD, "action": "update"}, loaded={"mem-1"})
-    job = _prepare({**GOOD, "action": "update", "memory_id": "mem-1"}, loaded={"mem-1"})
+        _prepare({**GOOD, "action": "update"}, loaded={"mem-1": "ask_first"})
+    job = _prepare({**GOOD, "action": "update", "memory_id": "mem-1"}, loaded={"mem-1": "ask_first"})
     assert job["memory_id"] == "mem-1" and job["action"] == "update"
 
 
-def test_loaded_ids_are_personal_only():
-    memories = [SimpleNamespace(id="mem-1", source="personal"), SimpleNamespace(id="p:1", source="project"),
+@pytest.mark.parametrize("mode", ["ask_first", "mention_only", "auto_include"])
+def test_assistant_update_without_a_mode_keeps_the_loaded_memory_choice(mode):
+    job = _prepare({**GOOD, "action": "update", "memory_id": "mem-1"}, loaded={"mem-1": mode})
+    assert parse_memory_md(job["document"], memory_id="mem-1", source="personal").load_mode == mode
+
+
+@pytest.mark.parametrize("mode", ["ask_first", "mention_only"])
+def test_assistant_create_honors_an_explicit_mode(mode):
+    job = _prepare({**GOOD, "load_mode": mode})
+    assert parse_memory_md(job["document"], memory_id=job["memory_id"], source="personal").load_mode == mode
+
+
+def test_loaded_modes_are_personal_only():
+    memories = [SimpleNamespace(id="mem-1", source="personal", load_mode="ask_first"), SimpleNamespace(id="p:1", source="project"),
                 SimpleNamespace(id="app:x", source="app")]
-    assert tool.loaded_personal_memory_ids(memories) == {"mem-1"}
+    assert tool.loaded_personal_memory_modes(memories) == {"mem-1": "ask_first"}
 
 
 @pytest.mark.parametrize("overrides, enabled", [
@@ -291,7 +302,7 @@ def test_project_memory_file_name_reads_like_its_title_with_a_short_suffix():
     # Every client accepts only plain names under .openmates/memories/.
     assert re.fullmatch(r"\.openmates/memories/[a-zA-Z0-9_-]+\.md", path)
 
-def test_project_memory_accepts_every_load_mode_with_the_personal_default():
+def test_project_memory_accepts_every_load_mode_with_ask_first_default():
     # contract-test: direct surface=rest_api assertions=app-memories.load-modes
     args = tool.project_memory_file_arguments({**GOOD, "target": "project"})
     assert parse_memory_md(args["content"], memory_id="draft", source="project", project_id="p").load_mode == "ask_first"

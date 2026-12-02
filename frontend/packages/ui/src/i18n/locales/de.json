@@ -17303,7 +17303,7 @@
       "text": "Von der App bereitgestellt"
     },
     "sources_help": {
-      "text": "Öffentliche Erinnerungen werden von Apps bereitgestellt und bei Bedarf automatisch geladen. Private Erinnerungen sind verschlüsselt. Persönliche Erinnerungen teilst du mit deiner Zustimmung oder durch eine ausdrückliche Erwähnung; Projekt-Erinnerungen werden mit aktivem Projektzugriff geladen."
+      "text": "Öffentliche Erinnerungen werden von Apps bereitgestellt und bei Bedarf automatisch geladen. Private Erinnerungen sind verschlüsselt. Persönliche Erinnerungen werden standardmäßig bei Bedarf automatisch einbezogen. Das kannst du für jede Erinnerung ändern. Projekt-Erinnerungen werden mit aktivem Projektzugriff geladen."
     },
     "visibility_public": {
       "text": "Öffentlich"
@@ -17435,22 +17435,22 @@
       "text": "Öffentlich · Von der App bereitgestellt · Schreibgeschützt · Wird bei Bedarf automatisch geladen"
     },
     "load_mode": {
-      "text": "Lademodus"
+      "text": "Wann diese Erinnerung einbezogen wird"
     },
     "load_mode_auto_include": {
       "text": "Automatisch einbeziehen"
     },
     "load_mode_ask_first": {
-      "text": "Erst fragen"
+      "text": "Immer fragen"
     },
     "load_mode_mention_only": {
-      "text": "Nur bei Erwähnung"
+      "text": "Nur wenn ich sie erwähne"
     },
     "when_to_use_optional": {
       "text": "Wann anwenden (optional)"
     },
     "when_to_use_hint": {
-      "text": "Leer lassen, damit diese Erinnerung immer berücksichtigt wird. Titel und Anwendungsbereich sind für KI-Verarbeitungsstufen bei den Modi Automatisch einbeziehen und Erst fragen sichtbar."
+      "text": "Leer lassen, damit diese Erinnerung immer berücksichtigt wird. Bei „Automatisch einbeziehen“ und „Immer fragen“ sieht die KI den Titel und den Anwendungsbereich. Bei „Nur wenn ich sie erwähne“ bleibt die Erinnerung bis zu deiner Erwähnung verborgen."
     },
     "valid_from": {
       "text": "Startdatum (optional)"
