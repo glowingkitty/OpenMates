@@ -162,9 +162,12 @@ async function openMemorySettings(page: Page, memoryTitle: string): Promise<void
 }
 
 // contract-test: direct surface=gui.web assertions=app-memories.load-modes,app-memories.conversation.explicit-approval,app-memories.assistant.direct-write
-test('uses a default Memory automatically, requests approval for Always ask, and requires a mention for the hidden mode', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+test('uses a default Memory automatically, requests approval for Always ask, and requires a mention for the hidden mode', async ({ page, baseURL }: { page: Page; baseURL?: string }, testInfo: TestInfo) => {
 	test.setTimeout(MOCKED ? 240_000 : 600_000);
-	if (!MOCKED) requireRealInference('Memory inclusion', getE2EDebugUrl('/'));
+	if (!MOCKED) {
+		if (!baseURL) throw new Error('Memory inclusion needs the Playwright base URL.');
+		requireRealInference('Memory inclusion', baseURL);
+	}
 	if (!getTestAccount().email) throw new Error('Memory inclusion needs the isolated test account.');
 	await page.setViewportSize({ width: 1280, height: 900 });
 	const log = createSignupLogger('REAL_MEMORY_INCLUSION');

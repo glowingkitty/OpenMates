@@ -21,9 +21,12 @@ Never run in CI.
 """
 from __future__ import annotations
 
+import os
+
 from design_embroidery_web_real_test import main
 
 SPEC = "tests/memory-reuse.spec.ts"
 
 if __name__ == "__main__":
+    os.environ["OPENMATES_PROOF_REAL_DEV"] = "1"
     raise SystemExit(main(spec=SPEC, title="Memory reuse", doc=__doc__, grep_option=True))
