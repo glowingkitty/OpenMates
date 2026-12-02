@@ -419,11 +419,14 @@ async function exerciseText({ page: loginPage }: { page: Page }, testInfo: TestI
     phase('signed_in');
     const pages = [await loginPage.context().newPage(), await second.newPage()];
     const timers = pages.map(observeTextStream);
-    await Promise.all(pages.map(async page => {
+    // Prime the authenticated transports while each new tab is foregrounded.
+    // The measured turns below still start as concurrent pairs.
+    for (const page of pages) {
+      await page.bringToFront();
       await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
       await waitForChatReady(page);
       await saveModel(page, api);
-    }));
+    }
     phase('model_saved');
     const rounds = [
       [['France', 'Paris'], ['Italy', 'Rome']],

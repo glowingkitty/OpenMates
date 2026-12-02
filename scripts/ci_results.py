@@ -23,6 +23,11 @@ import tempfile
 import time
 import zipfile
 
+try:
+    from scripts import ci_worker_benchmark
+except ModuleNotFoundError:
+    import ci_worker_benchmark
+
 RESERVE = 10 * 1024**3  # the host's one hard floor (resource_budget.MIN_FREE)
 # Admission accounting for one CI result download: 1,480 runs used a median of
 # 1.6 MB and at most 124 MB; the archive limits below still bound the worst case.
@@ -136,13 +141,32 @@ def green_e2e_source_and_egress_verified(
         or environment.get("harness_commit") != expected_harness_commit
     ):
         return False
+    title = job.get("case_title", "")
+    benchmark_mode = ci_worker_benchmark.CASES.get(title) or ci_worker_benchmark.TEXT_CASES.get(title)
     if protected_profile == "codex-real-web-voice" and (
         environment.get("real_inference_profile") != protected_profile
         or environment.get("provider_egress") != "real-inference-allowlist"
         or environment.get("real_inference_providers") != ["elevenlabs", "inception_labs", "mistral_ai", "typesafe"]
-        or environment["services"].get("speech-worker", {}).get("running") is not True
+        or (
+            benchmark_mode is None
+            and environment["services"].get("speech-worker", {}).get("running") is not True
+        )
     ):
         return False
+    if benchmark_mode:
+        services = environment.get("services", {})
+        workers = ci_worker_benchmark.layout(benchmark_mode)
+        if (
+            protected_profile != "codex-real-web-voice"
+            or environment.get("worker_benchmark_profile") != benchmark_mode
+            or {name for name, service in services.items() if "queues" in service} != set(workers)
+            or any(
+                services[name].get("running") is not True
+                or services[name].get("queues") != sorted(queues.split(","))
+                for name, (queues, _, _) in workers.items()
+            )
+        ):
+            return False
     if job.get("mode") == "e2e" and selected == ["cli-memory-readiness.spec.ts"]:
         # Exact harmless Node-only lane: real private services, no web renderer.
         # Complete fixture assertions and run-bound cleanup remain required below.

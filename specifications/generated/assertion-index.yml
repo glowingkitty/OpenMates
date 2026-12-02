@@ -80720,7 +80720,7 @@ assertions:
       surface: rest_api
     - &id10040
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 487
+      line: 490
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
@@ -204678,7 +204678,7 @@ assertions:
       surface: gui.web
     - &id25822
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 487
+      line: 490
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
@@ -209911,7 +209911,7 @@ assertions:
       surface: gui.web
     - &id26481
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 487
+      line: 490
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
@@ -211266,7 +211266,7 @@ assertions:
       surface: gui.web
     - &id26657
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 487
+      line: 490
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
