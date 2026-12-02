@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from subprocess import CompletedProcess
 
@@ -49,7 +50,7 @@ def test_launch_command_fixes_model_effort_and_identity(home):
 
 
 # contract-test: tooling
-def test_mirror_writes_claude_records_and_usage_reads_rate_limits(home):
+def test_mirror_writes_claude_records(home):
     record = codex_chats.new_record("Fix a typo", "gpt-6.2-sol", "medium", "/repo", False)
     record["thread_id"] = THREAD
     codex_chats.save(record)
@@ -67,13 +68,12 @@ def test_mirror_writes_claude_records_and_usage_reads_rate_limits(home):
     assert rows[0]["sessionId"] == record["chat_id"] and rows[0]["type"] == "custom-title"
     assert [r["type"] for r in rows[1:]] == ["user", "assistant", "assistant"]
     assert rows[2]["message"]["content"][0]["name"] == "Bash" and rows[3]["message"]["model"] == "codex:gpt-6.2-sol"
-    usage = codex_chats.usage()
-    assert usage["weekly"]["remaining_percent"] == 64.5 and usage["five_hour"]["remaining_percent"] == 80.0
     assert codex_chats.transcripts() == {record["chat_id"]: codex_chats.transcript_path(record["chat_id"])}
 
 
 # contract-test: tooling
-def test_usage_without_readings_says_so(home):
+def test_usage_without_readings_says_so(home, monkeypatch):
+    monkeypatch.setattr(codex_chats, "_account_rate_limits", lambda: {})
     assert codex_chats.usage()["known"] is False
 
 
@@ -239,8 +239,42 @@ def test_turn_end_reads_the_refusal_and_usage_skips_windowless_readings(home):
     assert codex_chats.turn_activity(record["chat_id"])[1] == "idle"
     from datetime import datetime, timezone
 
-    reading, before = codex_chats.usage(), datetime(2026, 11, 27, 13, tzinfo=timezone.utc)
+    before = datetime(2026, 11, 27, 13, tzinfo=timezone.utc)
+    reading = codex_chats._live_windows({"primary": {
+        "usedPercent": 100, "windowDurationMins": 10080, "resetsAt": 1796299689,
+    }}, before.timestamp())
     assert reading["weekly"]["used_percent"] == 100.0
     assert codex_chats.exhausted_windows(reading, before) == ["weekly:2026-12-03T12:08:09+00:00"]
     assert codex_chats.usage_reset_at(reading, before) == 1796299689.0
     assert codex_chats.usage_reset_at(reading, datetime(2026, 12, 4, tzinfo=timezone.utc)) is None
+
+
+# contract-test: tooling
+def test_usage_refreshes_an_idle_account_before_the_old_reset(home, monkeypatch):
+    reset = int(time.time()) + 86400
+    readings = iter([100, 0, 3])
+    calls = []
+
+    def account():
+        calls.append(True)
+        return {"primary": {"usedPercent": next(readings), "windowDurationMins": 10080, "resetsAt": reset}}
+
+    monkeypatch.setattr(codex_chats, "_account_rate_limits", account)
+    assert codex_chats.usage()["weekly"]["remaining_percent"] == 0
+    assert codex_chats.usage()["weekly"]["remaining_percent"] == 0
+    assert codex_chats.usage(force=True)["weekly"]["remaining_percent"] == 100
+    monkeypatch.setattr(codex_chats, "USAGE_TTL", 0)
+    assert codex_chats.usage()["weekly"]["remaining_percent"] == 97
+    assert len(calls) == 3
+
+
+# contract-test: tooling
+def test_expired_codex_window_is_never_used_as_a_current_reading(home, monkeypatch):
+    now = time.time()
+    monkeypatch.setattr(codex_chats, "_account_rate_limits", lambda: {
+        "primary": {"usedPercent": 100, "windowDurationMins": 10080, "resetsAt": now - 1},
+        "secondary": {"usedPercent": 11, "windowDurationMins": 300, "resetsAt": now + 60},
+    })
+    reading = codex_chats.usage()
+    assert "weekly" not in reading
+    assert reading["five_hour"]["remaining_percent"] == 89

@@ -21,7 +21,7 @@ Records (all private, under ~/.openmates/codex-chats, never in the repo):
                         Codex chats with the code they use for Claude chats.
 
 Usage: Codex writes its plan's rate-limit windows into every `token_count` event of its
-session files (~/.codex/sessions/**/rollout-*.jsonl); `usage` reads the newest one.
+session files (~/.codex/sessions/**/rollout-*.jsonl). Usage comes from the Codex account API.
 
 Commands:
   list                 Codex chats with live state (JSON).
@@ -33,10 +33,13 @@ Tests: scripts/tests/test_codex_chats.py
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
+import selectors
 import shlex
+import subprocess
 import tempfile
 import time
 import uuid
@@ -658,56 +661,98 @@ def type_into(chat_id: str, text: str, zellij=None, *, images: tuple[str, ...] =
 
 # ── Usage ────────────────────────────────────────────────────────────────────
 
-def _window(raw: Any, observed: float) -> dict[str, Any] | None:
-    if not isinstance(raw, dict) or not isinstance(raw.get("used_percent"), (int, float)):
-        return None
-    resets = raw.get("resets_at")
-    if not isinstance(resets, (int, float)) and isinstance(raw.get("resets_in_seconds"), (int, float)):
-        resets = observed + raw["resets_in_seconds"]
-    minutes = raw.get("window_minutes")
-    return {"used_percent": float(raw["used_percent"]), "remaining_percent": round(100 - float(raw["used_percent"]), 1),
-            "window_minutes": minutes if isinstance(minutes, int) else None,
-            "resets_at": datetime.fromtimestamp(resets, timezone.utc).isoformat(timespec="seconds")
-            if isinstance(resets, (int, float)) else None}
+USAGE_TTL = 240
+USAGE_TIMEOUT = 8
 
 
-def usage(newest: int = 20) -> dict[str, Any]:
-    """Remaining Codex plan usage from the newest rate-limit reading in the session files.
+def _account_rate_limits() -> dict:
+    """Ask the installed Codex app server for the signed-in account's limits without inference."""
+    init = {"id": 0, "method": "initialize",
+            "params": {"clientInfo": {"name": "openmates-usage", "version": "1.0"}}}
+    request = [{"method": "initialized"}, {"id": 1, "method": "account/rateLimits/read"}]
+    deadline = time.monotonic() + USAGE_TIMEOUT
+    with subprocess.Popen([codex_bin(), "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as proc, selectors.DefaultSelector() as selector:
+        selector.register(proc.stdout, selectors.EVENT_READ)
+        buffer = b""
+        try:
+            proc.stdin.write((json.dumps(init) + "\n").encode())
+            proc.stdin.flush()
+            while selector.select(max(0, deadline - time.monotonic())):
+                chunk = os.read(proc.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                buffer += chunk
+                while b"\n" in buffer:
+                    line, _, buffer = buffer.partition(b"\n")
+                    row = json.loads(line)
+                    if row.get("id") == 0:
+                        if "result" not in row:
+                            raise ValueError("Codex initialization failed")
+                        proc.stdin.write("".join(json.dumps(item) + "\n" for item in request).encode())
+                        proc.stdin.flush()
+                    if row.get("id") == 1:
+                        return row["result"]["rateLimits"]
+                if time.monotonic() >= deadline:
+                    break
+            raise TimeoutError("Codex did not return account limits")
+        finally:
+            proc.kill()
 
-    `weekly` is the longer window (Codex calls it secondary), `five_hour` the shorter one.
-    Readings come only from Codex's own events; with none yet the result says so.
-    """
-    files = sorted((codex_home() / "sessions").glob("**/rollout-*.jsonl"), key=lambda p: p.stat().st_mtime,
-                   reverse=True)[:newest] if (codex_home() / "sessions").is_dir() else []
-    best: tuple[float, dict[str, Any]] | None = None
-    for path in files:
-        for item in _rollout_lines(path):
-            payload = item.get("payload") or {}
-            limits = payload.get("rate_limits") if isinstance(payload, dict) else None
-            if not isinstance(limits, dict):
-                continue
-            try:
-                observed = datetime.fromisoformat(str(item.get("timestamp")).replace("Z", "+00:00")).timestamp()
-            except ValueError:
-                observed = path.stat().st_mtime
-            # Codex writes one reading per limit id; the "premium" one has no windows and
-            # hid an exhausted weekly limit (2026-11-27), so only readings with a window count.
-            if not any(_window(limits.get(key), observed) for key in ("primary", "secondary")):
-                continue
-            if best is None or observed > best[0]:
-                best = (observed, limits)
-    if best is None:
-        return {"engine": "codex", "known": False, "why": "no Codex rate-limit reading yet (no Codex turn has run)"}
-    observed, limits = best
-    windows = [w for w in (_window(limits.get("primary"), observed), _window(limits.get("secondary"), observed)) if w]
-    windows.sort(key=lambda w: w["window_minutes"] or 0)
-    result: dict[str, Any] = {"engine": "codex", "known": True,
-                              "observed_at": datetime.fromtimestamp(observed, timezone.utc).isoformat(timespec="seconds")}
-    if windows:
-        result["five_hour" if len(windows) > 1 else "weekly"] = windows[0]
-    if len(windows) > 1:
-        result["weekly"] = windows[-1]
-    return result
+
+def _live_windows(limits: dict, now: float) -> dict:
+    windows = {}
+    for key in ("primary", "secondary"):
+        raw = limits.get(key)
+        if not raw:
+            continue
+        used, duration, reset = raw.get("usedPercent"), raw.get("windowDurationMins"), raw.get("resetsAt")
+        if not isinstance(used, (int, float)) or not isinstance(duration, int):
+            continue
+        if not isinstance(reset, (int, float)) or reset <= now:
+            continue
+        name = "weekly" if duration >= 1440 else "five_hour"
+        windows[name] = {"used_percent": float(used), "remaining_percent": round(100 - used, 1),
+                         "window_minutes": duration,
+                         "resets_at": datetime.fromtimestamp(reset, timezone.utc).isoformat(timespec="seconds")}
+    if not windows:
+        raise ValueError("Codex returned no current rate-limit windows")
+    return windows
+
+
+def usage(*, force: bool = False) -> dict[str, Any]:
+    """Read live Codex limits, sharing a bounded cache and never gating on rollout history."""
+    path = state_dir() / "account-usage.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    requested = time.time()
+    with path.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            saved = json.loads(path.read_text())
+        except (OSError, ValueError):
+            saved = {}
+        now = time.time()
+        at = saved.get("at", 0)
+        data = saved.get("reading", {})
+        valid = all(datetime.fromisoformat(data[key]["resets_at"]).timestamp() > now
+                    for key in ("weekly", "five_hour") if key in data)
+        ttl = USAGE_TTL if data.get("known") else 30
+        if valid and (at >= requested or (not force and 0 <= now - at < ttl)):
+            return data
+        prior = data if valid and data.get("known") and 0 <= now - at < USAGE_TTL else {}
+        try:
+            limits = _account_rate_limits()
+            now = time.time()
+            data = {"engine": "codex", "known": True, **_live_windows(limits, now),
+                    "observed_at": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds")}
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            if prior:
+                return prior
+            data = {"engine": "codex", "known": False, "why": f"usage unavailable ({type(error).__name__})"}
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps({"at": now, "reading": data}))
+        temp.replace(path)
+        return data
 
 
 def exhausted_windows(reading: dict | None = None, now: datetime | None = None) -> list[str]:

@@ -395,7 +395,9 @@ def test_loop_brake_questions_are_deduplicated(root, monkeypatch):
     assert aq.send_with_loop_brake(args, root, chat) == "accepted"
     assert ci_triage_gate.already_asked(root, chat, brake)
     assert aq.send_with_loop_brake(args, root, chat) is None
-    assert calls == ["Retry the preview?"]
+    urgent = argparse.Namespace(command="ask", question="Roll back production?", dry_run=False)
+    assert aq.send_with_loop_brake(urgent, root, chat) == "accepted"
+    assert calls == ["Retry the preview?", "Roll back production?"]
 
 
 
@@ -495,3 +497,19 @@ def test_continuation_inherits_verified_authorization_for_the_same_scheduled_wor
     fresh = aq.send(args(question="Can you requeue the 19:00 AI test investigation?", dry_run=True),
                     root, successor, 100)
     assert fresh.startswith("❓")
+
+
+
+def test_flush_preserves_an_urgent_retry_enqueued_during_delivery(root, monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_AGENT_QUESTIONS", "https://example.org/hook")
+    aq.send(args(), root, "chat-1", 1, post=lambda **_: None, sleep=lambda _: None)
+
+    def send_while_flushing(**kwargs):
+        aq.send(args(question="Roll back production?", urgent=True), root, "chat-1", 400,
+                post=lambda **_: None, sleep=lambda _: None)
+        return {"message_id": "1"}
+
+    assert len(aq.flush(root, 400, post=send_while_flushing)) == 1
+    [retry] = aq._queue_lines(root)
+    assert retry["urgent"] and retry["asks"] == "Roll back production?"
+    assert len(aq.flush(root, 1000, post=lambda **_: {"message_id": "2"})) == 1

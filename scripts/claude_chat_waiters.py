@@ -281,6 +281,12 @@ def _scheduled_start_uses_codex(entry: dict, now: float) -> bool:
     return claude_weekly_model.queued_route(model, datetime.fromtimestamp(now, timezone.utc))[0] == "codex"
 
 
+def _codex_capacity_wait(entry: dict) -> bool:
+    # Recognize waits created before live readings replaced their stored reset dates.
+    return (entry.get("kind") == "timer"
+            and str(entry.get("on", "")).startswith("[chat lifecycle] Codex usage has reset."))
+
+
 def settle_timers(state: Path, now: float, usage: Callable[[], tuple[float, datetime]] | None = None,
                   log=lambda event: None) -> None:
     """Fire due timers; a due usage-checked timer whose weekly usage is still used up moves one hour later."""
@@ -289,8 +295,20 @@ def settle_timers(state: Path, now: float, usage: Callable[[], tuple[float, date
         data = _read_json(path)
         changed = False
         read: list = []  # one usage read per cycle, however many timers are due (the endpoint rate-limits)
+        codex_ready = None
         for key, entry in data.items():
-            if entry["kind"] != "timer" or entry.get("fired_at") or now < entry["timeout_at"]:
+            if entry["kind"] != "timer" or entry.get("fired_at"):
+                continue
+            if _codex_capacity_wait(entry):
+                if codex_ready is None:
+                    import codex_chats
+                    import claude_dispatch
+
+                    reading = codex_chats.usage()
+                    codex_ready = reading.get("known") and not claude_dispatch.codex_wait_reason(check_ready=False)
+                if not codex_ready:
+                    continue
+            elif now < entry["timeout_at"]:
                 continue
             if entry.get("usage_check") and not _scheduled_start_uses_codex(entry, now):
                 import claude_usage_guard  # noqa: E402  (sibling script)

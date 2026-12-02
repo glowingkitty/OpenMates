@@ -75,7 +75,7 @@ WEBHOOK_KEYS = ("DISCORD_WEBHOOK_AGENT_QUESTIONS", "DISCORD_WEBHOOK_DAILY_MEETIN
 RATE_LIMIT_SECONDS = 20 * 60
 QUEUE = Path("logs") / "agent-questions" / "queue.jsonl"
 QUEUE_RETRY_SECONDS = 5 * 60
-URGENT_WORDS = re.compile(r"\b(?:production|prod|outage|outages|down|release|releases|hotfix)\b", re.I)
+URGENT_WORDS = re.compile(r"\b(?:production|prod|outages?|incidents?|emergency|urgent|down|releases?|hotfix)\b", re.I)
 PUSH_LOG = Path("logs") / "agent-questions" / "pushes.jsonl"
 RETRY_DELAYS = (2.0, 5.0)
 MAX_CHARS = 1900  # per Discord message (limit 2000); longer pushes go out as several parts
@@ -333,15 +333,29 @@ def _write_queue(root: Path, entries: list[dict]) -> None:
     tmp.replace(path)
 
 
+def _queue_lock(root: Path, purpose: str):
+    lock = (root / QUEUE).with_suffix(f".{purpose}.lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    return lock.open("a")
+
+
 def enqueue(root: Path, entry: dict) -> None:
     """Hold one push for `flush` (rate-limited or undelivered); it is sent at entry['due']."""
-    _write_queue(root, [*_queue_lines(root), entry])
+    with _queue_lock(root, "queue") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _write_queue(root, [*_queue_lines(root), entry])
 
 
 def flush(root: Path, now: float, post: Callable[..., dict | None] = discord_webhook.post_message,
           sleep: Callable[[float], None] = time.sleep,
           post_files: Callable[..., dict | None] = discord_webhook.post_files) -> list[str]:
     """Send every queued push that is due; returns what was sent. Unconfirmed ones stay queued."""
+    with _queue_lock(root, "flush") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _flush(root, now, post, sleep, post_files)
+
+
+def _flush(root, now, post, sleep, post_files) -> list[str]:
     entries, kept, sent = _queue_lines(root), [], []
     for entry in entries:
         if float(entry.get("due", 0)) > now:
@@ -356,7 +370,7 @@ def flush(root: Path, now: float, post: Callable[..., dict | None] = discord_web
                 raise QuestionError("The queued icon or title does not match its push type.")
             validate_push(root, entry["chat_id"], now, entry["kind"], entry.get("asks", ""),
                           entry.get("recommendation", ""), entry.get("options") or [],
-                          entry.get("task", ""), entry.get("title", ""))
+                          entry.get("task", ""), entry.get("title", ""), urgent=bool(entry.get("urgent")))
             validate_rendered(entry["kind"], first.removeprefix(prefix))
         except (QuestionError, IndexError) as error:
             print(f"agent_question: skipped an invalid or answered queued push: {error}", file=sys.stderr)
@@ -388,7 +402,10 @@ def flush(root: Path, now: float, post: Callable[..., dict | None] = discord_web
                     options=entry.get("options") or [], task_id=entry.get("task", ""), kind=entry.get("kind", ""),
                     source="agent_question_queue")
         sent.append(message.splitlines()[0][:120])
-    _write_queue(root, kept)
+    with _queue_lock(root, "queue") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        # Another process may have queued an urgent retry while Discord was in flight.
+        _write_queue(root, [*kept, *_queue_lines(root)[len(entries):]])
     return sent
 
 
@@ -436,7 +453,7 @@ def record_push(root: Path, message: str, now: float, *, chat_id: str = "", titl
 
 
 def validate_push(root: Path, chat_id: str, now: float, kind: str, text: str, recommendation: str,
-                  options: list[str], task: str, title: str = "") -> None:
+                  options: list[str], task: str, title: str = "", *, urgent: bool = False) -> None:
     """Validate original intent before preparing proof, posting or recording a wait."""
     if kind == "done":
         if done_asks_user(text):
@@ -450,7 +467,7 @@ def validate_push(root: Path, chat_id: str, now: float, kind: str, text: str, re
         [option for raw in options if (option := discord_summary.clean_text(scrub(raw)))],
     ):
         raise QuestionError(problem)
-    if chat_id and push_decision_guard.already_answered(root, chat_id, text, task, now, PUSH_LOG):
+    if chat_id and not urgent and push_decision_guard.already_answered(root, chat_id, text, task, now, PUSH_LOG):
         raise QuestionError("Marco already answered or authorized this work. Use the existing decision.")
 
 
@@ -481,7 +498,9 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     title = os.environ.get("CLAUDE_CHAT_TITLE") or task_text
     limit = discord_summary.SUMMARY_MAX if kind == DONE else discord_summary.ASK_MAX
     options = getattr(args, "option", None) or []
-    validate_push(root, chat_id, now, args.command, text, recommendation, options, args.task or "", title)
+    urgent = is_urgent(args, text, recommendation)
+    validate_push(root, chat_id, now, args.command, text, recommendation, options, args.task or "", title,
+                  urgent=urgent)
     body = build_body(kind, text, recommendation, getattr(args, "paused_until", None) or "", title, options)
     rejections = rejection_count(root, chat_id, kind) if chat_id else discord_summary.MAX_REJECTIONS
     try:
@@ -519,8 +538,8 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
         raise QuestionError("CLAUDE_CODE_SESSION_ID is not set; cannot identify this chat")
     held = dict(message=message, chat_id=chat_id, kind=args.command, title=title, asks=text,
                 recommendation=recommendation, options=getattr(args, "option", None) or [], task=args.task or "",
-                links=links, queued_at=now)
-    if not args.force and not is_urgent(args, text, recommendation) and recently_sent(root, chat_id, now, kind):
+                links=links, queued_at=now, urgent=urgent)
+    if not args.force and not urgent and recently_sent(root, chat_id, now, kind):
         # Never dropped (owner, 23 Nov): held until the 20 minutes are over, then flush sends it.
         last = json.loads(marker_path(root, chat_id).read_text(encoding="utf-8"))
         due = float(last.get("ts", now)) + RATE_LIMIT_SECONDS
@@ -592,6 +611,8 @@ def send_with_loop_brake(args: argparse.Namespace, root: Path, chat_id: str) -> 
     """Send at most one question for an active cost cap (ci_triage_gate), including queued delivery."""
     import ci_triage_gate
 
+    if is_urgent(args, getattr(args, "question", ""), getattr(args, "recommendation", "") or ""):
+        return send(args, root, chat_id, time.time())
     brake = ci_triage_gate.active_brake(root, chat_id)
     if args.dry_run or args.command != "ask" or not brake:
         return send(args, root, chat_id, time.time())

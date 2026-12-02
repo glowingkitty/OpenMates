@@ -49,10 +49,19 @@ and archives the source chat. A stopped chat without a saved handover waits.
 The live voice call is exempt. The host can designate one already-running job
 to finish in the current weekly window. That designation expires at reset.
 
-Codex work waits when Codex is unavailable. When a rate-limit window reaches
-zero, the dispatcher sends a single short capacity notice and resumes queue
-draining after capacity returns. The usage guard stores its reading in
-`~/.cache/openmates/usage-guard/weekly-model.json`.
+Claude usage comes from the account endpoint, with a Claude Code statusline reading
+up to five minutes old available during endpoint errors. Codex usage comes from
+the local app server's account API and is shared for up to four minutes. A
+would-be usage refusal refreshes the provider immediately. The connector shows
+the age of each reading in `host_status`. Held starts and Codex chats waiting on
+a usage reset retry when current capacity returns.
+
+Marco can add `[override usage: reason]` to `start_chat` or `send_message` via the
+authenticated connector. The broker audits the reason. The override preserves
+the chosen engine and lets that chat continue through the reserve. The hard
+stop defaults to 5% remaining. Marco can set a different hard stop for the chat
+with `[usage floor: N%]`. The usage guard tells affected chats to stop safely
+when they reach that floor.
 
 Codex chats (`scripts/codex_chats.py`): `gpt-6.2-sol` by default, `gpt-6.2-astra` only
 when named, effort fixed at `medium`, opened as a tab of the `claude` zellij session with

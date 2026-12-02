@@ -536,6 +536,8 @@ def test_codex_start_keeps_scheduled_time_while_claude_is_low(tmp_path, monkeypa
     import claude_weekly_model
 
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path))
+    monkeypatch.setattr(claude_weekly_model, "current", lambda **_: claude_weekly_model.load())
+    monkeypatch.setattr(claude_weekly_model, "codex_used_up", lambda *args: "")
     now = datetime.fromtimestamp(NOW, timezone.utc)
     claude_weekly_model.update(96, now + timedelta(days=3), now, notify=lambda _: "")
     key = cw.add_start(tmp_path, {"verb": "start_chat", "args": {"model": "claude-opus-5-5"}},
@@ -543,3 +545,26 @@ def test_codex_start_keeps_scheduled_time_while_claude_is_low(tmp_path, monkeypa
     assert cw.due_starts(tmp_path, NOW + 59) == {}
     due = cw.due_starts(tmp_path, NOW + 60, usage=lambda: pytest.fail("asked for Claude usage"))
     assert list(due) == [key]
+
+
+
+def test_legacy_codex_wait_fires_before_its_old_reset_when_usage_recovers(tmp_path, monkeypatch):
+    import claude_dispatch
+    import codex_chats
+
+    live = {"known": True}
+    monkeypatch.setattr(codex_chats, "usage", lambda: live)
+    blocked = True
+
+    def wait_reason(**kwargs):
+        return "weekly reserve" if blocked else ""
+
+    monkeypatch.setattr(claude_dispatch, "codex_wait_reason", wait_reason)
+    key = cw.add(tmp_path, CHAT, "timer", lc.CODEX_RESET_MESSAGE, now=NOW, at=NOW + 48 * HOUR)
+    cw.settle_timers(tmp_path, NOW + 60)
+    data = cw._read_json(tmp_path / "registered.json")
+    assert "fired_at" not in data[key]
+    blocked = False
+    cw.settle_timers(tmp_path, NOW + 120)
+    data = cw._read_json(tmp_path / "registered.json")
+    assert data[key]["fired_at"] == NOW + 120
