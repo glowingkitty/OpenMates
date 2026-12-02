@@ -12,6 +12,7 @@ use super::*;
 mod checkpoint;
 #[cfg(test)]
 mod checkpoint_tests;
+mod dependency_checkpoint;
 mod document_search;
 mod folder_hydration;
 mod links;

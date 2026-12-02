@@ -408,7 +408,11 @@ impl Host {
                             "checkpoint requires current file revisions",
                         )
                     })?;
-                Ok(json!({"ok": true}))
+                let dependencies = tree.restore_reconciled_dependencies();
+                if let (Some(root), Some(user)) = (&dependencies, &self.cfg.run_user) {
+                    user.chown_tree(root);
+                }
+                Ok(json!({"ok": true, "dependencies_restored": dependencies.is_some()}))
             }
             _ if tree.needs_reconciliation && path != "/v1/sync-in" => Err(fail(
                 409,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -10,7 +11,9 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Any
 
-from backend.apps.ai.processing.project_file_tools import declines_project_file_work
+from backend.apps.ai.processing.project_file_tools import build_project_file_tools, declines_project_file_work
+
+logger = logging.getLogger(__name__)
 
 _PATH = r"(?:[\w-]+/)*(?:[\w-]+\.)+[A-Za-z][\w-]*"
 _NAMED_FILE = re.compile(rf"(?<![\w./\\-])`?(?P<path>{_PATH})`?(?![\w/\\-])")
@@ -45,6 +48,7 @@ PREFETCH_INSTRUCTIONS = (
     "It is an authorized read for the named file. Use its expected_base for an edit of that same path. "
     "For a small edit to this revision of the named file, prefer the old_text/new_text form "
     "of project_update_file. For larger multi-hunk edits, send a unified diff. "
+    "Apply the change by calling project_update_file and use its result before reporting success. "
     "Read again if the requested file differs, the result is incomplete, or a stale-base conflict occurs."
 )
 
@@ -95,6 +99,12 @@ class LiteralProjectEdit:
 
 def with_exact_replacement(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Offer search and replacement only when a complete authorized read is present."""
+    if not any(tool["function"]["name"] == "project_update_file" for tool in tools):
+        update = next(tool for tool in build_project_file_tools()
+                      if tool["function"]["name"] == "project_update_file")
+        # Fence mode keeps its normal creation flow. Once a named edit has an
+        # authorized base, it also needs the explicit edit tool.
+        tools = [*tools, update]
     result = []
     for tool in tools:
         function = tool["function"]
@@ -211,11 +221,20 @@ def named_edit_path(text: str) -> str | None:
     return path
 
 
-def _edit_prompt(request_data: Any) -> str:
+def _edit_prompt(request_data: Any, focus: dict[str, Any]) -> str:
     prompt = request_data.current_user_content or ""
     if "@ai-model:" in prompt or "@best-model:" in prompt:
         from backend.core.api.app.utils.override_parser import parse_overrides
         prompt = parse_overrides(prompt).cleaned_message
+    project_id = focus.get("project_id")
+    if isinstance(project_id, str) and project_id:
+        # A root read/write mention can precede the instruction in the
+        # composer. Its authority comes from the already verified active
+        # focus and live policy check, never from stripping the text.
+        prefix = f"@project:{project_id}:read_write"
+        head, separator, tail = prompt.lstrip().partition(prefix)
+        if not head and separator and tail and tail[0].isspace():
+            return tail.lstrip()
     return prompt
 
 
@@ -231,7 +250,7 @@ async def prefetch_named_edit(
     executor: Callable[..., Awaitable[dict[str, Any] | None]] | None = None,
 ) -> NamedProjectRead | None:
     """Attach transient read data only to the current user turn, without inventing a model tool call."""
-    path = named_edit_path(_edit_prompt(request_data))
+    path = named_edit_path(_edit_prompt(request_data, focus))
     if not path or not history or history[-1].get("role") != "user":
         return None
     text = history[-1].get("content")
@@ -275,9 +294,11 @@ async def apply_exact_literal_edit(
     if (focus.get("specialist_focus_id")
             or not _DEFAULT_PROJECT_INSTRUCTION.fullmatch(focus.get("instruction") or "")
             or request_data.project_focus_documents or request_data.project_context_documents):
+        logger.info("%s [project_edit] route=model reason=project_guidance", log_prefix)
         return None
-    replacement = exact_literal_edit(_edit_prompt(request_data), read)
+    replacement = exact_literal_edit(_edit_prompt(request_data, focus), read)
     if replacement is None:
+        logger.info("%s [project_edit] route=model reason=nonliteral_or_ambiguous_request", log_prefix)
         return None
     from backend.apps.ai.processing.project_code_fence_commit import whole_file_patch
     from backend.apps.ai.processing.project_sandbox_executor import run_project_tool_in_sandbox
@@ -292,8 +313,10 @@ async def apply_exact_literal_edit(
             project_id=focus["project_id"], team_id=focus.get("team_id"),
         )
     except ProjectWriteAuthorizationError:
+        logger.info("%s [project_edit] route=model reason=write_authorization", log_prefix)
         return None
     if policy["write_mode"] != "apply_and_show":
+        logger.info("%s [project_edit] route=model reason=project_write_policy", log_prefix)
         return None
     result = await run_project_tool_in_sandbox(
         request_data=request_data, dispatch_focus=focus, operation="update_file",

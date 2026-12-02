@@ -617,9 +617,11 @@ assertions:
   must: Activating hosted Project focus starts a sandbox in the background without requesting the key. After about 8 to 10
     idle minutes, a checkpoint-capable sandbox encrypts its loaded working state with a key derived from the Project key
     and is deleted with its key and plaintext. OpenMates keeps one current encrypted checkpoint. The bounded bundle can
-    retain committed text, extracted PDF pages and previously fetched media. A new sandbox needs a fresh device grant
+    retain committed text, extracted PDF pages, previously fetched media and a bounded npm installation matching the
+    committed package manifest and lockfile. A new sandbox needs a fresh device grant
     and must reconcile committed heads before using restored files. It fetches changed heads and bodies outside the bundle
-    when needed. Unloaded audio and video remain placeholders. A sandbox is never paused. The
+    when needed. It can reuse the saved npm installation after it verifies that the package manifest and lockfile are
+    still current. Unloaded audio and video remain placeholders. A sandbox is never paused. The
     maximum lifetime is 4 hours, with an opt-in of up to 24 hours per job, and the server kills orphans and expired sandboxes.
   depends_on:
   - models.ProjectKeyWrapper

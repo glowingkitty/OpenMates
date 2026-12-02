@@ -6,10 +6,29 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.apps.ai.processing.project_file_tools import build_project_file_tools
 from backend.apps.ai.processing.project_edit_prefetch import (
-    NamedProjectRead, ProjectModelTiming, exact_literal_edit, named_edit_path, prefetch_named_edit,
+    NamedProjectRead, ProjectModelTiming, _edit_prompt, exact_literal_edit, named_edit_path, prefetch_named_edit,
     replacement_patch, with_exact_replacement,
 )
+
+
+@pytest.mark.parametrize(("mention", "recognized"), [
+    ("@project:11111111-1111-4111-8111-111111111111:read_write", True),
+    ("@project:11111111-1111-4111-8111-111111111111:read", False),
+    ("@project:22222222-2222-4222-8222-222222222222:read_write", False),
+])
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+def test_exact_edit_accepts_only_the_verified_writable_root_project_mention(mention, recognized):
+    edit = 'Read index.html and change its existing h1 from "Old" to "New".'
+    request = SimpleNamespace(current_user_content=f"@ai-model:gemini-3.8-flash {mention} {edit}")
+    focus = {"project_id": "11111111-1111-4111-8111-111111111111"}
+    read = NamedProjectRead("index.html", "a" * 64, "<h1>Old</h1>")
+    actual = exact_literal_edit(_edit_prompt(request, focus), read)
+    if recognized:
+        assert actual and actual.text == "<h1>New</h1>"
+    else:
+        assert actual is None
 
 
 @pytest.mark.parametrize(("prompt", "path"), [
@@ -108,6 +127,18 @@ def test_exact_replacement_uses_current_hash_and_preserves_no_final_newline():
     assert '+replace this\n\\ No newline at end of file\n' in patch
     with pytest.raises(ValueError, match="current base hash"):
         replacement_patch(read, {**args, "expected_base": "b" * 64})
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+def test_prefetched_root_file_can_be_edited_when_fence_mode_omits_the_update_tool():
+    original = build_project_file_tools(code_fences=True)
+    declared = {tool["function"]["name"] for tool in original}
+    assert "project_update_file" not in declared and "project_create_file" not in declared
+    with_prefetch = with_exact_replacement(original)
+    assert {tool["function"]["name"] for tool in with_prefetch} == declared | {"project_update_file"}
+    update = next(tool["function"] for tool in with_prefetch if tool["function"]["name"] == "project_update_file")
+    assert set(update["parameters"]["required"]) == {"path", "expected_base"}
+    assert {"old_text", "new_text", "patch"} <= set(update["parameters"]["properties"])
 
 
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs

@@ -4,6 +4,89 @@ use super::{json, seal};
 use crate::crypto::media::{MEDIA_ENCRYPTION_V2, encrypt_media_v2};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
+// contract-test: supporting surface=rest_api assertions=projects.sandbox.lifetime
+#[test]
+fn checkpoint_restores_bounded_npm_dependencies_only_for_current_matching_lock() {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    let package = r#"{"name":"fixture","dependencies":{"tiny":"1.0.0"}}"#;
+    let lock = r#"{"packages":{"":{"name":"fixture"},"node_modules/tiny":{"version":"1.0.0"}}}"#;
+    let installed = r#"{"packages":{"node_modules/tiny":{"version":"1.0.0"}}}"#;
+    let tracked = [("package.json", package), ("package-lock.json", lock)];
+    let old_dir = tempfile::tempdir().unwrap();
+    let mut old = new_tree(old_dir.path());
+    let heads: Vec<_> = tracked
+        .iter()
+        .map(|(path, text)| head(path, text, 1))
+        .collect();
+    assert_eq!(old.apply_heads(&heads).written, 2);
+    let modules = old_dir.path().join("node_modules");
+    fs::create_dir_all(modules.join(".bin")).unwrap();
+    fs::create_dir_all(modules.join("tiny")).unwrap();
+    fs::write(modules.join(".package-lock.json"), installed).unwrap();
+    fs::write(modules.join("tiny/cli.js"), "module.exports = 42;").unwrap();
+    symlink("../tiny/cli.js", modules.join(".bin/tiny")).unwrap();
+    let ciphertext = old.checkpoint().unwrap();
+    assert!(!ciphertext.contains("module.exports"));
+
+    let links = tracked.map(|(path, _)| json!({
+        "item_type": "embed",
+        "project_item_id": embed_id(path),
+        "target_id_encrypted": seal(&embed_id(path), &project_key()).unwrap(),
+        "encrypted_metadata": seal(&json!({"path": path, "source": "hosted"}).to_string(), &project_key()).unwrap(),
+    }));
+    for changed in [false, true] {
+        let fresh_dir = tempfile::tempdir().unwrap();
+        let mut fresh = new_tree(fresh_dir.path());
+        assert_eq!(fresh.restore_checkpoint(&ciphertext).unwrap(), 2);
+        assert!(!fresh_dir.path().join("node_modules").exists());
+        assert!(fresh.restore_reconciled_dependencies().is_none());
+        fresh.checkpoint_manifest(&json!(links)).unwrap();
+        let revision = if changed {
+            assert_eq!(
+                fresh
+                    .apply_heads(&[head("package-lock.json", "{}", 2)])
+                    .written,
+                1
+            );
+            2
+        } else {
+            1
+        };
+        fresh
+            .accept_checkpoint_heads(
+                &json!({embed_id("package.json"): 1, embed_id("package-lock.json"): revision}),
+            )
+            .unwrap();
+        if changed {
+            assert!(fresh.restore_reconciled_dependencies().is_none());
+            assert!(!fresh_dir.path().join("node_modules").exists());
+        } else {
+            let restored = fresh.restore_reconciled_dependencies().unwrap();
+            assert_eq!(
+                fs::read_to_string(restored.join(".bin/tiny")).unwrap(),
+                "module.exports = 42;"
+            );
+        }
+    }
+
+    symlink("../../package.json", modules.join(".bin/escape")).unwrap();
+    assert!(
+        old.checkpoint().is_ok(),
+        "an unsafe install must not prevent saving Project files"
+    );
+    let new_dir = tempfile::tempdir().unwrap();
+    let mut fresh = new_tree(new_dir.path());
+    fresh
+        .restore_checkpoint(&old.checkpoint().unwrap())
+        .unwrap();
+    assert!(
+        fresh.pending_dependencies.is_none(),
+        "an escaping link excludes the installation"
+    );
+}
+
 // contract-test: supporting surface=rest_api assertions=projects.sandbox.lifetime,projects.keys.sandbox-sealed-handover
 #[test]
 fn checkpoint_restores_working_text_only_with_a_matching_project_and_chat_key_scope() {

@@ -564,6 +564,15 @@ project_sandbox_media:
     output: encrypted_mp4
     transcription_started: false
 project_sandbox_checkpoints:
+- id: restore-an-installed-package-with-a-matching-lockfile
+  input:
+    installed_package: is-number@7.0.0
+    package_manifest_changed: false
+    lockfile_changed: false
+  expect:
+    bundle_encrypted: true
+    package_runs_offline_after_reopen: true
+    server_plaintext: absent
 - id: restore-tracked-text-after-idle
   input:
     idle_minutes: 8

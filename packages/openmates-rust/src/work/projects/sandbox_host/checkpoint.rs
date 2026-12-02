@@ -1,4 +1,5 @@
 //! Authenticated working-state checkpoints shared by successive Project sandboxes.
+use super::dependency_checkpoint::DependencyCheckpoint;
 use super::media::{MediaPlaceholder, SavedMedia};
 use super::tree::{Entry, ProjectTree};
 use super::*;
@@ -10,6 +11,7 @@ const FORMAT_CONTEXT: &[u8] = b"openmates-project-sandbox-checkpoint-v1";
 const MAX_CHECKPOINT_PLAINTEXT: usize = 40 * 1024 * 1024;
 const MAX_CHECKPOINT_WIRE: usize = 56 * 1024 * 1024;
 const MAX_MEDIA_CACHE_BYTES: usize = 18 * 1024 * 1024;
+const MAX_DEPENDENCY_CACHE_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
 struct Checkpoint {
@@ -17,6 +19,8 @@ struct Checkpoint {
     files: BTreeMap<String, SavedFile>,
     #[serde(default)]
     media: BTreeMap<String, SavedMedia>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dependencies: Option<DependencyCheckpoint>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -80,6 +84,7 @@ impl ProjectTree {
             }
         }
         let mut budget = remaining.min(MAX_MEDIA_CACHE_BYTES);
+        let media_budget = budget;
         let mut media = BTreeMap::new();
         for (path, entry) in &self.media {
             if budget == 0 {
@@ -93,11 +98,20 @@ impl ProjectTree {
                 media.insert(path.clone(), saved);
             }
         }
+        let dependency_budget = remaining
+            .saturating_sub(media_budget - budget)
+            .min(MAX_DEPENDENCY_CACHE_BYTES);
+        let dependencies =
+            DependencyCheckpoint::capture(self, dependency_budget).filter(|dependencies| {
+                checkpoint_entry_bytes("dependencies", dependencies)
+                    .is_ok_and(|size| size <= dependency_budget)
+            });
         let plaintext = Zeroizing::new(
             serde_json::to_vec(&Checkpoint {
                 version: FORMAT_VERSION,
                 files,
                 media,
+                dependencies,
             })
             .map_err(|_| Error::Protocol)?,
         );
@@ -170,8 +184,16 @@ impl ProjectTree {
         }
         self.files = files;
         self.media = media;
+        self.pending_dependencies = snapshot.dependencies;
         self.needs_reconciliation = true;
         Ok(self.files.len() + self.media.len())
+    }
+
+    pub(super) fn restore_reconciled_dependencies(&mut self) -> Option<std::path::PathBuf> {
+        if self.needs_reconciliation {
+            return None;
+        }
+        self.pending_dependencies.take()?.restore(self)
     }
 }
 

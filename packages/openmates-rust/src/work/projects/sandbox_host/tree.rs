@@ -50,6 +50,7 @@ pub struct ProjectTree {
     pub(super) hydrated: bool,
     /// Loaded checkpoint must be checked against the current encrypted manifest.
     pub(super) needs_reconciliation: bool,
+    pub(super) pending_dependencies: Option<super::dependency_checkpoint::DependencyCheckpoint>,
 }
 
 impl ProjectTree {
@@ -70,6 +71,7 @@ impl ProjectTree {
             links: BTreeMap::new(),
             hydrated: false,
             needs_reconciliation: false,
+            pending_dependencies: None,
         })
     }
 
