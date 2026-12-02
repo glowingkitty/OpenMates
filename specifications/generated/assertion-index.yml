@@ -166548,7 +166548,7 @@ assertions:
     current_direct_proof: false
   projects.files.search-scoped:
     specification: feature.projects@2
-    fingerprint: 1af5bede0004fb83ccd31997e1335af6117f99982ed329c1db186f8b750ecf2c
+    fingerprint: bff68e0d5c37ab269dbb3befc73a88c8fd231f93f097ef75c7d334ac6e35ce62
     direct_tests: []
     supporting_tests:
     - &id21041
@@ -166903,7 +166903,7 @@ assertions:
     current_direct_proof: false
   projects.files.search-consistent:
     specification: feature.projects@2
-    fingerprint: 623525a5882d5628160bf347fd247a11b82bbfdcbba1ea3cd0df03c5be818826
+    fingerprint: 45989a62f722d0fa808ea8f1ef7f4888cb5fb6b319474c868e0cd491b52185c8
     direct_tests:
     - &id21090
       path: frontend/apps/web_app/tests/projects-readme-focus.spec.ts
@@ -167320,7 +167320,7 @@ assertions:
     current_direct_proof: false
   projects.files.executor-wait:
     specification: feature.projects@2
-    fingerprint: 18a6368ad62487ae98e22096333588c8e3994c68cfa14c2445660bf1015b19e4
+    fingerprint: a92006cddc68300aa9a0fda0f5343c6365fd25f2f3bc0ff0b3e132a345e7ad7a
     direct_tests: []
     supporting_tests:
     - &id21137
@@ -167411,7 +167411,7 @@ assertions:
     current_direct_proof: false
   projects.files.executor-answers:
     specification: feature.projects@2
-    fingerprint: 471ea065a496ce26e6829e727b78ef57fbabde73d8053f1dc28da299f8c2ac17
+    fingerprint: 640069d9ecfc542d524cd1cfbdf17c12e2914211e347c9c81fba11683638afea
     direct_tests: []
     supporting_tests:
     - &id21148
@@ -167437,7 +167437,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-deadlines:
     specification: feature.projects@2
-    fingerprint: 195b479eedb4dc74bba3c31fa28d0411a8c0f45df4d1c34e62c395756419a0c0
+    fingerprint: 6331e6416e7c67e96dfed1868e36bbc4a24694a1fd9f6acd1f2aae6f20b8dba2
     direct_tests: []
     supporting_tests:
     - &id21150
@@ -167507,7 +167507,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-email:
     specification: feature.projects@2
-    fingerprint: b7deb40d61c8bc32cabcddfb1dee97704de82d021448423608d835b0ff8850e7
+    fingerprint: c8696182ca00fb6669640d6f68f1a994a61365ba3a84bb282625518da7757f34
     direct_tests: []
     supporting_tests:
     - &id21158
@@ -167563,7 +167563,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-expiry:
     specification: feature.projects@2
-    fingerprint: 77f6da772ce8b777f2dfd949da4b7a66b58baf964bf70abf954837d777dc4c3c
+    fingerprint: c489d39dbd1fca89353932e3068107604d69a5b324dd5eaf85aed1fe97ea6a64
     direct_tests: []
     supporting_tests:
     - &id21164
@@ -167588,7 +167588,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-result-reconciliation:
     specification: feature.projects@2
-    fingerprint: 9c2181811830d462fd81089d48d6df231f40954396f29689295bc6a93d746e12
+    fingerprint: e31ca575e23f0d3f96697ab738737a3b1a0ddf1ac54150968e13bdb352cfd33d
     direct_tests: []
     supporting_tests:
     - &id21166
@@ -167630,7 +167630,7 @@ assertions:
     current_direct_proof: false
   projects.files.short-write-turn:
     specification: feature.projects@2
-    fingerprint: 089d80629557c563245d1243d1e757394dd8df5d38a0b6372692007f243f8da1
+    fingerprint: 3fd8c9fde9f5839016cfff4a256e7b7614410a74d2e679cd619784865836ecae
     direct_tests: []
     supporting_tests:
     - &id21170
@@ -167648,7 +167648,7 @@ assertions:
     current_direct_proof: false
   projects.files.hosted-ciphertext-commit:
     specification: feature.projects@2
-    fingerprint: 34856355d71a4a8fbdd3b6c78f61fdba3cf9555293f3bbecd9f7057f0a36ccc9
+    fingerprint: b70fced5e33b5907414de54a59285539d16a786a09c3b01b92ad8fc3eef52dbf
     direct_tests:
     - &id21179
       path: backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
@@ -168034,7 +168034,7 @@ assertions:
     current_direct_proof: false
   projects.files.no-server-decryption-authority:
     specification: feature.projects@2
-    fingerprint: 6a90f3d74cb70a14188336b2d16078153f730628b1f37f8fc777074d8c82fab7
+    fingerprint: dd0fdd8b218db7ce606abec90e2cd4dfb91d5035e918262e32b3339af4127a1a
     direct_tests:
     - &id21233
       path: backend/tests/test_embed_version_routes.py
@@ -168586,7 +168586,7 @@ assertions:
     current_direct_proof: false
   projects.files.commit-replay:
     specification: feature.projects@2
-    fingerprint: 732e66c7395d80182f594d393964ac41e8d24d4caae1b7cb886b1e7052d08d27
+    fingerprint: 70a1b4017ee712031e1a9a12ed5cee7376059c93d3fc61df1417d715e861b03c
     direct_tests:
     - &id21296
       path: backend/tests/test_embed_version_routes.py
@@ -168653,7 +168653,7 @@ assertions:
     current_direct_proof: false
   projects.files.expected-base:
     specification: feature.projects@2
-    fingerprint: d32a449e428cab87cdec0004b79a2839f9915adec3909dd6825cc9ec82595df1
+    fingerprint: d2995fe0e486f0b64e5439f321e6399b09de7eb95110f9051da739d58b20a39a
     direct_tests:
     - &id21304
       path: frontend/apps/web_app/tests/cli-native-remote-access-host.spec.ts
@@ -168761,7 +168761,7 @@ assertions:
     current_direct_proof: false
   projects.files.exact-patch:
     specification: feature.projects@2
-    fingerprint: 247bfa6b8eff69289b52ef43e08f849d08d9c440bec7b3eb0e33ba6e54267e87
+    fingerprint: ea2c67809c277b9765a70279696137533913d2e9cd3fda3b4d9f10cc158cbfd8
     direct_tests:
     - &id21316
       path: frontend/apps/web_app/tests/cli-project-file-chat.spec.ts
@@ -168900,7 +168900,7 @@ assertions:
     current_direct_proof: false
   projects.files.automatic-recovery:
     specification: feature.projects@2
-    fingerprint: f15391b411b8d328d3a0b4a14ffe80522e9f69e182b506d3fdf643680ebfef37
+    fingerprint: b09aae498ad0a0714a79e9b198c948ddf55e21ffa21ba285d24cd23816a8a2f7
     direct_tests: []
     supporting_tests:
     - &id21329
@@ -168918,7 +168918,7 @@ assertions:
     current_direct_proof: false
   projects.files.conflict-decision:
     specification: feature.projects@2
-    fingerprint: 685c21ccab8738267d10d15012bc6823c2c61ec021d7f450bd4bdfbbbe2c78b1
+    fingerprint: 0f86716c85eb6321174689fe90a64f473157dc2bc885ff6e993747f52c428bf9
     direct_tests: []
     supporting_tests:
     - &id21330
@@ -168936,7 +168936,7 @@ assertions:
     current_direct_proof: false
   projects.files.recovery-authorization:
     specification: feature.projects@2
-    fingerprint: 10bdf5720904cb57accf86768fb666e52601e560d836d53460259481376eef35
+    fingerprint: fa205b8f14e758fb16125999f23e39a07a3b775a976cc7458fb8bd0f6d600278
     direct_tests:
     - &id21331
       path: backend/tests/test_embed_version_routes.py
@@ -168986,7 +168986,7 @@ assertions:
     current_direct_proof: false
   projects.files.concurrent-chat-safety:
     specification: feature.projects@2
-    fingerprint: 0bc75db1ad7741f18ca957372b8c641cf7a781438bd9457242a21e65941b1694
+    fingerprint: de38b22839fa2597414f7fb510654da5551428011644b141d6be78366063bf7f
     direct_tests:
     - &id21336
       path: backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
@@ -169226,7 +169226,7 @@ assertions:
     current_direct_proof: false
   projects.files.write-policy-setup:
     specification: feature.projects@2
-    fingerprint: 5ce013cc0b3e66a7aa7533a7af1291ee5df3ab959d6a15c99e6cf5bcbbc839f5
+    fingerprint: cbe4b7b9740c519b6124c7701d2b366a4f8468fcebfb6a439829f5b4b0e01fd8
     direct_tests:
     - &id21369
       path: backend/tests/test_project_write_authorization.py
@@ -169365,7 +169365,7 @@ assertions:
     current_direct_proof: false
   projects.files.write-policy-enforcement:
     specification: feature.projects@2
-    fingerprint: 70e077a8c706f94d9ab505cce208d20cb70e61d74946e8f2a12b6f7b7019d79d
+    fingerprint: a4f655be6d0d140d282dc82f40c05c94ea18d80ccd53a641b1dd96f710f9c55a
     direct_tests:
     - &id21385
       path: backend/tests/test_commit_embed_revision_handler.py
@@ -169643,7 +169643,7 @@ assertions:
     current_direct_proof: false
   projects.focus.default-owned:
     specification: feature.projects@2
-    fingerprint: a3d936dfde75602b9011fc9c69fbd1ba85f29488c15747821bb483805eb4bd6f
+    fingerprint: d5197e703deb41dcd24c91ee03ec7260af5c7a53b6ef286e0033b042ee7a4b28
     direct_tests:
     - &id21418
       path: backend/tests/test_project_write_authorization.py
@@ -169800,7 +169800,7 @@ assertions:
     current_direct_proof: false
   projects.focus.existing-instructions:
     specification: feature.projects@2
-    fingerprint: bb9c98347836b06cd205a80f22a2d5f3ae6e43d4f2712e805cd9efbc671ea32d
+    fingerprint: 932a7e706da669acc5c9316240f54e7891730453fa72224a71c9b9ca24ab7f00
     direct_tests: []
     supporting_tests:
     - &id21436
@@ -169842,7 +169842,7 @@ assertions:
     current_direct_proof: false
   projects.focus.mention-activation:
     specification: feature.projects@2
-    fingerprint: 587f641e6336418d4e2706fc1e4c7c828babf48d4a7bdf9835c270b4b0bbcb18
+    fingerprint: 6b92d6fff8318fec307e8d9d02d0d8aefc56c2a3e20e2ac062fa9c581779dac0
     direct_tests:
     - &id21444
       path: frontend/apps/web_app/tests/projects-chat-file-executor.spec.ts
@@ -169896,7 +169896,7 @@ assertions:
     current_direct_proof: false
   projects.focus.inferred-consent:
     specification: feature.projects@2
-    fingerprint: 1a10e69f34934191206bacd7a8c0012407418442adb9edc032dc6e912883c210
+    fingerprint: 9a08bd1ab380ede0b11a859c5e856438cf6cc26f7ba8253a50fb52aa20253e95
     direct_tests:
     - &id21486
       path: backend/tests/test_project_focus_requests.py
@@ -170463,7 +170463,7 @@ assertions:
     current_direct_proof: false
   projects.focus.mention-history:
     specification: feature.projects@2
-    fingerprint: a937403bb950848e0b08e19953600713734cfc33c12854bf49ea61151f847af5
+    fingerprint: 2aa322810989a7cfee473c45c74b6184d3fa5d455dec5058f6323b460a4beec9
     direct_tests:
     - &id21523
       path: frontend/apps/web_app/tests/projects-chat-file-executor.spec.ts
@@ -170482,7 +170482,7 @@ assertions:
     current_direct_proof: false
   projects.focus.specialists-at-start:
     specification: feature.projects@2
-    fingerprint: 4f199ae2a21ee9a6b6e775f2b0af50bf8c08dd380878fc5890b08dc1d828c7f2
+    fingerprint: f757adbb7039f536f317e63598b7802b8e29399842ec0d8f52c4ab05f7c05940
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -170490,7 +170490,7 @@ assertions:
     current_direct_proof: false
   projects.files.chat-focus-required:
     specification: feature.projects@2
-    fingerprint: 5fca2c4e8afc417094c7a6185315e2702e6cba39c395fd9d2fcc27047281eff9
+    fingerprint: bb5a1ebd8763bef9895ef8730c2365a080fc7d6a584879c552704d4421b02a7b
     direct_tests:
     - &id21524
       path: backend/tests/test_commit_embed_revision_handler.py
@@ -171992,7 +171992,7 @@ assertions:
     current_direct_proof: false
   projects.sandbox.target-first:
     specification: feature.projects@2
-    fingerprint: c0ba0209d16e9e17910def08848a36dece9ad49db04549433bc1004ac81cb8f8
+    fingerprint: 193ca90945f4ad018da5ec767d04acbe629e86c6cd7d64b7ee45b2d6f1618235
     direct_tests: []
     supporting_tests:
     - &id21719
@@ -172086,7 +172086,7 @@ assertions:
     current_direct_proof: false
   projects.sandbox.lifetime:
     specification: feature.projects@2
-    fingerprint: 13206aed289531154a513644257815ecb16d07182f29f3e0cba72386263d75a6
+    fingerprint: 2091f7969d2b9f7958a2e91e8157dc46c34cfd30a1d56742015267dbfe272692
     direct_tests:
     - &id21727
       path: backend/tests/test_e2b_project_sandbox_listing.py
@@ -173339,7 +173339,7 @@ assertions:
     current_direct_proof: false
   projects.surface.semantic-parity:
     specification: feature.projects@2
-    fingerprint: 602b3555af071137e860a9c7b6691786fc4aab4b45074b2c5844eab5b531eca5
+    fingerprint: 6cf43941a00b8333f2bedcae59d1d265d2f6eb98d27579223e22e0bc9cae88a7
     direct_tests:
     - &id21933
       path: frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts

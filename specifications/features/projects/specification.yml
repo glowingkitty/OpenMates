@@ -577,7 +577,9 @@ assertions:
     access first, so a read or edit can finish before unrelated file bodies arrive. The sandbox decrypts the Project
     links and selects the required bodies. An authorized complete read can supply the selected model with the file and base
     hash before its first answer call. A small edit can provide exact old and new text in place of a diff. The old text must
-    match exactly once and the same base and permission checks apply. The wider working tree remains available when needed.
+    match exactly once and the same base and permission checks apply. After the named operation finishes, an authorized
+    active sandbox can load the remaining files in the background. The background work checks the activation and sandbox
+    identity again and stops at the ordinary Project size limit.
   depends_on:
   - examples.project_file_freshness
 - id: projects.sandbox.media-loading
@@ -607,8 +609,10 @@ assertions:
   type: privacy
   must: Activating hosted Project focus starts a sandbox in the background without requesting the key. After about 8 to 10
     idle minutes, a checkpoint-capable sandbox encrypts its loaded working state with a key derived from the Project key
-    and is deleted with its key and plaintext. OpenMates keeps one current encrypted checkpoint. A new sandbox needs a
-    fresh device grant and must reconcile committed heads before using restored files. A sandbox is never paused. The
+    and is deleted with its key and plaintext. OpenMates keeps one current encrypted checkpoint. The bounded bundle can
+    retain committed text, extracted PDF pages and previously fetched media. A new sandbox needs a fresh device grant
+    and must reconcile committed heads before using restored files. It fetches changed heads and bodies outside the bundle
+    when needed. Unloaded audio and video remain placeholders. A sandbox is never paused. The
     maximum lifetime is 4 hours, with an opt-in of up to 24 hours per job, and the server kills orphans and expired sandboxes.
   depends_on:
   - models.ProjectKeyWrapper

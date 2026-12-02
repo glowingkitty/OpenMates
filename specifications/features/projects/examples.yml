@@ -549,6 +549,17 @@ project_sandbox_checkpoints:
     device_grant: fresh
     fetched_heads: [notes/changed-later.txt]
     previous_committed_edit: restored
+- id: restore-loaded-media-and-pdf-pages
+  input:
+    loaded_files: [reports/quarter.pdf, clips/intro.mp4]
+    changed_after_shutdown: [clips/unused.mp4]
+  expect:
+    saved_checkpoint: ciphertext
+    device_grant: fresh
+    fetched_heads: [clips/unused.mp4]
+    duplicate_media_downloads: 0
+    pdf_page_matches_available: true
+    unopened_clips: [clips/unused.mp4]
 project_item_links:
 - id: link-supported-objects
   input:
