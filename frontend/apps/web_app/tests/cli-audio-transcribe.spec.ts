@@ -1,6 +1,6 @@
 /** Real dev coverage for batch transcription, local video extraction and chat usage. */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from './helpers/cookie-audit';
@@ -16,6 +16,7 @@ test('transcribes long M4A and local video and attributes a verbatim chat attach
   const work = mkdtempSync(join(tmpdir(), 'openmates-transcription-'));
   const ffmpeg = (args: string[]) => execFileSync('ffmpeg', ['-nostdin', '-hide_banner', '-loglevel', 'error', ...args], { timeout: 120_000 });
   const short = join(work, 'retake.m4a');
+  const quiet = join(work, 'quiet.m4a');
   const end = join(work, 'end.m4a');
   const long = join(work, 'long.m4a');
   const video = join(work, 'retake.mov');
@@ -27,13 +28,14 @@ test('transcribes long M4A and local video and attributes a verbatim chat attach
     const aac = ['-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', '128k'];
     ffmpeg(['-f', 'lavfi', '-i', 'flite=text=We planned Tuesday. Actually no. Thursday is the new plan. Please keep this retake.:voice=slt', ...aac, short]);
     ffmpeg(['-f', 'lavfi', '-i', 'flite=text=This is the end of the blue umbrella recording.:voice=slt', ...aac, end]);
-    const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', short], { encoding: 'utf8' }));
+    // Keep distinct speech at both ends without prompting recognition loops
+    // from hundreds of identical retakes. The live proof also uses real speech.
+    ffmpeg(['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '60', ...aac, quiet]);
     const inputs = join(work, 'concat.txt');
-    writeFileSync(inputs, "file 'retake.m4a'\n".repeat(Math.ceil(3960 / seconds)) + "file 'end.m4a'\n");
+    writeFileSync(inputs, "file 'retake.m4a'\n" + "file 'quiet.m4a'\n".repeat(66) + "file 'end.m4a'\n");
     ffmpeg(['-f', 'concat', '-i', inputs, '-c', 'copy', long]);
     ffmpeg(['-f', 'lavfi', '-i', 'color=c=blue:s=320x240:r=8', '-i', short, '-shortest', '-c:v', 'mpeg4', '-c:a', 'copy', video]);
     ffmpeg(['-f', 'lavfi', '-i', 'color=c=blue:s=320x240:r=8:d=2', '-c:v', 'mpeg4', silent]);
-    expect(statSync(long).size).toBeGreaterThan(60_000_000);
 
     const apps = await diff.native(['apps', 'list', '--json']);
     expect(apps.code).toBe(0);

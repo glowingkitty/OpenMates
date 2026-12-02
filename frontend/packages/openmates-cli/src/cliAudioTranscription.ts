@@ -80,6 +80,9 @@ ${RATE} credits per started minute.`);
     console.log(JSON.stringify({ ...result, output }, null, 2));
   } else {
     if (!output) process.stdout.write(result.transcript);
+    if (!output && process.stdout.isTTY && process.stderr.isTTY && result.transcript && !result.transcript.endsWith("\n")) {
+      process.stderr.write("\n");
+    }
     process.stderr.write(`${result.credits_per_started_minute} credits per started minute.\n`);
   }
 }
