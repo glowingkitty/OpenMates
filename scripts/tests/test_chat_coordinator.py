@@ -34,6 +34,17 @@ def test_records_requests_without_prompt_history_and_keeps_original_queue_time(t
     assert path.stat().st_mode & 0o777 == 0o600
 
 
+def test_late_queued_reply_preserves_slot_launch(tmp_path):
+    path = tmp_path / "status.json"
+    args = {"title": "Fix settings", "prompt": "Check the settings"}
+    state.record_request("start_chat", args, f"Started queued chat: chat id {CHAT}",
+                         NOW + 1, queue_id="slot123", path=path)
+    state.record_request("start_chat", args, "Queued: position 1 of 1. Queue id slot123.", NOW, path=path)
+    row = state.read(path)["requests"]["slot123"]
+    assert row["state"] == "accepted" and row["chat_id"] == CHAT
+    assert row["requested_at"] == NOW
+
+
 def test_aged_due_slot_start_detected_while_future_schedule_is_respected(tmp_path):
     dispatch = tmp_path / "pending"
     dispatch.mkdir()
@@ -41,8 +52,16 @@ def test_aged_due_slot_start_detected_while_future_schedule_is_respected(tmp_pat
     broker = tmp_path / "build.json"
     broker.write_text(json.dumps([{"id": "later", "verb": "start_chat", "queued": NOW - 3600,
                                   "release": NOW + 60, "args": {"title": "Future request"}}]))
-    assert set(observe.queued_cases(tmp_path, NOW, dispatch, broker)) == {"dispatch:queued.json"}
+    slots = broker.with_name("chat-queue.json")
+    slots.write_text(json.dumps([
+        {"id": "slot", "state": "queued", "queued_at": NOW - 3600, "title": "Slot request"},
+        {"id": "capacity", "state": "queued", "queued_at": NOW - 3600,
+         "why": "Waiting for provider usage: reset tomorrow"},
+        {"id": "started", "state": "started", "queued_at": NOW - 3600},
+    ]))
+    assert set(observe.queued_cases(tmp_path, NOW, dispatch, broker)) == {"dispatch:queued.json", "slot:slot"}
     (dispatch / "queued.json").unlink()
+    slots.unlink()
     assert not observe.queued_cases(tmp_path, NOW, dispatch, broker)
 
 

@@ -118,9 +118,12 @@ def queued_cases(directory: Path, now: float, dispatch_path: Path, broker_path: 
     with_dispatch = [(path.name, state.read(path), "queued_at") for path in dispatch_path.glob("*.json")]
     build = [(str(row.get("id") or row["queued"]), row, "queued") for row in state.read(broker_path, [])
              if row.get("verb") == "start_chat"]
+    slots = [(row["id"], row, "queued_at") for row in state.read(broker_path.with_name("chat-queue.json"), [])
+             if row.get("id") and row.get("state") == "queued"
+             and not str(row.get("why", "")).startswith("Waiting for provider usage:")]
     scheduled = [(key, row, "since") for key, row in state.read(directory / "registered.json").items()
                  if (row.get("start") or {}).get("verb") == "start_chat" and row.get("fired_at")]
-    for source, rows in (("dispatch", with_dispatch), ("build", build), ("scheduled", scheduled)):
+    for source, rows in (("dispatch", with_dispatch), ("build", build), ("slot", slots), ("scheduled", scheduled)):
         for key, row, field in rows:
             entered = row.get(field)
             entered = lifecycle._iso(entered) if isinstance(entered, str) else entered
