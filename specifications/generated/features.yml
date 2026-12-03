@@ -16370,9 +16370,9 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 7
+        passing: 8
         failing: 0
-        not_run: 9
+        not_run: 8
         missing: 1
         counted: 17
       key_tests: []
@@ -16383,7 +16383,7 @@ features:
       - backend/tests/test_pdf_safety.py
       - backend/tests/test_pdf_pages_route.py
       - backend/tests/test_base_app_dispatch_context.py
-      unit_test_files: 9
+      unit_test_files: 10
     sdk_npm:
       status: implemented
       source: intent
@@ -17119,10 +17119,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 29
+        passing: 30
         failing: 0
         not_run: 18
-        missing: 33
+        missing: 32
         counted: 80
       key_tests: []
       e2e_tests:
@@ -17133,7 +17133,7 @@ features:
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
       - backend/tests/test_project_sandbox_executor.py
-      unit_test_files: 56
+      unit_test_files: 57
     sdk_npm:
       status: not_run
       source: tests
@@ -17232,10 +17232,10 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 4
+          passing: 5
           failing: 0
           not_run: 2
-          missing: 2
+          missing: 1
           counted: 8
       sdk_npm:
         status: not_run
