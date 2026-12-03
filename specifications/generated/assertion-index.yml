@@ -168331,7 +168331,7 @@ assertions:
       surface: cli
     - &id21274
       path: frontend/apps/web_app/tests/components/project-code-viewer-revision.spec.ts
-      line: 19
+      line: 25
       name: checks the current Project revision and preserves an open code draft at
         ${width}px
       surface: gui.web

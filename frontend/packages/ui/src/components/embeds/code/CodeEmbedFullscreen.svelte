@@ -26,8 +26,10 @@
   import { downloadCodeFile } from '../../../services/zipExportService';
   import E2bConsentRunHost from '../../E2bConsentRunHost.svelte';
   import { notificationStore } from '../../../stores/notificationStore';
-  import { PROJECT_FILE_REVISION_EVENT, type ProjectFileRevision } from '../../../services/projectBrowserEvents';
+  import { projectFileRevisionFromMessage } from '../../../services/projectBrowserEvents';
+  import { webSocketService } from '../../../services/websocketService';
   import { getProject, readEncryptedProjectFile } from '../../../services/projectService';
+  import { getWorkspaceCacheIdentity } from '../../../services/workspaceQueryCache';
   import { countCodeLines, formatLanguageName, parseCodeEmbedContent } from './codeEmbedContent';
   import { restorePIIInText, replacePIIOriginalsWithPlaceholders } from '../../enter_message/services/piiDetectionService';
   import { includeOriginalPIIInDraftEmbed, loadEmbedPIIMappings } from '../../enter_message/services/codeEmbedService';
@@ -337,13 +339,15 @@
     if (!item || !project || !$authStore.isAuthenticated || sourceChatId && isExampleChat(sourceChatId)) return;
     let active = true;
     const revisionCommitted = (event: Event) => {
-      const revision = (event as CustomEvent<ProjectFileRevision>).detail;
+      const revision = projectFileRevisionFromMessage(event);
       // An open editor must save against the version it opened.
       if (revision?.embedId !== item || revision.projectId !== project || editing || revision.revision <= versionNumber) return;
+      const workspace = getWorkspaceCacheIdentity();
       void getProject(project, { teamId: team })
         .then((projectView) => readEncryptedProjectFile(projectView, item, { teamId: team }))
         .then((head) => {
-          if (!active || editing || !$authStore.isAuthenticated || embedId !== item || projectId !== project
+          if (!active || editing || !$authStore.isAuthenticated || workspace !== getWorkspaceCacheIdentity()
+              || embedId !== item || projectId !== project
               || (teamId ?? null) !== team || head.revision < revision.revision || head.revision <= versionNumber
               || typeof head.content.code !== 'string') return;
           localCode = head.content.code;
@@ -352,10 +356,11 @@
         })
         .catch(() => console.warn("[CodeEmbedFullscreen] Project revision refresh failed"));
     };
-    window.addEventListener(PROJECT_FILE_REVISION_EVENT, revisionCommitted);
+    // The viewer may be open in a separate tab without the chat change-card relay.
+    webSocketService.addEventListener('message', revisionCommitted);
     return () => {
       active = false;
-      window.removeEventListener(PROJECT_FILE_REVISION_EVENT, revisionCommitted);
+      webSocketService.removeEventListener('message', revisionCommitted);
     };
   });
 

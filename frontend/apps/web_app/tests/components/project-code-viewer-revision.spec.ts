@@ -9,7 +9,13 @@ const projectRequest = '**/v1/projects/preview-project';
 
 async function announceRevision(page: Page, detail: { projectId: string; embedId: string; revision: number }) {
   await page.evaluate(async (revision) => {
-    window.dispatchEvent(new CustomEvent('openmates-project-file-revision', { detail: revision }));
+    window.dispatchEvent(new CustomEvent('preview-project-file-frame', { detail: {
+      type: 'embed_revision_committed',
+      payload: {
+        source: 'project_sandbox', kind: 'update',
+        project_id: revision.projectId, embed_id: revision.embedId, current_revision: revision.revision,
+      },
+    } }));
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
   }, detail);
 }

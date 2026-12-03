@@ -10,7 +10,6 @@
  */
 import { webSocketService } from '../../websocketService';
 import { recordProjectFileChange } from '../../../stores/projectFileApprovalStore';
-import { broadcastProjectFileRevision, type ProjectFileRevision } from '../../projectBrowserEvents';
 import type { ProjectWriteApprovalRequest } from '../../projectFileJobTypes';
 import { describeProjectSandboxCommit } from './projectFileJobsClient';
 
@@ -19,7 +18,6 @@ const COMMIT_EVENT = 'embed_revision_committed';
 export interface ProjectSandboxCommitRelayDeps {
 	describe(event: Record<string, unknown>): Promise<ProjectWriteApprovalRequest | null>;
 	record(change: ProjectWriteApprovalRequest): void;
-	notifyRevision(revision: ProjectFileRevision): void;
 	on(type: string, handler: (payload: unknown) => void): void;
 	off(type: string, handler: (payload: unknown) => void): void;
 }
@@ -27,7 +25,6 @@ export interface ProjectSandboxCommitRelayDeps {
 const defaultDeps: ProjectSandboxCommitRelayDeps = {
 	describe: describeProjectSandboxCommit,
 	record: recordProjectFileChange,
-	notifyRevision: broadcastProjectFileRevision,
 	on: (type, handler) => webSocketService.on(type, handler),
 	off: (type, handler) => webSocketService.off(type, handler)
 };
@@ -47,13 +44,6 @@ export function installProjectSandboxCommitRelay(deps: ProjectSandboxCommitRelay
 	let stopped = false;
 	const handler = (payload: unknown) => {
 		if (!isRecord(payload) || payload.source !== 'project_sandbox' || stopped) return;
-		if (payload.kind === 'update' && typeof payload.project_id === 'string'
-			&& typeof payload.embed_id === 'string' && typeof payload.current_revision === 'number'
-			&& Number.isSafeInteger(payload.current_revision) && payload.current_revision > 1) {
-			deps.notifyRevision({
-				projectId: payload.project_id, embedId: payload.embed_id, revision: payload.current_revision,
-			});
-		}
 		// In order: cards appear in commit order, one core call at a time.
 		queue = queue.then(async () => {
 			if (stopped) return;

@@ -136,6 +136,13 @@ export const ready = (() => {
   if (variant !== 'pythonDependencies' && variant !== 'revisionInProject') return;
   const connect = webSocketService.connect;
   webSocketService.connect = () => Promise.resolve();
-  window.addEventListener('pagehide', () => { webSocketService.connect = connect; }, { once: true });
+  const receiveFrame = (event: Event) => {
+    webSocketService.dispatchEvent(new CustomEvent('message', { detail: (event as CustomEvent).detail }));
+  };
+  if (variant === 'revisionInProject') window.addEventListener('preview-project-file-frame', receiveFrame);
+  window.addEventListener('pagehide', () => {
+    webSocketService.connect = connect;
+    window.removeEventListener('preview-project-file-frame', receiveFrame);
+  }, { once: true });
   authStore.set({ isAuthenticated: true, isInitialized: true });
 })();
