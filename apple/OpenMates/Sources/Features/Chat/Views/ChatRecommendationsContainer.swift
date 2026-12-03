@@ -232,14 +232,14 @@ struct ChatRecommendationsContainer: View {
     }
 
     private var focusItems: [ChatRecommendation] {
-        focusRecommendations.compactMap { recommendation in
+        focusRecommendations.compactMap { recommendation -> ChatRecommendation? in
             guard !recommendation.isExpired || authoring.jobs[recommendation.id] != nil,
                   let action = ChatRecommendation.Action(rawValue: recommendation.action) else { return nil }
             let update = action == .update
             return ChatRecommendation(id: recommendation.id, kind: .focus, action: action,
                                       targetID: recommendation.targetID,
-                                      title: recommendation.title ?? L(update ? "recommendations.focus_update_title" : "recommendations.focus_create_title"),
-                                      summary: L(update ? "recommendations.focus_update_summary" : "recommendations.focus_create_summary"))
+                                      title: recommendation.title ?? AppStrings.localized(update ? "recommendations.focus_update_title" : "recommendations.focus_create_title"),
+                                      summary: AppStrings.localized(update ? "recommendations.focus_update_summary" : "recommendations.focus_create_summary"))
         }
     }
 

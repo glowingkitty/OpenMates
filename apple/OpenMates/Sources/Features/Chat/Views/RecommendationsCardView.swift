@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
 // RecommendationsCardView — the Recommendations container between the chat
 // history and the follow-up suggestions: the chat-category gradient card with a
 // heading naming the kind (memory/workflow) and whether it is new or an update,
@@ -83,7 +84,7 @@ struct RecommendationsCardView: View {
         if let item {
             VStack(spacing: .spacing4) {
                 let job = item.kind == .focus ? focusJobs[item.id] : nil
-                Text(job?.status == "needs_save" ? L("recommendations.review_focus") :
+                Text(job?.status == "needs_save" ? AppStrings.localized("recommendations.review_focus") :
                         AppStrings.recommendationsHeading(kind: item.kind.rawValue, action: item.action.rawValue))
                     .font(.omP.weight(.heavy))
                     .foregroundStyle(Color.fontButton)
@@ -149,7 +150,7 @@ struct RecommendationsCardView: View {
             .buttonStyle(.plain)
             .disabled(busyID != nil)
             .accessibilityIdentifier("recommendation-action")
-            let itemStatus = failedFocusID == item.id ? L("rules.authoring_failed") : statusText
+            let itemStatus = failedFocusID == item.id ? AppStrings.localized("rules.authoring_failed") : statusText
             if let status = busyID == item.id ? AppStrings.recommendationsPreparing : itemStatus {
                 Text(status)
                     .font(.omSmall)
@@ -193,7 +194,7 @@ struct RecommendationsCardView: View {
                 .padding(.horizontal, Layout.embedTextInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 EmbedBasicInfoBar(appId: appID, appIconName: icon, skillIconName: icon,
-                                  title: L("recommendations.type_" + item.kind.rawValue),
+                                  title: AppStrings.localized("recommendations.type_" + item.kind.rawValue),
                                   subtitle: nil, faviconURL: nil, showSkillIcon: false)
             }
             .frame(width: Layout.embedWidth, height: Layout.embedHeight)
