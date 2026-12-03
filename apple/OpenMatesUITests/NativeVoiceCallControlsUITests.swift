@@ -13,13 +13,20 @@ final class NativeVoiceCallControlsUITests: XCTestCase {
         let app = RealAccountUITestSupport.launchApp(disableAuthCache: true,
             extraArguments: ["--ui-test-open-login", "--ui-test-start-new-chat", "--ui-test-read-only-performance"])
         defer { app.terminate() }
-        let devProfile = app.descendants(matching: .any).matching(NSPredicate(
+        let accountProbe = app.descendants(matching: .any)
+        let devProfile = accountProbe.matching(NSPredicate(
             format: "identifier == %@ AND label CONTAINS %@",
             "read-only-responsiveness-metrics", "server-kind=development"
         )).firstMatch
         XCTAssertTrue(devProfile.waitForExistence(timeout: 10), "Only sign in on the dev server")
+        let devAccount = accountProbe.matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@ AND NOT (label CONTAINS %@)",
+            "read-only-responsiveness-metrics", "server-kind=development", "account-hash=none"
+        )).firstMatch
+        RealAccountUITestSupport.logIn(app: app, credentials: credentials, submitPasswordUsingKeyboard: true,
+                                       authenticated: devAccount)
+        XCTAssertTrue(devAccount.waitForExistence(timeout: 30), "Voice proof requires a signed-in dev account")
         let start = app.buttons["voice-call-start"]
-        RealAccountUITestSupport.logIn(app: app, credentials: credentials, authenticated: start)
         RealAccountUITestSupport.resolveStartupNotificationPrompt()
         let startReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             start.exists && start.isEnabled && start.isHittable
