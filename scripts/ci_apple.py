@@ -46,6 +46,7 @@ Every step records a result row through ci_rust_checks so the coordinator and
 
 from __future__ import annotations
 
+from contextlib import contextmanager, nullcontext
 import functools
 import json
 import os
@@ -158,23 +159,24 @@ def startup_benchmark_platform(specs: list[str]) -> str | None:
     return None
 
 
-def pick_watch_simulator(devices: dict) -> str | None:
-    """UDID of the `WATCH_SIMULATOR` on the newest watchOS runtime in `simctl list -j` output.
-
-    Runners carry several simulators with that name (one per runtime, some paired with an
-    iPhone), and xcodebuild refuses a name that matches more than one device.
-    """
+def pick_simulator(devices: dict, platform: str, name: str) -> str | None:
+    """UDID of the named available simulator on the newest matching runtime."""
     def version(runtime: str) -> tuple[int, ...]:
-        tail = runtime.rsplit("watchOS-", 1)[-1]
+        tail = runtime.rsplit(f"{platform}-", 1)[-1]
         return tuple(int(part) for part in tail.split("-") if part.isdigit())
 
     candidates = [
         (version(runtime), device["udid"])
-        for runtime, listed in devices.get("devices", {}).items() if "watchOS" in runtime
+        for runtime, listed in devices.get("devices", {}).items() if f"{platform}-" in runtime
         for device in listed
-        if device.get("name") == WATCH_SIMULATOR and device.get("isAvailable", True)
+        if device.get("name") == name and device.get("isAvailable", True)
     ]
     return max(candidates)[1] if candidates else None
+
+
+def pick_watch_simulator(devices: dict) -> str | None:
+    """UDID of the supported Watch on the newest available runtime."""
+    return pick_simulator(devices, "watchOS", WATCH_SIMULATOR)
 
 
 @functools.lru_cache(maxsize=1)
@@ -195,29 +197,41 @@ def paired_watch_devices() -> tuple[str, str]:
     inventory = json.loads(subprocess.check_output(
         ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
     ))
-    watch = pick_watch_simulator(inventory)
-    if watch is None:
-        raise ValueError(f"No supported Watch simulator ({WATCH_SIMULATOR})")
-    phones = {
-        device["udid"]
-        for runtime, devices in inventory["devices"].items() if "iOS-" in runtime
-        for device in devices if device.get("name") == SIMULATOR and device.get("isAvailable", True)
-    }
-    if not phones:
-        raise ValueError(f"No supported iPhone simulator ({SIMULATOR})")
     pairs = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "pairs", "-j"], text=True))["pairs"]
-    for pair_id, pair in pairs.items():
-        if pair["watch"]["udid"] == watch and pair["phone"]["udid"] in phones:
-            if pair.get("state") != "active":
-                subprocess.run(["xcrun", "simctl", "pair_activate", pair_id], check=True)
-            return pair["phone"]["udid"], watch
-    phone = max(
-        (tuple(int(part) for part in runtime.rsplit("iOS-", 1)[-1].split("-") if part.isdigit()), device["udid"])
-        for runtime, devices in inventory["devices"].items() if "iOS-" in runtime
-        for device in devices if device["udid"] in phones
-    )[1]
+    watches = paired_device_preferences(inventory, "watchOS", "Apple Watch", WATCH_SIMULATOR)
+    phones = paired_device_preferences(inventory, "iOS", "iPhone", SIMULATOR)
+    existing = [
+        (watches[watch], phones[phone], pair_id, phone, watch)
+        for pair_id, pair in pairs.items()
+        if (watch := pair["watch"]["udid"]) in watches and (phone := pair["phone"]["udid"]) in phones
+    ]
+    if existing:
+        _, _, pair_id, phone, watch = max(existing)
+        state = str(pairs[pair_id].get("state", "")).partition(",")[0].strip(" ()").lower()
+        if state != "active":
+            subprocess.run(["xcrun", "simctl", "pair_activate", pair_id], check=True)
+        return phone, watch
+    occupied = {pair[device]["udid"] for pair in pairs.values() for device in ("watch", "phone")}
+    watch = max(watches.keys() - occupied, key=watches.__getitem__, default=None)
+    phone = max(phones.keys() - occupied, key=phones.__getitem__, default=None)
+    if not watch or not phone:
+        raise ValueError("No compatible existing pair or free iPhone and Watch simulators")
     subprocess.run(["xcrun", "simctl", "pair", watch, phone], check=True)
     return phone, watch
+
+
+def paired_device_preferences(inventory: dict, platform: str, prefix: str,
+                              preferred: str) -> dict[str, tuple[bool, tuple[int, ...]]]:
+    """Rank supported device families without excluding the runner's default pairs."""
+    devices = {}
+    for runtime, listed in inventory["devices"].items():
+        if f"{platform}-" not in runtime:
+            continue
+        version = tuple(int(part) for part in runtime.rsplit(f"{platform}-", 1)[-1].split("-") if part.isdigit())
+        for device in listed:
+            if device.get("name", "").startswith(prefix) and device.get("isAvailable", True):
+                devices[device["udid"]] = (device["name"] == preferred, version)
+    return devices
 
 
 def is_watch_ui(specs: list[str]) -> bool:
@@ -574,6 +588,34 @@ def swift_errors(lines: list[str], root: Path) -> list[str]:
     return list(seen)[:MAX_SWIFT_ERRORS]
 
 
+@contextmanager
+def capture_private_voice_log(command: list[str], samples: Path):
+    """Boot the exact Xcode destination and retain its logs even if XCTest shuts it down."""
+    destination = command[command.index("-destination") + 1]
+    prefix = "platform=iOS Simulator,id="
+    if not destination.startswith(prefix):
+        raise ValueError("Private voice testing requires a pinned simulator")
+    simulator = destination.removeprefix(prefix)
+    subprocess.run(["xcrun", "simctl", "bootstatus", simulator, "-b"], check=True, timeout=180)
+    samples.mkdir(parents=True, exist_ok=True)
+    voice_stream = [
+        "xcrun", "simctl", "spawn", simulator, "log", "stream", "--level", "info",
+        "--predicate", 'subsystem == "org.openmates.app" AND eventMessage CONTAINS "[voice_call]"',
+    ]
+    with (samples / "voice-call.log").open("w") as log, subprocess.Popen(
+        voice_stream, stdout=log, stderr=subprocess.STDOUT
+    ) as stream:
+        try:
+            yield
+        finally:
+            if stream.poll() is None:
+                stream.terminate()
+                try:
+                    stream.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    stream.kill()
+
+
 def run_private_apple_test(
     root: Path, command: list[str], output: Path, credentials: dict[str, str],
     *, watch_command: list[str] | None = None, capture_voice_diagnostics: bool = False,
@@ -587,28 +629,19 @@ def run_private_apple_test(
         credentials = {**credentials, "OPENMATES_WATCH_PAIRED_PHONE_READY": str(ready_file)}
     if any("\n" in value or "\r" in value for value in credentials.values()):
         raise ValueError("Invalid private Apple test credential format")
-    with os.fdopen(os.open(credential_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
-        handle.writelines(f"{key}={value}\n" for key, value in credentials.items())
-    try:
-        with (output / "private-xcode.log").open("w") as log:
-            if watch_command is not None:
-                return run_paired_watch_tests(root, command, watch_command, output, ready_file, log)
-            return subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, check=False).returncode
-    finally:
-        credential_file.unlink()
-        samples = output / "private-samples"
-        collect_app_samples(samples)
-        if capture_voice_diagnostics:
-            with (samples / "voice-call.log").open("w") as log:
-                try:
-                    subprocess.run(
-                        ["xcrun", "simctl", "spawn", "booted", "log", "show", "--last", "12m", "--info",
-                         "--predicate",
-                         'subsystem == "org.openmates.app" AND eventMessage CONTAINS "[voice_call]"'],
-                        stdout=log, stderr=subprocess.STDOUT, timeout=30, check=False,
-                    )
-                except (OSError, subprocess.TimeoutExpired) as exc:
-                    log.write(f"Simulator voice diagnostic collection failed: {type(exc).__name__}\n")
+    samples = output / "private-samples"
+    diagnostics = capture_private_voice_log(command, samples) if capture_voice_diagnostics else nullcontext()
+    with diagnostics:
+        with os.fdopen(os.open(credential_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
+            handle.writelines(f"{key}={value}\n" for key, value in credentials.items())
+        try:
+            with (output / "private-xcode.log").open("w") as log:
+                if watch_command is not None:
+                    return run_paired_watch_tests(root, command, watch_command, output, ready_file, log)
+                return subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, check=False).returncode
+        finally:
+            credential_file.unlink()
+            collect_app_samples(samples)
 
 
 def run_paired_watch_tests(root: Path, phone_command: list[str], watch_command: list[str],
@@ -799,7 +832,17 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     if mode == "apple-core":
         plan = core_plan(root, out)
     else:
-        plan = xcode_plan(mode, out, specs, benchmark=benchmark, xctestrun=xctestrun)
+        destination = None
+        if live_dev:
+            inventory = json.loads(subprocess.check_output(
+                ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
+            ))
+            phone = pick_simulator(inventory, "iOS", SIMULATOR)
+            if phone is None:
+                raise ValueError(f"No supported iPhone simulator ({SIMULATOR})")
+            destination = f"platform=iOS Simulator,id={phone}"
+        plan = xcode_plan(mode, out, specs, benchmark=benchmark, xctestrun=xctestrun,
+                          destination_override=destination)
     if phase:
         # The producer's two phases: the build (generated inputs and the build step), and
         # after the workflow uploaded the products, the rest of the same plan.
@@ -809,8 +852,6 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
             stopped = execute(root, out, results, mode, specs, plan[:cut], private, credentials)
             state.write_text(json.dumps({"results": results, "stopped": stopped}))
             if not stopped and results and results[-1]["exit_code"] == 0 and shared_out:
-                import subprocess
-
                 try:
                     pack_shared_products(root, out, mode, specs, Path(shared_out))
                 except (OSError, subprocess.CalledProcessError) as exc:

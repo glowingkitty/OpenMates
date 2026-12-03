@@ -285,43 +285,62 @@ def test_private_dev_voice_scrubs_test_account_before_running_the_build(monkeypa
     def execute(_root, _out, _results, _mode, _specs, _plan, private, credentials):
         assert private
         assert all(key not in ci_apple.os.environ for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS))
+        assert all("platform=iOS Simulator,id=PHONE" in argv for _, argv, _, _ in _plan if argv[0] == "xcodebuild")
         observed.update(credentials)
         return False
 
     monkeypatch.setenv("CI_APPLE_PRIVATE_DEV_VOICE", "1")
     for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS):
         monkeypatch.setenv(key, key)
+    devices = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [{"name": ci_apple.SIMULATOR, "udid": "OLDER-PHONE"}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-6": [{"name": ci_apple.SIMULATOR, "udid": "PHONE"}],
+    }}
+    monkeypatch.setattr(ci_apple.subprocess, "check_output", lambda *_, **__: ci_apple.json.dumps(devices))
     monkeypatch.setattr(ci_apple, "execute", execute)
     ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_VOICE_SPEC])
     assert observed == {key: key for key in ci_apple.DEV_CREDENTIAL_KEYS}
 
 
 def test_private_voice_logs_go_only_into_encrypted_evidence(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
     (tmp_path / "apple").mkdir()
     credential_file = tmp_path / "apple/.openmates-live-test-account.env"
     commands = []
 
-    def run(command, *, stdout, **_):
+    def run(command, **_):
         commands.append(command)
         if command[0] == "xcodebuild":
             assert credential_file.is_file()
         else:
             assert not credential_file.exists()
-            stdout.write("native_call_ready_frame_received\n")
         return ci_apple.subprocess.CompletedProcess(command, 0)
 
+    @contextmanager
+    def stream(command, *, stdout, **_):
+        assert not credential_file.exists()
+        commands.append(command)
+        stdout.write("native_call_notice_entered\n")
+        yield SimpleNamespace(poll=lambda: None, terminate=lambda: commands.append("terminate"),
+                              wait=lambda timeout: commands.append("wait"))
+
     monkeypatch.setattr(ci_apple.subprocess, "run", run)
-    monkeypatch.setattr(ci_apple, "collect_app_samples", lambda folder: folder.mkdir())
+    monkeypatch.setattr(ci_apple.subprocess, "Popen", stream)
+    monkeypatch.setattr(ci_apple, "collect_app_samples", lambda folder: folder.mkdir(exist_ok=True))
     code = ci_apple.run_private_apple_test(
-        tmp_path, ["xcodebuild", "test-without-building"], tmp_path, {},
+        tmp_path, ["xcodebuild", "test-without-building", "-destination", "platform=iOS Simulator,id=PHONE"], tmp_path, {},
         capture_voice_diagnostics=True,
     )
     assert code == 0
+    assert commands[0] == ["xcrun", "simctl", "bootstatus", "PHONE", "-b"]
     assert commands[1][:-1] == [
-        "xcrun", "simctl", "spawn", "booted", "log", "show", "--last", "12m", "--info", "--predicate",
+        "xcrun", "simctl", "spawn", "PHONE", "log", "stream", "--level", "info", "--predicate",
     ]
     assert "[voice_call]" in commands[1][-1]
-    assert (tmp_path / "private-samples/voice-call.log").read_text() == "native_call_ready_frame_received\n"
+    assert commands[-2:] == ["terminate", "wait"]
+    assert (tmp_path / "private-samples/voice-call.log").read_text() == "native_call_notice_entered\n"
 
 
 def test_paired_watch_rejects_public_execution_and_uses_only_the_reserved_test_credentials(monkeypatch, tmp_path):
@@ -448,3 +467,21 @@ def test_paired_watch_reuses_the_matching_companion_or_pairs_the_latest_devices(
     assert ci_apple.paired_watch_devices() == ("OLDER-PHONE" if existing else "PHONE", "WATCH")
     assert commands == [(["xcrun", "simctl", "pair_activate", "PAIR"] if existing else
                          ["xcrun", "simctl", "pair", "WATCH", "PHONE"])]
+
+
+def test_paired_watch_prefers_an_existing_active_pair_with_a_different_iphone_model(monkeypatch):
+    listed = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.watchOS-26-6": [
+            {"name": ci_apple.WATCH_SIMULATOR, "udid": "WATCH"}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-6": [
+            {"name": ci_apple.SIMULATOR, "udid": "PHONE"},
+            {"name": "iPhone 17 Pro", "udid": "PAIRED-PHONE"}],
+    }}
+    pairs = {"pairs": {"PAIR": {"watch": {"udid": "WATCH"}, "phone": {"udid": "PAIRED-PHONE"},
+                                "state": "(active, disconnected)"}}}
+    commands = []
+    monkeypatch.setattr(ci_apple.subprocess, "check_output",
+                        lambda args, **_: ci_apple.json.dumps(pairs if "pairs" in args else listed))
+    monkeypatch.setattr(ci_apple.subprocess, "run", lambda args, **_: commands.append(args))
+    assert ci_apple.paired_watch_devices() == ("PAIRED-PHONE", "WATCH")
+    assert commands == []
