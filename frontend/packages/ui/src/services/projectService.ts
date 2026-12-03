@@ -179,6 +179,7 @@ export interface ActiveProjectFocus {
   active: true;
   project_id: string;
   focus_id: string;
+  activation_id?: string;
   specialist_focus_id?: string | null;
   specialist_focus_ids?: string[]; // figma-visual-proof: not-required. Focus metadata returned by the API.
   team_id: string | null;

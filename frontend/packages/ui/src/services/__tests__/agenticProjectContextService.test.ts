@@ -19,7 +19,7 @@ vi.mock('../projectService', () => ({
 vi.mock('../ruleDocumentService', () => ({ readActiveProjectMarkdownDocuments: mocks.head }));
 import {
   collectProjectFocusCatalog, collectProjectFocusRoutingCandidates, collectPrivateFocusForRequest,
-  collectProjectReferenceDocuments,
+  collectProjectGuidanceForRequest, collectProjectReferenceDocuments,
   loadAcceptedProjectSpecialistFocusDocument, loadSelectedProjectFocusDocuments, parseProjectFocusDocument,
 } from '../agenticProjectContextService';
 
@@ -111,6 +111,26 @@ describe('Project focus catalog boundaries', () => {
     expect(await collectProjectFocusRoutingCandidates([
       { project_id: 'project-2', name: 'Garden', description: 'Project notes', teamId: null } as never,
     ], null, 'Please debug the Garden project')).toEqual([{ project_id: 'project-2', name: 'Garden', summary: 'Project notes' }]);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=focus-modes.project-authoring-click,projects.focus.default-owned
+  it('shares one inventory read for Focus and reference guidance while rejecting a replaced activation', async () => {
+    const focus = { project_id: 'project-1', team_id: null, activation_id: 'old-activation' };
+    mocks.contents.mockResolvedValue({ items: [], folders: [] });
+    mocks.focus.mockResolvedValue(focus);
+    const input = { chatId: 'chat-1', text: 'Change the heading in index.html to "Meal plan".' };
+
+    expect(await collectProjectGuidanceForRequest(input)).toEqual([[], []]);
+    expect(mocks.contents).toHaveBeenCalledTimes(1);
+    expect(mocks.focus).toHaveBeenCalledTimes(2);
+    expect(mocks.head).not.toHaveBeenCalled();
+
+    mocks.contents.mockResolvedValue({ items: [item], folders: [] });
+    mocks.focus.mockResolvedValueOnce(focus).mockResolvedValueOnce({ ...focus, activation_id: 'new-activation' });
+    const selection = vi.spyOn(globalThis, 'fetch');
+    expect(await collectProjectGuidanceForRequest(input)).toEqual([[], []]);
+    expect(selection).not.toHaveBeenCalled();
+    expect(mocks.head).not.toHaveBeenCalled();
   });
 
   // contract-test: supporting surface=gui.web assertions=focus-modes.project-authoring-click

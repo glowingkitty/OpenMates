@@ -1205,13 +1205,12 @@ async function publishPostAdmissionContext(input: {
 				void sharedFocus.catch(() => undefined);
 				const initialFocus = async () => isV2Current() ? await sharedFocus : null;
 				const memoryDocuments = collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus });
-				const [[tasks, focusCatalog, plan, routedAccounts], [memoryDocs, memoryCatalog, focusDocs, projectDocs, designSource]] = await Promise.all([
+				const [[tasks, focusCatalog, plan, routedAccounts], [memoryDocs, memoryCatalog, [focusDocs, projectDocs], designSource]] = await Promise.all([
 					selectionDetails,
 					Promise.all([
 						memoryDocuments,
 						collectMemoryCatalogForSend(memoryDocuments),
-						context.collectPrivateFocusForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
-						context.collectProjectReferenceDocuments({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
+						context.collectProjectGuidanceForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
 						collectDesignSource(message.content ?? "", message.chat_id),
 					]),
 				]);
