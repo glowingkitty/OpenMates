@@ -1979,6 +1979,7 @@ private final class FakeWatchChatAPI: WatchChatAPI, @unchecked Sendable {
     private let ignoresChatOffset: Bool
     private let maxAcceptedChatLimit: Int?
     var chats: [WatchRemoteChat]
+    var remoteDrafts: [String: WatchRemoteDraft] = [:]
     private let messagesByChatId: [String: [WatchRemoteMessage]]
     private let uploadedAudio: WatchUploadedAudio?
     private let uploadGate: WatchAudioUploadGate?
@@ -2040,6 +2041,11 @@ private final class FakeWatchChatAPI: WatchChatAPI, @unchecked Sendable {
 
     func fetchMessagesVersion(chatId: String, context: WatchChatRequestContext) async throws -> Int? {
         messagesByChatId[chatId]?.count
+    }
+
+    func fetchDraft(chatId: String, context: WatchChatRequestContext) async throws -> WatchRemoteDraft? {
+        try await context.check()
+        return remoteDrafts[chatId]
     }
 
     func fetchMessageWindow(chatId: String, query: WatchMessageWindowQuery, context: WatchChatRequestContext) async throws -> WatchMessageWindow {
@@ -2715,6 +2721,27 @@ extension WatchChatRuntimeTests {
         XCTAssertEqual(snapshot.chats.map(\.id), [chat.id])
         XCTAssertEqual(snapshot.chats.first?.messagesV, 7)
         XCTAssertNil(snapshot.encryptedDrafts[chat.id]?.encryptedMarkdown)
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=drafts.sync.version-authoritative,apple-watch.chats.browse-search-open
+    func testOpeningKnownChatRestoresOwnerDraftWithNoSocket() async throws {
+        let directory = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let chat = Self.chat(id: "chat-a", title: "Berlin Gathering", lastMessageAt: "2026-07-06T10:00:00Z")
+        let crypto = FakeWatchChatCrypto()
+        let ciphertext = try await crypto.encryptDraft("A draft from another device")
+        let api = FakeWatchChatAPI()
+        let runtime = WatchChatRuntime(currentUserId: "account", api: api,
+            cache: WatchChatOfflineCache(directory: directory), crypto: crypto, syncSocket: nil)
+        api.remoteDrafts[chat.id] = .init(chatId: "different-chat", encryptedDraftMd: ciphertext,
+            encryptedDraftPreview: nil, draftV: 3)
+        await runtime.openChat(chat)
+        XCTAssertNil(runtime.composerDrafts[chat.id])
+        api.remoteDrafts[chat.id] = .init(chatId: chat.id, encryptedDraftMd: ciphertext,
+            encryptedDraftPreview: nil, draftV: 3)
+        await runtime.openChat(chat)
+        await waitForWatchDraft { runtime.composerDrafts[chat.id] == "A draft from another device" }
+        XCTAssertEqual(runtime.composerDrafts[chat.id], "A draft from another device")
     }
 
     // contract-test: direct surface=gui.apple assertions=drafts.draft-only.lifecycle,drafts.sync.version-authoritative

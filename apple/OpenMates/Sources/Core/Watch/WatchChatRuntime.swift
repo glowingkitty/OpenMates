@@ -898,6 +898,7 @@ protocol WatchChatAPI: Sendable {
     func fetchMessageWindow(chatId: String, query: WatchMessageWindowQuery, context: WatchChatRequestContext) async throws -> WatchMessageWindow
     func fetchWrapperWindow(chatId: String, beforeID: String?, exactWrapperID: String?, context: WatchChatRequestContext) async throws -> WatchWrapperWindowPage
     func fetchMessagesVersion(chatId: String, context: WatchChatRequestContext) async throws -> Int?
+    func fetchDraft(chatId: String, context: WatchChatRequestContext) async throws -> WatchRemoteDraft?
     func uploadAudioRecording(data: Data, filename: String, chatId: String, context: WatchChatRequestContext) async throws -> WatchUploadedAudio
     func transcribeAudioRecording(_ upload: WatchUploadedAudio, chatId: String, context: WatchChatRequestContext) async throws -> WatchTranscriptionMetadata?
     func fetchAudioRecording(_ source: WatchAudioSource, context: WatchChatRequestContext) async throws -> Data
@@ -905,6 +906,8 @@ protocol WatchChatAPI: Sendable {
 }
 
 extension WatchChatAPI {
+    func fetchDraft(chatId: String, context: WatchChatRequestContext) async throws -> WatchRemoteDraft? { nil }
+
     func fetchPreviewThumbnail(_ url: URL, context: WatchChatRequestContext) async throws -> Data {
         try await WatchRetainedMedia.thumbnail(url, context: context)
     }
@@ -918,6 +921,13 @@ extension WatchChatAPI {
     func fetchMessageWindow(chatId: String, query: WatchMessageWindowQuery, context: WatchChatRequestContext) async throws -> WatchMessageWindow {
         throw WatchChatRuntimeError.historyUnavailable
     }
+}
+
+struct WatchRemoteDraft: Decodable, Sendable {
+    let chatId: String
+    let encryptedDraftMd: String
+    let encryptedDraftPreview: String?
+    let draftV: Int
 }
 
 @MainActor
@@ -2858,6 +2868,11 @@ final class WatchChatRuntime: ObservableObject {
         if awaitsFirstCanonicalTurn(chat) { return }
         if isOffline, offlinePageIndex != nil { return }
 
+        if accountID != nil, syncSocket?.isConnected != true {
+            await loadSelectedDraftOverHTTPS(chatID: chat.id, requestID: requestID)
+        }
+        guard !isStopped, generation == lifecycleGeneration, profile == ServerProfile.current(),
+              selectedChatId == chat.id, windowRequestID == requestID else { return }
         do {
             let window = try await fetchWithRetry {
                 try await api.fetchMessageWindow(chatId: chat.id, query: WatchMessageWindowQuery(), context: requestContext())
@@ -2892,6 +2907,25 @@ final class WatchChatRuntime: ObservableObject {
         }
         guard !isStopped, generation == lifecycleGeneration, profile == ServerProfile.current(), selectedChatId == chat.id, windowRequestID == requestID else { return }
         await requestSelectedEmbedPreviews()
+    }
+
+    private func loadSelectedDraftOverHTTPS(chatID: String, requestID: UUID) async {
+        let context = requestContext()
+        do {
+            guard let draft = try await api.fetchDraft(chatId: chatID, context: context),
+                  selectedChatId == chatID, windowRequestID == requestID else { return }
+            try context.check()
+            guard draft.chatId == chatID, draft.draftV > 0 else { throw WatchChatRuntimeError.historyUnavailable }
+            var payload: [String: Any] = [
+                "chat_id": chatID, "draft_v": draft.draftV, "encrypted_draft_md": draft.encryptedDraftMd,
+            ]
+            payload["encrypted_draft_preview"] = draft.encryptedDraftPreview
+            handleDraftSyncEvent(type: "chat_draft_updated", payload: payload)
+        } catch is CancellationError {
+            return
+        } catch {
+            NativeDiagnostics.failure("draft_fetch_failed", category: "watch_chat", level: .warning, error: error)
+        }
     }
 
     func loadOfflinePage(_ index: Int) async {
@@ -4684,6 +4718,13 @@ extension APIClient: WatchChatAPI {
     func fetchRecentChats(limit: Int, offset: Int, context: WatchChatRequestContext) async throws -> [WatchRemoteChat] {
         let data = try await verifiedWatchData(.get, path: "/v1/chats?limit=\(limit)&offset=\(offset)", context: context)
         return try decodeWatchResponse(WatchChatListEnvelope.self, data: data).chats.map(WatchRemoteChat.init(dto:))
+    }
+
+    func fetchDraft(chatId: String, context: WatchChatRequestContext) async throws -> WatchRemoteDraft? {
+        struct DraftEnvelope: Decodable { let draft: WatchRemoteDraft? }
+        guard UUID(uuidString: chatId) != nil else { throw WatchChatRuntimeError.historyUnavailable }
+        let data = try await verifiedWatchData(.get, path: "/v1/drafts/\(chatId)", context: context)
+        return try decodeWatchResponse(DraftEnvelope.self, data: data).draft
     }
 
     func fetchMessages(chatId: String, context: WatchChatRequestContext) async throws -> [WatchRemoteMessage] {
