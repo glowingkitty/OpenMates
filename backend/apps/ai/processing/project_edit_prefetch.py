@@ -292,7 +292,9 @@ def confirmed_named_edit_path(
     if not _SINGLE_NAMED_EDIT.fullmatch(_edit_prompt(request, focus)):
         logger.info("%s [project_edit] continuation_reason=open_ended_request", log_prefix)
         return None
-    admitted = request.model_dump(include=WARM_EDIT_ROUTING_FIELDS)
+    # The worker stores a resume snapshot after ordinary preprocessing too.
+    # Continuation flags still exclude resumed turns from local completion.
+    admitted = request.model_dump(include=WARM_EDIT_ROUTING_FIELDS - {"preprocessing_resume_ref"})
     # Dispatch already rechecked the live activation. The saved admission
     # snapshot can predate the current binding.
     path = warm_project_edit_path({**admitted, "active_project_focus": focus})

@@ -31,10 +31,20 @@ def test_closed_model_edit_acknowledges_only_a_durable_commit(status, writeback,
         "chat_has_title": True, "active_project_focus": None,
         "client_capabilities": ["project_file_jobs"],
         "current_user_content": 'Change the heading in index.html to "meal plan".',
+        "preprocessing_resume_ref": "server-snapshot-ref",
     }
-    request = SimpleNamespace(current_user_content=data["current_user_content"], model_dump=lambda **_: data)
+    request = SimpleNamespace(
+        current_user_content=data["current_user_content"],
+        model_dump=lambda *, include: {key: value for key, value in data.items() if key in include},
+    )
     result = {"status": status, "path": "index.html", "write_back": writeback}
     assert confirmed_named_edit_path(request, focus, result) == expected
+    for continuation in ("is_async_skill_continuation", "is_focus_mode_continuation",
+                         "is_app_settings_memories_continuation", "is_connected_account_permission_continuation",
+                         "is_sub_chat_continuation"):
+        data[continuation] = True
+        assert confirmed_named_edit_path(request, focus, result) is None
+        del data[continuation]
     request.project_focus_documents = [{"document": "Follow a custom review procedure."}]
     assert confirmed_named_edit_path(request, focus, result) is None
 

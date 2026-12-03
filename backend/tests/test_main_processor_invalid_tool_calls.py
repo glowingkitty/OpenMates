@@ -510,7 +510,13 @@ async def _run_mocked_protocol_guard_main_processor(
     )
     request_data.resolved_recovery_inference_task_id = lambda: None
     request_data.__dict__.update(request_overrides or {})
-    request_data.model_dump = lambda **_kwargs: request_data.__dict__.copy()
+    def dump_request(*, include=None, **_kwargs):
+        return {
+            key: value for key, value in vars(request_data).items()
+            if include is None or key in include
+        }
+
+    request_data.model_dump = dump_request
     preprocessing_results = SimpleNamespace(
         can_proceed=True,
         complexity="medium",
@@ -1181,6 +1187,7 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
         request_overrides={
             "client_capabilities": ["project_file_jobs"], "active_project_focus": None,
             "recovery_task_id": "task-1", "recovery_preflight_id": "admission-1",
+            "preprocessing_resume_ref": "server-snapshot-ref",
             "current_user_content": prompt, "message_history": [{"role": "user", "content": prompt}],
             "project_focus_documents": [], "project_context_documents": [],
             "user_preferences": {"disabled_ai_servers": {"claude-haiku-5-5": ["openrouter"]}},
