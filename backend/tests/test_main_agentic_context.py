@@ -107,6 +107,37 @@ async def test_related_fetch_failure_waits_for_sibling_and_discards_all_related_
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("prefetched_candidates", [None, []], ids=["read-failed", "empty-result"])
+async def test_prefetched_related_candidates_preserve_failure_without_refetch(
+    monkeypatch, prefetched_candidates,
+):
+    focus = {"activation_id": "activation", "project_id": "project", "team_id": None, "focus_id": "focus"}
+    request = SimpleNamespace(user_id="owner", chat_id="chat", current_project=focus, current_user_content="Fix the API")
+    refetch = AsyncMock(side_effect=AssertionError("Already fetched for this activation"))
+    selection = AsyncMock(return_value=[])
+    monkeypatch.setattr(main.agentic_context, "fresh_project", AsyncMock(return_value=focus))
+    monkeypatch.setattr(main.agentic_context, "select_rule_guides", AsyncMock(return_value=[]))
+    monkeypatch.setattr(main.agentic_context, "select_existing_workflows", AsyncMock(return_value=[]))
+    monkeypatch.setattr(main.agentic_context, "selected_project_documents", AsyncMock(return_value=[]))
+    monkeypatch.setattr(main, "_load_related_candidates", refetch)
+    monkeypatch.setattr(main, "select_related_work", selection)
+
+    await main._load_main_agentic_context(
+        request=request, task_id="task", preprocessing=SimpleNamespace(), directus=object(), cache=object(),
+        secrets_manager=None, eligible_app_ids=[], vault_key_id=None, decision_model="jev",
+        effective_instructions="", active_phase="", initial=True,
+        prefetched_related=(("activation", "project", None, "focus"), prefetched_candidates),
+    )
+
+    refetch.assert_not_awaited()
+    if prefetched_candidates is None:
+        selection.assert_not_awaited()
+    else:
+        selection.assert_awaited_once()
+        assert selection.await_args.kwargs["candidates"] == []
+
+
+@pytest.mark.asyncio
 async def test_initial_preselection_reloads_exact_snapshots_and_never_invents_context(monkeypatch):
     from backend.apps.ai.processing import context_preselection as preselection
     request = SimpleNamespace(user_id='owner', chat_id='chat', is_external=False, is_incognito=False,

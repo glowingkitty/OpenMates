@@ -1145,7 +1145,10 @@ async def test_multiple_project_jobs_dispatch_only_first(monkeypatch) -> None:
 # contract-test: supporting surface=gui.web assertions=projects.files.exact-patch,projects.files.hosted-ciphertext-commit
 @pytest.mark.parametrize("committed", [True, False])
 @pytest.mark.parametrize("edit_format", ["exact", "diff"])
-async def test_named_project_replacement_needs_only_one_model_call_after_commit(monkeypatch, committed, edit_format):
+@pytest.mark.parametrize("switch_activation", [False, True])
+async def test_named_project_replacement_needs_only_one_model_call_after_commit(
+    monkeypatch, committed, edit_format, switch_activation,
+):
     from backend.apps.ai.processing import project_edit_prefetch, project_read_fanout
     from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
 
@@ -1154,9 +1157,32 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
         "activation_id": "activation-1", "team_id": None,
         "instruction": "Help with work in Kitchen renovation. Follow the user's instructions and the Project's connected source guidance.",
     }
-    monkeypatch.setattr(ProjectWriteAuthorizationService, "get_active_focus", AsyncMock(return_value=focus))
+    related_started = asyncio.Event()
+    target_started = asyncio.Event()
+    target_finished = asyncio.Event()
+
+    async def active_focus(*_args, **_kwargs):
+        if switch_activation and target_finished.is_set():
+            return {**focus, "activation_id": "activation-2"}
+        return focus
+
+    monkeypatch.setattr(ProjectWriteAuthorizationService, "get_active_focus", active_focus)
     read = project_edit_prefetch.NamedProjectRead("index.html", "a" * 64, "<h1>draft</h1>\n")
-    monkeypatch.setattr(project_edit_prefetch, "prefetch_named_edit", AsyncMock(return_value=read))
+    async def read_target(**kwargs):
+        target_started.set()
+        await asyncio.wait_for(related_started.wait(), 1)
+        kwargs["history"][-1] = {**kwargs["history"][-1], "content": read.content}
+        target_finished.set()
+        return read
+
+    async def read_related(*_args):
+        related_started.set()
+        await asyncio.wait_for(target_started.wait(), 1)
+        return []
+
+    monkeypatch.setattr(project_edit_prefetch, "prefetch_named_edit", read_target)
+    related = AsyncMock(side_effect=read_related)
+    monkeypatch.setattr(main_processor, "_load_related_candidates", related)
     sandbox = AsyncMock(return_value={
         "status": "completed" if committed else "rejected", "path": read.path,
         "write_back": {"committed": [read.path] if committed else []},
@@ -1201,6 +1227,12 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
             "selected_app_ids": ["code"], "selected_main_llm_model_id": "anthropic/claude-haiku-5-5",
         },
     )
+    related.assert_awaited_once()
+    if switch_activation:
+        assert not provider_calls
+        sandbox.assert_not_awaited()
+        assert "Project Focus changed" in "".join(chunk for chunk in output if isinstance(chunk, str))
+        return
     assert sandbox.await_args.kwargs["operation_arguments"]["expected_base"] == read.expected_base
     assert "+<h1>meal plan</h1>" in sandbox.await_args.kwargs["operation_arguments"]["patch"]
     assert len(provider_calls) == (1 if committed else 2)

@@ -693,12 +693,12 @@ assertions:
       surface: rest_api
     - &id077
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2921
+      line: 2953
       name: test_image_reference_handoff_reaches_first_dispatch_without_viewer
       surface: rest_api
     - &id078
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2990
+      line: 3022
       name: test_unrelated_historical_image_does_not_readd_viewer_or_image_safety
       surface: rest_api
     supporting_tests:
@@ -709,12 +709,12 @@ assertions:
       surface: rest_api
     - &id075
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1291
+      line: 1323
       name: test_baseline_searches_reach_provider_without_preprocessing_selection
       surface: gui.web
     - &id076
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2871
+      line: 2903
       name: test_real_shopping_answer_policy_survives_every_model_dispatch
       surface: rest_api
     - &id079
@@ -999,17 +999,17 @@ assertions:
       surface: rest_api
     - &id109
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2652
+      line: 2684
       name: test_async_task_id_collection_collapses_audio_batch_alias
       surface: rest_api
     - &id110
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2659
+      line: 2691
       name: test_async_task_id_collection_keeps_distinct_jobs_in_order
       surface: rest_api
     - &id111
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2665
+      line: 2697
       name: test_only_processing_counts_as_async_dispatch
       surface: rest_api
     - &id113
@@ -1155,12 +1155,12 @@ assertions:
       surface: rest_api
     - &id131
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2652
+      line: 2684
       name: test_async_task_id_collection_collapses_audio_batch_alias
       surface: rest_api
     - &id132
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2659
+      line: 2691
       name: test_async_task_id_collection_keeps_distinct_jobs_in_order
       surface: rest_api
     - &id134
@@ -3208,77 +3208,77 @@ assertions:
       surface: gui.web
     - &id410
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1218
+      line: 1250
       name: test_stage_one_app_shortlist_limits_ordinary_main_prompt_instructions
       surface: gui.web
     - &id411
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1291
+      line: 1323
       name: test_baseline_searches_reach_provider_without_preprocessing_selection
       surface: gui.web
     - &id412
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1314
+      line: 1346
       name: test_baseline_searches_preserve_tool_permissions
       surface: gui.web
     - &id413
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1443
+      line: 1475
       name: test_tool_guidance_matches_final_forwarded_capability
       surface: rest_api
     - &id414
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1622
+      line: 1654
       name: test_main_processor_continues_safe_text_after_fabricated_protocol
       surface: gui.web
     - &id415
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1656
+      line: 1688
       name: test_native_preparation_uses_normal_first_turn_and_skips_protocol_recovery
       surface: gui.web
     - &id416
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1880
+      line: 1912
       name: test_main_processor_recovers_when_protocol_was_the_first_output
       surface: gui.web
     - &id417
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1904
+      line: 1936
       name: test_main_processor_bounds_repeated_protocol_and_marks_failure
       surface: gui.web
     - &id418
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1922
+      line: 1954
       name: test_main_processor_uses_configured_alternate_after_repeated_protocol
       surface: gui.web
     - &id419
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1948
+      line: 1980
       name: test_main_processor_rejects_orphaned_protocol_recovery_context
       surface: gui.web
     - &id420
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2665
+      line: 2697
       name: test_only_processing_counts_as_async_dispatch
       surface: rest_api
     - &id421
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2782
+      line: 2814
       name: test_answer_recovery_excludes_dispatch_guidance_but_keeps_result_and_safety_rules
       surface: rest_api
     - &id422
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3383
+      line: 3415
       name: test_completed_search_member_is_reused_across_batches
       surface: gui.web
     - &id423
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3444
+      line: 3476
       name: test_event_search_reuse_does_not_cross_explicit_user_turns
       surface: gui.web
     - &id424
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3472
+      line: 3504
       name: test_guard_log_diagnostics_do_not_include_suppressed_content
       surface: gui.web
     - &id425
@@ -30316,12 +30316,12 @@ assertions:
       surface: rest_api
     - &id3855
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2713
+      line: 2745
       name: test_missing_required_fixture_section_stops_before_provider
       surface: rest_api
     - &id3856
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2727
+      line: 2759
       name: test_actual_safety_fixture_survives_every_answer_recovery_provider_request
       surface: rest_api
     - &id3857
@@ -30858,7 +30858,7 @@ assertions:
       surface: cli
     - &id3925
       path: backend/tests/test_main_agentic_context.py
-      line: 308
+      line: 339
       name: test_main_context_change_joins_retained_summary_before_consumers
       surface: rest_api
     - &id3926
@@ -31031,7 +31031,7 @@ assertions:
       surface: rest_api
     - &id3950
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1386
+      line: 1418
       name: test_proven_first_turn_fact_omits_interactive_protocol_in_provider_prompt
       surface: rest_api
     - &id3951
@@ -31278,7 +31278,7 @@ assertions:
       surface: gui.web
     - &id3986
       path: backend/tests/test_main_agentic_context.py
-      line: 228
+      line: 259
       name: test_stage_two_related_selection_revalidates_without_third_inference
       surface: gui.web
     - &id3987
@@ -31703,7 +31703,7 @@ assertions:
       surface: rest_api
     - &id4028
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1701
+      line: 1733
       name: test_native_preparation_keeps_ordinary_forced_answer_turn_tool_free
       surface: cli
     - &id4031
@@ -32095,27 +32095,27 @@ assertions:
       surface: rest_api
     - &id4088
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1334
+      line: 1366
       name: test_no_tool_dispatch_prunes_only_unavailable_tool_guidance
       surface: rest_api
     - &id4089
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1525
+      line: 1557
       name: test_simple_personal_turn_forwards_task_tool_only_for_task_intent
       surface: rest_api
     - &id4090
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2446
+      line: 2478
       name: test_main_model_call_forwards_only_saved_profile_choice
       surface: rest_api
     - &id4091
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2464
+      line: 2496
       name: test_uploaded_image_auto_profile_reaches_main_dispatch
       surface: rest_api
     - &id4092
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2503
+      line: 2535
       name: test_explicit_gemini_image_selection_preserves_model_and_thinking
       surface: rest_api
     - &id4093
@@ -32277,7 +32277,7 @@ assertions:
       surface: rest_api
     - &id4107
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3183
+      line: 3215
       name: test_mercury_rechecks_media_restored_in_answer_recovery
       surface: rest_api
     - &id4108
@@ -32635,32 +32635,32 @@ assertions:
       surface: rest_api
     - &id4151
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3229
+      line: 3261
       name: test_jev_mercury_effort_caps_real_loop_before_reservation
       surface: rest_api
     - &id4152
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3259
+      line: 3291
       name: test_verified_low_voice_main_applies_instant_only_before_model_fallback
       surface: gui.web
     - &id4153
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3285
+      line: 3317
       name: test_verified_low_voice_main_returns_to_configured_effort_in_answer_recovery
       surface: gui.web
     - &id4154
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3304
+      line: 3336
       name: test_jev_mercury_high_effort_preserves_smaller_scope_limits
       surface: rest_api
     - &id4155
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3334
+      line: 3366
       name: test_jev_gemini_effort_stays_independent_of_profile_provenance
       surface: rest_api
     - &id4156
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3353
+      line: 3385
       name: test_jev_mercury_effort_survives_protocol_answer_recovery
       surface: rest_api
     - &id4157
@@ -33284,12 +33284,12 @@ assertions:
       surface: rest_api
     - &id4238
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2503
+      line: 2535
       name: test_explicit_gemini_image_selection_preserves_model_and_thinking
       surface: rest_api
     - &id4239
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2527
+      line: 2559
       name: test_saved_image_model_selection_reaches_main_unchanged
       surface: rest_api
     - &id4240
@@ -34484,17 +34484,17 @@ assertions:
     supporting_tests:
     - &id4371
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1565
+      line: 1597
       name: test_no_tool_diagram_guidance_survives_primary_and_recovery_prompts
       surface: rest_api
     - &id4372
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2582
+      line: 2614
       name: test_memory_receipt_describes_only_guides_in_actual_dispatched_prompt
       surface: rest_api
     - &id4373
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2829
+      line: 2861
       name: test_revoked_on_demand_memory_is_removed_from_actual_native_provider_payload
       surface: rest_api
     - &id4374
@@ -35378,17 +35378,17 @@ assertions:
       surface: rest_api
     - &id4484
       path: backend/tests/test_main_agentic_context.py
-      line: 190
+      line: 221
       name: test_project_memories_use_exact_bodies_only_with_current_activation
       surface: rest_api
     - &id4485
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2829
+      line: 2861
       name: test_revoked_on_demand_memory_is_removed_from_actual_native_provider_payload
       surface: rest_api
     - &id4486
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3625
+      line: 3657
       name: test_on_demand_memory_reaches_next_provider_call_and_answer_recovery
       surface: rest_api
     - &id4487
@@ -35944,22 +35944,22 @@ assertions:
       surface: rest_api
     - &id4550
       path: backend/tests/test_main_agentic_context.py
-      line: 190
+      line: 221
       name: test_project_memories_use_exact_bodies_only_with_current_activation
       surface: rest_api
     - &id4551
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1565
+      line: 1597
       name: test_no_tool_diagram_guidance_survives_primary_and_recovery_prompts
       surface: rest_api
     - &id4552
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2582
+      line: 2614
       name: test_memory_receipt_describes_only_guides_in_actual_dispatched_prompt
       surface: rest_api
     - &id4553
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3625
+      line: 3657
       name: test_on_demand_memory_reaches_next_provider_call_and_answer_recovery
       surface: rest_api
     - &id4554
@@ -39171,7 +39171,7 @@ assertions:
       surface: rest_api
     - &id4949
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2165
+      line: 2197
       name: test_chat_skill_billing_uses_audio_result_declared_credits
       surface: rest_api
     - &id4951
@@ -39644,7 +39644,7 @@ assertions:
       surface: rest_api
     - &id4992
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2165
+      line: 2197
       name: test_chat_skill_billing_uses_audio_result_declared_credits
       surface: rest_api
     - &id4993
@@ -52293,12 +52293,12 @@ assertions:
     supporting_tests:
     - &id6488
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3014
+      line: 3046
       name: test_inspection_safety_follows_selected_viewer_or_actual_pixels
       surface: rest_api
     - &id6489
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3026
+      line: 3058
       name: test_multimodal_tool_result_adds_image_safety_before_next_dispatch
       surface: rest_api
     - &id6492
@@ -53632,7 +53632,7 @@ assertions:
     supporting_tests:
     - &id6626
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2871
+      line: 2903
       name: test_real_shopping_answer_policy_survives_every_model_dispatch
       surface: rest_api
     - &id6627
@@ -57615,7 +57615,7 @@ assertions:
     supporting_tests:
     - &id7100
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1244
+      line: 1276
       name: test_browse_form_guidance_loads_only_when_browse_is_selected
       surface: rest_api
     - &id7101
@@ -58858,7 +58858,7 @@ assertions:
     supporting_tests:
     - &id7260
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1244
+      line: 1276
       name: test_browse_form_guidance_loads_only_when_browse_is_selected
       surface: rest_api
     - &id7261
@@ -61768,7 +61768,7 @@ assertions:
       surface: gui.web
     - &id7615
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1291
+      line: 1323
       name: test_baseline_searches_reach_provider_without_preprocessing_selection
       surface: gui.web
     - &id7616
@@ -74631,22 +74631,22 @@ assertions:
     supporting_tests:
     - &id9278
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3508
+      line: 3540
       name: test_search_budget_counts_primary_calls_and_both_media_share_one_query
       surface: rest_api
     - &id9279
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3536
+      line: 3568
       name: test_search_budget_expanded_and_essential_fact_exceptions_stay_bounded
       surface: rest_api
     - &id9280
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3569
+      line: 3601
       name: test_actual_image_batch_is_clamped_and_video_retry_is_reported_without_dispatch
       surface: rest_api
     - &id9281
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3596
+      line: 3628
       name: test_refused_search_round_makes_next_provider_call_answer_only
       surface: rest_api
     tests:
@@ -74670,7 +74670,7 @@ assertions:
     supporting_tests:
     - &id9282
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3490
+      line: 3522
       name: test_composition_and_image_only_guidance_reaches_real_dispatch
       surface: rest_api
     tests:
@@ -90254,7 +90254,7 @@ assertions:
       surface: rest_api
     - &id11313
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2165
+      line: 2197
       name: test_chat_skill_billing_uses_audio_result_declared_credits
       surface: rest_api
     - &id11333
@@ -93737,22 +93737,22 @@ assertions:
       surface: rest_api
     - &id11748
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1725
+      line: 1757
       name: test_personal_main_usage_has_no_hold_and_other_scopes_keep_reservation
       surface: gui.web
     - &id11749
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1778
+      line: 1810
       name: test_personal_main_dispatch_applies_read_only_wallet_fit_before_provider
       surface: gui.web
     - &id11750
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1826
+      line: 1858
       name: test_failed_personal_provider_reports_supplier_usage_without_hold
       surface: gui.web
     - &id11751
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1850
+      line: 1882
       name: test_personal_fallback_aggregates_both_provider_attempts_without_hold
       surface: gui.web
     - &id11752
@@ -101193,7 +101193,7 @@ assertions:
       surface: gui.web
     - &id12624
       path: backend/tests/test_main_agentic_context.py
-      line: 259
+      line: 290
       name: test_empty_fact_question_omits_task_runtime_only_with_complete_proof
       surface: cli
     - &id12625
@@ -106039,12 +106039,12 @@ assertions:
     supporting_tests:
     - &id13237
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3049
+      line: 3081
       name: test_composer_output_contract_ends_actual_provider_prompt
       surface: rest_api
     - &id13238
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3094
+      line: 3126
       name: test_ineligible_provider_prompt_omits_composer_output_reminder
       surface: rest_api
     - &id13239
@@ -116051,7 +116051,7 @@ assertions:
       surface: rest_api
     - &id14597
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2096
+      line: 2128
       name: test_pending_app_settings_memories_context_preserves_model_preferences
       surface: rest_api
     - &id14600
@@ -121745,7 +121745,7 @@ assertions:
       surface: gui.web
     - &id15398
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3383
+      line: 3415
       name: test_completed_search_member_is_reused_across_batches
       surface: gui.web
     - &id15399
@@ -137469,7 +137469,7 @@ assertions:
       surface: rest_api
     - &id17409
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2609
+      line: 2641
       name: test_natural_public_focus_reuses_countdown_without_extra_answer_inference
       surface: cli
     - &id17410
@@ -141372,7 +141372,7 @@ assertions:
       surface: cli
     - &id17895
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 2609
+      line: 2641
       name: test_natural_public_focus_reuses_countdown_without_extra_answer_inference
       surface: cli
     - &id17896
@@ -168202,7 +168202,7 @@ assertions:
       surface: rest_api
     - &id21242
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1148
+      line: 1149
       name: test_named_project_replacement_needs_only_one_model_call_after_commit
       surface: gui.web
     - &id21243
@@ -169255,7 +169255,7 @@ assertions:
       surface: gui.apple
     - &id21376
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1148
+      line: 1149
       name: test_named_project_replacement_needs_only_one_model_call_after_commit
       surface: gui.web
     - &id21377
@@ -187806,7 +187806,7 @@ assertions:
       surface: rest_api
     - &id23623
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 1525
+      line: 1557
       name: test_simple_personal_turn_forwards_task_tool_only_for_task_intent
       surface: rest_api
     - &id23624
@@ -211383,7 +211383,7 @@ assertions:
       surface: gui.web
     - &id26654
       path: backend/tests/test_main_processor_invalid_tool_calls.py
-      line: 3259
+      line: 3291
       name: test_verified_low_voice_main_applies_instant_only_before_model_fallback
       surface: gui.web
     - &id26655

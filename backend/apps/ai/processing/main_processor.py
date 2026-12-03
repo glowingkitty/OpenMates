@@ -620,11 +620,49 @@ def _forward_agentic_context(request: AskSkillRequest) -> dict:
     return context
 
 
+async def _await_context_summary(request: Any, task_id: str) -> None:
+    barrier = _context_summary_barrier.get()
+    if barrier and barrier[:3] == (task_id, request.chat_id, request.message_id):
+        await barrier[3]
+
+
+async def _load_related_candidates(
+    request: Any, task_id: str, cache: Any, directus: Any,
+    explicit_dependency_task_ids: frozenset[str],
+) -> list[RelatedWorkCandidate] | None:
+    async def timed(stage: str, read):
+        started = time.monotonic()
+        try:
+            return await read
+        finally:
+            logger.info("[Task ID: %s] [AGENTIC_CONTEXT] stage=%s elapsed_ms=%.1f",
+                        task_id, stage, (time.monotonic() - started) * 1000)
+
+    chats, tasks = await asyncio.gather(
+        timed("related_chats", fetch_related_chat_summaries(request, task_id, cache, directus)),
+        timed("related_tasks", fetch_related_task_candidates(
+            request, directus, client_summaries=getattr(request, "related_task_candidates", []),
+            explicit_dependency_task_ids=explicit_dependency_task_ids,
+        )),
+        return_exceptions=True,
+    )
+    if isinstance(chats, BaseException) or isinstance(tasks, BaseException):
+        return None
+    return [RelatedWorkCandidate.from_chat_summary(item, authorized=True) for item in chats] + tasks
+
+
+def _project_activation(focus: dict | None) -> tuple | None:
+    if not focus or not focus.get("activation_id"):
+        return None
+    return focus["activation_id"], focus.get("project_id"), focus.get("team_id"), focus.get("focus_id")
+
+
 async def _load_main_agentic_context(
     *, request: Any, task_id: str, preprocessing: Any, directus: Any, cache: Any,
     secrets_manager: Any, eligible_app_ids: list[str], vault_key_id: str | None,
     decision_model: str, effective_instructions: str, active_phase: str,
     initial: bool, explicit_dependency_task_ids: frozenset[str] = frozenset(),
+    prefetched_related: tuple[tuple, list[RelatedWorkCandidate] | None] | None = None,
 ) -> tuple[str, list]:
     """Load bounded fresh references after authority; references grant no tools."""
     async def timed(stage: str, operation):
@@ -660,17 +698,12 @@ async def _load_main_agentic_context(
         snapshots = getattr(preprocessing, "relevant_related_work", None) if initial else None
         if snapshots == [] and not explicit_dependency_task_ids:
             return []
-        chats, tasks = await asyncio.gather(
-            timed("related_chats", fetch_related_chat_summaries(request, task_id, cache, directus)),
-            timed("related_tasks", fetch_related_task_candidates(
-                request, directus, client_summaries=getattr(request, "related_task_candidates", []),
-                explicit_dependency_task_ids=explicit_dependency_task_ids,
-            )),
-            return_exceptions=True,
-        )
-        if isinstance(chats, BaseException) or isinstance(tasks, BaseException):
+        if prefetched_related and prefetched_related[0] == _project_activation(initial_binding):
+            candidates = prefetched_related[1]
+        else:
+            candidates = await _load_related_candidates(request, task_id, cache, directus, explicit_dependency_task_ids)
+        if candidates is None:
             return []
-        candidates = [RelatedWorkCandidate.from_chat_summary(item, authorized=True) for item in chats] + tasks
         project = request.current_project or {}
         if snapshots is not None:
             from backend.apps.ai.processing.related_work import (
@@ -713,9 +746,7 @@ async def _load_main_agentic_context(
             return "", []
     # A Project/context change can invalidate the preprocessing proof while the
     # summary marker is still writing. Join it before any newly needed consumer.
-    barrier = _context_summary_barrier.get()
-    if barrier and barrier[:3] == (task_id, request.chat_id, request.message_id):
-        await barrier[3]
+    await _await_context_summary(request, task_id)
     outcomes = await asyncio.gather(
         timed("rules", rules()), timed("workflows", workflows()), timed("related", related()),
         timed("project_documents", agentic_context.selected_project_documents(
@@ -732,6 +763,8 @@ async def _load_main_agentic_context(
     if (current_binding or {}).get("activation_id") != (initial_binding or {}).get("activation_id"):
         documents = []
         guides = [guide for guide in guides if guide.source == "app"]
+        if prefetched_related:
+            references = []
     # Both legacy Markdown selection and generic Project reference selection can
     # discover the same source. Give it one identity and apply it only once.
     guides = [guide.model_copy(update={"id": f"project:{guide.project_id}:{guide.id}"})
@@ -6524,18 +6557,50 @@ async def handle_main_processing(
         [_llm_history_message(msg) for msg in request_data.message_history]
     )
     prefetched_edit = None
+    prefetched_related = None
+    edit_activation = None
+    explicit_dependency_task_ids = frozenset(str(row.get("task_id") or row.get("id"))
+        for row in (task_tool_context.referenced_tasks if task_tool_context else []))
     if (project_file_tools_enabled and hosted_project_scope_verified and active_project_focus
             and preprocessing_results.can_proceed and not request_data.is_external
             and not request_data.is_async_skill_continuation
             and not getattr(request_data, "project_access_declined", False)):
         from backend.apps.ai.processing.project_edit_prefetch import (
-            PREFETCH_INSTRUCTIONS, apply_exact_literal_edit, prefetch_named_edit, with_exact_replacement,
+            PREFETCH_INSTRUCTIONS, apply_exact_literal_edit, named_edit_completion_path,
+            prefetch_named_edit, with_exact_replacement,
         )
-        prefetched_edit = await prefetch_named_edit(
-            history=current_message_history, request_data=request_data, focus=active_project_focus,
-            cache_service=cache_service, directus_service=directus_service,
-            secrets_manager=secrets_manager, log_prefix=log_prefix,
-        )
+        async def read_edit_target(history):
+            return await prefetch_named_edit(
+                history=history, request_data=request_data, focus=active_project_focus,
+                cache_service=cache_service, directus_service=directus_service,
+                secrets_manager=secrets_manager, log_prefix=log_prefix,
+            )
+
+        if (not user_requested_skills_only and named_edit_completion_path(request_data, active_project_focus)
+                and (getattr(preprocessing_results, "relevant_related_work", None) != []
+                     or explicit_dependency_task_ids)):
+            edit_activation = _project_activation(active_project_focus)
+            projected_history = list(current_message_history)
+
+            async def read_related():
+                await _await_context_summary(request_data, task_id)
+                return await _load_related_candidates(
+                    request_data, task_id, cache_service, directus_service, explicit_dependency_task_ids,
+                )
+
+            async with asyncio.TaskGroup() as reads:
+                target_result = reads.create_task(read_edit_target(projected_history))
+                related_result = reads.create_task(read_related())
+            current_focus = await agentic_context.fresh_project(request_data, directus_service, cache_service)
+            if edit_activation is None or _project_activation(current_focus) != edit_activation:
+                yield "Project Focus changed while preparing this edit. Send it again from the active Project."
+                return
+            prefetched_edit = target_result.result()
+            current_message_history = projected_history
+            prefetched_related = (edit_activation, related_result.result())
+            logger.info("%s [project_edit] stage=related_and_target_prefetch_join", log_prefix)
+        else:
+            prefetched_edit = await read_edit_target(current_message_history)
         if prefetched_edit is not None:
             if not user_requested_skills_only and (preprocessing_results.output_language or "en") == "en":
                 exact_reply = await apply_exact_literal_edit(
@@ -7244,6 +7309,8 @@ async def handle_main_processing(
                     answer_recovery_system_prompt += "\n\n" + project_phase_prompt_section
                 focus_phase_runtimes[:] = [r for r in focus_phase_runtimes
                     if r.state.focus_id == request_data.active_focus_id]
+            if edit_activation and _project_activation(fresh) != edit_activation:
+                return False
             if str(request_data.active_focus_id or "").startswith("project-focus:"):
                 private = await agentic_context.private_focus_document(
                     request_data, request_data.active_focus_id, directus_service, cache_service)
@@ -7258,7 +7325,7 @@ async def handle_main_processing(
                     (active_project_focus or {}).get("activation_id"),
                     tuple((r.state.focus_id, r.state.phase_id) for r in focus_phase_runtimes))
         if identity == last_context_identity:
-            return
+            return True
         eligible = sorted(set(discovered_apps_metadata) if assigned_app_ids is None
                           else set(discovered_apps_metadata).intersection(assigned_app_ids))
         section, guides = await _load_main_agentic_context(
@@ -7267,8 +7334,10 @@ async def handle_main_processing(
             eligible_app_ids=eligible, vault_key_id=user_vault_key_id, decision_model=decision_model,
             effective_instructions="\n\n".join(filter(None, (active_focus_prompt_section, project_phase_prompt_section))),
             active_phase=";".join(str(r.state.phase_id) for r in focus_phase_runtimes), initial=initial,
-            explicit_dependency_task_ids=frozenset(str(row.get("task_id") or row.get("id"))
-                for row in (task_tool_context.referenced_tasks if task_tool_context else [])),
+            explicit_dependency_task_ids=(explicit_dependency_task_ids if initial else frozenset(
+                str(row.get("task_id") or row.get("id"))
+                for row in (task_tool_context.referenced_tasks if task_tool_context else []))),
+            prefetched_related=prefetched_related if initial else None,
         )
         for prior in (agentic_section,):
             if prior:
@@ -7279,7 +7348,11 @@ async def handle_main_processing(
             full_system_prompt += "\n\n" + section
             answer_recovery_system_prompt += "\n\n" + section
 
-    await refresh_agentic_context(initial=True)
+        return True
+
+    if not await refresh_agentic_context(initial=True):
+        yield "Project Focus changed while preparing this edit. Send it again from the active Project."
+        return
     mark_project_reference_setup("agentic_context")
 
     steer_boundary_ready = False
@@ -7564,7 +7637,9 @@ async def handle_main_processing(
             if current_tool_choice == "required" and delegated_primary_read.enabled
             else allowed_tool_names
         )
-        await refresh_agentic_context()
+        if not await refresh_agentic_context():
+            yield "Project Focus changed while preparing this edit. Send it again from the active Project."
+            return
         # Build system prompt for this iteration
         # Inject budget warning if we've exceeded the soft limit
         iteration_system_prompt = answer_recovery_system_prompt if force_no_tools else full_system_prompt
