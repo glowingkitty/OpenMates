@@ -2609,57 +2609,57 @@ assertions:
       surface: gui.web
     - &id331
       path: backend/tests/test_e2b_application_preview.py
-      line: 557
+      line: 563
       name: test_prepared_fast_path_preserves_dependency_and_custom_config_fallbacks
       surface: gui.web
     - &id332
       path: backend/tests/test_e2b_application_preview.py
-      line: 586
+      line: 592
       name: test_prepared_batch_keeps_current_source_exact_hosts_and_install_fallback
       surface: gui.web
     - &id333
       path: backend/tests/test_e2b_application_preview.py
-      line: 614
+      line: 620
       name: test_batched_setup_executes_cached_or_install_fallback_and_waits_for_server
       surface: gui.web
     - &id334
       path: backend/tests/test_e2b_application_preview.py
-      line: 656
+      line: 662
       name: test_warm_template_preserves_custom_dev_scripts
       surface: gui.web
     - &id335
       path: backend/tests/test_e2b_application_preview.py
-      line: 666
+      line: 672
       name: test_warm_activation_uploads_source_and_exact_hosts_before_content_free_signal
       surface: gui.web
     - &id336
       path: backend/tests/test_e2b_application_preview.py
-      line: 689
+      line: 695
       name: test_warm_readiness_requires_current_revision_header
       surface: gui.web
     - &id337
       path: backend/tests/test_e2b_application_preview.py
-      line: 710
+      line: 716
       name: test_warm_waiter_rejects_failed_or_stale_state_before_public_probe
       surface: gui.web
     - &id338
       path: backend/tests/test_e2b_application_preview.py
-      line: 727
+      line: 733
       name: test_warm_waiter_still_requires_public_current_revision_and_shares_deadline
       surface: gui.web
     - &id339
       path: backend/tests/test_e2b_application_preview.py
-      line: 745
+      line: 751
       name: test_alternate_port_keeps_ordinary_prepared_runtime
       surface: gui.web
     - &id340
       path: backend/tests/test_e2b_application_preview.py
-      line: 759
+      line: 765
       name: test_warm_start_keeps_custom_bootstrap_and_lifecycle_on_normal_path
       surface: gui.web
     - &id341
       path: backend/tests/test_e2b_application_preview.py
-      line: 785
+      line: 791
       name: test_preview_rejects_reserved_and_duplicate_paths_before_sandbox_creation
       surface: gui.web
     - &id342

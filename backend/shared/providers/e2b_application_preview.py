@@ -295,9 +295,10 @@ def start_application_preview_in_e2b(
                 sandbox.commands.run(command, timeout=180)
             vite_config_path = _write_vite_allowed_hosts_config(sandbox, plan.files, vite_allowed_hosts)
             for command in plan.start_commands:
+                # Bound startup with the readiness check and the server's lifetime with the sandbox.
                 sandbox.commands.run(
                     _with_vite_preview_settings(str(command["command"]), vite_allowed_hosts, vite_config_path),
-                    background=True, timeout=30,
+                    background=True, timeout=0,
                 )
             _wait_for_preview_ready(upstream_base_urls[primary_name])
     except Exception:
