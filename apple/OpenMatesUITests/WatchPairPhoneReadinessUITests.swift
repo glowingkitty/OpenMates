@@ -18,12 +18,19 @@ final class WatchPairPhoneReadinessUITests: XCTestCase {
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US"
         ])
         defer { app.terminate() }
-        let devProfile = app.descendants(matching: .any).matching(NSPredicate(
+        let accountProbe = app.descendants(matching: .any)
+        let devProfile = accountProbe.matching(NSPredicate(
             format: "identifier == %@ AND label CONTAINS %@",
             "read-only-responsiveness-metrics", "server-kind=development"
         )).firstMatch
         XCTAssertTrue(devProfile.waitForExistence(timeout: 10), "Only sign in on dev")
-        RealAccountUITestSupport.logIn(app: app, credentials: credentials, submitPasswordUsingKeyboard: true)
+        let devAccount = accountProbe.matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@ AND NOT (label CONTAINS %@)",
+            "read-only-responsiveness-metrics", "server-kind=development", "account-hash=none"
+        )).firstMatch
+        RealAccountUITestSupport.logIn(app: app, credentials: credentials, submitPasswordUsingKeyboard: true,
+                                       authenticated: devAccount)
+        XCTAssertTrue(devAccount.waitForExistence(timeout: 30), "The paired test requires a signed-in dev account")
         RealAccountUITestSupport.resolveStartupNotificationPrompt()
         XCTAssertTrue(syncMarker(app).waitForExistence(timeout: 45))
         try Data().write(to: readyFile, options: .atomic)

@@ -29528,7 +29528,7 @@ assertions:
       surface: gui.apple
     - &id3792
       path: apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift
-      line: 57
+      line: 64
       name: testPersonalDevPhoneLoginAndWelcomeSyncReadiness
       surface: gui.apple
     - &id3793
@@ -68014,7 +68014,7 @@ assertions:
       surface: gui.apple
     - &id8427
       path: apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift
-      line: 115
+      line: 122
       name: testApproveExistingPersonalDevWatchRequestWithNormalTOTPIfRequired
       surface: gui.apple
     - &id8428
@@ -68297,7 +68297,7 @@ assertions:
       surface: gui.apple
     - &id8476
       path: apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift
-      line: 115
+      line: 122
       name: testApproveExistingPersonalDevWatchRequestWithNormalTOTPIfRequired
       surface: gui.apple
     - &id8477
@@ -83315,7 +83315,7 @@ assertions:
       surface: gui.apple
     - &id10380
       path: apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift
-      line: 57
+      line: 64
       name: testPersonalDevPhoneLoginAndWelcomeSyncReadiness
       surface: gui.apple
     - &id10390
@@ -85891,12 +85891,12 @@ assertions:
       surface: gui.apple
     - &id10663
       path: apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift
-      line: 57
+      line: 64
       name: testPersonalDevPhoneLoginAndWelcomeSyncReadiness
       surface: gui.apple
     - &id10664
       path: apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift
-      line: 115
+      line: 122
       name: testApproveExistingPersonalDevWatchRequestWithNormalTOTPIfRequired
       surface: gui.apple
     - &id10665
