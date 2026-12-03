@@ -82,6 +82,23 @@ def evidence(rows: list[dict]) -> tuple[str, str, list[str], str]:
     return assistant, owner, tools[-4:], boundary
 
 
+def last_human_message(rows: list[dict]) -> tuple[float, str]:
+    """Get the latest human message, ignoring prompts from recovery or the lifecycle."""
+    from chat_coordinator_checks import AUTOMATED
+
+    for row in reversed(rows):
+        if row.get("type") == "user" and not row.get("isMeta") and not row.get("isCompactSummary"):
+            text = lifecycle._text(row)
+        elif row.get("type") == "event_msg" and (row.get("payload") or {}).get("type") == "user_message":
+            text = str(row["payload"].get("message") or "")
+        else:
+            continue
+        if text and not AUTOMATED.match(text):
+            return lifecycle._iso(row.get("timestamp")), text
+    return 0, ""
+
+
+
 def next_chats(directory: Path, records: dict, sessions: dict, requests: dict) -> tuple[dict, set]:
     handed = state.read(directory / "handed_off.json")
     successors = {}
@@ -122,18 +139,23 @@ def queued_cases(directory: Path, now: float, dispatch_path: Path, broker_path: 
              if row.get("id") and row.get("state") == "queued"
              and not str(row.get("why", "")).startswith("Waiting for provider usage:")]
     scheduled = [(key, row, "since") for key, row in state.read(directory / "registered.json").items()
-                 if (row.get("start") or {}).get("verb") == "start_chat" and row.get("fired_at")]
+                 if row.get("fired_at") and ((row.get("start") or {}).get("verb") == "start_chat"
+                                              or (row.get("start") and row.get("failed")))]
     for source, rows in (("dispatch", with_dispatch), ("build", build), ("slot", slots), ("scheduled", scheduled)):
         for key, row, field in rows:
             entered = row.get(field)
             entered = lifecycle._iso(entered) if isinstance(entered, str) else entered
             due = max(entered or now, row.get("release") or 0, row.get("at") or 0, row.get("explicit_at") or 0)
-            if now - due < QUEUE_AGE:
+            failed = source == "scheduled" and row.get("failed")
+            if not failed and now - due < QUEUE_AGE:
                 continue
             args = row.get("args") or (row.get("start") or {}).get("args") or row
-            cases[f"{source}:{key}"] = {"kind": "queued_start", "since": due,
+            cases[f"{source}:{key}"] = {"kind": "queued_start", "since": due, "failed": bool(failed),
+                                         "target_chat": args.get("chat") or "", "attempts": row.get("attempts", 0),
                                          "title": args.get("title") or "A work chat",
-                                         "task": args.get("task") or (row.get("start") or {}).get("task") or ""}
+                                         "task": args.get("task") or (row.get("start") or {}).get("task") or "",
+                                         "work": agent_question.push_line(args.get("prompt") or args.get("message") or ""),
+                                         "queue_id": key}
     return cases
 
 
@@ -173,9 +195,11 @@ def case_context(incident: dict, rows: list[dict], request: dict, attempts: int)
 
 def observations(directory: Path, now: float, live: dict, codex: dict, tasks: list,
                  waits: dict, requests: dict, records: dict, sessions: dict, step_for, protected: set,
-                 root: Path) -> tuple[dict, dict, dict, set]:
+                 root: Path, *, parked: set | None = None, registry: dict | None = None) -> tuple[dict, dict, dict, set]:
     successors, moved = next_chats(directory, records, sessions, requests)
-    task_rows = {(row.get("external_chat") or {}).get("id"): row for row in tasks}
+    native_ids = {row["thread_id"]: cid for cid, row in records.items() if row.get("thread_id")}
+    task_rows = {native_ids.get(cid, cid): row for row in tasks
+                 if (cid := (row.get("external_chat") or {}).get("id"))}
     for item in sessions.values():
         if (cid := item.get("agent_task_id")) and cid not in task_rows:
             task_rows[cid] = {"title": item.get("task"), "status": (item.get("worktree") or {}).get("status")}
@@ -186,15 +210,18 @@ def observations(directory: Path, now: float, live: dict, codex: dict, tasks: li
     marks = state.read(directory / "waiter_wakes.json")
     pushes, pending_pushes, done_pushes = delivered_pushes(root, now)
     response, cases, transcripts = {}, {}, {}
-    for cid in (set(live) | set(codex) | set(waits) | set(task_rows) | set(latest)) - {None, ""}:
+    registry = registry or {}
+    parked = parked or set()
+    for cid in (set(live) | set(codex) | set(waits) | set(task_rows) | set(latest) | parked) - {None, ""}:
         if not state.CHAT_ID.fullmatch(cid):
             continue
         chat, record = live.get(cid), records.get(cid, {})
         linked, request = task_rows.get(cid, {}), latest.get(cid, {})
-        title = request.get("title") or (chat.title if chat else "") or record.get("title") or linked.get("title")
+        title = (chat.title if chat else "") or record.get("title") or request.get("title") or (
+            registry.get(cid) or {}).get("title")
         row = {"chat_id": cid, "continuation_chain": chain(cid, successors),
                "task": linked.get("short_id") or linked.get("task_id") or request.get("task", ""),
-               "title": title, "asked": request.get("asked", ""), "requested_at": request.get("requested_at"),
+               "title": title, "task_title": linked.get("title"), "asked": request.get("asked", ""), "requested_at": request.get("requested_at"),
                "last_step_at": None, "last_push": pushes.get(cid), "state": "closed",
                "expected_next_signal": None}
         response[cid] = row
@@ -205,10 +232,19 @@ def observations(directory: Path, now: float, live: dict, codex: dict, tasks: li
         step, prompt, _ = step_for(rows)
         assistant, owner, _, boundary = evidence(rows)
         last = max(step, prompt, request.get("requested_at") or 0)
+        row["work"] = agent_question.push_line(
+            assistant or owner or last_human_message(rows)[1] or row["asked"] or linked.get("title"))
+        stopped = (registry.get(cid) or {}).get("state")
+        if cid in parked or (chat and getattr(chat, "pushed_done", "") == "parked"):
+            row.update(state="parked", expected_next_signal="Marco resumes the chat")
+            continue
         real_wait, ready, expired = wait_state(waits.get(cid, []), marks, now)
         marker = lifecycle.pushed(cid, prompt)
         real_wait = (real_wait or cid in protected or marker.get("kind") == "❓"
                      or (boundary in {"assistant", "task_complete"} and (lifecycle.ends_with_question(assistant) or OWNER_DECISION.search(assistant))))
+        if lifecycle.pushed_done(marker) == "parked":
+            row.update(state="parked", expected_next_signal="registered resume or Marco's message")
+            continue
         if real_wait:
             protected.add(cid)
         row.update(last_step_at=step or None, asked=row["asked"] or state.short(owner))
@@ -222,6 +258,8 @@ def observations(directory: Path, now: float, live: dict, codex: dict, tasks: li
             row.update(state="stalled", expected_next_signal="wait recovery")
             cases[cid] = {"kind": "wait_expired", "since": max(item.timeout_at for item in expired),
                           "title": title, "reason": "a registered wait passed its deadline", "waiters": expired}
+        elif stopped in {"archived", "done"} and cid not in live and cid not in codex:
+            row.update(state=stopped)
         elif done_pushes.get(cid, 0) > prompt or cid in pending_pushes:
             row.update(state="done", expected_next_signal="queued Discord delivery" if cid in pending_pushes else None)
         elif last and now - last <= RECENT and (linked or request):
@@ -230,15 +268,18 @@ def observations(directory: Path, now: float, live: dict, codex: dict, tasks: li
                          (FINISHED.search(assistant) and not UNFINISHED.search(assistant)) or
                          lifecycle.pushed_done(marker) == "done")
             if final and completed and now - last >= FINISH_GRACE:
-                row.update(state="done", expected_next_signal="done push")
+                row.update(state="done" if linked.get("status") == "done" or lifecycle.pushed_done(marker) == "done"
+                           else "completion reported", expected_next_signal=None)
                 cases[cid] = {"kind": "missing_push", "since": last, "title": title,
                               "reason": "finished work has no confirmed done push"}
             elif (final or boundary in {"task_started", "user_message", "turn_aborted", "tool"}) and (
                     now - last >= lifecycle.STALLED_MINUTES * 60 and linked.get("status") not in {"done", "cancelled", "blocked"}):
-                row.update(state="stalled", expected_next_signal="next chat step")
+                row.update(state="stopped" if stopped == "stopped" else "stalled", expected_next_signal="next chat step")
                 cases[cid] = {"kind": "inactive_work", "since": last, "title": title,
                               "reason": "the last turn did not leave a work result",
                               "intent": bool(final and INTENT.search(assistant.strip()[-300:]))}
+        if row["state"] == "closed" and stopped == "stopped" and cid not in live and cid not in codex:
+            row.update(state="stopped")
         if row["state"] == "closed" and (cid in live or cid in codex):
             working = boundary in {"task_started", "user_message", "tool"}
             row.update(state="running" if working else "idle",

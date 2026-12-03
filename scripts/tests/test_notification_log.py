@@ -160,13 +160,17 @@ def test_failed_webhook_does_not_create_a_delivered_question(store):
 
 def test_queue_flush_keeps_original_chat_and_does_not_record_an_unsent_push(store):
     now = time.time()
-    aq.enqueue(store, {"message": "❓ Queued phone preview?", "chat_id": "abc12345",
-                       "title": "Phone preview", "kind": "ask", "due": now + 2})
+    aq.enqueue(store, {"message": "❓ Phone preview: Use the queued preview? Recommendation: Yes",
+                       "chat_id": "abc12345", "title": "Phone preview", "kind": "ask", "due": now + 2,
+                       "asks": "Use the queued preview?", "recommendation": "Yes"})
     assert aq.flush(store, now, post=via_hook) == []
     assert notification_log.list_notifications() == []
     assert aq.flush(store, now + 2, post=via_hook)
     [entry] = notification_log.list_notifications()
     assert (entry["chat_id"], entry["title"]) == ("abc12345", "Phone preview")
+    text = notification_log.read_notification(entry["id"])["text"]
+    assert text.startswith("❓ Phone preview (abc12345) · Waiting on Marco")
+    assert "Reply in this chat." in text
 
 
 def test_backfill_is_idempotent_and_open_questions_use_the_asking_chat(store):

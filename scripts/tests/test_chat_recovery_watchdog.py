@@ -31,6 +31,7 @@ def local_state(tmp_path, monkeypatch):
     monkeypatch.setattr(watchdog.observe, "delivered_pushes", lambda *args: ({}, set(), {}))
     monkeypatch.setattr(watchdog.codex_chats, "records", lambda: [])
     monkeypatch.setattr(watchdog.worktree_wip, "sessions_file", lambda: tmp_path / "sessions.json")
+    monkeypatch.setattr(watchdog.worktree_wip, "state_dir", lambda: tmp_path)
 
 
 def test_same_refusal_alerts_once_after_two_attempts(tmp_path, monkeypatch):
@@ -54,7 +55,7 @@ def test_same_refusal_alerts_once_after_two_attempts(tmp_path, monkeypatch):
     for timestamp in (2500, 2800):
         watchdog.cycle(tmp_path, timestamp)
     assert attempts == [(CHAT, False), (CHAT, True)]
-    assert len(messages) == 1 and messages[0].startswith("Workspace work is still stalled")
+    assert len(messages) == 1 and messages[0].startswith(f"Workspace work ({CHAT[:8]}) · Stuck on Task transfer failed.")
 
 
 START = 1_799_200_000
@@ -115,7 +116,7 @@ def test_failed_wake_notifies_ordinary_chat_at_thirty_minutes(tmp_path, fake_rel
     watchdog.cycle(tmp_path, START + 2100)
     assert len(wakes) == 2 and not messages
     watchdog.cycle(tmp_path, START + 2400)
-    assert len(messages) == 1 and "could not reach it safely" in messages[0]
+    assert len(messages) == 1 and "could not wake the chat safely" in messages[0]
 
 
 def test_new_step_after_wake_suppresses_alert_until_a_new_stall(tmp_path, fake_release):
@@ -166,8 +167,10 @@ def test_unseen_delivery_recovers_once_without_exposing_message(tmp_path, fake_r
     watchdog.cycle(tmp_path, START + 900)
     assert len(wakes) == 2 and not messages
     watchdog.cycle(tmp_path, START + 1800)
-    assert len(messages) == 1 and "ten minutes" in messages[0]
-    assert messages[0].splitlines()[0] == "Collaboration still has an unread message about remote-access live editing."
+    assert len(messages) == 1
+    assert messages[0].startswith(
+        f"Collaboration ({CHAT[:8]}) · Waiting for delivery of a message about remote-access live editing.")
+    assert "resend the message" in messages[0] and "TASK-99 Collaboration" in messages[0]
     assert "private draft material" not in messages[0]
     assert "Check live editing" not in messages[0]
     assert "Collaboration" in (tmp_path / "watchdog-daily-list.json").read_text()
@@ -245,7 +248,7 @@ def test_disk_wait_queues_cleanup_instead_of_alerting_as_stalled(tmp_path, monke
     assert len(cleanups) >= 2
     watchdog.cycle(tmp_path, 1900 + 7200)
     assert len(messages) == 1
-    assert messages[0].startswith("Apple startup is waiting for disk space.")
+    assert messages[0].startswith(f"Apple startup ({CHAT[:8]}) · Waiting for disk space")
     assert "stalled" not in messages[0]
 
 
@@ -265,3 +268,92 @@ def test_disk_wait_matches_a_waiting_ledger_request_of_the_task(tmp_path):
 
     assert watchdog.disk_wait({"reason": "a work step", "task": TASK}, Ledger())
     assert not watchdog.disk_wait({"reason": "a work step", "task": "other"}, Ledger())
+
+
+def test_owner_park_keeps_stale_completion_quiet_across_restart(tmp_path, fake_release, monkeypatch):
+    messages, wakes, _, _ = fake_release
+    path = tmp_path / "rollout.jsonl"
+    with path.open("a") as out:
+        out.write(json.dumps({"timestamp": watchdog.lifecycle._utc(START), "type": "event_msg",
+                              "payload": {"type": "task_complete", "last_agent_message":
+                                          "The earlier fix is live on dev. Owner pause is in effect."}}) + "\n")
+    (tmp_path / "sessions.json").write_text(json.dumps({"sessions": {"abc": {"agent_task_id": CHAT}}}))
+    (tmp_path / "parked.json").write_text(json.dumps(
+        {"abc": {"at": watchdog.lifecycle._utc(START), "reason": "Owner pause. Only Marco may restart."}}))
+    for state in ("stopped", "archived"):
+        (tmp_path / "stopped.json").write_text(json.dumps({CHAT: {"state": state, "title": "Terminal Codex chat"}}))
+        for now in range(START + 3600, START + 5400, 60):
+            assert watchdog.cycle(tmp_path, now) == {}
+    status = json.loads((tmp_path / "private/status.json").read_text())
+    assert status["chats"][CHAT]["state"] == "parked"
+    assert not wakes and not messages
+
+
+def test_delivery_receipt_dedupes_after_progress_and_task_binding_change(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(watchdog.chat_usage_watch, "send", lambda text, **_: sent.append(text) or True)
+    human = {"timestamp": watchdog.lifecycle._utc(START), "type": "event_msg",
+             "payload": {"type": "user_message", "message": "Implement the settings fix"}}
+    recovery = {"timestamp": watchdog.lifecycle._utc(START + 6000), "type": "event_msg",
+                "payload": {"type": "user_message", "message": watchdog.PROMPT}}
+    first = {"kind": "unseen_delivery", "topic": "verification", "receipt": "same",
+             "since": START, "scope_step": START, "title": "Settings", "alert_only": True}
+    watchdog.recover_cases({CHAT: first}, tmp_path, START + 3000, {}, {}, {}, {CHAT: [human]}, {}, None, True)
+    again = {**first, "task": TASK, "scope_step": START + 6000}
+    watchdog.recover_cases({CHAT: again}, tmp_path, START + 7000, {}, {}, {},
+                           {CHAT: [human, recovery]}, {}, None, True)
+    assert len(sent) == 1
+    watchdog.recover_cases({CHAT: {**again, "receipt": "different"}}, tmp_path, START + 7060, {}, {}, {},
+                           {CHAT: [human, recovery]}, {}, None, True)
+    assert len(sent) == 2
+
+
+def test_completion_observation_never_wakes_or_alerts(tmp_path, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("completion inference must not wake or alert")
+    monkeypatch.setattr(watchdog, "attempt", unexpected)
+    monkeypatch.setattr(watchdog.chat_usage_watch, "send", unexpected)
+    for offset in range(0, 3600, 60):
+        case = {"kind": "missing_push", "alertable": True, "scope_step": START + offset}
+        watchdog.recover_cases({CHAT: case}, tmp_path, START + 3600 + offset, {}, {}, {}, {}, {}, None, True)
+        assert case["outcome"] == "Listed in the daily digest"
+
+
+def test_watchdog_prompt_is_not_a_new_request_that_rearms_a_stall_alert(tmp_path, monkeypatch):
+    sends, wakes = [], []
+    monkeypatch.setattr(watchdog.chat_usage_watch, "send", lambda text, **_: sends.append(text) or True)
+    monkeypatch.setattr(watchdog, "attempt", lambda *args: wakes.append(args) or "ok")
+    def row(text, ts):
+        return {"timestamp": watchdog.lifecycle._utc(ts), "type": "event_msg",
+                "payload": {"type": "user_message", "message": text}}
+
+    human = row("Fix settings", START)
+    prompt = row(watchdog.PROMPT, START + 900)
+    incident = {"kind": "stalled", "title": "Fix settings", "since": START, "scope_step": START, "alertable": True}
+    monkeypatch.setattr(watchdog.observe, "transcript", lambda *_: [human])
+    for offset in (1800, 2100, 2400):
+        watchdog.recover_cases({CHAT: dict(incident)}, tmp_path, START + offset, {}, {}, {}, {}, {}, None, True)
+    assert len(sends) == 1 and len(wakes) == 2
+
+    monkeypatch.setattr(watchdog.observe, "transcript", lambda *_: [human, prompt])
+    later = {**incident, "since": START + 900, "scope_step": START + 900, "task": TASK}
+    for offset in (2700, 3000, 3300):
+        watchdog.recover_cases({CHAT: dict(later)}, tmp_path, START + offset, {}, {}, {}, {}, {}, None, True)
+    assert len(sends) == 1 and len(wakes) == 2
+
+
+def test_lifecycle_does_not_deliver_a_completed_wait_to_an_owner_park(tmp_path, monkeypatch):
+    (tmp_path / "status.json").write_text(json.dumps({"unfinished": [
+        {"chat_id": CHAT, "parked": {"reason": "Owner pause. Only Marco may restart."}},
+    ]}))
+    offered = []
+    lifecycle = watchdog.lifecycle
+    monkeypatch.setattr(lifecycle.claude_weekly_model, "reserve_active", lambda: False)
+    monkeypatch.setattr(lifecycle, "slot_holders", lambda *args: ([], []))
+    monkeypatch.setattr(watchdog.codex_chats, "live", lambda: {})
+    monkeypatch.setattr(watchdog.waiters, "deliver", lambda items, *a, **k: offered.extend(items) or (set(), []))
+    monkeypatch.setattr(watchdog.waiters, "remember", lambda *args: None)
+    ready = {cid: [watchdog.waiters.Waiter(cid, "ci", "ci:job", "CI job", START, START + 900, ready=True)]
+             for cid in (CHAT, NEXT_CHAT)}
+    assert lifecycle.wake_waiting(ready, [], {}, tmp_path, START + 120, lifecycle.load_config()) == []
+    assert offered == [NEXT_CHAT]

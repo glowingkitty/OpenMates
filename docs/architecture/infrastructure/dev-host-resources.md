@@ -205,6 +205,13 @@ minutes. These pushes (and `scripts/e2b_credits.py`'s, which calls its
 `record_push`) are appended to `logs/agent-questions/pushes.jsonl` (time, kind
 `done`/`ask`/empty for other alerts, chat id and title, text, what it asks), so
 the connector can match a push to its chat and label it ✅ done or ❓ needs input.
+Discord chat updates show the chat title and short ID, the linked Task, one
+line of recent work, and the owner's action. The watchdog records inferred
+completions with a missing push in its local daily list. An inferred completion
+does not wake a chat or generate a push. Owner-parked worktrees suppress
+watchdog recovery and lifecycle waiter wakes while their hold is current.
+The watchdog records successful alerts by chat and incident, so a watchdog
+wake or a change in cached Task metadata cannot reissue the same alert.
 Fallback model comparison (2026-11-20, four long summaries to 110 characters): Haiku kept
 4/4 within the limit (about 5-45 s per call depending on host load), Sonnet 1/4 (about 4 s);
 Haiku is the cheaper model and the one that obeyed the limit. A Gemini key is not
@@ -223,7 +230,8 @@ usage-checked, at the reset + 5 minutes, moved to 17:00 when that falls in
 marketing time and the build gate would hold it). Its Task is created at once.
 The connector starts it when the timer fires without any Discord push (a start is
 not a ✅ event; ✅ is only for a finished or parked chat); after three failed
-attempts it sends one ❓. `run="now"`, `run_at` and the connector tools
+attempts the watchdog sends one actionable alert with the queue ID and Task.
+`run="now"`, `run_at` and the connector tools
 `list_scheduled_chats`, `cancel_scheduled_chat` and `run_queued_chat` control it;
 the briefing lists the queue under "Scheduled chats". Push text is scrubbed before
 sending (`agent_question.scrub`): webhook URLs, emails, private keys, JWTs,

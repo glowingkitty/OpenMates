@@ -1507,6 +1507,7 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
                     if getattr(args, "pressure", False) else None)
     plan: list[tuple[Chat, Decision]] = []
     continuing: list[Chat] = []
+    owner_paused = worktree_wip.owner_paused_chats()
     for chat in live:
         prior = registry.get(chat.session_id, {})
         if prior.get("reason") == BILLING_QUESTION and waiting_on_billing(chat):
@@ -1518,7 +1519,7 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
                   f"{chat.kind}): {decision.reason}")
         elif decision.close:
             plan.append((chat, decision))
-        elif decision.action == "continue":
+        elif decision.action == "continue" and chat.session_id not in owner_paused:
             continuing.append(chat)
     if args.command == "list":
         return live, 0
@@ -1579,7 +1580,8 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
             chat_usage_watch.maybe_scan(now)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             log_event(directory, {"event": "usage_watch_error", "error": str(error)[:200]})
-        stalled = stalled_chats(left, registry, args.claude_home, now, directory, act=True)
+        stalled = stalled_chats([chat for chat in left if chat.session_id not in owner_paused],
+                                registry, args.claude_home, now, directory, act=True)
         live_map = {chat.session_id: chat for chat in left}
         for entry in (continue_stalled + unfinished_stalled(registry) + wake_failures
                       + claude_chat_waiters.stalled_entries(waiters, live_map, registry, now)):
@@ -1639,6 +1641,7 @@ def wake_waiting(waiters: dict[str, list], left: list[Chat], registry: dict[str,
     room = max(0, min(int(config["wake_batch"]), free - max(1, reserved)))
     owner_waits = {chat.session_id for chat in left if chat.protected or waiting_on_billing(chat)}
     owner_waits.update(chat_id for chat_id, entry in registry.items() if entry.get("reason") == BILLING_QUESTION)
+    owner_waits.update(worktree_wip.owner_paused_chats())
     handed = load_marks(directory, "handed_off.json")
     active_waiters = {chat_id: items for chat_id, items in waiters.items()
                       if chat_id not in owner_waits and chat_id not in handed}
