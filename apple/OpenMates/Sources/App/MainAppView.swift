@@ -3273,10 +3273,10 @@ struct MainAppView: View {
                 if isUITestShellMetricsEnabled { workspaceContentFrame = $0 }
             }
             #endif
-            .padding(.leading, 10)
-            .padding(.trailing, currentViewportWidth <= 600 ? 10 : 20)
-            .padding(.top, 10)
-            .padding(.bottom, currentViewportWidth <= 600 ? 10 : 20)
+            .padding(.leading, .spacing5)
+            .padding(.trailing, currentViewportWidth <= 600 ? .spacing5 : .spacing10)
+            .padding(.top, .spacing5)
+            .padding(.bottom, currentViewportWidth <= 600 ? .spacing5 : .spacing10)
     }
 
     private var chatContainerBottomPadding: CGFloat {
@@ -9260,7 +9260,8 @@ struct NewChatWelcomeView: View {
                     piiMatches: activePIIMatches,
                     piiVerifying: isVerifyingWelcomePIISend,
                     anonymousAttachmentPending: anonymousAttachmentPending,
-                    isSubmitting: isCreatingChat || isRecordingUploadPending || composerSession.isDictating,
+                    isSubmitting: isCreatingChat || isRecordingUploadPending
+                        || (composerSession.isDictating && composerOverlay == .recording),
                     pendingComposerEmbeds: pendingComposerEmbeds,
                     recordHintText: recordHintText,
                     recordAttemptActive: recordAttemptActive,
@@ -9270,7 +9271,13 @@ struct NewChatWelcomeView: View {
                     onRemovePendingEmbed: removePendingComposerEmbed,
                     onExcludePII: { match in piiExclusions.insert(match.id); piiExcludedValues.insert(match.value) },
                     onUndoAllPII: { piiExclusions.formUnion(detectedPIIMatches.map(\.id)); piiExcludedValues.formUnion(detectedPIIMatches.map(\.value)) },
-                    onSend: { createChatWith(message: messageText) },
+                    onSend: {
+                        if composerSession.isDictating {
+                            composerSession.finishDictation(nil)
+                            cancelWelcomeRealtimeRecording()
+                        }
+                        createChatWith(message: messageText)
+                    },
                     onOpenAuth: onOpenAuth,
                     onBlockedAttachment: blockAnonymousAttachment,
                     onAttachmentDataSelected: { data, filename, kind in
@@ -9287,7 +9294,7 @@ struct NewChatWelcomeView: View {
                 .overlay(alignment: .bottomLeading) {
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("--ui-test-welcome-send-stage") {
-                        Text(welcomeSendStage).font(.system(size: 1)).opacity(0.01)
+                        Text(welcomeSendStage).font(.omTiny).frame(width: 1, height: 1).opacity(0.01)
                             .accessibilityIdentifier("welcome-send-stage")
                             .allowsHitTesting(false)
                     }
@@ -9359,19 +9366,19 @@ struct NewChatWelcomeView: View {
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.arguments.contains("--ui-test-encrypted-welcome-grid") {
                 let label = "browse-callbacks=\(welcomeBrowseCallbackCount);browsing=\(browsingChatGrid);reset-count=\(welcomeBrowseResetCount);reset-reason=\(welcomeBrowseResetReason);card-callbacks=\(welcomeCardCallbackCount);suppressed=\(isWelcomeWorkspaceSuppressed)"
-                Text(label).font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                Text(label).font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-grid-interaction-metrics")
                     .accessibilityLabel(label)
             }
             if ProcessInfo.processInfo.arguments.contains("--ui-test-window-drafts"),
                ProcessInfo.processInfo.arguments.contains("--ui-test-nav-callback-diagnostics") {
                 Text("draft-id=\(modelDraftID);length=\(composerSession.canonicalMarkdown.count);revision=\(composerSession.revision);saved-revision=\(attachmentDraftSavedRevision);adopted=\(didAdoptPersistedDraft)")
-                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                    .font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-draft-adoption-probe")
             }
             if ProcessInfo.processInfo.arguments.contains("--ui-test-welcome-draft-attachments") {
                 Text("nodes=\(composerSession.controller.document.nodes.filter { $0.kind == "embed" }.count);resolved=\(pendingComposerEmbeds.count);revision=\(composerSession.revision);saved=\(attachmentDraftSavedRevision)")
-                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                    .font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-draft-attachment-probe")
             }
         }
@@ -9381,11 +9388,11 @@ struct NewChatWelcomeView: View {
                let coordinator = voiceCallRuntime?.coordinator {
                 NativeVoiceCallStartControl(coordinator: coordinator, chatID: modelDraftID, overlapsHeader: false,
                     canBegin: !isCreatingChat && !recordAttemptActive && !isRecordingUploadPending && attachmentUploadTasks.isEmpty) {
-                    let allocated = DraftService.shared.reserveNewChatDraftId(preferredId: modelDraftID)
-                    guard allocated == modelDraftID else {
-                        ToastManager.shared.show(AppStrings.nativeCall("call_unavailable"), type: .error); return
-                    }
-                    Task { await onStartVoiceCall(allocated) }
+                    let draftID = modelDraftID
+                    DraftService.shared.rememberNewChatDraftIfNeeded(draftID)
+                    // This window's composer owns the call binding even when
+                    // another draft is the account's default restore target.
+                    Task { await onStartVoiceCall(draftID) }
                 }.padding(.spacing6)
             }
         }
@@ -10811,7 +10818,7 @@ struct NewChatWelcomeView: View {
                     }
                     .padding(.leading, sideInset)
                     .padding(.trailing, proxy.size.width <= 730 ? 15 : 48)
-                    .padding(.top, 4)
+                    .padding(.top, .spacing2)
                     .padding(.bottom, proxy.size.width <= 730 ? 8 : 14)
                 }
                 .accessibilityElement(children: .contain)
@@ -11214,6 +11221,10 @@ struct NewChatWelcomeView: View {
                   freshSessionRequest == requestedSession else { return false }
         }
         handledFreshSessionRequest = requestedSession
+        // The retiring send's cleanup is fenced by its previous draft ID.
+        // The fresh draft owns its own submission state immediately.
+        isCreatingChat = false
+        isVerifyingWelcomePIISend = false
 
         if composerOverlay == .recording || recordAttemptActive {
             cancelWelcomeRecording()
@@ -11704,7 +11715,8 @@ private struct GuestLandingStoryCard: View {
 
     private var landingMetric: some View {
         Text("landing-story-id=\(story.id)")
-            .font(.system(size: 1))
+            .font(.omTiny)
+            .frame(width: 1, height: 1)
             .foregroundStyle(Color.clear)
             .accessibilityIdentifier("landing-story-id")
             .accessibilityLabel("landing-story-id=\(story.id)")
@@ -11971,8 +11983,8 @@ private struct GuestInterestTagsView: View {
                             }
                         }
                     }
-                    .padding(.top, 4)
-                    .padding(.bottom, 8)
+                    .padding(.top, .spacing2)
+                    .padding(.bottom, .spacing4)
                     .padding(.leading, sideInset)
                     .padding(.trailing, sideInset)
                 }
@@ -12008,7 +12020,7 @@ private struct GuestInterestTagsView: View {
             .frame(minHeight: 40)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 10)
+        .padding(.top, .spacing5)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guest-interest-tags")
     }
@@ -12038,7 +12050,7 @@ private struct InterestTagChip: View {
                     .foregroundStyle(Color.fontButton)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 11)
+            .padding(.horizontal, (CGFloat.spacing5 + .spacing6) / 2)
             .padding(.vertical, .spacing4)
             .background(CategoryMapping.gradient(for: tag.gradientCategory))
             .clipShape(Capsule())
@@ -12202,8 +12214,8 @@ struct WelcomeContinuationCarousel: View {
     }
     @ViewBuilder private func priorityPill(_ card: WelcomeChatCardData) -> some View {
         if let label = card.priorityLabel {
-            Label(label, systemImage: "clock").font(.caption2).padding(6)
-                .background(Color.grey20, in: Capsule()).padding(6)
+            Label(label, systemImage: "clock").font(.omMicro).padding(.spacing3)
+                .background(Color.grey20, in: Capsule()).padding(.spacing3)
                 .accessibilityIdentifier("welcome-priority-pill")
         }
     }
@@ -12260,7 +12272,8 @@ struct WelcomeContinuationCarousel: View {
                         // Web .resume-chat-large-card.active: light ring plus the corner Active pill.
                         .overlay {
                             if card.isActive {
-                                RoundedRectangle(cornerRadius: 30).stroke(.white.opacity(0.85), lineWidth: 2).padding(-1)
+                                RoundedRectangle(cornerRadius: WelcomeResumeCard.cornerRadius)
+                                    .stroke(.white.opacity(0.85), lineWidth: 2).padding(-1)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
@@ -12325,6 +12338,8 @@ struct WelcomeDraftCard: View {
 }
 
 struct WelcomeResumeCard: View {
+    static let cornerRadius = CGFloat.radius8 + .spacing5
+
     /// Accessibility id prefix; Projects keeps its `project-card-` ids in the shared row.
     var identifierPrefix = "welcome-chat-card-"
     var badge: String? = nil
@@ -12348,7 +12363,8 @@ struct WelcomeResumeCard: View {
                 if let badge {
                     Text(badge).font(.custom("Lexend Deca", size: 10.56).weight(.bold))
                         .foregroundStyle((processing ? Color.fontSecondary : Color.fontButton).opacity(0.94))
-                        .padding(.vertical, 3).padding(.horizontal, 7)
+                        .padding(.vertical, (CGFloat.spacing1 + .spacing2) / 2)
+                        .padding(.horizontal, (CGFloat.spacing3 + .spacing4) / 2)
                         .background(Color.grey100.opacity(0.18), in: Capsule())
                 }
                 if processing { ChatProcessingWheel().frame(width: 32, height: 32) }
@@ -12384,9 +12400,9 @@ struct WelcomeResumeCard: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 30))
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
         .shadow(color: .black.opacity(0.18), radius: 16, x: 0, y: 8)
-        .contentShape(RoundedRectangle(cornerRadius: 30))
+        .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.6)
                 .onEnded { _ in handleLongPress() }

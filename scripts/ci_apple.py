@@ -23,8 +23,9 @@ version the release Mac builds with), never on the shared dev host.
                generated inputs and build step, then exactly those XCUITests in the
                iOS simulator, serially. The app under test is the Debug build, so tests
                that talk to a server reach the dev backend; the lane passes no secrets,
-               so real-account tests skip themselves. The private startup evidence profile
-               also admits the exact two read-only selectors in OpenMatesMacUITests.
+               so real-account tests skip themselves. Private profiles run the exact
+               read-only startup selectors or the signed-in iPhone voice test on a
+               published dev commit, with separate encrypted evidence.
                A focused run (at most
                MAX_RECORDED_UI_SPECS targets) runs from a patched copy of the built
                .xctestrun that keeps the screen recording of every test,
@@ -76,6 +77,10 @@ LIVE_GUEST_SEND_SPEC = (
     "OpenMatesUITests/ChatFlowRealAccountUITests/"
     "testSignedOutAnonymousWelcomePromptCreatesChatAndReceivesAssistantResponse"
 )
+LIVE_DEV_VOICE_SPEC = (
+    "OpenMatesUITests/NativeVoiceCallControlsUITests/"
+    "testSignedInWelcomeCallReachesProviderReadyAndHangsUp"
+)
 KEYCHAIN_SHARING_SPEC = "OpenMatesTests/KeychainSharingTests"
 RECORDED_XCTESTRUN = "OpenMates_recorded.xctestrun"
 # Attachment lifetimes in an .xctestrun: system attachments and, separately, the automatic
@@ -91,6 +96,9 @@ MAC_STARTUP_BENCHMARK_SPECS = {
 }
 PERSONAL_CREDENTIAL_KEYS = tuple(
     f"OPENMATES_PERSONAL_TEST_ACOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
+)
+DEV_CREDENTIAL_KEYS = tuple(
+    f"OPENMATES_TEST_ACCOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
 )
 # Release optimisation for the private startup benchmark (the Release defaults).
 OPTIMIZED_BENCHMARK_SETTINGS = (
@@ -308,7 +316,7 @@ def xcode_plan(
     # files, which Xcode's script sandbox denies; the TestFlight build passes the same override.
     # These simulator cases must exercise the app's normal Keychain group.
     # Ad-hoc signing supplies simulator entitlements without a distribution identity.
-    keychain_test = LIVE_GUEST_SEND_SPEC in specs or any(
+    keychain_test = LIVE_GUEST_SEND_SPEC in specs or LIVE_DEV_VOICE_SPEC in specs or any(
         spec == KEYCHAIN_SHARING_SPEC or spec.startswith(f"{KEYCHAIN_SHARING_SPEC}/") for spec in specs
     )
     signing = (
@@ -528,21 +536,21 @@ def swift_errors(lines: list[str], root: Path) -> list[str]:
     return list(seen)[:MAX_SWIFT_ERRORS]
 
 
-def run_private_benchmark(root: Path, command: list[str], output: Path, credentials: dict[str, str]) -> int:
+def run_private_apple_test(root: Path, command: list[str], output: Path, credentials: dict[str, str]) -> int:
     """Never stream real-account XCTest output to the public Actions log."""
     import subprocess
 
     credential_file = root / "apple/.openmates-live-test-account.env"
     if any("\n" in value or "\r" in value for value in credentials.values()):
-        raise ValueError("Invalid personal benchmark credential format")
+        raise ValueError("Invalid private Apple test credential format")
     with os.fdopen(os.open(credential_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
         handle.writelines(f"{key}={value}\n" for key, value in credentials.items())
     try:
         with (output / "private-xcode.log").open("w") as log:
             return subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, check=False).returncode
     finally:
-        collect_app_samples(output / "private-samples")
         credential_file.unlink()
+        collect_app_samples(output / "private-samples")
 
 
 def collect_app_samples(folder: Path, home: Path | None = None, temp_glob: str = APP_SAMPLE_TEMP_GLOB) -> None:
@@ -636,14 +644,22 @@ def restore_shared_products(root: Path, out: Path, mode: str, specs: list[str], 
 def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     specs = validate_specs(mode, specs)
     benchmark = os.environ.get("CI_APPLE_PRIVATE_STARTUP") == "1"
-    credentials = {key: os.environ.pop(key, "") for key in PERSONAL_CREDENTIAL_KEYS}
+    live_dev = os.environ.get("CI_APPLE_PRIVATE_DEV_VOICE") == "1"
+    personal = {key: os.environ.pop(key, "") for key in PERSONAL_CREDENTIAL_KEYS}
+    dev = {key: os.environ.pop(key, "") for key in DEV_CREDENTIAL_KEYS}
+    if live_dev and (benchmark or mode != "apple-ui" or specs != [LIVE_DEV_VOICE_SPEC]):
+        raise ValueError("Private Apple dev voice requires its exact iPhone selector")
+    if LIVE_DEV_VOICE_SPEC in specs and not live_dev:
+        raise ValueError("The signed-in voice selector requires private dev evidence")
+    credentials = personal if benchmark else dev if live_dev else {}
     benchmark_platform = startup_benchmark_platform(specs)
     if benchmark and (mode != "apple-ui" or benchmark_platform is None):
         raise ValueError("Private Apple startup runs require both exact benchmark selectors for one platform")
     if benchmark_platform == "macOS" and not benchmark:
         raise ValueError("The macOS startup benchmark requires private evidence")
-    if benchmark and not all(credentials.values()):
-        raise ValueError("The private Apple startup lane requires repository test credentials")
+    private = benchmark or live_dev
+    if private and not all(credentials.values()):
+        raise ValueError("The private Apple lane requires repository test credentials")
 
     out = root / "test-results" / mode
     out.mkdir(parents=True, exist_ok=True)
@@ -653,7 +669,7 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     shared_out = os.environ.get("CI_APPLE_PRODUCTS_OUT", "")
     if phase not in ("", "build", "test") or (phase and mode not in XCODE_MODES):
         raise ValueError("CI_APPLE_PHASE must be build or test, and only for an Xcode lane")
-    if (shared_in or shared_out) and (benchmark or mode == "apple-core" or (shared_in and mode not in SHARE_MODES)):
+    if (shared_in or shared_out) and (private or mode == "apple-core" or (shared_in and mode not in SHARE_MODES)):
         raise ValueError("Shared build products are only for ordinary Xcode lanes")
     xctestrun = None
     if shared_in and phase != "test":
@@ -675,7 +691,7 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
         cut = next(i for i, step in enumerate(plan) if step[0] == BUILD_STEP) + 1
         state = out / PHASE_STATE
         if phase == "build":
-            stopped = execute(root, out, results, mode, specs, plan[:cut], benchmark, credentials)
+            stopped = execute(root, out, results, mode, specs, plan[:cut], private, credentials)
             state.write_text(json.dumps({"results": results, "stopped": stopped}))
             if not stopped and results and results[-1]["exit_code"] == 0 and shared_out:
                 import subprocess
@@ -692,14 +708,14 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
         if saved.get("error"):
             raise ValueError(saved["error"])
         if not saved["stopped"]:
-            execute(root, out, results, mode, specs, plan[cut:], benchmark, credentials)
+            execute(root, out, results, mode, specs, plan[cut:], private, credentials)
         return
-    execute(root, out, results, mode, specs, plan, benchmark, credentials)
+    execute(root, out, results, mode, specs, plan, private, credentials)
 
 
 def execute(
     root: Path, out: Path, results: list[dict], mode: str, specs: list[str],
-    plan: list[Step], benchmark: bool, credentials: dict[str, str],
+    plan: list[Step], private: bool, credentials: dict[str, str],
 ) -> bool:
     """Run the steps in order, appending result rows; True when a failure ended the lane."""
     import ci_rust_checks as checks
@@ -715,11 +731,11 @@ def execute(
                 }
             )
             continue
-        if benchmark and command[:2] == ["xcodebuild", "test-without-building"]:
+        if private and command[:2] == ["xcodebuild", "test-without-building"]:
             started = time.monotonic()
-            code = run_private_benchmark(root, command, out, credentials)
+            code = run_private_apple_test(root, command, out, credentials)
             results.append({
-                "suite": f"{mode}:private startup", "target": specs[0],
+                "suite": f"{mode}:private Apple test", "target": specs[0],
                 "command": "xcodebuild test-without-building", "exit_code": code,
                 "seconds": round(time.monotonic() - started, 1), "diagnostics": 0, "failures": [],
             })
@@ -792,7 +808,7 @@ def main() -> None:
         "coverage_scope": "full-spec",
         "artifact_shared_dev_rejected": False,
         "proof_dimensions": None,
-        "proof_profile": "",
+        "proof_profile": os.environ.get("CI_APPLE_PROOF_PROFILE", ""),
         "results": results,
         "error": error,
         "success": bool(results)

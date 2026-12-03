@@ -80,6 +80,7 @@ struct NativeVoiceCallAuthentication: Sendable {
         guard let url = components.url else { throw NativeVoiceCallError.callUnavailable }
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
+        request.httpShouldHandleCookies = false
         for (key, value) in nativeHeaders { request.setValue(value, forHTTPHeaderField: key) }
         request.setValue(webOrigin, forHTTPHeaderField: "Origin")
         return request

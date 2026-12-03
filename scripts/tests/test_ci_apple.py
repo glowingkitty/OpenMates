@@ -46,8 +46,9 @@ def test_apple_ui_plan_runs_exactly_the_selected_tests_serially():
 
 def test_keychain_cases_share_signed_simulator_products_only_with_each_other():
     guest = [ci_apple.LIVE_GUEST_SEND_SPEC]
+    voice = [ci_apple.LIVE_DEV_VOICE_SPEC]
     keychain = [f"{ci_apple.KEYCHAIN_SHARING_SPEC}/testSyntheticItemIsReadableThroughExplicitSharedGroupAndHelper"]
-    for mode, specs in (("apple-ui", guest), ("apple-unit", keychain)):
+    for mode, specs in (("apple-ui", guest), ("apple-ui", voice), ("apple-unit", keychain)):
         plan = ci_apple.xcode_plan(mode, Path("/out"), specs)
         build = next(cmd for name, cmd, _, _ in plan if name == ci_apple.BUILD_STEP)
         assert "CODE_SIGNING_ALLOWED=YES" in build
@@ -276,6 +277,23 @@ def test_mac_startup_rejects_unencrypted_execution_and_mixed_platforms(monkeypat
     for refused in (specs[:1], [specs[0], sorted(ci_apple.STARTUP_BENCHMARK_SPECS)[1]]):
         with pytest.raises(ValueError, match="apple-ui targets"):
             ci_apple.validate_specs("apple-ui", refused)
+
+
+def test_private_dev_voice_scrubs_test_account_before_running_the_build(monkeypatch, tmp_path):
+    observed = {}
+
+    def execute(_root, _out, _results, _mode, _specs, _plan, private, credentials):
+        assert private
+        assert all(key not in ci_apple.os.environ for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS))
+        observed.update(credentials)
+        return False
+
+    monkeypatch.setenv("CI_APPLE_PRIVATE_DEV_VOICE", "1")
+    for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS):
+        monkeypatch.setenv(key, key)
+    monkeypatch.setattr(ci_apple, "execute", execute)
+    ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_VOICE_SPEC])
+    assert observed == {key: key for key in ci_apple.DEV_CREDENTIAL_KEYS}
 
 
 def test_swift_errors_are_unique_relative_and_complete():

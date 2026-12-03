@@ -6946,10 +6946,10 @@ features:
       - apple/OpenMatesUITests/TasksWorkspaceInteractionUITests.swift
       - apple/OpenMatesUITests/WorkflowsParityUITests.swift
       key_unit_tests:
+      - apple/OpenMatesTests/NativeComposerSessionTests.swift
       - apple/OpenMatesTests/NativeComposerTextViewAdapterTests.swift
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
       - apple/OpenMatesTests/MessageComposerConfigurationTests.swift
-      - apple/OpenMatesTests/NativeComposerSessionTests.swift
       - apple/OpenMatesTests/AudioRealtimeTranscriptionClientTests.swift
       unit_test_files: 33
       platforms:
@@ -10529,12 +10529,13 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 30
+        passing: 31
         failing: 0
         not_run: 0
         missing: 23
-        counted: 53
-      key_tests: []
+        counted: 54
+      key_tests:
+      - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       e2e_tests:
       - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       - apple/OpenMatesUITests/VoiceCallEventNoticePreviewUITests.swift
@@ -21810,6 +21811,8 @@ features:
       e2e_tests: []
       key_unit_tests: []
       unit_test_files: 0
+  notes: Native iPhone pairing coverage includes the manual exchange PIN. Watch draft coverage checks local restoration and
+    owner-scoped HTTPS reads for opened chats.
 - id: apple-workflow-widget
   name: Apple Workflow widget
   kind: apple

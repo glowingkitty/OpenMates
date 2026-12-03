@@ -126,17 +126,18 @@ def runner_class(job: dict) -> str:
 
 
 APPLE_STARTUP_PROFILE_PREFIX = "apple-startup:"
+APPLE_DEV_VOICE_PROFILE_PREFIX = "apple-dev-voice:"
 APPLE_STARTUP_CERTIFICATE = re.compile(
     rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?"
 )
 
 
-def apple_startup_profile(recipient: Path) -> str:
+def apple_startup_profile(recipient: Path, prefix: str = APPLE_STARTUP_PROFILE_PREFIX) -> str:
     """Encode only a public PEM certificate, never a private evidence key."""
     with recipient.open("rb") as source:
         certificate = source.read(8193)
     if len(certificate) > 8192 or not APPLE_STARTUP_CERTIFICATE.fullmatch(certificate):
-        raise ValueError("Apple startup evidence requires a single public PEM certificate")
+        raise ValueError("Private Apple evidence requires a single public PEM certificate")
     valid = subprocess.run(
         ["openssl", "x509", "-checkend", "0", "-noout"],
         input=certificate,
@@ -145,25 +146,37 @@ def apple_startup_profile(recipient: Path) -> str:
         check=False,
     )
     if valid.returncode != 0:
-        raise ValueError("Apple startup evidence recipient is invalid or expired")
-    return APPLE_STARTUP_PROFILE_PREFIX + base64.b64encode(certificate).decode("ascii")
+        raise ValueError("Private Apple evidence recipient is invalid or expired")
+    return prefix + base64.b64encode(certificate).decode("ascii")
+
+
+def valid_apple_evidence_profile(profile: str, mode: str, prefix: str) -> bool:
+    if mode != "apple-ui" or not profile.startswith(prefix) or len(profile) > 11000:
+        return False
+    try:
+        certificate = base64.b64decode(profile.removeprefix(prefix), validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    return APPLE_STARTUP_CERTIFICATE.fullmatch(certificate) is not None
 
 
 def valid_apple_startup_profile(profile: str, mode: str, specs: list[str]) -> bool:
-    if mode != "apple-ui" or len(profile) > 11000:
-        return False
-    try:
-        certificate = base64.b64decode(profile.removeprefix(APPLE_STARTUP_PROFILE_PREFIX), validate=True)
-    except (binascii.Error, ValueError):
-        return False
     try:
         from scripts.ci_apple import startup_benchmark_platform
     except ModuleNotFoundError:
         from ci_apple import startup_benchmark_platform
     return (
-        APPLE_STARTUP_CERTIFICATE.fullmatch(certificate) is not None
+        valid_apple_evidence_profile(profile, mode, APPLE_STARTUP_PROFILE_PREFIX)
         and startup_benchmark_platform(specs) is not None
     )
+
+
+def valid_apple_dev_voice_profile(profile: str, mode: str, specs: list[str]) -> bool:
+    try:
+        from scripts.ci_apple import LIVE_DEV_VOICE_SPEC
+    except ModuleNotFoundError:
+        from ci_apple import LIVE_DEV_VOICE_SPEC
+    return specs == [LIVE_DEV_VOICE_SPEC] and valid_apple_evidence_profile(profile, mode, APPLE_DEV_VOICE_PROFILE_PREFIX)
 
 
 def canonical_root(root: Path) -> Path:
@@ -807,6 +820,9 @@ class Queue:
         if proof_profile.startswith(APPLE_STARTUP_PROFILE_PREFIX):
             if not valid_apple_startup_profile(proof_profile, mode, specs):
                 raise ValueError("Private Apple startup requires the exact tests and a public evidence certificate")
+        elif proof_profile.startswith(APPLE_DEV_VOICE_PROFILE_PREFIX):
+            if candidate or not valid_apple_dev_voice_profile(proof_profile, mode, specs):
+                raise ValueError("Private Apple dev voice requires a published source, its exact test and a public evidence certificate")
         elif proof_profile not in ("", "web-phone", "web-laptop") or (
             proof_profile and mode not in ("component", "e2e", "artifact")
         ):
@@ -2370,6 +2386,11 @@ def main():
         type=Path,
         help="Public PEM certificate for the private Personal DevTest startup benchmark",
     )
+    evidence_profile.add_argument(
+        "--apple-dev-voice-evidence-recipient",
+        type=Path,
+        help="Public PEM certificate for the signed-in iPhone voice call test on dev",
+    )
     submit.add_argument(
         "--web-rust-core",
         action="store_true",
@@ -2521,6 +2542,8 @@ def main():
         proof_profile = args.proof_video_profile
         if args.apple_startup_evidence_recipient is not None:
             proof_profile = apple_startup_profile(args.apple_startup_evidence_recipient)
+        if args.apple_dev_voice_evidence_recipient is not None:
+            proof_profile = apple_startup_profile(args.apple_dev_voice_evidence_recipient, APPLE_DEV_VOICE_PROFILE_PREFIX)
         receipts = enqueue_submission(
             queue,
             args.session,

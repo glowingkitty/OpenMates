@@ -13,6 +13,19 @@ final class NativeVoiceCallTests: XCTestCase {
     private let scope = NativeVoiceCallScope(accountID: "fixture-owner", profileID: "development",
         workspaceGeneration: UUID(), chatID: "00000000-0000-4000-8000-000000000001", mateCategory: "general")
 
+    // contract-test: supporting surface=gui.apple assertions=video-call.provider.boundary
+    func testCallSocketUsesOnlyTheCoreGrantEvenWithASharedCookieJar() throws {
+        let grant = UUID().uuidString
+        let auth = NativeVoiceCallAuthentication(apiBaseURL: URL(string: "https://api.example.test")!,
+            webOrigin: "https://example.test", sessionID: "fixture-session",
+            webSocketToken: grant, nativeHeaders: [:])
+        let request = try auth.request()
+        XCTAssertFalse(request.httpShouldHandleCookies)
+        let url = try XCTUnwrap(request.url)
+        XCTAssertEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+            [.init(name: "sessionId", value: "fixture-session"), .init(name: "token", value: grant)])
+    }
+
     // contract-test: supporting surface=gui.apple assertions=video-call.privacy.first-call-warning,video-call.audio.single-owner
     func testDeclinedConsentNeverReservesAudioOrOpensSocket() async throws {
         let transport = VoiceCallTransportFixture()

@@ -249,10 +249,17 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
                     "metadata_v": .number(0), "last_edited_overall_timestamp": .number(now)])], response: "encrypted_metadata_stored")
             let proof = NativeVoiceCallChatAdmissionProof(readAuthoritative: { [weak self] in
                 guard let self else { throw NativeVoiceCallError.scopeChanged }
-                let data = try await self.get(scope, path: "/v1/chats?limit=100&offset=0")
+                let data: Data
+                do {
+                    data = try await self.read(scope, method: .post, path: "/v1/chats/metadata/batch",
+                        body: ["chat_ids": [scope.chatID]])
+                } catch APIError.httpError(status: 404, message: _) {
+                    // The queued write may still be invisible to the owner-scoped read.
+                    return []
+                }
                 guard data.count <= 2 * 1_024 * 1_024,
                       let frame = try? JSONDecoder().decode(NativeVoiceCallFrame.self, from: data),
-                      case .array(let rows)? = frame["chats"], rows.count <= 100,
+                      case .array(let rows)? = frame["chats"], rows.count <= 1,
                       rows.allSatisfy({ $0.object != nil }) else { throw NativeVoiceCallError.persistenceFailed }
                 return rows.compactMap(\.object)
             }, checkCurrent: { [weak self] in
@@ -291,9 +298,14 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         try check(scope); metadata = selected; return selected
     }
     private func get(_ scope: NativeVoiceCallScope, path: String) async throws -> Data {
+        try await read(scope, method: .get, path: path)
+    }
+
+    private func read(_ scope: NativeVoiceCallScope, method: HTTPMethod, path: String,
+                      body: (any Encodable & Sendable)? = nil) async throws -> Data {
         try check(scope)
         guard let binding else { throw NativeVoiceCallError.scopeChanged }
-        let data = try await APIClient.shared.request(.get, path: path, serverProfile: profile,
+        let data = try await APIClient.shared.request(method, path: path, serverProfile: profile, body: body,
             headers: ["Cache-Control": "no-cache", "Pragma": "no-cache"], expectedAccountID: scope.accountID,
             expectedScope: scope.workspaceGeneration,
             expectedTeamContext: .init(epoch: binding.team.epoch, teamID: nil))

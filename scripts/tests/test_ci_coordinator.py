@@ -236,6 +236,24 @@ def test_private_apple_startup_profile_is_limited_to_the_exact_read_only_tests(t
         queue.enqueue("owner", source, selectors, mode="apple-ui", proof_profile="apple-startup:invalid?")
 
 
+def test_private_apple_dev_voice_accepts_only_the_published_voice_test(tmp_path):
+    import base64
+
+    from scripts.ci_apple import LIVE_DEV_VOICE_SPEC
+
+    queue = Queue(tmp_path / "queue.db")
+    source = "a" * 40
+    certificate = b"-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n"
+    profile = "apple-dev-voice:" + base64.b64encode(certificate).decode("ascii")
+    options = {"mode": "apple-ui", "proof_profile": profile}
+
+    assert queue.enqueue("owner", source, [LIVE_DEV_VOICE_SPEC], **options)["proof_profile"] == profile
+    with pytest.raises(ValueError, match="Private Apple dev voice"):
+        queue.enqueue("owner", source, [LIVE_DEV_VOICE_SPEC], candidate={"source": source}, **options)
+    with pytest.raises(ValueError, match="Private Apple dev voice"):
+        queue.enqueue("owner", source, ["OpenMatesUITests/NativeVoiceCallControlsUITests"], **options)
+
+
 def test_owned_prerequisite_runs_first_without_exceeding_four_slots(tmp_path):
     import pytest
     queue = Queue(tmp_path / "queue.db", max_active=4, lightweight_reserve=0)

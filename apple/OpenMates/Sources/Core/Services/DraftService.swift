@@ -165,11 +165,10 @@ final class DraftService: ObservableObject {
         newChatDraftId
     }
 
-    func reserveNewChatDraftId(preferredId: String) -> String {
-        let resolved = newChatDraftId ?? preferredId
-        newChatDraftId = resolved
-        persistNewChatDraftId(resolved)
-        return resolved
+    func rememberNewChatDraftIfNeeded(_ draftId: String) {
+        guard newChatDraftId == nil else { return }
+        newChatDraftId = draftId
+        persistNewChatDraftId(draftId)
     }
 
     /// Starts another new-chat composer without deleting the previous draft.

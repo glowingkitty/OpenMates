@@ -4,6 +4,55 @@ import XCTest
 
 @MainActor
 final class NativeVoiceCallControlsUITests: XCTestCase {
+    #if os(iOS)
+    // contract-test: supporting surface=gui.apple assertions=video-call.chat.launch-and-provider
+    func testSignedInWelcomeCallReachesProviderReadyAndHangsUp() throws {
+        continueAfterFailure = false
+        let credentials = try RealAccountTestCredentials.fromEnvironment()
+        RealAccountUITestSupport.installNotificationPermissionHandler(on: self)
+        let app = RealAccountUITestSupport.launchApp(disableAuthCache: true,
+            extraArguments: ["--ui-test-open-login", "--ui-test-start-new-chat", "--ui-test-read-only-performance"])
+        defer { app.terminate() }
+        let devProfile = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@",
+            "read-only-responsiveness-metrics", "server-kind=development"
+        )).firstMatch
+        XCTAssertTrue(devProfile.waitForExistence(timeout: 10), "Only sign in on the dev server")
+        let start = app.buttons["voice-call-start"]
+        RealAccountUITestSupport.logIn(app: app, credentials: credentials, authenticated: start)
+        RealAccountUITestSupport.resolveStartupNotificationPrompt()
+        let startReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            start.exists && start.isEnabled && start.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [startReady], timeout: 45), .completed)
+        start.tap()
+
+        let consent = app.buttons["voice-call-consent-continue"]
+        if consent.waitForExistence(timeout: 4) { consent.tap() }
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let microphone = springboard.alerts.containing(NSPredicate(
+            format: "label CONTAINS[c] %@", "microphone")).firstMatch
+        if microphone.waitForExistence(timeout: 5) { microphone.buttons["Allow"].tap() }
+
+        // The app disables mute during connection and enables it after the provider's ready frame.
+        let mute = app.buttons["voice-call-mute"]
+        let connected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            mute.exists && mute.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [connected], timeout: 25), .completed,
+            "The authenticated new-chat call must reach provider ready")
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Signed-in iPhone voice call ready"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let hangup = app.buttons["voice-call-hangup"]
+        XCTAssertTrue(hangup.isHittable)
+        hangup.tap()
+        XCTAssertTrue(mute.waitForNonExistence(timeout: 10), "Hang up must close the live controls")
+    }
+    #endif
+
     // contract-test: supporting surface=gui.apple assertions=video-call.chat.call-strip-layout
     // contract-test: supporting surface=gui.apple assertions=video-call.chat.call-strip-layout
     func testProductionControlsMuteAndHangUp() {
