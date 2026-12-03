@@ -3751,6 +3751,20 @@ async def _async_process_ai_skill_ask_task(
                 logger.error(f"[Task ID: {task_id}] CacheService instance is not available. Cannot proceed with preprocessing credit check.")
                 raise RuntimeError("CacheService not available for preprocessing.")
 
+            from backend.apps.ai.processing.project_edit_prefetch import WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path
+
+            if warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)):
+                from backend.core.api.app.services.project_sandbox_service import ProjectSandboxService
+
+                sandbox = ProjectSandboxService(cache_service_instance, directus_service_instance,
+                                                secrets_manager=secrets_manager)
+                attach_task = asyncio.create_task(sandbox.prepare_warm_attach(
+                    user_id=request_data.user_id, chat_id=request_data.chat_id,
+                    project_id=request_data.active_project_focus["project_id"], trace_id=request_data.message_id,
+                ))
+                request_data._project_warm_attach = attach_task
+                _owned_metadata_tasks.get().append(attach_task)
+
             from backend.core.api.app.services.client_context_continuation import await_client_context_phase
             await await_client_context_phase(
                 cache_service=cache_service_instance, request=request_data, phase="routing",

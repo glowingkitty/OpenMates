@@ -137,6 +137,7 @@ class AskSkillRequest(BaseModel):
     # Set by the worker from the authenticated call registration.
     _voice_state_cues: bool = PrivateAttr(default=False)
     _verified_live_voice_dispatch: bool = PrivateAttr(default=False)
+    _project_warm_attach: Any = PrivateAttr(default=None)
     voice_turn_id: Optional[str] = Field(default=None, max_length=64)
     voice_heard_boundary: Optional[VoiceHeardBoundary] = None
     assistant_speech_lazy_dispatch: bool = Field(default=False, description="The owner client can request registered speech chapters as playback advances.")

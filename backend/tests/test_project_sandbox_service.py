@@ -210,6 +210,31 @@ async def test_focus_prewarm_defers_keys_and_hydration_until_a_named_operation(w
     assert "/v1/baseline" not in dict(world.calls)
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_prepared_hello_reuses_only_an_unchanged_warm_sandbox(world):
+    service, cache = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    original = await service.ensure_ready(**KWARGS)
+    world.calls.clear()
+    attach_scope = {key: value for key, value in KWARGS.items() if key != "team_id"}
+
+    prepared = await service.prepare_warm_attach(**attach_scope)
+    assert prepared is not None
+    assert [path for path, _ in world.calls] == ["/v1/hello"]
+    reused = await service.ensure_ready(**KWARGS, prepared_attach=prepared)
+    assert reused.sandbox_id == original.sandbox_id
+    assert [path for path, _ in world.calls] == ["/v1/hello"]
+
+    # A different operation touched the sandbox. Its old hello is unusable.
+    world.calls.clear()
+    record_key = svc.sandbox_record_key(KWARGS["user_id"], KWARGS["chat_id"], KWARGS["project_id"])
+    current = await cache.get(record_key)
+    current["last_active_at"] += 0.001
+    await cache.set(record_key, current)
+    await service.ensure_ready(**KWARGS, prepared_attach=prepared)
+    assert [path for path, _ in world.calls] == ["/v1/hello"]
+
+
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
 @pytest.mark.asyncio
 async def test_live_sandbox_does_not_renew_provider_lease_for_each_file_call(world, monkeypatch):

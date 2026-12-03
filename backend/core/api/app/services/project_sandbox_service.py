@@ -91,6 +91,18 @@ class ProjectSandboxHandle:
     has_deferred_files: bool = False
 
 
+@dataclass(frozen=True)
+class PreparedProjectSandboxAttach:
+    """One recent hello from an already-keyed sandbox, scoped to this turn."""
+
+    record_key: str
+    sandbox_id: str
+    job_id: str
+    activity_at: float
+    ready_at: float
+    hydrated: bool | None
+
+
 def sandbox_record_key(user_id: str, chat_id: str, project_id: str) -> str:
     return f"{SANDBOX_RECORD_PREFIX}{user_id}:{chat_id}:{project_id}"
 
@@ -120,11 +132,25 @@ class ProjectSandboxService:
                            max_lifetime_seconds: int = DEFAULT_MAX_LIFETIME_SECONDS,
                            target_path: str | None = None, trace_id: str | None = None,
                            active_seconds: float = 0,
-                           search_scope: ProjectSearchScope | None = None) -> ProjectSandboxHandle:
+                           search_scope: ProjectSearchScope | None = None,
+                           prepared_attach: PreparedProjectSandboxAttach | None = None) -> ProjectSandboxHandle:
         if not 0 < max_lifetime_seconds <= OPT_IN_MAX_LIFETIME_SECONDS:
             raise ValueError("max_lifetime_seconds must be between 1 and 86400")
         record_key = sandbox_record_key(user_id, chat_id, project_id)
-        record, client, hello = await self._attached(user_id, chat_id, project_id, trace_id)
+        record = None
+        if prepared_attach and prepared_attach.record_key == record_key and time.monotonic() - prepared_attach.ready_at <= 8:
+            current = _clean_record(await self.cache.get(record_key))
+            if (current and current.get("team_id") == team_id and not current.get("startup_pending")
+                    and current["sandbox_id"] == prepared_attach.sandbox_id
+                    and current["job_id"] == prepared_attach.job_id
+                    and current["last_active_at"] == prepared_attach.activity_at
+                    and time.time() - current["created_at"] < current["max_lifetime_seconds"]):
+                record = current
+                client = self._client(record)
+                hello = {"has_key": True, "hydrated": prepared_attach.hydrated}
+                log_project_edit_stage(trace_id, "attach_overlapped", time.monotonic())
+        if record is None:
+            record, client, hello = await self._attached(user_id, chat_id, project_id, trace_id)
         near_idle = bool(record and record.get("checkpoint_format") == 1
                          and time.time() - record["last_active_at"] >= CHECKPOINT_IDLE_SECONDS - CHECKPOINT_REAPER_MARGIN_SECONDS)
         touched = False
@@ -216,6 +242,18 @@ class ProjectSandboxService:
                                         None, activation_id, item_limit=BACKGROUND_HYDRATION_ITEM_LIMIT)
         except (LockError, TimeoutError, ProjectSandboxError, ProjectSandboxUnavailable, HTTPException) as exc:
             logger.info("Project background hydration ended early (%s)", type(exc).__name__)
+
+    async def prepare_warm_attach(
+        self, *, user_id: str, chat_id: str, project_id: str, trace_id: str | None = None,
+    ) -> PreparedProjectSandboxAttach | None:
+        """Overlap hello with routing. Leave grants, file access and leases to ensure_ready."""
+        record, _, hello = await self._attached(user_id, chat_id, project_id, trace_id)
+        if not record or record.get("team_id") or record.get("startup_pending") or hello.get("has_key") is not True:
+            return None
+        return PreparedProjectSandboxAttach(
+            sandbox_record_key(user_id, chat_id, project_id), record["sandbox_id"], record["job_id"],
+            record["last_active_at"], time.monotonic(), hello.get("hydrated"),
+        )
 
     async def prewarm(self, *, user_id: str, chat_id: str, project_id: str, team_id: str | None,
                       trace_id: str | None = None) -> None:

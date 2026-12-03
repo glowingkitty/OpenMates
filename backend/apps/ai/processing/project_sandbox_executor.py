@@ -82,6 +82,13 @@ async def run_project_tool_in_sandbox(
     try:
         activity = {"active_seconds": 300} if operation == "edit_video" or deriving_text else {}
         scope_args = {"search_scope": search_scope} if search_scope is not None else {}
+        attach_task = getattr(request_data, "_project_warm_attach", None)
+        if prefetch_only and operation == "read_text" and attach_task is not None:
+            request_data._project_warm_attach = None
+            if attach_task.done() and not attach_task.cancelled() and attach_task.exception() is None:
+                prepared = attach_task.result()
+                if prepared is not None:
+                    scope_args["prepared_attach"] = prepared
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
                                             team_id=team_id,
                                             target_path=target if isinstance(target, str) else None,
