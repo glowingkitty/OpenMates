@@ -231,6 +231,21 @@ async def handle_chat_turn_admit(
     if not acknowledgement or not acknowledgement.get("preflight_id"):
         return
 
+    content = message.get("content")
+    if (explicit_project is None and payload.get("team_id") is None and not queued_after_task_id
+            and acknowledgement.get("state") == "PREPARED" and request.get("client_context_pending") is True
+            and message.get("chat_has_title") is True and message.get("role") == "user"
+            and isinstance(content, str) and len(_warm_tasks) < 32):
+        from backend.core.api.app.services.project_sandbox_service import prewarm_admitted_project_edit
+
+        task = asyncio.create_task(prewarm_admitted_project_edit(
+            user_id=user_id, chat_id=payload["chat_id"], content=content, cache_service=cache_service,
+            directus_service=directus_service, secrets_manager=getattr(websocket.app.state, "secrets_manager", None),
+        ))
+        _warm_tasks.add(task)
+        task.add_done_callback(_warm_tasks.discard)
+        task.add_done_callback(ContextAdmissionLane._capture_completion)
+
     binding_ref = acknowledgement.get("client_context_binding_ref")
     if request.get("client_context_pending") is True and binding_ref is None:
         from backend.core.api.app.services.client_context_continuation import register_client_context

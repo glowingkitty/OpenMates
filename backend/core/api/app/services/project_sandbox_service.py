@@ -616,6 +616,30 @@ class ProjectSandboxService:
             logger.error("Project sandbox %s billing failed: %s", record["sandbox_id"], type(exc).__name__)
 
 
+async def prewarm_admitted_project_edit(
+    *, user_id: str, chat_id: str, content: str, cache_service: Any, directus_service: Any,
+    secrets_manager: Any = None,
+) -> None:
+    """Start a clean sandbox for a bounded saved edit without requesting its key."""
+    if not os.getenv(sandbox_provider.PROJECT_SANDBOX_TEMPLATE_ENV, "").strip():
+        return
+    from backend.apps.ai.processing.project_edit_prefetch import closed_project_edit_path, named_edit_path
+    from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+
+    if not named_edit_path(content):
+        return
+    focus = await ProjectWriteAuthorizationService(directus_service, cache_service).get_active_focus(
+        user_id=user_id, chat_id=chat_id,
+    )
+    if (not focus or focus.get("team_id") or not closed_project_edit_path(content, focus)
+            or _clean_record(await cache_service.get(sandbox_record_key(user_id, chat_id, focus["project_id"])))):
+        return
+    await prewarm_focused_project(
+        user_id=user_id, chat_id=chat_id, focus=focus, cache_service=cache_service,
+        directus_service=directus_service, secrets_manager=secrets_manager,
+    )
+
+
 async def prewarm_focused_project(*, user_id: str, chat_id: str, focus: dict,
                                   cache_service: Any, directus_service: Any,
                                   secrets_manager: Any = None) -> None:

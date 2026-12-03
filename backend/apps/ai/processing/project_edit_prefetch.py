@@ -269,7 +269,11 @@ def warm_project_edit_path(request: dict[str, Any]) -> str | None:
             or any(request.get(flag) for flag in _WARM_EDIT_OTHER_TURN_FLAGS)
             or preferences.get("workflow_ai") is True or preferences.get("apps_enabled") is False):
         return None
-    content = request.get("current_user_content") or ""
+    return closed_project_edit_path(request.get("current_user_content"), focus)
+
+
+def closed_project_edit_path(content: object, focus: dict[str, Any]) -> str | None:
+    """Classify a bounded named edit without granting any Project authority."""
     if not isinstance(content, str) or len(content) > 4000:
         return None
     prompt = _edit_prompt_from_content(content, focus)

@@ -110,6 +110,48 @@ async def test_project_turn_activates_after_commit_and_dispatches_without_waitin
         await asyncio.sleep(0)
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first,chats.message.identity-idempotent
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["PREPARED", "RUNNING", "LEGACY"])
+async def test_saved_edit_schedules_keyless_prewarm_only_for_new_admission(admission, monkeypatch, state):
+    import asyncio
+
+    from backend.core.api.app.services import project_sandbox_service
+
+    args, preflight, dispatch = admission
+    payload = args["payload"]
+    request = payload["inference_request"]
+    request.update(client_context_pending=True, client_context_request_id="55555555-5555-4555-8555-555555555555")
+    content = 'Change the heading in index.html to "Meal plan".'
+    request["message"].update(content=content, role="user", chat_has_title=True)
+    args["websocket"].app = SimpleNamespace(state=SimpleNamespace())
+    preflight.return_value = {
+        "preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "client_context_binding_ref": "server-binding",
+        "state": state,
+    }
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def prewarm(**kwargs):
+        assert kwargs["chat_id"] == payload["chat_id"]
+        assert kwargs["content"] == content
+        started.set()
+        await release.wait()
+
+    monkeypatch.setattr(project_sandbox_service, "prewarm_admitted_project_edit", prewarm)
+    try:
+        await asyncio.wait_for(handler.handle_chat_turn_admit(**args), timeout=1)
+        dispatch.assert_awaited_once()
+        if state == "PREPARED":
+            await asyncio.wait_for(started.wait(), timeout=1)
+        else:
+            assert not started.is_set()
+    finally:
+        release.set()
+        await asyncio.sleep(0)
+
+
 # contract-test: supporting surface=rest_api assertions=projects.focus.mention-activation,chats.message.identity-idempotent
 @pytest.mark.asyncio
 async def test_replayed_project_turn_does_not_restore_deactivated_focus(admission, monkeypatch):
