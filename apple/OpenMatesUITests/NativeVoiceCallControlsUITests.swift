@@ -28,14 +28,26 @@ final class NativeVoiceCallControlsUITests: XCTestCase {
         start.tap()
 
         let consent = app.buttons["voice-call-consent-continue"]
-        if consent.waitForExistence(timeout: 4) { consent.tap() }
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let microphone = springboard.alerts.containing(NSPredicate(
             format: "label CONTAINS[c] %@", "microphone")).firstMatch
-        if microphone.waitForExistence(timeout: 5) { microphone.buttons["Allow"].tap() }
 
         // The app disables mute during connection and enables it after the provider's ready frame.
         let mute = app.buttons["voice-call-mute"]
+        let nextAction = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            consent.isHittable || microphone.exists || (mute.exists && mute.isEnabled)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [nextAction], timeout: 25), .completed,
+            "The call must present consent or microphone permission, or reach provider ready")
+        if consent.isHittable {
+            consent.tap()
+            let consentSaved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                microphone.exists || (mute.exists && mute.isEnabled)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [consentSaved], timeout: 25), .completed,
+                "Saving call consent must allow microphone activation")
+        }
+        if microphone.exists { microphone.buttons["Allow"].tap() }
         let connected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             mute.exists && mute.isEnabled
         }, object: nil)

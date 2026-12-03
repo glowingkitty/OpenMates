@@ -87,9 +87,32 @@ struct NativeVoiceCallAuthentication: Sendable {
     }
 }
 
-/// Adapters must verify this scope after every auth/profile/key suspension. The
-/// consent adapter reads the selected authenticated profile and, if absent, asks
-/// for explicit acceptance then POSTs exactly {version:2}; cancellation throws.
+/// The server and web require version 3 for the current provider disclosure.
+struct NativeVoiceCallConsentAcknowledgment: Decodable {
+    static let path = "/v1/settings/voice-processing-ack"
+    private static let currentVersion = 3
+
+    struct Submission: Encodable, Sendable {
+        let version = NativeVoiceCallConsentAcknowledgment.currentVersion
+    }
+
+    let version: Int
+    let acknowledged: Bool
+    let acknowledgedAt: Int?
+
+    static func read(_ data: Data) throws -> Self {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let receipt = try? decoder.decode(Self.self, from: data),
+              receipt.version == currentVersion,
+              (receipt.acknowledged ? (receipt.acknowledgedAt ?? 0) > 0 : receipt.acknowledgedAt == nil)
+        else { throw NativeVoiceCallError.consentUnavailable }
+        return receipt
+    }
+}
+
+/// Adapters verify this scope after every auth, profile or key suspension. If
+/// the current disclosure has not been accepted, they ask before writing it.
 /// Authentication may refresh once BEFORE this socket opens. No retry after open.
 struct NativeVoiceCallEnvironment: Sendable {
     let isCurrent: @Sendable (NativeVoiceCallScope) async -> Bool
