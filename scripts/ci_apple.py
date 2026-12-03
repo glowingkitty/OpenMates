@@ -576,7 +576,7 @@ def swift_errors(lines: list[str], root: Path) -> list[str]:
 
 def run_private_apple_test(
     root: Path, command: list[str], output: Path, credentials: dict[str, str],
-    *, watch_command: list[str] | None = None,
+    *, watch_command: list[str] | None = None, capture_voice_diagnostics: bool = False,
 ) -> int:
     """Never stream real-account XCTest output to the public Actions log."""
     import subprocess
@@ -596,7 +596,19 @@ def run_private_apple_test(
             return subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, check=False).returncode
     finally:
         credential_file.unlink()
-        collect_app_samples(output / "private-samples")
+        samples = output / "private-samples"
+        collect_app_samples(samples)
+        if capture_voice_diagnostics:
+            with (samples / "voice-call.log").open("w") as log:
+                try:
+                    subprocess.run(
+                        ["xcrun", "simctl", "spawn", "booted", "log", "show", "--last", "12m", "--info",
+                         "--predicate",
+                         'subsystem == "org.openmates.app" AND eventMessage CONTAINS "[voice_call]"'],
+                        stdout=log, stderr=subprocess.STDOUT, timeout=30, check=False,
+                    )
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    log.write(f"Simulator voice diagnostic collection failed: {type(exc).__name__}\n")
 
 
 def run_paired_watch_tests(root: Path, phone_command: list[str], watch_command: list[str],
@@ -836,7 +848,9 @@ def execute(
             continue
         if private and command[:2] == ["xcodebuild", "test-without-building"]:
             started = time.monotonic()
-            code = run_private_apple_test(root, command, out, credentials)
+            code = run_private_apple_test(
+                root, command, out, credentials, capture_voice_diagnostics=specs == [LIVE_DEV_VOICE_SPEC],
+            )
             results.append({
                 "suite": f"{mode}:private Apple test", "target": specs[0],
                 "command": "xcodebuild test-without-building", "exit_code": code,

@@ -296,6 +296,34 @@ def test_private_dev_voice_scrubs_test_account_before_running_the_build(monkeypa
     assert observed == {key: key for key in ci_apple.DEV_CREDENTIAL_KEYS}
 
 
+def test_private_voice_logs_go_only_into_encrypted_evidence(monkeypatch, tmp_path):
+    (tmp_path / "apple").mkdir()
+    credential_file = tmp_path / "apple/.openmates-live-test-account.env"
+    commands = []
+
+    def run(command, *, stdout, **_):
+        commands.append(command)
+        if command[0] == "xcodebuild":
+            assert credential_file.is_file()
+        else:
+            assert not credential_file.exists()
+            stdout.write("native_call_ready_frame_received\n")
+        return ci_apple.subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(ci_apple.subprocess, "run", run)
+    monkeypatch.setattr(ci_apple, "collect_app_samples", lambda folder: folder.mkdir())
+    code = ci_apple.run_private_apple_test(
+        tmp_path, ["xcodebuild", "test-without-building"], tmp_path, {},
+        capture_voice_diagnostics=True,
+    )
+    assert code == 0
+    assert commands[1][:-1] == [
+        "xcrun", "simctl", "spawn", "booted", "log", "show", "--last", "12m", "--info", "--predicate",
+    ]
+    assert "[voice_call]" in commands[1][-1]
+    assert (tmp_path / "private-samples/voice-call.log").read_text() == "native_call_ready_frame_received\n"
+
+
 def test_paired_watch_rejects_public_execution_and_uses_only_the_reserved_test_credentials(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="requires private paired"):
         ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_WATCH_SPEC])

@@ -201129,12 +201129,12 @@ assertions:
     direct_tests:
     - &id25395
       path: apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
-      line: 167
+      line: 170
       name: testHeaderPillReplacesBrandWhileBoundChatIsClosedAndReturnsToIt
       surface: gui.apple
     - &id25396
       path: apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
-      line: 191
+      line: 194
       name: testCallStaysLiveAndTurnLandsInCallChatWhileAnotherChatIsOpen
       surface: gui.apple
     - &id25399
@@ -201681,7 +201681,7 @@ assertions:
     direct_tests:
     - &id25420
       path: apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
-      line: 129
+      line: 132
       name: testCallStripSitsBelowHeaderAtRestAndPinsWithMoreAndCloseWhenScrolled
       surface: gui.apple
     - &id25421
@@ -201738,12 +201738,12 @@ assertions:
     supporting_tests:
     - &id25418
       path: apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
-      line: 77
+      line: 80
       name: testProductionControlsMuteAndHangUp
       surface: gui.apple
     - &id25419
       path: apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
-      line: 98
+      line: 101
       name: testLiveControlsShowVideoAndScreenShareForWebComparison
       surface: gui.apple
     - &id25426
@@ -204967,7 +204967,7 @@ assertions:
       surface: gui.apple
     - &id25832
       path: apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
-      line: 206
+      line: 209
       name: testConsentBlocksCallControlsUntilExplicitContinue
       surface: gui.apple
     - &id25833

@@ -55,11 +55,14 @@ final class NativeVoiceCallControlsUITests: XCTestCase {
                 "Saving call consent must allow microphone activation")
         }
         if microphone.exists { microphone.buttons["Allow"].tap() }
-        let connected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            mute.exists && mute.isEnabled
+        let callError = app.staticTexts["voice-call-error"]
+        let connectedOrFailed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (mute.exists && mute.isEnabled) || callError.exists
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [connected], timeout: 25), .completed,
+        XCTAssertEqual(XCTWaiter.wait(for: [connectedOrFailed], timeout: 25), .completed,
             "The authenticated new-chat call must reach provider ready")
+        if callError.exists { XCTFail("Native call ended before provider ready: \(callError.label)") }
+        XCTAssertTrue(mute.exists && mute.isEnabled, "The provider-ready call must offer microphone mute")
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Signed-in iPhone voice call ready"
         screenshot.lifetime = .keepAlways
