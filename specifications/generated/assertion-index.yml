@@ -101123,7 +101123,7 @@ assertions:
       surface: cli
     - &id12617
       path: backend/tests/test_stage_one_task.py
-      line: 238
+      line: 261
       name: test_stage_one_overlaps_setup_reads_and_rechecks_authority_before_publication
       surface: cli
     - &id12625

@@ -2721,7 +2721,18 @@ async def handle_preprocessing(
     project_candidates_validated = False
     early_routing: Optional[Dict[str, Any]] = None
     first_stage_started_at = time.monotonic()
+    from backend.apps.ai.processing.project_edit_prefetch import WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path
     from backend.apps.ai.processing.project_file_tools import declines_project_file_work
+    warm_project_edit = (
+        not stage_one_only and selected_app_ids is None and request_data.active_project_focus
+        and "code" in (discovered_apps_metadata or {})
+        and warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)) is not None
+    )
+    if warm_project_edit:
+        # The detailed pass still evaluates the public safety and model decisions.
+        # Main processing, the sandbox and writeback revalidate live authority.
+        selected_app_ids = ["code"]
+        logger.info("%s preprocess_stage1_skipped reason=warm_project_edit", log_prefix)
     suppress_implicit_project_focus = (
         not request_data.active_project_focus
         and not (user_overrides and user_overrides.focus_modes)
@@ -3240,7 +3251,7 @@ async def handle_preprocessing(
     decision_model = getattr(skill_config.default_llms, "decision_model", None)
     early_model_selection: Optional[Dict[str, Any]] = None
     early_steps_emitted = False
-    if decision_model and (request_data.user_preferences or {}).get("workflow_ai") is not True:
+    if decision_model and not warm_project_edit and (request_data.user_preferences or {}).get("workflow_ai") is not True:
         from backend.apps.ai.processing.jev_preprocessing import decide_app_and_project_routing_with_jev
         if not early_routing or not early_routing.get("early_decisions"):
             forced_app_ids: List[str] = []

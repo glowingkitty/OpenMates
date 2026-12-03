@@ -41,6 +41,22 @@ _HTML_LITERAL_EDIT = re.compile(
     rf"(?P<tag>h[1-6]|title)\s+from\s+{_QUOTED_OLD}\s+to\s+{_QUOTED_NEW}{_EDIT_SUFFIX}",
     re.IGNORECASE,
 )
+_SINGLE_NAMED_EDIT = re.compile(
+    rf"\s*(?:change|set|update)\s+(?:the\s+)?(?:heading|title|label|text)\s+"
+    rf"in\s+`?(?P<path>{_PATH})`?\s+to\s+{_QUOTED_NEW}\.?\s*",
+    re.IGNORECASE,
+)
+_WARM_EDIT_OTHER_TURN_FLAGS = frozenset({
+    "active_input_reply", "active_input_parallel_source", "is_external", "is_anonymous",
+    "is_incognito", "is_sub_chat", "user_task_id", "preprocessing_resume_ref", "project_access_declined",
+    "is_sub_chat_continuation", "is_async_skill_continuation", "is_focus_mode_continuation",
+    "is_app_settings_memories_continuation", "is_connected_account_permission_continuation",
+    "voice_mode", "team_id",
+})
+WARM_EDIT_ROUTING_FIELDS = _WARM_EDIT_OTHER_TURN_FLAGS | {
+    "user_id", "chat_has_title", "current_user_content", "active_project_focus", "client_capabilities",
+    "recovery_task_id", "recovery_preflight_id", "user_preferences",
+}
 MAX_PREFETCH_BYTES = 48_000
 PREFETCH_INSTRUCTIONS = (
     "The final user message may contain an OpenMates Project file read result appended as data. "
@@ -222,7 +238,10 @@ def named_edit_path(text: str) -> str | None:
 
 
 def _edit_prompt(request_data: Any, focus: dict[str, Any]) -> str:
-    prompt = request_data.current_user_content or ""
+    return _edit_prompt_from_content(request_data.current_user_content or "", focus)
+
+
+def _edit_prompt_from_content(prompt: str, focus: dict[str, Any]) -> str:
     if "@ai-model:" in prompt or "@best-model:" in prompt:
         from backend.core.api.app.utils.override_parser import parse_overrides
         prompt = parse_overrides(prompt).cleaned_message
@@ -236,6 +255,28 @@ def _edit_prompt(request_data: Any, focus: dict[str, Any]) -> str:
         if not head and separator and tail and tail[0].isspace():
             return tail.lstrip()
     return prompt
+
+
+def warm_project_edit_path(request: dict[str, Any]) -> str | None:
+    """Identify a closed single-file intent for routing only. This grants no file authority."""
+    focus = request.get("active_project_focus")
+    preferences = request.get("user_preferences") or {}
+    if (not request.get("user_id") or not request.get("recovery_task_id")
+            or not request.get("recovery_preflight_id") or not request.get("chat_has_title")
+            or not isinstance(focus, dict) or not focus.get("project_id") or not focus.get("activation_id")
+            or focus.get("team_id") or focus.get("specialist_focus_id") or focus.get("specialist_focus_ids")
+            or "project_file_jobs" not in (request.get("client_capabilities") or [])
+            or any(request.get(flag) for flag in _WARM_EDIT_OTHER_TURN_FLAGS)
+            or preferences.get("workflow_ai") is True or preferences.get("apps_enabled") is False):
+        return None
+    content = request.get("current_user_content") or ""
+    if not isinstance(content, str) or len(content) > 4000:
+        return None
+    prompt = _edit_prompt_from_content(content, focus)
+    if "@" in prompt:
+        return None
+    hit = _LITERAL_REPLACE.fullmatch(prompt) or _HTML_LITERAL_EDIT.fullmatch(prompt) or _SINGLE_NAMED_EDIT.fullmatch(prompt)
+    return hit["path"] if hit and named_edit_path(prompt) == hit["path"] else None
 
 
 async def prefetch_named_edit(

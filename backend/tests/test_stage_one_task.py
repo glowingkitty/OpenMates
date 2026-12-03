@@ -142,6 +142,29 @@ def test_special_authority_paths_stay_on_main(field):
         "message_history": [{"role": "user", "content": "<<<TEST_LIVE_MOCK:fixture>>>"}]})
 
 
+def test_warm_single_file_edit_dispatches_directly_without_reserved_routing():
+    from backend.apps.ai.processing.project_edit_prefetch import warm_project_edit_path
+
+    request = {
+        "user_id": "owner", "recovery_task_id": "task", "recovery_preflight_id": "preflight",
+        "chat_has_title": True, "client_capabilities": ["project_file_jobs"],
+        "active_project_focus": {"project_id": "project", "activation_id": "active"},
+        "current_user_content": 'Change the heading in index.html to "Readout".',
+    }
+    assert warm_project_edit_path(request) == "index.html"
+    assert not stage_one_task.eligible_for_routing_lane(request)
+    for change in (
+        {"chat_has_title": False},
+        {"active_project_focus": None},
+        {"active_project_focus": {"project_id": "project", "activation_id": "active", "specialist_focus_id": "other"}},
+        {"current_user_content": request["current_user_content"] + " Then generate an image."},
+        {"current_user_content": '@project:unrelated:read_write ' + request["current_user_content"]},
+    ):
+        updated = {**request, **change}
+        assert warm_project_edit_path(updated) is None
+        assert stage_one_task.eligible_for_routing_lane(updated)
+
+
 def test_concurrent_original_deliveries_acquire_one_paid_routing_slot(monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Lock
