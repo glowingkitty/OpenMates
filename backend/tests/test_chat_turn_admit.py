@@ -152,6 +152,43 @@ async def test_saved_edit_schedules_keyless_prewarm_only_for_new_admission(admis
         await asyncio.sleep(0)
 
 
+# contract-test: supporting surface=rest_api assertions=projects.focus.default-owned,chats.message.identity-idempotent
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("active", "prompt", "include_focus"), [
+    (True, 'Change the heading in index.html to "Meal plan".', True),
+    (False, 'Change the heading in index.html to "Meal plan".', False),
+    (True, 'Read index.html and explain the layout.', False),
+])
+async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
+    admission, monkeypatch, active, prompt, include_focus,
+):
+    from backend.core.api.app.services import client_context_continuation, project_sandbox_service
+
+    args, preflight, dispatch = admission
+    payload = args["payload"]
+    request = payload["inference_request"]
+    request.update(client_context_pending=True, client_context_request_id="55555555-5555-4555-8555-555555555555")
+    request["message"].update(content=prompt, role="user", chat_has_title=True)
+    args["websocket"].app = SimpleNamespace(state=SimpleNamespace())
+    binding = {"project_id": "project", "focus_id": "focus", "activation_id": "active", "team_id": None}
+    authorization = SimpleNamespace(get_active_focus=AsyncMock(return_value=binding if active else None))
+    monkeypatch.setattr(handler, "ProjectWriteAuthorizationService", lambda *args: authorization)
+    monkeypatch.setattr(client_context_continuation, "register_client_context", AsyncMock(return_value="server-binding"))
+    monkeypatch.setattr(project_sandbox_service, "prewarm_admitted_project_edit", AsyncMock())
+
+    async def commit(**kwargs):
+        committed = {"preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "state": "PREPARED"}
+        committed["client_context_binding_ref"] = await kwargs["atomic_before_ack"](committed)
+        assert committed.get("project_focus") == (binding if include_focus else None)
+        return committed
+
+    preflight.side_effect = commit
+    await handler.handle_chat_turn_admit(**args)
+    dispatch.assert_awaited_once()
+    assert dispatch.await_args.kwargs["client_context_binding_ref"] == "server-binding"
+    assert "project_focus" not in dispatch.await_args.kwargs["payload"]
+
+
 # contract-test: supporting surface=rest_api assertions=projects.focus.mention-activation,chats.message.identity-idempotent
 @pytest.mark.asyncio
 async def test_replayed_project_turn_does_not_restore_deactivated_focus(admission, monkeypatch):

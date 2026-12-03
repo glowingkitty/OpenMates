@@ -1092,6 +1092,7 @@ async function publishPostAdmissionContext(input: {
 	admission: Record<string, unknown>;
 	postAdmissionConnectedAccounts?: Promise<PreparedConnectedAccountSendContext | undefined>;
 	consumeEarlyProjects?: (() => Promise<Awaited<ReturnType<typeof listFreshProjectsForSend>>> | null) | null;
+	skipProjectDiscovery: boolean;
 	supportsSelectionDetailsV2Now: () => boolean;
 	contextRejected?: () => boolean;
 }): Promise<void> {
@@ -1139,7 +1140,7 @@ async function publishPostAdmissionContext(input: {
 		// cached list whose background refresh failed.
 		// This exact optimistic message may already have a fresh, owner-scoped read
 		// from click time. A missing handoff still starts a new request now.
-		const projects = routingFrame ? null : (
+		const projects = routingFrame || input.skipProjectDiscovery ? null : (
 			input.consumeEarlyProjects?.()
 			?? listFreshProjectsForSend()
 		);
@@ -1168,10 +1169,13 @@ async function publishPostAdmissionContext(input: {
 			isCurrent: isV2Current,
 			routing: async () => {
 				if (routingFrame) return routingFrame;
-				const { projects: rows, mutationVersion } = await projects!;
+				const discovery = projects ? await projects : null;
+				const mutationVersion = discovery?.mutationVersion ?? getProjectsMutationVersion();
 				if (!isV2Current() || getProjectsMutationVersion() !== mutationVersion)
 					throw new Error("Post-admission Project routing scope changed.");
-				const candidates = await collectProjectFocusRoutingCandidates(rows, null, message.content ?? "");
+				const candidates = discovery
+					? await collectProjectFocusRoutingCandidates(discovery.projects, null, message.content ?? "")
+					: [];
 				if (!isV2Current() || getProjectsMutationVersion() !== mutationVersion)
 					throw new Error("Post-admission Project routing scope changed.");
 				routingMutationVersion = mutationVersion;
@@ -1633,6 +1637,7 @@ async function dispatchFastPersonalTurn(input: {
 			}
 			await publishPostAdmissionContext({
 				message, chat, admission, postAdmissionConnectedAccounts, consumeEarlyProjects, supportsSelectionDetailsV2Now,
+				skipProjectDiscovery: !project && Boolean(ack.project_focus),
 				contextRejected: () => contextRejected || !isContextAttemptCurrent()
 					|| !isDraftContextDispatchActive(message.chat_id, admission.turn_id as string),
 			});

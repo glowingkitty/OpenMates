@@ -13,6 +13,9 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 from uuid import UUID
 
+import httpx
+from fastapi import HTTPException
+
 from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import (
     handle_chat_turn_preflight,
 )
@@ -80,6 +83,23 @@ class ContextAdmissionLane:
         except Exception:
             # The completion callback already captured and logged the failure.
             pass
+
+
+async def _closed_edit_focus(directus: Any, cache: Any, user_id: str, chat_id: str, content: object):
+    """Advise the same admitted turn that it can skip Project discovery."""
+    from backend.apps.ai.processing.project_edit_prefetch import closed_project_edit_path, named_edit_path
+
+    if not isinstance(content, str) or not named_edit_path(content):
+        return None
+    try:
+        focus = await ProjectWriteAuthorizationService(directus, cache).get_active_focus(user_id=user_id, chat_id=chat_id)
+    except (httpx.HTTPError, HTTPException, ProjectWriteAuthorizationError) as error:
+        logger.info("Saved Project discovery advice unavailable (%s)", type(error).__name__)
+        return None
+    if (not focus or focus.get("team_id") or not focus.get("activation_id")
+            or not closed_project_edit_path(content, focus)):
+        return None
+    return focus
 
 
 async def handle_chat_turn_admit(
@@ -209,6 +229,18 @@ async def handle_chat_turn_admit(
             )
             if binding and binding.get("activation_turn_id") != payload["turn_id"]:
                 binding = None
+        elif (explicit_project is None and new_admission and payload.get("team_id") is None
+              and not queued_after_task_id and request.get("client_context_pending") is True
+              and message.get("chat_has_title") is True and message.get("role") == "user"):
+            context_ref, binding = await asyncio.gather(
+                bind_atomic_context_before_ack(admission),
+                _closed_edit_focus(directus_service, cache_service, user_id, payload["chat_id"], message.get("content")),
+            )
+            if binding:
+                admission["project_focus"] = {
+                    key: binding[key] for key in ("project_id", "focus_id", "activation_id", "team_id")
+                }
+            return context_ref
         if binding:
             admission["project_focus"] = {
                 key: binding[key] for key in ("project_id", "focus_id", "activation_id", "team_id")
