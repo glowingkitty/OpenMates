@@ -200,6 +200,32 @@ test.describe('voice call opening', () => {
     await expect(page.getByTestId('voice-call-bar')).toHaveCount(0);
   });
 
+  // contract-test: direct surface=gui.web assertions=video-call.chat.launch-and-provider
+  test('admits a signed-in call when the browser incorrectly reports offline', async ({ page }) => {
+    test.setTimeout(120_000);
+    await installNativeVoiceInput(page);
+    await loginToTestAccount(page, () => {}, async () => {}, { waitForEditor: false });
+    // Keep the real API and sockets reachable, but start a cold page where
+    // background chat admission has no reason to open a server session.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+    const start = page.locator('[data-testid="voice-call-start"]:visible');
+    await expect(start).toBeVisible({ timeout: 30_000 });
+    expect(await page.evaluate(() => performance.getEntriesByName('openmates:rust:session-ready').length)).toBe(0);
+    await start.click();
+    const privacy = page.getByTestId('notification').filter({ hasText: 'Before your first voice call' });
+    const status = page.getByTestId('voice-call-status-text');
+    await expect(privacy.or(status).first()).toBeVisible({ timeout: 20_000 });
+    if (await privacy.isVisible()) await privacy.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-rust-core-admit', 'ok', { timeout: 20_000 });
+    await expect(status).toHaveText('Listening · You can speak now', { timeout: 20_000 });
+    await page.getByTestId('voice-call-hangup').click();
+    await expect(page.getByTestId('voice-call-bar')).toHaveCount(0);
+  });
+
   // contract-test: direct surface=gui.web assertions=video-call.audio.automatic-idle,video-call.audio.background-detection,video-call.usage.provider-metering
   test('keeps one call open with a frozen transcription bill during quiet', async ({ page, context }, testInfo) => {
     test.setTimeout(150_000);
