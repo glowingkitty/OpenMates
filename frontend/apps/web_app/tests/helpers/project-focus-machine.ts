@@ -30,7 +30,7 @@ export async function connectFocusMachine(apiUrl: string, name: string, instruct
       'login', '--slot', '', '--api-url', apiUrl], { cwd: repo, env, timeout: 180_000, stdio: 'ignore' });
     const args = ['--api-url', apiUrl];
     host = spawn(cli, [...args, 'remote-access', '--path', folder, '--project', 'new', '--personal',
-      '--write-policy', 'apply_and_show', '--json'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
+      '--write-policy', 'apply_and_show'], { env, stdio: ['ignore', 'pipe', 'ignore'] });
     const output = createInterface({ input: host.stdout! });
     try {
       await new Promise<void>((ready, reject) => {
@@ -39,7 +39,7 @@ export async function connectFocusMachine(apiUrl: string, name: string, instruct
         host!.once('error', error => { clear(); reject(error); });
         host!.once('exit', code => { clear(); reject(new Error(`The disposable Project source exited (${code})`)); });
         output.on('line', line => {
-          if (!line.includes('remote_access_lifecycle') || !/"state"\s*:\s*"connected"/.test(line)) return;
+          if (line.trim() !== 'Remote access connected.') return;
           clear();
           ready();
         });

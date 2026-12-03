@@ -299,8 +299,9 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       if (machine) {
         await page.goto(`/projects/${encodeURIComponent(id)}`);
         await page.getByTestId('project-tab-folders').click();
-        await expect(page.getByTestId('project-remote-entry').filter({ hasText: 'AGENTS.md' }))
-          .toBeVisible({ timeout: 60_000 });
+        const sourceFile = page.getByTestId('project-remote-entry').filter({ hasText: 'AGENTS.md' });
+        await expect(sourceFile).toBeVisible({ timeout: 60_000 });
+        await sourceFile.scrollIntoViewIfNeeded();
       } else {
         await page.getByTestId('project-tab-folders').click();
         await page.getByTestId('project-folder-create-menu-button').click();
@@ -320,9 +321,8 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       await capture('01-project-instructions');
 
       await startProjectChat(page, id, name);
-      await send(page, 'I’m setting up a chat for our service reliability project. Reply with “Ready” so we can start.', 'open-project-chat');
-      await expect.poll(() => chatProjectId(page), { timeout: 30_000 }).toBe(id);
       await send(page, 'I want a reusable incident triage playbook for this project. Whenever we investigate an incident, start with the latest errors, group them by component, then report the time range as “Window checked” above a short summary. Use this same process each time we triage an incident.', 'describe-incident-process');
+      await expect.poll(() => chatProjectId(page), { timeout: 30_000 }).toBe(id);
       const recommendation = page.locator('[data-testid="recommendation-item"][data-kind="focus"][data-action="create"]');
       const next = page.getByTestId('recommendation-next');
       await expect.poll(async () => {
