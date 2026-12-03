@@ -811,6 +811,10 @@ async def test_project_consent_refresh_keeps_readme_request_as_stage_two_intent(
     assert "Access granted" not in repr(calls[0]["state"])
     assert result["relevant_app_skills"] == []
     assert result["relevant_focus_modes"] == ["project-focus:p1:readme"]
+    question = calls[0]["questions"]["project_focus_0"]["instructions"]
+    assert question["candidate_id"] == "project-focus:p1:readme"
+    assert "reply using only information in the chat" in question["question"]
+    assert "grants no file, tool or write access" in question["question"]
     assert result["relevant_rules"] == [{"id": "project-readme-rule", "revision": "v1", "source": "project", "load_mode": "auto_include"}]
 
 

@@ -31316,7 +31316,7 @@ assertions:
       surface: gui.web
     - &id3994
       path: backend/tests/test_preprocessor_jev.py
-      line: 909
+      line: 913
       name: test_reserved_stage_one_stops_before_project_specialist_and_reuses_snapshot
       surface: gui.web
     - &id3995
@@ -32325,28 +32325,28 @@ assertions:
     direct_tests:
     - &id4111
       path: backend/tests/test_preprocessor_jev.py
-      line: 1017
+      line: 1021
       name: test_registered_use_case_selects_its_models_with_fallbacks_on_auto
       surface: rest_api
     - &id4112
       path: backend/tests/test_preprocessor_jev.py
-      line: 1040
+      line: 1044
       name: test_use_case_never_replaces_an_exact_or_saved_model_choice
       surface: rest_api
     - &id4113
       path: backend/tests/test_preprocessor_jev.py
-      line: 1056
+      line: 1060
       name: test_missing_weak_or_absent_use_case_keeps_tier_routing
       surface: rest_api
     - &id4115
       path: backend/tests/test_preprocessor_jev.py
-      line: 1094
+      line: 1098
       name: test_empty_use_case_registry_asks_no_question_and_uses_tier_routing
       surface: rest_api
     supporting_tests:
     - &id4114
       path: backend/tests/test_preprocessor_jev.py
-      line: 1070
+      line: 1074
       name: test_use_case_registry_drives_question_schema_and_known_models
       surface: rest_api
     tests:
@@ -33394,7 +33394,7 @@ assertions:
       surface: rest_api
     - &id4250
       path: backend/tests/test_preprocessor_jev.py
-      line: 942
+      line: 946
       name: test_preprocessing_recovery_uses_only_typed_decisions
       surface: rest_api
     tests:
