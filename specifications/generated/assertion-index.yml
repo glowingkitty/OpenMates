@@ -10821,7 +10821,7 @@ assertions:
       surface: gui.apple
     - &id1392
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 348
+      line: 354
       name: testRemotePhasedDraftAppearsAndReopensItsComposer
       surface: gui.apple
     - &id1400
@@ -12156,7 +12156,7 @@ assertions:
       surface: gui.apple
     - &id1560
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 348
+      line: 354
       name: testRemotePhasedDraftAppearsAndReopensItsComposer
       surface: gui.apple
     - &id1574
@@ -68921,7 +68921,7 @@ assertions:
       surface: gui.apple
     - &id8570
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 348
+      line: 354
       name: testRemotePhasedDraftAppearsAndReopensItsComposer
       surface: gui.apple
     - &id8571
@@ -69583,12 +69583,12 @@ assertions:
       surface: gui.apple
     - &id8640
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 664
+      line: 675
       name: testFixedPhoneKeyboardMicrophoneRemainHittableInNewExistingAndTypedChats
       surface: gui.apple
     - &id8641
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 702
+      line: 713
       name: testMicrophoneStartsProductionRecorderAndCancelRestoresCompleteTypedDraft
       surface: gui.apple
     - &id8642
@@ -69680,7 +69680,7 @@ assertions:
       surface: gui.apple
     - &id8650
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 702
+      line: 713
       name: testMicrophoneStartsProductionRecorderAndCancelRestoresCompleteTypedDraft
       surface: gui.apple
     tests:
@@ -69749,37 +69749,37 @@ assertions:
       surface: gui.apple
     - &id8697
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 325
+      line: 331
       name: testMarkdownAndEventsSkillPreviewRenderSemanticContent
       surface: gui.apple
     - &id8698
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 375
+      line: 386
       name: testSheetPreviewUsesRealCellsAboveFullWidthAppBarAndCenteredMetadata
       surface: gui.apple
     - &id8699
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 416
+      line: 427
       name: testEveryWatchPreviewFamilyUsesVerticalComposition
       surface: gui.apple
     - &id8700
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 442
+      line: 453
       name: testMissingPreviewPayloadIsVisibleAndContinuationRemainsAvailable
       surface: gui.apple
     - &id8701
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 481
+      line: 492
       name: testWatchTranscriptTextRespondsToLargerDynamicType
       surface: gui.apple
     - &id8702
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 503
+      line: 514
       name: testLongPressZoomControlsResizeTextAndPersistPreference
       surface: gui.apple
     - &id8703
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 528
+      line: 539
       name: testInlineCarouselRemainsBetweenTextAndOpensFullReadOnlySheet
       surface: gui.apple
     - &id8707
@@ -69980,17 +69980,17 @@ assertions:
       surface: gui.apple
     - &id8704
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 590
+      line: 601
       name: testCodeEnvelopePreviewOpensReadOnlyFullscreenAndReturnsToChat
       surface: gui.apple
     - &id8705
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 630
+      line: 641
       name: testUnavailableCodePreviewIsCompactAndStillOpensFullscreen
       surface: gui.apple
     - &id8706
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 664
+      line: 675
       name: testFixedPhoneKeyboardMicrophoneRemainHittableInNewExistingAndTypedChats
       surface: gui.apple
     tests:
@@ -70119,12 +70119,12 @@ assertions:
     direct_tests:
     - &id8722
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 528
+      line: 539
       name: testInlineCarouselRemainsBetweenTextAndOpensFullReadOnlySheet
       surface: gui.apple
     - &id8723
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 567
+      line: 578
       name: testReadOnlyMapUsesCoordinatesAndImageUsesAvailableThumbnail
       surface: gui.apple
     - &id8726
@@ -70215,12 +70215,12 @@ assertions:
       surface: gui.apple
     - &id8724
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 590
+      line: 601
       name: testCodeEnvelopePreviewOpensReadOnlyFullscreenAndReturnsToChat
       surface: gui.apple
     - &id8725
       path: apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift
-      line: 630
+      line: 641
       name: testUnavailableCodePreviewIsCompactAndStillOpensFullscreen
       surface: gui.apple
     tests:
