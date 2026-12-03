@@ -322,6 +322,39 @@ async def test_client_raises_daemon_error_code():
     assert err.value.code == "binding_mismatch"
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+@pytest.mark.asyncio
+async def test_daemon_connections_reuse_only_the_same_scope_and_keep_per_call_timeout(monkeypatch):
+    make_client = httpx.AsyncClient
+    clients = []
+    observed = []
+
+    def respond(request):
+        observed.append((request.headers["Authorization"], request.extensions["timeout"]["read"]))
+        return httpx.Response(200, json={"status": "ok"})
+
+    def new_client():
+        client = make_client(transport=httpx.MockTransport(respond))
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(provider.httpx, "AsyncClient", new_client)
+    first = provider.ProjectSandboxClient("https://sandbox.example.org", "proxy", "first")
+    same = provider.ProjectSandboxClient("https://sandbox.example.org", "proxy", "first")
+    other = provider.ProjectSandboxClient("https://sandbox.example.org", "proxy", "other")
+    async with provider.project_daemon_connection_scope():
+        await first.call("/v1/hello", timeout=10)
+        await same.call("/v1/op", {"operation": "read_text"}, timeout=30)
+        await other.call("/v1/hello", timeout=11)
+        assert len(clients) == 2
+        assert all(not client.is_closed for client in clients)
+    assert all(client.is_closed for client in clients)
+    assert observed == [("Bearer first", 10), ("Bearer first", 30), ("Bearer other", 11)]
+    async with provider.project_daemon_connection_scope():
+        await same.call("/v1/hello")
+        assert len(clients) == 3
+
+
 # contract-test: direct surface=rest_api assertions=projects.sandbox.lifetime
 @pytest.mark.asyncio
 async def test_reaper_kills_expired_and_orphaned_and_bills(world):

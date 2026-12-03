@@ -14,6 +14,9 @@ import logging
 import os
 import secrets
 import time
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Optional
 
@@ -33,6 +36,23 @@ DAEMON_READY_TIMEOUT_SECONDS = 30.0
 CREATE_RATE_LIMIT_ATTEMPTS = 4
 CREATE_RATE_LIMIT_BACKOFF_SECONDS = 3.0
 DEFAULT_CALL_TIMEOUT_SECONDS = 60.0
+
+_DaemonConnectionKey = tuple[str, tuple[tuple[str, str], ...]]
+_DaemonClients = tuple[AsyncExitStack, dict[_DaemonConnectionKey, httpx.AsyncClient]]
+_daemon_clients: ContextVar[_DaemonClients | None] = ContextVar("project_daemon_clients", default=None)
+
+
+@asynccontextmanager
+async def project_daemon_connection_scope() -> AsyncIterator[None]:
+    """Keep authenticated daemon connections for the lifetime of one inference turn."""
+    clients: dict[_DaemonConnectionKey, httpx.AsyncClient] = {}
+    async with AsyncExitStack() as stack:
+        token = _daemon_clients.set((stack, clients))
+        try:
+            yield
+        finally:
+            _daemon_clients.reset(token)
+            clients.clear()
 
 
 class ProjectSandboxError(Exception):
@@ -76,12 +96,25 @@ class ProjectSandboxClient:
         method = "POST" if body is not None or endpoint != "/v1/hello" else "GET"
         if endpoint in ("/v1/baseline", "/v1/scan", "/v1/key"):
             method = "POST"
+        request = {
+            "headers": self._headers,
+            "json": body if method == "POST" else None,
+            "timeout": timeout,
+        }
         try:
-            async with httpx.AsyncClient(transport=self._transport, timeout=timeout) as client:
-                response = await client.request(
-                    method, f"{self._base}{endpoint}", headers=self._headers,
-                    json=body if method == "POST" else None,
-                )
+            scope = _daemon_clients.get() if self._transport is None else None
+            if scope is None:
+                async with httpx.AsyncClient(transport=self._transport) as client:
+                    response = await client.request(method, f"{self._base}{endpoint}", **request)
+            else:
+                stack, clients = scope
+                key = (self._base, tuple(sorted(self._headers.items())))
+                client = clients.get(key)
+                if client is None:
+                    client = httpx.AsyncClient()
+                    stack.push_async_callback(client.aclose)
+                    clients[key] = client
+                response = await client.request(method, f"{self._base}{endpoint}", **request)
         except httpx.HTTPError as exc:
             raise ProjectSandboxError("unreachable", type(exc).__name__) from exc
         try:

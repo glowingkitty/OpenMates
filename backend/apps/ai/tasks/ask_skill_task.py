@@ -19,6 +19,7 @@ from backend.shared.python_utils.chat_failure_notifications import (
     notify_chat_failure_sync,
     terminal_class as classify_terminal_result,
 )
+from backend.shared.providers.e2b_project_sandbox import project_daemon_connection_scope
 from backend.shared.python_utils.team_log_correlation import team_correlation_fields
 from backend.shared.python_utils.ai_task_cancellation import cancellation_intent_key
 from backend.shared.python_utils.independent_chat_reply import (
@@ -2827,6 +2828,7 @@ async def _consume_sub_chat_recovery_children(
 
 
 @_owns_live_speech
+@project_daemon_connection_scope()
 @_owns_deferred_summary
 @_owns_optional_metadata
 async def _async_process_ai_skill_ask_task(
