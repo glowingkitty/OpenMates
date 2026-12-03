@@ -804,7 +804,7 @@ export async function handleSend(
   isSendCancelled: (chatId: string) => boolean = () => false,
   e2eServerContentOverride?: E2ESendServerContentOverride,
   projectFocusDocumentAtSendRequest?: unknown,
-  options: { preserveDraft?: boolean; resolveModelSelection?: () => Promise<string>; firstTurnContextAtClick?: boolean; ignoredEmbedUrls?: ReadonlySet<string> } = {},
+  options: { preserveDraft?: boolean; resolveModelSelection?: () => Promise<string>; firstTurnContextAtClick?: boolean; focusedProjectChatAtClick?: string | null; ignoredEmbedUrls?: ReadonlySet<string> } = {},
 ) {
   const ignoredEmbedUrlsAtClick = new Set(options.ignoredEmbedUrls);
   // Direct callers must not start a second text inference for the chat owned by
@@ -813,7 +813,8 @@ export async function handleSend(
   if ((voiceCall.status === 'connecting' || voiceCall.status === 'live') &&
       voiceCall.chatId === currentChatId) return false;
   // An opened daily inspiration is an unsaved preview until its first message (TASK-3406).
-  await materializePendingInspirationChat(currentChatId);
+  const pendingInspiration = materializePendingInspirationChat(currentChatId);
+  if (pendingInspiration) await pendingInspiration;
   // Bind this click to its workspace before URL, PII, and draft work can yield.
   const sendContext = getActiveTeamContextSnapshot();
   const senderProfile = get(userProfile);
@@ -987,9 +988,10 @@ export async function handleSend(
       // draft-only chat. Both have no messages; the immutable draft ID must match.
       const firstTurnAtClick = !currentChatId || (options.firstTurnContextAtClick === true
         && currentChatId === draftChatIdAtClick);
-      // A fresh first turn may read the user's Projects for routing while local
-      // chat setup runs; the sender consumes only this exact chat/message read.
-      const projectReadSkip = !firstTurnAtClick ? 'not_first_turn'
+      const focusedSavedChat = !!currentChatId && options.focusedProjectChatAtClick === currentChatId;
+      // Start the existing read during local send preparation. The focus pill
+      // is only a scheduling hint. The sender still checks owner and freshness.
+      const projectReadSkip = !firstTurnAtClick && !focusedSavedChat ? 'not_first_turn'
         : sourceDemoIdAtClick ? 'public_source'
         : sendContext.teamId ? 'team'
         : optimisticMessage.status !== 'sending' ? 'not_sending'

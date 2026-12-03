@@ -6338,6 +6338,7 @@
             wasReady: modelSelectionReady,
         };
         const firstTurnContextAtClick = firstTurnSendContext;
+        const focusedProjectChatAtClick = activeProjectFocusName && !focusPillDeactivating ? currentChatId : null;
         invalidateRecordingContext('send');
         // Project mention authority belongs to the exact document the user saw
         // when pressing Send. Later awaits can rebind or restore the composer.
@@ -6462,6 +6463,7 @@
             {
                 // Preserve the first-turn data proof from before preview awaits.
                 firstTurnContextAtClick,
+                focusedProjectChatAtClick,
                 ignoredEmbedUrls: ignoredUrlsAtClick,
                 resolveModelSelection: async () => {
                     // A new chat has no saved preference to restore. Keep the
