@@ -51,6 +51,43 @@ final class MessageInputAudioRecordingUITests: XCTestCase {
         add(proof)
     }
 
+    // contract-test: supporting surface=gui.apple assertions=message-input.send.ownership
+    func testTypedTextEnablesSendAndAppearsOnce() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--dev-preview", "chat-opening", "--ui-test-composer-send", "accepted"]
+        app.launch()
+        let editor = try XCTUnwrap(RealAccountUITestSupport.waitForMessageEditor(in: app, timeout: 12))
+        XCTAssertTrue(RealAccountUITestSupport.focusForTextEntry(editor, in: app, identifier: "message-editor"))
+        let sendButtons = app.buttons.matching(identifier: "send-button")
+        let emptySend = sendButtons.firstMatch
+        XCTAssertFalse(emptySend.exists && emptySend.isEnabled, "An empty draft cannot be sent")
+
+        let text = "One typed simulator message"
+        editor.typeText(text)
+        XCTAssertEqual(editor.value as? String, text)
+        retainTypedSendScreenshot(app, name: "Typed message before tapping Send")
+        let send = sendButtons.firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "Typing must expose the Send accessibility element")
+        XCTAssertTrue(send.isEnabled, "Typing must enable Send")
+        XCTAssertTrue(send.isHittable, "The enabled Send button must be tappable")
+        send.tap()
+
+        let messages = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@", "message-user", text
+        ))
+        XCTAssertTrue(messages.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(messages.count, 1)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        retainTypedSendScreenshot(app, name: "Typed message appears once after Send")
+    }
+
+    private func retainTypedSendScreenshot(_ app: XCUIApplication, name: String) {
+        let proof = XCTAttachment(screenshot: app.screenshot())
+        proof.name = name
+        proof.lifetime = .keepAlways
+        add(proof)
+    }
+
     private func assertEditableDictation(in app: XCUIApplication, evidence: String) throws {
         let mic = element(in: app, identifier: "record-audio-button")
         XCTAssertTrue(mic.waitForExistence(timeout: 20))

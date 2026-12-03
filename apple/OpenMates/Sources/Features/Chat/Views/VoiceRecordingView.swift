@@ -429,6 +429,8 @@ final class VoiceRecorder: ObservableObject {
     static let waveformSampleInterval: TimeInterval = 0.05
     static let waveformMinimumVisibleLevel = 0.04
 
+    // RecordAudio.svelte reads frequencyBinCount samples from a 256-point analyser.
+    nonisolated private static let waveformAnalysisSampleCount = 128
     nonisolated private static let waveformMinimumDecibels: Float = -46
     nonisolated private static let waveformMaximumDecibels: Float = -18
 
@@ -641,7 +643,7 @@ final class VoiceRecorder: ObservableObject {
             handler: pcmHandler,
             recorder: self
         )
-        input.installTap(onBus: 0, bufferSize: 2_048, format: format, block: tap)
+        input.installTap(onBus: 0, bufferSize: 1_024, format: format, block: tap)
         audioEngine = engine
         recordingWriter = writer
         engine.prepare()
@@ -658,12 +660,12 @@ final class VoiceRecorder: ObservableObject {
             _ = writer.enqueue(buffer)
             guard let samples = Self.monoSamples(from: buffer), !samples.isEmpty else { return }
             let sampleRate = buffer.format.sampleRate
-            let rms = Self.normalizedRMS(samples)
-            handler?(samples, sampleRate)
+            let rms = Self.normalizedRMS(samples.suffix(Self.waveformAnalysisSampleCount))
             Task { @MainActor [weak recorder] in
                 guard let recorder, recorder.isRecording else { return }
                 recorder.appendLocalWaveformLevel(rms)
             }
+            handler?(samples, sampleRate)
         }
     }
 
@@ -709,7 +711,7 @@ final class VoiceRecorder: ObservableObject {
         return samples
     }
 
-    nonisolated private static func normalizedRMS(_ samples: [Float]) -> Double {
+    nonisolated private static func normalizedRMS(_ samples: ArraySlice<Float>) -> Double {
         guard !samples.isEmpty else { return 0 }
         let meanSquare = samples.reduce(0.0) { partial, sample in
             let finiteSample = sample.isFinite ? Double(sample) : 0
@@ -872,7 +874,12 @@ enum ComposerDictationCapture {
         realtime?.finish()
         return Task { @MainActor in
             let result = await realtime?.awaitResult()
-            guard !Task.isCancelled, isCurrent() else {
+            guard !Task.isCancelled else {
+                await realtime?.cancel()
+                return
+            }
+            guard isCurrent() else {
+                editor.cancelDictation()
                 await realtime?.cancel()
                 return
             }
@@ -1093,7 +1100,7 @@ struct ComposerRecordingOverlay: View {
                     .foregroundStyle(Color.white)
                     .monospacedDigit()
                     // Web min-width includes the timer's horizontal padding.
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, (CGFloat.spacing6 + .spacing8) / 2)
                     .padding(.vertical, .spacing3)
                     .frame(minWidth: 60)
                     .background(Color.recordingTimer)
@@ -1157,7 +1164,7 @@ struct ComposerRecordingOverlay: View {
         .padding(.top, .spacing10)
         .padding(.horizontal, .spacing10)
         // RecordAudio.svelte uses an 18px bottom inset, between spacing8 and spacing10.
-        .padding(.bottom, 18)
+        .padding(.bottom, (CGFloat.spacing8 + .spacing10) / 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .frame(height: Self.recordingPanelHeight)
     }
