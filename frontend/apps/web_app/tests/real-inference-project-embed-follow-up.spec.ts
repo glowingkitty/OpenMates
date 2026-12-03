@@ -49,7 +49,6 @@ test('Project and search follow-ups create focused chats, and an inline follow-u
 				const assistant = currentPage.getByTestId('message-assistant').last();
 				await expect(assistant.getByTestId('generated-by'))
 					.toContainText('Gemini 3.8 Flash', { timeout: 180_000 });
-				await expect(assistant).toContainText('Linden', { timeout: 180_000 });
 				await expect(assistant).toHaveAttribute('data-streaming', 'false', { timeout: 60_000 });
 				const receipt = readProviderReceipt();
 				await testInfo.attach('direct-provider-receipt', { body: JSON.stringify(receipt), contentType: 'application/json' });
@@ -57,6 +56,7 @@ test('Project and search follow-ups create focused chats, and an inline follow-u
 				expect(receipt.openRouterRequests).toBe(0);
 				expect(receipt.billingFailures).toBe(0);
 				previousDirectResponses = receipt.directResponses;
+				await expect(assistant).toContainText('Linden', { timeout: 180_000 });
 			}
 		});
 	} finally {

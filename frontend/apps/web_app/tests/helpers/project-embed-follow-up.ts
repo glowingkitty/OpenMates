@@ -38,12 +38,30 @@ export async function verifyProjectEmbedFollowUp(page: Page, reply: Reply) {
 	await page.goto('/new/doc', { waitUntil: 'domcontentloaded' });
 	const embedId = await submitQuickCreate(page, 'document', fileName, projectId);
 	const projectViewer = page.getByTestId('project-embed-viewer');
-	await expect(projectViewer.getByTestId('live-header-status')).toHaveAttribute('data-status', 'saved');
-	await projectViewer.getByTestId('docs-editor-content').click();
-	await page.keyboard.type('The room for the first workshop session is Linden.');
-	await expect(projectViewer.getByTestId('live-header-status')).toHaveAttribute('data-status', 'saved', { timeout: 30_000 });
+	const status = projectViewer.getByTestId('live-header-status');
+	await expect(status).toHaveAttribute('data-status', 'saved');
+	const headUrl = new URL('/v1/embeds/' + encodeURIComponent(embedId) + '/encrypted',
+		process.env.OPENMATES_E2E_API_URL ?? page.url());
+	headUrl.searchParams.set('project_id', projectId);
+	const readRevision = async (): Promise<number> => {
+		const response = await page.request.get(headUrl.toString());
+		expect(response.status(), 'encrypted Project document head').toBe(200);
+		const { embed } = await response.json();
+		expect(embed.version_number).toEqual(expect.any(Number));
+		return embed.version_number;
+	};
+	const initialRevision = await readRevision();
+	const note = 'The room for the first workshop session is Linden.';
+	const documentEditor = projectViewer.getByTestId('docs-editor-content');
+	await documentEditor.click();
+	await page.keyboard.insertText(note);
+	await expect(documentEditor).toContainText(note);
+	// Closing the live editor flushes pending changes to the encrypted revision.
+	await projectViewer.getByTestId('docs-edit-button').click();
+	await expect.poll(readRevision, { timeout: 60_000 }).toBeGreaterThan(initialRevision);
 
 	await openProjectFile(page, projectId, fileName);
+	await expect(projectViewer).toContainText(note, { timeout: 30_000 });
 	const fromProject = await askFromEmbed(page, projectViewer, 'What is the room named in this document?', reply);
 	await expect(page.getByTestId('focus-pill-label')).toContainText(projectName);
 	await shot(page, 'project-follow-up-in-focus');
