@@ -206577,7 +206577,7 @@ assertions:
       surface: gui.web
     - &id26051
       path: frontend/apps/web_app/tests/voice-call-opening.spec.ts
-      line: 230
+      line: 239
       name: keeps one call open with a frozen transcription bill during quiet
       surface: gui.web
     - &id26052
@@ -206690,7 +206690,7 @@ assertions:
       surface: gui.web
     - &id26065
       path: frontend/apps/web_app/tests/voice-call-opening.spec.ts
-      line: 230
+      line: 239
       name: keeps one call open with a frozen transcription bill during quiet
       surface: gui.web
     - &id26066
@@ -207906,7 +207906,7 @@ assertions:
     direct_tests:
     - &id26229
       path: frontend/apps/web_app/tests/voice-call-opening.spec.ts
-      line: 230
+      line: 239
       name: keeps one call open with a frozen transcription bill during quiet
       surface: gui.web
     - &id26230

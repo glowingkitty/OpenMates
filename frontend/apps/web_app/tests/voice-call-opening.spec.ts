@@ -212,8 +212,17 @@ test.describe('voice call opening', () => {
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-    const start = page.locator('[data-testid="voice-call-start"]:visible');
-    await expect(start).toBeVisible({ timeout: 30_000 });
+    const activeChat = page.getByTestId('active-chat-container');
+    await expect(activeChat).toHaveAttribute('data-authenticated', 'true', { timeout: 30_000 });
+    await expect.poll(async () => page.evaluate(async () => {
+      const readConnection = (window as Window & {
+        __openmatesE2EChatConnectionState?: () => Promise<{ online: boolean; websocketConnected: boolean; cachePrimed: boolean }>;
+      }).__openmatesE2EChatConnectionState;
+      const state = await readConnection?.();
+      return state?.online === false && state.websocketConnected && state.cachePrimed;
+    }), { timeout: 30_000, message: 'The signed-in chat socket is usable despite the offline hint' }).toBe(true);
+    const start = activeChat.locator('[data-testid="voice-call-start"]:visible');
+    await expect(start).toBeVisible();
     expect(await page.evaluate(() => performance.getEntriesByName('openmates:rust:session-ready').length)).toBe(0);
     await start.click();
     const privacy = page.getByTestId('notification').filter({ hasText: 'Before your first voice call' });
