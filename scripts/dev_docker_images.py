@@ -162,7 +162,10 @@ def _dispatch(source: str, kinds: list[str], runner_label: str = "") -> str:
 
 
 def _overflow(source: str, kinds: list[str]) -> str | None:
-    import ci_e2b_runner
+    if __package__:
+        from . import ci_e2b_runner
+    else:
+        import ci_e2b_runner
 
     if not ci_e2b_runner.overflow_enabled() or not ci_e2b_runner.available():
         return None
