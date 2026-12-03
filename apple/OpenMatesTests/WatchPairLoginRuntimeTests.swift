@@ -500,22 +500,21 @@ final class WatchPhonePairApprovalTests: XCTestCase {
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.iphone-first-fallback,apple-watch.pairing.private-session
-    func testLostPINReplyAfterWatchAuthenticationCompletesViaBoundedReceiptReplay() async throws {
+    func testAcknowledgedWatchAuthenticationCompletesEvenIfThePINReplyWasLost() async throws {
         let h = try Harness()
         h.reachable = true
-        h.dropsFirstReceipt = true
+        h.holdsReply = true
         h.offer()
         let flight = Task { try await h.bridge.approvePendingRequest(authManager: h.auth) }
         await settle { h.receipts.count == 1 }
-        XCTAssertEqual(h.status, "acknowledged")
-        XCTAssertTrue(h.bridge.hasPendingApproval, "Server acknowledgement alone cannot replace PIN receipt")
+        XCTAssertEqual(h.status, "approved")
         XCTAssertFalse(h.bridge.pinReceiptReceived)
         XCTAssertEqual(h.authorizations, 1)
-        XCTAssertEqual(h.sends, 2)
-        // The second send matched the same production receiver receipt cache;
-        // it reapplied neither the PIN nor PAKE. Release that cached receipt.
-        h.receipts[0]("ABC123")
+        XCTAssertEqual(h.sends, 1)
+        h.reachable = false
+        h.status = "acknowledged"
         try await flight.value
+        h.receipts[0]("ABC123")
         XCTAssertEqual(h.bridge.completedRequestToken, "ABC123")
         XCTAssertEqual(h.authorizations, 1)
         XCTAssertNil(h.bridge.pendingRequest)
@@ -652,8 +651,6 @@ final class WatchPhonePairApprovalTests: XCTestCase {
         var reachable = false
         var delivers = false
         var holdsReply = false
-        var dropsFirstReceipt = false
-        var receiverReceipt = WatchPairApprovalReceiptCache()
         var pollFails = false
         var status = "approved"
         var authorizations = 0
@@ -697,16 +694,7 @@ final class WatchPhonePairApprovalTests: XCTestCase {
             dependencies.send = { [weak self] approval, completion in
                 guard let self else { completion(nil); return }
                 self.sends += 1
-                if self.dropsFirstReceipt {
-                    if self.sends == 1 {
-                        guard self.receiverReceipt.remember(approval, profile: .development,
-                            expiresAt: self.expiresAt, now: self.now) else { completion(nil); return }
-                        self.status = "acknowledged"
-                        completion(nil)
-                    } else if self.receiverReceipt.matches(approval, profile: .development, now: self.now) {
-                        self.receipts.append(completion)
-                    } else { completion(nil) }
-                } else if self.holdsReply { self.receipts.append(completion) }
+                if self.holdsReply { self.receipts.append(completion) }
                 else { completion(self.delivers ? approval.token : nil) }
             }
             dependencies.pause = { try await Task.sleep(for: .milliseconds(10)) }

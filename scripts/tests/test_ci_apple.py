@@ -296,6 +296,23 @@ def test_private_dev_voice_scrubs_test_account_before_running_the_build(monkeypa
     assert observed == {key: key for key in ci_apple.DEV_CREDENTIAL_KEYS}
 
 
+def test_paired_watch_rejects_public_execution_and_uses_only_the_reserved_test_credentials(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="requires private paired"):
+        ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_WATCH_SPEC])
+    observed = {}
+
+    def run_pair(_root, _out, _results, credentials):
+        assert all(key not in ci_apple.os.environ for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS))
+        observed.update(credentials)
+
+    monkeypatch.setenv("CI_APPLE_PRIVATE_DEV_WATCH", "1")
+    for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS):
+        monkeypatch.setenv(key, key)
+    monkeypatch.setattr(ci_apple, "run_private_paired_apple_lane", run_pair)
+    ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_WATCH_SPEC])
+    assert observed == {key: key for key in ci_apple.DEV_CREDENTIAL_KEYS}
+
+
 def test_swift_errors_are_unique_relative_and_complete():
     log = [
         "/w/subject/apple/A.swift:3:5: error: cannot find 'x' in scope",
@@ -383,3 +400,23 @@ def test_watch_simulator_is_picked_by_id_on_the_newest_runtime():
     }}
     assert ci_apple.pick_watch_simulator(listed) == "NEW"
     assert ci_apple.pick_watch_simulator({"devices": {}}) is None
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_paired_watch_reuses_the_matching_companion_or_pairs_the_latest_devices(monkeypatch, existing):
+    listed = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.watchOS-26-5": [
+            {"name": ci_apple.WATCH_SIMULATOR, "udid": "WATCH"}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+            {"name": ci_apple.SIMULATOR, "udid": "OLDER-PHONE"}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+            {"name": ci_apple.SIMULATOR, "udid": "PHONE"}],
+    }}
+    pairs = {"pairs": {"PAIR": {"watch": {"udid": "WATCH"}, "phone": {"udid": "OLDER-PHONE"}}} if existing else {}}
+    commands = []
+    monkeypatch.setattr(ci_apple.subprocess, "check_output",
+                        lambda args, **_: ci_apple.json.dumps(pairs if "pairs" in args else listed))
+    monkeypatch.setattr(ci_apple.subprocess, "run", lambda args, **_: commands.append(args))
+    assert ci_apple.paired_watch_devices() == ("OLDER-PHONE" if existing else "PHONE", "WATCH")
+    assert commands == [(["xcrun", "simctl", "pair_activate", "PAIR"] if existing else
+                         ["xcrun", "simctl", "pair", "WATCH", "PHONE"])]

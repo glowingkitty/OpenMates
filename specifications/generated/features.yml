@@ -1475,6 +1475,7 @@ features:
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift
+      - apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/WatchAuthStoreTests.swift
       unit_test_files: 1
@@ -21730,6 +21731,7 @@ features:
       - apple/OpenMatesWatchUITests/WatchChatShareUITests.swift
       - apple/OpenMatesWatchUITests/WatchFlowUITests.swift
       - apple/OpenMatesWatchUITests/WatchGuestWorkspaceUITests.swift
+      - apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift
       - apple/OpenMatesWatchUITests/WatchTasksUITests.swift
       - apple/OpenMatesWatchUITests/WatchVoiceCallConsentUITests.swift
       - apple/OpenMatesWatchUITests/WatchVoiceEvaluationUITests.swift

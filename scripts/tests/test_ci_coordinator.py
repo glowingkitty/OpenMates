@@ -236,22 +236,27 @@ def test_private_apple_startup_profile_is_limited_to_the_exact_read_only_tests(t
         queue.enqueue("owner", source, selectors, mode="apple-ui", proof_profile="apple-startup:invalid?")
 
 
-def test_private_apple_dev_voice_accepts_only_the_published_voice_test(tmp_path):
+@pytest.mark.parametrize(("profile_name", "attribute"), [
+    ("apple-dev-voice", "LIVE_DEV_VOICE_SPEC"),
+    ("apple-dev-watch", "LIVE_DEV_WATCH_SPEC"),
+])
+def test_private_apple_dev_profile_accepts_only_its_published_test(tmp_path, profile_name, attribute):
     import base64
 
-    from scripts.ci_apple import LIVE_DEV_VOICE_SPEC
+    from scripts import ci_apple
 
     queue = Queue(tmp_path / "queue.db")
     source = "a" * 40
     certificate = b"-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n"
-    profile = "apple-dev-voice:" + base64.b64encode(certificate).decode("ascii")
+    profile = profile_name + ":" + base64.b64encode(certificate).decode("ascii")
     options = {"mode": "apple-ui", "proof_profile": profile}
+    selector = getattr(ci_apple, attribute)
 
-    assert queue.enqueue("owner", source, [LIVE_DEV_VOICE_SPEC], **options)["proof_profile"] == profile
-    with pytest.raises(ValueError, match="Private Apple dev voice"):
-        queue.enqueue("owner", source, [LIVE_DEV_VOICE_SPEC], candidate={"source": source}, **options)
-    with pytest.raises(ValueError, match="Private Apple dev voice"):
-        queue.enqueue("owner", source, ["OpenMatesUITests/NativeVoiceCallControlsUITests"], **options)
+    assert queue.enqueue("owner", source, [selector], **options)["proof_profile"] == profile
+    with pytest.raises(ValueError, match="Private Apple dev"):
+        queue.enqueue("owner", source, [selector], candidate={"source": source}, **options)
+    with pytest.raises(ValueError, match="Private Apple dev"):
+        queue.enqueue("owner", source, [selector.rsplit("/", 1)[0]], **options)
 
 
 def test_owned_prerequisite_runs_first_without_exceeding_four_slots(tmp_path):

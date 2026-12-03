@@ -6,6 +6,53 @@ import XCTest
 
 @MainActor
 final class WatchPairPhoneReadinessUITests: XCTestCase {
+    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.iphone-first-fallback,apple-watch.pairing.private-session,auth.session.lifecycle
+    func testNativeApprovalOfPairedSimulatorOnDev() throws {
+        continueAfterFailure = false
+        let configuredPath = RealAccountTestCredentials.configurationValue(for: "OPENMATES_WATCH_PAIRED_PHONE_READY")
+        let readyFile = URL(fileURLWithPath: try XCTUnwrap(configuredPath))
+        let credentials = try RealAccountTestCredentials.fromEnvironment()
+        RealAccountUITestSupport.installNotificationPermissionHandler(on: self)
+        let app = RealAccountUITestSupport.launchApp(disableAuthCache: true, extraArguments: [
+            "--ui-test-open-login", "--ui-test-start-new-chat", "--ui-test-read-only-performance",
+            "-AppleLanguages", "(en)", "-AppleLocale", "en_US"
+        ])
+        defer { app.terminate() }
+        let devProfile = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ AND label CONTAINS %@",
+            "read-only-responsiveness-metrics", "server-kind=development"
+        )).firstMatch
+        XCTAssertTrue(devProfile.waitForExistence(timeout: 10), "Only sign in on dev")
+        RealAccountUITestSupport.logIn(app: app, credentials: credentials, submitPasswordUsingKeyboard: true)
+        RealAccountUITestSupport.resolveStartupNotificationPrompt()
+        XCTAssertTrue(syncMarker(app).waitForExistence(timeout: 45))
+        try Data().write(to: readyFile, options: .atomic)
+
+        let approval = app.scrollViews["settings-watch-pair-page"]
+        let approve = app.buttons["watch-pair-approve-button"]
+        XCTAssertTrue(approval.waitForExistence(timeout: 120), "A live WatchConnectivity request must open native approval")
+        for _ in 0..<4 where !approve.isHittable { approval.swipeUp() }
+        XCTAssertTrue(approve.isHittable && approve.isEnabled)
+        approve.tap()
+        let otp = app.textFields["watch-pair-step-up-code"]
+        let pin = app.staticTexts["watch-pair-pin-display"]
+        let sessions = app.descendants(matching: .any).matching(identifier: "settings-connected-devices-content").firstMatch
+        let finished = NSPredicate { _, _ in sessions.exists && !approval.exists }
+        let next = NSPredicate { _, _ in otp.exists || pin.exists || finished.evaluate(with: nil) }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: next, object: nil)], timeout: 30),
+                       .completed, "Native approval must offer verification, show the PIN, or finish a recent-session approval")
+        if otp.exists {
+            let allow = app.buttons.matching(NSPredicate(format: "label == %@", "Allow")).firstMatch
+            try RealAccountUITestSupport.submitCurrentWatchPairTOTP(app: app, credentials: credentials, field: otp, submit: allow)
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: nil)], timeout: 75),
+                       .completed, "Only the Watch's production acknowledgement completes approval")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "iPhone connected devices after the Watch acknowledged native approval"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     // contract-test: supporting surface=gui.apple assertions=auth.login.method-convergence,auth.session.lifecycle,sync.surface.semantic-parity
     func testPersonalDevPhoneLoginAndWelcomeSyncReadiness() throws {
         continueAfterFailure = false

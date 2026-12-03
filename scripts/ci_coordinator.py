@@ -127,6 +127,7 @@ def runner_class(job: dict) -> str:
 
 APPLE_STARTUP_PROFILE_PREFIX = "apple-startup:"
 APPLE_DEV_VOICE_PROFILE_PREFIX = "apple-dev-voice:"
+APPLE_DEV_WATCH_PROFILE_PREFIX = "apple-dev-watch:"
 APPLE_STARTUP_CERTIFICATE = re.compile(
     rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?"
 )
@@ -177,6 +178,14 @@ def valid_apple_dev_voice_profile(profile: str, mode: str, specs: list[str]) -> 
     except ModuleNotFoundError:
         from ci_apple import LIVE_DEV_VOICE_SPEC
     return specs == [LIVE_DEV_VOICE_SPEC] and valid_apple_evidence_profile(profile, mode, APPLE_DEV_VOICE_PROFILE_PREFIX)
+
+
+def valid_apple_dev_watch_profile(profile: str, mode: str, specs: list[str]) -> bool:
+    try:
+        from scripts.ci_apple import LIVE_DEV_WATCH_SPEC
+    except ModuleNotFoundError:
+        from ci_apple import LIVE_DEV_WATCH_SPEC
+    return specs == [LIVE_DEV_WATCH_SPEC] and valid_apple_evidence_profile(profile, mode, APPLE_DEV_WATCH_PROFILE_PREFIX)
 
 
 def canonical_root(root: Path) -> Path:
@@ -823,6 +832,9 @@ class Queue:
         elif proof_profile.startswith(APPLE_DEV_VOICE_PROFILE_PREFIX):
             if candidate or not valid_apple_dev_voice_profile(proof_profile, mode, specs):
                 raise ValueError("Private Apple dev voice requires a published source, its exact test and a public evidence certificate")
+        elif proof_profile.startswith(APPLE_DEV_WATCH_PROFILE_PREFIX):
+            if candidate or not valid_apple_dev_watch_profile(proof_profile, mode, specs):
+                raise ValueError("Private Apple dev Watch pairing requires a published source, its exact test and a public evidence certificate")
         elif proof_profile not in ("", "web-phone", "web-laptop") or (
             proof_profile and mode not in ("component", "e2e", "artifact")
         ):
@@ -2391,6 +2403,11 @@ def main():
         type=Path,
         help="Public PEM certificate for the signed-in iPhone voice call test on dev",
     )
+    evidence_profile.add_argument(
+        "--apple-dev-watch-evidence-recipient",
+        type=Path,
+        help="Public PEM certificate for native iPhone and Watch pairing on dev",
+    )
     submit.add_argument(
         "--web-rust-core",
         action="store_true",
@@ -2544,6 +2561,8 @@ def main():
             proof_profile = apple_startup_profile(args.apple_startup_evidence_recipient)
         if args.apple_dev_voice_evidence_recipient is not None:
             proof_profile = apple_startup_profile(args.apple_dev_voice_evidence_recipient, APPLE_DEV_VOICE_PROFILE_PREFIX)
+        if args.apple_dev_watch_evidence_recipient is not None:
+            proof_profile = apple_startup_profile(args.apple_dev_watch_evidence_recipient, APPLE_DEV_WATCH_PROFILE_PREFIX)
         receipts = enqueue_submission(
             queue,
             args.session,

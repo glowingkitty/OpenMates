@@ -7,6 +7,30 @@ final class WatchLiveNotificationUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     @MainActor
+    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.iphone-first-fallback,apple-watch.pairing.private-session,auth.session.lifecycle
+    func testPairsWithNativePhoneApprovalOnDev() {
+        let app = XCUIApplication(bundleIdentifier: "org.openmates.app.watch")
+        app.launchArguments = ["--ui-test-watch-pair-on-dev", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let login = app.buttons["watch-guest-login"]
+        XCTAssertTrue(login.waitForExistence(timeout: 30), "Use a fresh Watch simulator without a cached account")
+        for _ in 0..<4 where !login.isHittable { app.swipeUp() }
+        XCTAssertTrue(login.isHittable)
+        login.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["watch-pair-login"].firstMatch.waitForExistence(timeout: 15))
+
+        let hub = app.buttons["watch-hub-section-selector"]
+        XCTAssertTrue(hub.waitForExistence(timeout: 120), "Native iPhone approval must establish the Watch session")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(hub.waitForExistence(timeout: 30), "The authenticated Watch session must survive relaunch")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Watch authenticated workspace after native iPhone approval and relaunch"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    @MainActor
     // contract-test: direct surface=gui.apple assertions=apple-notifications.registration.lifecycle,apple-notifications.action.routing-coherent,apple-notifications.payload.privacy-safe
     func testPersonalDevPairingAndBackgroundCompletionNotification() throws {
         let configURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

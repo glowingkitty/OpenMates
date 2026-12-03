@@ -133,6 +133,11 @@ struct WatchPairLoginView: View {
         self.onBack = onBack
         self.uiTestFixture = uiTestFixture
         let state = WatchPairLoginState()
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-watch-pair-on-dev") {
+            state.serverProfile = .development
+        }
+        #endif
         if let uiTestFixture {
             // Synthetic Cloud routes must not inherit a previously selected
             // custom server from the simulator's persisted profile store.
