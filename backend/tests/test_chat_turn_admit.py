@@ -58,7 +58,10 @@ async def test_committed_ack_dispatches_same_turn_without_second_client_frame(ad
 
 # contract-test: supporting surface=rest_api assertions=projects.focus.mention-activation,chats.message.identity-idempotent
 @pytest.mark.asyncio
-async def test_project_turn_activates_after_commit_and_dispatches_without_waiting_for_prewarm(admission, monkeypatch):
+@pytest.mark.parametrize("admitted_state,newly_enqueued", [("PREPARED", False), ("ENQUEUED", True)])
+async def test_project_turn_activates_after_commit_and_dispatches_without_waiting_for_prewarm(
+    admission, monkeypatch, admitted_state, newly_enqueued,
+):
     import asyncio
 
     from backend.core.api.app.services import project_sandbox_service
@@ -85,7 +88,7 @@ async def test_project_turn_activates_after_commit_and_dispatches_without_waitin
     async def commit(**kwargs):
         activate.assert_not_awaited()
         committed = {"preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-                     "committed_messages_v": 1, "state": "PREPARED"}
+                     "committed_messages_v": 1, "state": admitted_state, "newly_enqueued": newly_enqueued}
         await kwargs["atomic_before_ack"](committed)
         assert committed["project_focus"] == {
             "project_id": activation["project_id"], "focus_id": activation["focus_id"],
@@ -105,6 +108,31 @@ async def test_project_turn_activates_after_commit_and_dispatches_without_waitin
     finally:
         release.set()
         await asyncio.sleep(0)
+
+
+# contract-test: supporting surface=rest_api assertions=projects.focus.mention-activation,chats.message.identity-idempotent
+@pytest.mark.asyncio
+async def test_replayed_project_turn_does_not_restore_deactivated_focus(admission, monkeypatch):
+    args, preflight, _ = admission
+    args["payload"]["inference_request"]["explicit_project_activation"] = {
+        "project_id": "44444444-4444-4444-8444-444444444444",
+        "focus_id": "55555555-5555-4555-8555-555555555555",
+        "instruction": "Help with the garden plan.",
+    }
+    authorization = SimpleNamespace(activate_focus=AsyncMock(), get_active_focus=AsyncMock(return_value=None))
+    monkeypatch.setattr(handler, "ProjectWriteAuthorizationService", lambda *args: authorization)
+
+    async def commit(**kwargs):
+        committed = {"preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                     "committed_messages_v": 1, "state": "ENQUEUED", "newly_enqueued": False}
+        await kwargs["atomic_before_ack"](committed)
+        assert "project_focus" not in committed
+        return committed
+
+    preflight.side_effect = commit
+    await handler.handle_chat_turn_admit(**args)
+    authorization.activate_focus.assert_not_awaited()
+    authorization.get_active_focus.assert_awaited_once()
 
 
 # contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted

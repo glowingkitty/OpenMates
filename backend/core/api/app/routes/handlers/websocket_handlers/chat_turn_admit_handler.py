@@ -176,7 +176,12 @@ async def handle_chat_turn_admit(
         binding = None
         if explicit_project is not None and admission.get("state") == "LEGACY":
             raise ChatRecoveryProtocolError(409, "project_focus_admission_unavailable")
-        if explicit_project is not None and admission.get("state") == "PREPARED":
+        # The atomic first-Personal transaction returns ENQUEUED after it creates
+        # a held outbox. No worker can consume that newly admitted turn yet.
+        new_admission = admission.get("state") == "PREPARED" or (
+            admission.get("state") == "ENQUEUED" and admission.get("newly_enqueued") is True
+        )
+        if explicit_project is not None and new_admission:
             version = admission.get("committed_messages_v")
             if type(version) is not int or version < 1:
                 raise ChatRecoveryProtocolError(409, "project_focus_admission_unavailable")
