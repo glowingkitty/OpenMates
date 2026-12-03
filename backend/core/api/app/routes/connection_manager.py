@@ -573,6 +573,30 @@ class ConnectionManager:
             logger.warning(f"Attempted to send personal message to {user_id}/{device_fingerprint_hash}, but no active WebSocket found (possibly in grace period or fully disconnected).")
             return False
 
+    async def send_request_receipt(
+        self, message: dict, user_id: str, device_fingerprint_hash: str,
+        *, websocket: WebSocket,
+    ) -> bool:
+        """Reply to the authenticated requester even if its route has a newer socket."""
+        active = self.active_connections.get(user_id, {}).get(device_fingerprint_hash)
+        if active is websocket:
+            return await self.send_personal_message(
+                message, user_id, device_fingerprint_hash, expected_websocket=websocket,
+            )
+        if self.standby_lookup.get(id(websocket)) != (user_id, device_fingerprint_hash):
+            return False
+        if not _ws_is_live(websocket):
+            self.disconnect(websocket, reason="request receipt on closed standby")
+            return False
+        try:
+            await websocket.send_json(message)
+        except (RuntimeError, WebSocketDisconnect) as exc:
+            if not _is_closed_ws_error(exc):
+                raise
+            self.disconnect(websocket, reason="standby closed while sending request receipt")
+            return False
+        return True
+
     async def broadcast_to_user(self, message: dict, user_id: str, exclude_device_hash: str = None):
         """Sends a message to all connected devices for a specific user, optionally excluding one."""
         if user_id in self.active_connections:
