@@ -2625,6 +2625,38 @@ test('persist_terminal atomically commits ciphertext and erases recovery materia
   });
 });
 
+test('scoped personal recovery binds the chat, turn and originating device', async () => {
+  const seed = leasedSeed();
+  seed.chat_turn_preflights[0].device_hash = 'device-a';
+  const database = fakeDatabase(seed);
+  const now = new Date('2029-01-01T00:00:00Z');
+  const scope = {
+    protocol_version: 1, job_id: JOB_ID, hashed_user_id: OWNER, device_hash: 'device-a',
+    personal_chat_id: CHAT_ID, personal_turn_id: TURN_ID,
+  };
+  await assert.rejects(executeOperation(database, 'lease_job', {
+    ...scope, personal_chat_id: TURN_ID,
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  await assert.rejects(executeOperation(database, 'lease_job', {
+    ...scope, device_hash: 'device-b',
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'AVAILABLE');
+
+  const lease = await executeOperation(database, 'lease_job', scope, now);
+  const completion = {
+    ...scope, lease_generation: lease.lease_generation, lease_token: lease.lease_token,
+    expected_messages_v: 1, encrypted_assistant_message: assistantMessage(),
+  };
+  await assert.rejects(executeOperation(database, 'persist_terminal', {
+    ...completion, personal_turn_id: CHAT_ID,
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  assert.equal(database.rows.messages.length, 1);
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'LEASED');
+  const result = await executeOperation(database, 'persist_terminal', completion, now);
+  assert.equal(result.committed_messages_v, 2);
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'TERMINAL');
+});
+
 test('persist_terminal completes idempotently when another path already stored the assistant message', async () => {
   const seed = leasedSeed();
   seed.chats[0].messages_v = 2;

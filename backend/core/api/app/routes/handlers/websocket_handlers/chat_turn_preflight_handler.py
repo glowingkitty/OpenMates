@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from backend.core.api.app.routes.handlers.websocket_handlers.finished_turn_resend import (
@@ -205,6 +206,7 @@ async def handle_chat_turn_preflight(
     allow_atomic_first_personal: bool = False,
     server_queued_after_task_id: str | None = None,
 ) -> dict[str, Any] | None:
+    """Run durable preflight and deliver its receipt on the originating socket."""
     async def send_response(message: dict[str, Any]) -> None:
         if websocket is not None:
             await websocket.send_json(message)
@@ -215,6 +217,47 @@ async def handle_chat_turn_preflight(
             device_fingerprint_hash,
         )
 
+    async def confirm_finished(finished: dict[str, Any]) -> None:
+        inference_message = (payload.get("inference_request") or {}).get("message")
+        await send_finished_turn_frames(
+            websocket=websocket, manager=manager, user_id=user_id,
+            device_fingerprint_hash=device_fingerprint_hash,
+            chat_id=payload.get("chat_id"), message_id=payload.get("message_id"),
+            temp_id=payload.get("temp_id") or (
+                inference_message.get("temp_id") if isinstance(inference_message, dict) else None),
+            finished=finished,
+        )
+
+    return await prepare_chat_turn(
+        send_response=send_response, confirm_finished=confirm_finished,
+        app_state=getattr(getattr(websocket, "app", None), "state", None),
+        manager=manager, directus_service=directus_service, user_id=user_id,
+        user_id_hash=user_id_hash, device_fingerprint_hash=device_fingerprint_hash, payload=payload,
+        stable_device_fingerprint_hash=stable_device_fingerprint_hash,
+        user_otel_attrs=user_otel_attrs, atomic_before_ack=atomic_before_ack,
+        allow_atomic_first_personal=allow_atomic_first_personal,
+        server_queued_after_task_id=server_queued_after_task_id,
+    )
+
+
+async def prepare_chat_turn(
+    *,
+    send_response: Callable[[dict[str, Any]], Awaitable[None]],
+    confirm_finished: Callable[[dict[str, Any]], Awaitable[None]],
+    app_state: Any,
+    manager: Any,
+    directus_service: Any,
+    user_id: str,
+    user_id_hash: str,
+    device_fingerprint_hash: str,
+    payload: dict[str, Any],
+    stable_device_fingerprint_hash: str | None,
+    user_otel_attrs: dict | None,
+    atomic_before_ack: Any | None,
+    allow_atomic_first_personal: bool,
+    server_queued_after_task_id: str | None,
+) -> dict[str, Any] | None:
+    """Commit a preflight for an authenticated caller and emit its bounded receipt."""
     _otel_span, _otel_token = _start_ws_span(
         "chat_turn_preflight",
         user_id,
@@ -436,8 +479,7 @@ async def handle_chat_turn_preflight(
                 user_id,
                 device_fingerprint_hash,
             )
-        cache_service = getattr(getattr(websocket, "app", None), "state", None)
-        cache_service = getattr(cache_service, "cache_service", None)
+        cache_service = getattr(app_state, "cache_service", None)
         if cache_service is not None and not ordinary_team_turn:
             # Keep the commitment's field shape stable. Canonicalization replaces
             # both values with null; live focus is checked at dispatch instead.
@@ -493,7 +535,7 @@ async def handle_chat_turn_preflight(
             try:
                 from backend.core.api.app.services.team_chat_notification_service import queue_committed_team_message
 
-                encryption_service = getattr(websocket.app.state, "encryption_service", None)
+                encryption_service = getattr(app_state, "encryption_service", None)
                 if encryption_service is not None:
                     await queue_committed_team_message(
                         directus=directus_service,
@@ -546,15 +588,7 @@ async def handle_chat_turn_preflight(
                 await send_response({"type": "chat_turn_preflight_ack", "payload": ack})
                 # Clients finish a send on chat_message_confirmed; this path never
                 # reaches the message handler, so confirm here (already logged above).
-                inference_message = (payload.get("inference_request") or {}).get("message")
-                await send_finished_turn_frames(
-                    websocket=websocket, manager=manager, user_id=user_id,
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    chat_id=payload.get("chat_id"), message_id=payload.get("message_id"),
-                    temp_id=payload.get("temp_id") or (
-                        inference_message.get("temp_id") if isinstance(inference_message, dict) else None),
-                    finished=finished,
-                )
+                await confirm_finished(finished)
                 return None
         await send_response(
             {

@@ -19,7 +19,7 @@ import os
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
 
-from fastapi import WebSocket
+from fastapi import Request, WebSocket
 
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus.directus import DirectusService # Keep if directus_service is used by Celery tasks or future direct calls
@@ -701,7 +701,7 @@ async def _settle_failed_first_claim(
 
 
 async def handle_message_received( # Renamed from handle_new_message, logic moved here
-    websocket: WebSocket,
+    websocket: WebSocket | Request,
     manager: ConnectionManager,
     cache_service: CacheService,
     directus_service: DirectusService, # Passed but might only be used by Celery task
@@ -714,7 +714,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     client_context_binding_ref: str | None = None,
     client_context_turn_id: str | None = None,
     first_personal_admission: dict[str, Any] | None = None,
-):
+) -> str | None:
     """
     Handles a new message sent from the client (now via "chat_message_added" type).
     1. Validates payload.
@@ -735,6 +735,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     # ws_span_helper extracts W3C traceparent from payload automatically.
     _otel_span, _otel_token = None, None
     preference_read_task: asyncio.Task | None = None
+    dispatched_task_id: str | None = None
     try:
         from backend.shared.python_utils.tracing.ws_span_helper import start_ws_handler_span
         _otel_span, _otel_token = start_ws_handler_span("message_received", user_id, payload, user_otel_attrs)
@@ -3551,6 +3552,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         ),
                     )
                 logger.debug(f"Sent 'ai_task_initiated' ack to client for task {ai_task_id}")
+                dispatched_task_id = ai_task_id
             else:
                 raise RuntimeError(f"AI dispatcher returned no task_id. Response: {response_data}")
 
@@ -3629,6 +3631,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 _otel_span.set_attribute("ws.result_status", "ok")
             except Exception:
                 pass
+        return dispatched_task_id
 
     except Exception as e: # This is the outer try-except for the whole handler
         handler_total_time = time.time() - handler_start_time

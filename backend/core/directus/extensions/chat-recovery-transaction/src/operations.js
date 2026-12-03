@@ -301,13 +301,14 @@ const OPERATION_FIELDS = Object.freeze({
   ]),
   list_available_jobs: new Set(['protocol_version', 'hashed_user_id', 'device_hash']),
   get_finished_turn: new Set(['protocol_version', 'hashed_user_id', 'chat_id', 'user_message_id']),
-  lease_job: new Set(['protocol_version', 'job_id', 'hashed_user_id', 'device_hash']),
+  lease_job: new Set(['protocol_version', 'job_id', 'hashed_user_id', 'device_hash',
+    'personal_chat_id', 'personal_turn_id']),
   renew_lease: new Set([
     'protocol_version', 'job_id', 'hashed_user_id', 'device_hash', 'lease_generation', 'lease_token',
   ]),
   persist_terminal: new Set([
     'protocol_version', 'job_id', 'hashed_user_id', 'device_hash', 'lease_generation',
-    'lease_token', 'expected_messages_v', 'encrypted_assistant_message',
+    'lease_token', 'expected_messages_v', 'encrypted_assistant_message', 'personal_chat_id', 'personal_turn_id',
   ]),
   invalidate_deletion: new Set(['protocol_version', 'hashed_user_id', 'scope', 'chat_id', 'device_hash', 'empty_call_cleanup', 'message_id']),
   invalidate_rewind: new Set(['protocol_version', 'hashed_user_id', 'chat_id']),
@@ -5594,6 +5595,18 @@ function activeJob(row, ownerHash, now) {
   // The old seven-day job deadline cannot revoke the only durable copy.
   return row;
 }
+async function verifyPersonalJobScope(trx, body, row, chat) {
+  if (!Object.hasOwn(body, 'personal_chat_id') && !Object.hasOwn(body, 'personal_turn_id')) return;
+  const chatId = uuid(body.personal_chat_id, 'invalid_chat');
+  const turnId = uuid(body.personal_turn_id, 'invalid_turn');
+  if (row.chat_id !== chatId || row.turn_id !== turnId || chat.hashed_team_id ||
+      ['direct', 'public'].includes(chat.chat_visibility)) fail(404, 'recovery_job_not_found');
+  const origin = await trx(PREFLIGHTS).where({
+    id: row.preflight_id, hashed_user_id: row.hashed_user_id, chat_id: chatId, turn_id: turnId,
+    device_hash: body.device_hash,
+  }).first();
+  if (!origin) fail(404, 'recovery_job_not_found');
+}
 function verifyLease(row, body, now) {
   const generation = integer(body.lease_generation, 'invalid_lease_generation');
   const deviceHash = string(body.device_hash, 'invalid_device', 128);
@@ -5612,6 +5625,7 @@ async function leaseJob(database, raw, now) {
     // A sealed payload belongs to the invoking user, but a Team chat also
     // requires that user to remain an active writer before recovery can read it.
     const chat = await authorizedOutputChat(trx, row.chat_id, ownerHash);
+    await verifyPersonalJobScope(trx, body, row, chat);
     if (row.state === 'TERMINAL') {
       return {
         job_id: row.id,
@@ -5672,6 +5686,7 @@ async function persistTerminal(database, raw, now) {
     await lockRecoveryChats(trx, snapshot.chat_id);
     const row = activeJob(await trx(JOBS).where({ id: jobId }).forUpdate().first(), ownerHash, now);
     const chat = await authorizedOutputChat(trx, row.chat_id, ownerHash);
+    await verifyPersonalJobScope(trx, body, row, chat);
     if (row.state === 'TERMINAL') {
       if (row.terminal_ciphertext_digest !== ciphertextDigest || row.assistant_message_id !== rawMessage.client_message_id) fail(409, 'terminal_identity_mismatch');
       return { job_id: row.id, state: 'TERMINAL', idempotent: true };
