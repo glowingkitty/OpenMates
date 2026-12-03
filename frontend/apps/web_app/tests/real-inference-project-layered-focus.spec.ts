@@ -321,7 +321,7 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       await capture('01-project-instructions');
 
       await startProjectChat(page, id, name);
-      await send(page, 'I want a reusable incident triage playbook for this project. Whenever we investigate an incident, start with the latest errors, group them by component, then report the time range as “Window checked” above a short summary. Use this same process each time we triage an incident.', 'describe-incident-process');
+      await send(page, 'For future incidents, I want a reusable Project Focus called Incident Triage. Start with the latest errors, group them by component, then report the time range as “Window checked” above a short summary. Use this same process every time we triage an incident. Discuss the instructions with me in chat without opening or changing any files.', 'describe-incident-process');
       await expect.poll(() => chatProjectId(page), { timeout: 30_000 }).toBe(id);
       const recommendation = page.locator('[data-testid="recommendation-item"][data-kind="focus"][data-action="create"]');
       const next = page.getByTestId('recommendation-next');
@@ -346,6 +346,7 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       expect(title, 'The draft has a named Focus').toBeTruthy();
       const save = page.getByTestId('project-authoring-save');
       await expect(save).toBeEnabled();
+      await save.scrollIntoViewIfNeeded();
       await capture('03-review-before-save');
       expect(saves, 'A draft must stay unsaved in Apply and show mode').toBe(0);
       await save.click();
@@ -355,7 +356,7 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
 
       const originalChat = page.url();
       await startProjectChat(page, id, name);
-      await send(page, 'Investigate the checkout incident. Error log excerpts in UTC: 14:02 payment timeout, 14:09 checkout retry failure, 14:16 checkout gateway 503. Give me a brief incident summary based on the excerpts.', 'investigate-in-new-chat');
+      await send(page, 'Triage the checkout incident using only these pasted error log excerpts in UTC: 14:02 payment timeout, 14:09 checkout retry failure, 14:16 the gateway dropped the connection. Summarize them in chat without opening any files.', 'investigate-in-new-chat');
       expect(page.url()).not.toBe(originalChat);
       expect(await chatProjectId(page)).toBe(id);
       await expect.poll(() => pillLabel(page)).toContain(title);

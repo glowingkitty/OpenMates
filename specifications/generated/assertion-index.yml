@@ -139910,12 +139910,12 @@ assertions:
       surface: gui.web
     - &id17726
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 377
+      line: 378
       name: new feature request layers Write specification over the Project focus
       surface: gui.web
     - &id17727
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 413
+      line: 414
       name: a Project
       surface: gui.web
     supporting_tests:
@@ -140026,7 +140026,7 @@ assertions:
     direct_tests:
     - &id17733
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 377
+      line: 378
       name: new feature request layers Write specification over the Project focus
       surface: gui.web
     supporting_tests:
@@ -140171,12 +140171,12 @@ assertions:
     direct_tests:
     - &id17746
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 377
+      line: 378
       name: new feature request layers Write specification over the Project focus
       surface: gui.web
     - &id17747
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 413
+      line: 414
       name: a Project
       surface: gui.web
     supporting_tests:
