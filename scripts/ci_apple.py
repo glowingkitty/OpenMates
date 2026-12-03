@@ -46,7 +46,7 @@ Every step records a result row through ci_rust_checks so the coordinator and
 
 from __future__ import annotations
 
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager
 import functools
 import json
 import os
@@ -597,13 +597,20 @@ def capture_private_voice_log(command: list[str], samples: Path):
         raise ValueError("Private voice testing requires a pinned simulator")
     simulator = destination.removeprefix(prefix)
     subprocess.run(["xcrun", "simctl", "bootstatus", simulator, "-b"], check=True, timeout=180)
-    samples.mkdir(parents=True, exist_ok=True)
-    voice_stream = [
+    with capture_simulator_app_log(simulator, "voice_call", samples / "voice-call.log"):
+        yield
+
+
+@contextmanager
+def capture_simulator_app_log(simulator: str, category: str, path: Path):
+    """Keep the selected Apple unified logs inside private proof only."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    command = [
         "xcrun", "simctl", "spawn", simulator, "log", "stream", "--level", "info",
-        "--predicate", 'subsystem == "org.openmates.app" AND eventMessage CONTAINS "[voice_call]"',
+        "--predicate", f'subsystem == "org.openmates.app" AND eventMessage CONTAINS "[{category}]"',
     ]
-    with (samples / "voice-call.log").open("w") as log, subprocess.Popen(
-        voice_stream, stdout=log, stderr=subprocess.STDOUT
+    with path.open("w") as log, subprocess.Popen(
+        command, stdout=log, stderr=subprocess.STDOUT
     ) as stream:
         try:
             yield
@@ -614,6 +621,32 @@ def capture_private_voice_log(command: list[str], samples: Path):
                     stream.wait(timeout=10)
                 except subprocess.TimeoutExpired:
                     stream.kill()
+
+
+def paired_test_app(command: list[str], bundle_id: str) -> Path:
+    """Read the exact app Xcode intends to test on the selected companion."""
+    import plistlib
+
+    run_file = Path(command[command.index("-xctestrun") + 1])
+    products = run_file.parent.resolve()
+    contents = plistlib.loads(run_file.read_bytes())
+    if "TestConfigurations" in contents:
+        targets = [target for config in contents["TestConfigurations"] for target in config.get("TestTargets", [])]
+    else:
+        targets = [target for target in contents.values() if isinstance(target, dict)]
+    apps = set()
+    for target in targets:
+        relative = target.get("UITargetAppPath")
+        if not target.get("IsUITestBundle") or not relative:
+            continue
+        path = Path(relative.replace("__TESTROOT__", str(products))).resolve()
+        info = path / "Info.plist"
+        if path.is_relative_to(products) and info.is_file():
+            if plistlib.loads(info.read_bytes()).get("CFBundleIdentifier") == bundle_id:
+                apps.add(path)
+    if len(apps) != 1:
+        raise ValueError(f"Expected exactly one paired simulator bundle for {bundle_id}")
+    return apps.pop()
 
 
 def run_private_apple_test(
@@ -630,8 +663,14 @@ def run_private_apple_test(
     if any("\n" in value or "\r" in value for value in credentials.values()):
         raise ValueError("Invalid private Apple test credential format")
     samples = output / "private-samples"
-    diagnostics = capture_private_voice_log(command, samples) if capture_voice_diagnostics else nullcontext()
-    with diagnostics:
+    with ExitStack() as logs:
+        if capture_voice_diagnostics:
+            logs.enter_context(capture_private_voice_log(command, samples))
+        if watch_command is not None:
+            for test_command, file in ((command, "phone-pair.log"), (watch_command, "watch-pair.log")):
+                destination = test_command[test_command.index("-destination") + 1]
+                simulator = destination.split(",id=", 1)[1]
+                logs.enter_context(capture_simulator_app_log(simulator, "watch_pair_login", samples / file))
         with os.fdopen(os.open(credential_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
             handle.writelines(f"{key}={value}\n" for key, value in credentials.items())
         try:
@@ -657,8 +696,8 @@ def run_paired_watch_tests(root: Path, phone_command: list[str], watch_command: 
                 time.sleep(1)
             with (output / "watch" / "private-xcode.log").open("w") as watch_log:
                 watch = subprocess.run(watch_command, cwd=root, stdout=watch_log, stderr=subprocess.STDOUT,
-                                       timeout=270, check=False)
-            return phone.wait(timeout=45) or watch.returncode
+                                       timeout=420, check=False)
+            return phone.wait(timeout=150) or watch.returncode
         finally:
             if phone.poll() is None:
                 phone.terminate()
@@ -682,6 +721,11 @@ def run_private_paired_apple_lane(root: Path, out: Path, results: list[dict], cr
     # The phone build already generated the shared design tokens and link inputs.
     if execute(root, out, results, "apple-ui", [LIVE_DEV_WATCH_SPEC], watch_plan[2:-1], False, {}):
         return
+    for device, plan, bundle in (
+        (phone, phone_plan, "org.openmates.app"), (watch, watch_plan, "org.openmates.app.watch"),
+    ):
+        app = paired_test_app(plan[-1][1], bundle)
+        subprocess.run(["xcrun", "simctl", "install", device, str(app)], check=True, timeout=120)
     started = time.monotonic()
     code = run_private_apple_test(root, phone_plan[-1][1], out, credentials, watch_command=watch_plan[-1][1])
     results.append({

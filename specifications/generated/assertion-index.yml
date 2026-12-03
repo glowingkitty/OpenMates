@@ -63875,7 +63875,7 @@ assertions:
     direct_tests:
     - &id7895
       path: apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift
-      line: 69
+      line: 68
       name: testPersonalDevPairingAndBackgroundCompletionNotification
       surface: gui.apple
     - &id7902
@@ -64149,7 +64149,7 @@ assertions:
       surface: gui.apple
     - &id7931
       path: apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift
-      line: 69
+      line: 68
       name: testPersonalDevPairingAndBackgroundCompletionNotification
       surface: gui.apple
     - &id7960
@@ -64571,7 +64571,7 @@ assertions:
       surface: gui.apple
     - &id8001
       path: apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift
-      line: 69
+      line: 68
       name: testPersonalDevPairingAndBackgroundCompletionNotification
       surface: gui.apple
     supporting_tests:

@@ -2,6 +2,7 @@
 """Target admission and command shape for the Apple CI lanes (scripts/ci_apple.py)."""
 
 from pathlib import Path
+import plistlib
 
 import pytest
 
@@ -485,3 +486,23 @@ def test_paired_watch_prefers_an_existing_active_pair_with_a_different_iphone_mo
     monkeypatch.setattr(ci_apple.subprocess, "run", lambda args, **_: commands.append(args))
     assert ci_apple.paired_watch_devices() == ("PAIRED-PHONE", "WATCH")
     assert commands == []
+
+
+@pytest.mark.parametrize("configured_format", [False, True])
+def test_paired_preinstall_finds_only_the_matching_xcode_ui_app(tmp_path, configured_format):
+    products = tmp_path / "Products"
+    products.mkdir()
+    app = products / "Debug-watchsimulator" / "OpenMatesWatch.app"
+    app.mkdir(parents=True)
+    (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.openmates.app.watch"}))
+    run_file = products / "watch.xctestrun"
+    target = {
+        "IsUITestBundle": True,
+        "UITargetAppPath": "__TESTROOT__/Debug-watchsimulator/OpenMatesWatch.app",
+    }
+    data = {"TestConfigurations": [{"TestTargets": [target]}]} if configured_format else {"WatchUI": target}
+    run_file.write_bytes(plistlib.dumps(data))
+    command = ["xcodebuild", "test-without-building", "-xctestrun", str(run_file)]
+    assert ci_apple.paired_test_app(command, "org.openmates.app.watch") == app
+    with pytest.raises(ValueError, match="Expected exactly one paired simulator bundle"):
+        ci_apple.paired_test_app(command, "org.openmates.app")

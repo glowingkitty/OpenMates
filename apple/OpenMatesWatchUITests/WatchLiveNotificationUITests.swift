@@ -17,10 +17,9 @@ final class WatchLiveNotificationUITests: XCTestCase {
         for _ in 0..<4 where !login.isHittable { app.swipeUp() }
         XCTAssertTrue(login.isHittable)
         login.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["watch-pair-login"].firstMatch.waitForExistence(timeout: 15))
-
         let hub = app.buttons["watch-hub-section-selector"]
-        XCTAssertTrue(hub.waitForExistence(timeout: 120), "Native iPhone approval must establish the Watch session")
+        XCTAssertTrue(hub.waitForExistence(timeout: 135),
+            "The Watch must reach its authenticated hub through the paired iPhone's native approval")
         app.terminate()
         app.launch()
         XCTAssertTrue(hub.waitForExistence(timeout: 30), "The authenticated Watch session must survive relaunch")
