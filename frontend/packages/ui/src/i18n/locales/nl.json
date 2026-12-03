@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Focusmodus bekijken"
+    },
+    "save_focus": {
+      "text": "Focusmodus opslaan"
+    },
+    "save_focus_update": {
+      "text": "Focusmodus bijwerken"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

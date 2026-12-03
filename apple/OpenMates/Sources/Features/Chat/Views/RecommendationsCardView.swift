@@ -31,7 +31,7 @@ import SwiftUI
 
 /// One recommendation (`ChatRecommendation` in types/recommendations.ts).
 struct ChatRecommendation: Identifiable, Equatable, Sendable {
-    enum Kind: String, Sendable { case memory, workflow }
+    enum Kind: String, Sendable { case memory, workflow, focus }
     enum Action: String, Sendable { case create, update }
 
     let id: String
@@ -69,24 +69,32 @@ struct RecommendationsCardView: View {
     let busyID: String?
     /// Optional status line for the visible recommendation.
     let statusText: String?
+    let focusJobs: [String: NativeProjectAuthoringJob]
+    let failedFocusID: String?
     let onAction: (ChatRecommendation) -> Void
 
-    @State private var index = 0
+    @State private var selectedID: String?
 
-    private var current: Int { items.isEmpty ? 0 : min(index, items.count - 1) }
+    private var current: Int { items.firstIndex(where: { $0.id == selectedID }) ?? 0 }
     private var item: ChatRecommendation? { items.indices.contains(current) ? items[current] : nil }
     private var multiple: Bool { items.count > 1 }
 
     var body: some View {
         if let item {
             VStack(spacing: .spacing4) {
-                Text(AppStrings.recommendationsHeading(kind: item.kind.rawValue, action: item.action.rawValue))
+                let job = item.kind == .focus ? focusJobs[item.id] : nil
+                Text(job?.status == "needs_save" ? L("recommendations.review_focus") :
+                        AppStrings.recommendationsHeading(kind: item.kind.rawValue, action: item.action.rawValue))
                     .font(.omP.weight(.heavy))
                     .foregroundStyle(Color.fontButton)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("recommendation-heading")
-                recommendation(item)
+                if let job {
+                    NativeProjectAuthoringJobView(job: job, client: .shared).id(job.id)
+                } else {
+                    recommendation(item)
+                }
                 pager
             }
             .frame(maxWidth: .infinity)
@@ -141,7 +149,8 @@ struct RecommendationsCardView: View {
             .buttonStyle(.plain)
             .disabled(busyID != nil)
             .accessibilityIdentifier("recommendation-action")
-            if let status = busyID == item.id ? AppStrings.recommendationsPreparing : statusText {
+            let itemStatus = failedFocusID == item.id ? L("rules.authoring_failed") : statusText
+            if let status = busyID == item.id ? AppStrings.recommendationsPreparing : itemStatus {
                 Text(status)
                     .font(.omSmall)
                     .foregroundStyle(Color.fontButton)
@@ -158,7 +167,13 @@ struct RecommendationsCardView: View {
     /// RecommendationEmbedPreview: presentation-only UnifiedEmbedPreview whose
     /// header names the type and whose body shows only title and summary.
     private func embedPreview(_ item: ChatRecommendation) -> some View {
-        let isMemory = item.kind == .memory
+        let appID: String
+        let icon: String
+        switch item.kind {
+        case .memory: (appID, icon) = ("openmates", "insight")
+        case .focus: (appID, icon) = ("projects", "projects")
+        case .workflow: (appID, icon) = ("workflows", "workflow")
+        }
         return Button { open(item) } label: {
             VStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: .spacing2) {
@@ -177,10 +192,8 @@ struct RecommendationsCardView: View {
                 .padding(.vertical, .spacing4)
                 .padding(.horizontal, Layout.embedTextInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                EmbedBasicInfoBar(appId: isMemory ? "openmates" : "workflows",
-                                  appIconName: isMemory ? "insight" : "workflow",
-                                  skillIconName: isMemory ? "insight" : "workflow",
-                                  title: isMemory ? AppStrings.recommendationsTypeMemory : AppStrings.recommendationsTypeWorkflow,
+                EmbedBasicInfoBar(appId: appID, appIconName: icon, skillIconName: icon,
+                                  title: L("recommendations.type_" + item.kind.rawValue),
                                   subtitle: nil, faviconURL: nil, showSkillIcon: false)
             }
             .frame(width: Layout.embedWidth, height: Layout.embedHeight)
@@ -242,7 +255,7 @@ struct RecommendationsCardView: View {
 
     private func show(_ next: Int) {
         guard !items.isEmpty else { return }
-        index = (next % items.count + items.count) % items.count
+        selectedID = items[(next % items.count + items.count) % items.count].id
     }
 
     private func open(_ target: ChatRecommendation) {

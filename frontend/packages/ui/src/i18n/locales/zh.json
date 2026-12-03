@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "查看专注模式"
+    },
+    "save_focus": {
+      "text": "保存专注模式"
+    },
+    "save_focus_update": {
+      "text": "更新专注模式"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

@@ -14511,7 +14511,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Vérifier le mode de concentration"
+    },
+    "save_focus": {
+      "text": "Enregistrer le mode de concentration"
+    },
+    "save_focus_update": {
+      "text": "Mettre à jour le mode de concentration"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

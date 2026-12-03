@@ -235,22 +235,16 @@ async function pillLabel(page: Page): Promise<string> {
   return ((await page.getByTestId('focus-pill-label').first().textContent()) ?? '').trim();
 }
 
-/**
- * The Create Focus suggestion is one page of the chat's Recommendations card (next to Memory and
- * Workflow suggestions); without that card it is a button in the chat history. Pages through the
- * card until the Focus suggestion shows, then presses it.
- */
 async function openCreateFocusRecommendation(page: Page): Promise<void> {
   const focusCard = page.locator('[data-testid="recommendation-item"][data-kind="focus"][data-action="create"]');
-  const historyAction = page.getByTestId('project-authoring-action').first();
   const next = page.getByTestId('recommendation-next');
   await expect.poll(async () => {
-    if (await focusCard.isVisible() || await historyAction.isVisible()) return true;
+    if (await focusCard.isVisible()) return true;
     if (await next.isVisible()) await next.click();
     return false;
   }, { message: 'the assistant offers to create the Project Focus', timeout: 120_000, intervals: [1_500] }).toBe(true);
-  if (await focusCard.isVisible()) await focusCard.getByTestId('recommendation-action').click();
-  else await historyAction.click();
+  await expect(page.getByTestId('project-authoring-action')).toHaveCount(0);
+  await focusCard.getByTestId('recommendation-action').click();
 }
 
 test.describe('Layered focuses over the Project focus (real inference, dev only)', () => {
@@ -291,9 +285,13 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       ? await connectFocusMachine(API_BASE_URL, naturalProjectName('Service reliability'), instructions, machineCli)
       : undefined;
     const { id, name } = machine ?? await createProject(page, 'Service reliability');
+    let authoringRequests = 0;
     let saves = 0;
     page.on('request', request => {
-      if (request.method() === 'POST' && /\/authoring\/jobs\/[^/]+\/saved$/.test(new URL(request.url()).pathname)) saves++;
+      if (request.method() !== 'POST') return;
+      const path = new URL(request.url()).pathname;
+      if (path.endsWith('/authoring/jobs')) authoringRequests++;
+      if (/\/authoring\/jobs\/[^/]+\/saved$/.test(path)) saves++;
     });
     try {
       if (machine) {
@@ -332,19 +330,24 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       }, { message: 'Jev offers Create Focus in Recommendations', timeout: 120_000, intervals: [1_500] }).toBe(true);
       await recommendation.scrollIntoViewIfNeeded();
       await capture('02-create-recommendation');
+      expect(authoringRequests).toBe(0);
       await recommendation.getByTestId('recommendation-action').click();
 
-      const review = page.getByTestId('project-authoring-draft');
-      const saved = page.locator('[data-testid="project-authoring-job"][data-job-status="ready"]');
+      const card = page.getByTestId('recommendations-card');
+      const review = card.getByTestId('project-authoring-draft');
+      const saved = card.locator('[data-testid="project-authoring-job"][data-job-status="ready"]');
       await expect(review.or(saved)).toBeVisible({ timeout: TURN_TIMEOUT });
+      expect(authoringRequests).toBe(1);
       expect(saves, 'A draft must stay unsaved in Apply and show mode').toBe(0);
-      await review.locator('summary').click();
-      const draft = review.locator('pre');
-      await expect(draft).toContainText(/latest errors|recent errors/i);
-      await expect(draft).toContainText(/time window|window checked/i);
-      const title = (await draft.innerText()).match(/^name:\s*(.+)$/m)?.[1]?.trim().replace(/^["']|["']$/g, '');
+      await expect(page.getByText('Suggested Project improvements')).toHaveCount(0);
+      await expect(page.getByTestId('project-authoring-draft')).toHaveCount(1);
+      await expect(review.locator('pre, code, details')).toHaveCount(0);
+      const instructions = review.getByTestId('authored-focus-instructions');
+      await expect(instructions).toContainText(/latest errors|recent errors/i);
+      await expect(instructions).toContainText(/time window|window checked/i);
+      const title = (await review.getByTestId('authored-focus-name').innerText()).trim();
       expect(title, 'The draft has a named Focus').toBeTruthy();
-      const save = page.getByTestId('project-authoring-save');
+      const save = card.getByRole('button', { name: 'Save focus mode', exact: true });
       await expect(save).toBeEnabled();
       await save.scrollIntoViewIfNeeded();
       await capture('03-review-before-save');

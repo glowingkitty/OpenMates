@@ -14511,7 +14511,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Revisar modo de enfoque"
+    },
+    "save_focus": {
+      "text": "Guardar modo de enfoque"
+    },
+    "save_focus_update": {
+      "text": "Actualizar modo de enfoque"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

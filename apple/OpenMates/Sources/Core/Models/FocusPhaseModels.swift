@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
 // Web counterparts: types/focusPhases.ts and settings/FocusModePhases.svelte.
 // Specification: specifications/features/focus-modes/specification.yml
 // Assertions: focus-modes.phases, focus-modes.history-events, focus-modes.project-authoring-click
@@ -161,6 +162,11 @@ enum AgentContextEvent: Equatable, Sendable {
     case rulesLoaded(setKey: String, rules: [AppliedRuleGuide])
     case directionCorrection(notice: String, instruction: String, deliveryID: String)
     case authoring([ProjectAuthoringRecommendation])
+
+    var authoringRecommendations: [ProjectAuthoringRecommendation]? {
+        if case .authoring(let recommendations) = self { return recommendations }
+        return nil
+    }
 
     static func parse(_ text: String) -> Self? {
         guard text.count <= 100_000, let data = text.data(using: .utf8),

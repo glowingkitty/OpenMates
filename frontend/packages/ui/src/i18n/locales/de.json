@@ -18192,6 +18192,15 @@
     "heading_focus_update": {
       "text": "Aktualisierung eines Projekt-Fokus empfohlen"
     },
+    "review_focus": {
+      "text": "Fokusmodus prüfen"
+    },
+    "save_focus": {
+      "text": "Fokusmodus speichern"
+    },
+    "save_focus_update": {
+      "text": "Fokusmodus aktualisieren"
+    },
     "focus_create_title": {
       "text": "Neuer Fokus für dieses Projekt"
     },

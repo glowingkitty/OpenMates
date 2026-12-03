@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "סקירת מצב מיקוד"
+    },
+    "save_focus": {
+      "text": "שמירת מצב מיקוד"
+    },
+    "save_focus_update": {
+      "text": "עדכון מצב מיקוד"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

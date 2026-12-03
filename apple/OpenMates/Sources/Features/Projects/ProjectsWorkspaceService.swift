@@ -1671,12 +1671,7 @@ final class NativeProjectAuthoringClient: ObservableObject {
               value["project_id"] as? String == job.projectID, value["chat_id"] as? String == job.chatID else { throw ProjectsWorkspaceError.invalidResponse }
         job.value = value; jobs[recommendationID] = job
         if job.status == "needs_binding_save" { try await save(recommendationID) }
-        else if job.status == "needs_save" {
-            let active = try await activeFocus(chatID: job.chatID, projectID: job.projectID, fence: job.fence)
-            let project = try await service.getProject(accountID: job.fence.accountID, projectID: job.projectID,
-                teamID: active["team_id"] as? String, fence: job.fence)
-            if try await service.settings(project: project, fence: job.fence).writeMode == .applyAndShow { try await save(recommendationID) }
-        }
+
     }
 
     private func updateMetadata(_ metadata: [String: Any], item: [String: Any], project: ProjectWorkspaceProject,
@@ -1713,6 +1708,7 @@ final class NativeProjectAuthoringClient: ObservableObject {
             acknowledgment = ["project_item_id": id, "saved_item_revision": Self.itemRevision(saved), "workflow_version_id": version]
             suffix = "/workflow-saved"
         } else {
+            guard approved else { throw ProjectsWorkspaceError.invalidContext }
             acknowledgment = try await saveFocus(job: job, draft: draft, project: project, items: items, focus: focus, approved: approved)
             suffix = "/saved"
         }
@@ -1863,10 +1859,8 @@ struct NativeProjectAuthoringJobView: View {
     @ObservedObject var client: NativeProjectAuthoringClient
     @State private var saving = false
     @State private var failed = false
-    @State private var expanded = false
-
     var body: some View {
-        VStack(alignment: .leading, spacing: .spacing3) {
+        VStack(spacing: .spacing4) {
             if job.status == "ready" {
                 Text(L("notifications.project_authoring.ready"))
                 Button(L("notifications.project_authoring.view")) {
@@ -1877,26 +1871,24 @@ struct NativeProjectAuthoringJobView: View {
                     }
                 }.buttonStyle(.plain).foregroundStyle(Color.buttonPrimary)
                     .accessibilityIdentifier("project-authoring-ready-link")
-            } else if job.status == "needs_save", let markdown = job.draft?["markdown"] as? String {
-                Button { expanded.toggle() } label: {
-                    HStack { Text(L("rules.review_draft")); Image(systemName: expanded ? "chevron.up" : "chevron.down") }
-                }.buttonStyle(.plain).accessibilityIdentifier("project-authoring-review-draft")
-                    .accessibilityValue(L(expanded ? "rules.expanded" : "rules.collapsed"))
-                if expanded {
-                    Text(job.draft?["path"] as? String ?? "").font(.omSmall.monospaced())
-                    ScrollView(.vertical) { Text(markdown).font(.omSmall).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                        .frame(maxHeight: 320).accessibilityIdentifier("project-authoring-generated-file")
-                }
-                Button(AppStrings.projectApproveWrite) {
-                    guard !saving else { return }; saving = true; failed = false
+            } else if job.status == "needs_save", let document = job.draft?["document"] as? [String: Any],
+                      let name = document["name"] as? String, let instructions = document["instructions"] as? String {
+                focusReview(name: name, instructions: instructions, document: document)
+                Button(L(job.value["action"] as? String == "update" ? "recommendations.save_focus_update" : "recommendations.save_focus")) {
+                    guard !saving else { return }
+                    saving = true
+                    failed = false
                     Task { @MainActor in
                         defer { saving = false }
                         do { try await client.save(job.recommendationID, approved: true) } catch { failed = true }
                     }
-                }.buttonStyle(OMPrimaryButtonStyle()).disabled(saving).accessibilityIdentifier("project-authoring-save")
+                }
+                .buttonStyle(OMPrimaryButtonStyle())
+                .disabled(saving)
+                .accessibilityIdentifier("project-authoring-save")
             } else if job.status == "needs_input", let question = job.draft?["question"] as? String {
                 Text(question)
-            } else if ["failed", "conflict", "partial"].contains(job.status) {
+            } else if ["needs_save", "failed", "conflict", "partial"].contains(job.status) {
                 Text(L("rules.authoring_failed")).foregroundStyle(Color.error)
             } else {
                 Text(L("rules.job_" + (["running", "pending_file", "needs_binding_save"].contains(job.status) ? job.status : "running")))
@@ -1907,6 +1899,56 @@ struct NativeProjectAuthoringJobView: View {
         }
         .font(.omSmall).accessibilityIdentifier("project-authoring-job")
     }
+
+    private func focusReview(name: String, instructions: String, document: [String: Any]) -> some View {
+        let steps = document["phases"] as? [[String: Any]] ?? []
+        let collisions = job.draft?["collisions"] as? [[String: Any]] ?? []
+        let checked = job.draft?["collision_check"] as? String == "checked"
+        return VStack(alignment: .leading, spacing: .spacing3) {
+            Text(name).font(.omP.weight(.bold)).accessibilityIdentifier("authored-focus-name")
+            Text(instructions).textSelection(.enabled).accessibilityIdentifier("authored-focus-instructions")
+            ForEach(steps.indices, id: \.self) { index in
+                let step = steps[index]
+                if let title = step["title"] as? String ?? step["name"] as? String,
+                   let guidance = step["instructions"] as? String {
+                    HStack(alignment: .firstTextBaseline, spacing: .spacing2) {
+                        Text("\(index + 1).")
+                        VStack(alignment: .leading, spacing: .spacing2) {
+                            Text(title).bold()
+                            Text(guidance).textSelection(.enabled)
+                            if let requirements = step["requirements"] as? [[String: Any]] {
+                                ForEach(requirements.indices, id: \.self) { offset in
+                                    if let text = requirements[offset]["text"] as? String {
+                                        Text("• " + text).textSelection(.enabled)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if checked, !collisions.isEmpty {
+                Text(L("rules.collisions_heading")).bold()
+                ForEach(collisions.indices, id: \.self) { index in
+                    let collision = collisions[index]
+                    if let topic = collision["topic"] as? String {
+                        let outcome = L(collision["winner"] as? String == "project"
+                            ? "rules.collision_winner_project" : "rules.collision_winner_focus")
+                        Text(topic + ": " + outcome)
+                    }
+                }
+            } else if !checked {
+                Text(L("rules.collisions_not_checked"))
+            }
+        }
+        .font(.omSmall)
+        .foregroundStyle(Color.fontPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.spacing4)
+        .background(Color.grey0, in: RoundedRectangle(cornerRadius: .radius4))
+        .accessibilityIdentifier("project-authoring-draft")
+    }
+
 }
 
 @MainActor

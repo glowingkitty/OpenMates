@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.focus-modes@4
+specification: feature.focus-modes@5
 project_write_gate:
 - id: model-cannot-mint-write-access
   given: The preprocessor recommends Work on OpenMates but its activation has not been accepted in this chat.
@@ -303,7 +303,8 @@ recommendation_catalog:
   - focus-modes.project-recommendation-catalog
   given: No existing Harbor Focus covers a recurring release-retrospective process discussed in the chat.
   when: Catalog Jev judges that a new non-overlapping Focus is useful.
-  then: Create focus mode may appear directly; creation waits for its button click.
+  then: The new Focus appears next to Memory suggestions in the Recommendations card at the bottom of the chat. The
+    transcript has no separate Project improvements block, and authoring waits for the click.
 recommendation_full:
 - id: full-instructions-before-update
   assertion_ids:
@@ -318,16 +319,16 @@ authoring_click:
   - focus-modes.project-authoring-click
   given: A validated Update button is shown for Harbor Release preparation.
   when: Alice clicks it twice during reconnect, then continues chatting.
-  then: One background job receives permitted history and update instructions. Chat stays usable, no regular authoring chat
-    is created, and no authoring call occurred before the first click.
+  then: One LLM authoring request receives the permitted history and full update instructions. The chat stays usable, no
+    separate authoring chat is created, and no authoring call occurred before the first click.
 authoring_persistence:
 - id: review-before-saving-focus
   assertion_ids:
   - focus-modes.project-authoring-persistence
   given: Alice's Project uses Apply and show changes. She clicks Create Focus or Update Focus in the Recommendations card.
-  when: Jev prepares instructions for investigating incidents and Alice opens the draft.
-  then: The Project's saved Focus collection stays as it was until Alice clicks Save. After Save, the reviewed instructions
-    are available for the next incident chat in that Project.
+  when: Jev prepares Incident triage with instructions and two steps for checking recent errors and reporting the time window.
+  then: The same Recommendations card shows Incident triage, the instructions, and both steps in a list. There is no YAML
+    or review panel in the transcript. The Focus is saved only when Alice presses Save focus mode or Update focus mode.
 - id: concurrent-focus-edit
   assertion_ids:
   - focus-modes.project-authoring-persistence

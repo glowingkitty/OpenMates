@@ -5171,7 +5171,7 @@ features:
     display for all focus modes.
   specifications:
   - id: feature.focus-modes
-    status: approved
+    status: draft
     path: specifications/features/focus-modes
   apps: []
   product_features: []
@@ -5187,19 +5187,20 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 14
+        passing: 13
         failing: 1
-        not_run: 7
+        not_run: 8
         missing: 9
         counted: 31
       failing_tests:
       - frontend/apps/web_app/tests/focus-mode-settings.spec.ts › OpenMates app does not offer the retired Welcome focus mode
       key_tests: []
-      evidence: Project Focus recommendations open a review before Create or Update can save the draft.
+      evidence: Project Focus recommendations, readable reviews, and explicit saves share the bottom Recommendations card.
       e2e_tests:
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
       - frontend/apps/web_app/tests/components/assistant-activity-group.spec.ts
+      - frontend/apps/web_app/tests/components/chat-recommendations-components.spec.ts
       - frontend/apps/web_app/tests/components/focus-banner-placement.spec.ts
       - frontend/apps/web_app/tests/components/focus-mode-activation.spec.ts
       - frontend/apps/web_app/tests/components/focus-mode-instructions.spec.ts
@@ -5226,10 +5227,11 @@ features:
       assertions:
         passing: 8
         failing: 0
-        not_run: 2
-        missing: 21
+        not_run: 3
+        missing: 20
         counted: 31
       key_tests: []
+      evidence: Project Focus recommendations, readable reviews, and explicit saves share the bottom Recommendations card.
       e2e_tests:
       - apple/OpenMatesUITests/FocusPhaseNativeUITests.swift
       - apple/OpenMatesUITests/FocusPhaseRealAccountUITests.swift
@@ -16998,7 +17000,6 @@ features:
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
-      - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
       - frontend/apps/web_app/tests/components/code-editor.spec.ts
       - frontend/apps/web_app/tests/components/composer-embed-suggestions.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-followup.spec.ts
@@ -20332,9 +20333,9 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 33
+        passing: 32
         failing: 17
-        not_run: 18
+        not_run: 19
         missing: 24
         counted: 92
       failing_tests:
@@ -20366,7 +20367,6 @@ features:
         AI steps
       key_tests: []
       e2e_tests:
-      - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
       - frontend/apps/web_app/tests/components/chat-recommendations-components.spec.ts
       - frontend/apps/web_app/tests/components/settings-dropdown-rich.spec.ts
       - frontend/apps/web_app/tests/components/workflow-ai-pending-preview.spec.ts

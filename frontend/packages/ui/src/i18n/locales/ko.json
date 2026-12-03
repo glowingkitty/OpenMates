@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "집중 모드 검토"
+    },
+    "save_focus": {
+      "text": "집중 모드 저장"
+    },
+    "save_focus_update": {
+      "text": "집중 모드 업데이트"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

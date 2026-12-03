@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Проверить режим фокуса"
+    },
+    "save_focus": {
+      "text": "Сохранить режим фокуса"
+    },
+    "save_focus_update": {
+      "text": "Обновить режим фокуса"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

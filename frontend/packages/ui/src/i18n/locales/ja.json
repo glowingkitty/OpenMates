@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "フォーカスモードを確認"
+    },
+    "save_focus": {
+      "text": "フォーカスモードを保存"
+    },
+    "save_focus_update": {
+      "text": "フォーカスモードを更新"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

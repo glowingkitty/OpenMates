@@ -14,6 +14,7 @@
   import { text } from '../i18n/translations';
   import { getCategoryGradientColors } from '../utils/categoryUtils';
   import RecommendationEmbedPreview from './RecommendationEmbedPreview.svelte';
+  import type { ProjectAuthoringJob } from '../services/projectAuthoringClientService';
   import type { RecommendationCardItem } from '../types/recommendations';
 
   interface Props {
@@ -25,18 +26,23 @@
     /** Optional status line for the visible recommendation (e.g. "already up to date"). */
     statusText: string | null;
     onAction: (item: RecommendationCardItem) => void;
+    focusJobs: Readonly<Record<string, ProjectAuthoringJob>>;
+    saveErrorId: string | null;
+    onFocusSave: (item: RecommendationCardItem, jobId: string) => void;
   }
-  let { items, category, busyId, statusText, onAction }: Props = $props();
+  let { items, category, busyId, statusText, onAction, focusJobs, saveErrorId, onFocusSave }: Props = $props();
 
   const HEADING_KEYS = {
     memory: { create: 'recommendations.heading_memory_create', update: 'recommendations.heading_memory_update' },
     focus: { create: 'recommendations.heading_focus_create', update: 'recommendations.heading_focus_update' },
   } as const;
 
-  let index = $state(0);
-  // Keep the position valid when items are saved or replaced by a newer turn.
-  let current = $derived(items.length > 0 ? Math.min(index, items.length - 1) : 0);
+  let selectedId = $state<string | null>(null);
+  // Keep the selected review visible when Memory recommendations arrive or change.
+  let current = $derived(Math.max(0, items.findIndex((entry) => entry.id === selectedId)));
   let item = $derived(items[current] ?? null);
+  let focusJob = $derived(item?.kind === 'focus' ? focusJobs[item.id] : undefined);
+  const focusJobStatuses = new Set(['running', 'queued', 'needs_input', 'pending_file', 'partial', 'conflict', 'ready', 'failed', 'saved', 'cancelled']);
   let multiple = $derived(items.length > 1);
   let gradientStyle = $derived.by(() => {
     const colors = category ? getCategoryGradientColors(category) : null;
@@ -47,11 +53,12 @@
 
   function show(next: number): void {
     if (items.length === 0) return;
-    index = (next + items.length) % items.length;
+    selectedId = items[(next + items.length) % items.length].id;
   }
 
   function open(target: RecommendationCardItem): void {
-    if (busyId !== null) return;
+    if (busyId !== null || focusJobs[target.id]) return;
+    selectedId = target.id;
     onAction(target);
   }
 </script>
@@ -59,21 +66,80 @@
 {#if item}
   <section class="recommendations-card" data-testid="recommendations-card" data-count={items.length}
     data-index={current} aria-label={$text('recommendations.card_title')} style={gradientStyle}>
-    <h3 class="heading" data-testid="recommendation-heading">{$text(HEADING_KEYS[item.kind][item.action])}</h3>
+    <h3 class="heading" data-testid="recommendation-heading">
+      {$text(focusJob?.status === 'needs_save' ? 'recommendations.review_focus' : HEADING_KEYS[item.kind][item.action])}
+    </h3>
 
     <div class="recommendation" data-testid="recommendation-item" data-recommendation-id={item.id}
       data-kind={item.kind} data-action={item.action}>
-      {#key item.id}
-        <RecommendationEmbedPreview {item} onOpen={() => open(item)} />
-      {/key}
-      <button type="button" class="action" data-testid="recommendation-action" disabled={busyId !== null}
-        onclick={() => open(item)}>
-        {item.action === 'update' ? $text('recommendations.update') : $text('recommendations.create')}
-      </button>
-      {#if busyId === item.id}
-        <p class="status" role="status" data-testid="recommendation-status">{$text('recommendations.preparing')}</p>
-      {:else if statusText}
-        <p class="status" role="status" data-testid="recommendation-status">{statusText}</p>
+      {#if focusJob}
+        <div class="focus-job" data-testid="project-authoring-job" data-job-status={focusJob.status}>
+          {#if focusJob.status === 'needs_save' && focusJob.draft?.document}
+            {@const document = focusJob.draft.document}
+            <div class="focus-review" data-testid="project-authoring-draft">
+              <h4 data-testid="authored-focus-name">{document.name}</h4>
+              <p class="focus-instructions" data-testid="authored-focus-instructions">{document.instructions}</p>
+              {#if document.phases.length}
+                <ol class="focus-steps" data-testid="authored-focus-steps">
+                  {#each document.phases as step (step.id)}
+                    <li>
+                      <strong>{'title' in step ? step.title : step.name}</strong>
+                      <p class="focus-instructions">{step.instructions}</p>
+                      {#if 'requirements' in step && step.requirements.length}
+                        <ul>
+                          {#each step.requirements as requirement (requirement.id)}
+                            <li>{requirement.text}</li>
+                          {/each}
+                        </ul>
+                      {/if}
+                    </li>
+                  {/each}
+                </ol>
+              {/if}
+              {#if focusJob.draft.collision_check === 'checked' && focusJob.draft.collisions?.length}
+                <h5>{$text('rules.collisions_heading')}</h5>
+                <ul data-testid="project-authoring-collisions">
+                  {#each focusJob.draft.collisions as collision}
+                    <li data-testid="project-authoring-collision" data-touches-constraint={collision.touches_project_constraint}>
+                      {collision.touches_project_constraint ? '⚠ ' : ''}{collision.topic}: {$text(collision.winner === 'project' ? 'rules.collision_winner_project' : 'rules.collision_winner_focus')}
+                    </li>
+                  {/each}
+                </ul>
+              {:else if focusJob.draft.collision_check !== 'checked'}
+                <p data-testid="project-authoring-collisions-unchecked">{$text('rules.collisions_not_checked')}</p>
+              {/if}
+            </div>
+            <button type="button" class="action" disabled={busyId !== null}
+              onclick={() => focusJob && onFocusSave(item, focusJob.job_id)}
+              data-testid="project-authoring-save">
+              {$text(busyId === item.id ? 'common.loading' : item.action === 'update' ? 'recommendations.save_focus_update' : 'recommendations.save_focus')}
+            </button>
+            {#if saveErrorId === item.id}
+              <p class="status" role="alert">{$text('rules.authoring_save_failed')}</p>
+            {/if}
+          {:else}
+            <p class="status" role="status">
+              {$text(focusJob.status === 'needs_save' ? 'rules.authoring_failed' :
+                `rules.job_${focusJobStatuses.has(focusJob.status) ? focusJob.status : 'waiting'}`)}
+            </p>
+            {#if focusJob.status === 'needs_input' && focusJob.draft?.question}
+              <p class="status" data-testid="project-authoring-question">{focusJob.draft.question}</p>
+            {/if}
+          {/if}
+        </div>
+      {:else}
+        {#key item.id}
+          <RecommendationEmbedPreview {item} onOpen={() => open(item)} />
+        {/key}
+        <button type="button" class="action" data-testid="recommendation-action" disabled={busyId !== null}
+          onclick={() => open(item)}>
+          {item.action === 'update' ? $text('recommendations.update') : $text('recommendations.create')}
+        </button>
+        {#if busyId === item.id}
+          <p class="status" role="status" data-testid="recommendation-status">{$text('recommendations.preparing')}</p>
+        {:else if statusText}
+          <p class="status" role="status" data-testid="recommendation-status">{statusText}</p>
+        {/if}
       {/if}
     </div>
 
@@ -139,6 +205,26 @@
     text-align: center;
   }
   .recommendation { display: flex; flex-direction: column; align-items: center; gap: var(--spacing-4); max-width: 100%; }
+  .recommendation:has(.focus-job) { width: 100%; }
+  .focus-job { display: grid; justify-items: center; gap: var(--spacing-4); width: 100%; min-width: 0; }
+  .focus-review {
+    display: grid;
+    gap: var(--spacing-3);
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--spacing-4);
+    border-radius: var(--radius-4);
+    background-color: var(--color-grey-0);
+    color: var(--color-font-primary);
+    overflow-wrap: anywhere;
+    font-size: var(--font-size-small);
+  }
+  .focus-review :is(h4, h5, p, ol, ul) { margin: 0; }
+  .focus-review h4 { font-size: var(--font-size-p); }
+  .focus-review :is(ol, ul) { padding-inline-start: var(--spacing-6); }
+  .focus-steps > li + li { margin-block-start: var(--spacing-3); }
+  .focus-instructions { white-space: pre-wrap; }
+
   .action {
     min-width: 0;
     height: auto;

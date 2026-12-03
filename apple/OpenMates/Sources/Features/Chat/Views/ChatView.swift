@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
 // Specification: specifications/features/video-call/specification.yml
 // Assertions: video-call.chat.fixed-binding, video-call.chat.typed-input, video-call.chat.launch-and-provider
 // Specification: specifications/features/chat-queued-followups/specification.yml
@@ -1861,6 +1862,8 @@ struct ChatView: View {
         #endif
         for message in messages
         where embedUpdates.shown[message.id] != nil || !embedUpdates.hidden.contains(message.id) {
+            guard message.role != .system ||
+                    AgentContextEvent.parse(message.content ?? "")?.authoringRecommendations == nil else { continue }
             ids.append(message.id)
         }
         if let transient = viewModel.transientAssistantResponse,
@@ -1990,8 +1993,12 @@ struct ChatView: View {
                         .id("assistant-response-feedback")
         case "chat-recommendations":
                         ChatRecommendationsContainer(chatId: chatId, category: viewModel.chat?.category,
-                                                     refreshKey: "\(viewModel.messages.count)")
-                            .id("chat-recommendations")
+                                                     refreshKey: "\(viewModel.messages.count)",
+                                                     focusMessages: chatStore != nil && authManager.currentUser != nil ? viewModel.messages : []) { recommendation in
+                            guard let chatStore else { throw ProjectsWorkspaceError.invalidContext }
+                            try await NativeProjectAuthoringClient.shared.start(recommendation, messages: chatStore.messages(for: chatId))
+                        }
+                        .id("chat-recommendations")
         case "follow-up-suggestions":
                         FollowUpSuggestions(
                             suggestions: viewModel.followUpSuggestions,
@@ -6258,12 +6265,7 @@ struct MessageBubble: View {
     private func systemContent(_ presentation: ChatMessageRenderPresentation) -> some View {
         Group {
             if let event = presentation.agentContextEvent {
-                AgentContextNoticeView(event: event, onAuthoring: subChatStore.map { store in
-                    { recommendation in
-                        guard recommendation.chatID == chatId else { throw ProjectsWorkspaceError.invalidContext }
-                        try await NativeProjectAuthoringClient.shared.start(recommendation, messages: store.messages(for: chatId))
-                    }
-                })
+                AgentContextNoticeView(event: event)
             } else if let notice = presentation.includedMemoryNotice {
                 // Web ChatMessage.svelte .app-settings-memories-summary and .summary-label.
                 Text(notice.label)

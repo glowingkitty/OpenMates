@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Xem lại chế độ tập trung"
+    },
+    "save_focus": {
+      "text": "Lưu chế độ tập trung"
+    },
+    "save_focus_update": {
+      "text": "Cập nhật chế độ tập trung"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

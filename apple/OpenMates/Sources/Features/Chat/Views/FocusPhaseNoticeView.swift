@@ -55,12 +55,7 @@ private func L(_ key: String) -> String {
 /// Quiet, expandable receipts. Reading or expanding one performs no work.
 struct AgentContextNoticeView: View {
     let event: AgentContextEvent
-    let onAuthoring: ((ProjectAuthoringRecommendation) async throws -> Void)?
-    @ObservedObject private var authoring = NativeProjectAuthoringClient.shared
     @State private var expanded = false
-    @State private var pending: String?
-    @State private var submitted = Set<String>()
-    @State private var startFailed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: .spacing3) {
@@ -91,36 +86,8 @@ struct AgentContextNoticeView: View {
             case .directionCorrection(let notice, let instruction, _):
                 disclosure(notice, identifier: "direction-correction-details")
                 if expanded { self.instruction(instruction, identifier: "direction-correction-instruction") }
-            case .authoring(let recommendations):
-                Text(L("rules.authoring_suggestions")).font(.omSmall)
-                ForEach(recommendations) { recommendation in
-                    let job = authoring.jobs[recommendation.id]
-                    Button {
-                        guard let onAuthoring, pending == nil, !submitted.contains(recommendation.id), !recommendation.isExpired else { return }
-                        pending = recommendation.id; startFailed = false
-                        Task { @MainActor in
-                            defer { pending = nil }
-                            do { try await onAuthoring(recommendation); submitted.insert(recommendation.id) }
-                            catch { startFailed = true }
-                        }
-                    } label: {
-                        Text(pending == recommendation.id ? L("common.loading") : job != nil || submitted.contains(recommendation.id)
-                            ? L("rules.authoring_started") : L(recommendation.localizationKey) + (recommendation.title.map { " · " + $0 } ?? ""))
-                            .font(.omSmall).foregroundStyle(Color.fontPrimary)
-                            .padding(.vertical, .spacing3).padding(.horizontal, .spacing5)
-                            .frame(minHeight: 44)
-                            .background(Color.grey0, in: RoundedRectangle(cornerRadius: .radius4))
-                            .overlay(RoundedRectangle(cornerRadius: .radius4).stroke(Color.grey30, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(onAuthoring == nil || pending != nil || job != nil || submitted.contains(recommendation.id) || recommendation.isExpired)
-                    .accessibilityIdentifier("project-authoring-action")
-                    if let job { NativeProjectAuthoringJobView(job: job, client: authoring) }
-                }
-                if startFailed {
-                    Text(L("rules.authoring_failed")).foregroundStyle(Color.error)
-                        .accessibilityIdentifier("project-authoring-error")
-                }
+            case .authoring:
+                EmptyView()
             }
         }
         .font(.omSmall).foregroundStyle(Color.fontSecondary)

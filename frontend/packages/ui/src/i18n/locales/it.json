@@ -14511,7 +14511,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Rivedi modalità di concentrazione"
+    },
+    "save_focus": {
+      "text": "Salva modalità di concentrazione"
+    },
+    "save_focus_update": {
+      "text": "Aggiorna modalità di concentrazione"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

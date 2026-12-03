@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
 // Debug-only synthetic fixtures for the chat cards that close the 2026-11-12
 // web parity audit gaps: image-generate card states, the Recommendations card
 // and the assistant-created Project card. Launch with
@@ -134,7 +135,8 @@ private struct DevRecommendationsCardFixture: View {
     ]
 
     var body: some View {
-        RecommendationsCardView(items: items, category: "cooking_food", busyID: nil, statusText: nil) { item in
+        RecommendationsCardView(items: items, category: "cooking_food", busyID: nil, statusText: nil,
+                                focusJobs: [:], failedFocusID: nil) { item in
             lastActionID = item.id
         }
         .frame(maxWidth: 600)

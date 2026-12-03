@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "फ़ोकस मोड की समीक्षा करें"
+    },
+    "save_focus": {
+      "text": "फ़ोकस मोड सहेजें"
+    },
+    "save_focus_update": {
+      "text": "फ़ोकस मोड अपडेट करें"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

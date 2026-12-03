@@ -52,6 +52,41 @@ test('recommendations card shows Project focus suggestions next to memories', as
 	await testInfo.attach('project-focus-update', { body: await card.screenshot(), contentType: 'image/png' });
 });
 
+for (const { action, width, viewport, label } of [
+  { action: 'create', width: 350, viewport: { width: 390, height: 844 }, label: 'Save focus mode' },
+  { action: 'update', width: 680, viewport: { width: 1440, height: 900 }, label: 'Update focus mode' },
+]) {
+  // contract-test: supporting surface=gui.web assertions=focus-modes.project-authoring-persistence,focus-modes.conflict-detection
+  test(`reviews a Focus ${action} in Recommendations and saves only on click`, async ({ page }, testInfo) => {
+    await openPreview(page, 'RecommendationsCard', `variant=focus_${action}_review&width=${width}`, viewport);
+    const card = page.getByTestId('recommendations-card');
+    const review = card.getByTestId('project-authoring-draft');
+    await expect(review.getByTestId('authored-focus-name')).toHaveText('Incident triage');
+    await expect(review.getByTestId('authored-focus-instructions')).toContainText('Tell me the time window you checked.');
+    await expect(review.locator('pre, code, details')).toHaveCount(0);
+    await expect(review).not.toContainText(/---|preprocessor_hint|when_to_use|name:/);
+    await expect(page.getByText('Suggested Project improvements')).toHaveCount(0);
+    await expect(page.getByTestId('recommendation-action')).toHaveCount(0);
+    if (action === 'update') {
+      await expect(review.getByTestId('authored-focus-steps').locator(':scope > li')).toHaveCount(2);
+      await expect(review.getByTestId('project-authoring-collision')).toContainText('Changing service settings');
+      await expect(review.getByTestId('project-authoring-collision')).toHaveAttribute('data-touches-constraint', 'true');
+    } else {
+      await expect(review.getByTestId('authored-focus-steps')).toHaveCount(0);
+      await expect(review.getByTestId('project-authoring-collisions-unchecked')).toBeVisible();
+    }
+    const save = card.getByRole('button', { name: label, exact: true });
+    await expect(save).toBeEnabled();
+    await expectInside(page, 'recommendations-card', 'project-authoring-draft');
+    await expectInside(page, 'recommendations-card', 'project-authoring-save');
+    await expect(page.locator('body')).not.toHaveAttribute('data-focus-saves');
+    await testInfo.attach(`focus-${action}-review-${width}`, { body: await card.screenshot(), contentType: 'image/png' });
+    await save.click();
+    await expect(page.locator('body')).toHaveAttribute('data-focus-saves', '1');
+    await expect(page.locator('body')).toHaveAttribute('data-focus-saved', action === 'create' ? 'project-focus-preview-1' : 'project-focus-preview-2');
+  });
+}
+
 for (const width of [390, 680]) {
 	// contract-test: direct surface=gui.web assertions=app-memories.suggestions.post-processor
 	test(`recommendations card pages through three items one at a time at ${width}px`, async ({ page }) => {

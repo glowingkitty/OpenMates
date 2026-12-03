@@ -14484,7 +14484,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Sprawdź tryb skupienia"
+    },
+    "save_focus": {
+      "text": "Zapisz tryb skupienia"
+    },
+    "save_focus_update": {
+      "text": "Zaktualizuj tryb skupienia"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {

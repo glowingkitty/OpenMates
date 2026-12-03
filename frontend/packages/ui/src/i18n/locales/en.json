@@ -19130,6 +19130,15 @@
     "heading_focus_update": {
       "text": "Project focus update recommended"
     },
+    "review_focus": {
+      "text": "Review focus mode"
+    },
+    "save_focus": {
+      "text": "Save focus mode"
+    },
+    "save_focus_update": {
+      "text": "Update focus mode"
+    },
     "focus_create_title": {
       "text": "New focus for this Project"
     },
