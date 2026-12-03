@@ -118,18 +118,30 @@ paths:
   `real-inference-*.spec.ts` spec in the `real_inference` group of
   `scripts/ci_coverage_manifest.json` and submit it like any e2e spec (one per
   job). The job gets its own stack, the protected `real-inference` environment's
-  dev-only keys (Google AI Studio, Mistral, Brave, Typesafe) and egress only to those
-  providers; never add a provider whose key is shared with production. Guard
+  configured dev-only keys and egress limited to configured providers. Never
+  add a provider whose key is shared with production. Guard
   the spec with `requireRealInference()` (`tests/helpers/real-inference-guard.ts`).
   A real-inference spec stays outside the group only while it needs what the
   job lacks (another key, E2B, outside sites, a dev-only fixture). There is
   no dev test lock: deploys and dev restarts never wait for a test. The dev-host
   `*_real_test.py` runners remain for manual checks against dev. Either way: use
-  disposable Projects and isolated CLI state, select `@Gemini-3.8-Flash` (unless
-  the user names another model) and fail if the persisted assistant model
-  differs. Model order for tests and fallbacks (owner, 30 Nov): 1) Gemini,
-  2) Mercury 3 (plenty of free usage) when Gemini is capped, 3) another cheap
-  model if both fail. Never a Claude model for these runs. Record revision + results. Dev-host runs:
+  disposable Projects and isolated CLI state. Fail if the persisted assistant
+  model differs from the selected model. Log the actual provider per call.
+  Follow this order unless the test explicitly targets a specific model or
+  the user names one (owner, 3 Dec):
+  1. Anthropic direct (Sonnet or Haiku) while the org has monthly credits and
+     the environment supports direct calls with dev-only credentials. Disable
+     OpenRouter fallback for Anthropic test calls. Treat any Anthropic
+     fallback or billing error as no credits.
+  2. Gemini 3.8 Flash (`@Gemini-3.8-Flash`) when direct Anthropic is unavailable
+     or has no credits.
+  3. Mercury 3 when Gemini is capped or unavailable.
+
+  Small test costs (a few dollars at most), including live calls and protected
+  real-inference CI, are pre-approved. Choose the safest in-scope option and
+  proceed without asking. Report the choice, revision and results.
+
+  For dev-host runs:
   Account: the personal dev test account (`OPENMATES_PERSONAL_TEST_ACOUNT_*`,
   lease `playwright-account:personal-dev`); when that lease is busy,
   `scripts/dev_test_account.py` creates a throwaway account for the test, backs
@@ -187,15 +199,16 @@ For coordinated CI, `wait` reports the brake and `submit` refuses even with
 different now>"`; an approach already tried for that target is refused. For
 proofs outside the coordinator, compare the failure diagnostics yourself and
 apply the same rule. `agent_question.py ask` refuses "keep going?" questions
-whose recommendation is yes: ask Marco only for a real decision (product
-choice, money, credentials, something only he can do, or a risk). Cost cap:
-after 10 failed attempts of one target since its last success (new approaches
-do not reset it), `submit` stops; send Marco ONE plain ❓ push with the cause
-and the options (`agent_question.py ask`) and end the turn; resubmit only with
+whose recommendation is yes. After 10 failed attempts of one target since its
+last success, `submit` stops accepting retries for that target. New approaches
+do not reset the cap. Record the cause and options in the Task. Ask Marco only
+for a real product decision or authorization for larger spend, production
+changes or irreversible actions. If one of those decisions is needed, send one
+❓ with the cause and options (`agent_question.py ask`). Resubmit only with
 `--after-owner-answer <receipt>` of his dev-connector answer, which
 `owner_message.py` must verify for this chat. The existing E2B and spend guards
-stay as they are. Ask before unrelated infrastructure repair, uncertain expected
-behavior or material scope growth; keep the patch and evidence.
+stay as they are. Keep unrelated repair and scope expansion out of the fix
+and preserve the patch and evidence.
 
 ## E2E recording delivery (web, component, CLI)
 1. `ci_coordinator.py wait <id>` downloads artifacts on success; for failed or

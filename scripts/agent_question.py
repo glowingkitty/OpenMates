@@ -23,6 +23,12 @@ rewrite instruction (exit 1); after two rejections one cheap model call shortens
 word boundary with "…". --option values go to the push log only. Every text is scrubbed (secrets,
 personal data) before it is sent, logged or given to the model.
 
+Use ask only when Marco needs to make a real product decision or authorize
+larger spend, a production change or an irreversible action. Small test costs
+(a few dollars at most), including live inference calls and protected
+real-inference CI, are pre-approved. Choose the safest in-scope option and
+report the result with done.
+
 Proof (scripts/push_proof.py): ``--attach`` puts screenshots, videos and output files (machine
 files, ZIP, PDF) into the push as real Discord files (compressed, or a 7-day private storage link
 when over Discord's limit); ``--link``
@@ -647,8 +653,16 @@ def main(argv: list[str] | None = None) -> int:
                                  "follow-ups in its Task first: a done chat is archived when its turn ends")
     done_parser.add_argument("--summary", required=True, help="one short sentence, under 110 characters: the result, no ids or markdown")
     done_parser.add_argument("--paused-until", help="parked or paused: the date it resumes")
-    ask_parser = sub.add_parser("ask", help="❓ the chat is blocked on a decision of the user")
-    ask_parser.add_argument("--question", required=True, help="the decision as one short question; question plus recommendation under 120 characters")
+    ask_parser = sub.add_parser(
+        "ask",
+        help="❓ a product decision, larger spend, production change or irreversible action needs Marco",
+        description="Ask Marco only about real product decisions, larger spend, production changes or irreversible "
+                    "actions. Small test costs (a few dollars at most) are pre-approved. Choose the safest in-scope "
+                    "option and report the result with done.",
+    )
+    ask_parser.add_argument(
+        "--question", required=True, help="one short question with the recommendation under 120 characters total"
+    )
     ask_parser.add_argument("--recommendation")
     ask_parser.add_argument("--option", action="append", help="logged for the connector; not sent")
     ask_parser.add_argument("--details", help="the full question below the short line: options, what is "

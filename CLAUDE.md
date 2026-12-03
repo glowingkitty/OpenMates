@@ -61,13 +61,12 @@ when a skill or this file points to it.
    Marco's confirmation of the exact text. His merge of a PR into `main` IS his go-ahead to
    deploy it to production (owner, 23 Nov): deploy and verify it, never ask again. Restarting or redeploying dev services needs no
    approval: do it without asking (owner, 21 Nov), via `sessions.py docker
-   restart --session <id> --service <name>` and `sessions.py deploy`. Ask only
-   for production or for anything that could lose data. Obvious production
-   fix-forwards a just-released feature needs (e.g. adding or correcting a Caddy
+   restart --session <id> --service <name>` and `sessions.py deploy`.
+   Obvious production fix-forwards a just-released feature needs (e.g. adding or correcting a Caddy
    route), done in the deploy path with a backup, validation and reload, are
-   pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask only
-   for real decisions: data loss risk, rollback vs a risky change, security-
-   sensitive exposure, cost.
+   pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask
+   Marco only for real product decisions or authorization for larger spend,
+   production changes or irreversible actions.
 5. Low disk: deleting rebuildable data never needs a question (owner, 1 Dec),
    also when a brief lists narrower folders: Docker images, Cargo `target/`,
    DerivedData, old release work folders (`.runtime/testflight-build-*`,
@@ -98,8 +97,8 @@ when a skill or this file points to it.
   inputs. If direct attachment is unavailable, pass the original file path and
   open it with the chat's image viewer. Use the image itself to verify visual work.
 - Discover first: source, tests, Specifications, `docs/architecture/`, prior
-  decisions. Never ask what the repo can answer. When a material decision
-  remains, ask one question per message with `Recommendation:` (evidence-based,
+  decisions. Never ask what the repo can answer. When a decision requiring
+  Marco remains, ask one question per message with `Recommendation:` (evidence-based,
   else the safest reversible default) and `Examples:`. Clear requests: just do it.
   Put a blocking question first in the reply, not at the end of a report.
 - Discord: every chat sends exactly one push when it is done or blocked on the
@@ -173,6 +172,13 @@ when a skill or this file points to it.
   findings as Tasks (`/new-task`) instead of detouring.
 
 ## Verification (details: `.claude/rules/testing.md`)
+- Small test costs (a few dollars at most), including live model calls and
+  protected real-inference CI, are pre-approved (owner, 3 Dec). Choose the
+  safest in-scope option, run it without asking and report the choice and result.
+  For test inference, use Anthropic direct (Sonnet or Haiku) first while the
+  org has monthly credits, with OpenRouter fallback disabled. Log the actual
+  provider per call. Treat any Anthropic fallback or billing error as no
+  available credits. Use Gemini 3.8 Flash next, then Mercury 3.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
 - Testing Projects: use clear natural-language Project names ("Kitchen
   renovation"), never timestamps or numbers (`naturalProjectName()` helper).
@@ -204,11 +210,10 @@ when a skill or this file points to it.
   repeating that attempt, write down what you learned and switch to a genuinely
   different approach (more diagnostics, another hypothesis, a smaller repro):
   `--new-approach "<learned; what differs>"`; an unchanged retry is refused.
-  Ask Marco only for a real decision (product choice, money, credentials,
-  something only he can do, a risk). Cost cap: after 10 failed attempts of one
-  target, stop and send ONE plain ❓ with the cause and options; only his
-  answer's receipt (`--after-owner-answer <receipt>`) reopens it. Ask before
-  unrelated infrastructure repair or material scope growth.
+  After 10 failed attempts of one target, stop retrying it and record the
+  blocker in the Task. Ask Marco only if the next step requires an owner
+  decision under the workflow above. Only his answer's receipt
+  (`--after-owner-answer <receipt>`) reopens that target.
 - Final reply shows proof for the exact deployed commit: per requested flow, the
   latest successful E2E video link plus 1-3 screenshots attached with
   `SendUserFile` (view them first and name visible defects). Never substitute
