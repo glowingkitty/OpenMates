@@ -688,7 +688,9 @@ def run_paired_watch_tests(root: Path, phone_command: list[str], watch_command: 
     """Keep the phone approval test active while starting the Watch receiver."""
     with subprocess.Popen(phone_command, cwd=root, stdout=phone_log, stderr=subprocess.STDOUT) as phone:
         try:
-            deadline = time.monotonic() + 180
+            # This clock starts before XCTest launches. Hosted runners can spend
+            # over a minute on launch and then another two on sign-in and sync.
+            deadline = time.monotonic() + 330
             while not ready_file.is_file():
                 if phone.poll() is not None or time.monotonic() >= deadline:
                     phone_log.write("\nPhone did not reach authenticated dev sync before Watch launch.\n")

@@ -506,3 +506,38 @@ def test_paired_preinstall_finds_only_the_matching_xcode_ui_app(tmp_path, config
     assert ci_apple.paired_test_app(command, "org.openmates.app.watch") == app
     with pytest.raises(ValueError, match="Expected exactly one paired simulator bundle"):
         ci_apple.paired_test_app(command, "org.openmates.app")
+
+
+def test_paired_run_waits_for_phone_sign_in_past_the_previous_host_deadline(monkeypatch, tmp_path):
+    class PhoneProcess:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def poll(self):
+            return None if not self.finished else 0
+
+        def wait(self, *, timeout):
+            self.finished = True
+            return 0
+
+        finished = False
+
+    (tmp_path / "watch").mkdir()
+    ready_file = tmp_path / "phone-ready"
+    phone = PhoneProcess()
+    times = iter((0, 195))
+    monkeypatch.setattr(ci_apple.time, "monotonic", lambda: next(times))
+    monkeypatch.setattr(ci_apple.time, "sleep", lambda _seconds: ready_file.touch())
+    monkeypatch.setattr(ci_apple.subprocess, "Popen", lambda *_args, **_kwargs: phone)
+
+    def run_watch(command, **_kwargs):
+        assert command == ["watch-test"]
+        assert ready_file.is_file()
+        return ci_apple.subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(ci_apple.subprocess, "run", run_watch)
+    with (tmp_path / "phone.log").open("w") as log:
+        assert ci_apple.run_paired_watch_tests(tmp_path, ["phone-test"], ["watch-test"], tmp_path, ready_file, log) == 0
