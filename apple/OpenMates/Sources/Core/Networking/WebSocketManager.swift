@@ -832,6 +832,13 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
     // MARK: - Message routing
 
     private func routeMessage(_ msg: WSInboundParsed, raw: Data) {
+        if msg.type == "system_message_confirmed",
+           let id = msg.stringField("message_id"),
+           id.hasPrefix("00000000-voice-call-") || id.hasPrefix("ffffffff-voice-call-") {
+            NativeDiagnostics.event("native_call_notice_socket_received", category: "voice_call",
+                flags: ["chat_id_present": msg.stringField("chat_id") != nil],
+                counts: ["receipt_waiters": messageWaiters.values.filter { $0.types.contains(msg.type) }.count])
+        }
         if CoreLiveItems.routes(msg.type) {
             CoreLiveItems.shared.receive(type: msg.type, raw: raw)
             return

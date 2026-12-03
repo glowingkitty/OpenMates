@@ -360,10 +360,16 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         let requestID = frame["request_id"]?.string
         let messageID = frame["message_id"]?.string ?? frame["message"]?.object?["message_id"]?.string
         let checkpointID = frame["checkpoint_id"]?.string
+        let isLifecycleReceipt = response == "system_message_confirmed"
         let timeout: Duration = response == "chat_compression_checkpoint_stored" ? .seconds(30)
             : response == "call_message_confirmed" || response == "system_message_confirmed" ? .seconds(15) : .seconds(5)
         let answer = try await socket.sendAndWait(WSOutboundMessage(type: type, payload: payload),
             responseType: response, timeout: timeout, matching: { fields in
+                if isLifecycleReceipt {
+                    NativeDiagnostics.event("native_call_notice_socket_match", category: "voice_call",
+                        flags: ["chat_matches": fields["chat_id"] as? String == scope.chatID,
+                                "message_matches": fields["message_id"] as? String == messageID])
+                }
                 if let id = fields["chat_id"] as? String, id != scope.chatID { return false }
                 if response != "phase_2_last_20_chats_ready", fields["chat_id"] as? String != scope.chatID { return false }
                 if let requestID, fields["request_id"] as? String != requestID { return false }
@@ -375,6 +381,10 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
                 guard let self else { throw NativeVoiceCallError.scopeChanged }; try check(scope)
                 guard socket.transportGeneration == generation else { throw NativeVoiceCallError.connectionLost }
             })
+        if isLifecycleReceipt {
+            NativeDiagnostics.event("native_call_notice_socket_answer", category: "voice_call",
+                flags: ["same_transport": socket.transportGeneration == generation])
+        }
         try check(scope)
         guard socket.transportGeneration == generation else { throw NativeVoiceCallError.connectionLost }
         Self.advanceMessagesVersion(store, chatID: scope.chatID, receipt: response, fields: answer.fields)

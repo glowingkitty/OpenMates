@@ -161,8 +161,17 @@ actor NativeVoiceCallCanonicalPersistence {
             if lifecycle {
                 NativeDiagnostics.event("native_call_notice_sending", category: "voice_call", flags: ["starting": starting])
             }
-            let response = try await request(scope, record.frame,
-                lifecycle ? "system_message_confirmed" : "chat_compression_checkpoint_stored")
+            let response: NativeVoiceCallFrame
+            do {
+                response = try await request(scope, record.frame,
+                    lifecycle ? "system_message_confirmed" : "chat_compression_checkpoint_stored")
+            } catch {
+                if lifecycle {
+                    NativeDiagnostics.failure("native_call_notice_request_failed", category: "voice_call",
+                        level: .warning, error: error)
+                }
+                throw error
+            }
             if lifecycle {
                 NativeDiagnostics.event("native_call_notice_receipt", category: "voice_call", flags: ["starting": starting])
             }
