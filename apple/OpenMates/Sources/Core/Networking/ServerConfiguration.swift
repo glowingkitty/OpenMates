@@ -353,6 +353,22 @@ struct CanonicalEmbedStorageConfiguration: Equatable {
         components.queryItems = query
         return components.url
     }
+
+    func socketRequest(profile: ServerProfile, sessionID: String, token: String?, origin: String,
+                       headers: [String: String], additionalCapabilities: [String] = []) -> URLRequest? {
+        guard let url = socketURL(profile: profile, sessionID: sessionID, token: token,
+                                  additionalCapabilities: additionalCapabilities) else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+        // A refresh cookie takes precedence at the server. Keep it off signed
+        // requests so the grant selects the verified session.
+        if let token, !token.isEmpty {
+            request.httpShouldHandleCookies = false
+            request.setValue(nil, forHTTPHeaderField: "Cookie")
+        }
+        return request
+    }
 }
 
 enum CanonicalEmbedStorageReceiptError: Error {

@@ -431,6 +431,7 @@ targets:
     deploymentTarget: "26.2"
     sources:
       - path: OpenMatesWatch/Sources
+      - path: OpenMates/Sources/Core/CoreBridge/KeychainCredentialStore.swift
       - path: WhistleBridge/OMWhistleBridge.mm
       - path: ../.runtime/whistle-inputs/iphoneos/bundle/Whistle
         buildPhase: resources
@@ -468,6 +469,7 @@ targets:
       - path: OpenMates/Sources/Core/Watch/WatchNativeCallBinding.swift
       - path: OpenMates/Sources/Core/Watch/WatchWhistleDraftAdapter.swift
       - path: OpenMates/Sources/Core/Watch/WatchChatRuntime.swift
+      - path: OpenMates/Sources/Core/Watch/WatchChatRequestContext.swift
       - path: OpenMates/Sources/Core/Watch/WatchChatShareService.swift
       - path: OpenMates/Sources/Core/Watch/WatchWhisperLabAssets.swift
       - path: OpenMates/Sources/Core/Watch/WatchWhisperLabController.swift

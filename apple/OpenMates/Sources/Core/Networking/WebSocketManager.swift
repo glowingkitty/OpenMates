@@ -137,18 +137,9 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
     /// any refresh cookie precedence over that query token, so automatic cookie
     /// aliases must not shadow it. Nil/empty tokens retain legacy cookie auth.
     func connectionRequest(profile: ServerProfile, sessionID: String, token: String?, origin: String) -> URLRequest? {
-        guard let url = connectionURL(profile: profile, sessionID: sessionID, token: token) else { return nil }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 30
-        request.setValue(origin, forHTTPHeaderField: "Origin")
-        APIClient.nativeClientHeaders.forEach { key, value in
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        if let token, !token.isEmpty {
-            request.httpShouldHandleCookies = false
-            request.setValue(nil, forHTTPHeaderField: "Cookie")
-        }
-        return request
+        canonicalStorageConfiguration.socketRequest(profile: profile, sessionID: sessionID, token: token, origin: origin,
+            headers: APIClient.nativeClientHeaders,
+            additionalCapabilities: metadataRecoveryCoordinator == nil ? [] : ["chat_metadata_recovery"])
     }
 
     func configureSyncStateProvider(_ provider: @escaping () -> SyncClientState) {

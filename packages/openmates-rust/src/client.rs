@@ -299,6 +299,11 @@ pub use send_options::{
 };
 /// Ids a shell reserves for its next turn (`SendOptions::reserved_ids`).
 pub use send_reserved_ids::ReservedTurnIds;
+/// Receipt from the first-party HTTPS admission phase.
+pub use send::personal_http::PersonalHttpTurnAdmission;
+/// Platform HTTPS executor and wire records for a native shell.
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::platform::http::{NativeHttpExecutor, NativeHttpRequest, NativeHttpResponse};
 /// The split saved turn (admission on the actor, stream beside it).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use send::split::{AdmittedTurn, ClientLease, LeasedClient};
@@ -785,6 +790,22 @@ impl Client {
     pub fn new(api_url: &str, session: Option<Session>) -> Result<Self> {
         Self::with_options(api_url, session, ClientOptions::default())
     }
+    /// Use the app's HTTPS stack for this client's configured API origin.
+    /// The caller must install the port before exposing the client to the app.
+    ///
+    /// # Errors
+    /// Refuses a non-HTTPS API origin.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_native_http_executor(
+        mut self,
+        executor: std::sync::Arc<dyn NativeHttpExecutor>,
+    ) -> Result<Self> {
+        if self.base.scheme() != "https" {
+            return Err(Error::Forbidden);
+        }
+        self.http.set_port(self.base.origin(), executor);
+        Ok(self)
+    }
     pub fn with_options(
         api_url: &str,
         session: Option<Session>,
@@ -910,6 +931,8 @@ impl Client {
     }
     pub fn reset(&mut self, api: &str, session: Option<Session>) -> Result<()> {
         let mut next = Self::with_options(api, session, self.options.clone())?;
+        #[cfg(not(target_arch = "wasm32"))]
+        next.http.restore_port(&self.http, next.base.origin())?;
         next.credential_revision = self.credential_revision;
         next.startup_opened_policy_enabled = self.startup_opened_policy_enabled;
         next.credential_updates = self.credential_updates.take();

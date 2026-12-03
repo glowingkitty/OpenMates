@@ -2,6 +2,7 @@
 //! Client helpers; the owned implementation must never await those helpers in
 //! an Apply phase. No foreign constructor, URL callback or DTO authority.
 use super::*;
+use super::personal_http::PersonalRecoveryOperation;
 use std::{future::Future,pin::Pin};
 #[cfg(not(target_arch="wasm32"))]
 pub(super) type RecoveryFuture<'a,T>=Pin<Box<dyn Future<Output=Result<T>>+Send+'a>>;
@@ -65,6 +66,7 @@ pub(super) trait RecoveryPhases:RecoveryChecks {
     fn foreground_socket<'a>(&'a mut self,fence:&'a RecoveryFence)->RecoveryFuture<'a,Socket>;
     fn exchange<'a>(&'a mut self,socket:&'a mut Socket,kind:&'a str,payload:Value,reply:&'a str,job:&'a str,fence:&'a RecoveryFence)->RecoveryFuture<'a,Value>;
     fn persist_main<'a>(&'a mut self,socket:&'a mut Socket,payload:Value,job:&'a str,fence:&'a RecoveryFence)->RecoveryFuture<'a,MainPersistAttempt>;
+    fn personal_http<'a>(&'a mut self,_op:PersonalRecoveryOperation,_job:&'a CompletionRecoveryJob,_body:Option<Value>,_fence:&'a RecoveryFence)->RecoveryFuture<'a,MainPersistAttempt>{Box::pin(async{Err(Error::Forbidden)})}
     fn retain_stage<'a>(&'a mut self,fence:&'a mut RecoveryFence,cancel:&'a CancellationToken)->RecoveryFuture<'a,()>;
     fn insert_row<'a>(&'a mut self,chat:String,row:Value)->RecoveryFuture<'a,()>;
 }
@@ -110,6 +112,7 @@ impl RecoveryPhases for BorrowedRecoveryPhases<'_> {
     fn foreground_socket<'a>(&'a mut self,fence:&'a RecoveryFence)->RecoveryFuture<'a,Socket>{Box::pin(self.client.recovery_foreground_socket(fence))}
     fn exchange<'a>(&'a mut self,socket:&'a mut Socket,kind:&'a str,payload:Value,reply:&'a str,job:&'a str,fence:&'a RecoveryFence)->RecoveryFuture<'a,Value>{Box::pin(self.client.recovery_exchange(socket,kind,payload,reply,job,fence))}
     fn persist_main<'a>(&'a mut self,socket:&'a mut Socket,payload:Value,job:&'a str,fence:&'a RecoveryFence)->RecoveryFuture<'a,MainPersistAttempt>{Box::pin(phase_io::persist_main(self,socket,payload,job,fence))}
+    fn personal_http<'a>(&'a mut self,op:PersonalRecoveryOperation,job:&'a CompletionRecoveryJob,body:Option<Value>,fence:&'a RecoveryFence)->RecoveryFuture<'a,MainPersistAttempt>{Box::pin(self.client.personal_recovery_request(op,job,body,fence))}
     fn retain_stage<'a>(&'a mut self,fence:&'a mut RecoveryFence,cancel:&'a CancellationToken)->RecoveryFuture<'a,()>{Box::pin(async move{fence.operation=cancel.clone();Ok(())})}
     fn insert_row<'a>(&'a mut self,chat:String,row:Value)->RecoveryFuture<'a,()>{Box::pin(async move{self.client.insert_chat_row(chat,row);Ok(())})}
 }

@@ -189,6 +189,50 @@ final class WatchCanonicalStorageTests: XCTestCase {
             payload: keys, acknowledgement: legacyKeys, requestID: "keys-request", policy: policy))
     }
 
+    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session,apple-watch.chats.new-text-reply
+    func testWatchSocketUsesTheVerifiedGrantWithoutRefreshCookies() throws {
+        let profile = ServerProfile.development
+        let origin = profile.webBaseURL.absoluteString
+        let configuration = CanonicalEmbedStorageConfiguration.deployed
+        for token in [nil, "", "signed-watch-grant"] {
+            let request = try XCTUnwrap(configuration.socketRequest(
+                profile: profile, sessionID: "watch-session", token: token, origin: origin,
+                headers: APIClient.nativeClientHeaders))
+            let url = try XCTUnwrap(request.url)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            let signed = token?.isEmpty == false
+            XCTAssertEqual(request.httpShouldHandleCookies, !signed)
+            XCTAssertEqual(query?.first { $0.name == "token" }?.value, signed ? token : nil)
+            XCTAssertEqual(query?.first { $0.name == "sessionId" }?.value, "watch-session")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), origin)
+            XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+        }
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session,apple-watch.chats.new-text-reply
+    @MainActor
+    func testWatchReconnectUsesRenewedGrantForTheSameSession() async throws {
+        let profile = ServerProfile.development
+        let origin = profile.webBaseURL.absoluteString
+        let previous = WatchSyncSession(sessionId: "watch-session", token: "expired")
+        let socket = WatchRealtimeSyncSocket(resolveSession: { proposed in
+            XCTAssertEqual(proposed, previous)
+            return WatchSyncSession(sessionId: previous.sessionId, token: "renewed")
+        })
+        let result = await socket.connectionRequest(profile: profile, proposed: previous, origin: origin)
+        let request = try XCTUnwrap(result)
+        let url = try XCTUnwrap(request.url)
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(query?.first { $0.name == "token" }?.value, "renewed")
+        XCTAssertFalse(request.httpShouldHandleCookies)
+
+        let replacement = WatchRealtimeSyncSocket(resolveSession: { _ in
+            WatchSyncSession(sessionId: "different-session", token: "renewed")
+        })
+        let mismatched = await replacement.connectionRequest(profile: profile, proposed: previous, origin: origin)
+        XCTAssertNil(mismatched)
+    }
+
     // contract-test: supporting surface=gui.apple assertions=chats.persistence.client-encrypted,storage.privacy.ciphertext-boundary
     func testWatchBundleWritesHeadBeforeWrappersAndRetriesIdenticalCiphertextAfterLostReceipt() async throws {
         for failure in ["store_embed", "store_embed_keys"] {

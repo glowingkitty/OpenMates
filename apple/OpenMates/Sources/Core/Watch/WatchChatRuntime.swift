@@ -805,42 +805,6 @@ struct WatchMessageWindowEnvelope: Decodable {
     }
 }
 
-/// Captured by the originating MainActor service/runtime before the API actor
-/// hop. Rotation cannot replace this account's pair deadline or lifecycle scope.
-struct WatchChatRequestContext: Sendable {
-    let accountID: String?
-    let profile: ServerProfile
-    let accountGeneration: UInt64
-    private let pairDeadline: Int?
-    private let deadline: @MainActor @Sendable (String) -> Int?
-    private let now: @MainActor @Sendable () -> Int
-    private let validate: @MainActor @Sendable () throws -> Void
-
-    @MainActor init(accountID: String?, profile: ServerProfile, accountGeneration: UInt64,
-        deadline: @escaping @MainActor @Sendable (String) -> Int? = { PairSessionDeadlineStore.deadline(userID: $0) },
-        now: @escaping @MainActor @Sendable () -> Int = { Int(Date().timeIntervalSince1970) },
-        validate: @escaping @MainActor @Sendable () throws -> Void = {}) {
-        self.accountID = accountID
-        self.profile = profile
-        self.accountGeneration = accountGeneration
-        self.pairDeadline = accountID.flatMap { deadline($0) }
-        self.deadline = deadline
-        self.now = now
-        self.validate = validate
-    }
-
-    @MainActor func check() throws {
-        try Task.checkCancellation()
-        guard accountGeneration == WatchChatAccountLifecycle.generation,
-              profile == ServerProfile.current() else { throw CancellationError() }
-        if let accountID {
-            guard deadline(accountID) == pairDeadline,
-                  pairDeadline.map({ now() < $0 }) ?? true else { throw CancellationError() }
-        }
-        try validate()
-    }
-}
-
 @MainActor enum WatchSessionTransport {
     static func loadSession(api: APIClient = .shared, body: SessionRequest,
                             context: WatchChatRequestContext) async throws -> SessionResponse {
@@ -1472,6 +1436,7 @@ final class WatchChatRuntime: ObservableObject {
     private var inFlightReceiptIDs: Set<String> = []
     private var receiptAttemptID = UUID()
     private var isSending = false
+    var sendPersonalHTTPS: (@MainActor (String, String, Bool, UInt64) async throws -> Bool)?
     private var refreshTask: Task<Void, Never>?
     private var recentOfflineTask: Task<Void, Never>?
     private var recentOfflineRunID: UUID?
@@ -3550,6 +3515,20 @@ final class WatchChatRuntime: ObservableObject {
                 guard callActions.projection.chatID == chat.id else { throw WatchComposerActionError.busy }
                 return await sendVoiceCallComposerDraft(content, chat: chat)
             }
+            if let sendPersonalHTTPS, !hasSelectedRecordingDraft, pendingTextSends.isEmpty {
+                guard !isSending else { throw WatchChatRuntimeError.sendInProgress }
+                isSending = true
+                defer { isSending = false }
+                let revision = currentDraftRevision(for: chat.id)
+                let newChat = awaitsFirstCanonicalTurn(chat)
+                let sent = try await sendPersonalHTTPS(content, chat.id, newChat, revision)
+                guard !isStopped else { return false }
+                if newChat { await refresh() }
+                guard !isStopped else { return false }
+                if sent, currentDraftRevision(for: chat.id) == revision { await clearDraftAfterSending(chatId: chat.id) }
+                if selectedChatId == chat.id { await refreshSelectedChat() }
+                return sent
+            }
             chat = try await prepareDraftChatForSending(chat)
             if let recording = recordingDrafts.first(where: { $0.chatID == chat.id }) {
                 return try await sendRecordingDraft(recording, text: content, chat: chat)
@@ -4850,9 +4829,12 @@ enum WatchSocketReadiness {
 @MainActor
 final class WatchRealtimeSyncSocket: WatchChatSyncSocket {
     private let canonicalStorageConfiguration: CanonicalEmbedStorageConfiguration
+    private let resolveSession: @MainActor (WatchSyncSession) async -> WatchSyncSession?
     private var canonicalStorageProfile: ServerProfile?
-    init(canonicalStorageConfiguration: CanonicalEmbedStorageConfiguration = .deployed) {
+    init(canonicalStorageConfiguration: CanonicalEmbedStorageConfiguration = .deployed,
+         resolveSession: @escaping @MainActor (WatchSyncSession) async -> WatchSyncSession? = { $0 }) {
         self.canonicalStorageConfiguration = canonicalStorageConfiguration
+        self.resolveSession = resolveSession
     }
     var canonicalEmbedReceiptPolicy: CanonicalEmbedReceiptPolicy {
         canonicalStorageConfiguration.receiptPolicy(for: canonicalStorageProfile ?? ServerProfile.current())
@@ -4908,11 +4890,9 @@ final class WatchRealtimeSyncSocket: WatchChatSyncSocket {
                     "refresh_cookie_present": hasRefreshCookie,
                 ]
             )
-            guard let url = canonicalStorageConfiguration.socketURL(profile: profile, sessionID: syncSession.sessionId, token: syncSession.token) else { return }
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 30
-            request.setValue(origin, forHTTPHeaderField: "Origin")
-            APIClient.nativeClientHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+            guard let request = await connectionRequest(profile: profile, proposed: syncSession, origin: origin),
+                  !Task.isCancelled, self.connectionGeneration == expectedGeneration,
+                  ServerProfile.current() == profile else { return }
             let task = self.session.webSocketTask(with: request)
             self.webSocketTask = task
             task.resume()
@@ -4943,6 +4923,12 @@ final class WatchRealtimeSyncSocket: WatchChatSyncSocket {
                 self.disconnect()
             }
         }
+    }
+
+    func connectionRequest(profile: ServerProfile, proposed: WatchSyncSession, origin: String) async -> URLRequest? {
+        guard let session = await resolveSession(proposed), session.sessionId == proposed.sessionId else { return nil }
+        return canonicalStorageConfiguration.socketRequest(profile: profile, sessionID: session.sessionId,
+            token: session.token, origin: origin, headers: APIClient.nativeClientHeaders)
     }
 
     private func waitForOpenSocket(_ task: URLSessionWebSocketTask) async -> Bool {

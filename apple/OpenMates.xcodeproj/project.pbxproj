@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5090CA7C0000000000000004 /* WatchPlatformHTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5090CA7C0000000000000001 /* WatchPlatformHTTP.swift */; };
+		5090CA7C0000000000000005 /* WatchPersonalHTTPSChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5090CA7C0000000000000002 /* WatchPersonalHTTPSChat.swift */; };
+		5090CA7C0000000000000006 /* WatchChatRequestContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5090CA7C0000000000000003 /* WatchChatRequestContext.swift */; };
+		5090CA7C0000000000000007 /* WatchChatRequestContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5090CA7C0000000000000003 /* WatchChatRequestContext.swift */; };
+		5090CA7C0000000000000008 /* WatchChatRequestContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5090CA7C0000000000000003 /* WatchChatRequestContext.swift */; };
+		5090CA7C0000000000000009 /* KeychainCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0EC0DE1A2B3C4D5E6F7101 /* KeychainCredentialStore.swift */; };
 		C001749B9767A20A42634E04 /* ChatFlowRealAccountUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70F655DF8D46FDACA2F99319 /* ChatFlowRealAccountUITests.swift */; };
 		C002BE9212C042EA1A01E400 /* RealAccountUITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41EBFB4B72DFB093F385CB54 /* RealAccountUITestSupport.swift */; };
 		02579462C21865A97612EFF6 /* VoiceCallEventNoticeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0F76ACB65785B1EF714B8BA /* VoiceCallEventNoticeTests.swift */; };
@@ -2155,6 +2161,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		5090CA7C0000000000000001 /* WatchPlatformHTTP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPlatformHTTP.swift; sourceTree = "<group>"; };
+		5090CA7C0000000000000002 /* WatchPersonalHTTPSChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPersonalHTTPSChat.swift; sourceTree = "<group>"; };
+		5090CA7C0000000000000003 /* WatchChatRequestContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchChatRequestContext.swift; sourceTree = "<group>"; };
 		B0F76ACB65785B1EF714B8BA /* VoiceCallEventNoticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCallEventNoticeTests.swift; sourceTree = "<group>"; };
 		7375DFC86BA3286B32072E57 /* AppStrings+VoiceCallEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppStrings+VoiceCallEvents.swift"; sourceTree = "<group>"; };
 		9E346874DF48B79BDDCE06DB /* VoiceCallEventNoticeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceCallEventNoticeView.swift; sourceTree = "<group>"; };
@@ -4325,6 +4334,8 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				8BBEC85F2078BDC37B5F9954 /* OpenMatesWatchApp.swift */,
 				DEF15588E53EECB2FD9E9C7C /* WatchAudioPlaybackLoader.swift */,
 				56B802DC879513226713752A /* WatchAuthStore.swift */,
+				5090CA7C0000000000000001 /* WatchPlatformHTTP.swift */,
+				5090CA7C0000000000000002 /* WatchPersonalHTTPSChat.swift */,
 				D5481DEC08DBA2BC9436F5B2 /* WatchChatShareView.swift */,
 				42B0DA17EBD4BA4B3D494608 /* WatchChatViews.swift */,
 				57A7B8286117A8D0C3E85C49 /* WatchComposerActionBar.swift */,
@@ -4469,6 +4480,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				861664DBE7D8DC4CD62C66CA /* WatchAudioOwnership.swift */,
 				4B2DB33FDD8248DFB34B515B /* WatchCanonicalStorage.swift */,
 				AE57873D02BD642C646EF779 /* WatchChatRuntime.swift */,
+				5090CA7C0000000000000003 /* WatchChatRequestContext.swift */,
 				5E1E862E89E317B68983D594 /* WatchChatShareService.swift */,
 				77F242AC8E7856843056253E /* WatchComposerControls.swift */,
 				E990B66F68FB156D97CED326 /* WatchEmbedPreviewModel.swift */,
@@ -6753,6 +6765,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				09C36B4BD6ADE687BA3C027F /* WatchAudioOwnership.swift in Sources */,
 				5E1463E6648A9A9832161C49 /* WatchCanonicalStorage.swift in Sources */,
 				66678D94D414498AF4DE9DF7 /* WatchChatRuntime.swift in Sources */,
+				5090CA7C0000000000000006 /* WatchChatRequestContext.swift in Sources */,
 				D015263811B89A4A2F22F841 /* WatchChatShareService.swift in Sources */,
 				2049DF65454D12BA92158929 /* WatchComposerControls.swift in Sources */,
 				40B0C983434E4720CA33A64A /* WatchEmbedPreviewModel.swift in Sources */,
@@ -7030,6 +7043,10 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				890036A850D13E3015EF01AF /* WatchAuthStore.swift in Sources */,
 				B658A31361DFD1C6B0B33046 /* WatchCanonicalStorage.swift in Sources */,
 				7E937A5DEF2B64C2F651DA31 /* WatchChatRuntime.swift in Sources */,
+				5090CA7C0000000000000007 /* WatchChatRequestContext.swift in Sources */,
+				5090CA7C0000000000000004 /* WatchPlatformHTTP.swift in Sources */,
+				5090CA7C0000000000000005 /* WatchPersonalHTTPSChat.swift in Sources */,
+				5090CA7C0000000000000009 /* KeychainCredentialStore.swift in Sources */,
 				70154FBC024D91A04E8D3950 /* WatchChatShareService.swift in Sources */,
 				B54B430D9AD3BFB80F2D75FF /* WatchChatShareView.swift in Sources */,
 				197688E3C1F178D21C2E0845 /* WatchChatViews.swift in Sources */,
@@ -7684,6 +7701,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				109CF9E435F39775515E3C91 /* WatchAudioOwnership.swift in Sources */,
 				18C3A0E8B88CFC4D7F3B4E96 /* WatchCanonicalStorage.swift in Sources */,
 				36AEFE4EA7B99C4FA9F0E6A9 /* WatchChatRuntime.swift in Sources */,
+				5090CA7C0000000000000008 /* WatchChatRequestContext.swift in Sources */,
 				DE74D48144355064F6A1E6A4 /* WatchChatShareService.swift in Sources */,
 				CEC6692810295BDD364DE19C /* WatchComposerControls.swift in Sources */,
 				B3D1717E7EE2AC062087FFF1 /* WatchEmbedPreviewModel.swift in Sources */,
