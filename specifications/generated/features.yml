@@ -278,7 +278,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesProtocol.test.ts
       - backend/tests/test_ai_ask_model_metadata.py
       - backend/tests/test_client_context_continuation.py
-      unit_test_files: 23
+      unit_test_files: 24
     apple:
       status: partial
       source: tests

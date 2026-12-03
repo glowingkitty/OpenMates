@@ -1178,12 +1178,16 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
             "recovery_task_id": "task-1", "recovery_preflight_id": "admission-1",
             "current_user_content": prompt, "message_history": [{"role": "user", "content": prompt}],
             "project_focus_documents": [], "project_context_documents": [],
+            "user_preferences": {"disabled_ai_servers": {"claude-haiku-5-5": ["openrouter"]}},
         },
-        preprocessing_overrides={"selected_app_ids": ["code"]},
+        preprocessing_overrides={
+            "selected_app_ids": ["code"], "selected_main_llm_model_id": "anthropic/claude-haiku-5-5",
+        },
     )
     assert sandbox.await_args.kwargs["operation_arguments"]["expected_base"] == read.expected_base
     assert "+<h1>meal plan</h1>" in sandbox.await_args.kwargs["operation_arguments"]["patch"]
     assert len(provider_calls) == (1 if committed else 2)
+    assert provider_calls[0]["blocked_server_ids"] == {"openrouter"}
     text = "".join(chunk for chunk in output if isinstance(chunk, str))
     assert ("Updated `index.html`." if committed else "The file still needs a retry.") in text
 

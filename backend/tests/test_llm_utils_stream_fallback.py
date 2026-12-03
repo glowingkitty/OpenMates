@@ -1003,6 +1003,35 @@ def test_automatic_low_dispatch_never_uses_disabled_google_server(monkeypatch):
     assert calls == []
 
 
+# contract-test: supporting surface=gui.web assertions=ai-model-routing.preferences.exclusive-tier-defaults
+def test_blocked_openrouter_cannot_handle_failed_explicit_anthropic_call(monkeypatch):
+    calls = []
+
+    def get_provider(prefix):
+        async def provider(**_arguments):
+            calls.append(prefix)
+            raise RuntimeError("Direct provider failed")
+
+        return provider
+
+    monkeypatch.setattr(llm_utils, "_get_provider_client", get_provider)
+    monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config",
+                        lambda *_: ("anthropic", "anthropic/claude-haiku-5-5"))
+    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config",
+                        lambda *_: ["openrouter/anthropic/claude-haiku-5-5"])
+
+    async def run():
+        return [chunk async for chunk in llm_utils.call_main_llm_stream(
+            task_id="test", model_id="anthropic/claude-haiku-5-5", system_prompt="system",
+            message_history=[{"role": "user", "content": "hello"}], temperature=.7,
+            blocked_server_ids=frozenset({"openrouter"}),
+        )]
+
+    with pytest.raises(AllServersFailedError):
+        asyncio.run(run())
+    assert calls == ["anthropic"]
+
+
 def test_automatic_mercury_missing_key_returns_clean_model_fallback_signal(monkeypatch):
     from backend.apps.ai.llm_providers.inception_client import invoke_inception_chat_completions
     from unittest.mock import AsyncMock

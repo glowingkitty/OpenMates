@@ -7618,6 +7618,11 @@ async def handle_main_processing(
         while current_model_index < len(models_to_try):
             try:
                 current_model_id = models_to_try[current_model_index]
+                disabled_hosts = (request_data.user_preferences or {}).get("disabled_ai_servers") or {}
+                model_suffix = current_model_id.partition("/")[2]
+                blocked_server_ids = frozenset(disabled_hosts.get(current_model_id) or ()) | frozenset(
+                    disabled_hosts.get(model_suffix) or (),
+                )
                 automatic_attempt_level = automatic_attempt_thinking_level(
                     getattr(preprocessing_results, "complexity", "medium"), current_model_id,
                     getattr(preprocessing_results, "selected_main_llm_thinking_level", None)
@@ -8035,6 +8040,7 @@ async def handle_main_processing(
                         ),
                         requested_reasoning_level=requested_reasoning_level,
                         allowed_server_ids=permitted_automatic_servers,
+                        blocked_server_ids=blocked_server_ids,
                         server_region_preference=(request_data.user_preferences or {}).get("server_region_preference", "eu"),
                         first_substantive_timeout_seconds=mercury_deadline,
                         secrets_manager=secrets_manager,

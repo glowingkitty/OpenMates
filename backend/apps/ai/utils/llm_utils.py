@@ -2121,6 +2121,7 @@ async def call_main_llm_stream(
     private_logging: bool = False,
     first_substantive_timeout_seconds: Optional[float] = None,
     allowed_server_ids: Optional[set[str]] = None,
+    blocked_server_ids: frozenset[str] = frozenset(),
     server_region_preference: str = "eu",
     on_reasoning_dispatch: Optional[Callable[[], Awaitable[None]]] = None,
     prefer_instant_voice: bool = False,
@@ -2265,6 +2266,12 @@ async def call_main_llm_stream(
         servers_to_try = self_host_routes.permit_then_adapt(
             original_model_id, servers_to_try, allowed_server_ids, log_prefix,
         )
+    if blocked_server_ids:
+        # Check the final hosting routes, including implicit fallbacks and
+        # routes adapted for a self-hosted deployment.
+        servers_to_try = [
+            route for route in servers_to_try if route.split("/", 1)[0] not in blocked_server_ids
+        ]
     if not servers_to_try:
         raise AllServersFailedError(original_model_id, [], "No permitted hosting route is available")
     if failed_servers_in_turn:
