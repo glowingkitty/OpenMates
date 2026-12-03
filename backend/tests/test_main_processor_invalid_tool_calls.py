@@ -1184,6 +1184,11 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
             "arguments": arguments,
         }], ["The file still needs a retry."]],
         cache_service=cache, directus_service=directus,
+        base_instructions={
+            "base_code_block_instruction": "FORMATTING_GUIDE_RENDER_CODE",
+            "base_document_generation_instruction": "FORMATTING_GUIDE_RENDER_DOCUMENT",
+            "base_ethics_instruction": "PRESERVE_ETHICS_REQUIREMENTS",
+        },
         request_overrides={
             "client_capabilities": ["project_file_jobs"], "active_project_focus": None,
             "recovery_task_id": "task-1", "recovery_preflight_id": "admission-1",
@@ -1200,6 +1205,11 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
     assert "+<h1>meal plan</h1>" in sandbox.await_args.kwargs["operation_arguments"]["patch"]
     assert len(provider_calls) == (1 if committed else 2)
     assert provider_calls[0]["blocked_server_ids"] == {"openrouter"}
+    assert "PRESERVE_ETHICS_REQUIREMENTS" in provider_calls[0]["system_prompt"]
+    assert "FORMATTING_GUIDE_" not in provider_calls[0]["system_prompt"]
+    if not committed:
+        assert "FORMATTING_GUIDE_RENDER_CODE" in provider_calls[1]["system_prompt"]
+        assert "FORMATTING_GUIDE_RENDER_DOCUMENT" in provider_calls[1]["system_prompt"]
     text = "".join(chunk for chunk in output if isinstance(chunk, str))
     assert ("Updated `index.html`." if committed else "The file still needs a retry.") in text
 

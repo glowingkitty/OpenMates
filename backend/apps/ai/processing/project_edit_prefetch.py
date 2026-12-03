@@ -283,10 +283,10 @@ def closed_project_edit_path(content: object, focus: dict[str, Any]) -> str | No
     return hit["path"] if hit and named_edit_path(prompt) == hit["path"] else None
 
 
-def confirmed_named_edit_path(
-    request: Any, focus: dict[str, Any], result: dict[str, Any], *, log_prefix: str = "",
+def named_edit_completion_path(
+    request: Any, focus: dict[str, Any], *, log_prefix: str = "",
 ) -> str | None:
-    """A closed named-file edit can acknowledge the durable commit directly."""
+    """Return the bounded hosted-edit intent eligible for local completion."""
     if getattr(request, "project_focus_documents", None) or getattr(request, "project_context_documents", None):
         logger.info("%s [project_edit] continuation_reason=project_documents", log_prefix)
         return None
@@ -304,6 +304,15 @@ def confirmed_named_edit_path(
     path = warm_project_edit_path({**admitted, "active_project_focus": focus})
     if not path:
         logger.info("%s [project_edit] continuation_reason=turn_outside_named_edit_route", log_prefix)
+    return path
+
+
+def confirmed_named_edit_path(
+    request: Any, focus: dict[str, Any], result: dict[str, Any], *, log_prefix: str = "",
+) -> str | None:
+    """A closed named-file edit can acknowledge the durable commit directly."""
+    path = named_edit_completion_path(request, focus, log_prefix=log_prefix)
+    if not path:
         return None
     if result.get("status") != "completed" or result.get("path") != path:
         logger.info("%s [project_edit] continuation_reason=nonmatching_file_result", log_prefix)

@@ -564,6 +564,22 @@ def _without_optional_fact_format_sections(
     )
 
 
+def _without_optional_project_edit_formatting(
+    system_prompt: str, prompt_parts: list[str], base_instructions: dict[str, Any],
+) -> str:
+    """Omit known formatting sections when the first call uses the file tool."""
+    retained, _ = _without_optional_fact_format_sections(prompt_parts, [], base_instructions)
+    retained_ids = {id(part) for part in retained}
+    for part in prompt_parts:
+        if id(part) in retained_ids:
+            continue
+        section = f"\n\n{part}\n\n"
+        # Preserve text later added by a private guide or a changed Focus.
+        if system_prompt.count(section) == 1:
+            system_prompt = system_prompt.replace(section, "\n\n", 1)
+    return system_prompt
+
+
 def _trusted_focus_override(overrides: UserOverrides | None, focus_id: str) -> bool:
     if overrides and overrides.plan_requested and focus_id in PLANNER_FOCUS_IDS:
         return True  # @plan is explicit consent for whichever planner preprocessing resolved.
@@ -7552,6 +7568,18 @@ async def handle_main_processing(
         # Build system prompt for this iteration
         # Inject budget warning if we've exceeded the soft limit
         iteration_system_prompt = answer_recovery_system_prompt if force_no_tools else full_system_prompt
+        edit_prompt_trimmed = False
+        if (iteration == 0 and not force_no_tools and prefetched_edit and active_project_focus
+                and not pending_direction):
+            from backend.apps.ai.processing.project_edit_prefetch import named_edit_completion_path
+
+            if named_edit_completion_path(request_data, active_project_focus, log_prefix=log_prefix) == prefetched_edit.path:
+                iteration_system_prompt = _without_optional_project_edit_formatting(
+                    iteration_system_prompt, prompt_parts, base_instructions,
+                )
+                omitted_chars = len(full_system_prompt) - len(iteration_system_prompt)
+                edit_prompt_trimmed = omitted_chars > 0
+                logger.info("%s [project_edit] stage=prompt_formatting omitted_chars=%d", log_prefix, omitted_chars)
         if budget_warning_injected:
             if follow_up_suggestions_enabled:
                 budget_guidance = (
@@ -7823,6 +7851,9 @@ async def handle_main_processing(
                     and not iteration_system_prompt.endswith(COMPOSER_FOLLOWUP_OUTPUT_REMINDER)
                 ):
                     iteration_system_prompt += "\n\n" + COMPOSER_FOLLOWUP_OUTPUT_REMINDER
+                iteration_cache_prefix = cacheable_system_prefix
+                if edit_prompt_trimmed and not iteration_system_prompt.startswith(iteration_cache_prefix):
+                    iteration_cache_prefix = ""
                 native_prepared_context = None
                 reservation_system_prompt = iteration_system_prompt
                 reservation_history = current_message_history
@@ -7847,7 +7878,7 @@ async def handle_main_processing(
                     native_route and current_model_index == 0 and not answer_recovery.active
                     # Answer-only recovery replaces the provider transcript
                     # and is excluded by the answer_recovery.active guard.
-                    and cacheable_system_prefix
+                    and iteration_cache_prefix
                     and len(current_message_history) >= len(request_data.message_history)
                     and sanitize_text_simple(iteration_system_prompt) == iteration_system_prompt
                 ):
@@ -7862,7 +7893,7 @@ async def handle_main_processing(
                                     native_prior_state, model_id=current_model_id,
                                     server_model_id=native_server_model,
                                     provider_prefix=native_host,
-                                    cacheable_system_prefix=cacheable_system_prefix,
+                                    cacheable_system_prefix=iteration_cache_prefix,
                                     visible_history=request_data.message_history,
                                     new_user_message=new_user_message,
                                 ) if native_prior_state else None
@@ -7871,9 +7902,9 @@ async def handle_main_processing(
                                 native_state = new_native_segment(
                                     model_id=current_model_id, server_model_id=native_server_model,
                                     provider_prefix=native_host,
-                                    cacheable_system_prefix=cacheable_system_prefix,
+                                    cacheable_system_prefix=iteration_cache_prefix,
                                     selected_tools=iteration_tools or [],
-                                    messages=[{"role": "system", "content": cacheable_system_prefix},
+                                    messages=[{"role": "system", "content": iteration_cache_prefix},
                                               *_transform_message_history_for_llm(current_message_history)],
                                     visible_history=request_data.message_history,
                                 )
@@ -7947,7 +7978,7 @@ async def handle_main_processing(
                     native_admission_reason = (
                         "fallback_model" if current_model_index != 0 else
                         "answer_recovery" if answer_recovery.active else
-                        "prefix_empty" if not cacheable_system_prefix else
+                        "prefix_empty" if not iteration_cache_prefix else
                         "history_truncated" if len(current_message_history) < len(request_data.message_history) else
                         "prompt_sanitized"
                     )
@@ -8054,7 +8085,7 @@ async def handle_main_processing(
                             answer_recovery.active or force_no_tools or tool_inference_iterations > 0
                         ),
                         stop_after_provider_failure=bool(getattr(request_data, "is_anonymous", False)),
-                        cacheable_system_prefix=cacheable_system_prefix or None,
+                        cacheable_system_prefix=iteration_cache_prefix or None,
                         prompt_cache_key=_mistral_prompt_cache_key(request_data),
                         pre_dispatch_admission=admit_actual_provider,
                         customer_cache_pricing_enabled=_customer_cache_pricing_scope(request_data),
