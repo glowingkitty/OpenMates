@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. Tests exercise authorized context reads.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 
@@ -131,6 +132,33 @@ describe('encrypted private Rule transport', () => {
       .rejects.toThrow('rule_project_activation_required');
     expect(initialFocus).toHaveBeenCalledTimes(1);
     expect(mocks.activeFocus).toHaveBeenCalledTimes(1);
+    expect(mocks.readHead).not.toHaveBeenCalled();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=app-memories.selection.source-scoped,projects.focus.default-owned
+  it('overlaps a same-activation check with the inventory and still checks Focus before reading a body', async () => {
+    const admitted = { ...focus, focus_id: 'default', activation_id: 'activation-1', activated_at: 1 } as const;
+    let confirm!: (value: typeof admitted) => void;
+    mocks.activeFocus.mockResolvedValue(admitted).mockImplementationOnce(() => new Promise(resolve => { confirm = resolve; }));
+    const pending = collectCustomRuleDocuments({ chatId: 'chat-1', initialFocus: async () => admitted });
+    await vi.waitFor(() => {
+      expect(mocks.activeFocus).toHaveBeenCalledExactlyOnceWith('chat-1');
+      expect(mocks.contents).toHaveBeenCalledTimes(1);
+      expect(mocks.settings).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.readHead).not.toHaveBeenCalled();
+    confirm(admitted);
+    expect(await pending).toEqual([expect.objectContaining({ id: 'project-rule-id', document: guide })]);
+    expect(mocks.activeFocus).toHaveBeenCalledTimes(3);
+    expect(mocks.readHead).toHaveBeenCalledTimes(1);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=app-memories.selection.source-scoped,projects.focus.default-owned
+  it('does not read a body if the Project is still selected under a different activation', async () => {
+    const before = { ...focus, focus_id: 'default', activation_id: 'activation-1', activated_at: 1 } as const;
+    mocks.activeFocus.mockResolvedValue({ ...before, activation_id: 'activation-2' });
+    await expect(collectCustomRuleDocuments({ chatId: 'chat-1', initialFocus: async () => before }))
+      .rejects.toThrow('rule_project_activation_required');
     expect(mocks.readHead).not.toHaveBeenCalled();
   });
 
