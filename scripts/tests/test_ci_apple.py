@@ -44,6 +44,20 @@ def test_apple_ui_plan_runs_exactly_the_selected_tests_serially():
     assert "OTHER_SWIFT_FLAGS=$(inherited) -DOPENMATES_CORE_TEST_SUPPORT" in build
 
 
+def test_keychain_cases_share_signed_simulator_products_only_with_each_other():
+    guest = [ci_apple.LIVE_GUEST_SEND_SPEC]
+    keychain = [f"{ci_apple.KEYCHAIN_SHARING_SPEC}/testSyntheticItemIsReadableThroughExplicitSharedGroupAndHelper"]
+    for mode, specs in (("apple-ui", guest), ("apple-unit", keychain)):
+        plan = ci_apple.xcode_plan(mode, Path("/out"), specs)
+        build = next(cmd for name, cmd, _, _ in plan if name == ci_apple.BUILD_STEP)
+        assert "CODE_SIGNING_ALLOWED=YES" in build
+        assert "CODE_SIGN_IDENTITY=-" in build
+    signed_build = ci_apple.build_identity("apple-ui", guest)
+    assert signed_build == ci_apple.build_identity("apple-unit", keychain)
+    assert signed_build == ci_apple.build_identity("apple-unit", [ci_apple.KEYCHAIN_SHARING_SPEC])
+    assert signed_build != ci_apple.build_identity("apple-ui", ["OpenMatesUITests/A"])
+
+
 def test_focused_ui_runs_keep_passing_recordings_before_the_tests():
     plan = ci_apple.xcode_plan("apple-ui", Path("/out"), ["OpenMatesUITests/A"])
     names = [step[0] for step in plan]

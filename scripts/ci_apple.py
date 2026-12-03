@@ -72,6 +72,11 @@ MAX_UI_SPECS = 40
 MAX_RECORDED_UI_SPECS = 12
 KEEP_RECORDINGS_STEP = "keep screen recordings of passing tests"
 SIGN_MAC_STARTUP_STEP = "sign the private macOS startup test app"
+LIVE_GUEST_SEND_SPEC = (
+    "OpenMatesUITests/ChatFlowRealAccountUITests/"
+    "testSignedOutAnonymousWelcomePromptCreatesChatAndReceivesAssistantResponse"
+)
+KEYCHAIN_SHARING_SPEC = "OpenMatesTests/KeychainSharingTests"
 RECORDED_XCTESTRUN = "OpenMates_recorded.xctestrun"
 # Attachment lifetimes in an .xctestrun: system attachments and, separately, the automatic
 # UI-test screen capture ("On, and keep all" in a test plan).
@@ -301,9 +306,16 @@ def xcode_plan(
         shared += ["-configuration", "Debug"]
     # The script phases (OpenMatesCore, LocalModelBridge) run cargo and read repository
     # files, which Xcode's script sandbox denies; the TestFlight build passes the same override.
-    signing = ["CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"] if benchmark else [
-        "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=",
-    ]
+    # These simulator cases must exercise the app's normal Keychain group.
+    # Ad-hoc signing supplies simulator entitlements without a distribution identity.
+    keychain_test = LIVE_GUEST_SEND_SPEC in specs or any(
+        spec == KEYCHAIN_SHARING_SPEC or spec.startswith(f"{KEYCHAIN_SHARING_SPEC}/") for spec in specs
+    )
+    signing = (
+        ["CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"]
+        if benchmark or keychain_test
+        else ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY="]
+    )
     settings = [*signing, "ENABLE_USER_SCRIPT_SANDBOXING=NO"]
     # The runner and its simulators are arm64. Without this the embedded Watch app is also
     # built for the x86_64 simulator, whose Rust core is a tier-3 build-std build (about
