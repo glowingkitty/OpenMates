@@ -18,11 +18,15 @@ scope:
   - Extract searchable document text with page, paragraph, cell or slide locations. Persist explicitly requested derivations beside the encrypted source.
   - Allow bounded read-only cloud analysis with no egress, credentials or writeback. Machine analysis also needs a read-only preset and routine Jev verdict.
   - Checkpoint fetched working state as one project-key-derived ciphertext bundle and delete the VM after 5–10 idle minutes. Restore in a new VM with a fresh sealed device grant, checking current heads before use.
+  - Admit an explicit Project activation with the user turn in the shared Rust send path. Continue inferred Focus selection on the original turn and prewarm eligible cloud sandboxes in the background.
+  - Exclude Projects marked mention-only from automatic title and summary disclosure while preserving explicit activation and existing permission checks.
+  - Verify Project upload behavior with environment-scoped storage on the existing shared upload service.
   out:
   - Machine-file sync to OpenMates.
   - Automatic transcription and OCR.
   - E2B native pause or snapshots.
-  - Production deployment or merge of the release PR.
+  - Production application rollout or merge of the release PR. Keep the existing shared upload service.
+  - A dedicated shortcut for already-focused edits until the single-send results are measured and reviewed.
 scenarios:
 - id: S-1
   title: Create and edit on Cloud or a connected machine
@@ -64,4 +68,8 @@ acceptance_criteria:
 - id: AC-5
   scenario: S-4
   text: Prove Files placement, title search, revision history and exact approval in the web client.
+  required: true
+- id: AC-6
+  scenario: S-1
+  text: Verify first-edit latency after combining Project activation and chat admission, including retry and owner scope. Verify mention-only metadata stays off the automatic routing path in web and CLI.
   required: true

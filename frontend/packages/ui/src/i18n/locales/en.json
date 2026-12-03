@@ -18329,7 +18329,7 @@
       "text": "Manage Rule guides"
     },
     "auto_selection_description": {
-      "text": "When off, inferred Project mentions do not activate focus. A direct Project mention can still activate it."
+      "text": "When off, the assistant cannot use this Project's title or summary to select it. Mention it with @ when you want to use it."
     },
     "focus_activation_policy_label": {
       "text": "Inferred Project focus"

@@ -742,9 +742,11 @@ assertions:
   - examples.project_task_sync
 - id: projects.focus.auto-selection-setting
   type: behavior
-  must: Project auto-selection defaults to enabled and is configurable per Project through web and CLI settings. Disabled
-    Projects cannot be automatically shortlisted or activated; a current structured Project mention remains available under
-    existing access checks. Existing Projects receive the same default without weakening client encryption.
+  must: Project auto-selection defaults to enabled and is configurable per Project through web and CLI settings. Eligible
+    Projects make their titles and summaries available to the preprocessor for automatic selection. When disabled, the title
+    and summary stay out of automatic routing and the Project cannot be shortlisted or activated automatically. A current
+    structured Project mention remains available under existing access checks. Existing Projects receive the same default
+    without weakening client encryption.
   depends_on:
   - examples.focus_auto_selection
 - id: projects.files.search-result-lifecycle

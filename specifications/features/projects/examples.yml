@@ -817,8 +817,8 @@ focus_auto_selection:
   - projects.focus.auto-selection-setting
   given: Harbor has the default enabled setting, and Alice turns it off in web Project settings.
   when: A later CLI/chat request discusses Harbor without mentioning it, then Alice explicitly selects @Harbor.
-  then: No automatic proposal is made while disabled. The setting is visible in CLI settings and the explicit mention activates
-    its permitted Project Focus.
+  then: The preprocessor receives no Harbor title or summary from the Project directory and makes no automatic proposal.
+    The setting is visible in CLI settings and the explicit mention activates its permitted Project Focus.
 - id: three-project-modes
   assertion_ids:
   - projects.focus.auto-selection-setting

@@ -11,8 +11,8 @@ manage_rules:
   en: Manage Rule guides
   verified_by_human: []
 auto_selection_description:
-  context: Explain automatic Project focus countdown and manual mention access
-  en: When off, inferred Project mentions do not activate focus. A direct Project mention can still activate it.
+  context: Explain which Project metadata is available for automatic selection
+  en: When off, the assistant cannot use this Project's title or summary to select it. Mention it with @ when you want to use it.
   verified_by_human: []
 focus_activation_policy_label:
   context: Label for the inferred Project focus activation setting

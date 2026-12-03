@@ -138174,7 +138174,7 @@ assertions:
     direct_tests:
     - &id17506
       path: backend/tests/test_project_focus_requests.py
-      line: 165
+      line: 163
       name: test_countdown_deadline_is_authoritative_and_separate_from_expiry
       surface: rest_api
     - &id17509
@@ -166572,7 +166572,7 @@ assertions:
     current_direct_proof: false
   projects.files.search-scoped:
     specification: feature.projects@2
-    fingerprint: c6816f60200a7c4069adf2f6cac0ca49fde443921f6c64d27b75ef898ef0a727
+    fingerprint: be7d707eb738c6b0131761ce9a1df4adf0c9aa4e0ec1812890988f959ea9293e
     direct_tests: []
     supporting_tests:
     - &id21041
@@ -166927,7 +166927,7 @@ assertions:
     current_direct_proof: false
   projects.files.search-consistent:
     specification: feature.projects@2
-    fingerprint: 216c183a5e1bfff2e52bf60b33e49e75aa652ef066b288bb6e06d4e78ada9be6
+    fingerprint: a2cd835cf4e3e9ff7b21c93765c18429656c4fb558ebff172b389a7bda70013e
     direct_tests:
     - &id21090
       path: frontend/apps/web_app/tests/projects-readme-focus.spec.ts
@@ -167344,7 +167344,7 @@ assertions:
     current_direct_proof: false
   projects.files.executor-wait:
     specification: feature.projects@2
-    fingerprint: 34e9ad53a96ee08b81863c40f2f705352d1a1bf7bf060b71f4f835fa6948870b
+    fingerprint: d7d35199210a93c674e92ded8d125877a7d44ac52c2f0983ddcdfb6290bb5d04
     direct_tests: []
     supporting_tests:
     - &id21137
@@ -167435,7 +167435,7 @@ assertions:
     current_direct_proof: false
   projects.files.executor-answers:
     specification: feature.projects@2
-    fingerprint: 7e7cf8f73728a56c5e0690fcd61457b9ece65ebae3240c66c13d35fafb71997d
+    fingerprint: fb666a6fbc5d135dbd4aa0c3c197c90eca3e86ad5fc6ac50c12ba61f89c779de
     direct_tests: []
     supporting_tests:
     - &id21148
@@ -167461,7 +167461,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-deadlines:
     specification: feature.projects@2
-    fingerprint: 1f1d776547eb6f7d8a9d820b0fe1b855603a6633e0c82b8db6ccaa20c01dbeff
+    fingerprint: a3621fc038eb4cfbab19386927ede9b11333bf535b117b1db1e4486df4ca5940
     direct_tests: []
     supporting_tests:
     - &id21150
@@ -167531,7 +167531,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-email:
     specification: feature.projects@2
-    fingerprint: ed3b5bd1fd03535fef8cdbe627d386dcec519060afbd7a7a9b0704170a2f6ad9
+    fingerprint: 79e281b3d920319a61325de272aaec75daf31fae9939e768345ebe7a65654e65
     direct_tests: []
     supporting_tests:
     - &id21158
@@ -167587,7 +167587,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-expiry:
     specification: feature.projects@2
-    fingerprint: 153df3a8c999d8962da239af8df390af35dc298e36cf2780a0ec377f9420eb67
+    fingerprint: 25885e66eaa1146251f9e143645606248d6036a05db237e16073fd9361f7f7bf
     direct_tests: []
     supporting_tests:
     - &id21164
@@ -167612,7 +167612,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-result-reconciliation:
     specification: feature.projects@2
-    fingerprint: 37365622b29e186d242ea607c942ef2594ff8452b860e5c6ac90475048126c65
+    fingerprint: ecc0601e9731c778c62fc884e8f0961a3897b9d8e0e2f4c649d710daf862f7d9
     direct_tests: []
     supporting_tests:
     - &id21166
@@ -167654,7 +167654,7 @@ assertions:
     current_direct_proof: false
   projects.files.short-write-turn:
     specification: feature.projects@2
-    fingerprint: 9f1dea9eb8c2218b120d1f9bf59f440ef88bf5bff2a76803d38f7cb99bbc1036
+    fingerprint: 48605f2bc838922cf12ef725b0f40eed3aa175b01d1ffc1bfbd01dbdaa50e46e
     direct_tests: []
     supporting_tests:
     - &id21170
@@ -167672,7 +167672,7 @@ assertions:
     current_direct_proof: false
   projects.files.hosted-ciphertext-commit:
     specification: feature.projects@2
-    fingerprint: 6bd876fb6139135115eec55df4da03fe61986d02ef27558704c2e740f8f6fa2e
+    fingerprint: ba20ddb269c218d25999ca227f854c4ec93d38bfe4a01771c8a568005b66e504
     direct_tests:
     - &id21180
       path: backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
@@ -168066,7 +168066,7 @@ assertions:
     current_direct_proof: false
   projects.files.no-server-decryption-authority:
     specification: feature.projects@2
-    fingerprint: 4cf439b9dc367cd775ab79974ff4b78741892bd53f8d8c378f95ff87f079543c
+    fingerprint: 5e3b352e0312d687474808e5e175316fac5ecbe2a1f142af9dd0b7bc7e2debb9
     direct_tests:
     - &id21234
       path: backend/tests/test_embed_version_routes.py
@@ -168618,7 +168618,7 @@ assertions:
     current_direct_proof: false
   projects.files.commit-replay:
     specification: feature.projects@2
-    fingerprint: 9399d281fa69400392f6ccb0f0ec2f98d8cf71e7a25c08993b4bf73b23fdfc8c
+    fingerprint: dfc8f3c766d58a50b63b5c8728972ffc7143127fdce4254a8ab7a4335568058e
     direct_tests:
     - &id21298
       path: backend/tests/test_embed_version_routes.py
@@ -168693,7 +168693,7 @@ assertions:
     current_direct_proof: false
   projects.files.expected-base:
     specification: feature.projects@2
-    fingerprint: cf94b621cf9998fa364e0a34827d6f4781c9f339151c5123ecd9f560f605ffdb
+    fingerprint: 110d99d724ebb513bcd271e301ecbce9d03967b67b62e37dc5cb87133e36dd70
     direct_tests:
     - &id21306
       path: frontend/apps/web_app/tests/cli-native-remote-access-host.spec.ts
@@ -168801,7 +168801,7 @@ assertions:
     current_direct_proof: false
   projects.files.exact-patch:
     specification: feature.projects@2
-    fingerprint: 74de32bc7d07b00dd00f29959282cd3846b1141b8aac067a280ede03e5b82053
+    fingerprint: 11d77993188d25c1b5b16c6e436af4dce5842764364ad471a61891a4f873e6cc
     direct_tests:
     - &id21318
       path: frontend/apps/web_app/tests/cli-project-file-chat.spec.ts
@@ -168940,7 +168940,7 @@ assertions:
     current_direct_proof: false
   projects.files.automatic-recovery:
     specification: feature.projects@2
-    fingerprint: fc13f7cdf946540c87a62476a409f3c60a25a76cf05857a850ba1283cc495e41
+    fingerprint: 23509d3c6e05f7d489a95294ad11c66e0d8d450337fb78be057e847eca666e8e
     direct_tests: []
     supporting_tests:
     - &id21331
@@ -168958,7 +168958,7 @@ assertions:
     current_direct_proof: false
   projects.files.conflict-decision:
     specification: feature.projects@2
-    fingerprint: c9547d6d212aa684c8b94dc5a7e662e3bb9b6ddff0ef46e2de7b0f5d9e336f3f
+    fingerprint: d1eca84671f61421ae34bd1acbd344f31e0280720dda784dc2509cbea35eb521
     direct_tests: []
     supporting_tests:
     - &id21332
@@ -168976,7 +168976,7 @@ assertions:
     current_direct_proof: false
   projects.files.recovery-authorization:
     specification: feature.projects@2
-    fingerprint: 84879a5a30683349ab92479c4ec91caa7a53103ba0426971c870c405743f01ce
+    fingerprint: 71efc1f32418c4b31baf8efe7312e1aeb451993772eba88dacef789cb38cdbf2
     direct_tests:
     - &id21333
       path: backend/tests/test_embed_version_routes.py
@@ -169026,7 +169026,7 @@ assertions:
     current_direct_proof: false
   projects.files.concurrent-chat-safety:
     specification: feature.projects@2
-    fingerprint: 3869d196eaa0e1a4ad9c69153b9ce2cbaf223b8561147ece90767194e089d87e
+    fingerprint: 9a70a9a46ec1ac86f0548128f201ab90d0333a481c4905559c58472c9315f8ff
     direct_tests:
     - &id21338
       path: backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
@@ -169266,7 +169266,7 @@ assertions:
     current_direct_proof: false
   projects.files.write-policy-setup:
     specification: feature.projects@2
-    fingerprint: 4f5876e600b7eb1141d66480c2044505e580dee3a270a7737570477208da30d0
+    fingerprint: aa8d3a0503bc47f1dd41dc4126e0719c6c50c3eb95d310262e618859bc05f8d2
     direct_tests:
     - &id21371
       path: backend/tests/test_project_write_authorization.py
@@ -169405,7 +169405,7 @@ assertions:
     current_direct_proof: false
   projects.files.write-policy-enforcement:
     specification: feature.projects@2
-    fingerprint: 4864d8b662c03bab82fe01697f3cea8a114ea65a8aee99c9013736477ae33b63
+    fingerprint: 3229021f4acda8e5e24895d8823f9d44dba16f11f8b4daa568a482bdf2f9484e
     direct_tests:
     - &id21387
       path: backend/tests/test_commit_embed_revision_handler.py
@@ -169683,7 +169683,7 @@ assertions:
     current_direct_proof: false
   projects.focus.default-owned:
     specification: feature.projects@2
-    fingerprint: 5ec42a755ff045e2dd8d45e7f63923caf8c6bd0b623d59f13adcc13ff2260b33
+    fingerprint: 863b246cf822861d5109fce496e42dffde5d606261e16884f8c25394dae16b77
     direct_tests:
     - &id21420
       path: backend/tests/test_project_write_authorization.py
@@ -169840,7 +169840,7 @@ assertions:
     current_direct_proof: false
   projects.focus.existing-instructions:
     specification: feature.projects@2
-    fingerprint: ddb9c900ca854bd0825bd0f6a16987b9d268f524ad176874a5ccd5d240ab1b68
+    fingerprint: 0c40202d4c7e4f07bfd8c7fbe6305c91a29b89835bfcd826173d05108b95ba8d
     direct_tests: []
     supporting_tests:
     - &id21438
@@ -169882,7 +169882,7 @@ assertions:
     current_direct_proof: false
   projects.focus.mention-activation:
     specification: feature.projects@2
-    fingerprint: e3a8ea0a92173302e96f525f9f462720cf88e7be5fa98fea1260c2d07352437c
+    fingerprint: 6a9a6cbf01c08f49be7516553ab856f1c971b43107b2655a039cad7d593b4ae4
     direct_tests:
     - &id21446
       path: frontend/apps/web_app/tests/projects-chat-file-executor.spec.ts
@@ -169936,7 +169936,7 @@ assertions:
     current_direct_proof: false
   projects.focus.inferred-consent:
     specification: feature.projects@2
-    fingerprint: b7a790531bae827ab99146c070a9738ed88f533421a7b189b52e41fc36e42947
+    fingerprint: 86c191935c4ab23a07f41c08e4e59ea807323cffa2e23148b36ba2ea3c624e71
     direct_tests:
     - &id21488
       path: backend/tests/test_project_focus_requests.py
@@ -169945,42 +169945,42 @@ assertions:
       surface: rest_api
     - &id21489
       path: backend/tests/test_project_focus_requests.py
-      line: 134
+      line: 132
       name: test_request_validation_checks_current_permissions_without_activating
       surface: rest_api
     - &id21490
       path: backend/tests/test_project_focus_requests.py
-      line: 143
+      line: 141
       name: test_stale_or_unauthorized_request_cannot_activate
       surface: rest_api
     - &id21491
       path: backend/tests/test_project_focus_requests.py
-      line: 165
+      line: 163
       name: test_countdown_deadline_is_authoritative_and_separate_from_expiry
       surface: rest_api
     - &id21492
       path: backend/tests/test_project_focus_requests.py
-      line: 199
+      line: 198
       name: test_policy_is_owner_authoritative_and_legacy_false_stays_disabled
       surface: rest_api
     - &id21493
       path: backend/tests/test_project_focus_requests.py
-      line: 215
+      line: 218
       name: test_approval_policy_requires_explicit_marker_and_rechecks_current_setting
       surface: rest_api
     - &id21498
       path: backend/tests/test_project_focus_requests.py
-      line: 299
+      line: 302
       name: test_routing_candidate_lookup_is_fresh_bounded_and_owner_scoped
       surface: rest_api
     - &id21499
       path: backend/tests/test_project_focus_requests.py
-      line: 331
+      line: 334
       name: test_routing_candidate_lookup_rejects_invalid_input_and_db_failure
       surface: rest_api
     - &id21500
       path: backend/tests/test_project_focus_requests.py
-      line: 352
+      line: 355
       name: test_candidate_validation_preserves_order_limit_and_team_role_gate
       surface: rest_api
     - &id21508
@@ -170257,22 +170257,22 @@ assertions:
       surface: gui.web
     - &id21494
       path: backend/tests/test_project_focus_requests.py
-      line: 235
+      line: 238
       name: test_pending_event_carries_only_selected_specialist_metadata
       surface: rest_api
     - &id21495
       path: backend/tests/test_project_focus_requests.py
-      line: 246
+      line: 249
       name: test_named_project_file_request_selects_only_one_offered_eligible_project
       surface: rest_api
     - &id21496
       path: backend/tests/test_project_focus_requests.py
-      line: 280
+      line: 283
       name: test_project_read_request_survives_write_only_prohibition
       surface: rest_api
     - &id21497
       path: backend/tests/test_project_focus_requests.py
-      line: 287
+      line: 290
       name: test_legacy_unscoped_project_search_is_hidden_from_model_tools
       surface: rest_api
     - &id21501
@@ -170503,7 +170503,7 @@ assertions:
     current_direct_proof: false
   projects.focus.mention-history:
     specification: feature.projects@2
-    fingerprint: 2e824b86e925296f84e61e7d91a209a4b356e7868084e35a668f92cbaa65d715
+    fingerprint: 3bf09ed078e415de62f14abe198d5c6d9ecc10ac8e0af9e6b8ffd79fe1cb728e
     direct_tests:
     - &id21525
       path: frontend/apps/web_app/tests/projects-chat-file-executor.spec.ts
@@ -170522,7 +170522,7 @@ assertions:
     current_direct_proof: false
   projects.focus.specialists-at-start:
     specification: feature.projects@2
-    fingerprint: d8e9202f7207ffa06d951a8a4fe509e3dc0934615ae5bd333f6300c63099f6f4
+    fingerprint: 3685ecc8a5d1ce6c6c9348c21c0a766319d447b0296c6ee6adb868cc45978439
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -170530,7 +170530,7 @@ assertions:
     current_direct_proof: false
   projects.files.chat-focus-required:
     specification: feature.projects@2
-    fingerprint: e334188852c68e1fb3301714b68bc9380a82bd42a34169e98765e5f178bd428f
+    fingerprint: 016d00d8c2018203c4d19085ad04ba1e5106a0417a71a9e05c9c3642710051a8
     direct_tests:
     - &id21526
       path: backend/tests/test_commit_embed_revision_handler.py
@@ -173431,7 +173431,7 @@ assertions:
     current_direct_proof: false
   projects.surface.semantic-parity:
     specification: feature.projects@2
-    fingerprint: 44533cf3b10af1422b28a27484ebcf7b1b31f7e442dab30d9d92246e3f1592da
+    fingerprint: e5f89508edc13fa32f8b730095dacb49ad32045549fc8fdea16b1d3000cf94ff
     direct_tests:
     - &id21942
       path: frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
@@ -174585,7 +174585,7 @@ assertions:
     current_direct_proof: false
   projects.focus.auto-selection-setting:
     specification: feature.projects@2
-    fingerprint: 898dc0723a611f2cf13eee7c4a432b6dc2837946b5a9221b83ca5db6a75902f6
+    fingerprint: 1f3c7d77e0ebb7617b3ed883c37b0fe839a40cacc4a2396e0c2fc4e06a32a36f
     direct_tests:
     - &id22044
       path: backend/tests/test_project_focus_requests.py
@@ -174595,16 +174595,16 @@ assertions:
     - &id22045
       path: backend/tests/test_project_focus_requests.py
       line: 97
-      name: test_forty_project_candidates_use_one_settings_query_and_preserve_disabled
+      name: test_forty_project_candidates_use_one_settings_query_and_omit_disabled_metadata
       surface: rest_api
     - &id22046
       path: backend/tests/test_project_focus_requests.py
-      line: 183
+      line: 181
       name: test_auto_selection_uses_owner_settings_and_bounded_metadata
       surface: rest_api
     - &id22047
       path: backend/tests/test_project_focus_requests.py
-      line: 199
+      line: 198
       name: test_policy_is_owner_authoritative_and_legacy_false_stays_disabled
       surface: rest_api
     - &id22048

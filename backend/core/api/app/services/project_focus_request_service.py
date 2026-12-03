@@ -137,7 +137,7 @@ async def validated_project_candidates(
                 candidate["auto_selection"] = not settings or settings.get("auto_selection") is not False
                 candidate["focus_activation_policy"] = project_focus_activation_policy(settings)
         await asyncio.gather(*(load_preference(candidate) for candidate in result))
-    return result
+    return [candidate for candidate in result if candidate["auto_selection"]]
 
 
 class ProjectFocusRequestService:
