@@ -60,6 +60,8 @@ from pathlib import Path
 ALL = "all"
 RUST_TOOLCHAIN = "1.98.1"
 SIMULATOR = "iPhone 17"
+# Hosted simulator data migration can occupy more than three minutes before XCUITest starts.
+PINNED_SIMULATOR_BOOT_TIMEOUT = 360
 UNIT_TARGET = "OpenMatesTests"
 UNIT_SPEC = re.compile(r"OpenMatesTests(?:/[A-Za-z_][A-Za-z0-9_]*){0,2}")
 UI_SPEC = re.compile(r"OpenMatesUITests(?:/[A-Za-z_][A-Za-z0-9_]*){1,2}")
@@ -596,7 +598,8 @@ def capture_private_voice_log(command: list[str], samples: Path):
     if not destination.startswith(prefix):
         raise ValueError("Private voice testing requires a pinned simulator")
     simulator = destination.removeprefix(prefix)
-    subprocess.run(["xcrun", "simctl", "bootstatus", simulator, "-b"], check=True, timeout=180)
+    subprocess.run(["xcrun", "simctl", "bootstatus", simulator, "-b"],
+                   check=True, timeout=PINNED_SIMULATOR_BOOT_TIMEOUT)
     with capture_simulator_app_log(simulator, "voice_call", samples / "voice-call.log"):
         yield
 
@@ -717,7 +720,8 @@ def run_private_paired_apple_lane(root: Path, out: Path, results: list[dict], cr
     watch_plan = xcode_plan("apple-ui", watch_out, [LIVE_DEV_WATCH_SPEC],
                             destination_override=f"platform=watchOS Simulator,id={watch}")
     for destination in (phone, watch):
-        subprocess.run(["xcrun", "simctl", "bootstatus", destination, "-b"], check=True, timeout=180)
+        subprocess.run(["xcrun", "simctl", "bootstatus", destination, "-b"],
+                       check=True, timeout=PINNED_SIMULATOR_BOOT_TIMEOUT)
     if execute(root, out, results, "apple-ui", [LIVE_DEV_WATCH_PHONE_SPEC], phone_plan[:-1], False, {}):
         return
     # The phone build already generated the shared design tokens and link inputs.
