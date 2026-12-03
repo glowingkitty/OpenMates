@@ -1378,25 +1378,31 @@ async function dispatchFastPersonalTurn(input: {
 		}
 	};
 	assertCurrentAdmissionScope();
-	const encryptedChatKey = await chatDB.getEncryptedChatKey(message.chat_id);
-	const chatKey = chatKeyManager.getKeySync(message.chat_id) || await chatKeyManager.getKey(message.chat_id);
+	recordSendPreparationPhase('admission_credentials_begin');
+	const [encryptedChatKey, chatKey, profile] = await Promise.all([
+		chatDB.getEncryptedChatKey(message.chat_id),
+		chatKeyManager.getKeySync(message.chat_id) || chatKeyManager.getKey(message.chat_id),
+		import("./userDB").then(({ userDB }) => userDB.getUserProfile()),
+	]);
 	if (!encryptedChatKey || !chatKey ||
 		!(await ensureChatKeySafeForWrite(message.chat_id, chatKey, "chat turn admission"))) {
 		throw new Error(`Saved chat ${message.chat_id} has no safe durable chat key.`);
 	}
-	const { userDB } = await import("./userDB");
-	const accountId = (await userDB.getUserProfile())?.user_id;
+	const accountId = profile?.user_id;
 	if (!accountId || !get(authStore).isAuthenticated) {
 		throw new Error("Durable turn admission requires an authenticated account.");
 	}
+	assertCurrentAdmissionScope();
+	recordSendPreparationPhase('admission_credentials_ready');
 	const turnId = privacyReceipt.turnId;
 	const clientContextRequestId = generateUUID();
-	const recoveryKeypair = await deriveChatCompletionRecoveryKeypair(
-		encodeBase64Url(chatKey), message.chat_id, CHAT_RECOVERY_KEY_VERSION,
-	);
-	const encryptedFields = await chatDB.getEncryptedFields(message, message.chat_id);
+	const [{ userProfile: routingProfileStore }, recoveryKeypair, encryptedFields] = await Promise.all([
+		import("../stores/userProfile"),
+		deriveChatCompletionRecoveryKeypair(encodeBase64Url(chatKey), message.chat_id, CHAT_RECOVERY_KEY_VERSION),
+		chatDB.getEncryptedFields(message, message.chat_id),
+	]);
 	if (!encryptedFields.encrypted_content) throw new Error("Durable turn admission requires encrypted user content.");
-	const { userProfile: routingProfileStore } = await import("../stores/userProfile");
+	recordSendPreparationPhase('admission_crypto_ready');
 	const inferenceRequest: Record<string, unknown> = {
 		model_routing_restrictions: RUST_SEND_PREP_BUILD
 			? await (await import("./rustCore/send/rustRoutingRestrictions")).rustModelRoutingRestrictionsForTurn(get(routingProfileStore))

@@ -264,6 +264,14 @@ async def handle_chat_turn_admit(
         return
 
     content = message.get("content")
+    if (explicit_project is None and request.get("client_context_pending") is True
+            and payload.get("team_id") is None and message.get("chat_has_title") is True
+            and isinstance(content, str)):
+        from backend.apps.ai.processing.project_edit_prefetch import named_edit_path
+
+        if named_edit_path(content):
+            logger.info("Project admission context turn=%s predecessor=%s focus_confirmed=%s",
+                        payload["turn_id"], queued_after_task_id is not None, bool(acknowledgement.get("project_focus")))
     if (explicit_project is None and payload.get("team_id") is None and not queued_after_task_id
             and acknowledgement.get("state") == "PREPARED" and request.get("client_context_pending") is True
             and message.get("chat_has_title") is True and message.get("role") == "user"
