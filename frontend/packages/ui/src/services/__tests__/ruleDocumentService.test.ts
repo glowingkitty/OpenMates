@@ -72,6 +72,31 @@ describe('encrypted private Rule transport', () => {
     expect(await collectCustomRuleDocuments({ chatId: 'chat-1' })).toEqual([]);
   });
 
+  // contract-test: supporting surface=gui.web assertions=app-memories.selection.source-scoped,app-memories.load-modes
+  it('refreshes personal Memory metadata changed while Project documents are pending', async () => {
+    let finishProject!: (rows: []) => void;
+    const projectDocuments = new Promise<[]>(resolve => { finishProject = resolve; });
+    const catalog = collectMemoryCatalog(projectDocuments);
+    try {
+      expect(mocks.decrypt).toHaveBeenCalledWith('existing-ciphertext');
+      userProfile.update(value => ({ ...value, encrypted_settings: 'updated-ciphertext' }));
+      mocks.decrypt.mockResolvedValue(JSON.stringify({ memory_documents: [] }));
+    } finally {
+      finishProject([]);
+    }
+    expect(await catalog).toEqual([]);
+    expect(mocks.decrypt).toHaveBeenCalledWith('updated-ciphertext');
+  });
+
+  // contract-test: supporting surface=gui.web assertions=app-memories.selection.source-scoped
+  it('does not re-fetch file revisions when the scoped Project contains no Memory documents', async () => {
+    mocks.activeFocus.mockResolvedValue(focus);
+    mocks.contents.mockResolvedValue({ folders: [], items: [] });
+    expect(await collectCustomRuleDocuments({ chatId: 'chat-1', projectId: 'p1' })).toEqual([]);
+    expect(mocks.contents).toHaveBeenCalledTimes(1);
+    expect(mocks.readHead).not.toHaveBeenCalled();
+  });
+
   // contract-test: supporting surface=gui.web assertions=projects.focus.default-owned,app-memories.selection.source-scoped
   it('uses one send-scoped initial focus request across all four context collectors', async () => {
     const first = mocks.activeFocus('chat-1');

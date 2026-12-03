@@ -115,7 +115,8 @@ async function addProjectContextAfterActivation(
 
 /** Metadata-only Memory catalog; a catalog failure must not block sending the message. */
 async function collectMemoryCatalogForSend(
-	projectDocuments: ReadonlyArray<import("../utils/ruleDocuments").CustomRuleDocument>,
+	projectDocuments: ReadonlyArray<import("../utils/ruleDocuments").CustomRuleDocument>
+		| Promise<ReadonlyArray<import("../utils/ruleDocuments").CustomRuleDocument>>,
 ): Promise<Array<Record<string, unknown>>> {
 	try {
 		const { collectMemoryCatalog } = await import("./ruleDocumentService");
@@ -1203,16 +1204,17 @@ async function publishPostAdmissionContext(input: {
 				const sharedFocus = getActiveProjectFocus(message.chat_id);
 				void sharedFocus.catch(() => undefined);
 				const initialFocus = async () => isV2Current() ? await sharedFocus : null;
-				const [[tasks, focusCatalog, plan, routedAccounts], [memoryDocs, focusDocs, projectDocs, designSource]] = await Promise.all([
+				const memoryDocuments = collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus });
+				const [[tasks, focusCatalog, plan, routedAccounts], [memoryDocs, memoryCatalog, focusDocs, projectDocs, designSource]] = await Promise.all([
 					selectionDetails,
 					Promise.all([
-						collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus }),
+						memoryDocuments,
+						collectMemoryCatalogForSend(memoryDocuments),
 						context.collectPrivateFocusForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
 						context.collectProjectReferenceDocuments({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
 						collectDesignSource(message.content ?? "", message.chat_id),
 					]),
 				]);
-				const memoryCatalog = await collectMemoryCatalogForSend(memoryDocs);
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
 				detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details", {
 					...identity, phase: "details",
@@ -1278,14 +1280,15 @@ async function publishPostAdmissionContext(input: {
 		const { collectCustomRuleDocuments } = await import("./ruleDocumentService");
 		const sharedFocus = getActiveProjectFocus(message.chat_id);
 		const initialFocus = async () => isCurrent() ? await sharedFocus : null;
-		const [memoryDocs, focusDocs, projectDocs, detailedAccounts, designSource] = await Promise.all([
-			collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus }),
+		const memoryDocuments = collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus });
+		const [memoryDocs, memoryCatalog, focusDocs, projectDocs, detailedAccounts, designSource] = await Promise.all([
+			memoryDocuments,
+			collectMemoryCatalogForSend(memoryDocuments),
 			context.collectPrivateFocusForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
 			context.collectProjectReferenceDocuments({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
 			accounts,
 			collectDesignSource(message.content ?? "", message.chat_id),
 		]);
-		const memoryCatalog = await collectMemoryCatalogForSend(memoryDocs);
 		if (!isCurrent()) return;
 		detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details", {
 			...identity, phase: "details",

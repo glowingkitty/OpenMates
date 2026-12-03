@@ -303,6 +303,8 @@ export async function listProjectRuleDocuments(input: { chatId: string; projectI
       item_revision: await projectItemRevision(adapter.itemsByPath.get(entry.path)!),
     });
   }
+  // An empty result has no document revision to revalidate.
+  if (!rules.length) return [];
   const current = await getProjectContents(await getProject(input.projectId, {teamId: adapter.teamId}), {teamId: adapter.teamId});
   const retained = [];
   for (const memory of rules) {
@@ -475,13 +477,20 @@ const askFirstProjectDocuments = new WeakMap<readonly CustomRuleDocument[], Cust
  * Metadata-only catalog of personal and (already collected) Project memories for a send.
  * Sent as `memory_catalog`; mention_only and out-of-window memories are never included.
  */
-export async function collectMemoryCatalog(projectDocuments: readonly CustomRuleDocument[]): Promise<MemoryCatalogEntry[]> {
+export async function collectMemoryCatalog(
+  projectDocuments: readonly CustomRuleDocument[] | Promise<readonly CustomRuleDocument[]>,
+): Promise<MemoryCatalogEntry[]> {
   if (!get(authStore).isAuthenticated || !get(userProfile).user_id) return [];
   const owner = requireOwner();
-  const personal = await listPersonalRuleDocuments();
+  const settingsRevision = get(userProfile).encrypted_settings;
+  const [earlyPersonal, documents] = await Promise.all([listPersonalRuleDocuments(), projectDocuments]);
   if (requireOwner() !== owner) return [];
+  // A concurrent privacy setting change supersedes the earlier snapshot.
+  const currentRevision = get(userProfile).encrypted_settings;
+  const personal = currentRevision === settingsRevision ? earlyPersonal : await listPersonalRuleDocuments();
+  if (requireOwner() !== owner || get(userProfile).encrypted_settings !== currentRevision) return [];
   // Personal first, then the active Project's Ask first Memories (same bounds together).
-  const project = askFirstProjectDocuments.get(projectDocuments) ?? [];
+  const project = askFirstProjectDocuments.get(documents) ?? [];
   return buildMemoryCatalog([...personal, ...project]).catalog;
 }
 
