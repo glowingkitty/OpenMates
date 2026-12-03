@@ -639,6 +639,8 @@ async def prewarm_focused_project(*, user_id: str, chat_id: str, focus: dict,
         sources = await directus_service.project.list_sources(project_id, user_id, team_id=team_id)
         if any(source.get("status") != "revoked" for source in sources):
             return
+        if not await directus_service.project.has_hosted_file(project_id, user_id, team_id=team_id):
+            return
         await ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager).prewarm(
             user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id,
             trace_id=str(focus["activation_id"]),

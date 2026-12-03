@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import re
 import time
 import uuid
@@ -144,8 +145,9 @@ class ProjectWriteAuthorizationService:
         instruction: str,
         team_id: str | None = None,
         activation_request_id: str | None = None,
+        admitted_turn: tuple[str, int] | None = None,
     ) -> dict[str, Any]:
-        await self._require_chat_access(user_id, chat_id, team_id)
+        chat = await self._require_chat_access(user_id, chat_id, team_id)
         project, _ = await self._require_project_access(user_id, project_id, team_id, write=False)
         settings = await self.directus_service.project.get_project_settings(project_id, user_id, team_id=team_id)
         expected_focus_hash = settings.get("default_focus_id_hash") if settings else None
@@ -164,7 +166,37 @@ class ProjectWriteAuthorizationService:
             "activation_id": str(uuid.uuid4()),
             "activated_at": int(time.time()),
         }
-        if activation_request_id:
+        if admitted_turn is not None:
+            turn_id, messages_version = admitted_turn
+            if project.get("archived") or chat.get("messages_v") != messages_version:
+                raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_STALE", status_code=409)
+            binding["activation_turn_id"] = turn_id
+            focus_key = self._focus_key(user_id, chat_id)
+            redis = await self.cache_service.client
+            if redis is None:
+                raise ProjectWriteAuthorizationError("PROJECT_FOCUS_CACHE_UNAVAILABLE", status_code=503)
+            raw_binding = await redis.eval(
+                """-- Bind only the newest committed explicit turn.
+                local previous = tonumber(redis.call('GET', KEYS[2]) or '0')
+                local version = tonumber(ARGV[1])
+                if previous >= version then
+                    local raw = redis.call('GET', KEYS[1])
+                    if previous == version and raw and cjson.decode(raw).activation_turn_id == ARGV[2] then
+                        return raw
+                    end
+                    return false
+                end
+                redis.call('SET', KEYS[1], ARGV[3], 'EX', ARGV[4])
+                redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[4])
+                return ARGV[3]
+                """,
+                2, focus_key, focus_key + ":admitted-version", messages_version, turn_id,
+                json.dumps(binding), PROJECT_FOCUS_TTL_SECONDS,
+            )
+            if not raw_binding:
+                raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_STALE", status_code=409)
+            binding = json.loads(raw_binding)
+        elif activation_request_id:
             from backend.core.api.app.services.project_focus_request_service import ProjectFocusRequestService, project_focus_activation_policy
             service = ProjectFocusRequestService(self.cache_service, self.directus_service)
             pending = await self.cache_service.get(service.key(user_id, chat_id) + ":" + activation_request_id)

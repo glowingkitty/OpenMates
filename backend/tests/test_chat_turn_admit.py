@@ -56,6 +56,57 @@ async def test_committed_ack_dispatches_same_turn_without_second_client_frame(ad
     assert args["payload"] == original
 
 
+# contract-test: supporting surface=rest_api assertions=projects.focus.mention-activation,chats.message.identity-idempotent
+@pytest.mark.asyncio
+async def test_project_turn_activates_after_commit_and_dispatches_without_waiting_for_prewarm(admission, monkeypatch):
+    import asyncio
+
+    from backend.core.api.app.services import project_sandbox_service
+
+    args, preflight, dispatch = admission
+    activation = {
+        "project_id": "44444444-4444-4444-8444-444444444444",
+        "focus_id": "55555555-5555-4555-8555-555555555555",
+        "instruction": "Help with the garden plan.",
+    }
+    args["payload"]["inference_request"]["explicit_project_activation"] = activation
+    args["websocket"].app = SimpleNamespace(state=SimpleNamespace())
+    release = asyncio.Event()
+    started = asyncio.Event()
+
+    async def prewarm(**kwargs):
+        started.set()
+        await release.wait()
+
+    activate = AsyncMock(return_value={**activation, "activation_id": "active", "team_id": None})
+    monkeypatch.setattr(handler, "ProjectWriteAuthorizationService", lambda *args: SimpleNamespace(activate_focus=activate))
+    monkeypatch.setattr(project_sandbox_service, "prewarm_focused_project", prewarm)
+
+    async def commit(**kwargs):
+        activate.assert_not_awaited()
+        committed = {"preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                     "committed_messages_v": 1, "state": "PREPARED"}
+        await kwargs["atomic_before_ack"](committed)
+        assert committed["project_focus"] == {
+            "project_id": activation["project_id"], "focus_id": activation["focus_id"],
+            "activation_id": "active", "team_id": None,
+        }
+        return committed
+
+    preflight.side_effect = commit
+    try:
+        await asyncio.wait_for(handler.handle_chat_turn_admit(**args), timeout=1)
+        dispatch.assert_awaited_once()
+        activate.assert_awaited_once_with(
+            user_id="owner", chat_id=args["payload"]["chat_id"], team_id=None,
+            admitted_turn=(args["payload"]["turn_id"], 1), **activation,
+        )
+        await asyncio.wait_for(started.wait(), timeout=1)
+    finally:
+        release.set()
+        await asyncio.sleep(0)
+
+
 # contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted
 @pytest.mark.asyncio
 async def test_rejected_persistence_never_dispatches(admission):

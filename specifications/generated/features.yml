@@ -17030,7 +17030,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/projectReadme.test.ts
       - backend/tests/test_project_file_references.py
       - backend/tests/test_project_focus_early_routing.py
-      unit_test_files: 38
+      unit_test_files: 39
     apple:
       status: failing
       source: tests
@@ -17119,10 +17119,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 30
+        passing: 31
         failing: 0
         not_run: 18
-        missing: 32
+        missing: 31
         counted: 80
       key_tests: []
       e2e_tests:
@@ -17133,7 +17133,7 @@ features:
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
       - backend/tests/test_project_sandbox_executor.py
-      unit_test_files: 57
+      unit_test_files: 58
     sdk_npm:
       status: not_run
       source: tests
@@ -17745,10 +17745,10 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 4
+          passing: 5
           failing: 0
           not_run: 1
-          missing: 3
+          missing: 2
           counted: 8
       sdk_npm:
         status: unverified

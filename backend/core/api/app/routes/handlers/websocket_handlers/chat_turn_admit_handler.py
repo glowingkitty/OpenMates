@@ -17,6 +17,10 @@ from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight
     handle_chat_turn_preflight,
 )
 from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError
+from backend.core.api.app.services.project_write_authorization_service import (
+    ProjectWriteAuthorizationError,
+    ProjectWriteAuthorizationService,
+)
 
 logger = logging.getLogger(__name__)
 _warm_tasks: set[asyncio.Task] = set()
@@ -89,6 +93,7 @@ async def handle_chat_turn_admit(
 ) -> None:
     request = payload.get("inference_request")
     message = request.get("message") if isinstance(request, dict) else None
+    explicit_project = None
     try:
         if payload.get("protocol_version") != 1 or not isinstance(message, dict):
             raise ValueError("Invalid admission envelope")
@@ -118,6 +123,18 @@ async def handle_chat_turn_admit(
             raise ValueError("Admission scope mismatch")
         if request.get("client_context_pending") is True:
             UUID(str(request["client_context_request_id"]))
+        if "explicit_project_activation" in request:
+            explicit_project = request["explicit_project_activation"]
+            if (
+                not isinstance(explicit_project, dict)
+                or set(explicit_project) != {"project_id", "focus_id", "instruction"}
+                or not isinstance(explicit_project["instruction"], str)
+                or not 1 <= len(explicit_project["instruction"]) <= 128_000
+            ):
+                raise ValueError("Invalid explicit Project activation")
+            for field in ("project_id", "focus_id"):
+                if str(UUID(explicit_project[field])) != explicit_project[field]:
+                    raise ValueError("Invalid Project activation identifier")
     except (KeyError, TypeError, ValueError, AttributeError):
         await websocket.send_json({"type": "error", "payload": {
             "code": "invalid_chat_turn_admission", "turn_id": payload.get("turn_id"),
@@ -155,14 +172,54 @@ async def handle_chat_turn_admit(
             # A cache hint never grants durable routing authority.
             logger.warning("Active-task hint unavailable for durable queue proof", exc_info=True)
 
+    async def activate_and_bind_before_ack(admission: dict[str, Any]) -> str | None:
+        binding = None
+        if explicit_project is not None and admission.get("state") == "LEGACY":
+            raise ChatRecoveryProtocolError(409, "project_focus_admission_unavailable")
+        if explicit_project is not None and admission.get("state") == "PREPARED":
+            version = admission.get("committed_messages_v")
+            if type(version) is not int or version < 1:
+                raise ChatRecoveryProtocolError(409, "project_focus_admission_unavailable")
+            try:
+                binding = await ProjectWriteAuthorizationService(directus_service, cache_service).activate_focus(
+                    user_id=user_id, chat_id=payload["chat_id"], team_id=payload.get("team_id"),
+                    **explicit_project, admitted_turn=(payload["turn_id"], version),
+                )
+            except ProjectWriteAuthorizationError as exc:
+                raise ChatRecoveryProtocolError(exc.status_code, "project_focus_admission_unavailable") from None
+            if len(_warm_tasks) < 32:
+                from backend.core.api.app.services.project_sandbox_service import prewarm_focused_project
+
+                task = asyncio.create_task(prewarm_focused_project(
+                    user_id=user_id, chat_id=payload["chat_id"], focus=binding,
+                    cache_service=cache_service, directus_service=directus_service,
+                    secrets_manager=getattr(websocket.app.state, "secrets_manager", None),
+                ))
+                _warm_tasks.add(task)
+                task.add_done_callback(_warm_tasks.discard)
+                task.add_done_callback(ContextAdmissionLane._capture_completion)
+        elif explicit_project is not None and admission.get("state") in {"ENQUEUED", "RUNNING"}:
+            binding = await ProjectWriteAuthorizationService(directus_service, cache_service).get_active_focus(
+                user_id=user_id, chat_id=payload["chat_id"],
+            )
+            if binding and binding.get("activation_turn_id") != payload["turn_id"]:
+                binding = None
+        if binding:
+            admission["project_focus"] = {
+                key: binding[key] for key in ("project_id", "focus_id", "activation_id", "team_id")
+            }
+        if request.get("client_context_pending") is True:
+            return await bind_atomic_context_before_ack(admission)
+        return None
+
     acknowledgement = await handle_chat_turn_preflight(
         websocket=websocket, manager=manager, directus_service=directus_service,
         user_id=user_id, user_id_hash=user_id_hash,
         device_fingerprint_hash=device_fingerprint_hash,
         stable_device_fingerprint_hash=stable_device_fingerprint_hash,
         payload=payload, user_otel_attrs=user_otel_attrs,
-        atomic_before_ack=(bind_atomic_context_before_ack
-                           if request.get("client_context_pending") is True else None),
+        atomic_before_ack=(activate_and_bind_before_ack
+                           if explicit_project is not None or request.get("client_context_pending") is True else None),
         allow_atomic_first_personal=True,
         server_queued_after_task_id=queued_after_task_id,
     )

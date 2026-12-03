@@ -2758,6 +2758,23 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             user_id=user_id,
             chat_id=chat_id,
         )
+        requested_activation = payload.get("explicit_project_activation")
+        if requested_activation is not None and (
+            not isinstance(requested_activation, dict)
+            or not active_project_focus
+            or active_project_focus.get("activation_turn_id") != payload.get("turn_id")
+            or active_project_focus.get("project_id") != requested_activation.get("project_id")
+            or active_project_focus.get("focus_id") != requested_activation.get("focus_id")
+        ):
+            await manager.send_personal_message(
+                {"type": "error", "payload": {
+                    "code": "project_focus_admission_unavailable",
+                    "turn_id": payload.get("turn_id"),
+                    "message": "Project focus changed before this turn started. Reopen the Project and retry.",
+                }},
+                user_id, device_fingerprint_hash,
+            )
+            return
 
         # OPE-265: Pass the current chat title (decrypted by client) to post-processing
         # so the LLM can decide if the title needs updating when the conversation drifts.

@@ -7,17 +7,17 @@ project_focus_routing:
   - projects.focus.mention-history
   given: Alice can access a Project named Garden notes and this chat has no Project focus.
   when: Alice types @, selects Garden notes, and sends a request to update README.md.
-  then: The current Project default focus activates before inference, the chat shows Work on Garden notes with an off control,
-    and the saved write policy applies. The user message shows a clickable @Garden-notes chip that opens the Project page
-    without changing focus authority.
+  then: One send records both the user message and the selection. The current Project default focus activates before inference,
+    the chat shows Work on Garden notes with an off control, and the saved write policy applies. The user message shows a clickable
+    @Garden-notes chip that opens the Project page without changing focus authority.
 - id: inferred-project-countdown
   assertion_ids:
   - projects.focus.inferred-consent
   given: Alice asks to update Garden notes without selecting a mention; Project auto-selection is enabled.
   when: The preprocessor shortlists its permitted title/summary and the main processor requests that Project Focus.
   then: The usual cancellable Focus countdown appears. Instructions and Project-specific processing wait until authoritative
-    completion. Interruption loads neither; successful completion activates Work on Garden notes with the existing encrypted
-    file guards.
+    completion. Interruption loads neither. Successful completion activates Work on Garden notes with the existing encrypted
+    file guards, and the original request continues without another user send.
 - id: old-or-unauthorized-request
   assertion_ids:
   - projects.focus.inferred-consent

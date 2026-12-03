@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. These tests check negotiated transport capabilities.
 import { describe, expect, it } from 'vitest';
 import { ServerCapabilityGate } from './serverCapabilityGate';
 
@@ -25,6 +26,17 @@ describe('ServerCapabilityGate', () => {
     gate.accept({ capabilities: ['chat_turn_admit_v1', 3] });
     expect(gate.supportsImmediateChatAdmission()).toBe(false);
   });
+});
+
+// contract-test: supporting surface=gui.web assertions=projects.focus.mention-activation,chats.send.immediate-admission
+it('accepts single-frame Project activation only on the current capable WebSocket', () => {
+  const gate = new ServerCapabilityGate();
+  gate.accept({ capabilities: ['chat_turn_admit_v1', 'chat_turn_context_v1'] });
+  expect(gate.supportsProjectActivation()).toBe(false);
+  gate.accept({ capabilities: ['chat_turn_admit_v1', 'chat_turn_context_v1', 'chat_turn_project_activation_v1'] });
+  expect(gate.supportsProjectActivation()).toBe(true);
+  gate.reset();
+  expect(gate.supportsProjectActivation()).toBe(false);
 });
 
 // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission

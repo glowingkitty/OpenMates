@@ -3147,6 +3147,10 @@ export class ChatSynchronizationService extends EventTarget {
     );
   }
 
+  public supportsProjectTurnAdmission(): boolean {
+    return this.serverCapabilityGate.supportsProjectActivation();
+  }
+
   private async sendNewMessageCore(
     message: Message,
     encryptedSuggestionToDelete?: string | null,
@@ -3174,7 +3178,7 @@ export class ChatSynchronizationService extends EventTarget {
     const admissionText = await withoutDesignReference(message.content ?? "");
     const fastPersonalTextCandidate = admissionProtocolSupported
       && !get(activeTeamId) && !connectedAccountContext
-      && !projectFocusIntent && !encryptedSuggestionToDelete
+      && (!projectFocusIntent || this.supportsProjectTurnAdmission()) && !encryptedSuggestionToDelete
       && typeof message.content === 'string'
       && !admissionText.includes('```')
       && !admissionText.includes('embed_id')

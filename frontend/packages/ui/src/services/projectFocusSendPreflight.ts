@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. This file prepares Project Focus context for the transport.
 import {
   activateProjectFocus,
   confirmProjectFocusCountdown,
@@ -96,6 +97,17 @@ async function readDefaultFocus(settings: ProjectSettingsViewModel): Promise<Pro
 
 function readDefaultFocusSync(settings: ProjectSettingsViewModel): ProjectDefaultFocus {
   return defaultFocusAnswer(projectRule("projectDefaultFocusRead", { settings: settings.settings }));
+}
+
+/** Collect the core-validated default Focus for the one-frame admission. */
+export async function prepareProjectFocusForAdmission(intent: ProjectFocusSendIntent) {
+  const project = await getProject(intent.projectId, { teamId: null });
+  const settings = await getProjectSettings(project, { teamId: null });
+  const focus = await readDefaultFocus(settings);
+  return {
+    activation: { project_id: project.project_id, focus_id: focus.focus_id, instruction: focus.instructions },
+    name: project.name,
+  };
 }
 
 /**

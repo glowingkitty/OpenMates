@@ -597,6 +597,7 @@ def _safe_project_focus_projection(binding: Dict[str, Any]) -> Dict[str, Any]:
         "active": True,
         "project_id": binding["project_id"],
         "focus_id": binding["focus_id"],
+        "activation_id": binding["activation_id"],
         "specialist_focus_id": binding.get("specialist_focus_id"),
         **({"specialist_focus_ids": binding["specialist_focus_ids"]} if binding.get("specialist_focus_ids") else {}),
         "team_id": binding.get("team_id"),

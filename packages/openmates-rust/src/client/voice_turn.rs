@@ -254,7 +254,7 @@ impl Client {
         let (admit, turn) = self
             .finish_turn_admission(
                 context, stage, &chat_id, &turn_id, &turn_id, final_text, key, wrapped, baseline,
-                new_chat, &cancel, generation, options, false, &scope,
+                new_chat, &cancel, generation, options, false, None, &scope,
             )
             .await?;
         let user_message = Plain::new(admit["encrypted_user_message"].clone());

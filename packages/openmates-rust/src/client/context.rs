@@ -57,10 +57,24 @@ impl Client {
         chat_id: &str,
         message: &str,
     ) -> Result<Value> {
+        self.scoped_project_context(chat_id, message, None).await
+    }
+
+    pub(super) async fn scoped_project_context(
+        &mut self,
+        chat_id: &str,
+        message: &str,
+        expected_activation: Option<(&str, &str)>,
+    ) -> Result<Value> {
         self.require_canonical_read_profile()?;
         let scope = AsyncCryptoScope::begin(self)?;
         scope.check_chat(self, chat_id)?;
         let active = self.current_project_focus(&scope, chat_id).await?;
+        if expected_activation.is_some_and(|(project_id, activation_id)| {
+            active["project_id"] != project_id || active["activation_id"] != activation_id
+        }) {
+            return Err(Error::Cancelled);
+        }
         if active.is_null() {
             return Ok(json!({}));
         }

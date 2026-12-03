@@ -500,14 +500,18 @@ assertions:
 - id: projects.focus.mention-activation
   type: behavior
   must: The @ mention picker suggests accessible Projects. Sending a selected structured Project mention constitutes consent
-    and activates that Project's current default focus before inference or file work. The named Work on (project) indicator
-    and off control reflect the confirmed chat-bound authority; mention text or historical rendering alone cannot activate
-    access. A different explicit Project selection switches the binding, and ambiguous multi-Project sends require disambiguation.
+    and carries the activation and the user message in one send. After durable chat admission the current default focus starts
+    before inference or file work, without a second user-message send. The named Work on (project) indicator and off control
+    reflect the confirmed chat-bound authority. Mention text or historical rendering alone cannot activate access.
+    A different explicit Project selection switches the binding, and ambiguous multi-Project sends require disambiguation.
+  depends_on:
+  - examples.project_focus_routing
 - id: projects.focus.inferred-consent
   type: security
   must: 'An authorized client may supply bounded Project titles and summaries as transient routing metadata. The preprocessor
-    shortlists eligible Project Focuses and main processing may propose one. Use the standard live cancellable Focus countdown:
-    only authoritative completion without rejection activates the Project and permits loading its full instructions and Project-specific
+    shortlists eligible Project Focuses and main processing may propose one within the original user turn. When the Project uses
+    a countdown, only authoritative completion without rejection activates it. Activation follows the existing Project Focus
+    consent setting and permits loading its full instructions and Project-specific
     context or running Project-specific selection. Rejection, expiry, a changed user turn, another chat, or permission loss
     cannot activate or resume a stale request. Completion converges on the same chat-bound Focus and file guards as explicit
     mentions. Project decryption keys remain client-owned; metadata selection cannot grant filesystem authority.'

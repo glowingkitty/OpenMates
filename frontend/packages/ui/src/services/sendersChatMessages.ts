@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. Project Focus uses the existing renderer and styles.
 import { collectDesignSource, withoutDesignReference } from "./designSourceForTurn";
 import { noteLocalSend } from "./eventSounds";
 import { prepareSavedPersonalAdmissionHistory, selectPersonalPhasedAdmission } from './savedPersonalAdmissionHistory';
@@ -61,6 +62,7 @@ import { getApiEndpoint } from "../config/api";
 import { addProjectFocusContextAfterActivation } from "./projectContextAfterActivation";
 import {
 	activateProjectFocusForSend,
+	prepareProjectFocusForAdmission,
 	isProjectFocusId,
 	type ProjectFocusSendIntent,
 } from "./projectFocusSendPreflight";
@@ -1355,6 +1357,7 @@ async function dispatchFastPersonalTurn(input: {
 	onUserFrameDispatched?: () => void;
 	postAdmissionConnectedAccounts?: Promise<PreparedConnectedAccountSendContext | undefined>;
 	retainedFastAdmission?: boolean;
+	projectFocusIntent?: ProjectFocusSendIntent;
 	holdAdmissionUntil?: (completion: Promise<void>) => void;
 	supportsAdmissionNow: () => boolean;
 	supportsSelectionDetailsV2Now: () => boolean;
@@ -1418,6 +1421,9 @@ async function dispatchFastPersonalTurn(input: {
 			...(message.orchestration_job_id ? { orchestration_job_id: message.orchestration_job_id } : {}),
 		},
 	};
+	const project = input.projectFocusIntent && !retainedFastAdmission
+		? await prepareProjectFocusForAdmission(input.projectFocusIntent) : null;
+	if (project) inferenceRequest.explicit_project_activation = project.activation;
 	const expectedMessagesVersion = predecessorVersion ?? preflightExpectedMessagesVersion(chat.messages_v);
 	if (expectedMessagesVersion > 0 && !retainedFastAdmission) {
 		recordSendPreparationPhase('saved_admission_history_begin');
@@ -1595,6 +1601,9 @@ async function dispatchFastPersonalTurn(input: {
 	void admissionAck.catch(() => undefined);
 	try {
 		assertCurrentAdmissionScope();
+		if (retainedRequest.explicit_project_activation && !serviceInstance.supportsProjectTurnAdmission()) {
+			throw new PendingAdmissionCompatibilityError();
+		}
 		if (!(await ensureChatKeySafeForWrite(message.chat_id, chatKey, 'phased admission dispatch'))) {
 			throw new Error('Personal phased admission chat key changed before dispatch.');
 		}
@@ -1617,6 +1626,11 @@ async function dispatchFastPersonalTurn(input: {
 			else admitPersonalChatTurn(personalTurn, Number(admission.expected_messages_v) + 1);
 			recordSendPreparationPhase('admission_ack');
 			initialChatHistoryGate.acknowledge(message.chat_id, message.message_id, admission.turn_id as string, contextWorkspace);
+			if (project && ack.project_focus?.project_id === project.activation.project_id
+				&& ack.project_focus.focus_id === project.activation.focus_id) {
+				void serviceInstance.applyConfirmedFocusActivation(message.chat_id, ack.project_focus.focus_id, project.name)
+					.catch(() => console.warn("[ChatSyncService:Senders] Project Focus display unavailable"));
+			}
 			await publishPostAdmissionContext({
 				message, chat, admission, postAdmissionConnectedAccounts, consumeEarlyProjects, supportsSelectionDetailsV2Now,
 				contextRejected: () => contextRejected || !isContextAttemptCurrent()
@@ -1881,7 +1895,7 @@ export async function sendNewMessageImpl(
 		&& (retainedFastAdmission ||
 			(predecessorVersion ?? preflightExpectedMessagesVersion(chat?.messages_v)) > 0
 			|| includePreflightChatMetadata)
-		&& !projectFocusIntent
+		&& (!projectFocusIntent || serviceInstance.supportsProjectTurnAdmission())
 		&& message.preserve_draft !== true
 		&& !((message as unknown as { broadcast?: boolean }).broadcast)
 		&& !encryptedSuggestionToDelete && (!connectedAccountContext || retainedFastAdmission)
@@ -1896,7 +1910,7 @@ export async function sendNewMessageImpl(
 			serviceInstance, message, chat, personalTurn, predecessorVersion,
 			includePreflightChatMetadata, workspaceIdentity: sendWorkspaceIdentity,
 			privacyReceipt: privacyReceipt!, privacyContentChanged, onUserFrameDispatched,
-			retainedFastAdmission, supportsAdmissionNow, supportsSelectionDetailsV2Now, supportsContextFailureNow,
+			retainedFastAdmission, projectFocusIntent, supportsAdmissionNow, supportsSelectionDetailsV2Now, supportsContextFailureNow,
 			holdAdmissionUntil,
 			postAdmissionConnectedAccounts: postAdmissionConnectedAccounts
 				?? (connectedAccountContext ? Promise.resolve(connectedAccountContext)

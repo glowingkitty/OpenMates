@@ -889,6 +889,18 @@ class ProjectMethods:
             {"hashed_project_id": {"_eq": hashed_project_id}, **_owner_filter(user_id, team_id)},
         )
 
+    async def has_hosted_file(self, project_id: str, user_id: str, team_id: str | None = None) -> bool:
+        """Check whether an authorized scope has a live stored file to prewarm for."""
+        rows = await self.directus_service.get_items("project_items", {
+            "filter[hashed_project_id][_eq]": hash_id(project_id),
+            "filter[item_type][_in]": "embed,upload",
+            "filter[deleted_target_state][_null]": True,
+            "fields": "id",
+            "limit": 1,
+            **_owner_params(user_id, team_id),
+        }, no_cache=True)
+        return isinstance(rows, list) and bool(rows)
+
     async def list_items(self, project_id: str, user_id: str, team_id: str | None = None, *, item_type: str | None = None) -> List[Dict[str, Any]]:
         params = {
             "filter[hashed_project_id][_eq]": hash_id(project_id),
