@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.focus-modes
-version: 5
+version: 6
 status: draft
 title: Focus Modes — Shared Operation and Display
 summary: Shared lifecycle, full system instruction application, system history, controls, restoration and historical display
@@ -247,8 +247,9 @@ assertions:
     Create Focus suggestion, and the assessment recommends Create unless a catalog Focus covers it. Improvement proposals for public/app Focuses or
     personal/global Focuses outside Projects are excluded. Catalog assessment performs no generative authoring.
     On web and Apple, the existing Recommendations card at the bottom of the chat shows Project Focus Create and Update
-    suggestions alongside Memory suggestions. Neither Project Focus suggestions nor authoring jobs create a separate block
-    or a pinned row in the transcript. Workflow suggestions do not appear in the open chat view.
+    suggestions as title-and-summary embed previews alongside Memory suggestions. The preview stays compact when a
+    draft is ready. Project Focus suggestions and authoring jobs create no separate block or pinned row in the
+    transcript. Workflow suggestions do not appear in the open chat view.
   depends_on:
   - examples.recommendation_catalog
 - id: focus-modes.project-recommendation-full-assessment
@@ -271,8 +272,9 @@ assertions:
 - id: focus-modes.project-authoring-persistence
   type: privacy
   must: Background authoring validates the Focus document and current Project authority, preserves client-encrypted durable
-    content, and respects existing file-write and base-revision guards. On web and Apple, the Recommendations card shows
-    the authored name, instructions as readable text, and optional steps as a list. The review omits YAML and raw metadata.
+    content, and respects existing file-write and base-revision guards. On web and Apple, the Focus detail view opened
+    from the recommendation shows the authored name, instructions as readable text, and optional steps as a list.
+    The review omits YAML and raw metadata.
     Create and Update save only after a separate click on Save focus mode or Update focus mode, including in Apply and show
     changes mode.
     Private chat/instruction text cannot appear in plaintext

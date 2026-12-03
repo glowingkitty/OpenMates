@@ -1,4 +1,4 @@
-// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
+// figma-visual-proof: not-required (Project Focus uses existing recommendation and detail controls).
 // Debug-only synthetic fixtures for the chat cards that close the 2026-11-12
 // web parity audit gaps: image-generate card states, the Recommendations card
 // and the assistant-created Project card. Launch with
@@ -20,6 +20,7 @@ import SwiftUI
 enum DevChatCardsFixtureKind: String {
     case imageGenerate = "image-generate"
     case recommendations
+    case projectFocusRecommendation = "project-focus-recommendation"
     case projectCreated = "project-created"
     case projectCreatedUndo = "project-created-undo"
     case testResultPreviews = "test-result-previews"
@@ -35,6 +36,15 @@ enum DevChatCardsFixtureKind: String {
 
 struct DevChatCardsParityFixture: View {
     let kind: DevChatCardsFixtureKind
+    @State private var showFocusDetails = false
+    @State private var focusSaveCount = 0
+
+    private static var focusJob: NativeProjectAuthoringJob {
+        NativeProjectAuthoringJob(value: ["job_id": "focus-job", "status": "needs_save", "action": "create", "draft": [
+            "document": ["name": "Incident triage", "instructions": "Start with the latest errors.", "phases": []],
+            "collision_check": "checked"
+        ]], recommendationID: "focus-recommendation", fence: ProjectsWorkspaceFence(accountID: "preview"))
+    }
 
     var body: some View {
         ScrollView {
@@ -51,6 +61,16 @@ struct DevChatCardsParityFixture: View {
                 switch kind {
                 case .imageGenerate: DevImageGenerateStatesFixture()
                 case .recommendations: DevRecommendationsCardFixture()
+                case .projectFocusRecommendation:
+                    let item = ChatRecommendation(id: Self.focusJob.recommendationID, kind: .focus, action: .create,
+                                                  targetID: nil, title: "New focus for this Project", summary: "Reuse the incident triage process.")
+                    RecommendationsCardView(items: [item], category: "software_development", busyID: nil, statusText: nil,
+                                            focusJobs: [item.id: Self.focusJob], failedFocusID: nil,
+                                            onFocusReview: { _ in showFocusDetails = true }, onAction: { _ in })
+                    Color.clear.frame(height: 1)
+                        .accessibilityElement()
+                        .accessibilityIdentifier("dev-focus-save-count")
+                        .accessibilityLabel(String(focusSaveCount))
                 case .projectCreated: DevProjectCreatedCardFixture()
                 case .projectCreatedUndo: DevProjectCreatedUndoFixture()
                 case .testResultPreviews: DevTestResultPreviewsFixture()
@@ -61,6 +81,13 @@ struct DevChatCardsParityFixture: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color.grey0)
+        .overlay {
+            if kind == .projectFocusRecommendation, showFocusDetails {
+                NativeProjectFocusReviewSheet(job: Self.focusJob, onClose: { showFocusDetails = false }) {
+                    focusSaveCount += 1
+                }
+            }
+        }
     }
 }
 

@@ -57,16 +57,27 @@ for (const { action, width, viewport, label } of [
   { action: 'update', width: 680, viewport: { width: 1440, height: 900 }, label: 'Update focus mode' },
 ]) {
   // contract-test: supporting surface=gui.web assertions=focus-modes.project-authoring-persistence,focus-modes.conflict-detection
-  test(`reviews a Focus ${action} in Recommendations and saves only on click`, async ({ page }, testInfo) => {
+  test(`keeps the compact Focus ${action} suggestion and saves only from its detail view`, async ({ page }, testInfo) => {
     await openPreview(page, 'RecommendationsCard', `variant=focus_${action}_review&width=${width}`, viewport);
     const card = page.getByTestId('recommendations-card');
-    const review = card.getByTestId('project-authoring-draft');
-    await expect(review.getByTestId('authored-focus-name')).toHaveText('Incident triage');
+    const proceed = card.getByTestId('recommendation-action');
+    const details = page.getByTestId('project-focus-details');
+    const review = details.getByTestId('project-authoring-draft');
+    await expect(proceed).toHaveText('Continue');
+    await expect(card.getByTestId('recommendation-summary')).not.toBeEmpty();
+    await expect(card.getByTestId('embed-preview')).toBeVisible();
+    await expect(card.getByTestId('project-authoring-draft')).toHaveCount(0);
+    await expect(card.getByTestId('project-authoring-save')).toHaveCount(0);
+    await expect(card).not.toContainText(/Review focus mode|Collisions with the Project focus/);
+    await expect(details).toHaveCount(0);
+    await testInfo.attach(`focus-${action}-compact-${width}`, { body: await card.screenshot(), contentType: 'image/png' });
+    await proceed.click();
+    await expect(details.getByTestId('authored-focus-name')).toHaveText('Incident triage');
+    await expect(details.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
     await expect(review.getByTestId('authored-focus-instructions')).toContainText('Tell me the time window you checked.');
     await expect(review.locator('pre, code, details')).toHaveCount(0);
     await expect(review).not.toContainText(/---|preprocessor_hint|when_to_use|name:/);
     await expect(page.getByText('Suggested Project improvements')).toHaveCount(0);
-    await expect(page.getByTestId('recommendation-action')).toHaveCount(0);
     if (action === 'update') {
       await expect(review.getByTestId('authored-focus-steps').locator(':scope > li')).toHaveCount(2);
       await expect(review.getByTestId('project-authoring-collision')).toContainText('Changing service settings');
@@ -75,12 +86,16 @@ for (const { action, width, viewport, label } of [
       await expect(review.getByTestId('authored-focus-steps')).toHaveCount(0);
       await expect(review.getByTestId('project-authoring-collisions-unchecked')).toBeVisible();
     }
-    const save = card.getByRole('button', { name: label, exact: true });
+    const save = details.getByRole('button', { name: label, exact: true });
     await expect(save).toBeEnabled();
-    await expectInside(page, 'recommendations-card', 'project-authoring-draft');
-    await expectInside(page, 'recommendations-card', 'project-authoring-save');
+    await expectInside(page, 'project-focus-details', 'project-authoring-save');
+    await details.getByTestId('project-focus-close').click();
+    await expect(details).toHaveCount(0);
+    await expect(proceed).toBeFocused();
+    await proceed.click();
+    await expect(save).toBeVisible();
     await expect(page.locator('body')).not.toHaveAttribute('data-focus-saves');
-    await testInfo.attach(`focus-${action}-review-${width}`, { body: await card.screenshot(), contentType: 'image/png' });
+    await testInfo.attach(`focus-${action}-review-${width}`, { body: await details.screenshot(), contentType: 'image/png' });
     await save.click();
     await expect(page.locator('body')).toHaveAttribute('data-focus-saves', '1');
     await expect(page.locator('body')).toHaveAttribute('data-focus-saved', action === 'create' ? 'project-focus-preview-1' : 'project-focus-preview-2');

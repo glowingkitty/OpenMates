@@ -2107,7 +2107,7 @@ import { storageArchiveFetch } from "../config/api";
     !isCurrentlyStreaming
   );
 
-  // The bottom Recommendations card owns both Focus suggestions and their authoring jobs.
+  // The bottom Recommendations card presents compact Focus suggestions.
   let projectFocusRecommendations = $derived.by((): ProjectAuthoringRecommendation[] => {
     if (!ownedRecommendationsView || !currentChatId) return [];
     const started = new Set(Object.values($projectAuthoringJobs).map((job) => job.recommendation_id));
@@ -3800,8 +3800,10 @@ import { storageArchiveFetch } from "../config/api";
                  Visible without requiring the user to focus the message input first. -->
             {#if showRecommendationsInHistory && currentChatId && !timelineSection}
                 <div class="recommendations-wrapper" in:fade={{ duration: 200 }}>
-                    <ChatRecommendations chatId={currentChatId} category={chatCategory ?? null}
-                      projectFocus={projectFocusRecommendations} onProjectAuthoring={startContextAuthoring} />
+                    {#key currentChatId}
+                        <ChatRecommendations chatId={currentChatId} category={chatCategory ?? null}
+                          projectFocus={projectFocusRecommendations} onProjectAuthoring={startContextAuthoring} />
+                    {/key}
                 </div>
             {/if}
 

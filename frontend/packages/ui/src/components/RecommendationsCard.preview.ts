@@ -19,6 +19,10 @@ const projectFocus: RecommendationCardItem[] = [
   { id: 'project-focus-preview-2', kind: 'focus', action: 'update', target_id: 'preview-focus', title: 'Kitchen renovation planning', summary: 'Add what this chat established to the Project focus, so later chats follow it.' },
 ];
 
+const triageUpdate: RecommendationCardItem = {
+  ...projectFocus[1], title: 'Incident triage', summary: 'Add a time-window check to the existing incident triage process.',
+};
+
 function focusReview(item: RecommendationCardItem): ProjectAuthoringJob {
   return {
     job_id: item.id, recommendation_id: item.id, chat_id: 'preview-chat', project_id: 'preview-project',
@@ -67,6 +71,6 @@ export const variants = {
   no_category: { ...props, category: null },
   project_focus: { ...props, items: [projectFocus[0], catalogue[0], projectFocus[1]] },
   focus_create_review: { ...props, items: [projectFocus[0], catalogue[0]], focusJobs: { [projectFocus[0].id]: focusReview(projectFocus[0]) } },
-  focus_update_review: { ...props, items: [projectFocus[1], catalogue[0]], focusJobs: { [projectFocus[1].id]: focusReview(projectFocus[1]) } },
+  focus_update_review: { ...props, items: [triageUpdate, catalogue[0]], focusJobs: { [triageUpdate.id]: focusReview(triageUpdate) } },
   up_to_date: { ...props, items: [catalogue[2]], statusText: 'This memory is already up to date.' },
 };

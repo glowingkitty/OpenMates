@@ -334,9 +334,11 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       await recommendation.getByTestId('recommendation-action').click();
 
       const card = page.getByTestId('recommendations-card');
-      const review = card.getByTestId('project-authoring-draft');
-      const saved = card.locator('[data-testid="project-authoring-job"][data-job-status="ready"]');
-      await expect(review.or(saved)).toBeVisible({ timeout: TURN_TIMEOUT });
+      const details = page.getByTestId('project-focus-details');
+      const review = details.getByTestId('project-authoring-draft');
+      const saved = card.locator('[data-focus-job-status="ready"]');
+      await expect(review).toBeVisible({ timeout: TURN_TIMEOUT });
+      await expect(card.getByTestId('project-authoring-draft')).toHaveCount(0);
       expect(authoringRequests).toBe(1);
       expect(saves, 'A draft must stay unsaved in Apply and show mode').toBe(0);
       await expect(page.getByText('Suggested Project improvements')).toHaveCount(0);
@@ -346,18 +348,19 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       await expect(reviewInstructions).not.toBeEmpty();
       await expect(review).toContainText(/latest errors|recent errors/i);
       await expect(review).toContainText(/time window|window checked/i);
-      const title = (await review.getByTestId('authored-focus-name').innerText()).trim();
+      const title = (await details.getByTestId('authored-focus-name').innerText()).trim();
       expect(title, 'The draft has a named Focus').toBeTruthy();
-      const save = card.getByRole('button', { name: 'Save focus mode', exact: true });
+      const save = details.getByRole('button', { name: 'Save focus mode', exact: true });
       await expect(save).toBeEnabled();
       await save.scrollIntoViewIfNeeded();
       await capture('03-review-before-save');
       const reviewPath = testInfo.outputPath(`${phone ? 'phone' : 'desktop'}-03-readable-focus-review.png`);
-      await card.screenshot({ path: reviewPath });
+      await details.screenshot({ path: reviewPath });
       await testInfo.attach('readable-focus-review', { path: reviewPath, contentType: 'image/png' });
       expect(saves, 'A draft must stay unsaved in Apply and show mode').toBe(0);
       await save.click();
       await expect(saved).toBeVisible({ timeout: 120_000 });
+      await expect(details).toHaveCount(0);
       expect(saves).toBe(1);
       await capture('04-saved');
 
@@ -450,8 +453,7 @@ test.describe('Layered focuses over the Project focus (real inference, dev only)
       await expect(save, 'the Focus draft is ready to save').toBeVisible({ timeout: TURN_TIMEOUT });
       await save.click();
       // A saved job leaves needs_save, so its card drops the Save button and shows the saved status.
-      await expect(page.locator('[data-testid="project-authoring-job"][data-job-status="saved"], '
-        + '[data-testid="project-authoring-job"][data-job-status="ready"]').first(),
+      await expect(page.locator('[data-focus-job-status="saved"], [data-focus-job-status="ready"]').first(),
       'the Focus draft is saved to the Project').toBeVisible({ timeout: 120_000 });
 
       // A fresh chat in the Project starts with only the Project focus active.

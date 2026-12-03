@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.focus-modes@5
+specification: feature.focus-modes@6
 project_write_gate:
 - id: model-cannot-mint-write-access
   given: The preprocessor recommends Work on OpenMates but its activation has not been accepted in this chat.
@@ -303,8 +303,8 @@ recommendation_catalog:
   - focus-modes.project-recommendation-catalog
   given: No existing Harbor Focus covers a recurring release-retrospective process discussed in the chat.
   when: Catalog Jev judges that a new non-overlapping Focus is useful.
-  then: The new Focus appears next to Memory suggestions in the Recommendations card at the bottom of the chat. The
-    transcript has no separate Project improvements block, and authoring waits for the click.
+  then: A title-and-summary preview appears next to Memory suggestions in the Recommendations card at the bottom of
+    the chat. The transcript has no separate Project improvements block, and authoring waits for the click.
 recommendation_full:
 - id: full-instructions-before-update
   assertion_ids:
@@ -327,8 +327,9 @@ authoring_persistence:
   - focus-modes.project-authoring-persistence
   given: Alice's Project uses Apply and show changes. She clicks Create Focus or Update Focus in the Recommendations card.
   when: Jev prepares Incident triage with instructions and two steps for checking recent errors and reporting the time window.
-  then: The same Recommendations card shows Incident triage, the instructions, and both steps in a list. There is no YAML
-    or review panel in the transcript. The Focus is saved only when Alice presses Save focus mode or Update focus mode.
+  then: Recommendations keeps its title-and-summary preview. The Focus detail view shows Incident triage, the
+    instructions, and both steps. There is no YAML or review panel in the transcript. The Focus is saved only when
+    Alice presses Save focus mode or Update focus mode in the detail view.
 - id: concurrent-focus-edit
   assertion_ids:
   - focus-modes.project-authoring-persistence

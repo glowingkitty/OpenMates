@@ -1,4 +1,4 @@
-// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
+// figma-visual-proof: not-required (Project Focus uses existing recommendation and detail controls).
 // RecommendationsCardView — the Recommendations container between the chat
 // history and the follow-up suggestions: the chat-category gradient card with a
 // heading naming the kind (memory/workflow) and whether it is new or an update,
@@ -23,10 +23,6 @@
 // Assertions: app-memories.suggestions.post-processor
 // Plan: docs/plans/apple-client-core-migration/plan.yml (parity_audit_2026_11_12, Recommendations card)
 //
-// Not mounted in ChatView yet: the Apple client-core binding exposes no chat
-// recommendations (chats.encrypted_recommendations / post_processing_completed
-// .recommendations) and no memory/workflow draft to open. The card renders from
-// whatever items a caller passes.
 
 import SwiftUI
 
@@ -72,30 +68,40 @@ struct RecommendationsCardView: View {
     let statusText: String?
     let focusJobs: [String: NativeProjectAuthoringJob]
     let failedFocusID: String?
+    var onFocusReview: (String) -> Void = { _ in }
     let onAction: (ChatRecommendation) -> Void
 
     @State private var selectedID: String?
+    @State private var requestedFocusID: String?
 
     private var current: Int { items.firstIndex(where: { $0.id == selectedID }) ?? 0 }
     private var item: ChatRecommendation? { items.indices.contains(current) ? items[current] : nil }
     private var multiple: Bool { items.count > 1 }
+    private var reviewableRequestID: String? {
+        guard let requestedFocusID, focusJobs[requestedFocusID]?.status == "needs_save" else { return nil }
+        return requestedFocusID
+    }
+
+    private func focusJob(_ item: ChatRecommendation) -> NativeProjectAuthoringJob? {
+        item.kind == .focus ? focusJobs[item.id] : nil
+    }
+
+    private func canOpen(_ item: ChatRecommendation) -> Bool {
+        guard busyID == nil else { return false }
+        guard let job = focusJob(item) else { return true }
+        return job.status == "needs_save" && job.draft?["document"] is [String: Any]
+    }
 
     var body: some View {
         if let item {
             VStack(spacing: .spacing4) {
-                let job = item.kind == .focus ? focusJobs[item.id] : nil
-                Text(job?.status == "needs_save" ? AppStrings.localized("recommendations.review_focus") :
-                        AppStrings.recommendationsHeading(kind: item.kind.rawValue, action: item.action.rawValue))
+                Text(AppStrings.recommendationsHeading(kind: item.kind.rawValue, action: item.action.rawValue))
                     .font(.omP.weight(.heavy))
                     .foregroundStyle(Color.fontButton)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("recommendation-heading")
-                if let job {
-                    NativeProjectAuthoringJobView(job: job, client: .shared).id(job.id)
-                } else {
-                    recommendation(item)
-                }
+                recommendation(item)
                 pager
             }
             .frame(maxWidth: .infinity)
@@ -109,6 +115,11 @@ struct RecommendationsCardView: View {
             .accessibilityLabel(AppStrings.recommendationsCardTitle)
             .accessibilityIdentifier("recommendations-card")
             .accessibilityValue("\(current + 1)/\(items.count)")
+            .onChange(of: reviewableRequestID) { _, readyID in
+                guard let readyID else { return }
+                requestedFocusID = nil
+                onFocusReview(readyID)
+            }
         }
     }
 
@@ -139,7 +150,8 @@ struct RecommendationsCardView: View {
             embedPreview(item)
                 .id(item.id)
             Button { open(item) } label: {
-                Text(item.action == .update ? AppStrings.recommendationsUpdate : AppStrings.recommendationsCreate)
+                Text(focusJob(item)?.status == "needs_save" ? AppStrings.localized("common.continue") :
+                        item.action == .update ? AppStrings.recommendationsUpdate : AppStrings.recommendationsCreate)
                     .font(.omSmall.weight(.bold))
                     .foregroundStyle(Color.fontButton)
                     .padding(.vertical, .spacing2)
@@ -148,9 +160,9 @@ struct RecommendationsCardView: View {
                     .background(Capsule().fill(Color.fontButton.opacity(Layout.controlFill)))
             }
             .buttonStyle(.plain)
-            .disabled(busyID != nil)
+            .disabled(!canOpen(item))
             .accessibilityIdentifier("recommendation-action")
-            let itemStatus = failedFocusID == item.id ? AppStrings.localized("rules.authoring_failed") : statusText
+            let itemStatus = recommendationStatus(item)
             if let status = busyID == item.id ? AppStrings.recommendationsPreparing : itemStatus {
                 Text(status)
                     .font(.omSmall)
@@ -165,6 +177,21 @@ struct RecommendationsCardView: View {
         .accessibilityValue("\(item.kind.rawValue):\(item.action.rawValue):\(item.id)")
     }
 
+    private func recommendationStatus(_ item: ChatRecommendation) -> String? {
+        if failedFocusID == item.id { return AppStrings.localized("rules.authoring_failed") }
+        guard let job = focusJob(item) else { return statusText }
+        switch job.status {
+        case "needs_input":
+            return job.draft?["question"] as? String ?? AppStrings.localized("rules.job_needs_input")
+        case "needs_save":
+            return canOpen(item) || busyID != nil ? nil : AppStrings.localized("rules.authoring_failed")
+        case "running", "queued", "pending_file", "partial", "conflict", "ready", "failed", "saved", "cancelled":
+            return AppStrings.localized("rules.job_" + job.status)
+        default:
+            return AppStrings.localized("rules.job_waiting")
+        }
+    }
+
     /// RecommendationEmbedPreview: presentation-only UnifiedEmbedPreview whose
     /// header names the type and whose body shows only title and summary.
     private func embedPreview(_ item: ChatRecommendation) -> some View {
@@ -172,7 +199,7 @@ struct RecommendationsCardView: View {
         let icon: String
         switch item.kind {
         case .memory: (appID, icon) = ("openmates", "insight")
-        case .focus: (appID, icon) = ("projects", "projects")
+        case .focus: (appID, icon) = ("projects", AppIconView.iconName(forAppId: "projects"))
         case .workflow: (appID, icon) = ("workflows", "workflow")
         }
         return Button { open(item) } label: {
@@ -204,7 +231,7 @@ struct RecommendationsCardView: View {
             .shadow(color: .black.opacity(0.1), radius: 3, x: 0, y: 2)
         }
         .buttonStyle(.plain)
-        .disabled(busyID != nil)
+        .disabled(!canOpen(item))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("recommendation-embed")
         .accessibilityValue(item.kind.rawValue)
@@ -256,11 +283,125 @@ struct RecommendationsCardView: View {
 
     private func show(_ next: Int) {
         guard !items.isEmpty else { return }
+        requestedFocusID = nil
         selectedID = items[(next % items.count + items.count) % items.count].id
     }
 
     private func open(_ target: ChatRecommendation) {
-        guard busyID == nil else { return }
-        onAction(target)
+        guard canOpen(target) else { return }
+        selectedID = target.id
+        if focusJob(target) != nil {
+            onFocusReview(target.id)
+        } else {
+            if target.kind == .focus { requestedFocusID = target.id }
+            onAction(target)
+        }
+    }
+}
+
+
+/// The prepared draft opens over the chat using the shared detail sheet.
+struct NativeProjectFocusReviewOverlay: View {
+    let chatID: String
+    let recommendationID: String
+    let onClose: () -> Void
+    @ObservedObject private var client = NativeProjectAuthoringClient.shared
+
+    var body: some View {
+        if let job = client.jobs[recommendationID], job.chatID == chatID, job.status == "needs_save" {
+            NativeProjectFocusReviewSheet(job: job, onClose: onClose) {
+                try await client.save(recommendationID, approved: true)
+            }
+            .id(job.id)
+        }
+    }
+}
+
+struct NativeProjectFocusReviewSheet: View {
+    let job: NativeProjectAuthoringJob
+    let onClose: () -> Void
+    let onSave: () async throws -> Void
+    @State private var saving = false
+    @State private var failed = false
+
+    var body: some View {
+        if let document = job.draft?["document"] as? [String: Any],
+           let name = document["name"] as? String, let instructions = document["instructions"] as? String {
+            OMSheet(isPresented: Binding(get: { true }, set: { if !$0 { onClose() } }), title: name) {
+                VStack(alignment: .trailing, spacing: .spacing4) {
+                    ScrollView { focusInstructions(instructions: instructions, document: document) }
+                    if failed {
+                        Text(AppStrings.localized("rules.authoring_save_failed"))
+                            .foregroundStyle(Color.error)
+                            .accessibilityIdentifier("project-authoring-save-error")
+                    }
+                    Button(AppStrings.localized(job.value["action"] as? String == "update"
+                            ? "recommendations.save_focus_update" : "recommendations.save_focus")) {
+                        guard !saving else { return }
+                        saving = true
+                        failed = false
+                        Task { @MainActor in
+                            defer { saving = false }
+                            do {
+                                try await onSave()
+                                onClose()
+                            } catch { failed = true }
+                        }
+                    }
+                    .buttonStyle(OMPrimaryButtonStyle())
+                    .disabled(saving)
+                    .accessibilityIdentifier("project-authoring-save")
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("project-focus-details")
+            }
+        }
+    }
+
+    private func focusInstructions(instructions: String, document: [String: Any]) -> some View {
+        let steps = document["phases"] as? [[String: Any]] ?? []
+        let collisions = job.draft?["collisions"] as? [[String: Any]] ?? []
+        let checked = job.draft?["collision_check"] as? String == "checked"
+        return VStack(alignment: .leading, spacing: .spacing3) {
+            Text(instructions).textSelection(.enabled).accessibilityIdentifier("authored-focus-instructions")
+            ForEach(steps.indices, id: \.self) { index in
+                let step = steps[index]
+                if let title = step["title"] as? String ?? step["name"] as? String,
+                   let guidance = step["instructions"] as? String {
+                    HStack(alignment: .firstTextBaseline, spacing: .spacing2) {
+                        Text("\(index + 1).")
+                        VStack(alignment: .leading, spacing: .spacing2) {
+                            Text(title).bold()
+                            Text(guidance).textSelection(.enabled)
+                            if let requirements = step["requirements"] as? [[String: Any]] {
+                                ForEach(requirements.indices, id: \.self) { offset in
+                                    if let text = requirements[offset]["text"] as? String {
+                                        Text("• " + text).textSelection(.enabled)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if checked, !collisions.isEmpty {
+                Text(AppStrings.localized("rules.collisions_heading")).bold()
+                ForEach(collisions.indices, id: \.self) { index in
+                    let collision = collisions[index]
+                    if let topic = collision["topic"] as? String {
+                        let outcome = AppStrings.localized(collision["winner"] as? String == "project"
+                            ? "rules.collision_winner_project" : "rules.collision_winner_focus")
+                        Text(topic + ": " + outcome)
+                    }
+                }
+            } else if !checked {
+                Text(AppStrings.localized("rules.collisions_not_checked"))
+            }
+        }
+        .font(.omSmall)
+        .foregroundStyle(Color.fontPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, .spacing4)
+        .accessibilityIdentifier("project-authoring-draft")
     }
 }

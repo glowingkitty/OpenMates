@@ -347,8 +347,8 @@ features:
     release: v0.9.0-alpha
     surfaces: {web: implemented, apple: implemented, cli: implemented, tui: in_progress, rest_api: implemented, sdk_npm: implemented, sdk_pypi: implemented}
     evidence:
-      web: "Project Focus recommendations, readable reviews, and explicit saves share the bottom Recommendations card."
-      apple: "Project Focus recommendations, readable reviews, and explicit saves share the bottom Recommendations card."
+      web: "The Recommendations card keeps compact Project Focus previews and opens the Focus detail view for explicit saves."
+      apple: "The Recommendations card keeps compact Project Focus previews and opens the Focus detail view for explicit saves."
       tui: "frontend/packages/openmates-tui-native/src/ui_focus_parity_tests.rs (UI focus, not focus modes)"
       sdk_npm: "focusMode option sdk.ts; focus_mode param sdk.py ask"
       sdk_pypi: "focusMode option sdk.ts; focus_mode param sdk.py ask"

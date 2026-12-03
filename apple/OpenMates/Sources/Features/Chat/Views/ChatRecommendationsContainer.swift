@@ -1,4 +1,4 @@
-// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
+// figma-visual-proof: not-required (Project Focus uses existing recommendation and detail controls).
 // Container of the Recommendations card for one chat: hydrates the chat's
 // recommendations from the core and runs the Accept action (billed Memory
 // draft, then the Memory editor opens with the draft; saving the entry resolves
@@ -215,6 +215,7 @@ struct ChatRecommendationsContainer: View {
     /// Changes whenever the turn state changes so the card re-reads after a reply.
     let refreshKey: String
     let focusMessages: [Message]
+    let onFocusReview: (String) -> Void
     let onAuthoring: (ProjectAuthoringRecommendation) async throws -> Void
 
     @StateObject private var model = ChatRecommendationsModel(source: CoreSession.shared)
@@ -246,7 +247,8 @@ struct ChatRecommendationsContainer: View {
     var body: some View {
         RecommendationsCardView(items: model.items + focusItems, category: category,
                                 busyID: startingFocusID ?? model.busyID, statusText: model.statusText,
-                                focusJobs: authoring.jobs, failedFocusID: failedFocusID, onAction: perform)
+                                focusJobs: authoring.jobs, failedFocusID: failedFocusID,
+                                onFocusReview: onFocusReview, onAction: perform)
             .task(id: "\(chatId)|\(refreshKey)") { await model.hydrate(chatId: chatId) }
     }
 

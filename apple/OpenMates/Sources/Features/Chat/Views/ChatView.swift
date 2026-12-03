@@ -500,6 +500,7 @@ struct ChatView: View {
     @State private var actionMessage: Message?
     @ObservedObject private var messageHighlights = HighlightsManager.shared
     @State private var messageForkContext: NativeMessageForkContext?
+    @State private var reviewingProjectFocusID: String?
     @State private var editingContextMessage: Message?
     @State private var preEditDraft: String?
     @State private var compressedMessageBoundary: Int?
@@ -866,6 +867,13 @@ struct ChatView: View {
                 if let context = messageForkContext { NativeMessageForkPanel(context: context, onClose: { messageForkContext = nil }) }
             }
         }
+        .overlay {
+            if let reviewingProjectFocusID {
+                NativeProjectFocusReviewOverlay(chatID: chatId, recommendationID: reviewingProjectFocusID) {
+                    if self.reviewingProjectFocusID == reviewingProjectFocusID { self.reviewingProjectFocusID = nil }
+                }
+            }
+        }
         .onChange(of: EmbedUpdatedPlacement.candidateKey(displayedChatMessages), initial: true) { _, _ in
             embedUpdates = EmbedUpdatedPlacement(messages: displayedChatMessages)
         }
@@ -893,6 +901,7 @@ struct ChatView: View {
         }
         .onChange(of: actionMessage?.id) { _, _ in confirmingMessageDeletionID = nil }
         .onChange(of: chatId) { _, _ in selectedMessageText = nil; nativeMessageSelectionTarget = nil; actionMessage = nil; highlightCommentID = nil; explanationChatID = nil; editingContextMessage = nil; preEditDraft = nil; compressedMessageBoundary = nil; selectionHideTask?.cancel() }
+        .onChange(of: chatId) { _, _ in reviewingProjectFocusID = nil }
         .onDisappear { selectionHideTask?.cancel() }
         .chatKeyboardShortcuts(
             onStopStreaming: { viewModel.stopStreaming() },
@@ -1994,7 +2003,8 @@ struct ChatView: View {
         case "chat-recommendations":
                         ChatRecommendationsContainer(chatId: chatId, category: viewModel.chat?.category,
                                                      refreshKey: "\(viewModel.messages.count)",
-                                                     focusMessages: chatStore != nil && authManager.currentUser != nil ? viewModel.messages : []) { recommendation in
+                                                     focusMessages: chatStore != nil && authManager.currentUser != nil ? viewModel.messages : [],
+                                                     onFocusReview: { reviewingProjectFocusID = $0 }) { recommendation in
                             guard let chatStore else { throw ProjectsWorkspaceError.invalidContext }
                             try await NativeProjectAuthoringClient.shared.start(recommendation, messages: chatStore.messages(for: chatId))
                         }

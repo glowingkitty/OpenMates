@@ -4,7 +4,7 @@
      Workflow recommendations stay in the stored data but are never shown in the chat. Project focus suggestions of the active
      Project (project_authoring_recommendation events, passed in by ChatHistory) are
      shown in the same card; their action starts the existing Project authoring job,
-     with progress, review and explicit Save in the same card.
+     with progress in the card and explicit Save in the shared embed detail view.
      Rendered only in Rust core builds (VITE_OPENMATES_RUST_CORE=1).
      Plan: docs/plans/chat-recommendations/plan.yml (D-7..D-10)
      Spec: app-memories.suggestions.post-processor, app-memories.suggestions.billing

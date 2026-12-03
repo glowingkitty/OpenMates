@@ -5196,7 +5196,8 @@ features:
       failing_tests:
       - frontend/apps/web_app/tests/focus-mode-settings.spec.ts › OpenMates app does not offer the retired Welcome focus mode
       key_tests: []
-      evidence: Project Focus recommendations, readable reviews, and explicit saves share the bottom Recommendations card.
+      evidence: The Recommendations card keeps compact Project Focus previews and opens the Focus detail view for explicit
+        saves.
       e2e_tests:
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
@@ -5226,14 +5227,16 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 8
+        passing: 9
         failing: 0
-        not_run: 3
+        not_run: 2
         missing: 20
         counted: 31
       key_tests: []
-      evidence: Project Focus recommendations, readable reviews, and explicit saves share the bottom Recommendations card.
+      evidence: The Recommendations card keeps compact Project Focus previews and opens the Focus detail view for explicit
+        saves.
       e2e_tests:
+      - apple/OpenMatesUITests/ChatCardsParityUITests.swift
       - apple/OpenMatesUITests/FocusPhaseNativeUITests.swift
       - apple/OpenMatesUITests/FocusPhaseRealAccountUITests.swift
       - apple/OpenMatesUITests/ProgressiveMessagePreviewUITests.swift
