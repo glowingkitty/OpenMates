@@ -5193,6 +5193,7 @@ features:
       failing_tests:
       - frontend/apps/web_app/tests/focus-mode-settings.spec.ts › OpenMates app does not offer the retired Welcome focus mode
       key_tests: []
+      evidence: Project Focus recommendations open a review before Create or Update can save the draft.
       e2e_tests:
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
@@ -5210,8 +5211,8 @@ features:
       - frontend/apps/web_app/tests/real-inference-spec-authoring-focus.spec.ts
       - frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts
       key_unit_tests:
-      - frontend/packages/ui/src/services/__tests__/agenticProjectContextService.test.ts
       - frontend/packages/ui/src/services/__tests__/projectAuthoringClientService.test.ts
+      - frontend/packages/ui/src/services/__tests__/agenticProjectContextService.test.ts
       - backend/tests/test_chat_turn_preflight_handler.py
       - backend/tests/test_project_focus_card_identity.py
       - frontend/packages/ui/src/components/settings/focusModeInstructions.test.ts

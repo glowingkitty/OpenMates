@@ -9,6 +9,12 @@ layers the same way. Screenshots, the Playwright video, the run log and a receip
 --output-dir (a fresh path below /tmp).
 Same harness, leases and draft guard as scripts/design_embroidery_web_real_test.py.
 
+Use --grep "review and save incident instructions" for the Project Focus authoring
+flow. Set OPENMATES_PROOF_FOCUS_DEVICE=phone for the narrow viewport. To attach a
+disposable local folder instead of creating a cloud Project, supply the local
+CLI in OPENMATES_PROOF_FOCUS_MACHINE_CLI and the host Chromium executable in
+OPENMATES_PROOF_BROWSER.
+
 Example (after deployment; paid inference requires explicit opt-in):
   python3 scripts/project_layered_focus_web_real_test.py --session ID --revision FULL_SHA \\
     --output-dir /tmp/layered-focus-web-proof/run-1 \\
@@ -28,4 +34,4 @@ if __name__ == "__main__":
     # Passed into the E2B sandbox (OPENMATES_PROOF_* prefix); there CI=1 is set for tooling, so the
     # spec's CI guard accepts this marker, which only this dev harness sets.
     os.environ["OPENMATES_PROOF_REAL_DEV"] = "1"
-    raise SystemExit(main(spec=SPEC, title="Layered focus in a Project (web)", doc=__doc__))
+    raise SystemExit(main(spec=SPEC, title="Layered focus in a Project (web)", doc=__doc__, grep_option=True))

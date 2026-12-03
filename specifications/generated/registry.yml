@@ -853,7 +853,7 @@ specifications:
     version: 4
     status: approved
     path: features/focus-modes
-    fingerprint: 143022d47d9164d6f6e427081565046a5a6eb133a8017a78285bb7f6f8257839
+    fingerprint: 5d5569a1d0e12a48d929d8ac9c00a67f935c6bc75237cea1691e21105b2a5c46
     required_applies_to:
     - rest_api
     - cli
@@ -11643,7 +11643,7 @@ assertions:
     specification: feature.focus-modes@4
     specification_id: feature.focus-modes
     type: privacy
-    fingerprint: 09e7725c13ceb3139c9c5a6958139a37914d644322516340d134a9e99f010749
+    fingerprint: 090eaf74131dd0bd4511defcf54363455f6bb5c21b33b81e5d594c8d9f1a25d0
     required_applies_to:
     - rest_api
     - cli

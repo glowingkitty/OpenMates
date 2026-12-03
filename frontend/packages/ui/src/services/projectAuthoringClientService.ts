@@ -4,7 +4,7 @@ import { getApiEndpoint } from '../config/api';
 import { authStore } from '../stores/authStore';
 import { userProfile } from '../stores/userProfile';
 import { chatDB } from './db';
-import { getActiveProjectFocus, getProject, getProjectContents, getProjectSettings, type ProjectItemViewModel } from './projectService';
+import { getActiveProjectFocus, getProject, getProjectContents, type ProjectItemViewModel } from './projectService';
 import { collectProjectFocusCatalog, loadSelectedProjectFocusDocuments, projectItemRevision, type ProjectFocusDocument } from './agenticProjectContextService';
 import { saveProjectMarkdownDocument, type SavedProjectMarkdownDocument } from './ruleDocumentService';
 import type { ProjectAuthoringRecommendation as DisplayRecommendation } from '../utils/agentContextEvents';
@@ -168,12 +168,7 @@ function poll(initial: ProjectAuthoringJob, expectedOwner: string) {
     try {
       const { job } = await api<{ job: ProjectAuthoringJob }>(initial.chat_id, initial.project_id, `/jobs/${encodeURIComponent(initial.job_id)}`, undefined, expectedOwner);
       record(job);
-      if (job.status === 'needs_binding_save') await save(job, false, expectedOwner);
-      else if (job.status === 'needs_save') {
-        const current = await workspace(job.chat_id, job.project_id, expectedOwner);
-        const settings = await getProjectSettings(current.project, current.context);
-        if (settings.writeMode === 'apply_and_show') await save(job, false, expectedOwner);
-      }
+      if (job.kind === 'workflow' && job.status === 'needs_binding_save') await save(job, false, expectedOwner);
       again = ['running', 'pending_file'].includes(job.status);
     } catch { // Keep the recoverable job/draft visible; do not synthesize a ready state.
       const existing = get(state)[initial.job_id];
@@ -212,6 +207,7 @@ async function saveDraft(job: ProjectAuthoringJob, explicitApproval: boolean, ex
   job = refreshed.job;
   const current = await workspace(job.chat_id, job.project_id, expectedOwner);
   if (job.status === 'needs_save' && job.kind === 'focus') {
+    if (!explicitApproval) throw new Error('project_authoring_save_not_available');
     const draft = job.draft;
     if (!draft?.document || !draft.markdown || !draft.path || !draft.save_operation_id || draft.expected_embed_revision === undefined) throw new Error('project_authoring_draft_unavailable');
     const item = job.action === 'update' ? current.contents.items.find(item => item.project_item_id === job.target_id) : undefined;
@@ -224,7 +220,7 @@ async function saveDraft(job: ProjectAuthoringJob, explicitApproval: boolean, ex
         focus_when_to_use: draft.document.when_to_use },
       ...(item ? { itemId: item.project_item_id, expectedItemRevision: job.expected_revision! } : {}),
       operationId: draft.save_operation_id, expectedEmbedRevision: draft.expected_embed_revision,
-      ...(explicitApproval ? { saveApproved: true } : {}),
+      saveApproved: true,
     });
     savedFiles.set(job.job_id, { owner: expectedOwner, receipt: saved });
     const result = await api<{ job: ProjectAuthoringJob }>(job.chat_id, job.project_id, `/jobs/${encodeURIComponent(job.job_id)}/saved`, {

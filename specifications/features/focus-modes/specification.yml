@@ -270,7 +270,9 @@ assertions:
 - id: focus-modes.project-authoring-persistence
   type: privacy
   must: Background authoring validates the Focus document and current Project authority, preserves client-encrypted durable
-    content, and respects existing file-write and base-revision guards. Private chat/instruction text cannot appear in plaintext
+    content, and respects existing file-write and base-revision guards. In the web app, both Create and Update leave the draft
+    available for review and save it only after the user presses Save, including in Apply and show changes mode.
+    Private chat/instruction text cannot appear in plaintext
     durable job metadata or notifications. A result is ready only after saved content is reachable in the Project workspace
     and Focus embed; revocation, failure or concurrent edits cannot produce silent overwrite or false success.
   depends_on:

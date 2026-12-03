@@ -321,11 +321,18 @@ authoring_click:
   then: One background job receives permitted history and update instructions. Chat stays usable, no regular authoring chat
     is created, and no authoring call occurred before the first click.
 authoring_persistence:
+- id: review-before-saving-focus
+  assertion_ids:
+  - focus-modes.project-authoring-persistence
+  given: Alice's Project uses Apply and show changes. She clicks Create Focus or Update Focus in the Recommendations card.
+  when: Jev prepares instructions for investigating incidents and Alice opens the draft.
+  then: The Project's saved Focus collection stays as it was until Alice clicks Save. After Save, the reviewed instructions
+    are available for the next incident chat in that Project.
 - id: concurrent-focus-edit
   assertion_ids:
   - focus-modes.project-authoring-persistence
   given: A background update began from Release preparation revision 3; Alice separately saves revision 4.
-  when: The job tries to save its generated revision.
+  when: Alice clicks Save on the reviewed update.
   then: It reports a conflict instead of overwriting revision 4 or sending a ready notification. Private content stays within
     existing encrypted storage and recovery paths.
 updated_followup:
