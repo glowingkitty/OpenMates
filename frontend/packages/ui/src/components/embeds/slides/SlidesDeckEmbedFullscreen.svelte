@@ -212,6 +212,13 @@
     editing = true;
   }
 
+  let openedInEditMode = false;
+  $effect(() => {
+    if (!data.openInEditMode || !canEdit || openedInEditMode) return;
+    openedInEditMode = true;
+    void startEditing();
+  });
+
   /** The header Edit button: opens the editor; while editing it is the check mark that saves and closes it. */
   function toggleSlidesEdit(): void {
     if (!editing) { void startEditing(); return; }

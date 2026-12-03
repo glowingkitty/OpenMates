@@ -1005,3 +1005,22 @@ project_chat_worktrees:
   then: The commits are rebased onto dev and land there automatically on Alice's machine after the tests pass again, and
     the worktree and its hidden ref are removed. Before any push it asks "Push dev to origin?" and declining leaves the
     commits local on dev.
+
+project_quick_create:
+- id: signed-out-to-first-file
+  given: Alex has no account and opens /new/doc.
+  when: Alex completes signup and creates a document with no custom name.
+  then: The new document opens in its normal editor and appears in a private Inbox Project.
+- id: choose-team-project
+  given: Sam can edit a Personal Project and a Team Project.
+  when: Sam opens /new, chooses a sheet, switches to the Team and names the sheet Budget.
+  then: Budget opens in the sheet editor and appears in the selected Team Project.
+project_embed_follow_up:
+- id: existing-chat
+  given: Sam opens a slide deck from the messages in a chat.
+  when: Sam asks a follow-up about a slide.
+  then: That chat receives the question with a reference to the deck.
+- id: project-search-result
+  given: Sam types Budget in the message input and sees the named sheet and its Project.
+  when: Sam opens Budget from the suggestion and asks a follow-up.
+  then: A new chat receives the question with the sheet referenced and the Project focus active.

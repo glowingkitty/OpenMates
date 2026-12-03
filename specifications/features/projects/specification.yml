@@ -728,6 +728,23 @@ assertions:
   depends_on:
   - models.ProjectItemLink
   - examples.project_document_creation
+- id: projects.items.quick-create
+  type: behavior
+  must: Visiting /new opens a file creation overlay in Projects. Sign-in or signup resumes the overlay. A signed-in user
+    chooses a supported file type and a writable Personal or Team Project, with the most recently used writable Project
+    selected by default. A user with no Projects can create their first file in a private Inbox. An optional name overrides
+    the default filename. The new file uses the usual owner and Project encryption wrappers and opens immediately in the
+    normal editor, with live collaboration available under the existing access rules.
+  depends_on:
+  - examples.project_quick_create
+- id: projects.items.embed-follow-up
+  type: behavior
+  must: Ask follow-up in an embed opened from a chat references that embed in the same chat. Opening an embed from Projects,
+    quick-create or search starts a new chat when the user asks a follow-up. It references the embed and activates the
+    associated Project focus when the embed belongs to a Project. The new chat is linked to that Project and appears in its
+    chat list. Composer search suggestions show decrypted embed names and the type and Project when available.
+  depends_on:
+  - examples.project_embed_follow_up
 - id: projects.surface.semantic-parity
   type: parity
   must: REST, CLI, SDK, and web preserve explicit context, encrypted CRUD, wrappers, item links, object ownership, destructive

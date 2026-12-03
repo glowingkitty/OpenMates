@@ -1821,6 +1821,8 @@ features:
       - frontend/apps/web_app/tests/components/design-document.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-header.spec.ts
       - frontend/apps/web_app/tests/embed-fullscreen-followup.spec.ts
+      - frontend/apps/web_app/tests/project-embed-follow-up.spec.ts
+      - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
       key_unit_tests: []
       unit_test_files: 0
     apple:
@@ -16961,18 +16963,18 @@ features:
     - platform:projects
     dev: enabled
     prod: enabled
-  assertions: 80
+  assertions: 82
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 21
+        passing: 23
         failing: 14
         not_run: 15
         missing: 30
-        counted: 80
+        counted: 82
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_multiple_project_jobs_dispatch_only_first
@@ -16998,6 +17000,8 @@ features:
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
       - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
       - frontend/apps/web_app/tests/components/code-editor.spec.ts
+      - frontend/apps/web_app/tests/components/composer-embed-suggestions.spec.ts
+      - frontend/apps/web_app/tests/components/embed-fullscreen-followup.spec.ts
       - frontend/apps/web_app/tests/components/focus-activation-project-created.spec.ts
       - frontend/apps/web_app/tests/components/focus-mode-activation.spec.ts
       - frontend/apps/web_app/tests/components/project-chat-previews.spec.ts
@@ -17005,6 +17009,7 @@ features:
       - frontend/apps/web_app/tests/components/project-file-references.spec.ts
       - frontend/apps/web_app/tests/components/project-focus-policy.spec.ts
       - frontend/apps/web_app/tests/components/project-promo-previews.spec.ts
+      - frontend/apps/web_app/tests/components/project-quick-create.spec.ts
       - frontend/apps/web_app/tests/components/project-read-reference-card.spec.ts
       - frontend/apps/web_app/tests/components/project-readme-figma.spec.ts
       - frontend/apps/web_app/tests/components/project-timeline.spec.ts
@@ -17013,7 +17018,9 @@ features:
       - frontend/apps/web_app/tests/components/projects-remote-preview.spec.ts
       - frontend/apps/web_app/tests/components/projects-workspace-figma.spec.ts
       - frontend/apps/web_app/tests/components/remote-command-review.spec.ts
+      - frontend/apps/web_app/tests/project-embed-follow-up.spec.ts
       - frontend/apps/web_app/tests/project-plans-flow.spec.ts
+      - frontend/apps/web_app/tests/project-quick-create.spec.ts
       - frontend/apps/web_app/tests/project-task-sync.spec.ts
       - frontend/apps/web_app/tests/project-timeline-flow.spec.ts
       - frontend/apps/web_app/tests/projects-chat-file-executor.spec.ts
@@ -17023,6 +17030,8 @@ features:
       - frontend/apps/web_app/tests/projects-readme-focus.spec.ts
       - frontend/apps/web_app/tests/projects-remote-sources.spec.ts
       - frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
+      - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
+      - frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
       - frontend/apps/web_app/tests/unified-detail-pages.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       key_unit_tests:
@@ -17040,8 +17049,8 @@ features:
         passing: 15
         failing: 2
         not_run: 1
-        missing: 62
-        counted: 80
+        missing: 64
+        counted: 82
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       key_tests: []
@@ -17074,8 +17083,8 @@ features:
         passing: 21
         failing: 0
         not_run: 16
-        missing: 43
-        counted: 80
+        missing: 45
+        counted: 82
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -17123,8 +17132,8 @@ features:
         passing: 31
         failing: 0
         not_run: 18
-        missing: 31
-        counted: 80
+        missing: 33
+        counted: 82
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
@@ -17143,8 +17152,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 74
-        counted: 80
+        missing: 76
+        counted: 82
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17160,8 +17169,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 75
-        counted: 80
+        missing: 77
+        counted: 82
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17260,7 +17269,7 @@ features:
           counted: 8
   - id: file-reading-search
     name: Project files and search
-    description: Search scope/consistency, embed adoption, previews, items
+    description: Quick-create files, search and previews, embed adoption, and Project-focused follow-ups
     assertion_ids:
     - projects.files.adopt-embed
     - projects.files.application-single-source
@@ -17271,6 +17280,8 @@ features:
     - projects.files.search-result-lifecycle
     - projects.files.search-scoped
     - projects.items.create-documents
+    - projects.items.embed-follow-up
+    - projects.items.quick-create
     - projects.items.responsive-embeds
     surfaces:
       web:
@@ -17278,11 +17289,11 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 2
+          passing: 4
           failing: 5
           not_run: 1
           missing: 2
-          counted: 10
+          counted: 12
         failing_tests:
         - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
         - backend/tests/test_main_processor_invalid_tool_calls.py › test_project_file_dispatch_yields_without_waiting_only_model_call
@@ -17296,8 +17307,8 @@ features:
           passing: 5
           failing: 1
           not_run: 1
-          missing: 3
-          counted: 10
+          missing: 5
+          counted: 12
         failing_tests:
         - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       cli:
@@ -17308,8 +17319,8 @@ features:
           passing: 6
           failing: 0
           not_run: 1
-          missing: 3
-          counted: 10
+          missing: 5
+          counted: 12
       tui:
         status: unverified
         source: intent
@@ -17328,8 +17339,8 @@ features:
           passing: 3
           failing: 0
           not_run: 2
-          missing: 5
-          counted: 10
+          missing: 7
+          counted: 12
       sdk_npm:
         status: unverified
         source: intent
@@ -17338,8 +17349,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 10
-          counted: 10
+          missing: 12
+          counted: 12
       sdk_pypi:
         status: unverified
         source: intent
@@ -17348,8 +17359,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 10
-          counted: 10
+          missing: 12
+          counted: 12
   - id: file-editing
     name: Agent file edits
     description: Exact patch, rename/delete, expected base, commit replay, server-owned fields, user edits

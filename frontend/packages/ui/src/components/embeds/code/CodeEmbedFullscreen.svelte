@@ -278,6 +278,13 @@
    */
   let canEdit = $derived(!!embedId && (editScope?.kind === 'project' || liveMode && !!projectId) && data.embedData?.status !== 'processing' && dc.type !== 'remote_file_preview' && !onImport && !hasPII);
 
+  let openedInEditMode = false;
+  $effect(() => {
+    if (!data.openInEditMode || !canEdit || openedInEditMode) return;
+    openedInEditMode = true;
+    editing = true;
+  });
+
   let codeEditor = $state<ReturnType<typeof CodeEditor> | undefined>(undefined);
   let codeSaving = $state(false);
 

@@ -47,6 +47,9 @@ export interface EmbedFullscreenDispatchDetail {
   focusLineRange?: { start: number; end: number } | null;
   focusSheetRange?: string | null;
   hasChatContext?: boolean;
+  followupFromSearch?: boolean;
+  projectName?: string;
+  openInEditMode?: boolean;
   sourceChatId?: string | null;
   /** Read-only embed owner, independent of the active composer chat. */
   lookupChatId?: string | null;

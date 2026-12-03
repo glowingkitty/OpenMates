@@ -32,6 +32,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import { pendingFocusActivationStore } from '../stores/pendingFocusActivationStore';
     import NewChatSuggestions from './NewChatSuggestions.svelte';
     import ChatSearchSuggestions from './ChatSearchSuggestions.svelte';
+    import type { ProjectEmbedSuggestion } from '../services/projectEmbedSuggestions';
     // FollowUpSuggestions has been moved to ChatHistory.svelte (rendered below last assistant message)
     // AppSettingsMemoriesPermissionDialog is now rendered inside ChatHistory.svelte
     // so it scrolls with the messages instead of being fixed at the bottom
@@ -750,6 +751,10 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         focusSheetRange?: string | null;
         /** Whether this fullscreen was opened from a chat, not as a standalone embed link. */
         hasChatContext?: boolean;
+        followupFromSearch?: boolean;
+        projectId?: string;
+        teamId?: string | null;
+        projectName?: string;
     } | null;
 
     type EmbedFullscreenEventDetail = {
@@ -778,6 +783,10 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         focusSheetRange?: string | null;
         /** Whether this fullscreen was opened from a chat, not as a standalone embed link. */
         hasChatContext?: boolean;
+        followupFromSearch?: boolean;
+        projectId?: string;
+        teamId?: string | null;
+        projectName?: string;
     };
 
     type AiMessageChunkPayload = {
@@ -1874,6 +1883,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             embedId, embedData, decodedContent, embedType, attrs,
             focusChildEmbedId, highlightQuoteText, focusLineRange, focusSheetRange,
             hasChatContext, exampleChatId, lookupChatId,
+            followupFromSearch: detail.followupFromSearch, projectId: detail.projectId, teamId: detail.teamId, projectName: detail.projectName,
             isResolving: !detail.loadError, loadError: detail.loadError === true
         };
         const openingData = embedFullscreenData;
@@ -1948,7 +1958,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         let finalDecodedContent = decodedContent;
         let parentResolved = false;
         
-        if (embedId && embedType !== 'workflow-run') {
+        if (detail.projectId && finalDecodedContent) parentResolved = true;
+        if (embedId && embedType !== 'workflow-run' && !parentResolved) {
             try {
                 const { resolveEmbed, decodeToonContent } = await import('../services/embedResolver');
                 const freshEmbedData = await resolveEmbed(embedId, { chatId: lookupChatId }) as EmbedResolverData | null;
@@ -2178,6 +2189,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             focusLineRange: focusLineRange ?? null,
             focusSheetRange: focusSheetRange ?? null,
             hasChatContext,
+            followupFromSearch: detail.followupFromSearch, projectId: detail.projectId, teamId: detail.teamId, projectName: detail.projectName,
             exampleChatId,
             lookupChatId
         };
@@ -2633,7 +2645,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         messageInputFieldRef?.focus();
     }
 
-    async function handleEmbedSuggestionClick(embedId: string, settingsPath?: string, embedChatId?: string, savedEmbed = false): Promise<void> {
+    async function handleEmbedSuggestionClick(embedId: string, settingsPath?: string, embedChatId?: string, savedEmbed = false, projectEmbed?: ProjectEmbedSuggestion): Promise<void> {
         console.debug('[ActiveChat] Composer embed selected', JSON.stringify({ embedId, savedMemory: !!settingsPath, savedEmbed }));
         const openingChatId = currentChat?.chat_id ?? null;
         const openingDraftChatId = get(draftEditorUIState).currentChatId ?? temporaryChatId;
@@ -2656,6 +2668,24 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             }
             return true;
         };
+        if (projectEmbed) {
+            try {
+                const { readEncryptedProjectFile } = await import('../services/projectService');
+                const project = await getProject(projectEmbed.projectId, { teamId: projectEmbed.teamId });
+                if (!stillSelected()) return;
+                const head = await readEncryptedProjectFile(project, embedId, { teamId: projectEmbed.teamId });
+                if (!stillSelected()) return;
+                dispatchEmbedFullscreen({
+                    embedId, embedType: projectEmbed.embedType, decodedContent: head.content,
+                    embedData: { embed_id: embedId, type: projectEmbed.embedType, status: 'finished', version_number: head.revision },
+                    projectId: project.project_id, projectName: project.name, teamId: project.teamId,
+                    sourceChatId: openingChatId, hasChatContext: false, followupFromSearch: true,
+                });
+            } catch {
+                if (stillSelected()) dispatchEmbedFullscreen({ embedId, sourceChatId: openingChatId, loadError: true, hasChatContext: false });
+            }
+            return;
+        }
         const exampleChatId = embedChatId && isExampleChat(embedChatId) ? embedChatId : null;
         const { resolveEmbedForOpen } = await import('../services/embedResolver');
         const { resolveEmbedFullscreenTarget } = await import('../services/embedFullscreenController');
@@ -2694,7 +2724,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                 dispatchEmbedFullscreen({
                     embedId, embedType: embed.type,
                     embedData: embed,
-                    hasChatContext: false, sourceChatId: currentChat?.chat_id ?? null,
+                    hasChatContext: false, followupFromSearch: true, sourceChatId: currentChat?.chat_id ?? null,
                     exampleChatId, lookupChatId,
                 });
                 return;
@@ -2710,6 +2740,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             embedData: null,
             decodedContent: null,
             hasChatContext: false,
+            followupFromSearch: true,
             sourceChatId: currentChat?.chat_id ?? null,
             exampleChatId,
             lookupChatId,
@@ -5342,6 +5373,13 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         get chatId() { return showEmbedFullscreen && !fullscreenHasChatContext ? null : currentChat?.chat_id ?? null; },
         get exampleChatId() { return embedFullscreenData?.exampleChatId ?? null; },
         get lookupChatId() { return embedFullscreenData?.lookupChatId ?? null; },
+        get canStartFollowup() { return embedFullscreenData?.followupFromSearch ? $authStore.isAuthenticated : undefined; },
+        get followupEmbedId() { return embedFullscreenData?.embedId; },
+        get followupEmbedType() { return embedFullscreenData?.embedType; },
+        get followupProject() {
+            const { projectId, projectName } = embedFullscreenData ?? {};
+            return projectId && projectName !== undefined ? { projectId, projectName } : undefined;
+        },
         get isReadOnly() {
             return !currentChat?.chat_id || currentChat.is_shared_by_others === true || isPublicChat(currentChat.chat_id)
                 || !!embedFullscreenData?.exampleChatId || (showEmbedFullscreen && !fullscreenHasChatContext);
@@ -14615,6 +14653,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                 onFileSelect={handleFileSuggestionClick}
                                 onEmbedSelect={handleEmbedSuggestionClick}
                                 currentChatId={currentChat?.chat_id}
+                                reserveFocusPillSpace={!!activeFocusId}
                             />
                         {/if}
 
@@ -14994,6 +15033,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                     chatEmbedIds,
                                 }}
                                 embedId={fullscreenData.embedId}
+                                projectId={fullscreenData.projectId}
+                                teamId={fullscreenData.teamId}
                                 onClose={handleCloseEmbedFullscreen}
                                 {hasPreviousEmbed}
                                 {hasNextEmbed}

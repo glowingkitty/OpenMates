@@ -30,6 +30,9 @@
   import ProjectChecksPanel from './ProjectChecksPanel.svelte';
   import ProjectTimelinePanel from './ProjectTimelinePanel.svelte';
   import ProjectCreateFileEntries from './ProjectCreateFileEntries.svelte';
+  import { rememberRecentProject } from './projectQuickCreateNavigation';
+  import ProjectQuickCreate from './ProjectQuickCreate.svelte';
+  import type { TeamViewModel } from '../../services/teamService';
   import ProjectWorkspaceHeader from './ProjectWorkspaceHeader.svelte';
   import ProjectRemotePreviewCard from './ProjectRemotePreviewCard.svelte';
   import TasksPage from '../tasks/TasksPage.svelte';
@@ -45,12 +48,12 @@
   import { panelState } from '../../stores/panelStateStore';
   import { settingsDeepLink } from '../../stores/settingsDeepLinkStore';
   import { userProfile } from '../../stores/userProfile';
-  import { getActiveTeamContextSnapshot, isActiveTeamContext, TEAM_CONTEXT_CHANGED_EVENT } from '../../stores/teamStore';
+  import { getActiveTeamContextSnapshot, isActiveTeamContext, setActiveTeamContext, TEAM_CONTEXT_CHANGED_EVENT } from '../../stores/teamStore';
   import { computeSHA256 } from '../../message_parsing/utils';
   import { normalizeEmbedType as registryNormalizeEmbedType } from '../../data/embedRegistry.generated';
   import { hasFullscreenComponent, loadFullscreenComponent, resolveRegistryKey } from '../../services/embedFullscreenResolver';
   import type { EmbedFullscreenDispatchDetail } from '../../services/embedFullscreenController';
-  import { EMBED_CHAT_CONTEXT, type EmbedChatContext } from '../../types/embedFullscreen';
+  import { EMBED_CHAT_CONTEXT, EMBED_SOURCE_CHAT_CONTEXT, type EmbedChatContext, type EmbedSourceChatContext } from '../../types/embedFullscreen';
   import {
     createProject,
     deleteProject,
@@ -147,6 +150,7 @@
     onNewWorkflow: (target: ProjectCreationTarget) => void;
     previewState?: PreviewState | null;
     initialTab?: ProjectTab;
+    quickCreate?: { kind: ProjectDocumentKind | null; onClose: (projectId?: string) => void } | null;
   }
 
   interface RemotePreviewEntry {
@@ -182,7 +186,7 @@
   const PROJECTS_ROUTE = '/';
   const PROJECT_ID_HASH_PARAM = 'project-id';
 
-  let { variant = 'main', onNewChat, onNewPlan, onNewWorkflow, previewState = null, initialTab = 'overview' }: Props = $props();
+  let { variant = 'main', onNewChat, onNewPlan, onNewWorkflow, previewState = null, initialTab = 'overview', quickCreate = null }: Props = $props();
 
   let projects = $state<ProjectViewModel[]>(peekProjects() ?? []);
   let selectedProject = $state<ProjectViewModel | null>(null);
@@ -294,7 +298,7 @@
   let workspaceWidth = $state(0);
   let projectMainElement = $state<HTMLElement>();
   let autoBrowsedProjectId: string | null = null;
-  let viewerSplitOpen = $derived(workspaceWidth >= 1024 && (!!activeRemoteFullscreen || !!activeRemoteGenericFile || !!activeRemoteImage || !!activeStoredFullscreen));
+  let viewerSplitOpen = $derived(!activeStoredFullscreen?.openInEditMode && workspaceWidth >= 1024 && (!!activeRemoteFullscreen || !!activeRemoteGenericFile || !!activeRemoteImage || !!activeStoredFullscreen));
 
   $effect(() => {
     if (activeTab !== 'tasks') projectTaskOverlay = null;
@@ -345,6 +349,19 @@
     get presentedEmbedId() { return activeRemoteFullscreen?.embedId ?? activeStoredFullscreen?.embedId ?? null; },
     get resolvedEmbedId() { return activeRemoteFullscreen?.embedId ?? activeStoredFullscreen?.embedId ?? null; },
     onShowChat: () => undefined,
+  });
+
+  setContext<EmbedSourceChatContext>(EMBED_SOURCE_CHAT_CONTEXT, {
+    chatId: null,
+    get canStartFollowup() { return activeStoredFullscreen ? $authStore.isAuthenticated : undefined; },
+    get followupEmbedId() { return activeStoredFullscreen?.embedId; },
+    get followupEmbedType() { return activeStoredFullscreen?.embedType; },
+    get followupProject() {
+      const project = selectedProject;
+      return project && activeStoredFullscreen?.projectId === project.project_id
+        ? { projectId: project.project_id, projectName: project.name }
+        : undefined;
+    },
   });
 
   let sortedProjects = $derived([...projects].sort((a, b) => (b.encrypted.created_at || 0) - (a.encrypted.created_at || 0)));
@@ -777,6 +794,7 @@
   }
 
   function broadcastProjectSelected(project: ProjectViewModel): void {
+    rememberRecentProject($userProfile.user_id, project.project_id);
     window.dispatchEvent(new CustomEvent<ProjectViewModel>(PROJECT_SELECTED_EVENT, { detail: project }));
   }
 
@@ -1440,22 +1458,43 @@
     }
   }
 
+  function openCreatedFile(created: Awaited<ReturnType<typeof createProjectDocument>>, project: ProjectViewModel, openInEditMode = false): void {
+    openStoredFullscreen({
+      embedId: created.embedId,
+      projectId: project.project_id,
+      teamId: project.teamId,
+      embedData: { embed_id: created.embedId, type: created.embedType, status: 'finished' },
+      decodedContent: created.content,
+      embedType: created.embedType,
+      attrs: { type: created.embedType, contentRef: `embed:${created.embedId}`, status: 'finished' },
+      hasChatContext: false,
+      openInEditMode,
+    });
+  }
+
+  function openQuickCreatedFile(
+    created: Awaited<ReturnType<typeof createProjectDocument>>, project: ProjectViewModel, team: TeamViewModel | null,
+  ): void {
+    const intent = quickCreate;
+    if (!intent) return;
+    if (getActiveTeamContextSnapshot().teamId !== project.teamId) setActiveTeamContext(team);
+    projectHashId = project.project_id;
+    void selectProject(project, false);
+    activeTab = 'folders';
+    intent.onClose(project.project_id);
+    openCreatedFile(created, project, true);
+    broadcastProjectFilesChanged(project.project_id);
+  }
+
   async function createProjectFile(kind: ProjectDocumentKind, name: string): Promise<boolean> {
-    if (!selectedProject) return false;
+    const project = selectedProject;
+    if (!project) return false;
     try {
-      const created = await createProjectDocument(selectedProject, kind, name, { folderId: currentFolder?.folder_id ?? null });
+      const created = await createProjectDocument(project, kind, name, { folderId: currentFolder?.folder_id ?? null });
+      if (project.project_id !== selectedProject?.project_id) return true;
       showCreateMenu = false;
-      await refreshSelectedProject();
-      openStoredFullscreen({
-        embedId: created.embedId,
-        projectId: selectedProject.project_id,
-        teamId: selectedProject.teamId,
-        embedData: { embed_id: created.embedId, type: created.embedType, status: 'finished' },
-        decodedContent: created.content,
-        embedType: created.embedType,
-        attrs: { type: created.embedType, contentRef: `embed:${created.embedId}`, status: 'finished' },
-        hasChatContext: false,
-      });
+      openCreatedFile(created, project);
+      broadcastProjectFilesChanged(project.project_id);
       return true;
     } catch (error) {
       console.error('[ProjectsPage] Failed to create Project file:', error);
@@ -2929,7 +2968,10 @@
     </div>
   </aside>
 {:else}
-  <div class="projects-workspace-layout" class:viewer-open={!!activeRemoteFullscreen || !!activeRemoteGenericFile || !!activeRemoteImage || !!activeStoredFullscreen} bind:clientWidth={workspaceWidth}>
+  {#if quickCreate}
+    <ProjectQuickCreate initialKind={quickCreate.kind} onClose={() => quickCreate?.onClose()} onCreated={openQuickCreatedFile} />
+  {/if}
+  <div class="projects-workspace-layout" class:full-editor={activeStoredFullscreen?.openInEditMode} class:viewer-open={!!activeRemoteFullscreen || !!activeRemoteGenericFile || !!activeRemoteImage || !!activeStoredFullscreen} bind:clientWidth={workspaceWidth}>
     <section class="projects-page" data-testid="projects-page">
       {#if selectedProject}
         <main class="project-main" data-testid="project-management" bind:this={projectMainElement}>
@@ -3071,6 +3113,7 @@
                 <FullscreenComponent
                   data={{
                     decodedContent,
+                    openInEditMode: activeStoredFullscreen.openInEditMode,
                     attrs: activeStoredFullscreen.attrs,
                     embedData: activeStoredFullscreen.embedData,
                   }}
@@ -3247,13 +3290,13 @@
   }
 
   @container project-workspace (min-width: 1024px) {
-    .projects-workspace-layout.viewer-open .projects-page {
+    .projects-workspace-layout.viewer-open:not(.full-editor) .projects-page {
       flex: 0 0 25rem;
       width: 25rem;
       max-width: 25rem;
     }
 
-    .project-embed-viewer {
+    .projects-workspace-layout:not(.full-editor) .project-embed-viewer {
       position: relative;
       inset: auto;
       z-index: auto;

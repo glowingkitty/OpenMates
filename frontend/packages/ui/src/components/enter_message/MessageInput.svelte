@@ -3,6 +3,7 @@
     import { queuedEditFlushDisposition } from './queuedEditDraftFlush';
     import { appsWorkspaceComposerHandoff, takeAppsWorkspaceComposerHandoff,
       isAppsWorkspaceHandoffCurrent, appsRequestContextDocument, recordAppsWorkspaceHandoffPhase, submitAppsWorkspaceHandoffDraft, appsWorkspaceContextOnlyUrls,
+      placeAcceptedProjectHandoff,
       rememberAppsWorkspaceDraftUrls, restoredAppsWorkspaceDraftUrls, forgetAppsWorkspaceDraftUrls, captureAppsWorkspaceDraftUrlCleanup } from '../../services/appsWorkspaceChatHandoffService';
     import { onMount, onDestroy, tick, untrack, flushSync } from 'svelte';
     import { Editor } from '@tiptap/core';
@@ -381,7 +382,12 @@
           await submitAppsWorkspaceHandoffDraft({
             submit: async () => {
               const accepted = await handleSendMessage();
-              if (accepted === true) forgetAppsWorkspaceDraftUrls(request);
+              if (accepted === true) {
+                forgetAppsWorkspaceDraftUrls(request);
+                if (targetChat && request.project) void placeAcceptedProjectHandoff(request, targetChat).catch(() => {
+                  if (isAppsWorkspaceHandoffCurrent(request)) notificationStore.error(get(text)('chats.projects.error'));
+                });
+              }
               return accepted;
             },
             isCurrent: valid,

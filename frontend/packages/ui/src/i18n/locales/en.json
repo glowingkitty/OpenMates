@@ -19058,6 +19058,54 @@
       "suggestion_3": {
         "text": "Summer trip to Portugal"
       }
+    },
+    "quick_create_title": {
+      "text": "Create a file"
+    },
+    "quick_create_type": {
+      "text": "File type"
+    },
+    "quick_create_name": {
+      "text": "Name (optional)"
+    },
+    "quick_create_workspace": {
+      "text": "Workspace"
+    },
+    "quick_create_personal": {
+      "text": "Personal"
+    },
+    "quick_create_project": {
+      "text": "Project"
+    },
+    "quick_create_inbox": {
+      "text": "Inbox"
+    },
+    "quick_create_no_projects": {
+      "text": "No writable Projects in this workspace."
+    },
+    "quick_create_loading": {
+      "text": "Loading Projects…"
+    },
+    "quick_create_load_error": {
+      "text": "Could not load Projects."
+    },
+    "quick_create_auth": {
+      "text": "Sign in or sign up to create your file."
+    },
+    "quick_create_signup": {
+      "text": "Sign up"
+    },
+    "quick_create_document_type": {
+      "text": "Document"
+    },
+    "quick_create_sheet_type": {
+      "text": "Sheet"
+    },
+    "quick_create_slides_type": {
+      "text": "Slides"
+    },
+    "quick_create_code_type": {
+      "text": "Code"
     }
   },
   "recommendations": {

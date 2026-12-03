@@ -18,28 +18,34 @@
   const source = getContext<EmbedSourceChatContext | undefined>(EMBED_SOURCE_CHAT_CONTEXT);
   const actions = getContext<AppsResultsActionsContext | undefined>(APPS_RESULTS_ACTIONS_CONTEXT);
   const ownerCurrent = captureAppsWorkspaceHandoffGuard();
-  const canSend = $derived(!!submit || !!embedId && (source?.isReadOnly !== true || !!actions));
+  const standalone = $derived(source?.canStartFollowup !== undefined);
+  const canSend = $derived(standalone ? source?.canStartFollowup === true && !!embedId
+    : !!submit || !!embedId && (source?.isReadOnly !== true || !!actions));
   let sending = $state(false);
   let alive = true;
   onDestroy(() => { alive = false; });
 
   async function send(value: string, attachments: File[]): Promise<boolean> {
-    if (submit) return submit(value, attachments);
+    if (!canSend) return false;
+    if (submit && !standalone) return submit(value, attachments);
     const id = embedId;
-    if (!id || !canSend || sending || !ownerCurrent()) return false;
-    const chatId = source?.isReadOnly === false ? source.chatId ?? undefined : undefined;
+    if (!id || sending || !ownerCurrent()) return false;
+    const chatId = !standalone && source?.isReadOnly === false ? source.chatId ?? undefined : undefined;
     const lookupChatId = source?.lookupChatId ?? chatId;
     const isCurrent = () => alive && id === embedId && ownerCurrent();
     sending = true;
     try {
       const context = { chat_id: chatId, embed_id: id };
       if (actions) return (await actions.onSubmit(value, attachments, context)) !== false && isCurrent();
-      const { resolveEmbed } = await import('../../services/embedResolver');
-      const embed = await resolveEmbed(id, { chatId: lookupChatId ?? null });
+      let type = source?.followupEmbedId === id ? source.followupEmbedType : undefined;
+      if (!type) {
+        const { resolveEmbed } = await import('../../services/embedResolver');
+        type = (await resolveEmbed(id, { chatId: lookupChatId ?? null }))?.type;
+      }
       if (!isCurrent()) return false;
-      if (!embed?.type) throw new Error('followup_embed_unavailable');
-      const request = { text: value, attachments, context,
-        embedReference: { embedId: id, type: normalizeEmbedType(embed.type), appId, skillId } };
+      if (!type) throw new Error('followup_embed_unavailable');
+      const request = { text: value, attachments, context, project: chatId ? undefined : source?.followupProject,
+        embedReference: { embedId: id, type: normalizeEmbedType(type), appId, skillId } };
       onClose();
       await queueAppsWorkspaceChatHandoff(request);
       return true;

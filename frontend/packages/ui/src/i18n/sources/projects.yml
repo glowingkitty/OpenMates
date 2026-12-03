@@ -681,3 +681,19 @@ home.suggestion_3:
   en: "Summer trip to Portugal"
   de: "Sommerreise nach Portugal"
   verified_by_human: []
+quick_create_title: { context: Title of the Project file creation dialog, en: Create a file, verified_by_human: [] }
+quick_create_type: { context: Label for the kind of new file, en: File type, verified_by_human: [] }
+quick_create_name: { context: Label for the optional name of the new file, en: Name (optional), verified_by_human: [] }
+quick_create_workspace: { context: Label for the Personal or Team destination selector, en: Workspace, verified_by_human: [] }
+quick_create_personal: { context: Option for creating a file in a Personal Project, en: Personal, verified_by_human: [] }
+quick_create_project: { context: Label for selecting the Project where the file is created, en: Project, verified_by_human: [] }
+quick_create_inbox: { context: Default name of a user's first private Project, en: Inbox, verified_by_human: [] }
+quick_create_no_projects: { context: Quick create explanation for an empty Team, en: No writable Projects in this workspace., verified_by_human: [] }
+quick_create_loading: { context: Status while loading quick create destinations, en: Loading Projects…, verified_by_human: [] }
+quick_create_load_error: { context: Error when quick create cannot list Projects, en: Could not load Projects., verified_by_human: [] }
+quick_create_auth: { context: Prompt to sign in or sign up before creating a file, en: Sign in or sign up to create your file., verified_by_human: [] }
+quick_create_signup: { context: Button that starts signup from Project quick create, en: Sign up, verified_by_human: [] }
+quick_create_document_type: { context: Document file type in Project file search, en: Document, verified_by_human: [] }
+quick_create_sheet_type: { context: Sheet file type in Project file search, en: Sheet, verified_by_human: [] }
+quick_create_slides_type: { context: Slides file type in Project file search, en: Slides, verified_by_human: [] }
+quick_create_code_type: { context: Code file type in Project file search, en: Code, verified_by_human: [] }

@@ -2888,6 +2888,9 @@ function setLastActiveChatIdForDisplay(chatId: string | null): void {
 				dispatchEmbedFullscreen({
 					embedId,
 					embedType: embedType || '',
+					sourceChatId: chat.chat_id,
+					lookupChatId: chat.chat_id,
+					followupFromSearch: true,
 					attrs: {},
 					embedData: null,    // ActiveChat will load fresh data from EmbedStore
 					decodedContent: null,

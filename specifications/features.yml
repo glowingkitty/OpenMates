@@ -1263,7 +1263,7 @@ features:
         assertions: ["projects.lifecycle.*", "projects.creation.*", "projects.keys.*", "projects.association.*", "projects.links.*", "projects.uploads.*"]
       - id: file-reading-search
         name: "Project files and search"
-        description: "Search scope/consistency, embed adoption, previews, items"
+        description: "Quick-create files, search and previews, embed adoption, and Project-focused follow-ups"
         assertions: ["projects.files.adopt-embed", "projects.files.application-single-source", "projects.files.connected-embed-previews", "projects.files.ignored-exact-inclusion", "projects.files.private-path-deny", "projects.files.search-*", "projects.items.*"]
       - id: file-editing
         name: "Agent file edits"
