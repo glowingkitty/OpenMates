@@ -280,23 +280,32 @@ def warm_project_edit_path(request: dict[str, Any]) -> str | None:
 
 
 def confirmed_named_edit_path(
-    request: Any, focus: dict[str, Any], result: dict[str, Any],
+    request: Any, focus: dict[str, Any], result: dict[str, Any], *, log_prefix: str = "",
 ) -> str | None:
     """A closed named-file edit can acknowledge the durable commit directly."""
-    if (getattr(request, "project_focus_documents", None) or getattr(request, "project_context_documents", None)
-            or not _DEFAULT_PROJECT_INSTRUCTION.fullmatch(focus.get("instruction") or "")):
+    if getattr(request, "project_focus_documents", None) or getattr(request, "project_context_documents", None):
+        logger.info("%s [project_edit] continuation_reason=project_documents", log_prefix)
         return None
-    content = _edit_prompt(request, focus)
-    if not _SINGLE_NAMED_EDIT.fullmatch(content):
+    if not _DEFAULT_PROJECT_INSTRUCTION.fullmatch(focus.get("instruction") or ""):
+        logger.info("%s [project_edit] continuation_reason=custom_focus_instruction", log_prefix)
+        return None
+    if not _SINGLE_NAMED_EDIT.fullmatch(_edit_prompt(request, focus)):
+        logger.info("%s [project_edit] continuation_reason=open_ended_request", log_prefix)
         return None
     admitted = request.model_dump(include=WARM_EDIT_ROUTING_FIELDS)
     # Dispatch already rechecked the live activation. The saved admission
     # snapshot can predate the current binding.
     path = warm_project_edit_path({**admitted, "active_project_focus": focus})
-    if not path or result.get("status") != "completed" or result.get("path") != path:
+    if not path:
+        logger.info("%s [project_edit] continuation_reason=turn_outside_named_edit_route", log_prefix)
         return None
-    writeback = result.get("write_back") or {}
-    return path if path in writeback.get("committed", []) else None
+    if result.get("status") != "completed" or result.get("path") != path:
+        logger.info("%s [project_edit] continuation_reason=nonmatching_file_result", log_prefix)
+        return None
+    if path not in (result.get("write_back") or {}).get("committed", []):
+        logger.info("%s [project_edit] continuation_reason=commit_unconfirmed", log_prefix)
+        return None
+    return path
 
 
 async def prefetch_named_edit(

@@ -10509,7 +10509,7 @@ async def handle_main_processing(
                                             and (preprocessing_results.output_language or "en") == "en"):
                                         from backend.apps.ai.processing.project_edit_prefetch import confirmed_named_edit_path
                                         confirmed_single_edit = confirmed_named_edit_path(
-                                            request_data, dispatch_focus, project_result,
+                                            request_data, dispatch_focus, project_result, log_prefix=log_prefix,
                                         )
                                         logger.info(
                                             "%s [project_edit] completion=%s format=%s status=%s",
