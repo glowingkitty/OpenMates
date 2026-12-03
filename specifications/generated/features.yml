@@ -16974,9 +16974,9 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 23
+        passing: 24
         failing: 14
-        not_run: 15
+        not_run: 14
         missing: 30
         counted: 82
       failing_tests:
@@ -17135,8 +17135,8 @@ features:
       assertions:
         passing: 31
         failing: 0
-        not_run: 18
-        missing: 33
+        not_run: 19
+        missing: 32
         counted: 82
       key_tests: []
       e2e_tests:
@@ -17385,9 +17385,9 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 3
+          passing: 4
           failing: 2
-          not_run: 1
+          not_run: 0
           missing: 4
           counted: 10
         failing_tests:
@@ -17436,8 +17436,8 @@ features:
         assertions:
           passing: 6
           failing: 0
-          not_run: 1
-          missing: 3
+          not_run: 2
+          missing: 2
           counted: 10
       sdk_npm:
         status: not_run

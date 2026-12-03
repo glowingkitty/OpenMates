@@ -279,6 +279,23 @@ def warm_project_edit_path(request: dict[str, Any]) -> str | None:
     return hit["path"] if hit and named_edit_path(prompt) == hit["path"] else None
 
 
+def confirmed_named_edit_path(
+    request: Any, focus: dict[str, Any], result: dict[str, Any],
+) -> str | None:
+    """A closed named-file edit can acknowledge the durable commit directly."""
+    if (getattr(request, "project_focus_documents", None) or getattr(request, "project_context_documents", None)
+            or not _DEFAULT_PROJECT_INSTRUCTION.fullmatch(focus.get("instruction") or "")):
+        return None
+    content = _edit_prompt(request, focus)
+    if not _SINGLE_NAMED_EDIT.fullmatch(content):
+        return None
+    path = warm_project_edit_path(request.model_dump(include=WARM_EDIT_ROUTING_FIELDS))
+    if not path or result.get("status") != "completed" or result.get("path") != path:
+        return None
+    writeback = result.get("write_back") or {}
+    return path if path in writeback.get("committed", []) else None
+
+
 async def prefetch_named_edit(
     *,
     history: list[dict[str, Any]],

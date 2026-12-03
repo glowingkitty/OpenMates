@@ -8,9 +8,35 @@ import pytest
 
 from backend.apps.ai.processing.project_file_tools import build_project_file_tools
 from backend.apps.ai.processing.project_edit_prefetch import (
-    NamedProjectRead, ProjectModelTiming, _edit_prompt, exact_literal_edit, named_edit_path, prefetch_named_edit,
+    NamedProjectRead, ProjectModelTiming, _edit_prompt, confirmed_named_edit_path, exact_literal_edit, named_edit_path, prefetch_named_edit,
     replacement_patch, with_exact_replacement,
 )
+
+
+# contract-test: supporting surface=rest_api assertions=projects.files.exact-patch,projects.files.hosted-ciphertext-commit
+@pytest.mark.parametrize(("status", "writeback", "expected"), [
+    ("completed", {"committed": ["index.html"]}, "index.html"),
+    ("completed", {"merged": ["index.html"]}, None),
+    ("completed", {"committed": ["other.html"]}, None),
+    ("partial", {"committed": ["index.html"]}, None),
+    ("rejected", {}, None),
+])
+def test_closed_model_edit_acknowledges_only_a_durable_commit(status, writeback, expected):
+    focus = {
+        "project_id": "project", "activation_id": "active",
+        "instruction": "Help with work in Kitchen renovation. Follow the user's instructions and the Project's connected source guidance.",
+    }
+    data = {
+        "user_id": "owner", "recovery_task_id": "task", "recovery_preflight_id": "turn",
+        "chat_has_title": True, "active_project_focus": focus,
+        "client_capabilities": ["project_file_jobs"],
+        "current_user_content": 'Change the heading in index.html to "meal plan".',
+    }
+    request = SimpleNamespace(current_user_content=data["current_user_content"], model_dump=lambda **_: data)
+    result = {"status": status, "path": "index.html", "write_back": writeback}
+    assert confirmed_named_edit_path(request, focus, result) == expected
+    request.project_focus_documents = [{"document": "Follow a custom review procedure."}]
+    assert confirmed_named_edit_path(request, focus, result) is None
 
 
 @pytest.mark.parametrize(("mention", "recognized"), [

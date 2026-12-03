@@ -1136,6 +1136,58 @@ async def test_multiple_project_jobs_dispatch_only_first(monkeypatch) -> None:
     web_execution.assert_not_awaited()
 
 
+# contract-test: supporting surface=gui.web assertions=projects.files.exact-patch,projects.files.hosted-ciphertext-commit
+@pytest.mark.parametrize("committed", [True, False])
+async def test_named_project_replacement_needs_only_one_model_call_after_commit(monkeypatch, committed):
+    from backend.apps.ai.processing import project_edit_prefetch, project_read_fanout
+    from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+
+    focus = {
+        "project_id": "project-1", "focus_id": "focus-1", "focus_id_hash": "focus-hash",
+        "activation_id": "activation-1", "team_id": None,
+        "instruction": "Help with work in Kitchen renovation. Follow the user's instructions and the Project's connected source guidance.",
+    }
+    monkeypatch.setattr(ProjectWriteAuthorizationService, "get_active_focus", AsyncMock(return_value=focus))
+    read = project_edit_prefetch.NamedProjectRead("index.html", "a" * 64, "<h1>draft</h1>\n")
+    monkeypatch.setattr(project_edit_prefetch, "prefetch_named_edit", AsyncMock(return_value=read))
+    sandbox = AsyncMock(return_value={
+        "status": "completed" if committed else "rejected", "path": read.path,
+        "write_back": {"committed": [read.path] if committed else []},
+    })
+    monkeypatch.setattr(project_read_fanout, "run_read_text_in_sandbox", sandbox)
+    client = asyncio.get_running_loop().create_future()
+    client.set_result(None)
+    cache = SimpleNamespace(client=client, get=AsyncMock(return_value=None), set=AsyncMock(return_value=True))
+    directus = SimpleNamespace(
+        project=SimpleNamespace(list_sources=AsyncMock(return_value=[])),
+        get_user_fields_direct=AsyncMock(return_value={}),
+    )
+    prompt = 'Change the heading in index.html to "meal plan".'
+    output, provider_calls = await _run_mocked_protocol_guard_main_processor(
+        monkeypatch,
+        [[{
+            "fake_google_tool_call": "project_update_file", "tool_call_id": "edit-1",
+            "arguments": {
+                "path": read.path, "expected_base": read.expected_base,
+                "old_text": "<h1>draft</h1>", "new_text": "<h1>meal plan</h1>",
+            },
+        }], ["The file still needs a retry."]],
+        cache_service=cache, directus_service=directus,
+        request_overrides={
+            "client_capabilities": ["project_file_jobs"], "active_project_focus": focus,
+            "recovery_task_id": "task-1", "recovery_preflight_id": "admission-1",
+            "current_user_content": prompt, "message_history": [{"role": "user", "content": prompt}],
+            "project_focus_documents": [], "project_context_documents": [],
+        },
+        preprocessing_overrides={"selected_app_ids": ["code"]},
+    )
+    assert sandbox.await_args.kwargs["operation_arguments"]["expected_base"] == read.expected_base
+    assert "+<h1>meal plan</h1>" in sandbox.await_args.kwargs["operation_arguments"]["patch"]
+    assert len(provider_calls) == (1 if committed else 2)
+    text = "".join(chunk for chunk in output if isinstance(chunk, str))
+    assert ("Updated `index.html`." if committed else "The file still needs a retry.") in text
+
+
 # contract-test: supporting surface=gui.web assertions=app-skills.execution.registered-validated
 async def test_stage_one_app_shortlist_limits_ordinary_main_prompt_instructions(monkeypatch) -> None:
     def metadata(instruction: str):

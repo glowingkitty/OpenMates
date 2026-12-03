@@ -6532,6 +6532,9 @@ async def handle_main_processing(
                     yield exact_reply
                     return
             available_tools_for_llm = with_exact_replacement(available_tools_for_llm)
+            # The verified prefetch can introduce this tool after the initial
+            # dispatch allowlist was built, including in file-fence mode.
+            allowed_tool_names.add(_canonicalize_tool_name("project_update_file"))
             full_system_prompt += f"\n\n{PREFETCH_INSTRUCTIONS}"
     
     # Size the initial history for the selected answer model. Jev's independent
@@ -7440,6 +7443,7 @@ async def handle_main_processing(
             artifact_fallback = True
 
     previous_project_model_end: float | None = None
+    confirmed_single_edit: str | None = None
     for iteration in itertools.count(start_iteration):
         budget_iteration = iteration - sandbox_free_iterations
         if budget_iteration >= max_iterations_with_recovery:
@@ -7462,6 +7466,7 @@ async def handle_main_processing(
                     excluded_ids=steer_excluded_ids,
                 )
                 if steered_message:
+                    confirmed_single_edit = None
                     request_data.message_history.append(steered_message)
                     request_data.current_user_content = steered_message.content
                     current_message_history.append(_llm_history_message(steered_message))
@@ -7471,6 +7476,15 @@ async def handle_main_processing(
             except Exception:
                 # Claim failures remain queued or fenced in the queue service.
                 logger.exception("%s Queued steer preflight was unavailable", log_prefix)
+        if confirmed_single_edit is not None and not pending_direction:
+            separator = "\n\n" if published_answer_text else ""
+            reply = f"{separator}Updated `{confirmed_single_edit}`."
+            published_answer_text.append(reply)
+            native_terminal_ready = False
+            logger.info("%s [project_edit] route=one_model_call", log_prefix)
+            yield reply
+            break
+        confirmed_single_edit = None
         if iteration == 0:
             mark_project_reference_setup("first_iteration")
         logger.info(f"{log_prefix} LLM call iteration {iteration + 1} (budget {budget_iteration + 1}/{max_iterations_with_recovery}), total_skill_calls={total_skill_calls}")
@@ -10387,9 +10401,10 @@ async def handle_main_processing(
                                     raise PermissionError("Project focus changed before file operation dispatch")
 
                                 operation_arguments = dict(parsed_args) if isinstance(parsed_args, dict) else {}
-                                if operation == "update_file" and (
+                                exact_replacement = operation == "update_file" and (
                                     "old_text" in operation_arguments or "new_text" in operation_arguments
-                                ):
+                                )
+                                if exact_replacement:
                                     from backend.apps.ai.processing.project_edit_prefetch import replacement_patch
 
                                     try:
@@ -10481,6 +10496,13 @@ async def handle_main_processing(
                                     completed_skill_calls[call_hash] = project_result
                                     sandbox_inline_call_hashes.add(call_hash)
                                     sandbox_inline_calls += 1
+                                    if (iteration == 0 and exact_replacement and len(tool_calls_for_this_turn) == 1
+                                            and not requested_source_id and not answer_recovery.active
+                                            and (preprocessing_results.output_language or "en") == "en"):
+                                        from backend.apps.ai.processing.project_edit_prefetch import confirmed_named_edit_path
+                                        confirmed_single_edit = confirmed_named_edit_path(
+                                            request_data, dispatch_focus, project_result,
+                                        )
                                     continue
                                 if operation in {"load_media", "edit_video", "ocr_file", "transcribe_media"}:
                                     project_result = {
