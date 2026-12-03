@@ -17010,6 +17010,7 @@ features:
       - frontend/apps/web_app/tests/components/project-file-approval.spec.ts
       - frontend/apps/web_app/tests/components/project-file-references.spec.ts
       - frontend/apps/web_app/tests/components/project-focus-policy.spec.ts
+      - frontend/apps/web_app/tests/components/project-mention-dropdown.spec.ts
       - frontend/apps/web_app/tests/components/project-promo-previews.spec.ts
       - frontend/apps/web_app/tests/components/project-quick-create.spec.ts
       - frontend/apps/web_app/tests/components/project-read-reference-card.spec.ts

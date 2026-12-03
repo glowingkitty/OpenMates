@@ -1,3 +1,4 @@
+// figma-visual-proof: covered. The Project mention preview exercises early results and preserved selection.
 // frontend/packages/ui/src/components/enter_message/services/mentionSearchService.ts
 export const MEMORY_MENTION_GRADIENT = { start: '#dd03b5', end: '#cb00a5' } as const;
 //
@@ -460,35 +461,58 @@ function buildProjectSourceMentionResults(
   return results;
 }
 
+interface ProjectMentionSearchOptions {
+  signal?: AbortSignal;
+  onProjects?: (results: ProjectMentionResult[]) => void;
+}
+
 export async function searchProjectMentions(
   query: string,
   limit: number = PROJECT_MENTION_LIMIT,
+  { signal, onProjects }: ProjectMentionSearchOptions = {},
 ): Promise<ProjectMentionResult[]> {
   try {
-    const projects = await listProjects();
-    const results: ProjectMentionResult[] = [];
-    for (const project of projects) {
-      const settings = await getProjectSettings(project).catch(() => null);
-      const accessMode = toProjectMentionAccessMode(settings?.writeMode);
-      results.push(
-        buildProjectMentionResult(
-          "project",
-          project,
-          accessMode,
-          project.name,
-          "Project context",
-        ),
-      );
+    const [projects, { rustRankMentionResults }] = await Promise.all([
+      listProjects(), import("./rustComposerSuggestions"),
+    ]);
+    if (signal?.aborted) return [];
+    const projectById = new Map(projects.map((project) => [project.project_id, project]));
+    const settings = new Map<string, Promise<ProjectMentionAccessMode>>();
+    const loadAccess = (id: string) => {
+      const existing = settings.get(id);
+      if (existing) return existing;
+      const pending = getProjectSettings(projectById.get(id)!)
+        .then((value) => toProjectMentionAccessMode(value.writeMode), () => "read" as const);
+      settings.set(id, pending);
+      return pending;
+    };
+    const enrich = (results: ProjectMentionResult[]) => Promise.all(results.map(async (result) => {
+      const access = await loadAccess(result.projectId);
+      return { ...result, projectAccessMode: access,
+        mentionSyntax: buildProjectMentionSyntax(result.type, result.projectId, access,
+          result.projectPath, result.projectSourceId) };
+    }));
+    const projectResults = projects.map((project) =>
+      buildProjectMentionResult("project", project, "read", project.name, "Project context"));
+    const matchingProjects = await enrich(await rustRankMentionResults(projectResults, query, limit));
+    if (signal?.aborted) return [];
+    onProjects?.(matchingProjects);
 
-      const sources = await listProjectSources(project).catch(() => []);
-      for (const source of sources) {
-        results.push(...buildProjectSourceMentionResults(project, source, accessMode));
-      }
+    // Remote folders and files enrich the picker after matching Project names
+    // can be selected. Bound fan-out and stop scheduling stale query work.
+    const sourceResults: ProjectMentionResult[] = [];
+    for (let offset = 0; offset < projects.length && !signal?.aborted; offset += PROJECT_MENTION_LIMIT) {
+      const batches = await Promise.all(projects.slice(offset, offset + PROJECT_MENTION_LIMIT).map(async (project) => {
+        const sources = await listProjectSources(project).catch(() => []);
+        return sources.flatMap((source) => buildProjectSourceMentionResults(project, source, "read"));
+      }));
+      sourceResults.push(...batches.flat());
     }
-
-    return await (await import("./rustComposerSuggestions")).rustRankMentionResults(results, query, limit);
+    if (signal?.aborted) return [];
+    if (!sourceResults.length) return matchingProjects;
+    return enrich(await rustRankMentionResults([...projectResults, ...sourceResults], query, limit));
   } catch (error) {
-    console.warn("[MentionSearch] Failed to load Project mention results:", error);
+    if (!signal?.aborted) console.warn("[MentionSearch] Failed to load Project mention results:", error);
     return [];
   }
 }
