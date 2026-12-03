@@ -239,14 +239,14 @@ export async function loadAcceptedProjectSpecialistFocusDocument(
 }
 
 export async function collectPrivateFocusForRequest(input: ProjectGuidanceInput) {
-  return collectPrivateFocus(input, await activeWorkspace(input.chatId, input.projectId, input.initialFocus));
+  const workspace = await activeWorkspace(input.chatId, input.projectId, input.initialFocus);
+  return collectPrivateFocus(input, workspace, await focusCatalog(workspace));
 }
 
 async function collectPrivateFocus(
-  input: ProjectGuidanceInput, workspace: ActiveWorkspace,
+  input: ProjectGuidanceInput, workspace: ActiveWorkspace, catalog: ProjectFocusCatalogEntry[],
 ): Promise<Array<{ item_id: string; revision: string; document: string }>> {
   if (!workspace) return [];
-  const catalog = await focusCatalog(workspace);
   if (!catalog.length) {
     console.info('[ProjectFocusContext] catalog=0');
     return [];
@@ -299,7 +299,12 @@ export async function collectProjectReferenceDocuments(input: ProjectGuidanceInp
 /** Read one inventory for both collectors. Selected files still require fresh authorization and revision checks. */
 export async function collectProjectGuidanceForRequest(input: ProjectGuidanceInput) {
   const workspace = await activeWorkspace(input.chatId, input.projectId, input.initialFocus);
-  return Promise.all([collectPrivateFocus(input, workspace), collectProjectReferences(input, workspace)]);
+  const catalog = focusCatalog(workspace);
+  return Promise.all([
+    catalog,
+    catalog.then((entries) => collectPrivateFocus(input, workspace, entries)),
+    collectProjectReferences(input, workspace),
+  ]);
 }
 
 async function collectProjectReferences(

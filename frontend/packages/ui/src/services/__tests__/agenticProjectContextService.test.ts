@@ -120,7 +120,7 @@ describe('Project focus catalog boundaries', () => {
     mocks.focus.mockResolvedValue(focus);
     const input = { chatId: 'chat-1', text: 'Change the heading in index.html to "Meal plan".' };
 
-    expect(await collectProjectGuidanceForRequest(input)).toEqual([[], []]);
+    expect(await collectProjectGuidanceForRequest(input)).toEqual([[], [], []]);
     expect(mocks.contents).toHaveBeenCalledTimes(1);
     expect(mocks.focus).toHaveBeenCalledTimes(2);
     expect(mocks.head).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe('Project focus catalog boundaries', () => {
     mocks.contents.mockResolvedValue({ items: [item], folders: [] });
     mocks.focus.mockResolvedValueOnce(focus).mockResolvedValueOnce({ ...focus, activation_id: 'new-activation' });
     const selection = vi.spyOn(globalThis, 'fetch');
-    expect(await collectProjectGuidanceForRequest(input)).toEqual([[], []]);
+    expect(await collectProjectGuidanceForRequest(input)).toEqual([[], [], []]);
     expect(selection).not.toHaveBeenCalled();
     expect(mocks.head).not.toHaveBeenCalled();
   });

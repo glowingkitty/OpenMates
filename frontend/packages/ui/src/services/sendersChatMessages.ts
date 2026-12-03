@@ -1130,8 +1130,6 @@ async function publishPostAdmissionContext(input: {
 		// into a falsely confirmed empty catalog.
 		const collectSelectionDetails = () => Promise.all([
 			collectRelatedTaskSnapshots(null, message.chat_id),
-			import("./agenticProjectContextService").then((context) =>
-				context.collectProjectFocusCatalog({ chatId: message.chat_id })),
 			collectAcceptedPlanContext({ chatId: message.chat_id, teamId: null }),
 			accounts,
 		]);
@@ -1205,7 +1203,7 @@ async function publishPostAdmissionContext(input: {
 				void sharedFocus.catch(() => undefined);
 				const initialFocus = async () => isV2Current() ? await sharedFocus : null;
 				const memoryDocuments = collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus });
-				const [[tasks, focusCatalog, plan, routedAccounts], [memoryDocs, memoryCatalog, [focusDocs, projectDocs], designSource]] = await Promise.all([
+				const [[tasks, plan, routedAccounts], [memoryDocs, memoryCatalog, [focusCatalog, focusDocs, projectDocs], designSource]] = await Promise.all([
 					selectionDetails,
 					Promise.all([
 						memoryDocuments,
