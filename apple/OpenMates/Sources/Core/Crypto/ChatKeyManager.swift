@@ -35,6 +35,8 @@ final class ChatKeyManager: ObservableObject {
     // Existing callers use this token across awaits before installing keys or
     // publishing decrypted state. A single-chat revocation must invalidate it.
     var cacheGeneration: UUID { materialGeneration }
+    /// Account-wide key scope, independent of cleanup in a single chat.
+    var accountKeyGeneration: UUID { generation }
 
     /// Whether chat keys have been loaded from the initial sync
     @Published var isReady = false
@@ -62,11 +64,12 @@ final class ChatKeyManager: ObservableObject {
         self.decryptContent = decryptContent
     }
 
-    private func fence(for chatId: String) -> KeyRevocationFence {
+    /// Captures the account and the revocation state of one chat across an await.
+    func fence(for chatId: String) -> KeyRevocationFence {
         KeyRevocationFence(account: generation, chat: revocations[chatId])
     }
 
-    private func isCurrent(_ fence: KeyRevocationFence, for chatId: String) -> Bool {
+    func isCurrent(_ fence: KeyRevocationFence, for chatId: String) -> Bool {
         fence == self.fence(for: chatId) && !Task.isCancelled
     }
 
@@ -493,9 +496,9 @@ final class ChatKeyManager: ObservableObject {
     }
 }
 
-private struct KeyRevocationFence: Equatable {
-    let account: UUID
-    let chat: UUID?
+struct KeyRevocationFence: Equatable {
+    fileprivate let account: UUID
+    fileprivate let chat: UUID?
 }
 
 extension Notification.Name {

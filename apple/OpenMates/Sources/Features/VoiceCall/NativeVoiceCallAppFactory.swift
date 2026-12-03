@@ -49,7 +49,7 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
     private let profile: ServerProfile
     private var consent: (@MainActor @Sendable () async -> Bool)?
     private var downstream: (@MainActor @Sendable (NativeVoiceCallEvent) async -> Void)?
-    private var binding: (scope: NativeVoiceCallScope, team: TeamWorkspaceSnapshot, keyGeneration: UUID)?
+    private var binding: (scope: NativeVoiceCallScope, team: TeamWorkspaceSnapshot, keyFence: KeyRevocationFence)?
     private var prepared: (chat: Chat, needsConfirmation: Bool)?
     private var metadata: NativeVoiceCallFrame = [:]
     private var pump: Task<Void, Never>?
@@ -74,13 +74,22 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         builtAudio?.levelSink = sink
     }
     private func check(_ scope: NativeVoiceCallScope) throws {
-        guard !Task.isCancelled, let binding, binding.scope == scope,
-              auth.state == .authenticated, auth.currentUser?.id == scope.accountID,
-              profile == ServerProfile.current(), scope.profileID == profile.id,
-              scope.workspaceGeneration == OfflineStore.shared.scopeGeneration,
-              binding.keyGeneration == ChatKeyManager.shared.cacheGeneration,
-              binding.team.teamID == nil, TeamWorkspaceContext.shared.isCurrent(binding.team)
-        else { throw NativeVoiceCallError.scopeChanged }
+        guard !Task.isCancelled, let binding, binding.scope == scope else { throw NativeVoiceCallError.scopeChanged }
+        let keys = ChatKeyManager.shared
+        let accountCurrent = auth.state == .authenticated && auth.currentUser?.id == scope.accountID
+        let profileCurrent = profile == ServerProfile.current() && scope.profileID == profile.id
+        let workspaceCurrent = scope.workspaceGeneration == OfflineStore.shared.scopeGeneration
+        let keyCurrent = keys.isCurrent(binding.keyFence, for: scope.chatID)
+        let teamCurrent = binding.team.teamID == nil && TeamWorkspaceContext.shared.isCurrent(binding.team)
+        let wrapperCurrent = prepared.map { keys.encryptedKey(for: scope.chatID) == $0.chat.encryptedChatKey } ?? true
+        guard accountCurrent, profileCurrent, workspaceCurrent, keyCurrent, teamCurrent, wrapperCurrent else {
+            NativeDiagnostics.event("native_call_scope_check_failed", category: "voice_call", flags: [
+                "account_current": accountCurrent, "profile_current": profileCurrent,
+                "workspace_current": workspaceCurrent, "key_current": keyCurrent,
+                "team_current": teamCurrent, "wrapper_current": wrapperCurrent
+            ])
+            throw NativeVoiceCallError.scopeChanged
+        }
     }
     private func current(_ scope: NativeVoiceCallScope) -> Bool { (try? check(scope)) != nil }
     private lazy var crypto = NativeVoiceCallChatCryptography(key: { @MainActor [weak self] scope in
@@ -154,7 +163,6 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
               profile == ServerProfile.current(), TeamWorkspaceContext.shared.snapshot.teamID == nil
         else { throw NativeVoiceCallError.callUnavailable }
         let generation = OfflineStore.shared.scopeGeneration
-        let keyGeneration = ChatKeyManager.shared.cacheGeneration
         let team = TeamWorkspaceContext.shared.snapshot
         let chat: Chat
         let fresh: Bool
@@ -188,11 +196,13 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         }
         let scope = NativeVoiceCallScope(accountID: owner, profileID: profile.id,
             workspaceGeneration: generation, chatID: chat.id, mateCategory: selectedMate)
+        let keys = ChatKeyManager.shared
+        let keyFence = keys.fence(for: scope.chatID)
         let previousPump = pump; previousPump?.cancel(); await previousPump?.value
         pump = nil; pumpDirty = false
         // A typed answer still streaming in this chat keeps running: starting a call never
         // waits for or cancels it (feature.video-call, same as web).
-        binding = (scope, team, keyGeneration); prepared = nil; metadata = [:]
+        binding = (scope, team, keyFence); prepared = nil; metadata = [:]
         do {
             try check(scope)
             guard let master = try await CryptoManager.shared.loadMasterKey(for: owner)
@@ -202,16 +212,16 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
             if let existing = chat.encryptedChatKey {
                 let key = try await CryptoManager.shared.unwrapChatKey(encryptedChatKeyBase64: existing, masterKey: master)
                 try check(scope)
-                guard ChatKeyManager.shared.installValidatedKey(key, encryptedKey: existing, for: chat.id,
-                    expectedGeneration: keyGeneration) == existing else { throw NativeVoiceCallError.scopeChanged }
+                guard keys.installValidatedKey(key, encryptedKey: existing, for: chat.id,
+                    expectedGeneration: keys.cacheGeneration) == existing else { throw NativeVoiceCallError.scopeChanged }
                 wrapper = existing
             } else {
-                let key = await ChatKeyManager.shared.createKeyForNewChat(chat.id)
+                let key = await keys.createKeyForNewChat(chat.id)
                 try check(scope)
                 let proposed = try await CryptoManager.shared.wrapChatKey(key, masterKey: master)
                 try check(scope)
-                guard let stored = ChatKeyManager.shared.rememberNewEncryptedKeyIfAbsent(proposed, for: chat.id,
-                    matching: key, expectedGeneration: keyGeneration) else { throw NativeVoiceCallError.scopeChanged }
+                guard let stored = keys.rememberNewEncryptedKeyIfAbsent(proposed, for: chat.id, matching: key)
+                else { throw NativeVoiceCallError.scopeChanged }
                 wrapper = stored
             }
             var preparedChat = chat
