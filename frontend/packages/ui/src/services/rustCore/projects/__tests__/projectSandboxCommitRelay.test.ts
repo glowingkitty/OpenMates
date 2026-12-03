@@ -1,4 +1,5 @@
 // contract-test-file: tooling
+// figma-visual-proof: not-required. Tests cover the revision event relay.
 /** Sandbox commit relay: only sandbox commits reach the core, its card is recorded, refusals log a code only; the unit parser is strict. */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +17,7 @@ function setup(describeCommit: ProjectSandboxCommitRelayDeps['describe']) {
 	const deps: ProjectSandboxCommitRelayDeps = {
 		describe: vi.fn(describeCommit),
 		record: vi.fn(),
+		notifyRevision: vi.fn(),
 		on: vi.fn((type: string, handler: (payload: unknown) => void) => { handlers.set(type, handler); }),
 		off: vi.fn((type: string) => { handlers.delete(type); }),
 	};
@@ -29,6 +31,18 @@ describe('projectSandboxCommitRelay', () => {
 		handlers.get('embed_revision_committed')!(EVENT);
 		await vi.waitFor(() => expect(deps.record).toHaveBeenCalledWith(CARD));
 		expect(deps.describe).toHaveBeenCalledWith(EVENT);
+	});
+
+	it('notifies open Project viewers as soon as a valid update is durable', () => {
+		const { deps, handlers, remove } = setup(async () => null);
+		const handle = handlers.get('embed_revision_committed')!;
+		handle({ ...EVENT, kind: 'update', current_revision: null });
+		handle({ ...EVENT, kind: 'update', source: 'device' });
+		expect(deps.notifyRevision).not.toHaveBeenCalled();
+		handle({ ...EVENT, kind: 'update' });
+		expect(deps.notifyRevision).toHaveBeenCalledOnce();
+		expect(deps.notifyRevision).toHaveBeenCalledWith({ projectId: 'p1', embedId: 'e1', revision: 2 });
+		remove();
 	});
 
 	it('leaves device commits and non-objects alone and records nothing for a null card', async () => {

@@ -3,6 +3,7 @@
   
   Fullscreen view for Code embeds.
   Uses UnifiedEmbedFullscreen as base and provides code-specific content.
+  figma-visual-proof: not-required. Project revision refresh uses the existing code viewer.
   
   Shows:
   - Code filename, language, and line count in header
@@ -25,6 +26,8 @@
   import { downloadCodeFile } from '../../../services/zipExportService';
   import E2bConsentRunHost from '../../E2bConsentRunHost.svelte';
   import { notificationStore } from '../../../stores/notificationStore';
+  import { PROJECT_FILE_REVISION_EVENT, type ProjectFileRevision } from '../../../services/projectBrowserEvents';
+  import { getProject, readEncryptedProjectFile } from '../../../services/projectService';
   import { countCodeLines, formatLanguageName, parseCodeEmbedContent } from './codeEmbedContent';
   import { restorePIIInText, replacePIIOriginalsWithPlaceholders } from '../../enter_message/services/piiDetectionService';
   import { includeOriginalPIIInDraftEmbed, loadEmbedPIIMappings } from '../../enter_message/services/codeEmbedService';
@@ -326,6 +329,35 @@
       throw new Error(editError);
     }
   }
+
+  $effect(() => {
+    const item = embedId;
+    const project = projectId;
+    const team = teamId ?? null;
+    if (!item || !project || !$authStore.isAuthenticated || sourceChatId && isExampleChat(sourceChatId)) return;
+    let active = true;
+    const revisionCommitted = (event: Event) => {
+      const revision = (event as CustomEvent<ProjectFileRevision>).detail;
+      // An open editor must save against the version it opened.
+      if (revision?.embedId !== item || revision.projectId !== project || editing || revision.revision <= versionNumber) return;
+      void getProject(project, { teamId: team })
+        .then((projectView) => readEncryptedProjectFile(projectView, item, { teamId: team }))
+        .then((head) => {
+          if (!active || editing || !$authStore.isAuthenticated || embedId !== item || projectId !== project
+              || (teamId ?? null) !== team || head.revision < revision.revision || head.revision <= versionNumber
+              || typeof head.content.code !== 'string') return;
+          localCode = head.content.code;
+          localVersion = head.revision;
+          includedOriginalCodeContent = null;
+        })
+        .catch(() => console.warn("[CodeEmbedFullscreen] Project revision refresh failed"));
+    };
+    window.addEventListener(PROJECT_FILE_REVISION_EVENT, revisionCommitted);
+    return () => {
+      active = false;
+      window.removeEventListener(PROJECT_FILE_REVISION_EVENT, revisionCommitted);
+    };
+  });
 
   function reloadAfterConflict() {
     window.location.reload();

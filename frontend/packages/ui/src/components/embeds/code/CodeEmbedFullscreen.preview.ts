@@ -4,6 +4,7 @@ import { interactiveHtmlFixture } from './interactiveHtmlPreviewFixture';
 
 /**
  * Preview mock data for CodeEmbedFullscreen.
+ * figma-visual-proof: not-required. Fixtures exercise revision events on the existing viewer.
  *
  * This file provides sample props and named variants for the component preview system.
  * Access at: /dev/preview/embeds/code/CodeEmbedFullscreen
@@ -56,6 +57,15 @@ const defaultProps = {
 	onNavigateNext: () => {}
 };
 
+const projectCodeProps = {
+  ...defaultProps,
+  data: codeData('def greet(name):\n    return f"Hello, {name}!"\n', 'python', 'greet.py', 2),
+  embedId: 'preview-project-code',
+  projectId: 'preview-project',
+  hasPreviousEmbed: false,
+  hasNextEmbed: false,
+};
+
 export default defaultProps;
 
 /** Named variants for different component states */
@@ -78,14 +88,8 @@ export const variants = {
     hasNextEmbed: false,
   },
 	/** A Project code file opened from its Project: the header shows the round Edit button. */
-	editableInProject: {
-		...defaultProps,
-		data: codeData('def greet(name):\n    return f"Hello, {name}!"\n', 'python', 'greet.py', 2),
-		embedId: 'preview-project-code',
-		projectId: 'preview-project',
-		hasPreviousEmbed: false,
-		hasNextEmbed: false
-	},
+	editableInProject: projectCodeProps,
+  revisionInProject: projectCodeProps,
 	/** Single embed — no navigation arrows */
 	singleEmbed: {
 		...defaultProps,
@@ -125,10 +129,11 @@ export const variants = {
 	}
 };
 
-// Only the URL-selected dependency scenario needs an authenticated local UI state.
-// HTTP prepare/start are intercepted by its focused test; no real account is used.
+// The dependency and revision tests intercept their own HTTP requests.
 export const ready = (() => {
-  if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('variant') !== 'pythonDependencies') return;
+  if (typeof window === 'undefined') return;
+  const variant = new URLSearchParams(window.location.search).get('variant');
+  if (variant !== 'pythonDependencies' && variant !== 'revisionInProject') return;
   const connect = webSocketService.connect;
   webSocketService.connect = () => Promise.resolve();
   window.addEventListener('pagehide', () => { webSocketService.connect = connect; }, { once: true });

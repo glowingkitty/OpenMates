@@ -17011,6 +17011,7 @@ features:
       - frontend/apps/web_app/tests/components/focus-activation-project-created.spec.ts
       - frontend/apps/web_app/tests/components/focus-mode-activation.spec.ts
       - frontend/apps/web_app/tests/components/project-chat-previews.spec.ts
+      - frontend/apps/web_app/tests/components/project-code-viewer-revision.spec.ts
       - frontend/apps/web_app/tests/components/project-file-approval.spec.ts
       - frontend/apps/web_app/tests/components/project-file-references.spec.ts
       - frontend/apps/web_app/tests/components/project-focus-policy.spec.ts
