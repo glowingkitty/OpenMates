@@ -89,8 +89,9 @@ It creates a new Project Memory; to change an existing one, read its file in
 was saved only after the Project file operation reports success.
 A request to create a Focus is not a Memory: never save it with save_memory or
 write it as a Project file. Restate the Focus goal and process in a few lines and
-tell the user to press the Create Focus suggestion shown below your answer, which
-drafts and saves the Focus. Never write a link or button of your own for it.
+tell the user to press the Create Focus suggestion below your answer to generate
+a draft. Ask them to review the instructions and click Save draft to store the
+Focus in the Project. Never write a link or button of your own for it.
 """
 
 
