@@ -117,22 +117,27 @@ For ad-hoc fixes without a formal issue ID, the Symptom/Cause/Fix block is still
 
 **If translation YAML files were modified**, run `cd frontend/packages/ui && npm run build:translations` before restarting backend services. The generated locale JSON files are ignored by git but are required runtime artifacts mounted at `/translations`; production must not fall back to parsing YAML on worker startup.
 
-**If backend files were modified** (`.py`, `Dockerfile`, `docker-compose.yml`, config `.yml`), rebuild affected services.
-
-**Concurrent Session Check (CRITICAL):** Rebuild and restart through `sessions.py`:
-
-1. Run `python3 scripts/sessions.py status` to inspect active tests and Docker operations.
-2. Run `python3 scripts/sessions.py docker restart --session <ID> --build --service <service>`.
-3. Repeat `--service` for each affected service. The command drains dependent tests, manages the lock, and verifies health.
-
-See `docs/contributing/guides/concurrent-sessions.md` for the full lock protocol.
+After deploying backend changes, restart the affected services through `sessions.py`:
 
 ```bash
-# Rebuild and restart specific services
-python3 scripts/sessions.py docker restart --session <ID> --build --service api --service task-worker
+python3 scripts/sessions.py docker restart --session <ID> --service api --service task-worker
 ```
 
-| Files Modified                | Services to Rebuild                         |
+On managed dev, the command requests any missing ARM64 images from GitHub Actions
+and stages the exact commit tags before draining dependent tests. If the hosted
+job queues for 90 seconds and E2B overflow is enabled and has capacity, it uses
+a disposable E2B Actions runner. BuildKit stores the dev build cache in GHCR.
+After acquiring the runtime lease, the command recreates the affected services
+and verifies health. Check active Docker operations with
+`python3 scripts/sessions.py status`.
+
+Use `--local-build` only for an emergency build on the dev host. Older commands
+using `--build` also use CI images. The release workflow and self-hosted
+installations use their published release tags and self-host Compose templates.
+
+See `docs/contributing/guides/concurrent-sessions.md` for the lock protocol.
+
+| Files Modified                | Services to Restart                         |
 | ----------------------------- | ------------------------------------------- |
 | `backend/core/api/`           | `api`                                       |
 | `backend/core/api/app/tasks/` | `api`, `task-worker`, `task-scheduler`      |

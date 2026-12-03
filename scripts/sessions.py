@@ -48,6 +48,11 @@ except ModuleNotFoundError:
     import ci_impact
 
 try:
+    from scripts import dev_docker_images
+except ModuleNotFoundError:
+    import dev_docker_images
+
+try:
     from scripts import product_runtime_translations
 except ModuleNotFoundError:
     import product_runtime_translations
@@ -9373,7 +9378,7 @@ def _docker_checkout_root(session_id: str) -> Path:
     return _ensure_product_runtime_checkout(refresh=False)
 
 
-def _ensure_product_runtime_checkout(*, refresh: bool) -> Path:
+def _ensure_product_runtime_checkout(*, refresh: bool, target: str | None = None) -> Path:
     """Return the one clean checkout mounted by every product-code container."""
     PRODUCT_RUNTIME_STATE_LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
     with PRODUCT_RUNTIME_STATE_LOCK_FILE.open("a+") as lock_handle:
@@ -9399,7 +9404,7 @@ def _ensure_product_runtime_checkout(*, refresh: bool) -> Path:
             if _get_dirty_files(checkout_root=checkout):
                 raise RuntimeError(f"Product runtime checkout is dirty: {checkout}")
             link_shared_worktree_resources(checkout)
-            if refresh:
+            if refresh and target is None:
                 rc, _stdout, stderr = _run_cmd(
                     ["git", "fetch", "origin", "dev"],
                     cwd=str(CONTROL_PLANE_ROOT),
@@ -9407,13 +9412,16 @@ def _ensure_product_runtime_checkout(*, refresh: bool) -> Path:
                 )
                 if rc != 0:
                     raise RuntimeError(f"Could not refresh product runtime commit: {stderr}")
+            if refresh:
                 rc, _stdout, stderr = _run_cmd(
-                    ["git", "merge", "--ff-only", "origin/dev"],
+                    ["git", "merge", "--ff-only", target or "origin/dev"],
                     cwd=str(checkout),
                     timeout=60,
                 )
                 if rc != 0:
                     raise RuntimeError(f"Could not fast-forward product runtime checkout: {stderr}")
+                if target and _current_git_sha(checkout) != target:
+                    raise RuntimeError("Product runtime advanced while waiting for CI images; retry on current dev")
             return checkout
         finally:
             fcntl.flock(lock_handle, fcntl.LOCK_UN)
@@ -10098,23 +10106,104 @@ def cmd_docker_backup(args: argparse.Namespace) -> None:
         raise failure
 
 
+def _dev_runtime_image_kinds(checkout: Path, services: list[str]) -> dict[str, str]:
+    rc, stdout, stderr = _run_cmd(
+        _docker_compose_command("--profile", "*", "config", "--format", "json", checkout_root=checkout),
+        cwd=str(checkout),
+    )
+    if rc:
+        raise RuntimeError(f"Could not inspect dev image recipes: {stderr}")
+    return dev_docker_images.compose_image_kinds(json.loads(stdout), checkout, services)
+
+
+def _dev_candidate_image_kinds(checkout: Path, source: str, services: list[str]) -> dict[str, str]:
+    """Resolve candidate Compose recipes without changing the bind-mounted checkout."""
+    if _current_git_sha(checkout) == source:
+        return _dev_runtime_image_kinds(checkout, services)
+    with tempfile.TemporaryDirectory(prefix="openmates-dev-compose-") as directory:
+        candidate = Path(directory)
+        (candidate / ".env").symlink_to(ENV_FILE)
+        for compose in (DOCKER_COMPOSE_FILE, DOCKER_COMPOSE_OVERRIDE):
+            relative = compose.relative_to(CONTROL_PLANE_ROOT)
+            rc, stdout, stderr = _run_cmd(
+                ["git", "show", f"{source}:{relative.as_posix()}"], cwd=str(checkout),
+            )
+            if rc:
+                raise RuntimeError(f"Could not read candidate dev Compose file {relative}: {stderr}")
+            path = candidate / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(stdout + "\n", encoding="utf-8")
+        return _dev_runtime_image_kinds(candidate, services)
+
+
+def _prestage_dev_runtime_images(
+    args: argparse.Namespace, checkout: Path, services: list[str], *,
+    retire: list[str] | None = None, setup: str | None = None, restart: bool = True,
+) -> tuple[str | None, dict[str, str]]:
+    """Build and stage the candidate without draining tests or changing live bind mounts."""
+    if getattr(args, "local_build", False):
+        return None, {}
+    rc, _, stderr = _run_cmd(["git", "fetch", "origin", "dev"], cwd=str(CONTROL_PLANE_ROOT), timeout=60)
+    if rc:
+        raise RuntimeError(f"Could not fetch dev image source: {stderr}")
+    rc, source, stderr = _run_cmd(["git", "rev-parse", "origin/dev"], cwd=str(checkout))
+    if rc or not dev_docker_images.REVISION.fullmatch(source):
+        raise RuntimeError(f"Could not resolve dev image source: {stderr}")
+
+    targets = set(services)
+    if setup:
+        targets.update(_strict_running_backend_consumers(checkout))
+        targets.add(setup)
+    elif restart:
+        rc, tree, stderr = _run_cmd(["git", "rev-parse", f"{source}:backend"], cwd=str(checkout))
+        if rc:
+            raise RuntimeError(f"Could not resolve dev backend image source: {stderr}")
+        targets.update(_incoherent_docker_services(checkout, tree))
+        targets.update(set(_running_backend_mounts(checkout)) & product_runtime_translations.TRANSLATION_SERVICES)
+        targets.difference_update(retire or ())
+    kinds = _dev_candidate_image_kinds(checkout, source, sorted(targets))
+    dev_docker_images.prepare_images(
+        source, set(kinds.values()), PRODUCT_RUNTIME_STATE_LOCK_FILE.parent / "dev-images", args.timeout,
+    )
+    return source, kinds
+
+
+def _prepared_dev_image_kinds(
+    checkout: Path, services: list[str], staged: dict[str, str],
+) -> dict[str, str]:
+    kinds = _dev_runtime_image_kinds(checkout, services)
+    if set(kinds.items()) - set(staged.items()):
+        raise RuntimeError("Dev Compose image recipes or services changed during preparation; retry the operation")
+    return kinds
+
+
+def _refresh_docker_source(source: str | None) -> Path:
+    if source is None:
+        return _ensure_product_runtime_checkout(refresh=True)
+    return _ensure_product_runtime_checkout(refresh=True, target=source)
+
+
 def _run_setup_gated_docker_restart(
     args: argparse.Namespace,
     operation: dict,
     checkout_root: Path,
     services: list[str],
     persistent_coordination: bool,
+    image_source: str | None,
+    staged: dict[str, str],
 ) -> None:
     """Keep all backend consumers stopped until schema and CMS are verified."""
     operation_id = operation["id"]
     old_commit = product_runtime_translations.source_commit(checkout_root)
-    rc, _stdout, stderr = _run_cmd(["git", "fetch", "origin", "dev"], cwd=str(CONTROL_PLANE_ROOT), timeout=60)
-    if rc != 0:
-        raise RuntimeError(f"Could not preflight product runtime source: {stderr}")
-    rc, target_commit, stderr = _run_cmd(["git", "rev-parse", "origin/dev"], cwd=str(checkout_root))
-    if rc != 0 or not target_commit.strip():
-        raise RuntimeError(f"Could not resolve product runtime target: {stderr}")
-    target_commit = target_commit.strip()
+    target_commit = image_source
+    if target_commit is None:
+        rc, _stdout, stderr = _run_cmd(["git", "fetch", "origin", "dev"], cwd=str(CONTROL_PLANE_ROOT), timeout=60)
+        if rc != 0:
+            raise RuntimeError(f"Could not preflight product runtime source: {stderr}")
+        rc, target_commit, stderr = _run_cmd(["git", "rev-parse", "origin/dev"], cwd=str(checkout_root))
+        if rc != 0 or not target_commit.strip():
+            raise RuntimeError(f"Could not resolve product runtime target: {stderr}")
+        target_commit = target_commit.strip()
     rc, _stdout, stderr = _run_cmd(
         ["git", "merge-base", "--is-ancestor", old_commit, target_commit], cwd=str(checkout_root)
     )
@@ -10130,6 +10219,10 @@ def _run_setup_gated_docker_restart(
     if "cms" in prior_running:
         raise RuntimeError("CMS cannot be stopped as a backend source consumer")
     consumer_services = sorted((set(services) - {"cms"}) | set(prior_running))
+    targets = ["cms-setup", "cms", *consumer_services]
+    kinds = _dev_candidate_image_kinds(checkout_root, target_commit, targets) if image_source else {}
+    if set(kinds.items()) - set(staged.items()):
+        raise RuntimeError("Dev Compose image recipes or services changed during preparation; retry the operation")
     update_docker_operation(
         operation_id, "restarting", action="setup-gated-restart",
         pre_stop_commit=old_commit, target_commit=target_commit,
@@ -10142,13 +10235,15 @@ def _run_setup_gated_docker_restart(
             _acquire_session_lock("docker_rebuild", args.session, phase=phase)
         update_docker_operation(operation_id, phase, phase=phase)
 
-    def compose_run(*compose_args: str, timeout: int | None = None) -> None:
-        rc, stdout, stderr = _run_cmd_with_heartbeat(
-            _docker_compose_command(*compose_args, checkout_root=checkout_root),
-            cwd=str(checkout_root),
-            timeout=timeout or max(120, args.timeout),
-            heartbeat=lambda: heartbeat("restarting"),
-        )
+    def compose_run(*compose_args: str, timeout: int | None = None, use_images: bool = False) -> None:
+        selected = kinds if use_images else {}
+        with dev_docker_images.compose_overlay(selected, target_commit) as overlay:
+            rc, stdout, stderr = _run_cmd_with_heartbeat(
+                _docker_compose_command(*overlay, *compose_args, checkout_root=checkout_root),
+                cwd=str(checkout_root),
+                timeout=timeout or max(120, args.timeout),
+                heartbeat=lambda: heartbeat("restarting"),
+            )
         if rc != 0:
             raise RuntimeError((stderr or stdout or f"Docker Compose {' '.join(compose_args)} failed").strip())
 
@@ -10167,7 +10262,7 @@ def _run_setup_gated_docker_restart(
         require_cms_healthy()
         update_docker_operation(operation_id, "restarting", phase="consumers-stopped", stopped_services=prior_running)
 
-        checkout_root = _ensure_product_runtime_checkout(refresh=True)
+        checkout_root = _refresh_docker_source(image_source)
         refresh_complete = True
         source_commit = product_runtime_translations.source_commit(checkout_root)
         if source_commit != target_commit:
@@ -10184,9 +10279,13 @@ def _run_setup_gated_docker_restart(
             backend_tree=backend_tree.strip(), phase="setup",
         )
         require_cms_healthy()
-        compose_run("run", "--rm", "--no-deps", "--build", "cms-setup")
+        if image_source:
+            kinds = _prepared_dev_image_kinds(checkout_root, targets, staged)
+        run_flags = ["--pull", "never"] if image_source else ["--build"]
+        up_flags = ["--no-build", "--pull", "never"] if image_source else ["--build"]
+        compose_run("run", "--rm", "--no-deps", *run_flags, "cms-setup", use_images=True)
         update_docker_operation(operation_id, "restarting", setup_completed=True, phase="cms")
-        compose_run("up", "-d", "--no-deps", "--build", "cms")
+        compose_run("up", "-d", "--no-deps", *up_flags, "cms", use_images=True)
         cms_health = wait_for_docker_services_healthy(
             ["cms"], timeout=args.health_timeout, poll=args.poll, checkout_root=checkout_root,
             heartbeat=lambda: heartbeat("restarting"),
@@ -10196,7 +10295,7 @@ def _run_setup_gated_docker_restart(
         require_cms_healthy()
         update_docker_operation(operation_id, "restarting", cms_health=cms_health, phase="consumers")
         if consumer_services:
-            compose_run("up", "-d", "--no-deps", "--build", *consumer_services)
+            compose_run("up", "-d", "--no-deps", *up_flags, *consumer_services, use_images=True)
         consumer_health = wait_for_docker_services_healthy(
             consumer_services, timeout=args.health_timeout, poll=args.poll, checkout_root=checkout_root,
             heartbeat=lambda: heartbeat("restarting"),
@@ -10296,7 +10395,6 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
         group, layout = worker_group.split("=", 1)
         grouped, legacy = _DEV_WORKER_GROUPS[group]
         services, retire = ([grouped], legacy) if layout == "grouped" else (legacy, [grouped])
-        args.build = True
     else:
         services = sorted(set(args.service))
     checkout_root = _docker_checkout_root(args.session)
@@ -10309,8 +10407,8 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
         )
     setup_service = getattr(args, "setup_service", None)
     if setup_service:
-        if setup_service != "cms-setup" or "cms" not in services or not getattr(args, "build", False):
-            raise RuntimeError("Setup-gated restart requires --setup-service cms-setup, --service cms, and --build")
+        if setup_service != "cms-setup" or "cms" not in services:
+            raise RuntimeError("Setup-gated restart requires --setup-service cms-setup and --service cms")
         if setup_service not in available_docker_setup_services(checkout_root):
             raise RuntimeError("cms-setup is not available in the product Compose configuration")
         unsupported = sorted((set(services) - {"cms"}) - _configured_backend_mount_services(checkout_root))
@@ -10319,11 +10417,15 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
 
     if setup_service and worker_group:
         raise RuntimeError("Run setup and a worker group switch as separate operations.")
-    operation = request_docker_restart(args.session, sorted(set(services) | set(retire)))
     timing_started = time.monotonic()
     phase_timings_ms = {name: 0.0 for name in (
-        "admission", "drain", "checkout", "translation", "compose", "health",
+        "images", "admission", "drain", "checkout", "translation", "compose", "health",
     )}
+    with _timed_restart_phase(phase_timings_ms, "images"):
+        image_source, staged = _prestage_dev_runtime_images(
+            args, checkout_root, services, retire=retire, setup=setup_service,
+        )
+    operation = request_docker_restart(args.session, sorted(set(services) | set(retire)))
     lock_acquired = False
     translation_selection_token = None
     persistent_coordination = _persistent_coordination_enabled()
@@ -10356,11 +10458,11 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
         translation_selection_token = _PRODUCT_TRANSLATION_SELECTION_ALLOWED.set(True)
         if setup_service:
             _run_setup_gated_docker_restart(
-                args, operation, checkout_root, services, persistent_coordination
+                args, operation, checkout_root, services, persistent_coordination, image_source, staged,
             )
             return
         with _timed_restart_phase(phase_timings_ms, "checkout"):
-            checkout_root = _ensure_product_runtime_checkout(refresh=True)
+            checkout_root = _refresh_docker_source(image_source)
         source_commit = _current_git_sha(checkout_root)
         translation_overlay = None
         with _timed_restart_phase(phase_timings_ms, "translation"):
@@ -10368,7 +10470,7 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
                 translation_overlay = product_runtime_translations.prepare_artifact(
                     checkout_root, PRODUCT_RUNTIME_TRANSLATIONS_STORE
                 )
-        if getattr(args, "build", False):
+        if image_source is None:
             _validate_dev_shared_worker_builds(checkout_root)
         rc, backend_tree, stderr = _run_cmd(["git", "rev-parse", "HEAD:backend"], cwd=str(checkout_root))
         if rc != 0 or not backend_tree.strip():
@@ -10399,22 +10501,25 @@ def cmd_docker_restart(args: argparse.Namespace) -> None:
         )
         if not persistent_coordination:
             _acquire_session_lock("docker_rebuild", args.session, phase="restarting")
-        if getattr(args, "build", False):
+        kinds = _prepared_dev_image_kinds(checkout_root, services, staged) if image_source else {}
+        if image_source is None:
             compose_args = ["up", "-d", "--no-deps", "--build", *services]
-        elif incoherent_services:
-            compose_args = ["up", "-d", "--no-deps", "--force-recreate", *services]
+        elif kinds or worker_group or incoherent_services or getattr(args, "build", False):
+            compose_args = ["up", "-d", "--no-deps", "--no-build", "--pull", "never",
+                            "--force-recreate", *services]
         else:
             compose_args = ["restart", *services]
         with _timed_restart_phase(phase_timings_ms, "compose"):
-            rc, stdout, stderr = _run_cmd_with_heartbeat(
-                _docker_compose_command(*compose_args, checkout_root=checkout_root),
-                cwd=str(checkout_root),
-                timeout=max(120, args.timeout),
-                heartbeat=lambda: (
-                    None if persistent_coordination else _acquire_session_lock("docker_rebuild", args.session, phase="restarting"),
-                    update_docker_operation(operation["id"], "restarting"),
-                ),
-            )
+            with dev_docker_images.compose_overlay(kinds, source_commit) as overlay:
+                rc, stdout, stderr = _run_cmd_with_heartbeat(
+                    _docker_compose_command(*overlay, *compose_args, checkout_root=checkout_root),
+                    cwd=str(checkout_root),
+                    timeout=max(120, args.timeout),
+                    heartbeat=lambda: (
+                        None if persistent_coordination else _acquire_session_lock("docker_rebuild", args.session, phase="restarting"),
+                        update_docker_operation(operation["id"], "restarting"),
+                    ),
+                )
         if rc != 0:
             raise RuntimeError((stderr or stdout or "Docker Compose restart failed").strip())
         update_docker_operation(operation["id"], "verifying")
@@ -10501,6 +10606,7 @@ def cmd_docker_run_setup(args: argparse.Namespace) -> None:
             f"Available setup services: {', '.join(sorted(available))}"
         )
 
+    image_source, staged = _prestage_dev_runtime_images(args, checkout_root, services, restart=False)
     operation = request_docker_restart(args.session, services)
     lock_acquired = False
     translation_selection_token = None
@@ -10530,7 +10636,7 @@ def cmd_docker_run_setup(args: argparse.Namespace) -> None:
             heartbeat=heartbeat,
         )
         translation_selection_token = _PRODUCT_TRANSLATION_SELECTION_ALLOWED.set(True)
-        checkout_root = _ensure_product_runtime_checkout(refresh=True)
+        checkout_root = _refresh_docker_source(image_source)
         source_commit = _current_git_sha(checkout_root)
         if checkout_root.resolve() == PRODUCT_RUNTIME_CHECKOUT.resolve():
             product_runtime_translations.prepare_artifact(
@@ -10552,24 +10658,25 @@ def cmd_docker_run_setup(args: argparse.Namespace) -> None:
         if not persistent_coordination:
             _acquire_session_lock("docker_rebuild", args.session, phase="restarting")
 
+        kinds = _prepared_dev_image_kinds(checkout_root, services, staged) if image_source else {}
         for service in services:
             compose_args = ["run", "--rm"]
-            if getattr(args, "build", False) or accountability_only or storage_query_indexes_only:
-                compose_args.append("--build")
+            compose_args.extend(["--no-deps", "--pull", "never"] if image_source else ["--build"])
             compose_args.append(service)
             if accountability_only:
                 compose_args.extend(["python", "setup_schemas.py", "--accountability-only"])
             elif storage_query_indexes_only:
                 compose_args.extend(["python", "setup_schemas.py", "--storage-query-indexes-only"])
-            rc, stdout, stderr = _run_cmd_with_heartbeat(
-                _docker_compose_command(*compose_args, checkout_root=checkout_root),
-                cwd=str(checkout_root),
-                timeout=max(120, args.timeout),
-                heartbeat=lambda: (
-                    None if persistent_coordination else _acquire_session_lock("docker_rebuild", args.session, phase="restarting"),
-                    update_docker_operation(operation["id"], "restarting"),
-                ),
-            )
+            with dev_docker_images.compose_overlay(kinds, source_commit) as overlay:
+                rc, stdout, stderr = _run_cmd_with_heartbeat(
+                    _docker_compose_command(*overlay, *compose_args, checkout_root=checkout_root),
+                    cwd=str(checkout_root),
+                    timeout=max(120, args.timeout),
+                    heartbeat=lambda: (
+                        None if persistent_coordination else _acquire_session_lock("docker_rebuild", args.session, phase="restarting"),
+                        update_docker_operation(operation["id"], "restarting"),
+                    ),
+                )
             if rc != 0:
                 raise RuntimeError((stderr or stdout or f"Docker setup run failed for {service}").strip())
 
@@ -15942,7 +16049,10 @@ def main() -> None:
     p_docker_restart.add_argument(
         "--build",
         action="store_true",
-        help="Rebuild images and recreate services with Compose up -d --build",
+        help="Recreate services from CI images (compatibility alias)",
+    )
+    p_docker_restart.add_argument(
+        "--local-build", action="store_true", help="Emergency override: build on the dev host",
     )
     p_docker_restart.add_argument(
         "--setup-service",
@@ -15973,7 +16083,10 @@ def main() -> None:
     p_docker_setup.add_argument(
         "--build",
         action="store_true",
-        help="Build the setup image before running the service",
+        help="Use the exact commit CI image (compatibility alias)",
+    )
+    p_docker_setup.add_argument(
+        "--local-build", action="store_true", help="Emergency override: build on the dev host",
     )
     setup_modes = p_docker_setup.add_mutually_exclusive_group()
     setup_modes.add_argument(

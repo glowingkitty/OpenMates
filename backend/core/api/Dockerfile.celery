@@ -2,9 +2,6 @@
 FROM node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54 AS patched-node
 FROM python:3.13-slim
 
-# Only an exact clean source build may supply release provenance.
-ARG BUILD_COMMIT_SHA=""
-
 WORKDIR /app
 
 # Install system dependencies with retry logic to handle hash mismatches
@@ -90,6 +87,8 @@ RUN chown -R celeryuser:celeryuser /app \
 USER celeryuser
 
 # Set environment variables
+# Keep revision metadata out of the system and Python dependency layers.
+ARG BUILD_COMMIT_SHA=""
 ENV BUILD_COMMIT_SHA=${BUILD_COMMIT_SHA}
 ENV PYTHONPATH=/app
 ENV PYTHONDONTWRITEBYTECODE=1

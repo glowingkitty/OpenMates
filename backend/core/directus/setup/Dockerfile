@@ -5,11 +5,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl && apt-get
 
 WORKDIR /usr/src/app
 
-# Copy setup scripts
-COPY . .
-
 # Install dependencies
 RUN pip install --no-cache-dir requests pyyaml python-dotenv "psycopg[binary]"
+
+# Copy setup scripts after installing source-independent dependencies.
+COPY . .
 
 # Create schemas directory for mounting
 RUN mkdir -p /usr/src/app/schemas
