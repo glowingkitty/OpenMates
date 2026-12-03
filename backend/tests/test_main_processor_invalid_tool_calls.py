@@ -1138,7 +1138,8 @@ async def test_multiple_project_jobs_dispatch_only_first(monkeypatch) -> None:
 
 # contract-test: supporting surface=gui.web assertions=projects.files.exact-patch,projects.files.hosted-ciphertext-commit
 @pytest.mark.parametrize("committed", [True, False])
-async def test_named_project_replacement_needs_only_one_model_call_after_commit(monkeypatch, committed):
+@pytest.mark.parametrize("edit_format", ["exact", "diff"])
+async def test_named_project_replacement_needs_only_one_model_call_after_commit(monkeypatch, committed, edit_format):
     from backend.apps.ai.processing import project_edit_prefetch, project_read_fanout
     from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
 
@@ -1163,18 +1164,22 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
         get_user_fields_direct=AsyncMock(return_value={}),
     )
     prompt = 'Change the heading in index.html to "meal plan".'
+    replacement = {"old_text": "<h1>draft</h1>", "new_text": "<h1>meal plan</h1>"}
+    arguments = {"path": read.path, "expected_base": read.expected_base, **replacement}
+    if edit_format == "diff":
+        arguments = {
+            "path": read.path, "expected_base": read.expected_base,
+            "patch": project_edit_prefetch.replacement_patch(read, arguments),
+        }
     output, provider_calls = await _run_mocked_protocol_guard_main_processor(
         monkeypatch,
         [[{
             "fake_google_tool_call": "project_update_file", "tool_call_id": "edit-1",
-            "arguments": {
-                "path": read.path, "expected_base": read.expected_base,
-                "old_text": "<h1>draft</h1>", "new_text": "<h1>meal plan</h1>",
-            },
+            "arguments": arguments,
         }], ["The file still needs a retry."]],
         cache_service=cache, directus_service=directus,
         request_overrides={
-            "client_capabilities": ["project_file_jobs"], "active_project_focus": focus,
+            "client_capabilities": ["project_file_jobs"], "active_project_focus": None,
             "recovery_task_id": "task-1", "recovery_preflight_id": "admission-1",
             "current_user_content": prompt, "message_history": [{"role": "user", "content": prompt}],
             "project_focus_documents": [], "project_context_documents": [],

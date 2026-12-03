@@ -289,7 +289,10 @@ def confirmed_named_edit_path(
     content = _edit_prompt(request, focus)
     if not _SINGLE_NAMED_EDIT.fullmatch(content):
         return None
-    path = warm_project_edit_path(request.model_dump(include=WARM_EDIT_ROUTING_FIELDS))
+    admitted = request.model_dump(include=WARM_EDIT_ROUTING_FIELDS)
+    # Dispatch already rechecked the live activation. The saved admission
+    # snapshot can predate the current binding.
+    path = warm_project_edit_path({**admitted, "active_project_focus": focus})
     if not path or result.get("status") != "completed" or result.get("path") != path:
         return None
     writeback = result.get("write_back") or {}

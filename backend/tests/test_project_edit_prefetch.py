@@ -28,7 +28,7 @@ def test_closed_model_edit_acknowledges_only_a_durable_commit(status, writeback,
     }
     data = {
         "user_id": "owner", "recovery_task_id": "task", "recovery_preflight_id": "turn",
-        "chat_has_title": True, "active_project_focus": focus,
+        "chat_has_title": True, "active_project_focus": None,
         "client_capabilities": ["project_file_jobs"],
         "current_user_content": 'Change the heading in index.html to "meal plan".',
     }

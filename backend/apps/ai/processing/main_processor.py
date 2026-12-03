@@ -10502,12 +10502,19 @@ async def handle_main_processing(
                                     completed_skill_calls[call_hash] = project_result
                                     sandbox_inline_call_hashes.add(call_hash)
                                     sandbox_inline_calls += 1
-                                    if (iteration == 0 and exact_replacement and len(tool_calls_for_this_turn) == 1
+                                    if (iteration == 0 and operation == "update_file" and prefetched_edit
+                                            and operation_arguments.get("expected_base") == prefetched_edit.expected_base
+                                            and len(tool_calls_for_this_turn) == 1
                                             and not requested_source_id and not answer_recovery.active
                                             and (preprocessing_results.output_language or "en") == "en"):
                                         from backend.apps.ai.processing.project_edit_prefetch import confirmed_named_edit_path
                                         confirmed_single_edit = confirmed_named_edit_path(
                                             request_data, dispatch_focus, project_result,
+                                        )
+                                        logger.info(
+                                            "%s [project_edit] completion=%s format=%s status=%s",
+                                            log_prefix, "durable" if confirmed_single_edit else "continue",
+                                            "exact" if exact_replacement else "diff", project_result.get("status"),
                                         )
                                     continue
                                 if operation in {"load_media", "edit_video", "ocr_file", "transcribe_media"}:
