@@ -201024,22 +201024,22 @@ assertions:
       surface: gui.web
     - &id25324
       path: backend/tests/test_voice_call_protocol.py
-      line: 1348
+      line: 1351
       name: test_mute_keeps_provider_open_and_resumed_pcm_in_order
       surface: gui.web
     - &id25325
       path: backend/tests/test_voice_call_protocol.py
-      line: 1667
+      line: 1670
       name: test_actual_context_free_start_reaches_ready_without_disclosing_chat_content
       surface: gui.web
     - &id25326
       path: backend/tests/test_voice_call_protocol.py
-      line: 1680
+      line: 1683
       name: test_malformed_provided_context_remains_rejected
       surface: gui.web
     - &id25327
       path: backend/tests/test_voice_call_protocol.py
-      line: 1706
+      line: 1709
       name: test_cleanup_finish_proves_no_ready_only_before_any_ready_send_attempt
       surface: gui.web
     - &id25328
@@ -202988,17 +202988,17 @@ assertions:
       surface: rest_api
     - &id25578
       path: backend/tests/test_voice_call_protocol.py
-      line: 1158
+      line: 1161
       name: test_late_echo_verdict_cannot_discard_speech_after_its_playback_context_changes
       surface: gui.web
     - &id25579
       path: backend/tests/test_voice_call_protocol.py
-      line: 1584
+      line: 1587
       name: test_late_intent_result_cannot_interrupt_newer_canonical_answer
       surface: gui.web
     - &id25580
       path: backend/tests/test_voice_call_protocol.py
-      line: 1641
+      line: 1644
       name: test_late_intent_cannot_cancel_replaced_task_when_both_message_ids_are_unknown
       surface: gui.web
     - &id25583
@@ -203700,52 +203700,52 @@ assertions:
       surface: gui.web
     - &id25662
       path: backend/tests/test_voice_call_protocol.py
-      line: 1272
+      line: 1275
       name: test_call_turn_admission_survives_refresh_rotation_on_the_chat_socket
       surface: gui.web
     - &id25663
       path: backend/tests/test_voice_call_protocol.py
-      line: 1442
+      line: 1445
       name: test_consent_v3_ignores_older_provider_approvals_and_requires_durable_confirmation
       surface: gui.web
     - &id25664
       path: backend/tests/test_voice_call_protocol.py
-      line: 1470
+      line: 1473
       name: test_old_mistral_only_ack_denies_call_before_capture_or_provider
       surface: gui.web
     - &id25665
       path: backend/tests/test_voice_call_protocol.py
-      line: 1489
+      line: 1492
       name: test_unacknowledged_or_unavailable_profile_denies_socket_before_accept
       surface: gui.web
     - &id25666
       path: backend/tests/test_voice_call_protocol.py
-      line: 1502
+      line: 1505
       name: test_isolated_fixture_needs_all_four_guards_and_has_no_assistant_response
       surface: gui.web
     - &id25667
       path: backend/tests/test_voice_call_protocol.py
-      line: 1566
+      line: 1569
       name: test_lease_loss_stops_provider_and_finalizes_registry
       surface: gui.web
     - &id25668
       path: backend/tests/test_voice_call_protocol.py
-      line: 1577
+      line: 1580
       name: test_absent_auth_never_accepts_or_reads_profile
       surface: gui.web
     - &id25669
       path: backend/tests/test_voice_call_protocol.py
-      line: 1667
+      line: 1670
       name: test_actual_context_free_start_reaches_ready_without_disclosing_chat_content
       surface: gui.web
     - &id25670
       path: backend/tests/test_voice_call_protocol.py
-      line: 1680
+      line: 1683
       name: test_malformed_provided_context_remains_rejected
       surface: gui.web
     - &id25671
       path: backend/tests/test_voice_call_protocol.py
-      line: 1706
+      line: 1709
       name: test_cleanup_finish_proves_no_ready_only_before_any_ready_send_attempt
       surface: gui.web
     - &id25672
@@ -203860,12 +203860,12 @@ assertions:
       surface: rest_api
     - &id25695
       path: backend/tests/test_voxtral_voice.py
-      line: 184
+      line: 185
       name: test_setup_failure_closes_socket_without_exposing_provider_text
       surface: gui.web
     - &id25696
       path: backend/tests/test_voxtral_voice.py
-      line: 198
+      line: 199
       name: test_provider_errors_expose_only_safe_bounded_diagnostics
       surface: gui.web
     - &id25697
@@ -205340,17 +205340,17 @@ assertions:
       surface: gui.web
     - &id25897
       path: backend/tests/test_voice_call_protocol.py
-      line: 1257
+      line: 1260
       name: test_typed_request_accepted_once_and_identical_retry_does_not_repeat_final
       surface: gui.web
     - &id25898
       path: backend/tests/test_voice_call_protocol.py
-      line: 1272
+      line: 1275
       name: test_call_turn_admission_survives_refresh_rotation_on_the_chat_socket
       surface: gui.web
     - &id25899
       path: backend/tests/test_voice_call_protocol.py
-      line: 1362
+      line: 1365
       name: test_consecutive_turns_deliver_every_word_while_a_minute_charge_is_slow
       surface: gui.web
     - &id25900
@@ -205951,7 +205951,7 @@ assertions:
       surface: gui.apple
     - &id25970
       path: backend/tests/test_voice_call_protocol.py
-      line: 1257
+      line: 1260
       name: test_typed_request_accepted_once_and_identical_retry_does_not_repeat_final
       surface: gui.web
     - &id25972
@@ -206104,7 +206104,7 @@ assertions:
     supporting_tests:
     - &id25991
       path: backend/tests/test_voice_call_protocol.py
-      line: 1337
+      line: 1340
       name: test_special_terms_reach_provider_as_hints_and_invalid_lists_are_rejected
       surface: gui.web
     tests:
@@ -206123,7 +206123,7 @@ assertions:
     direct_tests:
     - &id25994
       path: backend/tests/test_voice_call_protocol.py
-      line: 1740
+      line: 1743
       name: test_pasted_call_turn_marker_drives_the_no_read_aloud_instruction
       surface: rest_api
     - &id25995
@@ -206140,7 +206140,7 @@ assertions:
     supporting_tests:
     - &id25993
       path: backend/tests/test_voice_call_protocol.py
-      line: 1318
+      line: 1321
       name: test_pasted_text_input_marks_only_that_turn_and_still_interrupts
       surface: rest_api
     tests:
@@ -207648,32 +207648,32 @@ assertions:
       surface: gui.web
     - &id26178
       path: backend/tests/test_voice_call_protocol.py
-      line: 555
+      line: 558
       name: test_connected_call_keeps_two_hours_of_quiet_free
       surface: gui.web
     - &id26179
       path: backend/tests/test_voice_call_protocol.py
-      line: 1348
+      line: 1351
       name: test_mute_keeps_provider_open_and_resumed_pcm_in_order
       surface: gui.web
     - &id26180
       path: backend/tests/test_voice_call_protocol.py
-      line: 1405
+      line: 1408
       name: test_startup_audio_allowance_is_call_wide_and_end_cannot_replenish
       surface: gui.web
     - &id26181
       path: backend/tests/test_voice_call_protocol.py
-      line: 1523
+      line: 1526
       name: test_provider_accepted_audio_is_settled_after_lost_charge_receipt_and_disconnect
       surface: gui.web
     - &id26182
       path: backend/tests/test_voice_call_protocol.py
-      line: 1547
+      line: 1550
       name: test_unaffordable_pcm_never_reaches_provider_or_billing
       surface: gui.web
     - &id26183
       path: backend/tests/test_voice_call_protocol.py
-      line: 1566
+      line: 1569
       name: test_lease_loss_stops_provider_and_finalizes_registry
       surface: gui.web
     - &id26184
@@ -207698,12 +207698,12 @@ assertions:
       surface: gui.web
     - &id26188
       path: backend/tests/test_voxtral_voice.py
-      line: 138
+      line: 139
       name: test_speech_resuming_during_flush_keeps_events_in_audio_order
       surface: gui.web
     - &id26189
       path: backend/tests/test_voxtral_voice.py
-      line: 157
+      line: 158
       name: test_provider_idle_expiry_is_recoverable_without_replaying_audio
       surface: gui.web
     - &id26190
@@ -208263,27 +208263,27 @@ assertions:
       surface: gui.web
     - &id26264
       path: backend/tests/test_voice_call_protocol.py
-      line: 555
+      line: 558
       name: test_connected_call_keeps_two_hours_of_quiet_free
       surface: gui.web
     - &id26265
       path: backend/tests/test_voice_call_protocol.py
-      line: 1362
+      line: 1365
       name: test_consecutive_turns_deliver_every_word_while_a_minute_charge_is_slow
       surface: gui.web
     - &id26266
       path: backend/tests/test_voice_call_protocol.py
-      line: 1405
+      line: 1408
       name: test_startup_audio_allowance_is_call_wide_and_end_cannot_replenish
       surface: gui.web
     - &id26267
       path: backend/tests/test_voice_call_protocol.py
-      line: 1523
+      line: 1526
       name: test_provider_accepted_audio_is_settled_after_lost_charge_receipt_and_disconnect
       surface: gui.web
     - &id26268
       path: backend/tests/test_voice_call_protocol.py
-      line: 1547
+      line: 1550
       name: test_unaffordable_pcm_never_reaches_provider_or_billing
       surface: gui.web
     - &id26269
@@ -208483,7 +208483,7 @@ assertions:
       surface: gui.apple
     - &id26283
       path: backend/tests/test_voice_call_protocol.py
-      line: 1417
+      line: 1420
       name: test_screen_source_freezes_before_final_and_stays_out_of_stt
       surface: gui.web
     - &id26284
@@ -208848,7 +208848,7 @@ assertions:
       surface: gui.web
     - &id26345
       path: backend/tests/test_voice_call_protocol.py
-      line: 1417
+      line: 1420
       name: test_screen_source_freezes_before_final_and_stays_out_of_stt
       surface: gui.web
     - &id26346
@@ -209305,12 +209305,12 @@ assertions:
       surface: gui.web
     - &id26399
       path: backend/tests/test_voice_call_protocol.py
-      line: 1502
+      line: 1505
       name: test_isolated_fixture_needs_all_four_guards_and_has_no_assistant_response
       surface: gui.web
     - &id26400
       path: backend/tests/test_voice_call_protocol.py
-      line: 1667
+      line: 1670
       name: test_actual_context_free_start_reaches_ready_without_disclosing_chat_content
       surface: gui.web
     - &id26401
@@ -209335,22 +209335,22 @@ assertions:
       surface: gui.web
     - &id26405
       path: backend/tests/test_voxtral_voice.py
-      line: 105
+      line: 106
       name: test_final_words_and_next_speech_arrive_while_previous_socket_is_closing
       surface: gui.web
     - &id26406
       path: backend/tests/test_voxtral_voice.py
-      line: 184
+      line: 185
       name: test_setup_failure_closes_socket_without_exposing_provider_text
       surface: gui.web
     - &id26407
       path: backend/tests/test_voxtral_voice.py
-      line: 198
+      line: 199
       name: test_provider_errors_expose_only_safe_bounded_diagnostics
       surface: gui.web
     - &id26408
       path: backend/tests/test_voxtral_voice.py
-      line: 211
+      line: 212
       name: test_voxtral_speech_uses_the_scoped_proxy_without_changing_destination
       surface: gui.web
     tests:
@@ -209750,92 +209750,92 @@ assertions:
       surface: gui.apple
     - &id26435
       path: backend/tests/test_voice_call_protocol.py
-      line: 985
+      line: 988
       name: test_listener_acknowledgement_preserves_playback_and_creates_no_request
       surface: gui.web
     - &id26436
       path: backend/tests/test_voice_call_protocol.py
-      line: 1000
+      line: 1003
       name: test_supported_echo_of_current_playback_neither_cancels_nor_enters_processing
       surface: gui.web
     - &id26437
       path: backend/tests/test_voice_call_protocol.py
-      line: 1018
+      line: 1021
       name: test_short_recapture_of_current_playback_is_discarded_without_an_echo_verdict
       surface: gui.web
     - &id26438
       path: backend/tests/test_voice_call_protocol.py
-      line: 1037
+      line: 1040
       name: test_echo_of_a_playing_prerecorded_clip_is_discarded
       surface: gui.web
     - &id26439
       path: backend/tests/test_voice_call_protocol.py
-      line: 1059
+      line: 1062
       name: test_delayed_thinking_clip_echo_follows_the_captured_audio
       surface: gui.web
     - &id26440
       path: backend/tests/test_voice_call_protocol.py
-      line: 1088
+      line: 1091
       name: test_first_reply_echo_after_generation_started_does_not_create_turn
       surface: gui.web
     - &id26441
       path: backend/tests/test_voice_call_protocol.py
-      line: 1133
+      line: 1136
       name: test_repeated_assistant_words_stay_a_turn_when_deliberate_or_after_playback
       surface: gui.web
     - &id26442
       path: backend/tests/test_voice_call_protocol.py
-      line: 1158
+      line: 1161
       name: test_late_echo_verdict_cannot_discard_speech_after_its_playback_context_changes
       surface: gui.web
     - &id26443
       path: backend/tests/test_voice_call_protocol.py
-      line: 1184
+      line: 1187
       name: test_classifier_does_not_block_microphone_and_uncertain_substantive_turn_survives
       surface: gui.web
     - &id26444
       path: backend/tests/test_voice_call_protocol.py
-      line: 1207
+      line: 1210
       name: test_explicit_stop_interrupts_before_endpoint_without_inference_or_main_request
       surface: gui.web
     - &id26445
       path: backend/tests/test_voice_call_protocol.py
-      line: 1224
+      line: 1227
       name: test_stop_followed_by_correction_keeps_complete_request
       surface: gui.web
     - &id26446
       path: backend/tests/test_voice_call_protocol.py
-      line: 1242
+      line: 1245
       name: test_yes_answer_to_assistant_question_is_not_discarded_as_backchannel
       surface: gui.web
     - &id26447
       path: backend/tests/test_voice_call_protocol.py
-      line: 1584
+      line: 1587
       name: test_late_intent_result_cannot_interrupt_newer_canonical_answer
       surface: gui.web
     - &id26448
       path: backend/tests/test_voice_call_protocol.py
-      line: 1609
+      line: 1612
       name: test_first_words_interrupt_assistant_before_endpoint_and_resumed_speech_does_not_repeat
       surface: gui.web
     - &id26449
       path: backend/tests/test_voice_call_protocol.py
-      line: 1626
+      line: 1629
       name: test_early_reasoning_stop_targets_known_task_before_assistant_message_exists
       surface: gui.web
     - &id26450
       path: backend/tests/test_voice_call_protocol.py
-      line: 1641
+      line: 1644
       name: test_late_intent_cannot_cancel_replaced_task_when_both_message_ids_are_unknown
       surface: gui.web
     - &id26451
       path: backend/tests/test_voice_call_protocol.py
-      line: 1789
+      line: 1792
       name: test_web_hold_on_interrupts_a_playing_answer_and_admits_no_chat_turn
       surface: gui.web
     - &id26452
       path: backend/tests/test_voice_call_protocol.py
-      line: 1907
+      line: 1910
       name: test_playback_only_pause_discards_control_and_accepts_next_question
       surface: gui.web
     - &id26453
@@ -211767,122 +211767,122 @@ assertions:
       surface: gui.web
     - &id26704
       path: backend/tests/test_voice_call_protocol.py
-      line: 494
+      line: 497
       name: test_only_the_drained_verified_window_skips_trailing_text_grace
       surface: gui.web
     - &id26705
       path: backend/tests/test_voice_call_protocol.py
-      line: 519
+      line: 522
       name: test_resumed_microphone_revokes_a_drained_window_before_semantic_confirmation
       surface: gui.web
     - &id26706
       path: backend/tests/test_voice_call_protocol.py
-      line: 575
+      line: 578
       name: test_eager_end_hints_likely_end_once_and_resume_withdraws_it_without_authority
       surface: gui.web
     - &id26707
       path: backend/tests/test_voice_call_protocol.py
-      line: 600
+      line: 603
       name: test_eager_end_sends_no_hint_to_a_client_that_did_not_opt_in
       surface: gui.web
     - &id26708
       path: backend/tests/test_voice_call_protocol.py
-      line: 613
+      line: 616
       name: test_likely_end_hint_option_must_be_boolean
       surface: gui.web
     - &id26709
       path: backend/tests/test_voice_call_protocol.py
-      line: 622
+      line: 625
       name: test_resume_and_new_provider_start_retain_one_unsubmitted_request
       surface: gui.web
     - &id26710
       path: backend/tests/test_voice_call_protocol.py
-      line: 642
+      line: 645
       name: test_thinking_pause_never_issues_chat_authority_and_continuation_submits_once
       surface: gui.web
     - &id26711
       path: backend/tests/test_voice_call_protocol.py
-      line: 672
+      line: 675
       name: test_uncertain_decision_submits_once_after_continued_silence
       surface: gui.web
     - &id26712
       path: backend/tests/test_voice_call_protocol.py
-      line: 697
+      line: 700
       name: test_resumed_speech_revokes_uncertain_silence_fallback
       surface: gui.web
     - &id26713
       path: backend/tests/test_voice_call_protocol.py
-      line: 719
+      line: 722
       name: test_unavailable_decision_fails_open_and_submits_without_retry
       surface: gui.web
     - &id26714
       path: backend/tests/test_voice_call_protocol.py
-      line: 741
+      line: 744
       name: test_incomplete_thinking_pause_is_held_beyond_the_silence_fallback
       surface: gui.web
     - &id26715
       path: backend/tests/test_voice_call_protocol.py
-      line: 757
+      line: 760
       name: test_late_delta_does_not_cancel_in_flight_check_and_immaterial_change_is_not_rechecked
       surface: gui.web
     - &id26716
       path: backend/tests/test_voice_call_protocol.py
-      line: 783
+      line: 786
       name: test_material_late_delta_rechecks_within_deadline_and_sends_after_it
       surface: gui.web
     - &id26717
       path: backend/tests/test_voice_call_protocol.py
-      line: 806
+      line: 809
       name: test_late_material_delta_after_deadline_budget_is_sent_not_rechecked
       surface: gui.web
     - &id26718
       path: backend/tests/test_voice_call_protocol.py
-      line: 832
+      line: 835
       name: test_cleanup_candidate_write_runs_off_the_transcript_send_path
       surface: gui.web
     - &id26719
       path: backend/tests/test_voice_call_protocol.py
-      line: 858
+      line: 861
       name: test_completion_check_starts_at_endpoint_before_trailing_delay
       surface: gui.web
     - &id26720
       path: backend/tests/test_voice_call_protocol.py
-      line: 886
+      line: 889
       name: test_resumed_speech_rejects_even_a_late_success_from_cancelled_check
       surface: gui.web
     - &id26721
       path: backend/tests/test_voice_call_protocol.py
-      line: 922
+      line: 925
       name: test_cancelled_check_is_retried_after_resume_without_new_transcript_words
       surface: gui.web
     - &id26722
       path: backend/tests/test_voice_call_protocol.py
-      line: 947
+      line: 950
       name: test_hangup_cancels_pending_completion_without_chat_submission
       surface: gui.web
     - &id26723
       path: backend/tests/test_voice_call_protocol.py
-      line: 969
+      line: 972
       name: test_each_confirmed_request_keeps_its_own_identity
       surface: gui.web
     - &id26724
       path: backend/tests/test_voice_call_protocol.py
-      line: 1184
+      line: 1187
       name: test_classifier_does_not_block_microphone_and_uncertain_substantive_turn_survives
       surface: gui.web
     - &id26725
       path: backend/tests/test_voice_call_protocol.py
-      line: 1224
+      line: 1227
       name: test_stop_followed_by_correction_keeps_complete_request
       surface: gui.web
     - &id26726
       path: backend/tests/test_voice_call_protocol.py
-      line: 1362
+      line: 1365
       name: test_consecutive_turns_deliver_every_word_while_a_minute_charge_is_slow
       surface: gui.web
     - &id26727
       path: backend/tests/test_voice_call_protocol.py
-      line: 1907
+      line: 1910
       name: test_playback_only_pause_discards_control_and_accepts_next_question
       surface: gui.web
     - &id26728
@@ -211927,12 +211927,12 @@ assertions:
       surface: gui.web
     - &id26736
       path: backend/tests/test_voxtral_voice.py
-      line: 105
+      line: 106
       name: test_final_words_and_next_speech_arrive_while_previous_socket_is_closing
       surface: gui.web
     - &id26737
       path: backend/tests/test_voxtral_voice.py
-      line: 138
+      line: 139
       name: test_speech_resuming_during_flush_keeps_events_in_audio_order
       surface: gui.web
     - &id26738
@@ -212320,17 +212320,17 @@ assertions:
     supporting_tests:
     - &id26784
       path: backend/tests/test_voice_call_protocol.py
-      line: 1768
+      line: 1771
       name: test_spoken_wait_intent_enters_waiting_and_starts_no_turn
       surface: gui.web
     - &id26785
       path: backend/tests/test_voice_call_protocol.py
-      line: 1808
+      line: 1811
       name: test_wait_verdict_without_intent_holds_the_turn_open
       surface: gui.web
     - &id26786
       path: backend/tests/test_voice_call_protocol.py
-      line: 1828
+      line: 1831
       name: test_still_thinking_submits_after_its_short_silence_and_intent_none_sends_no_frame
       surface: gui.web
     - &id26787
@@ -212649,22 +212649,22 @@ assertions:
       surface: gui.web
     - &id26823
       path: backend/tests/test_voice_call_protocol.py
-      line: 1789
+      line: 1792
       name: test_web_hold_on_interrupts_a_playing_answer_and_admits_no_chat_turn
       surface: gui.web
     - &id26824
       path: backend/tests/test_voice_call_protocol.py
-      line: 1860
+      line: 1863
       name: test_spoken_wait_holds_speech_resume_merges_one_turn_without_inference
       surface: rest_api
     - &id26825
       path: backend/tests/test_voice_call_protocol.py
-      line: 1882
+      line: 1885
       name: test_spoken_repeat_asks_client_replay_and_starts_no_inference
       surface: rest_api
     - &id26826
       path: backend/tests/test_voice_call_protocol.py
-      line: 1893
+      line: 1896
       name: test_hold_event_wins_without_any_model_intent
       surface: rest_api
     - &id26827

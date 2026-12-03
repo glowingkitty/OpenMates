@@ -65,7 +65,7 @@ async def test_first_audio_negotiates_voxtral_turn_detection_and_hints(monkeypat
     assert socket.sent == [
         {"type": "session.update", "session": {
             "audio_format": {"encoding": "pcm_s16le", "sample_rate": 16000},
-            "target_streaming_delay_ms": 240, "turn_detection": {}, "context_bias": ["Kyiv"],
+            "target_streaming_delay_ms": 480, "turn_detection": {}, "context_bias": ["Kyiv"],
         }},
         {"type": "input_audio.append", "audio": "first-captured-frame"},
     ]
@@ -97,6 +97,7 @@ async def test_quiet_parks_provider_without_pcm_and_resumes_the_same_logical_cal
     await session.send_audio("resumed-speech")
     assert await asyncio.wait_for(idle_receive, 1) == {"type": "turn.start"}
     assert await session.receive() == {"type": "transcription.text.delta", "text": "Thanks."}
+    assert second.sent[0] == first.sent[0]
     assert second.sent[1:] == [{"type": "input_audio.append", "audio": "resumed-speech"}]
     await session.close()
 

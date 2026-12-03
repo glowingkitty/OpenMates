@@ -474,6 +474,9 @@ async def test_local_endpoint_admits_streamed_words_without_provider_final(runti
     await socket.until(lambda events: any(
         event["type"] == "billing_activity" and not event["input_listening"] for event in events
     ))
+    # The provider can still emit words after the previous 350 ms local grace.
+    with pytest.raises(TimeoutError):
+        await socket.until(lambda _: socket.finals(), timeout=0.4)
     provider.push("transcription.text.delta", text=" tomorrow.")
     final = await socket.until(lambda _: socket.finals())
     assert [event["text"] for event in final] == ["Book for two tomorrow."]
