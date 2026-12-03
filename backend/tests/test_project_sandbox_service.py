@@ -156,13 +156,9 @@ def world(monkeypatch):
     monkeypatch.setattr(provider, "kill_project_sandbox", kill)
     monkeypatch.setattr(provider, "list_project_sandbox_ids", listing)
 
-    async def connect(sandbox_id, secrets_manager=None):
-        return object()
-
-    async def extend(sandbox):
+    async def extend(sandbox_id, *, secrets_manager=None):
         return None
 
-    monkeypatch.setattr(provider, "connect_project_sandbox", connect)
     monkeypatch.setattr(provider, "extend_idle", extend)
     state.head = head
     monkeypatch.setattr("backend.shared.python_utils.metered_author_billing.post_skill_charge", charge)
@@ -222,8 +218,8 @@ async def test_live_sandbox_does_not_renew_provider_lease_for_each_file_call(wor
     clock = time.time()
     renewals = []
 
-    async def extend(sandbox):
-        renewals.append(sandbox)
+    async def extend(sandbox_id, *, secrets_manager=None):
+        renewals.append(sandbox_id)
 
     monkeypatch.setattr(provider, "extend_idle", extend)
     await service.ensure_ready(**KWARGS)
@@ -234,7 +230,7 @@ async def test_live_sandbox_does_not_renew_provider_lease_for_each_file_call(wor
     monkeypatch.setattr(time, "time", lambda: clock + svc.LEASE_RENEWAL_INTERVAL_SECONDS + 1)
     await service.touch(**scope)
     await service.touch(**scope)
-    assert len(renewals) == 1
+    assert renewals == ["sb1"]
 
 
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first

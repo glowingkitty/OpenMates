@@ -274,10 +274,9 @@ class ProjectSandboxService:
         if now - renewed_at >= LEASE_RENEWAL_INTERVAL_SECONDS:
             started = time.monotonic()
             try:
-                sandbox = await sandbox_provider.connect_project_sandbox(
+                await sandbox_provider.extend_idle(
                     record["sandbox_id"], secrets_manager=self.secrets_manager,
                 )
-                await sandbox_provider.extend_idle(sandbox)
             except ProjectSandboxError:
                 logger.warning("Project sandbox %s could not renew its idle timeout", record["sandbox_id"])
             else:

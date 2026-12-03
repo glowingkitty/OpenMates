@@ -172110,22 +172110,22 @@ assertions:
       surface: rest_api
     - &id21736
       path: backend/tests/test_project_sandbox_service.py
-      line: 184
+      line: 180
       name: test_ensure_ready_creates_requests_key_relays_syncs_and_baselines
       surface: rest_api
     - &id21739
       path: backend/tests/test_project_sandbox_service.py
-      line: 412
+      line: 408
       name: test_key_safety_grant_never_stored_logged_or_traced
       surface: rest_api
     - &id21740
       path: backend/tests/test_project_sandbox_service.py
-      line: 460
+      line: 456
       name: test_daemon_starts_as_root_with_chat_and_team_env
       surface: rest_api
     - &id21741
       path: backend/tests/test_project_sandbox_service.py
-      line: 550
+      line: 546
       name: test_sandbox_where_user_can_still_become_root_is_killed_before_the_daemon
       surface: rest_api
     supporting_tests:
@@ -172137,12 +172137,12 @@ assertions:
       surface: rest_api
     - &id21737
       path: backend/tests/test_project_sandbox_service.py
-      line: 201
+      line: 197
       name: test_focus_prewarm_defers_keys_and_hydration_until_a_named_operation
       surface: rest_api
     - &id21738
       path: backend/tests/test_project_sandbox_service.py
-      line: 345
+      line: 341
       name: test_idle_checkpoint_restores_only_changed_heads_after_fresh_grant
       surface: rest_api
     tests:
@@ -172198,22 +172198,22 @@ assertions:
       surface: rest_api
     - &id21755
       path: backend/tests/test_project_sandbox_service.py
-      line: 184
+      line: 180
       name: test_ensure_ready_creates_requests_key_relays_syncs_and_baselines
       surface: rest_api
     - &id21758
       path: backend/tests/test_project_sandbox_service.py
-      line: 312
+      line: 308
       name: test_template_missing_is_clear
       surface: rest_api
     - &id21759
       path: backend/tests/test_project_sandbox_service.py
-      line: 321
+      line: 317
       name: test_client_raises_daemon_error_code
       surface: rest_api
     - &id21760
       path: backend/tests/test_project_sandbox_service.py
-      line: 496
+      line: 492
       name: test_create_waits_out_the_shared_sandbox_limit_but_not_other_errors
       surface: rest_api
     supporting_tests:
@@ -172259,12 +172259,12 @@ assertions:
       surface: rest_api
     - &id21756
       path: backend/tests/test_project_sandbox_service.py
-      line: 201
+      line: 197
       name: test_focus_prewarm_defers_keys_and_hydration_until_a_named_operation
       surface: rest_api
     - &id21757
       path: backend/tests/test_project_sandbox_service.py
-      line: 219
+      line: 215
       name: test_live_sandbox_does_not_renew_provider_lease_for_each_file_call
       surface: rest_api
     tests:
@@ -172358,12 +172358,12 @@ assertions:
       surface: rest_api
     - &id21769
       path: backend/tests/test_project_sandbox_service.py
-      line: 242
+      line: 238
       name: test_named_target_returns_before_full_sync
       surface: rest_api
     - &id21770
       path: backend/tests/test_project_sandbox_service.py
-      line: 260
+      line: 256
       name: test_background_sync_hydrates_only_current_sandbox_and_activation
       surface: rest_api
     - &id21771
@@ -172447,18 +172447,18 @@ assertions:
       surface: rest_api
     - &id21774
       path: backend/tests/test_project_sandbox_service.py
-      line: 301
+      line: 297
       name: test_decline_and_lifetime_limit
       surface: rest_api
     - &id21775
       path: backend/tests/test_project_sandbox_service.py
-      line: 331
+      line: 327
       name: test_reaper_kills_expired_and_orphaned_and_bills
       surface: rest_api
     supporting_tests:
     - &id21776
       path: backend/tests/test_project_sandbox_service.py
-      line: 345
+      line: 341
       name: test_idle_checkpoint_restores_only_changed_heads_after_fresh_grant
       surface: rest_api
     tests:
@@ -172648,17 +172648,17 @@ assertions:
       surface: rest_api
     - &id21800
       path: backend/tests/test_project_sandbox_service.py
-      line: 292
+      line: 288
       name: test_no_grant_in_time_is_no_device_and_kills
       surface: rest_api
     - &id21801
       path: backend/tests/test_project_sandbox_service.py
-      line: 301
+      line: 297
       name: test_decline_and_lifetime_limit
       surface: rest_api
     - &id21802
       path: backend/tests/test_project_sandbox_service.py
-      line: 581
+      line: 577
       name: test_missing_e2b_key_is_a_sandbox_error_not_a_crash
       surface: rest_api
     supporting_tests: []

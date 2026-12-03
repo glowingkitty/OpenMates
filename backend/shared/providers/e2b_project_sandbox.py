@@ -222,8 +222,15 @@ async def connect_project_sandbox(sandbox_id: str, *, secrets_manager: Any = Non
         raise ProjectSandboxError("gone", type(exc).__name__) from exc
 
 
-async def extend_idle(sandbox: Any) -> None:
-    await sandbox.set_timeout(PROJECT_SANDBOX_IDLE_TIMEOUT_SECONDS)
+async def extend_idle(sandbox_id: str, *, secrets_manager: Any = None) -> None:
+    """Renew the existing sandbox's lease by ID without reconnecting to its VM."""
+    from e2b import AsyncSandbox
+
+    api_key = await _api_key(secrets_manager)
+    try:
+        await AsyncSandbox.set_timeout(sandbox_id, PROJECT_SANDBOX_IDLE_TIMEOUT_SECONDS, api_key=api_key)
+    except _sdk_errors() as exc:
+        raise ProjectSandboxError("lease_renewal_failed", type(exc).__name__) from exc
 
 
 async def kill_project_sandbox(sandbox_id: str, *, secrets_manager: Any = None) -> bool:
