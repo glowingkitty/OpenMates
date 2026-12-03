@@ -5218,7 +5218,7 @@ features:
       - backend/tests/test_chat_turn_preflight_handler.py
       - backend/tests/test_project_focus_card_identity.py
       - frontend/packages/ui/src/components/settings/focusModeInstructions.test.ts
-      unit_test_files: 11
+      unit_test_files: 12
     apple:
       status: partial
       source: tests

@@ -1,7 +1,16 @@
+// figma-visual-proof: not-required. Tests verify the transport shape.
 import { describe, expect, it, vi } from 'vitest';
-import { isSelectionDetailsV2Routing, publishSelectionDetailsPhases, publishContextPreparationFailure, retainFreshRoutingPhase } from './postAdmissionContextPhases';
+import { isSelectionDetailsV2Routing, publishSelectionDetailsPhases, publishContextPreparationFailure, retainFreshRoutingPhase, projectFocusCatalogMetadata } from './postAdmissionContextPhases';
 
 describe('post-admission selection details v2', () => {
+  // contract-test: supporting surface=gui.web assertions=focus-modes.project-layering,chat-processing-feedback.selection-after-acceptance
+  it('sends only allowed routing metadata for a saved Project Focus', () => {
+    const focus = { id: 'item', title: 'Incident Triage', summary: 'Review recent errors', revision: 'r1' };
+    const pickerRecord = { ...focus, kind: 'focus' as const, when_to_use: 'During triage',
+      display_path: '.openmates/focuses/triage/SKILL.md' };
+    expect(projectFocusCatalogMetadata([pickerRecord])).toEqual([focus]);
+  });
+
   // contract-test: supporting surface=gui.web assertions=chat-processing-feedback.selection-after-acceptance
   it('publishes routing without waiting for a slow Task catalog', async () => {
     let finishTasks!: (value: string) => void;

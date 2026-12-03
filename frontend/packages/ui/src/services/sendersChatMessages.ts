@@ -26,7 +26,7 @@ import { recordMessageDispatchFailure } from "./sendersChatMessagesDispatchFailu
 import { FastAdmissionJournalGate, isRetainedFastAdmissionSnapshot } from "./fastAdmissionJournal";
 import { PendingAdmissionCompatibilityError } from "./serverCapabilityGate";
 import { retainOrReuseContextPhaseFrameWithSeal, type AdmissionContextPhase, type AdmissionContextIdentity } from "./fastAdmissionPhaseJournal";
-import { isSelectionDetailsV2Routing, publishSelectionDetailsPhases, publishContextPreparationFailure, retainFreshRoutingPhase } from "./postAdmissionContextPhases";
+import { isSelectionDetailsV2Routing, publishSelectionDetailsPhases, publishContextPreparationFailure, retainFreshRoutingPhase, projectFocusCatalogMetadata } from "./postAdmissionContextPhases";
 import { notificationStore } from "../stores/notificationStore";
 import { normalizeToUnixSeconds } from "./timestampUtils";
 import { chatKeyManager } from "./encryption/ChatKeyManager";
@@ -1218,7 +1218,7 @@ async function publishPostAdmissionContext(input: {
 					...identity, phase: "details",
 					context: {
 						related_task_candidates: tasks.slice(0, 60),
-						project_focus_catalog: focusCatalog.slice(0, 20),
+						project_focus_catalog: projectFocusCatalogMetadata(focusCatalog),
 						...(plan ? { accepted_plan_context: plan } : {}),
 						connected_account_directory: routedAccounts?.directory ?? [],
 						custom_memory_documents: memoryDocs.slice(0, 24),
@@ -1264,7 +1264,7 @@ async function publishPostAdmissionContext(input: {
 			context: {
 				project_focus_candidates: projects.slice(0, 40),
 				related_task_candidates: tasks.slice(0, 60),
-				project_focus_catalog: focusCatalog.slice(0, 20),
+				project_focus_catalog: projectFocusCatalogMetadata(focusCatalog),
 				...(plan ? { accepted_plan_context: plan } : {}),
 				connected_account_directory: routedAccounts?.directory ?? [],
 			},
