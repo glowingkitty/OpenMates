@@ -7,6 +7,7 @@
 
 import hashlib
 import json
+import os
 from typing import Any, Optional
 
 
@@ -52,16 +53,47 @@ def merge_push_subscription_target(existing_subscription_json: Optional[str], ta
     if not target_id:
         raise ValueError("Push subscription target is missing a stable identifier")
 
+    apns_address = _apns_delivery_address(target)
     targets = [
         existing
         for existing in normalize_push_subscription_targets(existing_subscription_json)
         if push_target_id(existing) != target_id
+        and (apns_address is None or _apns_delivery_address(existing) != apns_address)
     ]
     targets.append(_retire_processing_activity_registration(target))
     return json.dumps(
         {"type": MULTI_PUSH_SUBSCRIPTION_TYPE, "targets": targets},
         separators=(",", ":"),
     )
+
+
+def apns_uses_sandbox(target: dict[str, Any]) -> bool:
+    """Resolve the provider environment for current and legacy registrations."""
+    environment = str(target.get("environment") or "").strip().lower()
+    if environment in {"sandbox", "production"}:
+        return environment == "sandbox"
+    return os.getenv("APNS_USE_SANDBOX", "false").lower() == "true"
+
+
+def _apns_delivery_address(target: dict[str, Any]) -> tuple[str, str, bool] | None:
+    if target.get("type") != "apns":
+        return None
+    token = str(target.get("token") or "").strip()
+    platform = str(target.get("platform") or "apns").strip().lower()
+    if not token or platform not in {"apns", "ios", "macos", "watchos"}:
+        return None
+    # APNs has one app topic for iOS and macOS and a separate topic for watchOS.
+    return (token, "watch" if platform == "watchos" else "app", apns_uses_sandbox(target))
+
+
+def push_delivery_targets(targets: list[Any]) -> list[dict[str, Any]]:
+    """Deliver to the latest stored registration for each APNs address."""
+    entries = [(target, _apns_delivery_address(target)) for target in targets if isinstance(target, dict)]
+    last_by_address = {address: index for index, (_, address) in enumerate(entries) if address is not None}
+    return [
+        target for index, (target, address) in enumerate(entries)
+        if address is None or last_by_address[address] == index
+    ]
 
 
 def remove_push_subscription_targets(existing_subscription_json: Optional[str], target_type: str) -> tuple[str | None, bool]:

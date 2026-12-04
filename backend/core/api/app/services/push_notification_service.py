@@ -22,6 +22,8 @@ import time
 import base64
 from typing import Callable, Optional
 
+from backend.core.api.app.services.push_subscription_targets import apns_uses_sandbox, push_delivery_targets
+
 logger = logging.getLogger(__name__)
 
 # Vault path where VAPID keys are stored
@@ -465,9 +467,7 @@ class PushNotificationService:
             return False
 
         any_success = False
-        for target in targets:
-            if not isinstance(target, dict):
-                continue
+        for target in push_delivery_targets(targets):
             try:
                 target_success = self.send_push_notification(
                     subscription_json=json.dumps(target),
@@ -557,12 +557,7 @@ class PushNotificationService:
             return False
         private_key = private_key.replace("\\n", "\n")
 
-        environment = str(subscription_info.get("environment") or "").strip().lower()
-        use_sandbox = (
-            environment == "sandbox"
-            if environment in {"sandbox", "production"}
-            else os.getenv("APNS_USE_SANDBOX", "false").lower() == "true"
-        )
+        use_sandbox = apns_uses_sandbox(subscription_info)
         host = "api.sandbox.push.apple.com" if use_sandbox else "api.push.apple.com"
         alert_title = APNS_CHAT_MESSAGE_TITLE if category == APNS_CHAT_CATEGORY else title
         alert_body = generic_chat_body(language) if category == APNS_CHAT_CATEGORY else body
@@ -652,7 +647,15 @@ class PushNotificationService:
                     headers=headers,
                 )
             if 200 <= response.status_code < 300:
-                logger.info("[PushNotificationService] APNs notification accepted")
+                sealed = "encrypted_notification" in payload
+                logger.info(
+                    "[PushNotificationService] APNs notification accepted platform=%s sandbox=%s "
+                    "preview_requested=%s has_preview_key=%s compatible_preview_version=%s sealed=%s",
+                    platform, use_sandbox, bool(body or encrypted_title),
+                    bool(subscription_info.get("notification_public_key")),
+                    (subscription_info.get("encryption_version") or APNS_ENCRYPTION_VERSION) == APNS_ENCRYPTION_VERSION,
+                    sealed,
+                )
                 if on_apns_result:
                     on_apns_result("accepted")
                 return True

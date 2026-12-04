@@ -285,6 +285,21 @@ def test_native_rotation_and_unregister_use_stable_installation_identity():
     assert [target["token"] for target in normalize_push_subscription_targets(stored)] == ["token-3"]
 
 
+# contract-test: supporting surface=rest_api assertions=apple-notifications.registration.lifecycle
+def test_native_registration_replaces_legacy_record_for_same_apns_address(monkeypatch):
+    monkeypatch.setenv("APNS_USE_SANDBOX", "false")
+    legacy = {"type": "apns", "token": "token-1"}
+    sandbox = {**legacy, "environment": "sandbox", "device_id": "sandbox-device"}
+    watch = {**legacy, "platform": "watchos", "device_id": "watch-device"}
+    current = {**legacy, "platform": "ios", "environment": "production",
+               "device_id": "phone-device", "notification_public_key": "public"}
+    stored = json.dumps({"type": "multi", "targets": [legacy, sandbox, watch]})
+
+    refreshed = merge_push_subscription_target(stored, current)
+
+    assert normalize_push_subscription_targets(refreshed) == [sandbox, watch, current]
+
+
 # contract-test: supporting surface=rest_api assertions=apple-notifications.delivery.idempotent-visible
 def test_multi_target_push_dispatches_to_web_and_apns(monkeypatch):
     calls = []
@@ -292,6 +307,7 @@ def test_multi_target_push_dispatches_to_web_and_apns(monkeypatch):
     def fake_webpush(**kwargs):
         calls.append(("web", kwargs["subscription_info"]["endpoint"]))
 
+    monkeypatch.setenv("APNS_USE_SANDBOX", "false")
     service = PushNotificationService()
     service._initialized = True
     service._vapid_private_key = "private"
@@ -300,7 +316,7 @@ def test_multi_target_push_dispatches_to_web_and_apns(monkeypatch):
     monkeypatch.setattr(
         service,
         "_send_apns_notification",
-        lambda subscription_info, **kwargs: calls.append(("apns", subscription_info["token"])) or True,
+        lambda subscription_info, **kwargs: calls.append(("apns", subscription_info.get("device_id"))) or True,
     )
 
     subscription_json = json.dumps(
@@ -313,6 +329,10 @@ def test_multi_target_push_dispatches_to_web_and_apns(monkeypatch):
                     "keys": {"p256dh": "pub", "auth": "auth"},
                 },
                 {"type": "apns", "token": "token-1", "platform": "apns"},
+                {"type": "apns", "token": "token-1", "platform": "ios", "environment": "production",
+                 "device_id": "phone-device", "notification_public_key": "public"},
+                {"type": "apns", "token": "token-1", "platform": "watchos", "environment": "production",
+                 "device_id": "watch-device"},
             ],
         }
     )
@@ -324,7 +344,7 @@ def test_multi_target_push_dispatches_to_web_and_apns(monkeypatch):
         chat_id="chat-1",
     )
 
-    assert calls == [("web", "https://push.example/browser-1"), ("apns", "token-1")]
+    assert calls == [("web", "https://push.example/browser-1"), ("apns", "phone-device"), ("apns", "watch-device")]
 
 
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.delivery.idempotent-visible
