@@ -1532,3 +1532,49 @@ async def test_continuation_carries_cloud_command_embed_ids_across_rewrites(monk
     )
     payload = fake_celery_app.sent[0]["kwargs"]["request_data_dict"]
     assert payload["completed_command_embed_ids"] == ["term-1", "term-2"]
+
+
+class _ClaimingCache(_FakeCache):
+    async def try_claim_active_ai_task(self, _chat_id, task_id, ttl=600):
+        if self.active_task:
+            return False
+        self.active_task = task_id
+        return True
+
+
+class _TaskIdCeleryApp(_FakeCeleryApp):
+    def send_task(self, name, kwargs, queue, task_id=None):
+        self.sent.append({"name": name, "kwargs": kwargs, "queue": queue, "task_id": task_id})
+        return type("_Sent", (), {"id": task_id or "continuation-task-1"})()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("newer_turn_holds_chat", [False, True])
+# contract-test: tooling
+async def test_machine_command_continuation_owns_the_chat_for_project_writes(
+    monkeypatch, async_skill_continuation, newer_turn_holds_chat,
+):
+    """Dev 4 Dec: after the user approved a machine command, the continuation's Project
+    file writes were refused with 'source no longer owns the chat'."""
+    cache = _ClaimingCache()
+    fake_celery_app = _TaskIdCeleryApp()
+    monkeypatch.setattr(async_skill_continuation, "celery_app", fake_celery_app)
+    request = _request()
+    await cache.set(async_skill_continuation.async_skill_latest_user_turn_key(
+        request.user_id, request.chat_id), request.message_id)
+    await async_skill_continuation.cache_async_skill_continuation_context(
+        cache_service=cache, async_task_id="command-1", request_data=request,
+        skill_config_dict=_skill_config_dict(), app_id="code", skill_id="run",
+        tool_name="code-run", tool_arguments={"command": ["node", "--test"]},
+        requires_current_turn=True,
+    )
+    if newer_turn_holds_chat:
+        cache.active_task = "newer-turn"
+
+    task_id = await async_skill_continuation.dispatch_async_skill_continuation(
+        cache_service=cache, async_task_id="command-1",
+        completed_results=[{"exit_code": 0, "stdout": "ok"}], request_metadata={},
+    )
+
+    assert task_id == fake_celery_app.sent[0]["task_id"]
+    assert cache.active_task == ("newer-turn" if newer_turn_holds_chat else task_id)

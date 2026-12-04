@@ -1001,6 +1001,17 @@ async def dispatch_async_skill_continuation(
         if not delivery_id:
             return None
     else:
+        send_options: dict[str, Any] = {}
+        if context.get("requires_current_turn"):
+            # A machine command continuation (e.g. after the user approved it) owns the chat like
+            # any turn, so its Project file writes pass the same ownership check. A newer turn
+            # that already holds the chat keeps it, and those writes stay refused.
+            send_options["task_id"] = str(uuid.uuid4())
+            claimed = await cache_service.try_claim_active_ai_task(
+                original_request.chat_id, send_options["task_id"],
+            )
+            logger.info("Async continuation %s %s the chat", send_options["task_id"],
+                        "claimed" if claimed else "could not claim")
         task_result = app.send_task(
             name="apps.ai.tasks.skill_ask",
             kwargs={
@@ -1008,6 +1019,7 @@ async def dispatch_async_skill_continuation(
                 "skill_config_dict": skill_config_payload,
             },
             queue="app_ai",
+            **send_options,
         )
         delivery_id = task_result.id
     await cache_service.delete(cache_key)
