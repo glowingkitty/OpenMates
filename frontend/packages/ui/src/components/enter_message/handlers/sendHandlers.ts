@@ -1045,7 +1045,9 @@ export async function handleSend(
       if (firstTurnAtClick && !sendContext.teamId && !sourceDemoIdAtClick && !incognitoMode.get()) {
         initialChatHistoryGate.register(chatIdAtClick, optimisticMessage.message_id);
       }
+      recordSendPreparationPhase('optimistic_row_dispatch_begin');
       dispatch("sendMessage", { message: optimisticMessage, newChat: provisionalChat });
+      recordSendPreparationPhase('optimistic_row_dispatched');
       dispatchedMessage = optimisticMessage;
       optimisticMessageDispatched = true;
       clearSubmittedEditor();
@@ -1066,7 +1068,9 @@ export async function handleSend(
   // click before building any durable payload or inference request.
   let selectedChatModel = 'auto';
   if (options.resolveModelSelection) {
+    recordSendPreparationPhase('model_selection_begin');
     selectedChatModel = await guestDeadline.bound(options.resolveModelSelection(), "model_selection");
+    recordSendPreparationPhase('model_selection_ready');
     recordSendDebugStep("model_selection_resolved");
     if (!contextIsCurrent()) return false;
   }

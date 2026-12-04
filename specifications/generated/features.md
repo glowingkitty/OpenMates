@@ -1004,7 +1004,7 @@ Sensitive topics can be discussed; clearly harmful or illegal assistance is bloc
 | Apple | impl | 0 pass · 0 fail · 0 not run · 5 no test | — |
 | CLI | impl | 0 pass · 0 fail · 0 not run · 5 no test | — |
 | TUI | impl | — | — |
-| REST API | tested 5/5 | 5 pass · 0 fail · 0 not run · 0 no test | 2 unit test file(s), e.g. [test_chat_request_safety.py](../../backend/tests/test_chat_request_safety.py), [test_llm_utils_preprocessing_retries.py](../../backend/tests/test_llm_utils_preprocessing_retries.py) |
+| REST API | tested 5/5 | 5 pass · 0 fail · 0 not run · 0 no test | 3 unit test file(s), e.g. [test_chat_request_safety.py](../../backend/tests/test_chat_request_safety.py), [test_warm_edit_safety.py](../../backend/tests/test_warm_edit_safety.py) |
 | npm SDK | impl | 0 pass · 0 fail · 0 not run · 5 no test | — |
 | PyPI SDK | impl | 0 pass · 0 fail · 0 not run · 5 no test | — |
 

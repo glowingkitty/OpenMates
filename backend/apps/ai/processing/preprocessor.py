@@ -7,6 +7,7 @@
 # See: docs/architecture/prompt_injection_protection.md
 
 import asyncio
+import copy
 import json
 import logging
 import re
@@ -2494,6 +2495,137 @@ def _reusable_stage_one_project_none(request_data: AskSkillRequest,
 
 
 @voice_preprocessing_scope
+def _rejection_reply(rejection: "PreprocessingResult") -> str:
+    """The predefined reply the stream consumer would send for this rejection."""
+    if rejection.rejection_reason == REQUEST_PURPOSE_REJECTION and rejection.error_message:
+        return rejection.error_message
+    reply = TranslationService().get_nested_translation(
+        f"predefined_responses.{rejection.rejection_reason}", rejection.output_language or "en", {},
+    )
+    return reply or "I can't help with that request."
+
+
+async def _request_safety_rejection(
+    llm_analysis_args: Dict[str, Any], request_purpose_val: Any, *, skill_config: Any, request_data: Any,
+    sanitized_message_history: List[Dict[str, Any]], user_system_language: str, cache_service: Any,
+    directus_service: Any, secrets_manager: Any, log_prefix: str,
+) -> tuple[float, float, Optional["PreprocessingResult"]]:
+    """Clamped harm/misuse scores plus the purpose or confirmed-safety rejection, if any.
+
+    Shared by sequential preprocessing and the warm Project edit safety gate.
+    """
+    HARM_THRESHOLD = skill_config.preprocessing_thresholds.harmful_content_score # Corrected attribute name
+    MISUSE_THRESHOLD = skill_config.preprocessing_thresholds.misuse_risk_score
+    logger.info(f"{log_prefix} Using HARM_THRESHOLD={HARM_THRESHOLD}, MISUSE_THRESHOLD={MISUSE_THRESHOLD} from skill_config.")
+
+    harmful_or_illegal_val = llm_analysis_args.get("harmful_or_illegal")
+    misuse_risk_val = llm_analysis_args.get("misuse_risk")
+
+    # Convert to float to handle both integer and float values, and validate ranges
+    try:
+        harmful_or_illegal_val = float(harmful_or_illegal_val)
+        # Clamp to valid range 0.0-10.0
+        if harmful_or_illegal_val < 0.0:
+            logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is below minimum (0.0): {harmful_or_illegal_val}. Clamping to 0.0.")
+            harmful_or_illegal_val = 0.0
+        elif harmful_or_illegal_val > 10.0:
+            logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is above maximum (10.0): {harmful_or_illegal_val}. Clamping to 10.0.")
+            harmful_or_illegal_val = 10.0
+    except (ValueError, TypeError):
+        logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is not a valid number: {harmful_or_illegal_val}. Defaulting to 0.")
+        harmful_or_illegal_val = 0.0
+
+    try:
+        misuse_risk_val = float(misuse_risk_val)
+        # Clamp to valid range 0-10
+        if misuse_risk_val < 0:
+            logger.warning(f"{log_prefix} 'misuse_risk_score' is below minimum (0): {misuse_risk_val}. Clamping to 0.")
+            misuse_risk_val = 0
+        elif misuse_risk_val > 10:
+            logger.warning(f"{log_prefix} 'misuse_risk_score' is above maximum (10): {misuse_risk_val}. Clamping to 10.")
+            misuse_risk_val = 10
+    except (ValueError, TypeError):
+        logger.warning(f"{log_prefix} 'misuse_risk_score' is not a valid number: {misuse_risk_val}. Defaulting to 0.")
+        misuse_risk_val = 0
+
+    # Preliminary scores are candidate signals only. A user-visible block requires
+    # separate deterministic confirmation with a supported category and exact evidence.
+    purpose_outcome = evaluate_request_purpose(request_purpose_val)
+    if purpose_outcome.action != "allow":
+        purpose_language = llm_analysis_args.get("output_language", user_system_language)
+        if not isinstance(purpose_language, str):
+            purpose_language = user_system_language
+        if purpose_outcome.strike:
+            purpose_message = await record_request_strike(
+                purpose_outcome, user_id=request_data.user_id,
+                assistant_response_id=request_data.message_id, language=purpose_language,
+                cache_service=cache_service, directus_service=directus_service,
+            )
+        else:
+            purpose_message = decline_message(purpose_outcome, purpose_language)
+        logger.warning(
+            f"{log_prefix} Request purpose declined: category={purpose_outcome.category}, "
+            f"strike={purpose_outcome.strike}"
+        )
+        return harmful_or_illegal_val, misuse_risk_val, PreprocessingResult(
+            can_proceed=False,
+            rejection_reason=REQUEST_PURPOSE_REJECTION,
+            error_message=purpose_message,
+            raw_llm_response=llm_analysis_args,
+            output_language=purpose_language,
+        )
+    safety_candidate = needs_safety_confirmation(
+        harmful_or_illegal_val,
+        misuse_risk_val,
+        harm_threshold=float(HARM_THRESHOLD),
+        misuse_threshold=float(MISUSE_THRESHOLD),
+    )
+    if safety_candidate:
+        confirmation = await confirm_chat_request_safety(
+            message_history=sanitized_message_history,
+            task_id=f"{request_data.chat_id}_{request_data.message_id}",
+            secrets_manager=secrets_manager,
+        )
+        if confirmation.should_block:
+            harmful_candidate = harmful_or_illegal_val >= float(HARM_THRESHOLD)
+            rejection_reason = "harmful_or_illegal_detected" if harmful_candidate else "misuse_detected"
+            logger.warning(
+                f"{log_prefix} Request safety block confirmed. "
+                f"reason={rejection_reason}, category={confirmation.category}, "
+                f"evidence_count={confirmation.evidence_count}"
+            )
+            detected_language = llm_analysis_args.get("output_language", user_system_language)
+            if not isinstance(detected_language, str):
+                detected_language = user_system_language
+            return harmful_or_illegal_val, misuse_risk_val, PreprocessingResult(
+                can_proceed=False,
+                rejection_reason=rejection_reason,
+                error_message="Request blocked by confirmed chat request safety policy.",
+                raw_llm_response=llm_analysis_args,
+                harmful_or_illegal_score=harmful_or_illegal_val,
+                category=llm_analysis_args.get("category"),
+                llm_response_temp=llm_analysis_args.get("llm_response_temp"),
+                complexity=llm_analysis_args.get("complexity"),
+                misuse_risk_score=misuse_risk_val,
+                load_app_settings_and_memories=llm_analysis_args.get("load_app_settings_and_memories"),
+                relevant_embedded_previews=llm_analysis_args.get("relevant_embedded_previews"),
+                title=llm_analysis_args.get("title"),
+                icon_names=llm_analysis_args.get("icon_names", []),
+                output_language=detected_language,
+            )
+        logger.info(
+            f"{log_prefix} Preliminary safety candidate allowed after confirmation. "
+            f"status={confirmation.status}, harmful_score={harmful_or_illegal_val}, "
+            f"misuse_score={misuse_risk_val}."
+        )
+    else:
+        logger.info(
+            f"{log_prefix} Request did not require safety confirmation. "
+            f"Scores: Harmful={harmful_or_illegal_val}, Misuse={misuse_risk_val}."
+        )
+    return harmful_or_illegal_val, misuse_risk_val, None
+
+
 async def handle_preprocessing(
     request_data: AskSkillRequest,
     base_instructions: Dict[str, Any],
@@ -3565,7 +3697,7 @@ async def handle_preprocessing(
                     request_data, directus_service, cache_service, app_ids,
                 )
 
-            decision_arguments = await decide_preprocessing_with_jev(
+            jev_decision = decide_preprocessing_with_jev(
                 model_id=decision_model,
                 telemetry_task_id=f"{request_data.chat_id}_{request_data.message_id}",
                 secrets_manager=secrets_manager,
@@ -3602,6 +3734,39 @@ async def handle_preprocessing(
                     and not (early_routing or {}).get("pending_project_catalog_id")
                 ),
             )
+            from backend.apps.ai.processing import warm_edit_safety
+            warm_model_key = user_overrides.model_id if user_overrides else None
+            sticky_arguments = (
+                warm_edit_safety.recall(request_data, warm_model_key) if warm_project_edit else None
+            )
+            if sticky_arguments is not None:
+                async def evaluate_warm_safety(arguments: Dict[str, Any]) -> "warm_edit_safety.WarmSafetyVerdict":
+                    current = copy.deepcopy(arguments)
+                    _, _, rejection = await _request_safety_rejection(
+                        current, current.pop("request_purpose", None), skill_config=skill_config,
+                        request_data=request_data, sanitized_message_history=sanitized_message_history,
+                        user_system_language=user_system_language, cache_service=cache_service,
+                        directus_service=directus_service, secrets_manager=secrets_manager,
+                        log_prefix=log_prefix,
+                    )
+                    if rejection is not None:
+                        warm_edit_safety.forget(request_data)
+                        return warm_edit_safety.WarmSafetyVerdict(blocked_text=_rejection_reply(rejection))
+                    warm_edit_safety.remember(request_data, warm_model_key, arguments)
+                    wellbeing = current.get("wellbeing_scores")
+                    return warm_edit_safety.WarmSafetyVerdict(
+                        blocked_text=None, wellbeing_scores=wellbeing if isinstance(wellbeing, dict) else None,
+                    )
+
+                # Routing follows the previous warm turn; this turn's own decision
+                # gates the first model call in main processing.
+                warm_edit_safety.start_gate(request_data, jev_decision, evaluate_warm_safety)
+                decision_arguments = sticky_arguments
+                logger.info("%s preprocess_stage2_sticky reason=warm_project_edit", log_prefix)
+            else:
+                decision_arguments = await jev_decision
+                if warm_project_edit:
+                    warm_edit_safety.remember(request_data, warm_model_key, decision_arguments)
             llm_call_result = LLMPreprocessingCallResult(
                 arguments=decision_arguments,
                 raw_provider_response_summary={
@@ -3675,115 +3840,14 @@ async def handle_preprocessing(
             f"length={len(str(combined_raw_response_summary))})"
         )
 
-    HARM_THRESHOLD = skill_config.preprocessing_thresholds.harmful_content_score # Corrected attribute name
-    MISUSE_THRESHOLD = skill_config.preprocessing_thresholds.misuse_risk_score
-    logger.info(f"{log_prefix} Using HARM_THRESHOLD={HARM_THRESHOLD}, MISUSE_THRESHOLD={MISUSE_THRESHOLD} from skill_config.")
-
-    harmful_or_illegal_val = llm_analysis_args.get("harmful_or_illegal")
-    misuse_risk_val = llm_analysis_args.get("misuse_risk")
-
-    # Convert to float to handle both integer and float values, and validate ranges
-    try:
-        harmful_or_illegal_val = float(harmful_or_illegal_val)
-        # Clamp to valid range 0.0-10.0
-        if harmful_or_illegal_val < 0.0:
-            logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is below minimum (0.0): {harmful_or_illegal_val}. Clamping to 0.0.")
-            harmful_or_illegal_val = 0.0
-        elif harmful_or_illegal_val > 10.0:
-            logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is above maximum (10.0): {harmful_or_illegal_val}. Clamping to 10.0.")
-            harmful_or_illegal_val = 10.0
-    except (ValueError, TypeError):
-        logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is not a valid number: {harmful_or_illegal_val}. Defaulting to 0.")
-        harmful_or_illegal_val = 0.0
-
-    try:
-        misuse_risk_val = float(misuse_risk_val)
-        # Clamp to valid range 0-10
-        if misuse_risk_val < 0:
-            logger.warning(f"{log_prefix} 'misuse_risk_score' is below minimum (0): {misuse_risk_val}. Clamping to 0.")
-            misuse_risk_val = 0
-        elif misuse_risk_val > 10:
-            logger.warning(f"{log_prefix} 'misuse_risk_score' is above maximum (10): {misuse_risk_val}. Clamping to 10.")
-            misuse_risk_val = 10
-    except (ValueError, TypeError):
-        logger.warning(f"{log_prefix} 'misuse_risk_score' is not a valid number: {misuse_risk_val}. Defaulting to 0.")
-        misuse_risk_val = 0
-
-    # Preliminary scores are candidate signals only. A user-visible block requires
-    # separate deterministic confirmation with a supported category and exact evidence.
-    purpose_outcome = evaluate_request_purpose(request_purpose_val)
-    if purpose_outcome.action != "allow":
-        purpose_language = llm_analysis_args.get("output_language", user_system_language)
-        if not isinstance(purpose_language, str):
-            purpose_language = user_system_language
-        if purpose_outcome.strike:
-            purpose_message = await record_request_strike(
-                purpose_outcome, user_id=request_data.user_id,
-                assistant_response_id=request_data.message_id, language=purpose_language,
-                cache_service=cache_service, directus_service=directus_service,
-            )
-        else:
-            purpose_message = decline_message(purpose_outcome, purpose_language)
-        logger.warning(
-            f"{log_prefix} Request purpose declined: category={purpose_outcome.category}, "
-            f"strike={purpose_outcome.strike}"
-        )
-        return PreprocessingResult(
-            can_proceed=False,
-            rejection_reason=REQUEST_PURPOSE_REJECTION,
-            error_message=purpose_message,
-            raw_llm_response=llm_analysis_args,
-            output_language=purpose_language,
-        )
-    safety_candidate = needs_safety_confirmation(
-        harmful_or_illegal_val,
-        misuse_risk_val,
-        harm_threshold=float(HARM_THRESHOLD),
-        misuse_threshold=float(MISUSE_THRESHOLD),
+    harmful_or_illegal_val, misuse_risk_val, safety_rejection = await _request_safety_rejection(
+        llm_analysis_args, request_purpose_val, skill_config=skill_config, request_data=request_data,
+        sanitized_message_history=sanitized_message_history, user_system_language=user_system_language,
+        cache_service=cache_service, directus_service=directus_service, secrets_manager=secrets_manager,
+        log_prefix=log_prefix,
     )
-    if safety_candidate:
-        confirmation = await confirm_chat_request_safety(
-            message_history=sanitized_message_history,
-            task_id=f"{request_data.chat_id}_{request_data.message_id}",
-            secrets_manager=secrets_manager,
-        )
-        if confirmation.should_block:
-            harmful_candidate = harmful_or_illegal_val >= float(HARM_THRESHOLD)
-            rejection_reason = "harmful_or_illegal_detected" if harmful_candidate else "misuse_detected"
-            logger.warning(
-                f"{log_prefix} Request safety block confirmed. "
-                f"reason={rejection_reason}, category={confirmation.category}, "
-                f"evidence_count={confirmation.evidence_count}"
-            )
-            detected_language = llm_analysis_args.get("output_language", user_system_language)
-            if not isinstance(detected_language, str):
-                detected_language = user_system_language
-            return PreprocessingResult(
-                can_proceed=False,
-                rejection_reason=rejection_reason,
-                error_message="Request blocked by confirmed chat request safety policy.",
-                raw_llm_response=llm_analysis_args,
-                harmful_or_illegal_score=harmful_or_illegal_val,
-                category=llm_analysis_args.get("category"),
-                llm_response_temp=llm_analysis_args.get("llm_response_temp"),
-                complexity=llm_analysis_args.get("complexity"),
-                misuse_risk_score=misuse_risk_val,
-                load_app_settings_and_memories=llm_analysis_args.get("load_app_settings_and_memories"),
-                relevant_embedded_previews=llm_analysis_args.get("relevant_embedded_previews"),
-                title=llm_analysis_args.get("title"),
-                icon_names=llm_analysis_args.get("icon_names", []),
-                output_language=detected_language,
-            )
-        logger.info(
-            f"{log_prefix} Preliminary safety candidate allowed after confirmation. "
-            f"status={confirmation.status}, harmful_score={harmful_or_illegal_val}, "
-            f"misuse_score={misuse_risk_val}."
-        )
-    else:
-        logger.info(
-            f"{log_prefix} Request did not require safety confirmation. "
-            f"Scores: Harmful={harmful_or_illegal_val}, Misuse={misuse_risk_val}."
-        )
+    if safety_rejection is not None:
+        return safety_rejection
 
     model_selection = early_model_selection or await _select_main_model(
         llm_analysis_args, request_data, skill_config, user_overrides, log_prefix,

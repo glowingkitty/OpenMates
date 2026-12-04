@@ -2744,8 +2744,9 @@ features:
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_chat_request_safety.py
+      - backend/tests/test_warm_edit_safety.py
       - backend/tests/test_llm_utils_preprocessing_retries.py
-      unit_test_files: 2
+      unit_test_files: 3
     sdk_npm:
       status: implemented
       source: intent

@@ -4167,6 +4167,29 @@ async def _stream_independent_answer(
         yield last_usage
 
 
+async def _warm_safety_block(request_data: Any, preprocessing_results: Any, log_prefix: str) -> tuple[str | None, str | None]:
+    """Await this turn's own Jev verdict when its routing was the previous warm turn's.
+
+    Returns (reply when the turn must stop, wellbeing instruction to add). A turn
+    without a pending verdict returns (None, None); the verdict is consumed once.
+    """
+    from backend.apps.ai.processing import warm_edit_safety
+
+    if not warm_edit_safety.has_gate(request_data):
+        return None, None
+    started = time.monotonic()
+    verdict = await warm_edit_safety.await_gate(request_data)
+    logger.info("%s [project_edit] stage=warm_safety_gate elapsed_ms=%.1f blocked=%s failed=%s", log_prefix,
+                (time.monotonic() - started) * 1000, verdict.blocked_text is not None, verdict.failed)
+    if verdict.failed:
+        return STANDARDIZED_USER_ERROR_MESSAGE, None
+    if verdict.blocked_text is not None:
+        return verdict.blocked_text, None
+    # Sticky routing carries no wellbeing scores, so the prompt has none yet.
+    preprocessing_results.wellbeing_scores = verdict.wellbeing_scores
+    return None, wellbeing_instruction_for(wellbeing_assess(request_data, preprocessing_results)) or None
+
+
 async def handle_main_processing(
     task_id: str,
     request_data: AskSkillRequest,
@@ -6628,6 +6651,12 @@ async def handle_main_processing(
         else:
             prefetched_edit = await read_edit_target(current_message_history)
         if prefetched_edit is not None:
+            warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
+            if warm_block is not None:
+                yield warm_block
+                return
+            if warm_wellbeing:
+                full_system_prompt += f"\n\n{warm_wellbeing}"
             if not user_requested_skills_only and (preprocessing_results.output_language or "en") == "en":
                 exact_reply = await apply_exact_literal_edit(
                     read=prefetched_edit, request_data=request_data, focus=active_project_focus,
@@ -7602,6 +7631,13 @@ async def handle_main_processing(
         confirmed_single_edit = None
         if iteration == 0:
             mark_project_reference_setup("first_iteration")
+            # Nothing reaches the model, the client or a Project before this turn's own verdict.
+            warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
+            if warm_block is not None:
+                yield warm_block
+                return
+            if warm_wellbeing:
+                full_system_prompt += f"\n\n{warm_wellbeing}"
         logger.info(f"{log_prefix} LLM call iteration {iteration + 1} (budget {budget_iteration + 1}/{max_iterations_with_recovery}), total_skill_calls={total_skill_calls}")
         # Capture newly completed results before context fitting can drop older
         # tool turns. Recovery projects from this preserved evidence, never from
