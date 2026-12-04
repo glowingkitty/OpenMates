@@ -4,7 +4,7 @@ import { get } from 'svelte/store';
 import { authStore } from '../stores/authStore';
 import { userProfile } from '../stores/userProfile';
 import {
-  beginProjectInventoryRead, verifyPersonalProjectInventory,
+  beginProjectInventoryRead, getActiveProjectFocus, verifyPersonalProjectInventory,
   type ActiveProjectFocus, type PreparedPersonalProjectInventory,
 } from './projectService';
 import type { AdmittedProjectFocus } from './preflightAcknowledgement';
@@ -46,10 +46,20 @@ export function createProjectSendInventory(chatId: string, prepared?: PreparedPe
     settings: prepared.settings,
   } : undefined;
   let changed = false;
+  let pendingFocus: Promise<ActiveProjectFocus | null> | undefined;
   const isStale = () => changed || !get(authStore).isAuthenticated || get(userProfile).user_id !== owner;
 
   return {
     isStale,
+    /** Share only callers already ready before dispatch. Later checks always read live again. */
+    readInitialFreshFocus(): Promise<ActiveProjectFocus | null> {
+      if (!prepared) return getActiveProjectFocus(chatId);
+      pendingFocus ??= new Promise<void>((ready) => setTimeout(ready, 0)).then(() => {
+        pendingFocus = undefined;
+        return getActiveProjectFocus(chatId);
+      });
+      return pendingFocus;
+    },
     observe(current: ActiveProjectFocus | null) {
       if (observed && !sameActivation(observed, current)) changed = true;
     },

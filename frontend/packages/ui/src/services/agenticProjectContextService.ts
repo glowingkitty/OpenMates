@@ -87,7 +87,7 @@ async function activeWorkspace(
     projectRead,
     shared?.contents ?? projectRead.then(value => getProjectContents(value, context)),
   ]);
-  const fresh = await getActiveProjectFocus(chatId);
+  const fresh = await (shared && inventory ? inventory.readInitialFreshFocus() : getActiveProjectFocus(chatId));
   inventory?.observe(fresh);
   if (inventory?.isStale() || !get(authStore).isAuthenticated || get(userProfile).user_id !== owner
     || fresh?.project_id !== focus.project_id || fresh?.team_id !== focus.team_id

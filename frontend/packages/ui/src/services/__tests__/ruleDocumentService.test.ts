@@ -168,6 +168,29 @@ describe('encrypted private Rule transport', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=projects.focus.default-owned,app-memories.selection.source-scoped
+  it('shares simultaneous Focus checks only before the authorized request starts', async () => {
+    const active = { ...focus, focus_id: 'default', activation_id: 'activation-1', activated_at: 1 } as const;
+    const updated = { ...active, activation_id: 'activation-2' };
+    let finishFirst!: (value: typeof active) => void;
+    mocks.activeFocus.mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
+      .mockResolvedValueOnce(updated);
+    const inventory = createProjectSendInventory('chat-1', {
+      focus: active, project: project as Awaited<ReturnType<typeof import('../projectService').getProject>>,
+      contents: { items: [], folders: [] }, revision: 'r1', settings: await mocks.settings(),
+    });
+
+    const first = inventory.readInitialFreshFocus();
+    const simultaneous = inventory.readInitialFreshFocus();
+    expect(mocks.activeFocus).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mocks.activeFocus).toHaveBeenCalledTimes(1));
+
+    expect(await inventory.readInitialFreshFocus()).toEqual(updated);
+    finishFirst(active);
+    expect(await Promise.all([first, simultaneous])).toEqual([active, active]);
+    expect(mocks.activeFocus).toHaveBeenCalledTimes(2);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.focus.default-owned,app-memories.selection.source-scoped
   it('drops the shared inventory when the same Project gets a new activation', async () => {
     const active = { ...focus, focus_id: 'default', activation_id: 'activation-1', activated_at: 1 } as const;
     mocks.activeFocus.mockResolvedValue({ ...active, activation_id: 'activation-2' });

@@ -239,8 +239,8 @@ async function activeProjectAdapter(
   const admittedFocus = sendFocus?.activation_id && sendFocus.project_id === projectId ? sendFocus : null;
   const focus = admittedFocus ?? await getActiveProjectFocus(chatId);
   if (focus?.project_id !== projectId) throw new Error('rule_project_activation_required');
-  const requireFreshBinding = async () => {
-    const current = await getActiveProjectFocus(chatId);
+  const requireFreshBinding = async (initialRead?: Promise<ActiveProjectFocus | null>) => {
+    const current = await (initialRead ?? getActiveProjectFocus(chatId));
     sendInventory?.observe(current);
     if (sendInventory?.isStale() || requireOwner() !== owner || current?.project_id !== projectId || current?.team_id !== focus.team_id
         || (admittedFocus && current.activation_id !== admittedFocus.activation_id)) {
@@ -279,7 +279,7 @@ async function activeProjectAdapter(
     ? (fileAccess as Record<string, unknown>).private_paths : undefined;
   if (privatePaths !== undefined && (!Array.isArray(privatePaths) || privatePaths.length > 256
     || privatePaths.some((path: unknown) => typeof path !== 'string' || !path || path.length > 4096))) throw new Error('rule_project_unavailable');
-  await requireFreshBinding();
+  await requireFreshBinding(shared ? sendInventory?.readInitialFreshFocus() : undefined);
   return {
     projectId, projectKey: project.projectKey, chatKey, teamId: focus.team_id,
     privatePaths: privatePaths as string[] | undefined,
