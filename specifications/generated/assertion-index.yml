@@ -31151,12 +31151,12 @@ assertions:
     direct_tests:
     - &id3973
       path: backend/tests/test_client_context_continuation.py
-      line: 347
+      line: 352
       name: test_core_worker_context_identity_hydrates_encrypted_legacy_and_recovery_phase
       surface: gui.web
     - &id3974
       path: backend/tests/test_client_context_continuation.py
-      line: 382
+      line: 387
       name: test_no_binding_skips_context_phase_without_recovery_identity
       surface: gui.web
     - &id3999
@@ -31198,92 +31198,92 @@ assertions:
       surface: gui.web
     - &id3967
       path: backend/tests/test_client_context_continuation.py
-      line: 219
+      line: 224
       name: test_concurrent_cross_phase_conflict_cannot_override_hydrated_routing
       surface: gui.web
     - &id3968
       path: backend/tests/test_client_context_continuation.py
-      line: 245
+      line: 250
       name: test_missing_or_unbound_phase_never_becomes_empty_context
       surface: gui.web
     - &id3969
       path: backend/tests/test_client_context_continuation.py
-      line: 282
+      line: 287
       name: test_legacy_routing_selection_fields_remain_valid
       surface: gui.web
     - &id3970
       path: backend/tests/test_client_context_continuation.py
-      line: 295
+      line: 300
       name: test_handler_rechecks_team_and_rejects_invalid_payload
       surface: gui.web
     - &id3971
       path: backend/tests/test_client_context_continuation.py
-      line: 309
+      line: 314
       name: test_only_existing_empty_server_admission_can_be_completed
       surface: gui.web
     - &id3972
       path: backend/tests/test_client_context_continuation.py
-      line: 325
+      line: 330
       name: test_core_worker_dto_roundtrip_retains_admitted_context_and_private_phase_state
       surface: gui.web
     - &id3975
       path: backend/tests/test_client_context_continuation.py
-      line: 400
+      line: 405
       name: test_unrelated_project_and_task_catalogues_do_not_block_empty_scope
       surface: gui.web
     - &id3976
       path: backend/tests/test_client_context_continuation.py
-      line: 418
+      line: 423
       name: test_authenticated_exact_admission_rebind_keeps_expiry_and_phases
       surface: gui.web
     - &id3977
       path: backend/tests/test_client_context_continuation.py
-      line: 440
+      line: 445
       name: test_rebind_rejects_wrong_stored_scope_and_inflight_old_device
       surface: gui.web
     - &id3978
       path: backend/tests/test_client_context_continuation.py
-      line: 462
+      line: 467
       name: test_failure_wakes_waiting_worker_before_context_timeout
       surface: gui.web
     - &id3979
       path: backend/tests/test_client_context_continuation.py
-      line: 487
+      line: 492
       name: test_failure_requires_exact_admitted_owner_device_team_and_turn
       surface: gui.web
     - &id3980
       path: backend/tests/test_client_context_continuation.py
-      line: 505
+      line: 510
       name: test_failure_after_routing_aborts_details_and_main_fallback
       surface: gui.web
     - &id3981
       path: backend/tests/test_client_context_continuation.py
-      line: 527
+      line: 532
       name: test_finished_context_cannot_be_failed_or_replaced
       surface: gui.web
     - &id3982
       path: backend/tests/test_client_context_continuation.py
-      line: 546
+      line: 551
       name: test_failure_is_idempotent_only_for_same_allowlisted_reason
       surface: gui.web
     - &id3983
       path: backend/tests/test_client_context_continuation.py
-      line: 562
+      line: 567
       name: test_failure_cannot_commit_after_device_rebind_during_seal
       surface: gui.web
     - &id3984
       path: backend/tests/test_client_context_continuation.py
-      line: 581
+      line: 586
       name: test_failure_handler_rechecks_team_and_sends_correlated_ack
       surface: gui.web
     - &id3985
       path: backend/tests/test_client_context_continuation.py
-      line: 606
+      line: 611
       name: test_unavailable_plaintext_never_commits_or_hydrates_context
       surface: gui.web
     - &id3986
       path: backend/tests/test_client_context_continuation.py
-      line: 656
+      line: 661
       name: test_invalid_plaintext_remains_fail_closed_without_hydration
       surface: gui.web
     - &id3987

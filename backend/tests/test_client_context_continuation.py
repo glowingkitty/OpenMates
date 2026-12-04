@@ -210,8 +210,13 @@ async def test_cross_phase_selection_conflict_rejected(setup, first_phase):
     other_phase = 'details' if first_phase == 'routing' else 'routing'
     with pytest.raises(context.ClientContextUnavailable, match='cross-phase'):
         await context.receive_client_context(**common, phase=other_phase, context=second)
+    decrypt = AsyncMock(wraps=vault.decrypt_with_user_key)
+    vault.decrypt_with_user_key = decrypt
     assert await context.receive_client_context(**common, phase=other_phase,
                                                 context=first) == 'accepted'
+    # Re-check the other ciphertext after the write without opening identical
+    # bytes in Vault twice. The device binding still needs its own open.
+    assert decrypt.await_count == 2
 
 
 # contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution
