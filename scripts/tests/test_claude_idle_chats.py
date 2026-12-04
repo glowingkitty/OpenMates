@@ -394,11 +394,11 @@ def test_stalled_pane_chat_is_woken_exactly_once_per_task_set(tmp_path, monkeypa
 
 def test_stalled_wake_clears_a_typed_input_line_first_and_logs_failures(tmp_path, monkeypatch):
     calls: list = []
-    screens = iter(["❯ half typed\n", "❯ \n", "❯ \n"])
+    screens = ["❯ half typed\n", "❯ \n", "❯ \n"]
 
     def fake(session, *args):
         calls.append(args)
-        text = next(screens) if args[0] == "dump-screen" else ""
+        text = (screens.pop(0) if len(screens) > 1 else screens[0]) if args[0] == "dump-screen" else ""
         return type("Result", (), {"returncode": 0, "stdout": text, "stderr": ""})()
 
     monkeypatch.setattr(lc, "zellij", fake)
@@ -1088,3 +1088,27 @@ def test_codex_chat_with_a_pending_owner_message_keyed_by_receipt_is_not_stopped
     assert not lc.codex_can_suspend("c", 1, tmp_path, CONFIG)
     path.write_text(json.dumps({"c:8c76401d90e86451": {"state": "delivered"}}))
     assert lc.codex_can_suspend("c", 1, tmp_path, CONFIG)
+
+
+def test_wake_types_over_claudes_grey_suggestion(tmp_path, monkeypatch):
+    """2026-12-04: d87d24c3 and c6c5b663 missed finished waits for over an hour: the box showed only
+    Claude's suggestion, which Ctrl+U cannot clear and preserve_input took for a draft."""
+    import claude_chat_inputs
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    suggestion = BOX.format("fix the pre-existing web-core failures too")
+    for preserve in (True, False):
+        calls.clear()
+        # the probe letter replaces the suggestion; then the wake is typed and leaves the box
+        monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [suggestion, suggestion, BOX.format("q"),
+                                                                  suggestion, BOX.format("")]))
+        assert lc.wake(chat(pane_id="7", zellij_session="claude"), "[chat lifecycle] A wait of this chat is over",
+                       preserve_input=preserve)
+        assert ("write", "--pane-id", "terminal_7", "21") not in calls  # never Ctrl+U
+        assert ("write-chars", "--pane-id", "terminal_7", claude_chat_inputs.PROBE) in calls
+    # a real draft (the letter is appended) is still kept
+    calls.clear()
+    draft = BOX.format("half typed")
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [draft, draft, BOX.format("half typedq"), draft]))
+    assert not lc.wake(chat(pane_id="7", zellij_session="claude"), "wake", preserve_input=True)

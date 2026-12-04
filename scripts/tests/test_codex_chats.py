@@ -30,6 +30,28 @@ def _rollout(home, items):
 
 
 # contract-test: tooling
+def test_safe_wake_reads_a_wrapped_codex_footer_as_footer(monkeypatch):
+    """2026-12-04: 01a23eb8 was refused every wake ("may be waiting for input") for its wrapped footer."""
+    monkeypatch.setattr(codex_chats, "live", lambda: {THREAD: {"pid": 123}})
+    env = {"OPENMATES_CHAT_ID": THREAD, "ZELLIJ_SESSION_NAME": "project", "ZELLIJ_PANE_ID": "7"}
+    monkeypatch.setattr(codex_chats, "_proc_env", lambda pid: dict(env))
+    monkeypatch.setattr(codex_chats.time, "sleep", lambda s: None)
+    screen = ["  Worked for 18s", "", "› Ask Codex to do anything", "",
+              "  GPT-6.2-Sol medium · ~/projects/OpenMates ·", "  Fix Apple App Loading Issues",
+              "  ← for agents        ⚠ 3 warnings · f2 to view"]
+    calls = []
+
+    def run(*args):
+        calls.append(args)
+        return CompletedProcess(args, 0, stdout="\n".join(screen) if args[0] == "dump-screen" else "")
+
+    assert codex_chats.type_into(THREAD, "wake", zellij=run, preserve_input=True) == "ok"
+    assert calls[-1] == ("write", "--pane-id", "terminal_7", "13")
+    screen.append("Allow command? [y/n]")
+    assert codex_chats.type_into(THREAD, "wake", zellij=run, preserve_input=True) == "The chat may be waiting for input"
+
+
+# contract-test: tooling
 def test_models_astra_only_when_named():
     assert codex_chats.check_model("codex", False) == "gpt-6.2-sol"
     assert codex_chats.check_model("Astra", True) == "gpt-6.2-astra"

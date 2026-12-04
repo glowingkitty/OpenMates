@@ -1267,6 +1267,13 @@ def accepts_chat_prompt(screen: str) -> bool:
     )
 
 
+def _suggestion_only(session: str, pane: str) -> bool:
+    """True when the box text is only Claude's grey suggestion (it vanishes when a letter is typed)."""
+    import claude_chat_inputs  # noqa: E402  (imports this module)
+
+    return claude_chat_inputs.probe(zellij, session, pane, sleep=_sleep) == "suggestion"
+
+
 def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
     """Type a wake prompt (default: its undelivered results) into the chat's pane; True when submitted.
 
@@ -1276,6 +1283,11 @@ def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
     is now pressed up to WAKE_SUBMIT_TRIES times with growing pauses; text still shown
     afterwards is logged (`wake_unsent`, with the hook's block notice when there is one)
     and returns False. The recovery watchdog owns escalation.
+
+    A box that shows text is probed first (claude_chat_inputs.probe): on 2026-12-04 the
+    finished waits of d87d24c3 and c6c5b663 never arrived because the box showed Claude's
+    grey next-prompt suggestion after the turn ended. Ctrl+U cannot clear a suggestion and
+    `preserve_input` took it for a draft, so every wake was refused for over an hour.
     """
     if (chat.kind != "pane" or not chat.pane_id or chat.protected or waiting_on_billing(chat)
             or claude_weekly_model.needs_handoff(chat.session_id, exemption=chat.reserve_exemption)):
@@ -1289,6 +1301,8 @@ def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
             return False
         if not input_line(screen.stdout):
             break
+        if _suggestion_only(chat.zellij_session, pane):
+            break  # Claude's grey next-prompt suggestion: typing replaces it
         if preserve_input:
             return False
         zellij(chat.zellij_session, "write", "--pane-id", pane, "21")  # Ctrl+U clears one input line

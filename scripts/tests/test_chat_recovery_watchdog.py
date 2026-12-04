@@ -357,3 +357,47 @@ def test_lifecycle_does_not_deliver_a_completed_wait_to_an_owner_park(tmp_path, 
              for cid in (CHAT, NEXT_CHAT)}
     assert lifecycle.wake_waiting(ready, [], {}, tmp_path, START + 120, lifecycle.load_config()) == []
     assert offered == [NEXT_CHAT]
+
+
+def _ready_wait(since=START):
+    waiter = watchdog.waiters.Waiter(CHAT, "ci", "ci:job", "CI job", since, since + 900, ready=True)
+    return {"kind": "wait_ready", "title": "Public profiles", "since": since, "scope_step": since,
+            "alertable": True, "waiters": [waiter], "reason": "a completed wait was not delivered"}
+
+
+def test_refused_wake_of_a_finished_wait_keeps_retrying_and_asks_only_when_unrecoverable(tmp_path, monkeypatch):
+    """2026-12-04 (d87d24c3, c6c5b663, 01a23eb8): two refused wakes ended in a push. A refused wake is
+    retried every grace period; Marco gets one one-tap question after an hour of refusals."""
+    asks, wakes, sends = [], [], []
+    monkeypatch.setattr(watchdog.observe, "transcript", lambda *_: [])
+    monkeypatch.setattr(watchdog.chat_usage_watch, "send", lambda text, **_: sends.append(text) or True)
+    monkeypatch.setattr(watchdog, "ask_wake", lambda cid, incident, mark, now: asks.append(cid) or True)
+    monkeypatch.setattr(watchdog, "attempt", lambda *a: wakes.append(a) or "The active chat could not accept a safe wake")
+    for offset in range(0, watchdog.REFUSED_WAKE_LIMIT, watchdog.ORDINARY_WAKE_GRACE):
+        watchdog.recover_cases({CHAT: _ready_wait()}, tmp_path, START + 300 + offset, {}, {}, {}, {}, {}, None, True)
+    assert len(wakes) == watchdog.REFUSED_WAKE_LIMIT // watchdog.ORDINARY_WAKE_GRACE and asks == [] and sends == []
+    for offset in (3600, 3900, 4200):
+        watchdog.recover_cases({CHAT: _ready_wait()}, tmp_path, START + 300 + offset, {}, {}, {}, {}, {}, None, True)
+    assert asks == [CHAT] and sends == []  # one question, as that chat, never the old plain alert
+
+
+def test_usage_reserve_is_a_wait_and_a_permanent_failure_asks_at_once(tmp_path, monkeypatch):
+    asks, reserve = [], "Codex weekly usage is at 90%: the last 10% is reserved for essential work"
+    monkeypatch.setattr(watchdog.observe, "transcript", lambda *_: [])
+    monkeypatch.setattr(watchdog, "ask_wake", lambda cid, *a: asks.append(cid) or True)
+    monkeypatch.setattr(watchdog, "attempt", lambda *a: reserve)
+    for offset in range(0, 3 * 3600, watchdog.ORDINARY_WAKE_GRACE):
+        case = _ready_wait()
+        watchdog.recover_cases({CHAT: case}, tmp_path, START + 300 + offset, {}, {}, {}, {}, {}, None, True)
+    assert asks == [] and case["outcome"].startswith("Waiting for usage")
+    monkeypatch.setattr(watchdog, "attempt", lambda *a: "its folder is gone (/w/agent-1)")
+    for offset in (0, 300):
+        watchdog.recover_cases({CHAT: _ready_wait(START + 10)}, tmp_path, START + 20000 + offset, {}, {}, {}, {}, {},
+                               None, True)
+    assert asks == [CHAT]
+
+
+def test_wake_question_fits_the_lock_screen():
+    question = watchdog.wake_question(CHAT, {"title": "Public profiles in People and message requests"})
+    assert question.startswith(f"Chat {CHAT[:8]} (Public profiles") and question.endswith("Send it the wake now?")
+    assert len(question) + len(watchdog.WAKE_RECOMMENDATION) <= 120

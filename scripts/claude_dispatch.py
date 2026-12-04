@@ -627,12 +627,16 @@ def _open_codex_tab(title: str, prompt: str, model: str, explicit_model: bool, c
 
 def resume_codex_chat(chat_id: str, prompt: str, title: str = "", admitted: bool = False,
                       *, images: tuple[str, ...] = (), force: bool = False) -> str:
-    """Reopen a stopped Codex chat with `prompt` as its next message ('ok' or why not)."""
+    """Reopen a stopped Codex chat with `prompt` as its next message ('ok' or why not).
+
+    A chat that still runs is typed into before any usage check: the reserve holds new
+    starts, not a message to a running chat (on 2026-12-04 the finished wait of the running
+    chat 01a23eb8 was refused for hours with "Codex weekly usage is at 90%")."""
+    if chat_id in codex_chats.live():
+        return codex_chats.type_into(chat_id, prompt, images=images)
     if why := codex_wait_reason(usage_chat_id=chat_id):
         return why
     record = codex_chats.load(chat_id) or {}
-    if chat_id in codex_chats.live():
-        return codex_chats.type_into(chat_id, prompt, images=images)
     thread = str(record.get("thread_id") or "")
     if not thread:
         return "its Codex thread is unknown (it never ran a turn)"

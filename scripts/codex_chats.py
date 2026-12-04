@@ -800,7 +800,10 @@ def type_into(chat_id: str, text: str, zellij=None, *, images: tuple[str, ...] =
             return "The chat composer is not available for a safe wake"
         if lines[box][1:].strip() not in ("", "Ask Codex to do anything"):
             return "The chat has an unsent draft"
-        if any(line.strip() for line in lines[footer + 1:]):
+        # The status footer wraps onto indented lines (thread title, "← for agents ⚠ 3 warnings")
+        # in a narrow tab: 01a23eb8 was refused every wake for that on 2026-12-04. Only text
+        # that starts at the left edge below the footer is something else on screen.
+        if any(line.strip() and not line.startswith(" ") for line in lines[footer + 1:]):
             return "The chat may be waiting for input"
     actions = [("write-chars", [" ".join(text.split("\n"))])]
     for path in images:

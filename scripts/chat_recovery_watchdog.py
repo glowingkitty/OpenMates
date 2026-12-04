@@ -51,6 +51,17 @@ DISK_WAIT = re.compile(r"\bdisk (?:space|capacity|reserve|full)\b|\bwaiting for 
                        r"|\bfree (?:disk )?space\b", re.I)
 DISK_WAIT_ALERT = 2 * 3600
 DISK_CLEANUP_KINDS = ("host", "docker", "worktrees", "managed", "proof")
+# A finished wait (wait_ready) is delivered like an owner message (2026-12-04: d87d24c3,
+# c6c5b663 and 01a23eb8 got "could not wake the chat safely" pushes after two refused wakes):
+# a refused wake is tried again every grace period, a typed wake the chat never acted on is
+# typed again (a lost copy) up to WAIT_RETYPES times, and Marco is asked only when the chat
+# cannot be recovered: a permanent failure, or wakes refused for REFUSED_WAKE_LIMIT seconds
+# (a real draft or dialog in the way). A usage reserve is a wait, not a failure.
+WAIT_RETYPES = 4
+REFUSED_WAKE_LIMIT = 3600
+PERMANENT_WAKE_OUTCOMES = waiters.PERMANENT_WAKE_FAILURES + ("its Codex thread is unknown",)
+USAGE_WAIT = re.compile(r"weekly usage is at|reserved for essential work|no usage left|usage limit", re.I)
+WAKE_RECOMMENDATION = "Yes, send it"
 PROMPT = ("Continue your work. You stopped without a result. If you are done, say so in one line "
           "and send the done push.")
 
@@ -528,6 +539,61 @@ def friendly_reason(incident: dict) -> str:
     return "a work step that did not advance"
 
 
+def recovery_exhausted(kind: str, mark: dict, count: int, now: float) -> bool:
+    """True once automatic recovery is over and Marco has to act."""
+    if kind != "wait_ready":
+        return count >= MAX_WAKE_ATTEMPTS
+    if str(mark.get("outcome") or "").startswith(PERMANENT_WAKE_OUTCOMES):
+        return True
+    if mark.get("refused_since") is not None and now - mark["refused_since"] >= REFUSED_WAKE_LIMIT:
+        return True
+    return mark.get("typed", 0) >= WAIT_RETYPES
+
+
+def note_wake(mark: dict, outcome: str, now: float) -> str:
+    """Record one wake of a finished wait; returns the outcome to show."""
+    if outcome == "ok":
+        mark["typed"] = mark.get("typed", 0) + 1
+        mark.pop("refused_since", None)
+        return outcome
+    if USAGE_WAIT.search(outcome):
+        mark.pop("refused_since", None)  # waits for usage; the next wake after the reset delivers it
+        return f"Waiting for usage: {outcome}"
+    mark.setdefault("refused_since", now)
+    return outcome
+
+
+def wake_question(cid: str, incident: dict) -> str:
+    """The one-tap push for a chat whose finished wait could not be delivered (with the answer <= 120)."""
+    head = f"Chat {cid[:8]} "
+    title = agent_question.push_line(incident.get("title") or "", 34)
+    tail = " missed its finished wait and cannot be woken. Send it the wake now?"
+    room = 120 - len(WAKE_RECOMMENDATION) - len(head) - len(tail) - 3
+    return head + (f"({title[:max(room, 0)]})" if room > 8 and title else "").rstrip() + tail
+
+
+def ask_wake(cid: str, incident: dict, mark: dict, now: float) -> bool:
+    """Ask Marco as that chat, so his answer (one tap) is delivered into it by the dev connector."""
+    import os
+
+    details = (f"{alert_text(cid, incident, mark, now)}\nLast wake: {mark.get('outcome') or 'none'}. "
+               f"Answering yes sends this to the chat (the connector delivers into busy and closed "
+               f"chats):\n{waiters.wake_text(incident['waiters'])}")
+    command = [sys.executable, str(Path(__file__).resolve().parent / "agent_question.py"), "ask", "--urgent",
+               "--force", "--question", wake_question(cid, incident), "--recommendation", WAKE_RECOMMENDATION,
+               "--no-proof", "a wait the chat lifecycle could not deliver", "--details", details[:3000]]
+    env = dict(os.environ, CLAUDE_CODE_SESSION_ID=cid, CLAUDE_CHAT_TITLE=incident.get("title") or "")
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=90, env=env, check=False,
+                                cwd=str(lifecycle.canonical_root()))
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"wake question failed: {type(error).__name__}", file=sys.stderr)
+        return False
+    if result.returncode:
+        print(f"wake question refused: {(result.stderr or result.stdout).strip()[-300:]}", file=sys.stderr)
+    return result.returncode == 0
+
+
 def alert_text(cid: str, incident: dict, mark: dict, now: float) -> str:
     """Render a chat incident with its scope, observed state, and owner action."""
     kind = incident["kind"]
@@ -559,7 +625,7 @@ def alert_text(cid: str, incident: dict, mark: dict, now: float) -> str:
         result = "got no new step" if mark.get("outcome") == "ok" else "could not wake the chat safely"
         action = ("Check with the release team before continuing the rollout."
                   if incident.get("release") else "Open the chat and send its next step to resume work.")
-        state = (f"{title} · Stuck on {reason}. Two recovery attempts {result}. {action}")
+        state = (f"{title} · Stuck on {reason}. {'Recovery' if kind == 'wait_ready' else 'Two recovery attempts'} {result}. {action}")
     return f"{state}\n{context}"
 
 
@@ -867,7 +933,7 @@ def recover_cases(cases, directory, now, live, codex, records, transcripts, snap
             continue
         if not alert_only and count == MAX_WAKE_ATTEMPTS and verdict == "tailor" and meter:
             incident["tailored"] = meter.call(key, data, strong=True)
-        if alert_only or (count >= MAX_WAKE_ATTEMPTS and not incident.get("tailored")):
+        if alert_only or (recovery_exhausted(kind, mark, count, now) and not incident.get("tailored")):
             incident["outcome"] = "Recovery limit reached" if not alert_only else "Queue operator action may be needed"
             if (notify and (alert_only or incident.get("alertable")) and not mark.get("alerted")
                     and not sent.get("at") and sent.get("attempts", 0) < 2):
@@ -878,6 +944,12 @@ def recover_cases(cases, directory, now, live, codex, records, transcripts, snap
                 waiters._write_json(alerts_path, alerts)
                 message = alert_text(cid, incident, mark, now)
                 target = incident.get("target_chat", "") if kind == "queued_start" else cid
+                if kind == "wait_ready":  # agent_question records this push itself
+                    mark["alerted"] = ask_wake(cid, incident, mark, now)
+                    if mark["alerted"]:
+                        sent["at"] = now
+                        waiters._write_json(alerts_path, alerts)
+                    continue
                 mark["alerted"] = chat_usage_watch.send(message, chats=[target] if target else [])
                 if mark["alerted"]:
                     sent["at"] = now
@@ -897,6 +969,8 @@ def recover_cases(cases, directory, now, live, codex, records, transcripts, snap
             outcome = attempt(cid, incident, live, codex)
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
             outcome = f"Recovery failed ({type(error).__name__})"
+        if kind == "wait_ready":
+            outcome = note_wake(mark, outcome, now)
         incident["outcome"] = mark["outcome"] = outcome
         if outcome == "ok":
             if meter:

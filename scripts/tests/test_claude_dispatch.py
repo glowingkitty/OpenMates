@@ -822,3 +822,15 @@ def test_dispatch_refreshes_before_refusing_either_provider(monkeypatch):
     assert dispatch.claude_wait_reason() == ""
     assert dispatch.codex_wait_reason(check_ready=False) == ""
     assert calls == [("claude", False), ("claude", True), ("codex", False), ("codex", True)]
+
+
+def test_finished_wait_reaches_a_running_codex_chat_inside_the_usage_reserve(monkeypatch):
+    """2026-12-04: the running chat 01a23eb8 was refused its CI result for hours by the 90% reserve."""
+    cid = "01a23eb8-4320-77a1-b1ac-2ad4fcd8f7e1"
+    monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "Codex weekly usage is at 90%")
+    monkeypatch.setattr(dispatch.codex_chats, "live", lambda: {cid: {"pid": 1}})
+    typed = []
+    monkeypatch.setattr(dispatch.codex_chats, "type_into", lambda chat, text, **k: typed.append(chat) or "ok")
+    assert dispatch.resume_codex_chat(cid, "A wait of this chat is over") == "ok" and typed == [cid]
+    monkeypatch.setattr(dispatch.codex_chats, "live", lambda: {})
+    assert dispatch.resume_codex_chat(cid, "A wait of this chat is over") == "Codex weekly usage is at 90%"
