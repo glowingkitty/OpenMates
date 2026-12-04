@@ -39,8 +39,11 @@ let projectName = '';
 test.beforeAll(async ({ browser }: { browser: Browser }) => {
  test.setTimeout(240000);
  test.skip(!fs.existsSync(path.join(SELFHOST_INSTALL_PATH, '.env')), 'self-hosted install fixture is not provisioned');
+ // One shared context for the serial flows; record it so CI keeps a proof video of the whole run.
  // playwright-determinism: allow - one fresh account per run on the disposable self-host stack; no stored state exists to share.
- context = await browser.newContext();
+ context = await browser.newContext({ // playwright-determinism: allow - disposable self-host stack, one fresh account per run
+  recordVideo: { dir: path.join(test.info().project.outputDir, 'selfhost-workshop-flows-video') }
+ });
  await enableLiveFlag(context);
  page = await context.newPage();
  recordBrowserConsole(page);

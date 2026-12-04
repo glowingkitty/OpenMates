@@ -15199,13 +15199,13 @@ assertions:
       surface: cli
     - &id1882
       path: frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
-      line: 105
+      line: 108
       name: self-hosted chat accepts a file upload and the assistant answers about
         it
       surface: gui.web
     - &id1883
       path: frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
-      line: 121
+      line: 124
       name: self-hosted chat and its text survive a server restart
       surface: cli
     - &id1884
@@ -61523,7 +61523,7 @@ assertions:
     supporting_tests:
     - &id7581
       path: frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
-      line: 93
+      line: 96
       name: self-hosted web search without a search key says it is not set up
       surface: gui.web
     tests:
@@ -144936,7 +144936,7 @@ assertions:
     supporting_tests:
     - &id18312
       path: frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
-      line: 73
+      line: 76
       name: self-hosted language setting persists after reload
       surface: gui.web
     - &id18318
@@ -174387,7 +174387,7 @@ assertions:
       surface: gui.web
     - &id22016
       path: frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
-      line: 62
+      line: 65
       name: self-hosted /new opens Project quick-create and saves a document
       surface: gui.web
     tests:
