@@ -11,6 +11,11 @@ export const WORKER_MODE_STATE = ".openmates/core-worker-mode";
 export const LITE_WORKERS = ["lite-interactive-worker", "lite-background-worker"] as const;
 export const OPTIONAL_MONITORING = ["openobserve", "promtail", "prometheus", "cadvisor", "node-exporter", "alertmanager"] as const;
 
+/** OTEL_TRACING_ENABLED for the start services: traces only go to OpenObserve when it runs (minimal has none). */
+export function tracingEnvValue(services: readonly string[]): "true" | "false" {
+  return services.includes("openobserve") ? "true" : "false";
+}
+
 type WorkerGroup = { env: string; group: string; legacy: string[] };
 const GROUPS: WorkerGroup[] = [
   { env: "OPENMATES_INTERACTIVE_WORKERS", group: "interactive-worker", legacy: ["app-ai-worker", "app-ai-routing-worker"] },

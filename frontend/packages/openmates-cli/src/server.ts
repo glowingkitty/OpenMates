@@ -131,6 +131,7 @@ import {
   resolveWorkerLayout,
   retiredServices,
   selectLayoutServices,
+  tracingEnvValue,
   type WorkerLayout,
 } from "./serverWorkerLayout.js";
 
@@ -1010,6 +1011,12 @@ function setEnvVar(content: string, name: string, value: string): string {
   }
   const separator = content.endsWith("\n") ? "" : "\n";
   return `${content}${separator}${line}\n`;
+}
+
+/** Without OpenObserve (minimal profile) the api and workers would log failed trace exports every few seconds. */
+function writeTracingEnv(installPath: string, services: readonly string[]): void {
+  const envPath = join(installPath, ".env");
+  writeServerEnvFile(envPath, setEnvVar(readFileSync(envPath, "utf-8"), "OTEL_TRACING_ENABLED", tracingEnvValue(services)));
 }
 
 function setEnvIfEmpty(content: string, name: string, value: string): string {
@@ -2949,6 +2956,7 @@ async function serverInstall(flags: Record<string, string | boolean>): Promise<v
     console.error(`Preparing OpenMates image-mode install at ${installPath}...`);
     await writeImageModeRuntimeFiles(installPath, imageTag, role);
     const overlay = writeDeploymentModeEnv(installPath, deploymentMode, requestedOverlayPath);
+    writeTracingEnv(installPath, runtimePlan.defaultServices);
     const cliUrls = deriveSelfHostCliUrls(readFileSync(join(installPath, ".env"), "utf-8"));
     try {
       exec("docker network create openmates", installPath);
@@ -3063,6 +3071,7 @@ async function serverInstall(flags: Record<string, string | boolean>): Promise<v
   // Save config
   const envPath = join(installPath, ".env");
   const overlay = writeDeploymentModeEnv(installPath, deploymentMode, requestedOverlayPath);
+  if (existsSync(envPath)) writeTracingEnv(installPath, runtimePlan.defaultServices);
   const cliUrls = deriveSelfHostCliUrls(existsSync(envPath) ? readFileSync(envPath, "utf-8") : "");
   saveServerConfig({
     installPath,

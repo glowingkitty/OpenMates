@@ -13,6 +13,7 @@ import {
   resolveWorkerLayout,
   selectLayoutServices,
   retiredServices,
+  tracingEnvValue,
   WORKER_MODE_STATE,
   type ResolveWorkerLayoutInput,
 } from "../src/serverWorkerLayout.ts";
@@ -97,5 +98,10 @@ describe("worker layout services", () => {
     assert.deepEqual(missingChatServices(new Set(["lite-interactive-worker"])), []);
     assert.deepEqual(missingChatServices(new Set(["app-ai-worker", "app-ai-routing-worker"])), []);
     assert.deepEqual(missingChatServices(new Set(["api"])), ["app-ai-worker", "app-ai-routing-worker"]);
+  });
+
+  it("turns tracing off when OpenObserve is not started (minimal profile)", () => {
+    assert.equal(tracingEnvValue(["api", "cms", "webapp"]), "false");
+    assert.equal(tracingEnvValue(["api", "openobserve", "promtail"]), "true");
   });
 });

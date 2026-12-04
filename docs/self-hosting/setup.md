@@ -62,7 +62,7 @@ Do this at home, at least a day before. It takes about 45-75 minutes, mostly wai
 - [ ] The final installation check is all green: `openmates server check --path ~/openmates`.
 - [ ] One first start, then stop: `openmates server start --path ~/openmates`, wait until it prints `Server started.` (15-20 minutes the first time, for the database setup), then `openmates server stop --path ~/openmates`. Later starts take a few minutes.
 
-Bring the invite code the installer printed (it is also in `~/openmates/.env` as `SELF_HOST_FIRST_INVITE_CODE`).
+Bring: the prepared laptop and its charger, and the invite code the installer printed (it is also in `~/openmates/.env` as `SELF_HOST_FIRST_INVITE_CODE`).
 
 At the workshop you only run `openmates server start --path ~/openmates`. If you could not finish the download at home, ask for the USB stick and see [No download at home](#no-download-at-home).
 
