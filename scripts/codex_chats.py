@@ -179,6 +179,120 @@ def register_native_thread(thread_id: str) -> str:
     return thread_id
 
 
+# Codex runs that are no chat: `codex exec` probes and jobs. Subagent threads (source is a dict)
+# belong to their parent chat.
+NOT_CHATS = frozenset({"codex_exec"})
+ADOPTED_TITLE_MAX = 80
+
+
+def thread_names() -> dict[str, str]:
+    """Codex's own thread titles (~/.codex/session_index.jsonl; the newest name wins)."""
+    names: dict[str, str] = {}
+    try:
+        lines = (codex_home() / "session_index.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return names
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and UUID_RE.match(str(row.get("id") or "")) and row.get("thread_name"):
+            names[row["id"]] = " ".join(str(row["thread_name"]).split())[:ADOPTED_TITLE_MAX]
+    return names
+
+
+def _first_prompt(path: Path) -> str:
+    """The first typed prompt of a rollout (a title for a chat Codex has not named)."""
+    for item in _rollout_lines(path):
+        payload = item.get("payload") or {}
+        if item.get("type") == "event_msg" and isinstance(payload, dict) and payload.get("type") == "user_message":
+            text = " ".join(str(payload.get("message") or "").split())
+            if text:
+                return text[:ADOPTED_TITLE_MAX]
+    return ""
+
+
+def adopt_native_threads(now: float | None = None, max_age_days: float = 14.0) -> list[str]:
+    """Register every interactive Codex thread on this host that has no record yet; returns their ids.
+
+    Owner, 2026-12-04: chats started directly in Codex (the ChatGPT app's Codex remote, a terminal,
+    the IDE) were invisible to the dev connector, because only chats the host launched got a record.
+    An adopted record uses the thread id as chat id (like register_native_thread) and keeps where
+    the thread runs: `transport` "app-server" for threads the Codex app-server owns (messages go
+    through its JSON-RPC, scripts/codex_rpc.py), "terminal" for a TUI started by hand. A thread
+    Codex renamed later gets the new title."""
+    now = time.time() if now is None else now
+    known = {str(record.get("thread_id") or ""): record for record in records()}
+    known.update({str(record["chat_id"]): record for record in records()})
+    names = thread_names()
+    adopted = []
+    sessions = codex_home() / "sessions"
+    for path in sorted(sessions.glob("*/*/*/rollout-*.jsonl")) if sessions.is_dir() else []:
+        found = ROLLOUT_ID_RE.search(path.name)
+        try:
+            if not found or path.stat().st_mtime < now - max_age_days * 86400:
+                continue
+        except OSError:
+            continue
+        thread_id = found.group(1)
+        if (record := known.get(thread_id)) is not None:
+            name = names.get(thread_id)
+            if record.get("adopted") and name and record.get("title") != name:
+                record["title"] = name
+                save(record)
+            continue
+        try:
+            with path.open(encoding="utf-8", errors="replace") as handle:
+                header = json.loads(handle.readline())
+        except (OSError, ValueError):
+            continue
+        meta = header.get("payload") if isinstance(header, dict) and header.get("type") == "session_meta" else None
+        if not isinstance(meta, dict) or meta.get("id") != thread_id or not isinstance(meta.get("source"), str):
+            continue
+        cwd = meta.get("cwd")
+        if meta.get("originator") in NOT_CHATS or not isinstance(cwd, str) or not Path(cwd).is_absolute():
+            continue
+        title = names.get(thread_id) or _first_prompt(path) or f"Codex chat {thread_id[:8]}"
+        record = new_record(title, DEFAULT_MODEL, MAX_EFFORT, cwd, False)
+        record.update(chat_id=thread_id, thread_id=thread_id, started_at=meta.get("timestamp") or record["started_at"],
+                      adopted=True, origin=str(meta.get("originator") or ""),
+                      transport="terminal" if meta.get("source") == "cli" else "app-server")
+        save(record)
+        known[thread_id] = record
+        adopted.append(thread_id)
+    return adopted
+
+
+def app_server_send(chat_id: str, text: str, *, timeout: float = 15.0) -> str:
+    """Give an app-server-owned thread (record transport "app-server") the owner's message.
+
+    The thread lives in the Codex app-server daemon (the ChatGPT app's Codex remote), not in a
+    terminal, so typing or a `codex resume` tab would fork it. An idle thread gets a new turn
+    (`turn/start`); a working one takes the text into its running turn (`turn/steer`). Returns
+    "started" or "steered"; raises codex_rpc errors (an uncertain call is never retried here)."""
+    import codex_rpc
+
+    record = load(chat_id) or {}
+    thread_id = str(record.get("thread_id") or "")
+    if not UUID_RE.match(thread_id):
+        raise CodexChatError(f"chat {chat_id[:8]} has no Codex thread")
+    message = [{"type": "text", "text": text, "text_elements": []}]
+    with codex_rpc.CodexRPC() as rpc:
+        resumed = rpc.call("thread/resume", {"threadId": thread_id, "excludeTurns": True,
+                                             "initialTurnsPage": {"limit": 1, "sortDirection": "desc",
+                                                                  "itemsView": "notLoaded"}}, timeout=timeout)
+        status = ((resumed.get("thread") or {}).get("status") or {}).get("type")
+        turns = (resumed.get("initialTurnsPage") or {}).get("data") or []
+        if status == "active" and turns:
+            rpc.call("turn/steer", {"threadId": thread_id, "expectedTurnId": turns[0]["id"], "input": message,
+                                    "clientUserMessageId": str(uuid.uuid4())}, timeout=timeout)
+            return "steered"
+        rpc.call("turn/start", {"threadId": thread_id, "input": message,
+                                "clientUserMessageId": str(uuid.uuid4())}, timeout=timeout)
+        return "started"
+
+
 # ── Launch command ───────────────────────────────────────────────────────────
 
 def chat_env(record: dict[str, Any]) -> dict[str, str]:

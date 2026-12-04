@@ -278,3 +278,66 @@ def test_expired_codex_window_is_never_used_as_a_current_reading(home, monkeypat
     reading = codex_chats.usage()
     assert "weekly" not in reading
     assert reading["five_hour"]["remaining_percent"] == 89
+
+
+def _native_rollout(home, thread, originator="codex_chatgpt_ios_remote", source="vscode", cwd="/srv/example-project"):
+    path = home / "codex" / "sessions" / "2026" / "12" / "03" / f"rollout-2026-12-03T18-14-16-{thread}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [{"type": "session_meta", "payload": {"id": thread, "cwd": cwd, "originator": originator,
+                                                  "source": source, "timestamp": "2026-12-03T18:14:16Z"}},
+            {"type": "event_msg", "payload": {"type": "user_message", "message": "Publish the  community listings"}}]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return path
+
+
+# contract-test: tooling
+def test_chats_started_directly_in_codex_are_adopted(home):
+    """2026-12-04: chats started in the ChatGPT app's Codex remote had no record, so the connector never saw them."""
+    app, terminal = THREAD, "99999999-2222-4333-8444-666666666666"
+    probe, child = "99999999-2222-4333-8444-777777777777", "99999999-2222-4333-8444-888888888888"
+    _native_rollout(home, app)
+    _native_rollout(home, terminal, originator="codex-tui", source="cli")
+    _native_rollout(home, probe, originator="codex_exec", source="exec")
+    _native_rollout(home, child, source={"subagent": {"thread_spawn": {}}})
+    (home / "codex" / "session_index.jsonl").write_text(json.dumps({"id": app, "thread_name": "Spaces and events"}) + "\n")
+    now = time.time()
+    assert sorted(codex_chats.adopt_native_threads(now)) == sorted([app, terminal])
+    record = codex_chats.load(app)
+    assert (record["title"], record["thread_id"], record["transport"], record["cwd"]) == (
+        "Spaces and events", app, "app-server", "/srv/example-project")
+    assert codex_chats.load(terminal)["transport"] == "terminal"
+    assert codex_chats.load(terminal)["title"] == "Publish the community listings"
+    assert codex_chats.adopt_native_threads(now) == []  # once only
+    assert codex_chats.mirror(app).is_file()
+
+
+# contract-test: tooling
+def test_app_server_thread_gets_a_turn_or_a_steer(home, monkeypatch):
+    import codex_rpc
+
+    _native_rollout(home, THREAD)
+    codex_chats.adopt_native_threads()
+    calls = []
+
+    class FakeRPC:
+        def __init__(self, status):
+            self.status = status
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def call(self, method, params, *, timeout=None):
+            calls.append((method, params))
+            if method == "thread/resume":
+                return {"thread": {"status": {"type": self.status}}, "initialTurnsPage": {"data": [{"id": "turn-1"}]}}
+            return {"turn": {"id": "turn-2"}}
+
+    monkeypatch.setattr(codex_rpc, "CodexRPC", lambda: FakeRPC("idle"))
+    assert codex_chats.app_server_send(THREAD, "hello") == "started"
+    assert calls[-1][0] == "turn/start" and calls[-1][1]["input"][0]["text"] == "hello"
+    monkeypatch.setattr(codex_rpc, "CodexRPC", lambda: FakeRPC("active"))
+    assert codex_chats.app_server_send(THREAD, "more") == "steered"
+    assert calls[-1][0] == "turn/steer" and calls[-1][1]["expectedTurnId"] == "turn-1"

@@ -1036,6 +1036,9 @@ def exit_cleanly(chat: Chat) -> bool:
 
 SETUP_OFFER = "Teach auto mode about your environment"  # Claude Code's onboarding offer; Esc declines it
 DEAD_PANE_SECONDS = 120.0
+# The pane listing grows with dead tabs (76 s for 378 tabs on 2026-12-04). With the old 30 s limit
+# every cycle skipped the tidy, so dead tabs were never closed and the listing only got slower.
+LISTING_TIMEOUT = 180.0
 
 
 def close_setup_offer(chat: Chat, directory: Path) -> bool:
@@ -1095,7 +1098,7 @@ def close_dead_panes(sessions: list[str], directory: Path, now: float, owners: d
     marks, seen, closed = load_marks(directory, "dead_panes.json"), {}, []
     for session in sessions:
         try:
-            listing = run(session, "list-panes", "--json", "--tab")
+            listing = run(session, "list-panes", "--json", "--tab", timeout=LISTING_TIMEOUT)
             tabs = run(session, "list-tabs")
         except (OSError, subprocess.TimeoutExpired):
             log_event(directory, {"event": "zellij_tidy_skipped", "session": session,
@@ -1467,8 +1470,11 @@ def codex_can_suspend(chat_id: str, pid: int, directory: Path, config: dict) -> 
                for command in _children(pid))
 
 
-def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[list[Chat], int]:
-    """One reap pass; returns (chats left running, failures)."""
+def run_cycle(args: argparse.Namespace, config: dict, room: int = 0, *, tidy: bool = True) -> tuple[list[Chat], int]:
+    """One reap pass; returns (chats left running, failures).
+
+    `tidy=False` (admission) skips the zellij tidy: it is housekeeping the minute cycle does, and
+    on 2026-12-04 its pane listing alone took 76 s, so every connector start ran out of time."""
     now = time.time()
     own = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     directory = state_dir()
@@ -1567,7 +1573,8 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0) -> tuple[li
         for chat in left:
             if chat.pane_id:
                 protected.setdefault(chat.zellij_session, set()).add(chat.pane_id)
-        close_dead_panes(list(config["zellij_sessions"]), directory, now, protected=protected)
+        if tidy:
+            close_dead_panes(list(config["zellij_sessions"]), directory, now, protected=protected)
         waiters.pop(UNREADABLE, None)
         wake_failures = wake_waiting(waiters, left, registry, directory, now, config)
         try:  # chat mailbox: stale messages wake their recipient; an error here never breaks reap
@@ -1671,11 +1678,11 @@ def wake_waiting(waiters: dict[str, list], left: list[Chat], registry: dict[str,
     return failures
 
 
-def zellij(session: str, *args: str) -> subprocess.CompletedProcess[str]:
+def zellij(session: str, *args: str, timeout: float = 30) -> subprocess.CompletedProcess[str]:
     env = dict(os.environ)
     env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
     return subprocess.run(["zellij", "--session", session, "action", *args], capture_output=True, text=True,
-                          timeout=30, env=env, check=False)
+                          timeout=timeout, env=env, check=False)
 
 
 def input_line(screen: str) -> str:
@@ -1783,7 +1790,7 @@ def main(argv: list[str] | None = None) -> int:
         limit = admission_limit(config, production=args.production)
         # One free process for the new chat: the working limit (10) is far below the process cap
         # (20), so `1 + max_running - limit` would now suspend idle chats down to 9 processes.
-        left, _ = run_cycle(args, config, room=1)
+        left, _ = run_cycle(args, config, room=1, tidy=False)
         now = time.time()
         holding, idle = slot_holders(left, now, config, state_dir())
         if len(holding) < limit:

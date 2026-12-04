@@ -559,10 +559,11 @@ class FakeZellij:
     """zellij(session, *args) stand-in: list-panes --json / list-tabs per session, records closes."""
 
     def __init__(self, panes: dict[str, list[dict]], tabs: dict[str, list[int]]):
-        self.panes, self.tabs, self.closed = panes, tabs, []
+        self.panes, self.tabs, self.closed, self.timeouts = panes, tabs, [], {}
 
-    def __call__(self, session, *args):
+    def __call__(self, session, *args, timeout=30):
         import subprocess
+        self.timeouts[args[0]] = timeout
         if args[0] == "list-panes":
             return subprocess.CompletedProcess(args, 0, json.dumps(self.panes.get(session, [])), "")
         if args[0] == "list-tabs":
@@ -751,7 +752,7 @@ def test_zellij_cleanup_timeout_does_not_abort_chat_admission(tmp_path):
 
     calls = []
 
-    def unresponsive_listing(session, *args):
+    def unresponsive_listing(session, *args, timeout=30):
         calls.append((session, args[0]))
         raise subprocess.TimeoutExpired(args, 30)
 
@@ -771,7 +772,8 @@ def test_admission_reserves_last_slot_for_production(monkeypatch):
     monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW, "working"))
     requests = []
 
-    def reap(args, config, room):
+    def reap(args, config, room, *, tidy=True):
+        assert tidy is False
         requests.append(room)
         return [], 0
 
@@ -826,7 +828,7 @@ def test_admission_counts_only_chats_at_work_and_lists_them(tmp_path, monkeypatc
         (NOW - 10, "working") if cid == "codex-working" else (NOW - 90 * 60, "idle")))
     monkeypatch.setattr(lc, "_children", lambda pid: [])
     left = at_work + idle
-    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room: (left, 0))
+    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room, *, tidy=True: (left, 0))
     holding, not_counted = lc.slot_holders(left, NOW, CONFIG, tmp_path)
     assert sorted(row["session_id"] for row in holding) == ["busy", "ci", "codex-working", "recent"]
     assert len(not_counted) == 15
@@ -938,7 +940,7 @@ def test_full_house_queues_until_a_finished_chat_is_archived_then_admits(tmp_pat
     working = [chat(session_id=f"w{n}", pid=100 + n, status="busy") for n in range(9)]
     finishing = chat(session_id="done", pid=200, status="busy")
     left = working + [finishing]
-    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room: (left, 0))
+    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room, *, tidy=True: (left, 0))
     assert lc.main(["admit"]) == lc.EXIT_NO_ROOM  # 10 of 10: the new chat is queued
 
     finished = chat(session_id="done", pid=200, pushed_done="done", last_activity=NOW)
@@ -992,3 +994,28 @@ def test_only_chats_at_work_hold_slots_owner_2026_11_29(monkeypatch):
     assert lc.slot_reason(waiting, NOW, CONFIG), "a busy build holds its slot"
     thinking = chat(session_id="think", status="busy", last_activity=NOW)
     assert lc.slot_reason(thinking, NOW, CONFIG), "a turn without a command is at work"
+
+
+def test_pane_listing_gets_time_to_recover_a_large_session(tmp_path):
+    """2026-12-04: listing 378 tabs took 76 s; the 30 s limit skipped the tidy every cycle, so dead tabs piled up."""
+    fake = FakeZellij({"claude": [term(1, 0)]}, {"claude": [0]})
+    lc.close_dead_panes(["claude"], tmp_path, NOW, {"claude": {"1"}}, fake)
+    assert fake.timeouts["list-panes"] >= 120
+
+
+def test_admission_never_runs_the_zellij_tidy(tmp_path, monkeypatch):
+    """2026-12-04: admit ran the tidy, whose 34 s pane listing used up every connector start's budget."""
+    monkeypatch.setenv("OPENMATES_CHAT_LIFECYCLE_DIR", str(tmp_path))
+    tidied = []
+    monkeypatch.setattr(lc, "close_dead_panes", lambda *a, **k: tidied.append(a) or [])
+    monkeypatch.setattr(lc.host_load_guard, "gate", lambda *a, **k: "")
+    seen = {}
+
+    def cycle(args, config, room=0, *, tidy=True):
+        seen["tidy"] = tidy
+        return [], 0
+
+    monkeypatch.setattr(lc, "run_cycle", cycle)
+    monkeypatch.setattr(lc, "slot_holders", lambda *a, **k: ([], []))
+    lc.main(["admit"])
+    assert seen == {"tidy": False} and not tidied
