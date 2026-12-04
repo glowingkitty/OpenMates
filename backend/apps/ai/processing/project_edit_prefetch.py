@@ -487,7 +487,8 @@ def confirmed_named_edit_path(
     if result.get("status") != "completed" or result.get("path") != path:
         logger.info("%s [project_edit] continuation_reason=nonmatching_file_result", log_prefix)
         return None
-    if path not in (result.get("write_back") or {}).get("committed", []):
+    write_back = result.get("write_back") or {}
+    if path not in write_back.get("committed", []) and path not in write_back.get("committed_merges", []):
         logger.info("%s [project_edit] continuation_reason=commit_unconfirmed", log_prefix)
         return None
     return path

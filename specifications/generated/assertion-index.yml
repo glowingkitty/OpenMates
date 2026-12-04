@@ -168271,7 +168271,7 @@ assertions:
       surface: cli
     - &id21253
       path: backend/tests/test_project_edit_prefetch.py
-      line: 25
+      line: 27
       name: test_closed_model_edit_acknowledges_only_a_durable_commit
       surface: rest_api
     - &id21254
@@ -169304,7 +169304,7 @@ assertions:
       surface: gui.web
     - &id21383
       path: backend/tests/test_project_edit_prefetch.py
-      line: 25
+      line: 27
       name: test_closed_model_edit_acknowledges_only_a_durable_commit
       surface: rest_api
     - &id21384
@@ -170201,7 +170201,7 @@ assertions:
       surface: rest_api
     - &id21488
       path: backend/tests/test_project_edit_prefetch.py
-      line: 152
+      line: 154
       name: test_provisional_warm_result_is_only_used_after_exact_scope_and_head_checks
       surface: rest_api
     - &id21489
@@ -172525,17 +172525,17 @@ assertions:
       surface: rest_api
     - &id21798
       path: backend/tests/test_project_sandbox_executor.py
-      line: 340
+      line: 341
       name: test_happy_path_returns_envelope_with_write_back
       surface: rest_api
     - &id21799
       path: backend/tests/test_project_sandbox_executor.py
-      line: 507
+      line: 509
       name: test_client_commit_payload_cannot_claim_sandbox_origin
       surface: rest_api
     - &id21800
       path: backend/tests/test_project_sandbox_executor.py
-      line: 523
+      line: 525
       name: test_operations_the_sandbox_does_not_run_keep_the_device_path
       surface: rest_api
     - &id21801
@@ -172566,27 +172566,27 @@ assertions:
     supporting_tests:
     - &id21789
       path: backend/tests/test_project_edit_prefetch.py
-      line: 249
+      line: 251
       name: test_exact_replacement_rejects_missing_or_ambiguous_anchors
       surface: rest_api
     - &id21790
       path: backend/tests/test_project_edit_prefetch.py
-      line: 257
+      line: 259
       name: test_exact_replacement_uses_current_hash_and_preserves_no_final_newline
       surface: rest_api
     - &id21791
       path: backend/tests/test_project_edit_prefetch.py
-      line: 268
+      line: 270
       name: test_prefetched_root_file_can_be_edited_when_fence_mode_omits_the_update_tool
       surface: rest_api
     - &id21792
       path: backend/tests/test_project_edit_prefetch.py
-      line: 280
+      line: 282
       name: test_replacement_tool_variant_keeps_the_diff_and_does_not_change_base_schema
       surface: rest_api
     - &id21793
       path: backend/tests/test_project_edit_prefetch.py
-      line: 295
+      line: 297
       name: test_timing_separates_provider_wait_from_processing
       surface: rest_api
     - &id21794
@@ -172601,7 +172601,7 @@ assertions:
       surface: rest_api
     - &id21797
       path: backend/tests/test_project_sandbox_executor.py
-      line: 281
+      line: 282
       name: test_media_derivation_requires_an_explicit_request
       surface: rest_api
     - &id21803
@@ -172691,32 +172691,32 @@ assertions:
       surface: rest_api
     - &id21812
       path: backend/tests/test_project_edit_prefetch.py
-      line: 59
+      line: 61
       name: test_exact_edit_accepts_only_the_verified_writable_root_project_mention
       surface: rest_api
     - &id21813
       path: backend/tests/test_project_edit_prefetch.py
-      line: 82
+      line: 84
       name: test_named_edit_requires_one_relative_path
       surface: rest_api
     - &id21814
       path: backend/tests/test_project_edit_prefetch.py
-      line: 99
+      line: 101
       name: test_closed_literal_edits_require_an_exact_unique_match
       surface: rest_api
     - &id21815
       path: backend/tests/test_project_edit_prefetch.py
-      line: 106
+      line: 108
       name: test_prefetch_attaches_complete_read_to_the_current_user_message
       surface: rest_api
     - &id21816
       path: backend/tests/test_project_edit_prefetch.py
-      line: 135
+      line: 137
       name: test_prefetch_omits_incomplete_result
       surface: rest_api
     - &id21817
       path: backend/tests/test_project_edit_prefetch.py
-      line: 152
+      line: 154
       name: test_provisional_warm_result_is_only_used_after_exact_scope_and_head_checks
       surface: rest_api
     - &id21818
@@ -172731,7 +172731,7 @@ assertions:
       surface: rest_api
     - &id21820
       path: backend/tests/test_project_sandbox_executor.py
-      line: 356
+      line: 357
       name: test_remaining_files_are_queued_after_the_target_revision_is_durable
       surface: rest_api
     - &id21821
@@ -172882,47 +172882,47 @@ assertions:
       surface: rest_api
     - &id21839
       path: backend/tests/test_project_sandbox_executor.py
-      line: 212
+      line: 213
       name: test_real_conflict_commits_nothing_and_is_returned
       surface: rest_api
     - &id21840
       path: backend/tests/test_project_sandbox_executor.py
-      line: 223
+      line: 224
       name: test_authorization_record_not_consumable_from_another_chat
       surface: rest_api
     - &id21841
       path: backend/tests/test_project_sandbox_executor.py
-      line: 245
+      line: 246
       name: test_always_ask_mode_refuses_sandbox_write
       surface: rest_api
     - &id21842
       path: backend/tests/test_project_sandbox_executor.py
-      line: 385
+      line: 386
       name: test_revisions_are_committed_in_order_each_followed_by_committed
       surface: rest_api
     - &id21843
       path: backend/tests/test_project_sandbox_executor.py
-      line: 397
+      line: 398
       name: test_later_revisions_of_a_failed_path_are_skipped
       surface: rest_api
     - &id21844
       path: backend/tests/test_project_sandbox_executor.py
-      line: 408
+      line: 409
       name: test_merge_with_no_revision_counts_as_merged_and_commits_nothing
       surface: rest_api
     - &id21845
       path: backend/tests/test_project_sandbox_executor.py
-      line: 470
+      line: 472
       name: test_delete_and_move_call_the_item_service_and_broadcast_kind
       surface: rest_api
     - &id21846
       path: backend/tests/test_project_sandbox_executor.py
-      line: 483
+      line: 485
       name: test_delete_refused_for_foreign_user_and_for_team_member_not_owning_the_item
       surface: rest_api
     - &id21847
       path: backend/tests/test_project_sandbox_executor.py
-      line: 494
+      line: 496
       name: test_item_transaction_needs_matching_action_digest_and_valid_body
       surface: rest_api
     supporting_tests:
@@ -173019,27 +173019,27 @@ assertions:
     direct_tests:
     - &id21849
       path: backend/tests/test_project_sandbox_executor.py
-      line: 312
+      line: 313
       name: test_falls_through_without_allowed_consent
       surface: rest_api
     - &id21850
       path: backend/tests/test_project_sandbox_executor.py
-      line: 318
+      line: 319
       name: test_falls_through_when_consent_unavailable
       surface: rest_api
     - &id21851
       path: backend/tests/test_project_sandbox_executor.py
-      line: 324
+      line: 325
       name: test_falls_through_for_remote_source
       surface: rest_api
     - &id21852
       path: backend/tests/test_project_sandbox_executor.py
-      line: 331
+      line: 332
       name: test_falls_through_when_unavailable_and_logs_no_content
       surface: rest_api
     - &id21853
       path: backend/tests/test_project_sandbox_executor.py
-      line: 542
+      line: 544
       name: test_worker_secrets_reach_the_sandbox_and_a_missing_e2b_key_keeps_the_device_path
       surface: rest_api
     - &id21854

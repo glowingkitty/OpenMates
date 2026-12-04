@@ -40,10 +40,12 @@ class WritebackResult:
     merged: list[str] = field(default_factory=list)
     conflicts: list[dict[str, str]] = field(default_factory=list)
     rejected: list[dict[str, str]] = field(default_factory=list)
+    committed_merges: list[str] = field(default_factory=list)
 
     def summary(self) -> dict[str, Any]:
         return {"committed": self.committed, "merged": self.merged,
-                "conflicts": self.conflicts, "rejected": self.rejected}
+                "conflicts": self.conflicts, "rejected": self.rejected,
+                **({"committed_merges": self.committed_merges} if self.committed_merges else {})}
 
 
 def cache_event_publisher(cache_service: Any, user_id: str) -> Publisher:
@@ -190,7 +192,12 @@ async def _commit_one(handle, rev, path, embed_id, kind, transaction, result, *,
                     "embed_id": embed_id, "project_id": project_id, "operation_id": op_id,
                     "current_revision": outcome["current_revision"],
                 })
-            (result.merged if merged else result.committed).append(path)
+            if merged:
+                result.merged.append(path)
+                # Unlike a no-op merge, this has a durable transaction receipt.
+                result.committed_merges.append(path)
+            else:
+                result.committed.append(path)
             await _after_commit(handle, publish, path, embed_id, outcome.get("current_revision"),
                                 chat_id=chat_id, project_id=project_id, operation_id=op_id,
                                 kind="update" if merged else kind)

@@ -14,14 +14,16 @@ from backend.apps.ai.processing.project_edit_prefetch import (
 )
 
 
-# contract-test: supporting surface=rest_api assertions=projects.files.exact-patch,projects.files.hosted-ciphertext-commit
 @pytest.mark.parametrize(("status", "writeback", "expected"), [
     ("completed", {"committed": ["index.html"]}, "index.html"),
     ("completed", {"merged": ["index.html"]}, None),
+    ("completed", {"merged": ["index.html"], "committed_merges": ["index.html"]}, "index.html"),
+    ("partial", {"merged": ["index.html"], "committed_merges": ["index.html"]}, None),
     ("completed", {"committed": ["other.html"]}, None),
     ("partial", {"committed": ["index.html"]}, None),
     ("rejected", {}, None),
 ])
+# contract-test: supporting surface=rest_api assertions=projects.files.exact-patch,projects.files.hosted-ciphertext-commit
 def test_closed_model_edit_acknowledges_only_a_durable_commit(status, writeback, expected):
     focus = {
         "project_id": "project", "activation_id": "active",

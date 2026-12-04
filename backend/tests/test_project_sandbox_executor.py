@@ -202,6 +202,7 @@ async def test_two_devices_stale_base_is_merged_on_top_and_other_edit_kept():
     directus.revisions["e1"] = 2  # another device committed meanwhile
     result = await run_commit(client, directus, cache, [client.rev(1)])
     assert result.merged == ["a.txt"] and not result.conflicts
+    assert result.summary()["committed_merges"] == ["a.txt"]
     assert [c[0] for c in client.calls][0] == "/v1/merge"
     assert directus.commits == [directus.commits[0]] and directus.commits[0]["expected_revision"] == 2
     assert directus.revisions["e1"] == 3  # the other device's revision 2 stays underneath
@@ -419,6 +420,7 @@ async def test_merge_with_no_revision_counts_as_merged_and_commits_nothing():
     client.call = call
     result = await run_commit(client, directus, cache, [client.rev(1)])
     assert result.merged == ["a.txt"] and directus.commits == [] and cache.events == []
+    assert "committed_merges" not in result.summary()
 
 
 class ItemDirectus(FakeDirectus):
