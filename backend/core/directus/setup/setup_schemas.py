@@ -464,6 +464,27 @@ def login(password=None):
         raise
 
 
+# Directus access tokens expire after ACCESS_TOKEN_TTL (15 minutes by default). A
+# first install on a small machine needs longer than that for the schema pass,
+# so the setup logs in again before a token gets close to expiry.
+TOKEN_REFRESH_AFTER_SECONDS = 10 * 60
+
+
+class AdminToken:
+    """An admin access token that is renewed before Directus expires it."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._token = login()
+        self._issued_at = clock()
+
+    def current(self):
+        if self._clock() - self._issued_at >= TOKEN_REFRESH_AFTER_SECONDS:
+            self._token = login()
+            self._issued_at = self._clock()
+        return self._token
+
+
 def verify_login_rejected(password):
     """Fail unless a superseded prepared-schema credential is unusable."""
     response = requests.post(
@@ -2132,7 +2153,7 @@ def setup_schemas():
     wait_for_directus()
 
     try:
-        token = login()
+        admin_token = AdminToken()
         print('Successfully logged in to Directus')
         
         invite_codes_newly_created = False # Track if invite_codes was specifically created now
@@ -2186,13 +2207,13 @@ def setup_schemas():
                 for schema_file in schema_files:
                     print(f"\n--- Processing schema file: {os.path.basename(schema_file)} ---")
                     collection_name_from_file = os.path.basename(schema_file).split('.')[0] # e.g., 'invite_codes' from 'invite_codes.yml'
-                    success, newly_created = create_collection(token, schema_file)
+                    success, newly_created = create_collection(admin_token.current(), schema_file)
                     if success and newly_created and collection_name_from_file == 'invite_codes':
                         invite_codes_newly_created = True
                     print(f"--- Finished processing: {os.path.basename(schema_file)} (Success: {success}) ---")
 
                 print("\n--- Ensuring backend collection permissions ---")
-                ensure_backend_collection_permissions(token)
+                ensure_backend_collection_permissions(admin_token.current())
 
         print("\n--- Ensuring embed hash lookup contract ---")
         apply_and_verify_embed_hash_contract()
@@ -2276,12 +2297,12 @@ def setup_schemas():
             if invite_codes_newly_created:
                 print("\nFirst startup detected, but signup mode does not require invite codes. Skipping first invite code creation.")
         else:
-            invite_code = first_invite_to_seed(token, invite_codes_newly_created)
+            invite_code = first_invite_to_seed(admin_token.current(), invite_codes_newly_created)
         if invite_code:
             print("\nNo account yet - creating first signup invite code...")
             # Store as a normal signup invite. Admin access is granted separately
             # with `openmates server make-admin <email>` after signup.
-            if store_invite_code(token, invite_code, is_admin=False):
+            if store_invite_code(admin_token.current(), invite_code, is_admin=False):
                 print("\n==================================")
                 print("IMPORTANT: Use this invite code to create the first user:")
                 print(f"First Signup Invite Code: {invite_code}")

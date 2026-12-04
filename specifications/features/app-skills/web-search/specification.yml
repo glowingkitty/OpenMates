@@ -208,6 +208,10 @@ assertions:
     type: failure
     must: Provider failures produce a safe visible error and are never represented as a successful zero-hit search.
     depends_on: [models.WebSearchResponse.error, examples.error_outputs]
+  - id: web-search.provider-error.not-configured
+    type: failure
+    must: When no search provider key is configured, the result error says that web search is not set up on this server and names the key an admin adds; it never asks to try again and never appears as a research budget limit.
+    depends_on: [models.WebSearchResponse.error, examples.error_outputs]
   - id: web-search.secrets.never-exposed
     type: privacy
     must: Provider credentials, internal headers, raw diagnostics, and private logs never reach responses, embeds, clients, or committed examples.

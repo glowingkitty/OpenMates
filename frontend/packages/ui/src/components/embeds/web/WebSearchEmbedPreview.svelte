@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required. Adds a data-testid to the existing error text; no visual change. -->
 <!--
   frontend/packages/ui/src/components/embeds/web/WebSearchEmbedPreview.svelte
   
@@ -423,7 +424,7 @@
       {#if status === 'error'}
         <div class="search-error">
           <div class="ds-search-error-title">Search failed</div>
-          <div class="search-error-message">{errorMessage}</div>
+          <div class="search-error-message" data-testid="search-error-message">{errorMessage}</div>
         </div>
       {:else if status === 'finished'}
         <!-- Finished state: show favicons and remaining count, or "0 results found" -->

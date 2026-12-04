@@ -54,7 +54,7 @@ The setup has two parts:
 
 Do this at home, at least a day before. It takes about 45-75 minutes, mostly waiting for the download and the one-time database setup.
 
-- [ ] A Linux machine (Ubuntu or Debian recommended) or a Linux VM with **16 GB RAM** (at least 8 GB free for OpenMates) and **30 GB free disk**. See [Requirements](#requirements).
+- [ ] A Linux machine (Ubuntu or Debian recommended) or a Linux VM with **8 GB RAM** (OpenMates itself uses about 2.5 GB in Lite mode) and **30 GB free disk**. See [Requirements](#requirements).
 - [ ] Docker installed and running: `docker info` prints server details.
 - [ ] Node.js 20 or newer: `node --version`.
 - [ ] An **OpenRouter account with a key and at least 5 USD credit**. This is the only key you need. See [One OpenRouter key](#one-openrouter-key).
@@ -79,7 +79,7 @@ For daily use beyond the workshop, separate keys per provider (Google AI Studio,
   ```
 
 - Node.js 20 or newer with npm, available in the root shell.
-- 16 GB RAM, with at least 8 GB free for OpenMates. The `minimal` profile used below starts about 22 containers that together use more than 6 GB once they are all running; with less memory, Linux stops containers and `openmates server start` reports `container api is unhealthy`. The default `production` profile adds monitoring containers and needs more. In a VM, give it at least 10 GB.
+- 8 GB RAM or more. Below 16 GB the CLI starts OpenMates in **Lite** mode: two combined background workers instead of one per app, about 2.5 GB in total at rest. With 16 GB or more it uses **Standard** mode (more workers, faster with several users). `openmates server start` prints the chosen mode; force one with `--worker-mode lite` or `--worker-mode standard`. The default `production` profile adds monitoring containers and needs more memory; the workshop uses `minimal`. In a VM, give it at least 8 GB.
 - 30 GB free disk. The `minimal` images take about 7 GB; the rest is room for the database, logs and updates.
 - Internet access during install. Starting and using OpenMates later only needs access to your AI provider.
 
@@ -205,6 +205,24 @@ openmates server images import openmates-images.tar --path ~/openmates
 ```
 
 The import ends with the installation check.
+
+### For organizers: many attendees in one room
+
+The `minimal` images are about 7 GB. Thirty attendees downloading them over a shared event network at the same time would need about 200 GB and can take hours, so plan for the attendees who could not prepare at home:
+
+1. On a prepared machine, export the images once (`openmates server images export` above) and also save the CLI package: `npm pack openmates` writes `openmates-<version>.tgz`.
+2. Copy both files to several USB sticks (one stick per 5-8 attendees; a USB 3 stick copies 7 GB in a few minutes), or serve them from a laptop on the room's wired network: `python3 -m http.server 8080` in the folder that holds them.
+3. Attendees install the CLI from the file and import the images, with no download from the internet:
+
+   ```bash
+   npm install -g ./openmates-<version>.tgz
+   openmates server install --profile minimal --path ~/openmates --no-pull
+   openmates server images import openmates-images.tar --path ~/openmates
+   ```
+
+   From the laptop instead of a stick: `curl -O http://<laptop-address>:8080/openmates-images.tar` first.
+
+An interrupted download resumes where it stopped: run `openmates server images pull --path ~/openmates` again; layers already downloaded are kept.
 
 ## Other AI providers
 
@@ -353,7 +371,7 @@ Source mode (contributors): `openmates server install --from-source --path ~/ope
 
 ## Troubleshooting
 
-**Install fails with `Could not resolve the stable OpenMates release from GitHub`.** GitHub limits anonymous requests per network address, which a shared network (an event, an office) reaches quickly. The CLI then falls back to the public release feed. If that also fails, set a GitHub token (`export GITHUB_TOKEN=<token>`, no scopes needed) or pass the release directly: `openmates server install --image-tag v0.31.0 --profile minimal --path ~/openmates`.
+**Install fails with `Could not resolve the stable OpenMates release from GitHub`.** GitHub limits anonymous requests per network address, which a shared network (an event, an office) reaches quickly. The CLI then falls back to the public release feed. If that also fails, set a GitHub token (`export GITHUB_TOKEN=<token>`, no scopes needed) or pass the release directly, using the newest tag from <https://github.com/glowingkitty/OpenMates/releases>: `openmates server install --image-tag <release-tag> --profile minimal --path ~/openmates`.
 
 **The first start fails with `dependency failed to start: container cms is unhealthy`.** The database setup did not finish in time. Run `openmates server start --path ~/openmates` again; it continues the setup. `docker logs cms-setup` shows its progress.
 

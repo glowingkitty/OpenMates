@@ -546,7 +546,7 @@ def run(source: Path, results: list, target=None):
         complete = (not failed and not exhausted
                     and all(row.get("phase") == "completed" and row.get("exit_code") == 0 for row in required)
                     and (target != "selfhost-image" or browser_stats == {
-                        "expected": 4, "unexpected": 0, "flaky": 0, "skipped": 0}))
+                        "expected": 7, "unexpected": 0, "flaky": 0, "skipped": 0}))
         receipt = {**scope_identity, "run_id": run_id, "target": target, "coverage_scope": "recipe-target",
                    "browser_coverage_scope": "full-spec" if target == "selfhost-image" else "none",
                    "coverage_complete": False, "steps": required, "stats": browser_stats,

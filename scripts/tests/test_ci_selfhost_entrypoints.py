@@ -106,7 +106,7 @@ class SelfhostEntrypointTests(unittest.TestCase):
         fields = contract.identity(SOURCE, TREE, hashlib.sha256(recipe).hexdigest(), HARNESS)
         return {**fields, "run_id": "123", "target": target, "coverage_scope": "recipe-target",
             "coverage_complete": False, "browser_coverage_scope": "full-spec" if target == "selfhost-image" else "none",
-            "stats": {"expected": 4, "unexpected": 0, "flaky": 0, "skipped": 0}, "exit_code": 0,
+            "stats": {"expected": 7, "unexpected": 0, "flaky": 0, "skipped": 0}, "exit_code": 0,
             "cleanup": {"containers_remaining": 0, "volumes_remaining": 0, "private_account_files_removed": True, "errors": []},
             "steps": [{"id": key, "phase": "completed", "exit_code": 0, "run_id": "123", "source_commit": SOURCE}
                 for key, value in contract.STEPS.items() if target in value[1]]}

@@ -517,7 +517,7 @@ specifications:
     version: 1
     status: draft
     path: features/app-skills/web-search
-    fingerprint: b80a73546ea5dfcd6822a1e80a0902331ae9a1d6a9a1e6d03300103d8d9c29ea
+    fingerprint: 170e907ac2b7b567aeadf3e1d5b6c74dc493d309cd51cbf62f7bc1e5244a7e1f
     required_applies_to:
     - rest_api
     - cli
@@ -7631,6 +7631,18 @@ assertions:
     specification_id: feature.app-skill.web-search
     type: failure
     fingerprint: f18d280837d953ccbea85242a0f24efb1f96452e2fa85b0248c89c7feaa35dd7
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  web-search.provider-error.not-configured:
+    specification: feature.app-skill.web-search@1
+    specification_id: feature.app-skill.web-search
+    type: failure
+    fingerprint: df75ce31eea4627033c2f1b63a9c39554333ce2c434a3aa6bb8490b2512a2bcc
     required_applies_to:
     - rest_api
     - cli

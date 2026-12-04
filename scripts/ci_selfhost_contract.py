@@ -94,7 +94,7 @@ def valid_scope(receipt, target):
                     and row.get("source_commit") == receipt["source_commit"] for row in rows)
                 and receipt.get("browser_coverage_scope") == ("full-spec" if target == "selfhost-image" else "none")
                 and (target != "selfhost-image" or receipt.get("stats") == {
-                    "expected": 4, "unexpected": 0, "flaky": 0, "skipped": 0}))
+                    "expected": 7, "unexpected": 0, "flaky": 0, "skipped": 0}))
     except (KeyError, TypeError, ValueError):
         return False
 

@@ -12,9 +12,9 @@ summary:
       live: 4
       partial: 21
       failing: 54
-      not_run: 15
+      not_run: 16
       implemented: 19
-      not_planned: 20
+      not_planned: 19
     apple:
       tested: 13
       partial: 37
@@ -1539,7 +1539,7 @@ features:
       - backend/tests/test_auth_session_security_isolation.py
       - backend/tests/test_password_v2.py
       - backend/tests/test_session_refresh_coordination.py
-      unit_test_files: 38
+      unit_test_files: 39
     sdk_npm:
       status: not_run
       source: tests
@@ -6048,6 +6048,7 @@ features:
       - frontend/apps/web_app/tests/language-auto-detect.spec.ts
       - frontend/apps/web_app/tests/language-settings-flow.spec.ts
       - frontend/apps/web_app/tests/language-switch-welcome-screen.spec.ts
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       - frontend/apps/web_app/tests/website-language.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/i18n/__tests__/languagePreference.test.ts
@@ -17043,6 +17044,7 @@ features:
       - frontend/apps/web_app/tests/projects-remote-sources.spec.ts
       - frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
       - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       - frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
       - frontend/apps/web_app/tests/unified-detail-pages.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
@@ -20160,7 +20162,7 @@ features:
     - app:web
     dev: enabled
     prod: enabled
-  assertions: 37
+  assertions: 38
   surfaces:
     web:
       status: failing
@@ -20169,9 +20171,9 @@ features:
       assertions:
         passing: 10
         failing: 3
-        not_run: 7
+        not_run: 8
         missing: 19
-        counted: 39
+        counted: 40
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_baseline_searches_reach_provider_without_preprocessing_selection
       - frontend/apps/web_app/tests/embed-preview-backfill-replay.spec.ts › legacy web search preview backfill replays with
@@ -20193,6 +20195,7 @@ features:
       - frontend/apps/web_app/tests/embed-preview-backfill-replay.spec.ts
       - frontend/apps/web_app/tests/example-chats-load.spec.ts
       - frontend/apps/web_app/tests/legacy-search-parent-previews.spec.ts
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       - frontend/apps/web_app/tests/skill-web-search.spec.ts
       - frontend/apps/web_app/tests/web-browse-form-real.spec.ts
       - frontend/apps/web_app/tests/web-browse-real.spec.ts
@@ -20212,8 +20215,8 @@ features:
         passing: 8
         failing: 0
         not_run: 0
-        missing: 6
-        counted: 14
+        missing: 7
+        counted: 15
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
@@ -20237,8 +20240,8 @@ features:
         passing: 3
         failing: 0
         not_run: 9
-        missing: 25
-        counted: 37
+        missing: 26
+        counted: 38
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/skill-web-search.spec.ts
@@ -20269,11 +20272,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 28
+        passing: 29
         failing: 0
         not_run: 6
         missing: 3
-        counted: 37
+        counted: 38
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-browse-api.spec.ts
@@ -20293,8 +20296,8 @@ features:
         passing: 0
         failing: 0
         not_run: 11
-        missing: 26
-        counted: 37
+        missing: 27
+        counted: 38
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-read-public-page.spec.ts
@@ -20310,8 +20313,8 @@ features:
         passing: 0
         failing: 0
         not_run: 11
-        missing: 26
-        counted: 37
+        missing: 27
+        counted: 38
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-read-public-page.spec.ts
@@ -24355,17 +24358,19 @@ features:
   assertions: 12
   surfaces:
     web:
-      status: not_planned
-      source: intent
+      status: not_run
+      source: tests
       intent: not_planned
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
+        not_run: 1
         missing: 0
-        counted: 0
+        counted: 1
+      conflict: marked not_planned, but tests on web exist
       key_tests: []
-      e2e_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       key_unit_tests: []
       unit_test_files: 0
     apple:
@@ -24400,6 +24405,7 @@ features:
       evidence: .github/workflows/selfhost-smoke-rust.yml (image-mode Lite and Standard memory guards, layout switch and update)
       e2e_tests:
       - frontend/apps/web_app/tests/selfhost-smoke.spec.ts
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       key_unit_tests:
       - frontend/packages/openmates-cli/tests/server.test.ts
       - frontend/packages/openmates-cli/tests/serverCaddyUpdate.test.ts

@@ -322,7 +322,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/test-results"
           # Video is always on in CI; system Chrome does not ship Playwright's ffmpeg.
           npx playwright install ffmpeg
-          npx playwright test tests/selfhost-smoke.spec.ts --reporter=json > "$GITHUB_WORKSPACE/test-results/selfhost-smoke-playwright.json"
+          npx playwright test tests/selfhost-smoke.spec.ts tests/selfhost-workshop-flows.spec.ts --workers=1 --reporter=json > "$GITHUB_WORKSPACE/test-results/selfhost-smoke-playwright.json"
 
       - name: Show self-hosted status and logs
         id: selfhost-diagnostics
