@@ -134,12 +134,15 @@ class WarmProjectRuntime:
             directory = WarmProjectSessionDirectory(redis)
             dispatch = WarmProjectTurnDispatch(directory, WarmProjectTurnEnvelope(redis, encryption))
 
-            async def run_turn(session, turn) -> None:
-                await execute_warm_project_turn(session, turn, dispatch, cache, directus)
+            async def run_turn(session, turn) -> bool:
+                return await execute_warm_project_turn(session, turn, dispatch, cache, directus)
+
+            async def decline_turn(session, turn) -> None:
+                await dispatch.decline(turn, session.scope, session.lease)
 
             self._cache, self._directus, self._sandbox = cache, directus, sandbox
             self._stop = asyncio.Event()
-            self._worker = WarmProjectWorker(directory, self.address, run_turn)
+            self._worker = WarmProjectWorker(directory, self.address, run_turn, decline_turn)
             self._loop = asyncio.get_running_loop()
             listener = asyncio.create_task(self._worker.serve())
             stopping = asyncio.create_task(self._stop.wait())

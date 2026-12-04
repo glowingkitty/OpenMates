@@ -1409,7 +1409,9 @@ export async function handleSend(
     return true; // Durable deferred queue accepted the message; upload completion sends it.
   }
 
+  recordSendPreparationPhase('recording_privacy_begin');
   const recordingPIIMappings = await guestDeadline.bound(redactRecordingFieldsForSend(submittedEditorContent, privacyAtClick), "recording_privacy_scan");
+  recordSendPreparationPhase('recording_privacy_ready');
   privacyAtClick.assertCurrent();
 
   // OTel: embed registration span (image + audio embeds, includes dynamic imports)
@@ -1673,6 +1675,7 @@ export async function handleSend(
   // 1. Stored in EmbedStore for client-side access
   // 2. Sent with the message to the server
   // 3. Cached server-side for LLM inference (so LLM gets the URL metadata)
+  recordSendPreparationPhase('message_urls_begin');
   const urlSpan = tracer.startSpan('message.send.url_processing');
   recordSendDebugStep("url_processing_started", { currentChatId });
   try {
@@ -1695,11 +1698,13 @@ export async function handleSend(
     });
   } finally {
     urlSpan.end();
+    recordSendPreparationPhase('message_urls_settled');
   }
 
   privacyAtClick.assertCurrent();
 
   // OTel: PII detection span
+  recordSendPreparationPhase('message_privacy_begin');
   const piiSpan = tracer.startSpan('message.send.pii_detection');
   // PII ANONYMIZATION: Detect and replace sensitive data with placeholders
   // This protects user privacy by ensuring emails, API keys, credit cards, etc.
@@ -1728,6 +1733,7 @@ export async function handleSend(
     recordSendDebugStep("pii_detection_failed", { currentChatId });
   } finally {
     piiSpan.end();
+    recordSendPreparationPhase('message_privacy_settled');
   }
   recordSendDebugStep("pii_detection_complete", {
     currentChatId,
@@ -2073,6 +2079,7 @@ export async function handleSend(
     });
 
     // OTel: IndexedDB write span (chat creation/update + message save)
+    recordSendPreparationPhase('message_local_store_begin');
     const idbSpan = tracer.startSpan('message.send.idb_write');
     // Check if incognito mode is enabled
     const isIncognitoEnabled = incognitoMode.get();
@@ -2388,6 +2395,7 @@ export async function handleSend(
     }
 
     idbSpan.end();
+    recordSendPreparationPhase('message_local_store_ready');
 
     // A context switch during IndexedDB work must not select the old chat in
     // the new workspace or send an active-chat update for it.

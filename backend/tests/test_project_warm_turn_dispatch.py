@@ -82,3 +82,31 @@ async def test_lost_worker_and_unacknowledged_signal_request_fallback(monkeypatc
             unclaimed = WarmProjectTurn(uuid4(), uuid4(), uuid4())
             assert not await dispatch.dispatch(unclaimed, scope, "vault-key", {})
             assert (await inbox.get_message(ignore_subscribe_messages=True, timeout=1)) is not None
+
+
+@pytest.mark.asyncio
+async def test_exact_worker_decline_releases_api_to_broker_without_waiting_for_timeout(monkeypatch):
+    monkeypatch.setattr(direct, "_RECEIPT_BUDGET_SECONDS", 3)
+    async with FakeRedis() as redis:
+        directory = WarmProjectSessionDirectory(redis)
+        vault = AsyncMock()
+        vault.encrypt_with_user_key.return_value = ("vault:v1:encrypted", "v1")
+        dispatch = direct.WarmProjectTurnDispatch(directory, WarmProjectTurnEnvelope(redis, vault))
+        scope = WarmProjectScope(uuid4(), uuid4(), uuid4(), uuid4())
+        lease = WarmProjectLease.create(WarmWorkerAddress(uuid4(), uuid4()), scope)
+        stale = WarmProjectLease.create(lease.address, scope)
+        turn = WarmProjectTurn(uuid4(), uuid4(), uuid4())
+        assert await directory.claim(scope, lease)
+        async with redis.pubsub() as inbox:
+            await inbox.subscribe(lease.address.channel)
+            assert (await inbox.get_message(timeout=1))["type"] == "subscribe"
+            pending = asyncio.create_task(dispatch.dispatch(turn, scope, "vault-key", {}))
+            try:
+                assert (await inbox.get_message(ignore_subscribe_messages=True, timeout=1)) is not None
+                assert not await dispatch.decline(turn, scope, stale)
+                assert not pending.done()
+                assert await dispatch.decline(turn, scope, lease)
+                assert await asyncio.wait_for(pending, 1) is False
+            finally:
+                pending.cancel()
+                await asyncio.gather(pending, return_exceptions=True)

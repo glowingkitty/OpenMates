@@ -81,9 +81,25 @@ class WarmProjectTurnDispatch:
                         scope, lease, turn.task_id, turn.outbox_id, turn.turn_id,
                     ):
                         return False
-                elif message["type"] == "message" and message["data"] in (expected, expected.decode("ascii")):
-                    return True
+                elif message["type"] == "message":
+                    data = message["data"]
+                    if data in (expected, expected.decode("ascii")):
+                        return True
+                    declined = b"declined:" + expected
+                    if data in (declined, declined.decode("ascii")):
+                        return False
         return False
+
+    async def decline(
+        self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+    ) -> bool:
+        """Trigger prompt fallback when the exact owning worker cannot take this turn."""
+        try:
+            return await self.directory.publish_if_owned(
+                scope, lease, _receipt_channel(turn), b"declined:" + _receipt_value(lease, turn),
+            )
+        except RedisError:
+            return False
 
     async def acknowledge_claim(
         self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,

@@ -40,7 +40,8 @@ class WarmProjectSession:
     busy: bool = False
 
 
-RunWarmTurn = Callable[[WarmProjectSession, WarmProjectTurn], Awaitable[None]]
+RunWarmTurn = Callable[[WarmProjectSession, WarmProjectTurn], Awaitable[bool]]
+DeclineWarmTurn = Callable[[WarmProjectSession, WarmProjectTurn], Awaitable[None]]
 
 
 class WarmProjectWorker:
@@ -53,11 +54,12 @@ class WarmProjectWorker:
 
     def __init__(
         self, directory: WarmProjectSessionDirectory, address: WarmWorkerAddress,
-        run_turn: RunWarmTurn,
+        run_turn: RunWarmTurn, decline_turn: DeclineWarmTurn | None = None,
     ) -> None:
         self.directory = directory
         self.address = address
         self._run_turn = run_turn
+        self._decline_turn = decline_turn
         self._sessions: dict[str, WarmProjectSession] = {}
         self._running: asyncio.Task[None] | None = None
         self._cleanup: set[asyncio.Task[None]] = set()
@@ -120,13 +122,16 @@ class WarmProjectWorker:
             await self.directory.release(session.scope, session.lease)
 
     async def _execute(self, session: WarmProjectSession, turn: WarmProjectTurn) -> None:
+        claimed = False
         try:
-            await self._run_turn(session, turn)
+            claimed = await self._run_turn(session, turn)
+            if claimed is False and self._decline_turn is not None:
+                await self._decline_turn(session, turn)
         finally:
             session.busy = False
             retained = False
             try:
-                retained = not self._closing and await self.directory.claim(session.scope, session.lease)
+                retained = claimed and not self._closing and await self.directory.claim(session.scope, session.lease)
             finally:
                 if retained and not self._closing:
                     self._schedule_expiry(session)
@@ -135,7 +140,7 @@ class WarmProjectWorker:
 
     async def receive(self, signal: object) -> bool:
         """Start at most one direct turn per process, for its exact local lease."""
-        if self._closing or self._running is not None:
+        if self._closing:
             return False
         try:
             if isinstance(signal, bytes):
@@ -147,12 +152,20 @@ class WarmProjectWorker:
         except (ValueError, UnicodeError):
             return False
         session = self._sessions.get(scope_key)
-        if (session is None or session.busy or session.lease.session_id.hex != session_id
-                or await self.directory.locate(session.scope) != session.lease):
+        if session is None or session.lease.session_id.hex != session_id:
             return False
-        # The ownership check performs I/O. Shutdown, another signal, or the
-        # idle callback can run before it returns.
-        if self._closing or self._running is not None or self._sessions.get(scope_key) is not session:
+        if session.busy or self._running is not None:
+            if self._decline_turn is not None:
+                await self._decline_turn(session, turn)
+            return False
+        if await self.directory.locate(session.scope) != session.lease:
+            return False
+        # An expiry or another signal can acquire state while Redis responds.
+        if self._closing or self._sessions.get(scope_key) is not session:
+            return False
+        if self._running is not None:
+            if self._decline_turn is not None:
+                await self._decline_turn(session, turn)
             return False
         session.busy = True
         if session.idle_timer is not None:

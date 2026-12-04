@@ -39,15 +39,20 @@ async def test_exact_session_executes_only_one_direct_turn_at_a_time():
     started = asyncio.Event()
     release = asyncio.Event()
     calls = []
+    declines = []
 
     async def run(session, turn):
         calls.append((session.scope, session.resources, turn))
         started.set()
         await release.wait()
+        return True
+
+    async def decline(session, turn):
+        declines.append((session.scope, turn))
 
     async with FakeRedis() as redis:
         directory = WarmProjectSessionDirectory(redis)
-        receiver = worker.WarmProjectWorker(directory, WarmWorkerAddress(uuid4(), uuid4()), run)
+        receiver = worker.WarmProjectWorker(directory, WarmWorkerAddress(uuid4(), uuid4()), run, decline)
         project, other = scope(), scope()
         resources, other_resources = RetainedResources(), RetainedResources()
         assert await receiver.retain(project, resources)
@@ -63,6 +68,7 @@ async def test_exact_session_executes_only_one_direct_turn_at_a_time():
         assert await receiver.receive(signal(project, lease, turn).encode())
         await asyncio.wait_for(started.wait(), 1)
         assert not await receiver.receive(signal(other, other_lease, turn))
+        assert declines == [(other, turn)]
         release.set()
         await receiver.wait_for_turn()
         assert calls == [(project, resources, turn)]

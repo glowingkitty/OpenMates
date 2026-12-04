@@ -25,24 +25,24 @@ from backend.shared.python_utils.saved_chat_turn_authority import (
 async def execute_warm_project_turn(
     session: WarmProjectSession, turn: WarmProjectTurn, dispatch: WarmProjectTurnDispatch,
     cache: Any, directus: Any,
-) -> None:
+) -> bool:
     """Use the common inference pipeline, with terminal cleanup only by its durable winner."""
     from backend.apps.ai.tasks import ask_skill_task as standard
 
     if not isinstance(session.resources, ProjectDaemonConnections):
-        return
+        return False
     verified = await open_verified_project_turn(session, turn, dispatch.envelope, cache, directus)
     if verified is None:
-        return
+        return False
     request, config = verified
     task_id = str(turn.task_id)
     try:
         await prepare_saved_chat_turn(request, directus)
     except SavedChatDeleted:
-        return
+        return False
     output = standard._required_recovery_output_context(request)
     if output is None:
-        return
+        return False
     claim = WarmProjectClaim(session, turn, dispatch)
     timing = standard.AICompletionTiming.start()
     token = active_recovery_output_context.set(output)
@@ -56,7 +56,7 @@ async def execute_warm_project_turn(
                     )
                 if not claim.owns_turn:
                     terminal = "duplicate_delivery"
-                    return
+                    return False
                 from backend.apps.ai.utils.preprocessing_history import STANDARDIZED_USER_ERROR_MESSAGE
 
                 terminal = standard.classify_terminal_result(result, STANDARDIZED_USER_ERROR_MESSAGE)
@@ -71,7 +71,7 @@ async def execute_warm_project_turn(
                 # while a pre-claim failure leaves the broker outbox available.
                 if standard._was_account_recovery_fenced(exc):
                     terminal = "revoked"
-                    return
+                    return claim.owns_turn
                 if claim.owns_turn:
                     terminal = await _settle_direct_failure(standard, request, config, task_id, exc)
                 raise
@@ -82,6 +82,7 @@ async def execute_warm_project_turn(
                 )
     finally:
         active_recovery_output_context.reset(token)
+    return claim.owns_turn
 
 
 async def _settle_direct_failure(
