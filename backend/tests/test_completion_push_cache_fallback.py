@@ -47,7 +47,8 @@ def dispatch(monkeypatch):
 
 # contract-test: supporting surface=gui.apple assertions=apple-notifications.registration.lifecycle,apple-notifications.delivery.idempotent-visible,apple-notifications.payload.privacy-safe
 def test_watch_registration_cache_miss_then_background_completion_dispatches(monkeypatch, dispatch, caplog):
-    durable = {"push_notification_enabled": False, "push_notification_preferences": {"aiResponses": True}}
+    durable = {"push_notification_enabled": False, "push_notification_preferences": {"aiResponses": True},
+               "language": "de"}
     cache = SimpleNamespace(get_user_by_id=AsyncMock(return_value=dict(durable)),
                             delete_user_cache=AsyncMock(), update_user=AsyncMock(),
                             add_pending_reminder_delivery=AsyncMock())
@@ -107,10 +108,11 @@ def test_watch_registration_cache_miss_then_background_completion_dispatches(mon
         "push_notification_subscription": durable["push_notification_subscription"],
     })
     directus.get_user_fields_direct.assert_awaited_with("synthetic-user", [
-        "push_notification_enabled", "push_notification_subscription", "push_notification_preferences"])
+        "push_notification_enabled", "push_notification_subscription", "push_notification_preferences", "language"])
     celery.send_task.assert_called_once()
     queued = celery.send_task.call_args.kwargs
     assert queued["queue"] == "push"
+    assert queued["kwargs"]["language"] == "de"
     targets = json.loads(queued["kwargs"]["subscription_json"])["targets"]
     assert [(target["platform"], target["topic"], target["environment"]) for target in targets] == [
         ("watchos", "org.openmates.app.watch", "sandbox")]

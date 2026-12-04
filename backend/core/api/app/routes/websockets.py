@@ -910,6 +910,7 @@ async def _check_user_offline_and_send_email(
             response_preview=response_preview,
             message_id=message_id,
             chat_title=chat_title,
+            mate_category=category,
         )
     except Exception as e:
         logger.error(f"{log_prefix} Push notification attempt failed: {e}", exc_info=True)
@@ -923,6 +924,7 @@ async def _send_push_notification_if_enabled(
     response_preview: str,
     message_id: Optional[str] = None,
     chat_title: Optional[str] = None,
+    mate_category: Optional[str] = None,
 ) -> bool:
     """
     Look up user's push subscription from cache and dispatch push Celery task if enabled.
@@ -1002,11 +1004,11 @@ async def _send_push_notification_if_enabled(
     from backend.core.api.app.services.push_notification_content import compose_push_content
     from backend.core.api.app.services.notification_email_preferences import push_preview_enabled
     language = str(cached_user.get("language") or "en")
-    # Title = chat title; body = answer excerpt; both sealed to the device
-    # (see push_notification_content).
+    # Compose the private chat title and named answer preview for device sealing.
     content = compose_push_content(
         preferences=push_prefs, chat_title=chat_title, hidden=hidden,
         preview_text=notification_preview_text(response_preview, lang=language) if push_preview_enabled(push_prefs) else "",
+        mate_category=mate_category, language=language,
     )
     push_url = f"/?chat={chat_id}"
     push_tag = f"ai-response-{chat_id}"
