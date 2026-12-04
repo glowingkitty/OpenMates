@@ -92,7 +92,12 @@ async def test_next_turn_handler_recache_and_queued_worker_transport_remove_priv
         cached_rows.insert(0, serialized)
         return True
 
+    async def replace_history(_user, _chat, newest_first):
+        cached_rows[:] = newest_first
+        return True
+
     cache = SimpleNamespace(
+        set_ai_messages_history=AsyncMock(side_effect=replace_history),
         set=AsyncMock(return_value=True), get=AsyncMock(return_value=None),
         get_user_vault_key_id=AsyncMock(return_value='vault-key'),
         save_chat_message_and_update_versions=AsyncMock(side_effect=save_current),
@@ -133,8 +138,7 @@ async def test_next_turn_handler_recache_and_queued_worker_transport_remove_priv
     await handler.handle_message_received(websocket=SimpleNamespace(scope={}), manager=manager, cache_service=cache,
         directus_service=directus, encryption_service=encryption, user_id='owner', device_fingerprint_hash='device', payload=payload)
     cache.queue_message.assert_awaited_once()
-    redis.delete.assert_awaited_once()
-    cache.add_message_to_chat_history.assert_awaited()
+    cache.set_ai_messages_history.assert_awaited_once()
     current_saved = cache.save_chat_message_and_update_versions.await_args.kwargs['message_data']
     assert cached_rows[0] == current_saved.model_dump_json()
     assert [json.loads(row)['id'] for row in cached_rows].count('next-user') == 1
@@ -166,7 +170,7 @@ async def test_next_turn_handler_recache_and_queued_worker_transport_remove_priv
     assert focus_history[-1]['role'] == 'user'
     assert 'PRIVATE-REPLAY-SENTINEL' not in repr(encryption.encrypt_with_user_key.await_args_list)
     assert 'PRIVATE-REPLAY-SENTINEL' not in repr(encryption.encrypt_many_with_user_key.await_args_list)
-    assert 'PRIVATE-REPLAY-SENTINEL' not in repr(cache.add_message_to_chat_history.await_args_list)
+    assert 'PRIVATE-REPLAY-SENTINEL' not in repr(cache.set_ai_messages_history.await_args_list)
     queued = cache.queue_message.await_args.kwargs['message_data']
     assert 'PRIVATE-REPLAY-SENTINEL' not in json.dumps(queued)
     worker = WorkerAsk.model_validate(queued)
@@ -181,7 +185,7 @@ async def test_next_turn_handler_recache_and_queued_worker_transport_remove_priv
 # contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission,chats.persistence.client-encrypted,chats.message.identity-idempotent
 @pytest.mark.asyncio
 @pytest.mark.parametrize('write_failure', [
-    'false', 'exception', 'delete_unavailable', 'batch_exception', 'batch_incomplete', 'batch_invalid',
+    'false', 'exception', 'batch_exception', 'batch_incomplete', 'batch_invalid',
 ])
 @pytest.mark.parametrize('error_delivery_fails', [False, True])
 async def test_client_history_current_turn_cache_write_failure_stops_inference(
@@ -191,14 +195,12 @@ async def test_client_history_current_turn_cache_write_failure_stops_inference(
     from backend.shared.python_utils.recent_work_summary_client import RecentWorkSummaryClient
     writes = 0
 
-    async def add_history(*_args):
+    async def replace_history(*_args):
         nonlocal writes
         writes += 1
-        if writes == 2:
-            if write_failure == 'exception':
-                raise RuntimeError('cache_admission_failed')
-            return False
-        return True
+        if write_failure == 'exception':
+            raise RuntimeError('cache_admission_failed')
+        return False
 
     cache = SimpleNamespace(
         set=AsyncMock(return_value=True), get=AsyncMock(return_value=None),
@@ -208,8 +210,9 @@ async def test_client_history_current_turn_cache_write_failure_stops_inference(
         }),
         increment_and_tombstone_user_draft=AsyncMock(return_value=1),
         get_ai_messages_history=AsyncMock(return_value=[]),
-        delete_ai_messages_history=AsyncMock(return_value=write_failure != 'delete_unavailable'),
-        add_message_to_chat_history=AsyncMock(side_effect=add_history),
+        delete_ai_messages_history=AsyncMock(return_value=True),
+        add_message_to_chat_history=AsyncMock(return_value=True),
+        set_ai_messages_history=AsyncMock(side_effect=replace_history),
         get_user_by_id=AsyncMock(return_value={'language': 'en'}),
         get_chat_list_item_data=AsyncMock(return_value={}),
         get_active_ai_task=AsyncMock(return_value='existing-task'),
@@ -258,11 +261,10 @@ async def test_client_history_current_turn_cache_write_failure_stops_inference(
         }},
     )
     batch_failure = write_failure.startswith('batch_')
-    assert writes == (0 if batch_failure or write_failure == 'delete_unavailable' else 2)
-    if batch_failure:
-        cache.delete_ai_messages_history.assert_not_awaited()
-    else:
-        cache.delete_ai_messages_history.assert_awaited_once_with('owner', 'chat')
+    # One atomic replace; a refused or failed replace leaves the old list intact.
+    assert writes == (0 if batch_failure else 1)
+    cache.delete_ai_messages_history.assert_not_awaited()
+    cache.add_message_to_chat_history.assert_not_awaited()
     encryption.encrypt_many_with_user_key.assert_awaited_once_with(['Earlier'], 'vault-key')
     cache.queue_message.assert_not_awaited()
     manager.dispatch_skill.assert_not_awaited()

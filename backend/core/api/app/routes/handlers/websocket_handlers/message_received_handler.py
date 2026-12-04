@@ -53,7 +53,8 @@ from backend.core.api.app.services.team_realtime_service import broadcast_team_e
 from backend.core.api.app.services.team_member_mention_service import TeamMemberMentionNotificationSink, notify_team_member_mentions
 from backend.shared.python_utils.team_log_correlation import team_correlation_fields
 from backend.shared.python_utils.native_cache_history import (
-    add_history_with_optional_native_context, canonical_content_sha256,
+    canonical_content_sha256,
+    replace_ai_history_with_optional_native_context,
     canonical_history_content_sha256,
     history_message_id, history_sender_name, prepare_client_history_replacement,
 )
@@ -2066,11 +2067,8 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                     encrypted_rows_iter = iter(encrypted_rows)
 
                     cache_replace_started = time.monotonic()
-                    recache_step = "delete"
-                    deleted = await cache_service.delete_ai_messages_history(user_id, chat_id)
-                    cache_write_seconds = time.monotonic() - cache_replace_started
-                    if not deleted and not is_incognito:
-                        raise RuntimeError("ai_history_delete_failed")
+                    cache_write_seconds = 0.0
+                    replacement_rows: list[MessageInCache] = []
 
                     for hist_msg, hist_content in prior_rows:
                         recache_step = "prior_row_prepare"
@@ -2131,25 +2129,20 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                             status="delivered"
                         )
                         
-                        recache_step = "prior_row_append"
-                        cache_write_started = time.monotonic()
-                        cached = await add_history_with_optional_native_context(
-                            cache_service, user_id, chat_id, cached_msg,
-                            message_history_for_ai[-1],
-                        )
-                        cache_write_seconds += time.monotonic() - cache_write_started
-                        if not cached:
-                            raise RuntimeError("ai_history_write_failed")
+                        replacement_rows.append(cached_msg)
 
-                    if not is_incognito:
-                        recache_step = "current_row_append"
-                        cache_write_started = time.monotonic()
-                        cached = await cache_service.add_message_to_chat_history(
-                            user_id, chat_id, message_for_cache.model_dump_json(),
-                        )
-                        cache_write_seconds += time.monotonic() - cache_write_started
-                        if not cached:
-                            raise RuntimeError("ai_history_write_failed")
+                    # One locked, atomic replace instead of a delete plus one
+                    # admission round trip per row (about 70 ms each).
+                    recache_step = "replace"
+                    cache_write_started = time.monotonic()
+                    cached = await replace_ai_history_with_optional_native_context(
+                        cache_service, user_id, chat_id, replacement_rows,
+                        message_history_for_ai[-len(replacement_rows):] if replacement_rows else [],
+                        current_row_json=None if is_incognito else message_for_cache.model_dump_json(),
+                    )
+                    cache_write_seconds += time.monotonic() - cache_write_started
+                    if not cached:
+                        raise RuntimeError("ai_history_write_failed")
                 except Exception as e_recache:
                     logger.warning(
                         "Failed to replace AI history for chat %s: %s; operation=%s",

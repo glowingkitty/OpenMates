@@ -197,6 +197,34 @@ async def prepare_client_history_replacement(
     return prior_rows, encrypted.result(), retained.result()
 
 
+async def replace_ai_history_with_optional_native_context(
+    cache_service: Any, user_id: str, chat_id: str, cached_messages: list[Any],
+    inference_messages: list[Any], *, current_row_json: str | None,
+    max_history_length: int = 500,
+) -> bool:
+    """Atomically replace a chat's AI cache with oldest-first rows plus the current row.
+
+    The cache list is newest-first, as repeated appends leave it. When the
+    measured admission refuses the rows, the optional native replay contexts
+    are dropped once and the replace is retried, like the per-row append.
+    """
+    def newest_first() -> list[str]:
+        rows = [row.model_dump_json() for row in reversed(cached_messages)]
+        if current_row_json is not None:
+            rows.insert(0, current_row_json)
+        return rows[:max_history_length]
+
+    try:
+        admitted = await cache_service.set_ai_messages_history(user_id, chat_id, newest_first())
+    except Exception:
+        admitted = False
+    if not admitted and any(row.encrypted_native_cache_context is not None for row in cached_messages):
+        for row in [*cached_messages, *inference_messages]:
+            row.encrypted_native_cache_context = None
+        admitted = await cache_service.set_ai_messages_history(user_id, chat_id, newest_first())
+    return bool(admitted)
+
+
 async def add_history_with_optional_native_context(
     cache_service: Any, user_id: str, chat_id: str, cached_message: Any,
     inference_message: Any,

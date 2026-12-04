@@ -15,6 +15,7 @@ from backend.core.api.app.services.cache_chat_mixin import ChatCacheMixin
 from backend.shared.python_utils.native_cache_history import (
     add_history_with_optional_native_context, canonical_content_sha256,
     canonical_history_content_sha256, prepare_client_history_replacement, retained_native_cache_contexts,
+    replace_ai_history_with_optional_native_context,
 )
 
 
@@ -270,6 +271,30 @@ async def test_optional_ciphertext_admission_retries_canonical_encrypted_row(fir
     assert serialized_attempts[1].get("encrypted_native_cache_context") is None
     assert serialized_attempts[1]["encrypted_content"] == "vault:Answer"
     assert inference.encrypted_native_cache_context is None
+
+
+@pytest.mark.asyncio
+async def test_client_history_replace_is_one_newest_first_write_and_drops_refused_replay():
+    attempts = []
+
+    async def replace(_user, _chat, newest_first):
+        attempts.append([json.loads(row) for row in newest_first])
+        return len(attempts) == 2
+
+    rows = [MessageInCache(id=message_id, chat_id="chat", role=role, encrypted_content=f"vault:{message_id}",
+                           encrypted_native_cache_context="vault:replay" if role == "assistant" else None,
+                           status="delivered", created_at=index)
+            for index, (message_id, role) in enumerate([("first", "user"), ("answer", "assistant")])]
+    inference = [AIHistoryMessage(message_id="answer", role="assistant", content="Answer", created_at=1,
+                                  encrypted_native_cache_context="vault:replay")]
+    assert await replace_ai_history_with_optional_native_context(
+        SimpleNamespace(set_ai_messages_history=replace), "owner", "chat", rows, inference,
+        current_row_json=_row("current", "user", "Now"),
+    )
+    assert [[row["id"] for row in attempt] for attempt in attempts] == [["current", "answer", "first"]] * 2
+    assert attempts[0][1]["encrypted_native_cache_context"] == "vault:replay"
+    assert attempts[1][1].get("encrypted_native_cache_context") is None
+    assert inference[0].encrypted_native_cache_context is None
 
 
 class _DeleteAIHistoryCache(ChatCacheMixin):

@@ -12,6 +12,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import contextlib
 import sys
 
 import pytest
@@ -57,6 +58,10 @@ def stub_async_skill_turn_fence(monkeypatch):
     continuation.async_skill_latest_user_turn_key = lambda user_id, chat_id: f"turn:{user_id}:{chat_id}"
     monkeypatch.setitem(sys.modules, tasks_module.__name__, tasks_module)
     monkeypatch.setitem(sys.modules, continuation.__name__, continuation)
+    # The warm Project transport is off in these tests; its binding is a no-op scope.
+    warm_turn = ModuleType("backend.apps.ai.tasks.warm_project_turn")
+    warm_turn.bind_released_warm_project_turn = lambda *_args: contextlib.nullcontext()
+    monkeypatch.setitem(sys.modules, warm_turn.__name__, warm_turn)
     from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
     monkeypatch.setattr(message_received_handler, "paused_code_work", AsyncMock(return_value=[]))
 
@@ -286,6 +291,7 @@ def _exercise_ordinary_dispatch(monkeypatch, chat_metadata=None, context_bound=F
         get_ai_messages_history=AsyncMock(return_value=[]),
         delete_ai_messages_history=AsyncMock(return_value=True),
         add_message_to_chat_history=AsyncMock(return_value=True),
+        set_ai_messages_history=AsyncMock(return_value=True),
         get_user_by_id=AsyncMock(return_value={"language": "en"}),
         get_chat_list_item_data=AsyncMock(return_value={}),
         get_active_ai_task=AsyncMock(return_value=active_task_id),
@@ -943,6 +949,7 @@ def test_team_recovery_send_skips_personal_cache_completeness_gate(monkeypatch, 
         get_ai_messages_history=AsyncMock(return_value=cached_messages),
         delete_ai_messages_history=AsyncMock(),
         add_message_to_chat_history=AsyncMock(),
+        set_ai_messages_history=AsyncMock(return_value=True),
         get_user_by_id=AsyncMock(return_value={"language": "en"}),
         get_chat_list_item_data=AsyncMock(return_value={}),
         get_active_ai_task=AsyncMock(return_value=active_task),
@@ -1317,6 +1324,7 @@ def test_incognito_send_skips_durable_cutover_lookup(monkeypatch):
         get_user_vault_key_id=AsyncMock(return_value="vault-key-123"),
         delete_ai_messages_history=AsyncMock(),
         add_message_to_chat_history=AsyncMock(),
+        set_ai_messages_history=AsyncMock(return_value=True),
         get_ai_messages_history=AsyncMock(return_value=[]),
         get_user_by_id=AsyncMock(return_value={"language": "en"}),
         get_chat_list_item_data=AsyncMock(return_value={}),
