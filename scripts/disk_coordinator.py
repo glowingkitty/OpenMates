@@ -229,8 +229,10 @@ class Coordinator(CoordinatorState):
                 # pass their window through the queue, so the owner applies it here;
                 # the 7-day default alone let inactive worktrees fill the disk.
                 "--max-age-hours",
+                # No --preserve-unfinished: inactive worktrees are archived (and
+                # snapshotted to their WIP ref) before removal. Keeping them
+                # retained ~40 GiB and refilled the dev disk (TASK-7612).
                 str(WORKTREE_EXPIRY_HOURS),
-                "--preserve-unfinished",
                 "--format",
                 "json",
             ]

@@ -5024,6 +5024,25 @@ WORKTREE_EXPIRY_MAX_ARCHIVE_BYTES = 256 * 1024**2
 WORKTREE_EXPIRY_OMIT_IGNORED_BYTES = 8 * 1024**2
 
 
+def _snapshot_expired_worktree(record: dict) -> None:
+    """Keep uncommitted work on refs/openmates/wip/<session> beyond the archive's retention."""
+    try:
+        from scripts import worktree_wip
+    except ModuleNotFoundError:
+        import worktree_wip
+    path = Path(str(record.get("path") or ""))
+    if not (path / ".git").exists():
+        return
+    session = record.get("session") if isinstance(record.get("session"), dict) else {}
+    try:
+        worktree_wip.snapshot({"path": str(path), "session_id": str(record["session_id"]),
+                               "task": session.get("task") or "",
+                               "chat_id": session.get("agent_task_id") or ""}, "expiry")
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        # The verified archive taken next is the removal gate; this ref is extra.
+        print(f"Expiry WIP snapshot failed for {record['session_id']}: {exc}", file=sys.stderr)
+
+
 def _expiry_sha256_stream(stream: Any) -> str:
     digest = hashlib.sha256()
     for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -5436,6 +5455,7 @@ def expire_managed_worktrees(
             ):
                 continue
             if record.get("requires_archive"):
+                _snapshot_expired_worktree(record)
                 archive_path = _archive_expired_worktree(record)
                 record["recovery_archive"] = archive_path
 

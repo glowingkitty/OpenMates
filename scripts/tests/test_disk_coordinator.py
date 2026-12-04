@@ -613,6 +613,7 @@ def test_worktree_expiry_runs_with_the_24_hour_inactivity_window(tmp_path, monke
         report = c._cleanup(str(root), "worktrees")
     expire = next(cmd for cmd in seen if "expire" in cmd)
     assert expire[expire.index("--max-age-hours") + 1] == "24"
+    assert "--preserve-unfinished" not in expire
     assert "error" not in report and "reconcile_error" not in report
 
 

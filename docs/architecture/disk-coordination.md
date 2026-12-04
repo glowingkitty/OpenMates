@@ -144,3 +144,14 @@ outbox and uncertain starts. Deleted disposable caches cannot be restored.
 Verification uses isolated ledgers/processes for admission, retained waits, child
 crashes, leader exclusion, expiry, backoff, human pauses, Task version conflicts
 and duplicate/lost delivery. Never fill a shared filesystem to test pressure.
+
+## Inactive worktree expiry and disk alerts
+
+The coordinator's worktree cleanup archives and removes worktrees inactive for
+24 hours, including ones with unlanded work (recovery archive plus a snapshot on
+`refs/openmates/wip/<session>`). It does not preserve unfinished checkouts:
+doing so refilled the dev disk. Restore with `sessions.py worktree
+restore-archive --session <id>`.
+
+Resource alerts are one short question ending in `?` so the push guard accepts
+them; the measured details are in `logs/host-load-guard/events.jsonl`.
