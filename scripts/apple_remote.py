@@ -4904,6 +4904,10 @@ def build_parser() -> argparse.ArgumentParser:
     native.add_argument("--bundle", help="Unsupported while native workloads remain closed")
     native.add_argument("--output", required=True, help="Local JSON result file; may contain private Mac paths")
 
+    physical = subparsers.add_parser("physical-device-op", help="Run a typed operation from the shared Mac queue")
+    for field in ("job", "commit", "action", "device", "selector"):
+        physical.add_argument("--" + field, required=True)
+
     reminders = subparsers.add_parser("reminders-op", help="Fixed Apple Reminders read/create/complete/reschedule/move/batch; no delete")
     reminders.add_argument("--request", required=True, help="Local JSON request file (see scripts/mac_reminders.py)")
 
@@ -4963,6 +4967,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         mac_testflight_queue.refuse_mac_test(
             args.command, shell_join(strip_command_separator(getattr(args, "remote_command", None) or getattr(args, "repo_command", None) or [])))
         mac_testflight_queue.require_queue_worker(args.command)
+        if args.command == "physical-device-op":
+            mac_testflight_queue.require_physical_entry(args.job, args.action, args.device, args.commit, args.selector)
     except mac_testflight_queue.QueueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -4975,6 +4981,37 @@ def main(argv: Sequence[str] | None = None) -> int:
             return finalize_local_apple_proof(args.run_id, session_id=args.session)
         local_config = load_local_config()
         config = resolve_remote_config(local_config=local_config)
+        if args.command == "physical-device-op":
+            if not config.repo_path:
+                raise AppleRemoteError("A verified Mac OpenMates checkout is required")
+            request = {"repo": config.repo_path, "job": args.job, "commit": args.commit, "action": args.action,
+                       "device": args.device, "selector": args.selector}
+            if args.action in {"install", "test", "test-without-building"}:
+                options = app_store_connect_api_options(args, local_config)
+                if all(options.values()):
+                    request["signing"] = options
+            result = subprocess.run(ssh_command(config, no_delete_guard.physical_device_command()),
+                                    input=json.dumps(request), text=True, capture_output=True,
+                                    timeout=90 * 60, check=False)
+            for line in result.stdout.splitlines():
+                if args.action == "screenshot" and line.startswith('{"screenshot_png":'):
+                    encoded = json.loads(line)["screenshot_png"]
+                    if len(encoded) > 24 * 1024 * 1024:
+                        raise AppleRemoteError("Physical-device screenshot exceeds the transfer limit")
+                    image = base64.b64decode(encoded, validate=True)
+                    if not image.startswith(b"\x89PNG\r\n\x1a\n"):
+                        raise AppleRemoteError("Invalid physical-device screenshot format")
+                    destination = mac_testflight_queue.state_dir() / f"{args.job}-screenshot.png"
+                    with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as screenshot:
+                        screenshot.write(image)
+                    print(f"physical_screenshot={destination}")
+                else:
+                    print(line)
+            if result.returncode == 77:
+                no_delete_guard.block("Physical-device operation failed the verified repository scope")
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
+            return result.returncode
         if args.command == "render-diagnostic":
             result = subprocess.run(ssh_command(config, no_delete_guard.diagnostic_command()),
                                     capture_output=True, text=True, timeout=60, check=False)

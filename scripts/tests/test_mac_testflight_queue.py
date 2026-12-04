@@ -4,12 +4,16 @@
 from __future__ import annotations
 
 import sys
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mac_testflight_queue as q  # noqa: E402
+
+physical = import_module("_apple_physical_device")
+guard = import_module("apple_no_delete_guard")
 
 
 @pytest.fixture(autouse=True)
@@ -67,12 +71,50 @@ def test_work_runs_clean_step_before_build_and_stops_on_failure():
 
 def test_test_verbs_refused_builds_allowed():
     for verb in ("test-ios", "test-macos", "test-watch", "verify-ios-startup"):
-        with pytest.raises(q.QueueError, match="skipped"):
+        with pytest.raises(q.QueueError, match="refused"):
             q.refuse_mac_test(verb)
     with pytest.raises(q.QueueError):
         q.refuse_mac_test("run", "xcodebuild -scheme X test")
     q.refuse_mac_test("build-ios")
     q.refuse_mac_test("run", "xcodebuild -scheme X build")
+
+
+def test_physical_operations_share_fifo_with_upload_and_cannot_be_impersonated(monkeypatch):
+    status = q.enqueue_device("a" * 40, "owner-chat", "status", "ipad")
+    upload = add("openmates", "b" * 40)
+    install = q.enqueue_device("a" * 40, "owner-chat", "install", "ipad")
+    monkeypatch.setattr(guard, "require_unlatched", lambda: None)
+    with pytest.raises(guard.UnsupportedRemoteOperation):
+        guard.require_safe_operation("physical-device-op")
+    assert q.pick_next()["id"] == status["id"]
+    monkeypatch.setenv(q.WORKER_ENV, "1")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "owner-chat")
+    guard.require_safe_operation("physical-device-op")
+    q.require_physical_entry(status["id"], "status", "ipad", "a" * 40, "")
+    with pytest.raises(q.QueueError, match="No matching"):
+        q.require_physical_entry(status["id"], "install", "ipad", "a" * 40, "")
+    assert q.pick_next() is None
+    q.finish(status["id"], 0, lambda *args: None)
+    assert q.pick_next()["id"] == upload["id"]
+    q.finish(upload["id"], 0, lambda *args: None)
+    assert q.pick_next()["id"] == install["id"]
+
+
+def test_physical_request_rejects_simulators_and_remote_shell_selectors():
+    with pytest.raises(ValueError, match="target family"):
+        q.enqueue_device("a" * 40, "c", "test", "simulator", "OpenMatesUITests/Foo/testBar")
+    with pytest.raises(ValueError, match="exact OpenMates XCTest"):
+        q.enqueue_device("a" * 40, "c", "test", "ipad", "OpenMatesUITests/Foo/testBar; echo no")
+    assert not q._load()
+    wireless = {"connectionProperties": {"transportType": "localNetwork"},
+                "hardwareProperties": {"productType": "iPad16,3"}}
+    wired = {"connectionProperties": {"transportType": "wired"},
+             "hardwareProperties": {"productType": "iPad16,3"}}
+    with pytest.raises(ValueError, match="found 0"):
+        physical.wired_device([wireless], "ipad")
+    with pytest.raises(ValueError, match="found 2"):
+        physical.wired_device([wired, wired], "ipad")
+    assert physical.wired_device([wireless, wired], "ipad") == wired
 
 
 def test_upload_verbs_only_from_worker(monkeypatch):

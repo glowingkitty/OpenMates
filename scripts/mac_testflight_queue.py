@@ -35,17 +35,19 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator, Sequence
 
+from _apple_physical_device import ACTIONS as PHYSICAL_ACTIONS, validate_request as validate_physical_request
+
 SCRIPTS = Path(__file__).resolve().parent
 WORKER_ENV = "MAC_TESTFLIGHT_QUEUE_WORKER"
 TEST_VERBS = {"test-ios", "test-macos", "test-watch", "verify-ios-startup", "verify-macos-startup",
               "verify-watch-startup"}
 UPLOAD_VERBS = {"upload-testflight-ios", "upload-testflight-macos", "upload-testflight-watch",
                 "deploy-latest-testflight"}
+PHYSICAL_APP = "openmates-physical-device"
 TEST_COMMAND = re.compile(r"\bxcodebuild\b[^\n;&|]*\b(test|test-without-building|build-for-testing)\b|"
                           r"\bxctest\b|--tests-only|\bmac-check\b", re.I)
-REFUSAL = ("Apple tests are skipped: the Mac is TestFlight only and Apple tests run on GitHub CI once "
-           "that exists. Builds, archives and TestFlight uploads still work: enqueue one with "
-           "`python3 scripts/mac_testflight_queue.py enqueue --app <app> --commit <sha>`.")
+REFUSAL = ("Mac simulator and unscoped Apple tests are refused. Use GitHub CI for simulators or "
+           "enqueue-device for a cable-connected iPhone or iPad.")
 ENQUEUE_REFUSAL = ("TestFlight uploads go through the global queue: run `python3 scripts/"
                    "mac_testflight_queue.py enqueue --app openmates --commit <sha>` and wait via the waiter it registers.")
 
@@ -65,8 +67,20 @@ def refuse_mac_test(command: str, remote_text: str = "") -> None:
 
 def require_queue_worker(command: str) -> None:
     """Upload verbs only run from the queue worker, so builds stay one at a time."""
-    if command in UPLOAD_VERBS and os.environ.get(WORKER_ENV) != "1":
+    if command in UPLOAD_VERBS | {"physical-device-op"} and os.environ.get(WORKER_ENV) != "1":
         raise QueueError(ENQUEUE_REFUSAL)
+
+
+def require_physical_entry(job: str, action: str, device: str, commit: str, selector: str) -> None:
+    """Bind the physical transport to the exact running queue entry."""
+    require_queue_worker("physical-device-op")
+    with _locked("queue.lock"):
+        if any(e["id"] == job and e["app"] == PHYSICAL_APP and e["status"] == "running"
+               and e["chat"] == os.environ.get("CLAUDE_CODE_SESSION_ID")
+               and (e["action"], e["device"], e["commit"], e["selector"]) == (action, device, commit, selector)
+               for e in _load()):
+            return
+    raise QueueError("No matching running Mac physical-device queue entry")
 
 
 def state_dir() -> Path:
@@ -179,6 +193,29 @@ def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "") 
     return entry
 
 
+def enqueue_device(commit: str, chat: str, action: str, device: str, selector: str = "") -> dict:
+    identifier = uuid.uuid4().hex[:8]
+    validate_physical_request({"repo": "OpenMates", "commit": commit, "job": identifier,
+                               "action": action, "device": device, "selector": selector})
+    entry = {"id": identifier, "app": PHYSICAL_APP, "commit": commit, "branch": "dev", "chat": chat,
+             "status": "waiting", "enqueued_at": time.time(), "key": f"mac-physical-device-{identifier}",
+             "action": action, "device": device, "selector": selector}
+    with _locked("queue.lock"):
+        entries = _load()
+        if action == "build-report" and not any(
+            e["id"] == selector and e["app"] == PHYSICAL_APP and e["chat"] == chat and e["commit"] == commit
+            and e["device"] == device and e["status"] in {"done", "failed"}
+            and e["action"] in {"install", "test", "test-without-building"}
+            for e in entries
+        ):
+            raise QueueError("Report requires a completed build from this chat, device family and commit")
+        entries.append(entry)
+        _save(entries)
+        entry["position"] = position(entries, identifier)
+    register_waiter(chat, entry["key"], identifier, PHYSICAL_APP, commit)
+    return entry
+
+
 def position(entries: list[dict], request_id: str) -> int:
     live = [e for e in entries if e["status"] in ("running", "waiting")]
     return next((i + 1 for i, e in enumerate(live) if e["id"] == request_id), 0)
@@ -195,7 +232,7 @@ def pick_next(notify: Notify = notify_chat) -> dict | None:
         if not waiting:
             return None
         app = waiting[0]["app"]
-        same = [e for e in waiting if e["app"] == app]
+        same = waiting[:1] if app == PHYSICAL_APP else [e for e in waiting if e["app"] == app]
         chosen = same[-1]
         for old in same[:-1]:
             old["status"] = "superseded"
@@ -228,8 +265,14 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
     env = {k: v for k, v in os.environ.items() if k not in ("CODEX_THREAD_ID", "CODEX_SESSION_ID")}
     env.update({WORKER_ENV: "1", "CLAUDE_SESSION_ID": entry["chat"], "CLAUDE_CODE_SESSION_ID": entry["chat"]})
     log = state_dir() / f"{entry['id']}.log"
-    with open(log, "ab") as out:
-        for argv in build_steps(entry["app"], entry["commit"], entry["branch"], entry.get("whats_new_file", "")):
+    if entry["app"] == PHYSICAL_APP:
+        steps = [[sys.executable, str(SCRIPTS / "apple_remote.py"), "physical-device-op",
+                  "--job", entry["id"], "--commit", entry["commit"], "--action", entry["action"],
+                  "--device", entry["device"], "--selector", entry["selector"]]]
+    else:
+        steps = build_steps(entry["app"], entry["commit"], entry["branch"], entry.get("whats_new_file", ""))
+    with os.fdopen(os.open(log, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600), "ab") as out:
+        for argv in steps:
             code = (runner or (lambda a, e, o: subprocess.run(a, env=e, stdout=o, stderr=subprocess.STDOUT,
                                                               check=False).returncode))(argv, env, out)
             if code:
@@ -263,6 +306,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     enq.add_argument("--branch", default="dev")
     enq.add_argument("--chat", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
     enq.add_argument("--whats-new-file", default="", help="TestFlight What to Test text (required for openmates)")
+    device = sub.add_parser("enqueue-device")
+    device.add_argument("--commit", required=True)
+    device.add_argument("--chat", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    device.add_argument("--action", required=True, choices=sorted(PHYSICAL_ACTIONS))
+    device.add_argument("--device", required=True, choices=["ipad", "iphone"])
+    device.add_argument("--selector", default="")
+    device.add_argument("--evidence-job", default="")
     sub.add_parser("status")
     sub.add_parser("work")
     args = parser.parse_args(argv)
@@ -273,12 +323,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             start_worker_detached()
             print(f"queued {entry['id']} position {entry['position']}; a waiter is registered, end your turn "
                   f"(the chat is woken when it is built, superseded or failed)")
+        elif args.cmd == "enqueue-device":
+            if bool(args.evidence_job) != (args.action == "build-report") or (args.evidence_job and args.selector):
+                raise QueueError("--evidence-job is required only for build-report")
+            entry = enqueue_device(args.commit, args.chat, args.action, args.device, args.evidence_job or args.selector)
+            start_worker_detached()
+            print(f"queued real-device job {entry['id']} at position {entry['position']}")
         elif args.cmd == "status":
             for e in _load():
                 print(e["id"], e["app"], e["commit"][:10], e["status"], e.get("superseded_by", ""))
         else:
             work()
-    except QueueError as exc:
+    except (QueueError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     return 0
