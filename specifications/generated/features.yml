@@ -6911,7 +6911,7 @@ features:
       - backend/tests/test_streaming_transcript_correction.py
       - frontend/packages/ui/src/services/__tests__/audioRealtimeTranscription.test.ts
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.test.ts
-      unit_test_files: 49
+      unit_test_files: 50
     apple:
       status: failing
       source: tests

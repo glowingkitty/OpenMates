@@ -32,6 +32,18 @@ export function isProjectFocusId(focusId: string | null | undefined): focusId is
   return typeof focusId === "string" && PROJECT_FOCUS_ID_PATTERN.test(focusId);
 }
 
+/** Scheduling hint only. The server still confirms the exact activation and inventory revision. */
+export function projectFocusChatForSendPreparation(input: {
+  chatId?: string | null;
+  focusId?: string | null;
+  projectName?: string | null;
+  deactivating: boolean;
+}): string | null {
+  if (!input.chatId || input.deactivating) return null;
+  const hasProjectFocus = input.focusId?.startsWith("project-focus:") || isProjectFocusId(input.focusId);
+  return input.projectName || hasProjectFocus ? input.chatId : null;
+}
+
 interface ProjectFocusSendDependencies {
   confirmProjectFocusCountdown?(projectId: string, input: { chat_id: string; activation_request_id: string; approved?: boolean }, context?: { teamId?: string | null }): Promise<void>;
   getProject(projectId: string, context?: { teamId?: string | null }): Promise<ProjectViewModel>;

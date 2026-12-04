@@ -60,6 +60,7 @@
     import { anonymousFreeUsageStatus, refreshAnonymousFreeUsageStatus, markAnonymousFreeUsageExhausted, isSelfHosted } from '../../stores/serverStatusStore';
     import { externalLinks } from '../../config/links';
     import { composerFocusRequested, composerDismissRequested } from '../../stores/composerFocusStore';
+    import { projectFocusChatForSendPreparation } from '../../services/projectFocusSendPreflight';
 
     // Config & Extensions
     import { getEditorExtensions } from './editorConfig';
@@ -6338,7 +6339,10 @@
             wasReady: modelSelectionReady,
         };
         const firstTurnContextAtClick = firstTurnSendContext;
-        const focusedProjectChatAtClick = activeProjectFocusName && !focusPillDeactivating ? currentChatId : null;
+        const focusedProjectChatAtClick = projectFocusChatForSendPreparation({
+            chatId: currentChatId, focusId: activeFocusId, projectName: activeProjectFocusName,
+            deactivating: focusPillDeactivating,
+        });
         invalidateRecordingContext('send');
         // Project mention authority belongs to the exact document the user saw
         // when pressing Send. Later awaits can rebind or restore the composer.
