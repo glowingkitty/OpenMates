@@ -1,0 +1,66 @@
+# Publish the `openmates` CLI crate and its path dependencies to crates.io with
+# Trusted Publishing (OIDC); no long-lived token. Configure each crate once at
+# crates.io -> crate -> Settings -> Trusted Publishing (repo glowingkitty/OpenMates,
+# workflow crates-publish.yml). Crates whose version already exists are skipped.
+name: Publish crates
+
+on:
+  push:
+    tags: ['openmates-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TOOLCHAIN: '1.98.1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Rust and libdbus
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+              | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install "$TOOLCHAIN" --profile minimal
+          rustup default "$TOOLCHAIN"
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        id: auth
+      - name: Publish in dependency order, skipping existing versions
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          set -eu
+          publish() {
+            dir=$1; name=$2
+            version=$(cargo metadata --no-deps --format-version 1 --manifest-path "$dir/Cargo.toml" \
+              | python3 -c 'import json,sys; n=sys.argv[1]; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]==n))' "$name")
+            code=$(curl -s -o /dev/null -w '%{http_code}' -A 'openmates-crates-publish' \
+              "https://crates.io/api/v1/crates/$name/$version")
+            if [ "$code" = 200 ]; then echo "$name $version already on crates.io, skipping"; return; fi
+            echo "Publishing $name $version"
+            # The forks are standalone workspaces without a lockfile; the CLI and
+            # SDK resolve from the root Cargo.lock.
+            if [ -f "$dir/Cargo.lock" ] || [ "$name" = openmates ] || [ "$name" = openmates-sdk ]; then
+              cargo publish --locked --manifest-path "$dir/Cargo.toml"
+            else
+              cargo publish --manifest-path "$dir/Cargo.toml"
+            fi
+            # let the index catch up before dependants resolve it
+            sleep 30
+          }
+          publish packages/third_party/voprf openmates-voprf
+          publish packages/third_party/opaque-ke openmates-opaque-ke
+          publish packages/openmates-rust openmates-sdk
+          publish frontend/packages/openmates-tui-native openmates

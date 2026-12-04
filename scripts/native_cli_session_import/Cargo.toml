@@ -14,6 +14,3 @@ openmates = { path = "../../frontend/packages/openmates-tui-native" }
 zeroize = "1"
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros"] }
 
-[patch.crates-io]
-opaque-ke = { path = "../../packages/third_party/opaque-ke" }
-voprf = { path = "../../packages/third_party/voprf" }

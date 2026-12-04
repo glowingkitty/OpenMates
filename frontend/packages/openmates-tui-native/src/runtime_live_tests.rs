@@ -255,6 +255,10 @@ async fn live_peer_observed_config_with_cache(
                     sync.next().await.unwrap().unwrap(),
                     Frame::Close(_)
                 ));
+            } else if request == "GET /v1/chats?limit=10 HTTP/1.1" {
+                // Cold-start sidebar preview (sync_feed cold_start_recent_chats):
+                // the canonical list below stays the authority.
+                respond_http(&mut http, json!({"chats":[]})).await;
             } else if request == "GET /v1/chats/startup-opened HTTP/1.1" {
                 respond_http(&mut http, json!({"chat_ids":[CHAT]})).await;
             } else if request.starts_with(&format!("GET /v1/chats/{CHAT}/messages/window?")) {
@@ -1125,7 +1129,7 @@ async fn boot_admits_real_username_and_cached_home_before_pending_first_global_s
         let view=lane.views.clone().read(CHAT.to_owned(),CancellationToken::new()).await.unwrap().unwrap().into_window().unwrap();
         assert!(view.cached && view.refreshing && !view.history_complete);
         assert_eq!(view.chat.messages.len(),6);
-        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst),2,"one first admission + the held first global discovery auth");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst),3,"cold sidebar preview + one first admission + the held first global discovery auth");
         release.notify_one();
         let (mut actor,result)=boot.await.unwrap();result.unwrap();
         assert_eq!(actor.core.client().partially_restored_chats(), Some(vec![]), "plain recovery inventory never materializes cached files");
@@ -1133,7 +1137,7 @@ async fn boot_admits_real_username_and_cached_home_before_pending_first_global_s
         let retained=lane.views.clone().read(CHAT.to_owned(),CancellationToken::new()).await.unwrap().unwrap().into_window().unwrap();
         assert_eq!(retained.chat.messages.len(),6,"metadata-only fallback must retain omitted durable transcript sections");
         while let Ok(reply)=receive.try_recv(){assert!(!matches!(reply.view,View::AdmittedAuth(_)),"duplicate authorized/validate block must not reissue a greeting");}
-        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst),3,"first monitor + recovery + unchanged final canonical list; no middle validation or second monitor check");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst),4,"cold sidebar preview + first monitor + recovery + unchanged final canonical list; no middle validation or second monitor check");
         actor.core.set_chat_monitor(None);drop(release_hint);server.await.unwrap();
     }).await.unwrap();
 }
@@ -1196,7 +1200,7 @@ async fn boot_consumes_one_current_empty_inventory_for_the_same_final_list_witho
         }}
         assert_eq!(auth,1);
         let items=final_items.unwrap();assert_eq!(items.len(),1);assert_eq!(items[0].id,CHAT);
-        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst),2,"first monitor + original complete recovery inventory; final list consumes the existing proof");
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst),3,"cold sidebar preview + first monitor + original complete recovery inventory; final list consumes the existing proof");
         assert_eq!(actor.core.client_mut().ciphertext_snapshot()["history"],history,"metadata inventory cannot replace or promote selected full history");
         let durable=actor.store.load(actor.passphrase.get()).await.unwrap().unwrap();
         let persisted=actor.store.read_cache(durable.hashed_email.clone(),cache_key(&durable),durable.master_key.clone()).await.unwrap().unwrap();
@@ -1526,7 +1530,7 @@ async fn startup_resume_paints_cached_chat_then_refreshes_exactly_once_and_remai
         assert_eq!(fresh.value.source, core_view::ChatWindowSource::Canonical);
         assert!(fresh.value.history_complete);
         let after = requests.load(std::sync::atomic::Ordering::SeqCst);
-        assert_eq!(after, before + 3, "only opened IDs, exact metadata and exact newest tail; no recorded open");
+        assert_eq!(after, before + 4, "only opened IDs, exact metadata, exact newest tail and the cold sidebar preview; no recorded open");
         assert!(core_view::resume_startup_chat(&mut actor, RequestId(902), &sink, &cancel).await.unwrap().is_empty());
         assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), after);
 

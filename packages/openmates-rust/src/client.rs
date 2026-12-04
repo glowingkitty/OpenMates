@@ -83,7 +83,14 @@ mod draft_cached;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use draft_cached::DraftFingerprint;
 mod embed;
+pub mod chat_selector;
 pub mod chat_files;
+/// Encrypted embed file listing and download (`chats files --download`).
+pub mod chat_file_download;
+/// Whole-chat export for `chats download` (yml, md, code, transcripts, files).
+pub mod chat_export;
+/// Shared rules of `apps design embroidery` (settings, prompt, results).
+pub mod design_embroidery;
 pub mod assistant_speech;
 pub mod embed_version;
 pub mod embed_write;
@@ -199,6 +206,8 @@ pub(crate) use send::refusal_trace::note_caller as note_protocol_caller;
 pub(crate) use send::finished_turn::finished_assistant_id as finished_turn_assistant_id;
 // Composer attachments and caller PII mappings of a turn (native shells).
 mod send_attachments;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod file_attachment;
 mod send_observations;
 mod send_options;
 mod voice_turn_public;

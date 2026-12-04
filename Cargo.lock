@@ -2537,28 +2537,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
-name = "opaque-ke"
-version = "4.0.0"
-dependencies = [
- "argon2",
- "curve25519-dalek",
- "derive-where",
- "digest",
- "displaydoc",
- "ed25519-dalek",
- "generic-array",
- "hkdf",
- "hmac",
- "rand 0.8.8",
- "serde",
- "subtle",
- "voprf",
- "zeroize",
-]
-
-[[package]]
 name = "openmates"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -2576,7 +2556,7 @@ dependencies = [
  "hkdf",
  "hmac",
  "keyring",
- "opaque-ke",
+ "openmates-opaque-ke",
  "openmates-sdk",
  "pbkdf2",
  "pulldown-cmark",
@@ -2651,8 +2631,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "openmates-opaque-ke"
+version = "4.0.0"
+dependencies = [
+ "argon2",
+ "curve25519-dalek",
+ "derive-where",
+ "digest",
+ "displaydoc",
+ "ed25519-dalek",
+ "generic-array",
+ "hkdf",
+ "hmac",
+ "openmates-voprf",
+ "rand 0.8.8",
+ "serde",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
 name = "openmates-sdk"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -2674,11 +2674,12 @@ dependencies = [
  "icu_collator",
  "icu_locale_core",
  "js-sys",
- "opaque-ke",
+ "openmates-opaque-ke",
  "pbkdf2",
  "rand 0.8.8",
  "regex",
  "reqwest",
+ "roxmltree",
  "rustix",
  "rustls",
  "serde",
@@ -2725,6 +2726,22 @@ dependencies = [
  "tokio-util",
  "uuid",
  "wasm-bindgen",
+ "zeroize",
+]
+
+[[package]]
+name = "openmates-voprf"
+version = "0.5.0"
+dependencies = [
+ "curve25519-dalek",
+ "derive-where",
+ "digest",
+ "displaydoc",
+ "generic-array",
+ "rand_core 0.6.4",
+ "serde",
+ "sha2",
+ "subtle",
  "zeroize",
 ]
 
@@ -4655,22 +4672,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "voprf"
-version = "0.5.0"
-dependencies = [
- "curve25519-dalek",
- "derive-where",
- "digest",
- "displaydoc",
- "generic-array",
- "rand_core 0.6.4",
- "serde",
- "sha2",
- "subtle",
- "zeroize",
-]
 
 [[package]]
 name = "walkdir"

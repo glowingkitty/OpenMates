@@ -12,9 +12,18 @@ mod chat_bootstrap;
 mod cleanup;
 mod configuration;
 mod data;
+mod docker_preflight;
+#[cfg(test)]
+mod docker_preflight_tests;
 mod fs;
 mod host_reporter;
 mod human;
+mod images;
+#[cfg(test)]
+mod images_tests;
+mod install_text;
+mod monitoring_host;
+mod release_tag;
 pub use human::human_text;
 mod local_models;
 mod monitoring;
@@ -727,6 +736,13 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
             "--image-tag and --channel only apply to image-mode installs.",
         ));
     }
+    // Resolve `stable` to an exact release before any file is written, so a
+    // GitHub failure leaves the install path untouched.
+    let tag = if source {
+        None
+    } else {
+        Some(release_tag::resolve(&image_tag(flags, None)?)?)
+    };
     let path = if let Some(path) = text(flags, "path") {
         normalized_path(path)?
     } else {
@@ -777,11 +793,6 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
         let bytes = Zeroizing::new(fs::read(&normalized_path(env)?, 4 * 1024 * 1024)?);
         fs::write(&path.join(".env"), &bytes, 0o600)?;
     }
-    let tag = if source {
-        None
-    } else {
-        Some(image_tag(flags, None)?)
-    };
     write_environment(&path, tag.as_deref(), source)?;
     fs::metrics(&path)?;
     let content = env(&path)?;
@@ -1092,8 +1103,14 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             "channel",
             "branch",
             "with-overrides",
+            "yes",
+            "no-pull",
         ],
+        "check" | "images pull" | "images export" | "images import" => {
+            &["role", "services", "exclude", "output"]
+        }
         "start" => &[
+            "yes",
             "role",
             "server-profile",
             "services",
@@ -1269,6 +1286,7 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
                 | "test"
                 | "accept-server-execution"
                 | "no-restart"
+                | "no-pull"
         );
         if switch && !value.is_boolean()
             || !switch
@@ -1294,6 +1312,7 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             | "apps inspect"
             | "apps rollback"
             | "apps remove"
+            | "images import"
     ) {
         if args.len() != 1 {
             return Err(Error::Invalid(
@@ -1365,18 +1384,32 @@ pub async fn execute_cancellable(
                     &flags,
                 );
             }
+            if matches!(action.as_str(), "install" | "start") {
+                docker_preflight::ensure_docker(boolean(&flags, "yes"))?;
+            }
             if action == "install" {
-                let output = install(&flags, &state)?;
-                if std::env::var("OPENMATES_SKIP_RUNTIME_MONITORING").as_deref() != Ok("1") {
-                    let installed = installation(&flags, &state)?;
-                    if installed.deployment_mode != "official_cloud" {
-                        monitoring::execute(
-                            "monitoring install-service",
-                            &installed,
-                            &Flags::new(),
-                        )?;
+                let mut output = install(&flags, &state)?;
+                let installed = installation(&flags, &state)?;
+                if std::env::var("OPENMATES_SKIP_RUNTIME_MONITORING").as_deref() != Ok("1")
+                    && installed.deployment_mode != "official_cloud"
+                {
+                    // No systemd/root (macOS, containers): skip with one line.
+                    // Optional on top of a working install: report, never fail it.
+                    match monitoring_host::skip_reason() {
+                        Some(reason) => eprintln!("{reason}"),
+                        None => {
+                            if let Err(error) = monitoring::execute("monitoring install-service", &installed, &Flags::new()) {
+                                eprintln!("{}", monitoring_host::failed_text(&error));
+                            }
+                        }
                     }
                 }
+                // Offline installs pass --no-pull and load a tar with `images import`.
+                output["imagesPulled"] = json!(
+                    !boolean(&flags, "no-pull")
+                        && std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1")
+                        && images::pull_after_install(&installed, &flags)
+                );
                 return Ok(output);
             }
             if action == "register" {
@@ -1446,6 +1479,10 @@ pub async fn execute_cancellable(
                     configuration::features(&action, &c, &_positionals)
                 }
                 "preflight" => configuration::preflight(&c),
+                "check" => images::check(&c, &flags),
+                "images pull" => images::pull(&c, &flags),
+                "images export" => images::export(&c, &flags),
+                "images import" => images::import(&c, &flags, &_positionals),
                 "ai models" | "ai models list" | "ai models add" | "ai models test"
                 | "ai models remove" => local_models::execute(&action, &c, &_positionals, &flags),
                 "apps" | "apps list" | "apps install" | "apps inspect" | "apps rollback"

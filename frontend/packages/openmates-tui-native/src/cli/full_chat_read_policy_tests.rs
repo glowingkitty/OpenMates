@@ -8,7 +8,9 @@ use std::sync::{
 // contract-test: supporting surface=cli assertions=chats.persistence.client-encrypted,cli.surface.semantic-parity
 #[tokio::test]
 async fn original_full_read_gate_replacement_cannot_release_after_durable_wait() -> R<()> {
-    tokio::time::timeout(Duration::from_secs(40), async {
+    // Boxed: four full recover/read/persist cycles exceed the 2 MiB test-thread
+    // stack when the whole state machine lives on it.
+    tokio::time::timeout(Duration::from_secs(40), Box::pin(async {
         for (revoked, all) in [(false, false), (true, false), (false, true), (true, true)] {
             let (_peer, mut client, store, _directory, suite) = settled_full_read_fixture().await?;
             let cancel = CancellationToken::new();
@@ -77,7 +79,7 @@ async fn original_full_read_gate_replacement_cannot_release_after_durable_wait()
             }
         }
         Ok(())
-    })
+    }))
     .await
     .map_err(|_| "full policy native deadline")?
 }

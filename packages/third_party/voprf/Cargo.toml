@@ -1,15 +1,20 @@
 [package]
 authors = ["Kevin Lewi <lewi.kevin.k@gmail.com>"]
 categories = ["no-std", "algorithms", "cryptography"]
-description = "An implementation of a verifiable oblivious pseudorandom function (VOPRF)"
+description = "OpenMates fork of voprf 0.5.0, Ristretto255 only (no elliptic-curve 0.13, see RUSTSEC-2026-0387); imported as `voprf`"
 edition = "2021"
 keywords = ["oprf"]
 license = "MIT"
-name = "voprf"
+name = "openmates-voprf"
 readme = "README.md"
-repository = "https://github.com/facebook/voprf/"
+repository = "https://github.com/glowingkitty/OpenMates"
+homepage = "https://github.com/glowingkitty/OpenMates/tree/main/packages/third_party"
 rust-version = "1.65"
 version = "0.5.0"
+
+# Crate is published as openmates-voprf; the library keeps its upstream name.
+[lib]
+name = "voprf"
 
 [features]
 alloc = []
@@ -51,3 +56,6 @@ sha2 = "0.10"
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 targets = []
+
+# Standalone published crate; never part of an enclosing workspace.
+[workspace]

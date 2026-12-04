@@ -18,6 +18,10 @@ Changes (no protocol, suite, KSF or serialization change):
   generic NIST key-exchange group and the `ecdsa` feature.
 - Tests: NIST-curve cases removed; Ristretto255 RFC 9497 / RFC 9807 vectors kept.
 
-Consumed through `[patch.crates-io]` in each Rust package manifest. Delete this
-directory and the patch sections once upstream releases a voprf/opaque-ke that no
-longer depends on elliptic-curve 0.13 (or crypto-bigint < 0.7.6).
+Published on crates.io as `openmates-voprf` and `openmates-opaque-ke` (library
+names stay `voprf` / `opaque_ke`). crates.io ignores `[patch]` sections, so the
+published `openmates` crate must depend on the fixed forks by package name, not
+on the upstream crates: `opaque-ke = { package = "openmates-opaque-ke", ... }`.
+Delete this directory and switch back once upstream releases a stable
+voprf/opaque-ke that no longer depends on elliptic-curve 0.13 (or
+crypto-bigint < 0.7.6).

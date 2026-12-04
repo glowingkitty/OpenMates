@@ -119,7 +119,7 @@ struct NativeAuthPublication {
 impl NativeAuthPublication {
     fn into_auth(self) -> Result<(String, Option<u64>)> {
         if self.request.is_cancelled() || !self.owner.store_generation.is_current()
-            || !self.owner.views.is_owner_current()
+            || !self.owner.views.is_owner_admission_current()
             || self.expires_at.is_some_and(|at| at <= now_ms()) {
             return Err(Error::Cancelled);
         }
@@ -1970,7 +1970,9 @@ impl Actor {
             if matches!(request.work, Work::Command(UiCommand::Unlock { .. })) {
                 self.close_offline_personal();
             } else {
-                return self.offline_dispatch(request, replies).await;
+                // Boxed like `process`: an inline offline body multiplies its
+                // state across every caller/timeout/poll frame.
+                return Box::pin(self.offline_dispatch(request, replies)).await;
             }
         }
         if matches!(&request.work, Work::Command(

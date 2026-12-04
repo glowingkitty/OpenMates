@@ -101,7 +101,10 @@ def replace_text(path: Path, replacements: dict[str, str]) -> bool:
     original = path.read_text(encoding="utf-8")
     updated = original
     for old, new in replacements.items():
-        updated = updated.replace(old, new)
+        # Whole version tokens only: "v0.31" must not rewrite a third-party
+        # pin such as "prom/alertmanager:v0.31.1" (it drifted to v0.36.1).
+        pattern = rf"(?<![\d.]){re.escape(old)}(?!\.?\d)"
+        updated = re.sub(pattern, lambda _match, new=new: new, updated)
     if updated == original:
         return False
     path.write_text(updated, encoding="utf-8")
@@ -176,6 +179,9 @@ def is_audit_path(path: Path, root: Path) -> bool:
     return relative in AUDIT_INCLUDE_PATHS
 
 
+THIRD_PARTY_IMAGE = re.compile(r"^\s*image:\s*(?![^\n]*openmates)[^\n]*$", re.MULTILINE)
+
+
 def audit_old_references(root: Path, old_minor: int) -> list[str]:
     patterns = [
         re.compile(rf"\b0\.{old_minor}\.(?:0|\d+)(?:-alpha\.\d+|a\d+)?\b"),
@@ -201,6 +207,9 @@ def audit_old_references(root: Path, old_minor: int) -> list[str]:
                 )
             else:
                 text = path.read_text(encoding="utf-8")
+                # Third-party image pins (e.g. prom/alertmanager:v0.31.1) are not
+                # OpenMates versions; only OpenMates images follow the line.
+                text = THIRD_PARTY_IMAGE.sub("", text)
         except UnicodeDecodeError:
             continue
         for pattern in patterns:

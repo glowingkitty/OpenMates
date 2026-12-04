@@ -1241,7 +1241,7 @@ specifications:
     version: 1
     status: draft
     path: surfaces/cli
-    fingerprint: 787ffc82cd0a10c2815aa37236417ae5178a06cc32fa36f284451402da644789
+    fingerprint: 2ad7c3d8d176f9b9fb9de4750468b283f3dda587601a691af05435c9d5c36b76
     required_applies_to:
     - rest_api
     - cli
@@ -1253,7 +1253,7 @@ specifications:
     version: 1
     status: draft
     path: surfaces/sdk
-    fingerprint: 89530e01582d02e5a6c8537bd2fc3f32ee82bfa0dd1c577e35f2b16287664eed
+    fingerprint: 6be4282b7bc21ef72acc1e05480750fc92bf42323ecacace54965cf685e8a56d
     required_applies_to:
     - rest_api
     - cli
@@ -18076,7 +18076,19 @@ assertions:
     specification: surface.cli@1
     specification_id: surface.cli
     type: behavior
-    fingerprint: c94a1edafd02e459f94d1f4ba5c3fd8a13cd49cffd6aea78873e1e916b75fa34
+    fingerprint: 0a400a78c1b0343174c9286e9d178cef9d5464d7a123054c3b879848b1aa43b1
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.rust
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+  cli.distribution.prebuilt-installer:
+    specification: surface.cli@1
+    specification_id: surface.cli
+    type: behavior
+    fingerprint: f3967840c20e9f0257a2a75c2a2656d092d18a4126e4d004747ca6f76a625230
     required_applies_to:
     - rest_api
     - cli
@@ -18160,7 +18172,7 @@ assertions:
     specification: surface.cli@1
     specification_id: surface.cli
     type: parity
-    fingerprint: 646fa985c60c3ee21b695dbd30037dc4af9a1b3a010ae63d601d76632705a171
+    fingerprint: b65e9da0d590b2f00c62a95196ea48e6a08d194aabd7fa7752b89484bd6154b7
     required_applies_to:
     - rest_api
     - cli
@@ -18328,7 +18340,7 @@ assertions:
     specification: surface.cli@1
     specification_id: surface.cli
     type: behavior
-    fingerprint: 147c672bce1d6557958ab661bc0cf6910ad1f9e4fd7e2f2ad854246ad4ea854a
+    fingerprint: a6ccbf6d0112f4d7a64803198a4f03cae8b500ef4bb16828c15cadb5ad20487d
     required_applies_to:
     - rest_api
     - cli
@@ -18392,7 +18404,7 @@ assertions:
     specification: surface.sdk@1
     specification_id: surface.sdk
     type: parity
-    fingerprint: 5120e667e4b1fa57c525a1987e5c145cfedd1b80fc0b46b256ab70bedf329d7b
+    fingerprint: 33e31c0991a61583c99a854f0c4b4fffb402aa802e2e8b7f97284f5991d1f363
     required_applies_to:
     - rest_api
     - cli

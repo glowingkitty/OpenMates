@@ -1,14 +1,14 @@
 [package]
 name = "openmates-sdk"
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.98.1"
 description = "Headless, end-to-end encrypted OpenMates Rust SDK"
 license = "MIT"
 repository = "https://github.com/glowingkitty/OpenMates"
 readme = "README.md"
+homepage = "https://openmates.org"
 include = ["Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "NOTICE", "src/**", "tests/**/*.rs", "tests/**/*.json", "examples/**/*.rs"]
-publish = false
 
 [features]
 # Private first-party metadata prototype; existing builds stay feature-off.
@@ -37,12 +37,15 @@ pbkdf2 = "0.12"
 hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
+# Read-only XML parser for SVG upload metadata removal (already in the lockfile via usvg).
+roxmltree = "0.20"
 rand = "0.8"
 zeroize = { version = "1", features = ["derive"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 crypto_box = { version = "0.9", features = ["std"] }
 crypto_secretbox = { version = "0.1", default-features = false, features = ["alloc", "salsa20"] }
-opaque-ke = { version = "=4.0.0", features = ["argon2"] }
+# Ristretto255-only fork (RUSTSEC-2026-0387), published as openmates-opaque-ke.
+opaque-ke = { package = "openmates-opaque-ke", version = "=4.0.0", path = "../third_party/opaque-ke", features = ["argon2"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 url = "2"
 generic-array = "0.14"

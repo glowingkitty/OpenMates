@@ -52,6 +52,8 @@ pub struct UploadFileResponse {
     pub ai_detection: Value,
     /// npm `deduplicated` (undefined becomes null).
     pub deduplicated: Value,
+    /// PDF page count (null when absent).
+    pub page_count: Value,
 }
 
 #[derive(serde::Deserialize)]
@@ -70,6 +72,8 @@ struct RawUpload {
     ai_detection: Value,
     #[serde(default)]
     deduplicated: Value,
+    #[serde(default)]
+    page_count: Value,
 }
 
 /// Parse a successful upload body; required fields missing fail closed.
@@ -90,6 +94,7 @@ pub fn parse_upload_response(bytes: &[u8]) -> Result<UploadFileResponse> {
         vault_wrapped_aes_key: Zeroizing::new(raw.vault_wrapped_aes_key),
         ai_detection: raw.ai_detection,
         deduplicated: raw.deduplicated,
+        page_count: raw.page_count,
     })
 }
 

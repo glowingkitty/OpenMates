@@ -1,16 +1,21 @@
 [package]
 authors = ["Kevin Lewi <klewi@fb.com>", "François Garillot <fga@fb.com>"]
 categories = ["no-std"]
-description = "An implementation of the OPAQUE password-authenticated key exchange protocol"
+description = "OpenMates fork of opaque-ke 4.0.0, Ristretto255 only (no elliptic-curve 0.13, see RUSTSEC-2026-0387); imported as `opaque_ke`"
 edition = "2024"
 exclude = ["/src/tests/"]
 keywords = ["cryptography", "crypto", "opaque", "passwords", "authentication"]
 license = "Apache-2.0 OR MIT"
-name = "opaque-ke"
+name = "openmates-opaque-ke"
 readme = "README.md"
-repository = "https://github.com/facebook/opaque-ke"
+repository = "https://github.com/glowingkitty/OpenMates"
+homepage = "https://github.com/glowingkitty/OpenMates/tree/main/packages/third_party"
 rust-version = "1.85"
 version = "4.0.0"
+
+# Crate is published as openmates-opaque-ke; the library keeps its upstream name.
+[lib]
+name = "opaque_ke"
 
 [features]
 argon2 = ["dep:argon2"]
@@ -42,7 +47,8 @@ ed25519-dalek = { version = "2", default-features = false, features = [
   "digest",
   "hazmat",
 ], optional = true }
-generic-array = "=0.14.7" # pinned to avoid deprecation warnings
+# zeroize: upstream got it via elliptic-curve, which this fork removed.
+generic-array = { version = "=0.14.7", features = ["zeroize"] } # pinned to avoid deprecation warnings
 hkdf = "0.12"
 hmac = "0.12"
 rand = { version = "0.8", default-features = false }
@@ -50,7 +56,7 @@ serde = { version = "1", default-features = false, features = [
   "derive",
 ], optional = true }
 subtle = { version = "2.6", default-features = false }
-voprf = { version = "0.5", default-features = false, features = ["danger"] }
+voprf = { package = "openmates-voprf", version = "=0.5.0", path = "../voprf", default-features = false, features = ["danger"] }
 zeroize = { version = "1.8", features = ["zeroize_derive"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -91,3 +97,6 @@ required-features = ["argon2"]
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(test_hsm)', 'cfg(feature, values("ecdsa"))'] }
+
+# Standalone published crate; never part of an enclosing workspace.
+[workspace]

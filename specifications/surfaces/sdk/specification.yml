@@ -245,7 +245,7 @@ assertions:
     depends_on: [examples.web_migration_performance]
   - id: sdk.distribution.separate-rust-crate
     type: parity
-    must: Publish the reusable Rust SDK as its own crates.io library crate, separate from the installable CLI application crate, with explicit versioned development prereleases. npm and Python remain supported direct SDK libraries and retain shared capability, schema, crypto-vector and executable conformance release obligations. This migration does not add GitHub prebuilt executable release assets.
+    must: Publish the reusable Rust SDK as its own crates.io library crate, separate from the installable CLI application crate, with explicit versioned development prereleases. npm and Python remain supported direct SDK libraries and retain shared capability, schema, crypto-vector and executable conformance release obligations. Prebuilt CLI executables on GitHub Releases belong to the CLI surface (cli.distribution.prebuilt-installer), not to the SDK.
     depends_on: [examples.sdk_distribution]
   - id: sdk.parity.executable-release-gate
     type: parity

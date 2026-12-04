@@ -320,7 +320,9 @@ pub(super) fn start_with_inactive_workers(
     } else {
         &plan.selected
     };
-    if c.install_mode == "image" && std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1")
+    if c.install_mode == "image"
+        && std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1")
+        && !super::images::all_present_for(c, prepared)
     {
         journal.phase("pull", || {
             docker(c, std::iter::once("pull".into()).chain(prepared.clone()))

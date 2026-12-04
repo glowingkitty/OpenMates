@@ -101,41 +101,9 @@ fn step(c: &Configuration, target: &str, stage: &str) -> Result<()> {
         &json!({"status":"in_progress","updateMode":c.install_mode,"targetImageTag":target,"step":stage}),
     )
 }
-fn request_json(url: &str) -> Result<Value> {
-    tokio::runtime::Handle::current().block_on(async {
-        let response = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(15))
-            .build()?
-            .get(url)
-            .header("user-agent", "OpenMates-Rust")
-            .send()
-            .await?;
-        if !response.status().is_success() {
-            return Err(Error::Offline);
-        }
-        let mut response = response;
-        let mut bytes = Zeroizing::new(Vec::new());
-        while let Some(chunk) = response.chunk().await? {
-            if bytes.len() + chunk.len() > 1024 * 1024 {
-                return Err(Error::Protocol);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        Ok(serde_json::from_slice(&bytes)?)
-    })
-}
+/// `stable` resolves to the newest exact release tag (see `release_tag`).
 pub(super) fn resolve_tag(tag: &str) -> Result<String> {
-    if tag != "stable" {
-        return Ok(tag.into());
-    }
-    let result =
-        request_json("https://api.github.com/repos/glowingkitty/OpenMates/releases/latest")?;
-    let tag = result["tag_name"]
-        .as_str()
-        .filter(|s| s.starts_with('v'))
-        .ok_or(Error::Protocol)?;
-    image_tag(&Flags::from([("image-tag".into(), json!(tag))]), None)
+    super::release_tag::resolve(tag)
 }
 fn health_targets(role: &str) -> (&'static str, Option<&'static str>) {
     match role {

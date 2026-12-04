@@ -1,5 +1,6 @@
 //! npm-parity commands for saved-chat history edits (`chats fork|rewind|retry`),
-//! chat media (`chats files|open|speak`) and the work-recovery projection
+//! chat media (`chats files|open|speak`), whole-chat export (`chats download`), the
+//! chat-run `apps design embroidery` and the work-recovery projection
 //! (`recovery [full-sync|validate|restore]`). Shared dispatchers call only this
 //! module so each carries a single wiring line; behavior lives in the
 //! submodules and reusable headless logic in `openmates_sdk`.
@@ -7,6 +8,10 @@ use super::{CliError, CliOutput, Invocation};
 use crate::client::Client;
 use tokio_util::sync::CancellationToken;
 
+#[path = "chat_export_cmd.rs"]
+mod chat_export_cmd;
+#[path = "design_embroidery_cmd.rs"]
+mod design_embroidery_cmd;
 #[path = "chat_media.rs"]
 mod chat_media;
 #[path = "chat_rewrite.rs"]
@@ -17,6 +22,8 @@ mod recovery;
 pub(super) fn supported(invocation: &Invocation) -> bool {
     chat_rewrite::supported(invocation)
         || chat_media::supported(invocation)
+        || chat_export_cmd::supported(invocation)
+        || design_embroidery_cmd::supported(invocation)
         || recovery::supported(invocation)
 }
 
@@ -41,6 +48,12 @@ pub(super) async fn execute(
     if chat_media::supported(invocation) {
         return Box::pin(chat_media::execute(invocation, client, cancel)).await;
     }
+    if chat_export_cmd::supported(invocation) {
+        return Box::pin(chat_export_cmd::execute(invocation, client, cancel)).await;
+    }
+    if design_embroidery_cmd::supported(invocation) {
+        return Box::pin(design_embroidery_cmd::execute(invocation, client, cancel)).await;
+    }
     Box::pin(recovery::execute(invocation, client, cancel)).await
 }
 
@@ -57,6 +70,9 @@ pub(super) async fn execute_key(
 ) -> Result<CliOutput, CliError> {
     if chat_rewrite::supported(invocation) {
         return Box::pin(chat_rewrite::execute_key(invocation, sdk)).await;
+    }
+    if design_embroidery_cmd::supported(invocation) {
+        return Err(design_embroidery_cmd::needs_session());
     }
     Box::pin(chat_media::execute_open_key(invocation, sdk)).await
 }

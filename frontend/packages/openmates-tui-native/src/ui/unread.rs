@@ -55,6 +55,7 @@ impl Ui {
         if let Some((start, _)) = self.latest_reply_rows {
             self.open_at_latest_reply = false;
             self.scroll = start;
+            self.unread_anchor_scroll = Some(start);
             self.follow_tail = false;
         }
     }

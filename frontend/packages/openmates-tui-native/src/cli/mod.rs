@@ -7,7 +7,9 @@ mod audio_transcribe;
 mod code_run_cmd;
 mod generated_files;
 pub use apps_run::execute_sdk_apps;
+mod chat_file_save;
 mod chat_project;
+mod chat_selector;
 mod chat_work;
 mod codex;
 mod context;
@@ -54,6 +56,8 @@ mod send;
 mod send_machine;
 pub mod signup;
 mod utility;
+/// Native out-of-date warning, used by the binary before account commands.
+pub use utility::update_notice;
 pub use send::execute_anonymous;
 mod task_input;
 pub(crate) mod task_queue;

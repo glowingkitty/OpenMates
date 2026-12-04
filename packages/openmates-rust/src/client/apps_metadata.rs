@@ -42,19 +42,31 @@ impl Client {
         Ok(response)
     }
 
-    /// `GET /v1/apps/{app}/skills/{skill}` (npm `getSkillInfo`).
+    /// `GET /v1/apps/{app}/skills/{skill}` (npm `getSkillInfo`). Chat-only
+    /// skills (`api_config.expose_get: false`, e.g. `design/embroidery`) have no
+    /// per-skill route: on HTTP 404/405 the public app metadata entry is
+    /// returned with `"rest_api": false` (spec `cli.apps.skill-info-chat-only`).
+    ///
+    /// # Errors
+    /// `Error::Invalid` for malformed IDs or a skill the app does not list.
     pub async fn app_skill_metadata_json(&mut self, app: &str, skill: &str) -> Result<Value> {
         self.require_credentials()?;
         if !super::identifier(app) || !super::identifier(skill) {
             return Err(Error::Invalid("Invalid App skill."));
         }
-        let response = self
-            .request(
-                Method::GET,
-                &format!("/v1/apps/{}/skills/{}", segment(app), segment(skill)),
-                None,
-            )
-            .await?;
+        let path = format!("/v1/apps/{}/skills/{}", segment(app), segment(skill));
+        let mut status = None;
+        let response = match self
+            .request_task_headers_observed(Method::GET, &path, None, None, None, None, &mut status)
+            .await
+        {
+            Err(_) if matches!(status, Some(404 | 405)) => {
+                let metadata = self.app_metadata_json(app).await?;
+                return chat_only_skill(&metadata, skill)
+                    .ok_or(Error::Invalid("The requested item is unavailable."));
+            }
+            other => other?,
+        };
         if !response.is_object() {
             return Err(Error::Protocol);
         }
@@ -72,5 +84,21 @@ impl Client {
         }
         Ok(value)
     }
-
 }
+
+/// The app metadata's entry for `skill`, marked as having no REST route.
+pub(crate) fn chat_only_skill(app_metadata: &Value, skill: &str) -> Option<Value> {
+    let mut entry = app_metadata["skills"]
+        .as_array()?
+        .iter()
+        .find(|entry| entry["id"].as_str() == Some(skill))?
+        .clone();
+    entry
+        .as_object_mut()?
+        .insert("rest_api".into(), Value::Bool(false));
+    Some(entry)
+}
+
+#[cfg(test)]
+#[path = "apps_metadata_tests.rs"]
+mod tests;

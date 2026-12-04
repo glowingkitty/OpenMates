@@ -300,6 +300,8 @@ pub struct Ui {
     last_uncertain: Option<String>,
     scroll: usize,
     follow_tail: bool,
+    /// Scroll row the unread anchor chose; equality means the reader has not scrolled.
+    unread_anchor_scroll: Option<usize>,
     hits: Vec<Hit>,
     composer_rect: Rect,
     composer_offset: usize,
@@ -459,6 +461,7 @@ impl Ui {
             last_uncertain: None,
             scroll: 0,
             follow_tail: true,
+            unread_anchor_scroll: None,
             hits: vec![],
             composer_rect: Rect::default(),
             composer_offset: 0,
@@ -877,6 +880,13 @@ impl Ui {
         self.latest_reply_rows = None;
         if let Some((scroll, follow, focus)) = retained_view {
             self.scroll = scroll; self.follow_tail = follow; self.focus = focus;
+            // The refreshed transcript may hold newer replies than the cached
+            // one the anchor was computed on; follow them if the reader has
+            // not moved since the anchor was applied.
+            if !follow && self.unread_anchor_scroll == Some(scroll) {
+                self.unread_anchor_scroll = None;
+                self.open_at_latest_reply = true;
+            }
         } else if let Some(id) = self.chat.as_ref().map(|chat| chat.id.clone()) {
             self.arm_unread_anchor(&id);
         }

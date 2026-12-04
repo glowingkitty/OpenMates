@@ -111,7 +111,11 @@ assertions:
     depends_on: [examples.native_migration]
   - id: cli.distribution.cargo-prereleases
     type: behavior
-    must: The primary CLI distribution is cargo install of the application crate from crates.io, separate from the reusable Rust SDK library crate. Development builds use explicit versioned prereleases rather than silently selecting stable or an unversioned development branch. Preserve version, update and recovery behavior with truthful channel reporting. GitHub prebuilt executable assets are outside this migration scope, and npm/Python remain direct library SDK distributions.
+    must: The primary CLI distribution is cargo install of the application crate from crates.io, separate from the reusable Rust SDK library crate. Development builds use explicit versioned prereleases rather than silently selecting stable or an unversioned development branch. Preserve version, update and recovery behavior with truthful channel reporting. npm/Python remain direct library SDK distributions.
+    depends_on: [examples.native_distribution]
+  - id: cli.distribution.prebuilt-installer
+    type: behavior
+    must: "Users without Rust install the same native CLI with `curl -fsSL https://openmates.org/install.sh | sh` (owner decision 2026-12-04). Each CLI release tag builds macOS arm64/x86_64 and Linux x86_64/arm64 binaries in GitHub Actions and attaches them with SHA-256 checksums to a non-latest GitHub Release (a prerelease while the version has a suffix). The script, served statically from the website, verifies the checksum before writing anything, installs only the binary into the user's bin directory (default ~/.local/bin) plus at most one PATH line in the shell profile, needs no sudo and never installs Docker; a mismatch, unsupported OS or unsupported architecture fails with one sentence and installs nothing. cargo install from crates.io remains the documented fallback."
     depends_on: [examples.native_distribution]
   - id: cli.validation.linux-mac-windows-waiver
     type: parity
@@ -202,7 +206,7 @@ assertions:
     depends_on: [applies_to]
   - id: cli.update.outdated-warning
     type: behavior
-    must: An npm CLI that is at least one release (minor version) behind the latest version of its channel prints a stderr warning with the upgrade command before account commands and repeats it beside command errors. The latest version comes from the public package registry, is cached for 24 hours, never delays a command beyond a short timeout, keeps stdout and --json output unchanged, and can be disabled with OPENMATES_NO_UPDATE_CHECK=1.
+    must: An npm CLI that is at least one release (minor version) behind the latest version of its channel prints a stderr warning with the upgrade command before account commands and repeats it beside command errors. The latest version comes from the public package registry, is cached for 24 hours, never delays a command beyond a short timeout, keeps stdout and --json output unchanged, and can be disabled with OPENMATES_NO_UPDATE_CHECK=1. The native Rust CLI applies the same rule to its own release line, using the crates.io crate `openmates` as the registry (it never compares itself with npm versions) and showing no warning while that crate is unpublished.
     depends_on: [applies_to]
 
 applies_to:

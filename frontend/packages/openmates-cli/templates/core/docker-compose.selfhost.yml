@@ -694,7 +694,7 @@ services:
 
   alertmanager:
     container_name: alertmanager
-    image: prom/alertmanager:v0.36.1
+    image: prom/alertmanager:v0.31.1
     restart: unless-stopped
     env_file: ../../.env
     volumes:

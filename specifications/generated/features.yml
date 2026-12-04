@@ -26250,7 +26250,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 23
+  assertions: 24
   surfaces:
     web:
       status: not_planned
@@ -26260,9 +26260,9 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 23
-        counted: 23
-      conflict: marked not_planned, but 23 required assertion(s) apply to web
+        missing: 24
+        counted: 24
+      conflict: marked not_planned, but 24 required assertion(s) apply to web
       key_tests: []
       e2e_tests: []
       key_unit_tests: []
@@ -26292,9 +26292,9 @@ features:
       assertions:
         passing: 0
         failing: 5
-        not_run: 10
+        not_run: 11
         missing: 8
-        counted: 23
+        counted: 24
       failing_tests:
       - frontend/apps/web_app/tests/cli-native-content.spec.ts › ideabucket, privacy, docs, wiki, mentions and inspirations
         match the npm CLI
@@ -26343,7 +26343,7 @@ features:
       - frontend/packages/openmates-cli/tests/cli.test.ts
       - frontend/packages/openmates-cli/tests/generatedFiles.test.ts
       - frontend/packages/openmates-cli/tests/teams-permissions.test.ts
-      unit_test_files: 31
+      unit_test_files: 32
     tui:
       status: failing
       source: tests
@@ -26395,8 +26395,8 @@ features:
         passing: 1
         failing: 0
         not_run: 1
-        missing: 21
-        counted: 23
+        missing: 22
+        counted: 24
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/storage-archive-lifecycle.spec.ts
@@ -26412,8 +26412,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 20
-        counted: 23
+        missing: 21
+        counted: 24
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -26431,8 +26431,8 @@ features:
         passing: 0
         failing: 0
         not_run: 2
-        missing: 21
-        counted: 23
+        missing: 22
+        counted: 24
       key_tests: []
       e2e_tests: []
       key_unit_tests:
