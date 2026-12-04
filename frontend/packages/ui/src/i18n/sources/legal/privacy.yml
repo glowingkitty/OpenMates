@@ -15425,6 +15425,25 @@ providers.jobs.jobtech.description:
     bland svenska annonser.
   he: JobTech מקבלת מילות מפתח נבחרות, מיקום שצוין, העדפה לעבודה מרחוק, טווח פרסום ומספר תוצאות לחיפוש משרות בשוודיה.
   verified_by_human: []
+providers.ai_models.hetzner.heading:
+  context: Hetzner Inference provider entry
+  en: Hetzner Inference (EU)
+  de: Hetzner Inference (EU)
+  verified_by_human: []
+providers.ai_models.hetzner.description:
+  context: Hetzner-hosted GLM inference, data handling and region
+  en: Only when you select a Hetzner EU model, Hetzner Online GmbH (Germany) receives the chat context, tool definitions and
+    tool results needed to generate the reply. Hetzner states that the models run on its own infrastructure, that processing
+    takes place exclusively in the EU, and that request and response contents are neither stored nor used for training. It
+    keeps technical metadata such as IP address, model and token counts. Other processing steps, such as request routing and
+    safety checks, still use the providers listed in this policy.
+  de: Nur wenn du ein Hetzner-EU-Modell wählst, erhält die Hetzner Online GmbH (Deutschland) den für die Antwort nötigen
+    Chatkontext sowie Werkzeugdefinitionen und -ergebnisse. Laut Hetzner laufen die Modelle auf eigener Infrastruktur, die
+    Verarbeitung findet ausschließlich in der EU statt, und Anfrage- und Antwortinhalte werden weder gespeichert noch zum
+    Training verwendet. Technische Metadaten wie IP-Adresse, Modell und Tokenzahlen werden gespeichert. Andere
+    Verarbeitungsschritte wie Anfragesteuerung und Sicherheitsprüfungen nutzen weiterhin die in dieser Erklärung genannten
+    Anbieter.
+  verified_by_human: []
 providers.ai_models.inception.heading:
   context: Inception Mercury provider entry
   en: Inception Mercury (US)

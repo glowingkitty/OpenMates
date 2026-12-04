@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.ai-model-routing
-version: 14
+version: 15
 status: approved
 title: AI Model Settings And Chat Routing
 summary: >
@@ -336,6 +336,10 @@ assertions:
     type: parity
     must: The composer keeps Auto or the exact selected model directly reachable, collapses the model name to an accessible icon when width is constrained, groups Drawing, Location, and Files behind the attachment menu, keeps camera, audio, and send directly reachable, and avoids clipping or state loss across compact and regular layouts.
     depends_on: [models.ComposerModelControl, examples.composer_layout]
+  - id: ai-model-routing.hosting.explicit-eu-host
+    type: privacy
+    must: A model offered as hosted by a named EU provider (GLM 5.3 and GLM 5.3 Flash on Hetzner) is a separate, clearly labelled choice that users select in model settings or by mention. It is never picked automatically, its answer inference goes directly to that provider with no other host or OpenRouter fallback, and a failed or unconfigured route fails instead of moving the request elsewhere.
+    depends_on: [examples.eu_hosting]
   - id: ai-model-routing.surface.semantic-parity
     type: parity
     must: First-party REST and WebSocket contracts, CLI, npm SDK, pip SDK, web, and Apple preserve the same tier preferences, explicit-selection precedence, exact alias resolution, unavailable-model recovery, authorization, and user/chat scoping wherever those capabilities are exposed.
@@ -369,7 +373,7 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [skill_internal_models, decision_routing, use_case_routing, required_instructions, prepared_privacy, contextual_compact_assembly, preprocessing_recovery, preprocessing_recovery_policy, tier_classification, tier_preferences, catalog, chat_selection, routing, mentions, unavailable, settings_hierarchy, composer_layout, answer_recovery]
+  required_groups: [skill_internal_models, decision_routing, use_case_routing, required_instructions, prepared_privacy, contextual_compact_assembly, preprocessing_recovery, preprocessing_recovery_policy, tier_classification, tier_preferences, catalog, chat_selection, routing, mentions, unavailable, settings_hierarchy, composer_layout, answer_recovery, eu_hosting]
 
 approval_source:
   instruction: >-

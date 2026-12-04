@@ -474,6 +474,13 @@ provider_groups:
           Model APIs document zero input/output retention while using automatic
           transient KV caching. Shared endpoint regions can change; no fixed
           processing-region guarantee is implied.
+      hetzner_inference:
+        privacy_policy: https://www.hetzner.com/legal/privacy-policy/  # verified 2026-12-04
+        location: EU
+        used_for:
+          - GLM 5.3 and GLM 5.3 Flash inference when a Hetzner EU model is selected
+        data_shared:
+          - Chat context, tool definitions and tool results needed for that request; eligible typed messages use client-side PII placeholders
       inception:
         privacy_policy: https://www.inceptionlabs.ai/docs/privacy-policy  # verified 2026-10-20
         location: US

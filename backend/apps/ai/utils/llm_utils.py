@@ -1313,7 +1313,7 @@ def _auxiliary_usage_telemetry(
     try:
         provider_kind = {
             "google_ai_studio": "google", "google": "google", "aws_bedrock": "bedrock",
-            "groq": "openai", "openrouter": "openai", "cerebras": "openai",
+            "groq": "openai", "openrouter": "openai", "cerebras": "openai", "hetzner": "openai",
         }.get(route_id, route_id)
         frozen = tariff_snapshot
         normalized = normalize_provider_usage(

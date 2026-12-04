@@ -217,6 +217,17 @@ openmates server restart --path ~/openmates
 
 `openmates server env list providers` lists all supported keys.
 
+### Hetzner Inference (optional, EU-hosted)
+
+GLM 5.3 and GLM 5.3 Flash can run on [Hetzner Inference](https://docs.hetzner.com/ai/inference-api/overview), hosted in the EU. Create an inference token in the Hetzner Console, set its monthly spend cap, then:
+
+```bash
+openmates server env set SECRET__HETZNER__API_KEY --path ~/openmates
+openmates server restart --path ~/openmates
+```
+
+Select `GLM 5.3 (Hetzner EU)` or `GLM 5.3 Flash (Hetzner EU)` in the model settings or with `@` in the message field. These models are never picked automatically and have no fallback to another host. Internal steps such as preprocessing and safety checks still use your other providers.
+
 ## Local models (experimental)
 
 OpenMates can call a local OpenAI-compatible server. Local models are experimental: they are selectable for the answer, while the internal steps (preprocessing, safety, title) still need a cloud key such as OpenRouter. Small models also often fail at tool calls.

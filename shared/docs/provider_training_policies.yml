@@ -108,6 +108,20 @@ providers:
     opted_out_date: "2026-10-20"
     last_verified: "2026-10-20T00:00:00Z"
 
+  hetzner_inference:
+    status: no_training
+    provider_group: ai_models
+    policy_url: https://www.hetzner.com/legal/privacy-policy/
+    quote: >
+      The contents of your AI requests and the generated responses are not stored
+      (Zero Retention Policy).
+    source_document: "Hetzner Data Privacy Policy, section Inference"
+    mechanism: Zero data retention; docs state requests are not used for model training
+    notes: >
+      https://docs.hetzner.com/ai/inference-api/overview states requests and responses
+      are not used for model training. Processing is stated to be exclusively in the EU.
+    last_verified: "2026-12-04T00:00:00Z"
+
   typesafe:
     status: no_training
     provider_group: ai_models

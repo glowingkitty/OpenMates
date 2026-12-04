@@ -99,6 +99,7 @@ LLM_PROVIDER_ENV_KEYS = (
     "SECRET__OPENROUTER__API_KEY",
     "SECRET__TOGETHER__API_KEY",
     "SECRET__INCEPTION_LABS__API_KEY",
+    "SECRET__HETZNER__API_KEY",
 )
 
 LLM_PROVIDER_VAULT_PATHS = (
@@ -110,6 +111,7 @@ LLM_PROVIDER_VAULT_PATHS = (
     "kv/data/providers/openrouter",
     "kv/data/providers/together",
     "kv/data/providers/inception_labs",
+    "kv/data/providers/hetzner",
 )
 
 LOCAL_LLM_SERVER_IDS = {"ollama", "lm_studio", "llama_cpp", "vllm", "custom_openai_compatible"}

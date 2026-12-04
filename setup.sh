@@ -371,7 +371,8 @@ is_llm_provider_key() {
         SECRET__ANTHROPIC__API_KEY|\
         SECRET__GOOGLE_AI_STUDIO__API_KEY|\
         SECRET__OPENROUTER__API_KEY|\
-        SECRET__TOGETHER__API_KEY)
+        SECRET__TOGETHER__API_KEY|\
+        SECRET__HETZNER__API_KEY)
             return 0
             ;;
         *)

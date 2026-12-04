@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.ai-model-routing@14
+specification: feature.ai-model-routing@15
 
 decision_routing:
   - id: routed-relevance-judge-uses-gemini
@@ -315,3 +315,10 @@ use_case_routing:
     given: No use case is registered.
     when: Erin asks for an SVG logo on Auto.
     then: The use-case question is not part of preprocessing, the ordinary routed model answers and calls images.generate to draw the logo.
+
+eu_hosting:
+  - id: chosen-eu-host-never-falls-back
+    assertion_ids: [ai-model-routing.hosting.explicit-eu-host]
+    given: Alice mentions GLM 5.3 Flash (Hetzner EU) in a message.
+    when: The answer is generated, or Hetzner rejects the request.
+    then: Only Hetzner receives the answer request. On rejection the turn reports the failure; no OpenRouter or other host is called. Alice's Auto requests never select this model.

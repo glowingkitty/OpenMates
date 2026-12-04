@@ -15312,6 +15312,14 @@
               "text": "Die Gemini-API von Google verarbeitet geeignete Chatnachrichten, wenn die normale KI-Auswahl ein Gemini-Modell bestimmt, einschließlich gewöhnlicher Textbeiträge aus Sprachanrufen. Auf dem Gemini-Korrekturweg für Audioaufnahmen korrigiert Gemini Mistral-Rohtranskripte und erstellt Titel. Gemini kann außerdem Prompts, Referenzbilder, Screenshots oder erzeugten Code für die Bilderzeugung oder -bearbeitung, die Gemini-Omni-Videoerzeugung und die Umwandlung von Screenshots in HTML verarbeiten. Rohtranskripte von Aufnahmen erhalten nicht die Platzhalterersetzung für eingetippte Nachrichten. Laut den Bedingungen für die kostenpflichtige Gemini-API von Google werden Prompts und Ausgaben nicht zur Verbesserung seiner Produkte verwendet; die aktuelle Dokumentation zur Missbrauchsüberwachung gibt jedoch an, dass protokollierte Prompts, Kontext und Ausgaben 55 Tage aufbewahrt werden können."
             }
           },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Nur wenn du ein Hetzner-EU-Modell wählst, erhält die Hetzner Online GmbH (Deutschland) den für die Antwort nötigen Chatkontext sowie Werkzeugdefinitionen und -ergebnisse. Laut Hetzner laufen die Modelle auf eigener Infrastruktur, die Verarbeitung findet ausschließlich in der EU statt, und Anfrage- und Antwortinhalte werden weder gespeichert noch zum Training verwendet. Technische Metadaten wie IP-Adresse, Modell und Tokenzahlen werden gespeichert. Andere Verarbeitungsschritte wie Anfragesteuerung und Sicherheitsprüfungen nutzen weiterhin die in dieser Erklärung genannten Anbieter."
+            }
+          },
           "inception": {
             "heading": {
               "text": "Inception Mercury (USA)"

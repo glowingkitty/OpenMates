@@ -13921,18 +13921,18 @@ assertions:
     direct_tests:
     - &id1765
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 157
+      line: 158
       name: preserves environment-specific fallbacks and rejects Vault markers as
         host configuration
       surface: cli
     - &id1766
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1832
+      line: 1833
       name: activates self-host email only with an admin recipient and available service
       surface: cli
     - &id1767
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1872
+      line: 1873
       name: renders idempotent digest and stale-watchdog systemd plans
       surface: cli
     supporting_tests: []
@@ -13964,7 +13964,7 @@ assertions:
       surface: cli
     - &id1770
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1832
+      line: 1833
       name: activates self-host email only with an admin recipient and available service
       surface: cli
     supporting_tests: []
@@ -14004,7 +14004,7 @@ assertions:
     direct_tests:
     - &id1772
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1898
+      line: 1899
       name: detects stale reports once and recovers after a fresh accepted report
       surface: cli
     supporting_tests: []
@@ -14238,33 +14238,33 @@ assertions:
       surface: cli
     - &id1808
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 125
+      line: 126
       name: closes a saved configuration incident once its independent fallback is
         configured
       surface: cli
     - &id1809
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 142
+      line: 143
       name: requires a matching explicit environment for a legacy cloud destination
       surface: cli
     - &id1810
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1872
+      line: 1873
       name: renders idempotent digest and stale-watchdog systemd plans
       surface: cli
     - &id1811
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1898
+      line: 1899
       name: detects stale reports once and recovers after a fresh accepted report
       surface: cli
     - &id1812
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1920
+      line: 1921
       name: keeps per-channel accepted and failed receipts without destinations
       surface: cli
     - &id1813
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2260
+      line: 2261
       name: labels alerts with server identity and actionable check details
       surface: cli
     supporting_tests:
@@ -14476,28 +14476,28 @@ assertions:
       surface: cli
     - &id1835
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 142
+      line: 143
       name: requires a matching explicit environment for a legacy cloud destination
       surface: cli
     - &id1836
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 157
+      line: 158
       name: preserves environment-specific fallbacks and rejects Vault markers as
         host configuration
       surface: cli
     - &id1837
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1832
+      line: 1833
       name: activates self-host email only with an admin recipient and available service
       surface: cli
     - &id1838
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1920
+      line: 1921
       name: keeps per-channel accepted and failed receipts without destinations
       surface: cli
     - &id1839
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2260
+      line: 2261
       name: labels alerts with server identity and actionable check details
       surface: cli
     supporting_tests: []
@@ -15260,17 +15260,17 @@ assertions:
     direct_tests:
     - &id1888
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1954
+      line: 1955
       name: renders released update metadata and prefers release provenance
       surface: cli
     - &id1889
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1989
+      line: 1990
       name: falls back from pull request to commit and source provenance
       surface: cli
     - &id1890
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1998
+      line: 1999
       name: degrades missing and exhausted email delivery without persisting destinations
       surface: cli
     supporting_tests: []
@@ -15292,23 +15292,23 @@ assertions:
     direct_tests:
     - &id1891
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2010
+      line: 2011
       name: reuses one idempotency identity across bounded delivery retries
       surface: cli
     - &id1892
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2034
+      line: 2035
       name: writes update receipts atomically, fails closed on corruption, and excludes
         concurrent updates
       surface: cli
     - &id1893
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2065
+      line: 2066
       name: reuses fresh pending receipts and blocks expired or corrupt recovery
       surface: cli
     - &id1894
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2160
+      line: 2161
       name: enforces one durable three-attempt budget across process recovery
       surface: cli
     supporting_tests: []
@@ -15332,7 +15332,7 @@ assertions:
     direct_tests:
     - &id1895
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2034
+      line: 2035
       name: writes update receipts atomically, fails closed on corruption, and excludes
         concurrent updates
       surface: cli
@@ -15471,12 +15471,12 @@ assertions:
     direct_tests:
     - &id1909
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1954
+      line: 1955
       name: renders released update metadata and prefers release provenance
       surface: cli
     - &id1910
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1998
+      line: 1999
       name: degrades missing and exhausted email delivery without persisting destinations
       surface: cli
     supporting_tests: []
@@ -26942,17 +26942,17 @@ assertions:
       surface: cli
     - &id3445
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1693
+      line: 1694
       name: warns once, escalates storage after one hour, and resolves once
       surface: cli
     - &id3446
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1732
+      line: 1733
       name: preserves every simultaneous warning critical and recovery event
       surface: cli
     - &id3447
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1764
+      line: 1765
       name: does not infer a storage outage when a required baseline prevents the
         optional probe
       surface: cli
@@ -26989,7 +26989,7 @@ assertions:
       surface: cli
     - &id3450
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1721
+      line: 1722
       name: does not open a storage incident when storage is intentionally unconfigured
       surface: cli
     supporting_tests: []
@@ -27031,7 +27031,7 @@ assertions:
       surface: rest_api
     - &id3455
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1693
+      line: 1694
       name: warns once, escalates storage after one hour, and resolves once
       surface: cli
     supporting_tests: []
@@ -30305,7 +30305,7 @@ assertions:
         - *id3853
     current_direct_proof: false
   ai-model-routing.instructions.required-safety:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: b9f6163cb727928e259e68b61424395b95f599717ea69c7c3e7bbf856a236215
     direct_tests: []
     supporting_tests:
@@ -30379,7 +30379,7 @@ assertions:
         - *id3862
     current_direct_proof: false
   ai-model-routing.preprocessing.prepared-privacy:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: df68d6f13323f4b9bdab6101698e48727d365485d9cd3e13772a8a0eab1773a9
     direct_tests:
     - &id3863
@@ -30857,7 +30857,7 @@ assertions:
         - *id3924
     current_direct_proof: false
   ai-model-routing.preprocessing.contextual-compact-assembly:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 396276dc02450a44fab6b5bc613d5f05daf74a01883a3f8139c7ef3ad04a4075
     direct_tests: []
     supporting_tests:
@@ -30969,7 +30969,7 @@ assertions:
         - *id3938
     current_direct_proof: false
   ai-model-routing.preprocessing.conditional-context:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 8c3721b38ae5ebeb5338a7a1cdda7d3f65a0adb9e40c6333f73cfe463fa030ac
     direct_tests:
     - &id3960
@@ -31138,7 +31138,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   ai-model-routing.preprocessing.warm-catalogues:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: dd83186962106d9e4f1924732d510e15dfa5b3a5c3fcb8def5f7ef387a101f5c
     direct_tests: []
     supporting_tests: []
@@ -31146,7 +31146,7 @@ assertions:
     surfaces: {}
     current_direct_proof: false
   ai-model-routing.preprocessing.early-resolution:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: a3d01d93e5f8c804ee7eca2a0bbd4a529d2819a0c78da0c0a2ffc5d2c5193eeb
     direct_tests:
     - &id3973
@@ -31444,7 +31444,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   ai-model-routing.tiers.conservative-three-way:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 1aa2c3fd0a8177b5215f96d1c8d14bd3ed8ef1b6d0e4c951774f9fda2388ad3b
     direct_tests:
     - &id4001
@@ -31490,7 +31490,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   ai-model-routing.preferences.exclusive-tier-defaults:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: e07eeb26ac71b52221645812c2a05ff710d7ecc204638263f8b171fdf65bef84
     direct_tests:
     - &id4009
@@ -31616,7 +31616,7 @@ assertions:
         - *id4019
     current_direct_proof: false
   ai-model-routing.catalog.capability-recommendation-variants:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 0bfe00d161d7e136da0c1879d4ecd463aab85455c4f9b7d3f803526ce56ae14e
     direct_tests:
     - &id4032
@@ -31863,7 +31863,7 @@ assertions:
         - *id4044
     current_direct_proof: false
   ai-model-routing.catalog.public-read-only:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: e24760c42b3a337bd66156e59ac6b93d298d5aa243fb4c25117f98b4398d7499
     direct_tests:
     - &id4061
@@ -31996,7 +31996,7 @@ assertions:
         - *id4068
     current_direct_proof: false
   ai-model-routing.defaults.google-tier-profiles:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 52ed250160ad748254a86745f85844c4178d36b0da8e2b653bec13b4c9888a9f
     direct_tests:
     - &id4069
@@ -32278,7 +32278,7 @@ assertions:
         - *id4106
     current_direct_proof: false
   ai-model-routing.recovery.affordable-current-models:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: b4b8664853a7f9e87b5277a889e861246a1dcf92ff582a9c87166c2c0355770d
     direct_tests: []
     supporting_tests:
@@ -32356,7 +32356,7 @@ assertions:
         - *id4115
     current_direct_proof: false
   ai-model-routing.use-case.specialised-automatic-models:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: d870a1c1572978ad3ddff86eb79796d31bff3e31f97cc1b1c5dac7c695459501
     direct_tests:
     - &id4116
@@ -32402,7 +32402,7 @@ assertions:
         - *id4119
     current_direct_proof: false
   ai-model-routing.skills.internal-llm-follows-settings:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 1c8a310881e6080995b5d02af1ca879fcf55577dddbdb35509afe0aa5f147680
     direct_tests: []
     supporting_tests:
@@ -32588,7 +32588,7 @@ assertions:
         - *id4145
     current_direct_proof: false
   ai-model-routing.decisions.per-purpose-model-with-jev-fallback:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 6b145e494685a79bb1a8cffcadbfb98ef73612cd1deaff7ad81d9734c17d4f87
     direct_tests:
     - &id4146
@@ -32641,7 +32641,7 @@ assertions:
         supporting_tests: []
     current_direct_proof: false
   ai-model-routing.reasoning.preprocessor-recommendation:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 41193c742edfb33ef7aab93ae98deeaed6adb8a11e1620d16f332a2b650f2308
     direct_tests: []
     supporting_tests:
@@ -32739,7 +32739,7 @@ assertions:
         - *id4163
     current_direct_proof: false
   ai-model-routing.chat-selection.encrypted-user-chat-scope:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 3b1fe8326b1e4fe38b2dd71db60adeb9cbbaadadaaedd92b1522fc1bc961098a
     direct_tests:
     - &id4189
@@ -33260,7 +33260,7 @@ assertions:
         - *id4230
     current_direct_proof: false
   ai-model-routing.precedence.chat-over-tier-over-auto:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 7c9e430c1a07e63420d3bec1e6c18d5f64ad73faa68654895d9a82325eb83144
     direct_tests:
     - &id4234
@@ -33414,7 +33414,7 @@ assertions:
         - *id4247
     current_direct_proof: false
   ai-model-routing.preprocessing.missing-output-recovery:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 2bff9e1668f0c913b2d6eda1aa36a4bedd1328c7295ddaef1a95f934726bc674
     direct_tests: []
     supporting_tests:
@@ -33446,7 +33446,7 @@ assertions:
         - *id4255
     current_direct_proof: false
   ai-model-routing.composer.mention-to-exact-selection:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 1588ae8feecbfe893795d7b358c3a58f30c824fde2baa790a137f770891ad24c
     direct_tests:
     - &id4257
@@ -33548,7 +33548,7 @@ assertions:
         - *id4267
     current_direct_proof: false
   ai-model-routing.unavailable.notify-reset-auto:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: e5884209155afd87aa5d33e3d413d6164018ecce677676b5d9effbbcab90647f
     direct_tests:
     - &id4268
@@ -33652,7 +33652,7 @@ assertions:
         - *id4279
     current_direct_proof: false
   ai-model-routing.settings.hierarchy-canonical:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: 9eef3e7b733a196ce48bcb005bdf34a5d41ffba3daf26e01e3c9a6921ab32c5a
     direct_tests:
     - &id4285
@@ -33745,7 +33745,7 @@ assertions:
         - *id4288
     current_direct_proof: false
   ai-model-routing.composer.responsive-actions:
-    specification: feature.ai-model-routing@14
+    specification: feature.ai-model-routing@15
     fingerprint: cde79da48264deaf3f06d90a3d15e897b3f0aac4a69b42a91fe93b4cf23a84a6
     direct_tests:
     - &id4292
@@ -33814,9 +33814,17 @@ assertions:
         - *id4295
         supporting_tests: []
     current_direct_proof: false
+  ai-model-routing.hosting.explicit-eu-host:
+    specification: feature.ai-model-routing@15
+    fingerprint: c7781d6ec4639a6d7036bb622cad69fb1e99c68b1c4ffe70a0382a234bdcfc32
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
   ai-model-routing.surface.semantic-parity:
-    specification: feature.ai-model-routing@14
-    fingerprint: 898de7ba7d841ed75f370594bfb3b6573de18d92a1b37170de16875d0d3b1e79
+    specification: feature.ai-model-routing@15
+    fingerprint: e78348f35e33db79360d53d8b6879b252d5bb2c46f0815e9c3ad582085c06a93
     direct_tests:
     - &id4298
       path: backend/tests/test_openai_compatible_api_contract.py
