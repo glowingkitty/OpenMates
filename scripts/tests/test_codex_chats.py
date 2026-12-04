@@ -312,6 +312,27 @@ def test_chats_started_directly_in_codex_are_adopted(home):
 
 
 # contract-test: tooling
+def test_app_chat_without_a_thread_name_is_titled_by_its_first_typed_prompt(home):
+    """01a23d1d (2026-12-03): the Codex remote logs the prompt only as a user-role response item,
+    after injected AGENTS.md and environment blocks; the chat was listed as "Codex chat 01a23d1d"."""
+    path = _native_rollout(home, THREAD)
+    rows = [json.loads(line) for line in path.read_text().splitlines()][:1]
+
+    def user(text):
+        return {"type": "response_item", "payload": {"type": "message", "role": "user",
+                                                     "content": [{"type": "input_text", "text": text}]}}
+
+    rows += [user("# AGENTS.md instructions for /srv/example-project"), user("<environment_context>x</environment_context>"),
+             user("Resume the interrupted chats and add QR scanning")]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    codex_chats.save({**codex_chats.new_record("Codex chat 0aaaaaaa", codex_chats.DEFAULT_MODEL, codex_chats.MAX_EFFORT,
+                                               "/srv/example-project", False),
+                      "chat_id": THREAD, "thread_id": THREAD, "adopted": True, "transport": "app-server"})
+    assert codex_chats.adopt_native_threads() == []
+    assert codex_chats.load(THREAD)["title"] == "Resume the interrupted chats and add QR scanning"
+
+
+# contract-test: tooling
 def test_app_server_thread_gets_a_turn_or_a_steer(home, monkeypatch):
     import codex_rpc
 

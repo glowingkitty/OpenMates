@@ -202,13 +202,31 @@ def thread_names() -> dict[str, str]:
     return names
 
 
+ADOPTED_PLACEHOLDER = "Codex chat "
+# Context Codex injects as user-role input before the owner's own words (rollout response items).
+INJECTED_INPUT = ("# AGENTS.md instructions", "<")
+
+
 def _first_prompt(path: Path) -> str:
-    """The first typed prompt of a rollout (a title for a chat Codex has not named)."""
+    """The first typed prompt of a rollout (a title for a chat Codex has not named).
+
+    Terminal chats log it as a `user_message` event; chats from the ChatGPT app's Codex remote
+    only as a user-role `response_item` (01a23d1d, 2026-12-03), after the injected AGENTS.md and
+    environment blocks, which are skipped."""
     for item in _rollout_lines(path):
         payload = item.get("payload") or {}
-        if item.get("type") == "event_msg" and isinstance(payload, dict) and payload.get("type") == "user_message":
-            text = " ".join(str(payload.get("message") or "").split())
-            if text:
+        if not isinstance(payload, dict):
+            continue
+        if item.get("type") == "event_msg" and payload.get("type") == "user_message":
+            texts = [str(payload.get("message") or "")]
+        elif item.get("type") == "response_item" and payload.get("role") == "user":
+            texts = [str(part.get("text") or "") for part in payload.get("content") or []
+                     if isinstance(part, dict) and part.get("type") == "input_text"]
+        else:
+            continue
+        for text in texts:
+            text = " ".join(text.split())
+            if text and not text.startswith(INJECTED_INPUT):
                 return text[:ADOPTED_TITLE_MAX]
     return ""
 
@@ -237,10 +255,13 @@ def adopt_native_threads(now: float | None = None, max_age_days: float = 14.0) -
             continue
         thread_id = found.group(1)
         if (record := known.get(thread_id)) is not None:
-            name = names.get(thread_id)
-            if record.get("adopted") and name and record.get("title") != name:
-                record["title"] = name
-                save(record)
+            if record.get("adopted"):
+                name = names.get(thread_id)
+                if not name and str(record.get("title") or "").startswith(ADOPTED_PLACEHOLDER):
+                    name = _first_prompt(path)
+                if name and record.get("title") != name:
+                    record["title"] = name
+                    save(record)
             continue
         try:
             with path.open(encoding="utf-8", errors="replace") as handle:
@@ -253,7 +274,7 @@ def adopt_native_threads(now: float | None = None, max_age_days: float = 14.0) -
         cwd = meta.get("cwd")
         if meta.get("originator") in NOT_CHATS or not isinstance(cwd, str) or not Path(cwd).is_absolute():
             continue
-        title = names.get(thread_id) or _first_prompt(path) or f"Codex chat {thread_id[:8]}"
+        title = names.get(thread_id) or _first_prompt(path) or f"{ADOPTED_PLACEHOLDER}{thread_id[:8]}"
         record = new_record(title, DEFAULT_MODEL, MAX_EFFORT, cwd, False)
         record.update(chat_id=thread_id, thread_id=thread_id, started_at=meta.get("timestamp") or record["started_at"],
                       adopted=True, origin=str(meta.get("originator") or ""),
