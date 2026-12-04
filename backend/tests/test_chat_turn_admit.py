@@ -189,6 +189,39 @@ async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
     assert "project_focus" not in dispatch.await_args.kwargs["payload"]
 
 
+# contract-test: supporting surface=rest_api assertions=projects.focus.default-owned,chats.message.identity-idempotent
+@pytest.mark.asyncio
+async def test_saved_edit_with_predecessor_carries_no_confirmed_focus(admission, monkeypatch):
+    from backend.core.api.app.services import client_context_continuation, project_sandbox_service
+
+    args, preflight, dispatch = admission
+    payload = args["payload"]
+    predecessor = "66666666-6666-4666-8666-666666666666"
+    payload["expected_messages_v"] = 2
+    args["cache_service"].get_active_ai_task.return_value = predecessor
+    request = payload["inference_request"]
+    request.update(client_context_pending=True, client_context_request_id="55555555-5555-4555-8555-555555555555")
+    request["message"].update(content='Change the heading in index.html to "Meal plan".', role="user", chat_has_title=True)
+    live_focus = AsyncMock()
+    prewarm = AsyncMock()
+    monkeypatch.setattr(handler, "ProjectWriteAuthorizationService", lambda *args: SimpleNamespace(get_active_focus=live_focus))
+    monkeypatch.setattr(client_context_continuation, "register_client_context", AsyncMock(return_value="server-binding"))
+    monkeypatch.setattr(project_sandbox_service, "prewarm_admitted_project_edit", prewarm)
+
+    async def commit(**kwargs):
+        assert kwargs["server_queued_after_task_id"] == predecessor
+        record = {"preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "state": "PREPARED"}
+        record["client_context_binding_ref"] = await kwargs["atomic_before_ack"](record)
+        assert "project_focus" not in record
+        return record
+
+    preflight.side_effect = commit
+    await handler.handle_chat_turn_admit(**args)
+    assert "project_focus" not in dispatch.await_args.kwargs["payload"]
+    live_focus.assert_not_awaited()
+    prewarm.assert_not_awaited()
+
+
 # contract-test: supporting surface=rest_api assertions=projects.focus.mention-activation,chats.message.identity-idempotent
 @pytest.mark.asyncio
 async def test_replayed_project_turn_does_not_restore_deactivated_focus(admission, monkeypatch):

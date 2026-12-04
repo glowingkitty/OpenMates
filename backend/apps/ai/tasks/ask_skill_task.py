@@ -3751,7 +3751,11 @@ async def _async_process_ai_skill_ask_task(
                 logger.error(f"[Task ID: {task_id}] CacheService instance is not available. Cannot proceed with preprocessing credit check.")
                 raise RuntimeError("CacheService not available for preprocessing.")
 
-            from backend.apps.ai.processing.project_edit_prefetch import WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path
+            from backend.apps.ai.processing.project_edit_prefetch import (
+                WARM_EDIT_ROUTING_FIELDS, closed_warm_target_path, prepare_warm_named_read, warm_project_edit_path,
+            )
+
+            attach_task = None
 
             if warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)):
                 from backend.core.api.app.services.project_sandbox_service import ProjectSandboxService
@@ -3770,6 +3774,16 @@ async def _async_process_ai_skill_ask_task(
                 cache_service=cache_service_instance, request=request_data, phase="routing",
                 encryption_service=encryption_service_instance,
             )
+
+            if attach_task is not None:
+                admitted_focus = request_data.active_project_focus
+                target_path = closed_warm_target_path(request_data, admitted_focus)
+                if target_path:
+                    early_read = asyncio.create_task(prepare_warm_named_read(
+                        request_data, admitted_focus, target_path, attach_task, sandbox,
+                    ))
+                    request_data._project_warm_read = early_read
+                    _owned_metadata_tasks.get().append(early_read)
 
             # Build the preprocessing stream channel so the preprocessor can emit real-time step events.
             # Channel format: preprocessing_stream::{user_id_hash}

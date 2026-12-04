@@ -137,18 +137,11 @@ class ProjectSandboxService:
         if not 0 < max_lifetime_seconds <= OPT_IN_MAX_LIFETIME_SECONDS:
             raise ValueError("max_lifetime_seconds must be between 1 and 86400")
         record_key = sandbox_record_key(user_id, chat_id, project_id)
-        record = None
-        if prepared_attach and prepared_attach.record_key == record_key and time.monotonic() - prepared_attach.ready_at <= 8:
-            current = _clean_record(await self.cache.get(record_key))
-            if (current and current.get("team_id") == team_id and not current.get("startup_pending")
-                    and current["sandbox_id"] == prepared_attach.sandbox_id
-                    and current["job_id"] == prepared_attach.job_id
-                    and current["last_active_at"] == prepared_attach.activity_at
-                    and time.time() - current["created_at"] < current["max_lifetime_seconds"]):
-                record = current
-                client = self._client(record)
-                hello = {"has_key": True, "hydrated": prepared_attach.hydrated}
-                log_project_edit_stage(trace_id, "attach_overlapped", time.monotonic())
+        record = await self._prepared_attach_record(record_key, team_id, prepared_attach)
+        if record is not None:
+            client = self._client(record)
+            hello = {"has_key": True, "hydrated": prepared_attach.hydrated}
+            log_project_edit_stage(trace_id, "attach_overlapped", time.monotonic())
         if record is None:
             record, client, hello = await self._attached(user_id, chat_id, project_id, trace_id)
         near_idle = bool(record and record.get("checkpoint_format") == 1
@@ -242,6 +235,30 @@ class ProjectSandboxService:
                                         None, activation_id, item_limit=BACKGROUND_HYDRATION_ITEM_LIMIT)
         except (LockError, TimeoutError, ProjectSandboxError, ProjectSandboxUnavailable, HTTPException) as exc:
             logger.info("Project background hydration ended early (%s)", type(exc).__name__)
+
+    async def _prepared_attach_record(
+        self, record_key: str, team_id: str | None, prepared: PreparedProjectSandboxAttach | None,
+    ) -> dict | None:
+        if prepared is None or prepared.record_key != record_key or time.monotonic() - prepared.ready_at > 8:
+            return None
+        record = _clean_record(await self.cache.get(record_key))
+        if (not record or record.get("team_id") != team_id or record.get("startup_pending")
+                or record["sandbox_id"] != prepared.sandbox_id or record["job_id"] != prepared.job_id
+                or record["last_active_at"] != prepared.activity_at
+                or time.time() - record["created_at"] >= record["max_lifetime_seconds"]):
+            return None
+        return record
+
+    async def warm_only_client(
+        self, *, user_id: str, chat_id: str, project_id: str, prepared: PreparedProjectSandboxAttach,
+    ) -> ProjectSandboxClient | None:
+        """Reuse only an unchanged, already-keyed Personal sandbox ahead of the normal operation."""
+        key = sandbox_record_key(user_id, chat_id, project_id)
+        record = await self._prepared_attach_record(key, None, prepared)
+        if not record or (record.get("checkpoint_format") == 1
+                          and time.time() - record["last_active_at"] >= CHECKPOINT_IDLE_SECONDS - CHECKPOINT_REAPER_MARGIN_SECONDS):
+            return None
+        return self._client(record)
 
     async def prepare_warm_attach(
         self, *, user_id: str, chat_id: str, project_id: str, trace_id: str | None = None,

@@ -1,5 +1,6 @@
 """A named edit seeds one transient, authorized Project read before inference."""
 
+import asyncio
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -143,6 +144,90 @@ async def test_prefetch_omits_incomplete_result():
     )
     assert not result
     assert history == [{"role": "user", "content": text}]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first,projects.focus.default-owned
+@pytest.mark.anyio
+@pytest.mark.parametrize("change", ["unchanged", "head", "activation", "broad_routing", "policy_dependency", "already_loaded"])
+async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_checks(monkeypatch, change):
+    from backend.apps.ai.processing import project_edit_prefetch as prefetch
+    from backend.core.api.app.routes import embeds_api
+
+    focus = {
+        "project_id": "project", "focus_id": "focus", "activation_id": "activation",
+        "instruction_revision": "settings-revision", "team_id": None,
+    }
+    text = 'Change the heading in index.html to "Meal plan".'
+    request = SimpleNamespace(
+        user_id="owner", chat_id="chat", message_id="turn", chat_has_title=True,
+        current_user_content=text, active_project_focus=focus,
+        recovery_task_id="task", recovery_preflight_id="turn",
+        client_capabilities=["project_file_jobs"],
+        admission_context={"active_project_id": "project", "active_project_activation_id": "activation"},
+        _client_context_routing_loaded=True, project_focus_candidates=[],
+    )
+    request.model_dump = lambda *, include: {key: value for key, value in vars(request).items() if key in include}
+    live = AsyncMock(return_value=focus)
+    monkeypatch.setattr(prefetch, "ProjectWriteAuthorizationService", lambda *_args: SimpleNamespace(get_active_focus=live))
+    monkeypatch.setattr(prefetch, "sandbox_applies_to_project", AsyncMock(return_value=True))
+    project_api = SimpleNamespace(list_sources=AsyncMock(return_value=[]),
+                                  list_items=AsyncMock(return_value=[{"id": "link", "encrypted_metadata": "opaque"}]))
+    head = {"embed": {"embed_id": "file", "version_number": 2, "encrypted_content": "ciphertext"}}
+    load = AsyncMock(return_value=head)
+    monkeypatch.setattr(embeds_api, "build_project_embed_head", load)
+    plan = {"scoped": True, "embed_ids": ["file"], "search_policy_ids": []}
+    if change == "policy_dependency":
+        plan["search_policy_ids"] = ["permissions"]
+    if change == "already_loaded":
+        plan["embed_ids"] = []
+    response = {"result": {"path": "index.html", "content": "old", "embed_id": "file",
+                          "expected_base": "e" * 64, "truncated": False, "revision": 2}}
+    call = AsyncMock(side_effect=[plan, response] if change == "already_loaded" else [plan, {"failed": []}, response])
+    service = SimpleNamespace(cache=object(), directus=SimpleNamespace(project=project_api),
+                              warm_only_client=AsyncMock(return_value=SimpleNamespace(call=call)))
+    monkeypatch.setattr(prefetch, "ProjectSandboxService", lambda *_args, **_kwargs: service)
+    attach = asyncio.get_running_loop().create_future()
+    attach.set_result(object())
+
+    if change == "broad_routing":
+        request.project_focus_candidates = [{"project_id": "candidate"}]
+    staged = await prefetch.prepare_warm_named_read(request, focus, "index.html", attach, service)
+    if change == "broad_routing":
+        assert staged is None
+        call.assert_not_awaited()
+        return
+    if change == "policy_dependency":
+        assert staged is None
+        assert [entry.args[0] for entry in call.await_args_list] == ["/v1/file-ids"]
+        load.assert_not_awaited()
+        return
+    assert staged is not None
+    expected_paths = ["/v1/file-ids", "/v1/op"] if change == "already_loaded" else ["/v1/file-ids", "/v1/sync-in", "/v1/op"]
+    assert [entry.args[0] for entry in call.await_args_list] == expected_paths
+    if change == "head":
+        load.return_value = {"embed": {**head["embed"], "version_number": 3}}
+    elif change == "activation":
+        live.return_value = {**focus, "activation_id": "different-activation"}
+    request._project_warm_read = asyncio.get_running_loop().create_future()
+    request._project_warm_read.set_result(staged)
+    ordinary = AsyncMock(return_value={
+        "status": "completed", "path": "index.html", "content": "fresh",
+        "expected_base": "f" * 64, "truncated": False,
+    })
+    history = [{"role": "user", "content": text}]
+
+    result = await prefetch_named_edit(
+        history=history, request_data=request, focus=focus, cache_service=None, directus_service=None,
+        secrets_manager=None, log_prefix="Project test", executor=ordinary,
+    )
+    assert result is not None
+    assert request._project_warm_read is None
+    if change in {"unchanged", "already_loaded"}:
+        ordinary.assert_not_awaited()
+        assert result.content == "old"
+    else:
+        ordinary.assert_awaited_once()
+        assert result.content == "fresh"
 
 
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs

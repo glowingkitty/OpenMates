@@ -235,6 +235,28 @@ async def test_prepared_hello_reuses_only_an_unchanged_warm_sandbox(world):
     assert [path for path, _ in world.calls] == ["/v1/hello"]
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_early_warm_client_never_starts_or_regrants_an_unusable_sandbox(world):
+    service, cache = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    scope = {key: value for key, value in KWARGS.items() if key != "team_id"}
+    await service.ensure_ready(**KWARGS)
+    attach = await service.prepare_warm_attach(**scope)
+    assert attach is not None
+    world.calls.clear()
+    assert await service.warm_only_client(**scope, prepared=attach) is not None
+
+    key = svc.sandbox_record_key(KWARGS["user_id"], KWARGS["chat_id"], KWARGS["project_id"])
+    record = await cache.get(key)
+    for change in ({"job_id": "superseded"}, {"startup_pending": True}, {"last_active_at": 1.0}):
+        await cache.set(key, {**record, **change})
+        assert await service.warm_only_client(**scope, prepared=attach) is None
+    await cache.delete(key)
+    assert await service.warm_only_client(**scope, prepared=attach) is None
+    assert world.created == 1
+    assert not world.calls
+
+
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
 @pytest.mark.asyncio
 async def test_live_sandbox_does_not_renew_provider_lease_for_each_file_call(world, monkeypatch):

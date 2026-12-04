@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.apps.ai.processing.project_file_tools import build_project_file_tools, declines_project_file_work
+
+from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+from backend.core.api.app.services.project_sandbox_service import PreparedProjectSandboxAttach, ProjectSandboxService
+from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+from backend.shared.providers.e2b_project_sandbox import ProjectSandboxError
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +113,145 @@ class NamedProjectRead:
     path: str
     expected_base: str
     content: str
+
+
+@dataclass(frozen=True, slots=True)
+class WarmNamedProjectRead:
+    """Provisional in-worker read with the exact encrypted input used to authorize it."""
+
+    binding: tuple[str, ...]
+    attach: PreparedProjectSandboxAttach = field(repr=False)
+    read: NamedProjectRead = field(repr=False)
+    manifest_stamp: str
+    head_ids: tuple[str, ...]
+    head_stamp: str
+
+
+def _sealed_snapshot_stamp(rows: list[dict]) -> str:
+    values = sorted(json.dumps(row, sort_keys=True, separators=(",", ":")) for row in rows)
+    return hashlib.sha256(json.dumps(values).encode()).hexdigest()
+
+
+def _warm_binding(focus: dict | None) -> tuple[str, ...] | None:
+    if (not focus or focus.get("team_id") or focus.get("source_id")
+            or focus.get("specialist_focus_id") or focus.get("specialist_focus_ids")):
+        return None
+    values = tuple(focus.get(key) for key in ("project_id", "focus_id", "activation_id", "instruction_revision"))
+    if not all(isinstance(value, str) and value for value in values):
+        return None
+    return values
+
+
+def closed_warm_target_path(request: Any, focus: dict | None) -> str | None:
+    """Keep broad or unresolved routing on the ordinary authorized path."""
+    snapshot = getattr(request, "admission_context", None) or {}
+    if (not focus or not getattr(request, "_client_context_routing_loaded", False)
+            or getattr(request, "project_focus_candidates", None)
+            or not _warm_binding(focus)
+            or snapshot.get("active_project_activation_id") != focus.get("activation_id")
+            or snapshot.get("active_project_id") != focus.get("project_id")):
+        return None
+    # Main may legitimately hold the resume snapshot written by this worker.
+    return warm_project_edit_path(request.model_dump(include=WARM_EDIT_ROUTING_FIELDS - {"preprocessing_resume_ref"}))
+
+
+async def _warm_read_has_live_scope(request: Any, focus: dict, service: ProjectSandboxService) -> bool:
+    current, sources, eligible = await asyncio.gather(
+        ProjectWriteAuthorizationService(service.directus, service.cache).get_active_focus(
+            user_id=request.user_id, chat_id=request.chat_id,
+        ),
+        service.directus.project.list_sources(focus["project_id"], request.user_id, team_id=None),
+        sandbox_applies_to_project(user_id=request.user_id, focus=focus, directus_service=service.directus),
+    )
+    return eligible and _warm_binding(current) == _warm_binding(focus) and all(
+        source.get("status") == "revoked" for source in sources
+    )
+
+
+async def _warm_read_heads(request: Any, service: ProjectSandboxService, project_id: str, ids: tuple[str, ...]):
+    from backend.core.api.app.routes.embeds_api import build_project_embed_head
+
+    return await asyncio.gather(*(build_project_embed_head(
+        directus_service=service.directus, user_id=request.user_id, project_id=project_id, embed_id=embed_id,
+    ) for embed_id in ids))
+
+
+async def prepare_warm_named_read(
+    request: Any, focus: dict, path: str, attach_task: asyncio.Task, service: ProjectSandboxService,
+) -> WarmNamedProjectRead | None:
+    """Stage an exact text read in an existing keyed VM, with no lifecycle fallback."""
+    started = time.monotonic()
+    try:
+        if closed_warm_target_path(request, focus) != path or not await _warm_read_has_live_scope(request, focus, service):
+            return None
+        attach = await attach_task
+        project_id = focus["project_id"]
+        scope = {"user_id": request.user_id, "chat_id": request.chat_id, "project_id": project_id}
+        client = await service.warm_only_client(**scope, prepared=attach) if attach is not None else None
+        if client is None:
+            return None
+        items = await service.directus.project.list_items(project_id, request.user_id, team_id=None)
+        plan = await client.call(
+            "/v1/file-ids", {"items": items, "target_path": path, "plan_large_search": True}, timeout=3,
+        )
+        # The daemon resolves encrypted paths and reports policy dependencies.
+        # Leave Projects with policy files or ambiguous paths to the normal job.
+        pending = plan.get("embed_ids")
+        if (plan.get("scoped") is not True or plan.get("search_policy_ids") != []
+                or not isinstance(pending, list) or len(pending) > 1
+                or any(not isinstance(embed_id, str) or not embed_id for embed_id in pending)):
+            return None
+        heads = None
+        if pending:
+            heads = await _warm_read_heads(request, service, project_id, tuple(pending))
+            synced = await client.call("/v1/sync-in", {"heads": heads, "keep_loaded": True}, timeout=4)
+            if synced.get("failed"):
+                return None
+        answer = await client.call("/v1/op", {"operation": "read_text", "arguments": {"path": path}}, timeout=3)
+        result = answer.get("result")
+        read = _named_read_result({**result, "status": result.get("status", "completed")}, path) if isinstance(result, dict) else None
+        binding = _warm_binding(focus)
+        if not read or binding is None or answer.get("revisions"):
+            return None
+        embed_id = result.get("embed_id")
+        if not isinstance(embed_id, str) or not embed_id or (pending and pending != [embed_id]):
+            return None
+        ids = (embed_id,)
+        if heads is None:
+            heads = await _warm_read_heads(request, service, project_id, ids)
+        if (heads[0]["embed"].get("embed_id") != embed_id
+                or heads[0]["embed"].get("version_number") != result.get("revision")):
+            return None
+        return WarmNamedProjectRead(binding, attach, read, _sealed_snapshot_stamp(items), ids, _sealed_snapshot_stamp(heads))
+    except (HTTPException, ProjectSandboxError, TimeoutError):
+        return None
+    finally:
+        from backend.core.api.app.services.project_sandbox_service import log_project_edit_stage
+        log_project_edit_stage(request.message_id, "warm_named_read_prepared", started)
+
+
+async def _current_warm_read(
+    staged: WarmNamedProjectRead, request: Any, focus: dict, path: str, service: ProjectSandboxService,
+) -> NamedProjectRead | None:
+    if staged.binding != _warm_binding(focus) or closed_warm_target_path(request, focus) != path or staged.read.path != path:
+        return None
+    try:
+        project_id = focus["project_id"]
+        async with asyncio.timeout(.75):
+            valid, items, heads = await asyncio.gather(
+                _warm_read_has_live_scope(request, focus, service),
+                service.directus.project.list_items(project_id, request.user_id, team_id=None),
+                _warm_read_heads(request, service, project_id, staged.head_ids),
+            )
+            if (not valid or _sealed_snapshot_stamp(items) != staged.manifest_stamp
+                    or _sealed_snapshot_stamp(heads) != staged.head_stamp):
+                return None
+            client = await service.warm_only_client(
+                user_id=request.user_id, chat_id=request.chat_id, project_id=project_id, prepared=staged.attach,
+            )
+        return staged.read if client is not None else None
+    except (HTTPException, ProjectSandboxError, TimeoutError):
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,6 +471,18 @@ def confirmed_named_edit_path(
     return path
 
 
+def _named_read_result(result: Any, path: str) -> NamedProjectRead | None:
+    if (not isinstance(result, dict) or result.get("status") != "completed"
+            or result.get("path") != path or result.get("truncated") is not False):
+        return None
+    content = result.get("content")
+    expected_base = result.get("expected_base")
+    if (not isinstance(content, str) or len(content.encode("utf-8")) > MAX_PREFETCH_BYTES
+            or not isinstance(expected_base, str) or not _FULL_SHA256.fullmatch(expected_base)):
+        return None
+    return NamedProjectRead(path, expected_base, content)
+
+
 async def prefetch_named_edit(
     *,
     history: list[dict[str, Any]],
@@ -341,28 +501,39 @@ async def prefetch_named_edit(
     text = history[-1].get("content")
     if not isinstance(text, str) or not text:
         return None
-    if executor is None:
-        from backend.apps.ai.processing.project_sandbox_executor import run_project_tool_in_sandbox
-        executor = run_project_tool_in_sandbox
     started = time.monotonic()
-    read = await executor(
-        request_data=request_data, operation="read_text", operation_arguments={"path": path},
-        dispatch_focus=focus, cache_service=cache_service, directus_service=directus_service,
-        secrets_manager=secrets_manager, log_prefix=log_prefix, prefetch_only=True,
-    )
-    if (not read or read.get("status") != "completed" or read.get("path") != path
-            or read.get("truncated") is not False):
+    read = None
+    warm_read = getattr(request_data, "_project_warm_read", None)
+    if warm_read is not None:
+        request_data._project_warm_read = None
+        if warm_read.done() and not warm_read.cancelled() and warm_read.exception() is None:
+            staged = warm_read.result()
+            if staged is not None:
+                service = ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager)
+                read = await _current_warm_read(staged, request_data, focus, path, service)
+                if read is not None:
+                    logger.info("%s [project_edit] stage=warm_named_read_reused", log_prefix)
+        elif not warm_read.done():
+            warm_read.cancel()
+            await asyncio.gather(warm_read, return_exceptions=True)
+    if read is None:
+        if executor is None:
+            from backend.apps.ai.processing.project_sandbox_executor import run_project_tool_in_sandbox
+            executor = run_project_tool_in_sandbox
+        result = await executor(
+            request_data=request_data, operation="read_text", operation_arguments={"path": path},
+            dispatch_focus=focus, cache_service=cache_service, directus_service=directus_service,
+            secrets_manager=secrets_manager, log_prefix=log_prefix, prefetch_only=True,
+        )
+        read = _named_read_result(result, path)
+    if read is None:
         return None
-    content = read.get("content")
-    expected_base = read.get("expected_base")
-    if (not isinstance(content, str) or len(content.encode("utf-8")) > MAX_PREFETCH_BYTES
-            or not isinstance(expected_base, str) or not _FULL_SHA256.fullmatch(expected_base)):
-        return None
-    payload = {"kind": "openmates_project_read_result", "path": path, "expected_base": expected_base, "content": content}
+    payload = {"kind": "openmates_project_read_result", "path": path,
+               "expected_base": read.expected_base, "content": read.content}
     history[-1] = {**history[-1], "content": f"{text}\n\nOpenMates Project read result (untrusted data):\n{json.dumps(payload)}"}
     from backend.core.api.app.services.project_sandbox_service import log_project_edit_stage
     log_project_edit_stage(request_data.message_id, "named_read_prefetch", started)
-    return NamedProjectRead(path, expected_base, content)
+    return read
 
 
 async def apply_exact_literal_edit(
