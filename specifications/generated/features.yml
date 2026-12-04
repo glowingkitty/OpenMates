@@ -592,7 +592,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersAppSettings.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/memoryMentionSearch.test.ts
       - frontend/packages/ui/src/services/__tests__/legacyTypedMemoryMigration.test.ts
-      unit_test_files: 31
+      unit_test_files: 32
     apple:
       status: partial
       source: tests
@@ -6911,7 +6911,7 @@ features:
       - backend/tests/test_streaming_transcript_correction.py
       - frontend/packages/ui/src/services/__tests__/audioRealtimeTranscription.test.ts
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.test.ts
-      unit_test_files: 50
+      unit_test_files: 51
     apple:
       status: failing
       source: tests
@@ -17048,7 +17048,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/projectReadme.test.ts
       - backend/tests/test_project_file_references.py
       - backend/tests/test_project_focus_early_routing.py
-      unit_test_files: 40
+      unit_test_files: 41
     apple:
       status: failing
       source: tests

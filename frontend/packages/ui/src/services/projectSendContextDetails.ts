@@ -52,6 +52,16 @@ export async function observeSelectionDetailsStage<T>(
 	}
 }
 
+/** Only clear the Project document collectors when every possible path is an ordinary root filename. */
+function hasOnlyOrdinaryRootFiles(confirmed: PreparedPersonalProjectInventory): boolean {
+	return confirmed.contents.folders.length === 0 && confirmed.contents.items.every(({ metadata, displayName }) =>
+		[metadata.path, metadata.display_path, metadata.file_path, metadata.filename, displayName].every(value =>
+			value === null || value === undefined || value === ''
+			|| (typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._ -]*$/.test(value)),
+		)
+	);
+}
+
 export async function collectProjectSendContextDetails(
 	chatId: string,
 	text: string,
@@ -73,14 +83,18 @@ export async function collectProjectSendContextDetails(
 	void sharedFocus.catch(() => undefined);
 	const initialFocus = async () => isCurrent() ? await sharedFocus : null;
 	const inventory = createProjectSendInventory(chatId, confirmed);
+	const noProjectDocuments = !!confirmed && hasOnlyOrdinaryRootFiles(confirmed);
+	if (noProjectDocuments) recordPhase('selection_details_confirmed_root_inventory');
 	const memoryDocuments = observeSelectionDetailsStage(recordPhase, 'memory_documents',
-		collectCustomRuleDocuments({ chatId, initialFocus, inventory }),
+		noProjectDocuments ? Promise.resolve([]) : collectCustomRuleDocuments({ chatId, initialFocus, inventory }),
 	);
+	const emptyGuidance: Awaited<ReturnType<typeof context.collectProjectGuidanceForRequest>> = [[], [], []];
 	const [memoryDocs, memoryCatalog, [focusCatalog, focusDocs, projectDocs], designSource] = await Promise.all([
 		memoryDocuments,
 		observeSelectionDetailsStage(recordPhase, 'memory_catalog', collectMemoryCatalogForSend(memoryDocuments)),
 		observeSelectionDetailsStage(recordPhase, 'project_guidance',
-			context.collectProjectGuidanceForRequest({ chatId, text, initialFocus, inventory }),
+			noProjectDocuments ? Promise.resolve(emptyGuidance)
+				: context.collectProjectGuidanceForRequest({ chatId, text, initialFocus, inventory }),
 		),
 		observeSelectionDetailsStage(recordPhase, 'design_source', collectDesignSource(text, chatId)),
 	]);
