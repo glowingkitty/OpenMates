@@ -6291,32 +6291,37 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         followUpSuggestionsKey !== dismissedFollowUpSuggestionsKey
     );
 
+    // Key display refreshes to Focus and key changes, not unrelated chat patches.
+    const focusDisplayIdentity = $derived(JSON.stringify([
+        $authStore.isAuthenticated, $userProfile.user_id, $activeTeamId,
+        currentChat?.chat_id, currentChat?.active_focus_id, currentChat?.encrypted_active_focus_id,
+        currentChat?.key_version, currentChat?.encrypted_chat_key, currentChat?.candidate_encrypted_keys,
+    ]));
+
     async function refreshProjectFocusPresentation(chatId: string, focusId: string): Promise<void> {
+        const identity = focusDisplayIdentity;
+        const ownerEpoch = getWorkspaceCacheEpoch();
+        const isCurrent = () => focusDisplayIdentity === identity && ownerEpoch === getWorkspaceCacheEpoch()
+            && currentChat?.chat_id === chatId && activeFocusId === focusId;
+        if (!isCurrent()) return;
         const privateSpecialist = focusId.startsWith('project-focus:');
-        if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-            activeProjectFocusName = null;
-            activeSpecialistFocusName = null;
-            activeFocusProjectId = null;
-        }
+        activeProjectFocusName = null;
+        activeSpecialistFocusName = null;
+        activeFocusProjectId = null;
         let activeProjectFocus: Awaited<ReturnType<typeof getActiveProjectFocus>>;
         try {
             activeProjectFocus = await getActiveProjectFocus(chatId);
         } catch (error) {
             console.warn('[ActiveChat] Could not revalidate active Project focus:', error);
-            if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                activeProjectFocusName = null;
-            }
             return;
         }
+        if (!isCurrent()) return;
         if (!activeProjectFocus || (isProjectFocusId(focusId) && activeProjectFocus.focus_id !== focusId)
             || (privateSpecialist && (focusId.split(':')[1] !== activeProjectFocus.project_id
                 || activeProjectFocus.specialist_focus_id !== focusId))) {
-            if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                if (isProjectFocusId(focusId) || privateSpecialist) {
-                    activeChatFocusStore.clearActiveFocus(chatId);
-                    activeFocusId = null;
-                }
-                activeProjectFocusName = null;
+            if (isProjectFocusId(focusId) || privateSpecialist) {
+                activeChatFocusStore.clearActiveFocus(chatId);
+                activeFocusId = null;
             }
             return;
         }
@@ -6324,78 +6329,60 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             const project = await getProject(activeProjectFocus.project_id, {
                 teamId: activeProjectFocus.team_id,
             });
-            if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                activeProjectFocusName = project.name || 'Project';
-                activeFocusProjectId = project.project_id;
-            }
+            if (!isCurrent()) return;
+            activeProjectFocusName = project.name || 'Project';
+            activeFocusProjectId = project.project_id;
             if (privateSpecialist) {
                 const itemId = focusId.split(':')[2];
                 const { items } = await getProjectContents(project, { teamId: activeProjectFocus.team_id });
+                if (!isCurrent()) return;
                 const item = items.find((candidate) => candidate.project_item_id === itemId);
-                if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                    activeSpecialistFocusName = item
-                        ? String(item.metadata.focus_title || item.metadata.name || item.metadata.title || item.displayName || 'Focus')
-                        : 'Focus';
-                }
+                activeSpecialistFocusName = item
+                    ? String(item.metadata.focus_title || item.metadata.name || item.metadata.title || item.displayName || 'Focus')
+                    : 'Focus';
             }
         } catch (error) {
             console.warn('[ActiveChat] Could not decrypt active Project name:', error);
-            if (currentChat?.chat_id === chatId && activeFocusId === focusId) {
-                activeProjectFocusName = null;
-            }
+            if (isCurrent()) activeProjectFocusName = null;
         }
     }
 
-    // Load and refresh the active focus ID whenever the current chat changes.
-    // Uses chatMetadataCache to decrypt encrypted_active_focus_id from IndexedDB.
     $effect(() => {
-        const chatId = currentChat?.chat_id;
-        // Reset the event-guard flag when the chat identity changes so a fresh
-        // metadata load from a new chat is not erroneously suppressed by a prior
-        // activation event.
-        if (chatId !== lastLoadedChatId) {
+        const identity = focusDisplayIdentity;
+        const chat = untrack(() => currentChat);
+        const chatId = chat?.chat_id ?? null;
+        if (!chatId || chatId !== lastLoadedChatId) {
             focusPillSetByEvent = false;
             activeFocusId = null;
             activeProjectFocusName = null;
             activeSpecialistFocusName = null;
             activeFocusProjectId = null;
         }
-        if (!chatId) {
-            activeFocusId = null;
-            activeProjectFocusName = null;
-            activeSpecialistFocusName = null;
-            activeFocusProjectId = null;
-            lastLoadedChatId = null;
-            return;
-        }
-        if (currentChat?.active_focus_id) {
-            activeFocusId = currentChat.active_focus_id;
-            void refreshProjectFocusPresentation(chatId, currentChat.active_focus_id);
-            lastLoadedChatId = chatId;
-            return;
-        }
-        const loadedChatId = chatId;
         lastLoadedChatId = chatId;
-        // Read asynchronously — use the cached value if available
-        (async () => {
+        if (!chat || !chatId) return;
+        const savedFocus = untrack(() => chat.active_focus_id);
+        if (savedFocus) {
+            activeFocusId = savedFocus;
+            untrack(() => { void refreshProjectFocusPresentation(chatId, savedFocus); });
+            return;
+        }
+        const ownerEpoch = getWorkspaceCacheEpoch();
+        const canPresent = () => focusDisplayIdentity === identity && ownerEpoch === getWorkspaceCacheEpoch()
+            && !focusPillSetByEvent;
+        void (async () => {
             try {
                 const { chatMetadataCache } = await import('../services/chatMetadataCache');
-                const metadata = await chatMetadataCache.getDecryptedMetadata(currentChat!);
-                // Only update if the chat hasn't changed since we started loading
-                // AND the event handler hasn't already set a more current value.
-                if (currentChat?.chat_id === loadedChatId && !focusPillSetByEvent) {
-                    activeFocusId = metadata?.activeFocusId ?? null;
-                    if (metadata?.activeFocusId) {
-                        void refreshProjectFocusPresentation(loadedChatId, metadata.activeFocusId);
-                    } else {
-                        activeProjectFocusName = null;
-                    }
+                const metadata = await chatMetadataCache.getDecryptedMetadata(chat);
+                if (!canPresent()) return;
+                activeFocusId = metadata?.activeFocusId ?? null;
+                if (metadata?.activeFocusId) {
+                    void refreshProjectFocusPresentation(chatId, metadata.activeFocusId);
+                } else {
+                    activeProjectFocusName = null;
                 }
             } catch (e) {
                 console.warn('[ActiveChat] Could not load active focus ID:', e);
-                if (!focusPillSetByEvent) {
-                    activeFocusId = null;
-                }
+                if (canPresent()) activeFocusId = null;
             }
         })();
     });
