@@ -236,12 +236,20 @@ def track(state: dict, key: str, problem: str | None, now: float,
     return problem, not incident["alerted"] and now - incident["since"] >= after
 
 
+def alert_question(problem: str, after: float) -> str:
+    """One short question ending in its only question mark (push_decision_guard.shape_error); details stay
+    in the event log. 2026-12-04: the old text ended with "Self-healing tried: ….", so every disk alert
+    was refused and the owner learned of a 98% full disk from a stuck chat, not from this guard."""
+    short = problem.split(" (", 1)[0].split(";", 1)[0].strip()
+    if short.startswith("disk"):
+        return f"Dev {short} and automatic cleanup could not fix it; free rebuildable data by hand?"
+    waited = f" for {int(after) // 60} min" if after else ""
+    return f"Dev server is short on resources ({short[:60]}){waited}; check it now?"
+
+
 def alert(problem: str, healed: str, directory: Path, after: float = ALERT_AFTER_SECONDS,
           recommendation: str = DEFAULT_RECOMMENDATION) -> bool:
-    question = (f"The dev server is short on resources and could not fix it itself for "
-                f"{int(after) // 60} min: {problem}. Self-healing tried: {healed}.")
-    if after == 0:
-        question = f"Can you check the dev disk? {problem.split(' (', 1)[0].capitalize()}."
+    question = alert_question(problem, after)
     env = dict(os.environ, CLAUDE_CODE_SESSION_ID=ALERT_CHAT_ID, CLAUDE_CHAT_TITLE="Host resources guard")
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "agent_question.py"), "ask", "--force", "--question", question,

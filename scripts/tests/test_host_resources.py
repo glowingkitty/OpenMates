@@ -285,3 +285,17 @@ def test_every_tick_sends_queued_pushes_that_are_due(tmp_path, calls):
     res.tick(sample(3), HEALTHY, tmp_path, tmp_path, now=NOW)
     res.tick(sample(1), OVERLOADED, tmp_path, tmp_path, now=NOW + 60)
     assert calls.flushes == 2
+
+
+# contract-test: tooling
+def test_alert_question_passes_the_push_guard():
+    """2026-12-04: every disk alert was refused ("needs one clear question ending in a question mark")."""
+    import push_decision_guard
+
+    problems = ["disk 94% used, 17 GiB free (limits 83% / 10 GiB); largest growers in 24 h: rust +6.1 GB",
+                "memory PSI 40.0 > 20 (stopped 1 idle chats)"]
+    for problem in problems:
+        for after in (0, res.ALERT_AFTER_SECONDS):
+            question = res.alert_question(problem, after)
+            assert push_decision_guard.shape_error(question, "Free rebuildable data", []) == "", question
+            assert len(question) <= 120 and "GiB" in question or "memory" in question

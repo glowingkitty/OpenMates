@@ -659,29 +659,49 @@ def turn_end(chat_id: str) -> tuple[float, str, str]:
         return 0, "", ""
     try:
         changed = path.stat().st_mtime
-        with path.open("rb") as stream:
-            end = stream.seek(0, os.SEEK_END)
-            stream.seek(max(0, end - 512 * 1024))
-            if end > 512 * 1024:
-                stream.readline()
-            rows = stream.read().splitlines()
+        for line in _lines_backwards(path, BOUNDARY_SCAN_BYTES):
+            if b'"event_msg"' not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except (ValueError, UnicodeError):
+                continue
+            payload = row.get("payload") or {}
+            event = payload.get("type")
+            if event in ("user_message", "task_started"):
+                return changed, "working", ""
+            if event in ("task_complete", "turn_aborted"):
+                error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+                return changed, "idle", str(error.get("codex_error_info") or "")
     except FileNotFoundError:
         return 0, "", ""
-    for line in reversed(rows):
-        if b'"event_msg"' not in line:
-            continue
-        try:
-            row = json.loads(line)
-        except (ValueError, UnicodeError):
-            continue
-        payload = row.get("payload") or {}
-        event = payload.get("type")
-        if event in ("user_message", "task_started"):
-            return changed, "working", ""
-        if event in ("task_complete", "turn_aborted"):
-            error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
-            return changed, "idle", str(error.get("codex_error_info") or "")
     return changed, "", ""
+
+
+# A long turn with large tool outputs writes megabytes after its `task_started` (2026-12-04:
+# a busy chat had none in its last 512 KB and was listed "waiting for you" while it worked).
+BOUNDARY_SCAN_BYTES = 64 * 1024 * 1024  # bounded: the connector also counts a rollout being written as working
+_BACKWARD_CHUNK = 1024 * 1024
+
+
+def _lines_backwards(path: Path, limit: int):
+    """Complete lines of `path`, newest first, reading at most `limit` bytes from the end."""
+    with path.open("rb") as stream:
+        position = stream.seek(0, os.SEEK_END)
+        stop = max(0, position - limit)
+        tail = b""
+        while position > stop:
+            step = min(_BACKWARD_CHUNK, position - stop)
+            position -= step
+            stream.seek(position)
+            block = stream.read(step) + tail
+            lines = block.split(b"\n")
+            tail = lines[0] if position > 0 else b""
+            for line in reversed(lines[1:] if position > 0 else lines):
+                if line:
+                    yield line
+        if tail and stop == 0:
+            yield tail
 
 
 def usage_reset_at(reading: dict | None = None, now: datetime | None = None) -> float | None:

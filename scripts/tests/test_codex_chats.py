@@ -337,6 +337,28 @@ def test_app_chat_without_a_thread_name_is_titled_by_its_first_typed_prompt(home
 
 
 # contract-test: tooling
+def test_long_turn_is_working_although_its_start_is_megabytes_back(home):
+    """A turn with large tool outputs writes megabytes after task_started; the old 512 KB tail had no
+    boundary left, so the chat was listed "waiting for you" while it worked (2026-12-04)."""
+    record = codex_chats.new_record("t", "gpt-6.2-sol", "medium", "/repo", False)
+    record["thread_id"] = THREAD
+    codex_chats.save(record)
+    output = {"type": "response_item", "payload": {"type": "function_call_output", "output": "x" * 64_000}}
+    _rollout(home, [
+        {"timestamp": "2026-12-04T10:00:00.000Z", "type": "event_msg", "payload": {"type": "task_complete"}},
+        {"timestamp": "2026-12-04T10:01:00.000Z", "type": "event_msg", "payload": {"type": "task_started"}},
+        *[{"timestamp": "2026-12-04T10:02:00.000Z", **output} for _ in range(40)],
+    ])
+    assert codex_chats.turn_activity(record["chat_id"])[1] == "working"
+    _rollout(home, [
+        {"timestamp": "2026-12-04T10:01:00.000Z", "type": "event_msg", "payload": {"type": "task_started"}},
+        *[{"timestamp": "2026-12-04T10:02:00.000Z", **output} for _ in range(40)],
+        {"timestamp": "2026-12-04T10:03:00.000Z", "type": "event_msg", "payload": {"type": "task_complete"}},
+    ])
+    assert codex_chats.turn_activity(record["chat_id"])[1] == "idle"
+
+
+# contract-test: tooling
 def test_app_server_thread_gets_a_turn_or_a_steer(home, monkeypatch):
     import codex_rpc
 
