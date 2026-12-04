@@ -3403,9 +3403,21 @@ async def handle_preprocessing(
         await before_related_summary_read()
         related_summary_hook_completed = True
     from backend.apps.ai.processing.agentic_context import private_focus_candidates
+    discover_workflows = (decision_model and not simple_context_fast_path
+                          and (request_data.user_preferences or {}).get("workflow_ai") is not True)
+    project_catalog = workflow_catalog = None
+    if warm_project_edit and discover_workflows:
+        from backend.apps.ai.processing.context_preselection import discover_warm_project_metadata
+        project_catalog, workflow_catalog = await discover_warm_project_metadata(
+            request_data, directus_service, cache_service, log_prefix,
+        )
     if not simple_context_fast_path:
         try:
-            for candidate in await private_focus_candidates(request_data, directus_service, cache_service):
+            if project_catalog is None:
+                project_catalog = await private_focus_candidates(request_data, directus_service, cache_service)
+            if isinstance(project_catalog, BaseException):
+                raise project_catalog
+            for candidate in project_catalog:
                 available_focus_mode_ids.append(candidate["id"])
                 available_focus_modes_list.append(
                     f"{candidate['id']}: {candidate['title']}. {candidate['summary']} "
@@ -3458,9 +3470,14 @@ async def handle_preprocessing(
                 related_work_candidates = [row.as_context() for row in candidates]
                 related_discovery_complete = True
     initial_workflow_metadata: List[Dict[str, Any]] = []
-    if decision_model and not simple_context_fast_path and (request_data.user_preferences or {}).get("workflow_ai") is not True:
+    if discover_workflows:
         from backend.apps.ai.processing.context_preselection import discover_rule_metadata, discover_workflow_metadata
-        initial_workflow_metadata = await discover_workflow_metadata(request_data, cache_service)
+        if isinstance(workflow_catalog, BaseException):
+            raise workflow_catalog
+        initial_workflow_metadata = (
+            workflow_catalog if workflow_catalog is not None
+            else await discover_workflow_metadata(request_data, cache_service)
+        )
     llm_call_result: Optional[LLMPreprocessingCallResult] = None
     if simple_context_fast_path:
         try:

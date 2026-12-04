@@ -364,7 +364,7 @@ features:
       - backend/tests/test_preprocessor_jev.py
       - backend/tests/test_preprocessor.py
       - backend/tests/test_main_factual_prompt.py
-      unit_test_files: 32
+      unit_test_files: 33
     sdk_npm:
       status: implemented
       source: intent
