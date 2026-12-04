@@ -54,6 +54,9 @@ final class WatchPairLoginState: ObservableObject {
     var pollTask: Task<Void, Never>?
     var fallbackTask: Task<Void, Never>?
     var completionTask: Task<Void, Never>?
+    var phoneRequestRetryTask: Task<Void, Never>?
+    var phoneRequestAttempts = 0
+    var phoneRequestAcknowledged = false
     var isActive = true
 
     deinit {
@@ -61,6 +64,7 @@ final class WatchPairLoginState: ObservableObject {
         pollTask?.cancel()
         fallbackTask?.cancel()
         completionTask?.cancel()
+        phoneRequestRetryTask?.cancel()
     }
 
     func failCompletion(_ error: Error) {
@@ -77,7 +81,9 @@ final class WatchPairLoginState: ObservableObject {
         isActive = false
         attemptState.invalidate()
         initiationTask?.cancel(); pollTask?.cancel(); fallbackTask?.cancel(); completionTask?.cancel()
+        phoneRequestRetryTask?.cancel()
         initiationTask = nil; pollTask = nil; fallbackTask = nil; completionTask = nil
+        phoneRequestRetryTask = nil
         let issued = token.flatMap { token in activeTokenServerProfile.map { (token, $0) } }
         token = nil; activeTokenServerProfile = nil; pairURLString = nil
         pin = ""; phonePINAccepted = false; isSubmitting = false
@@ -92,9 +98,13 @@ final class WatchPairLoginState: ObservableObject {
         initiationTask?.cancel()
         pollTask?.cancel()
         fallbackTask?.cancel()
+        phoneRequestRetryTask?.cancel()
         initiationTask = nil
         pollTask = nil
         fallbackTask = nil
+        phoneRequestRetryTask = nil
+        phoneRequestAttempts = 0
+        phoneRequestAcknowledged = false
         token = nil
         activeTokenServerProfile = nil
         pairURLString = nil
@@ -776,6 +786,8 @@ struct WatchPairLoginView: View {
     private func sendPhoneLoginRequestIfPossible() {
         guard pairState.isActive, let token = pairState.token,
               pairState.status == .waiting,
+              !pairState.phoneRequestAcknowledged, !pairState.phoneApprovalEnded,
+              pairState.phoneRequestAttempts < 2,
               let serverProfile = pairState.activeTokenServerProfile,
               serverProfile == pairState.serverProfile,
               let pairURLString = pairState.pairURLString else {
@@ -793,11 +805,25 @@ struct WatchPairLoginView: View {
             createdAt: Int(Date().timeIntervalSince1970)
         )
         let sent = phoneBridge.sendLoginRequest(request)
-        if sent { pairState.phoneRequestSent = true }
+        if sent {
+            pairState.phoneRequestAttempts += 1
+            pairState.phoneRequestSent = true
+        }
         NativeDiagnostics.info(
-            "phase=view.phoneRequest.sent sent=\(sent) serverKind=\(serverProfile.diagnosticsKind) reachable=\(phoneBridge.isPhoneReachable)",
+            "phase=view.phoneRequest.sent sent=\(sent) attempts=\(pairState.phoneRequestAttempts) serverKind=\(serverProfile.diagnosticsKind) reachable=\(phoneBridge.isPhoneReachable)",
             category: watchPairLoginDiagnosticsCategory
         )
+        guard sent, pairState.phoneRequestAttempts == 1 else { return }
+        // A fire-and-forget WatchConnectivity send is only an enqueue. Retry
+        // the same pair token once if the iPhone's separate offer never arrives.
+        let generation = pairState.attemptState.generation
+        pairState.phoneRequestRetryTask = Task {
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard !Task.isCancelled, pairState.token == token,
+                  pairState.attemptState.accepts(generation: generation, serverProfile: serverProfile) else { return }
+            pairState.phoneRequestRetryTask = nil
+            sendPhoneLoginRequestIfPossible()
+        }
     }
 
     private func startFallbackTimer(token: String, serverProfile: ServerProfile, generation: Int) {
@@ -817,11 +843,16 @@ struct WatchPairLoginView: View {
     private func handlePhoneAcknowledgment(_ acknowledgment: WatchPairLoginAcknowledgment) {
         guard pairState.isActive, acknowledgment.token == pairState.token,
               pairState.status == .waiting else { return }
+        pairState.phoneRequestRetryTask?.cancel()
+        pairState.phoneRequestRetryTask = nil
         switch acknowledgment.kind {
         case .offered:
+            pairState.phoneRequestAcknowledged = true
             pairState.phoneRequestSent = true
         case .approvalStarted:
             guard !pairState.phoneApprovalEnded else { return }
+            pairState.phoneRequestAcknowledged = true
+            pairState.phoneRequestSent = true
             pairState.phoneApprovalStarted = true
             pairState.fallbackTask?.cancel()
             pairState.fallbackTask = nil

@@ -68027,22 +68027,22 @@ assertions:
       surface: gui.apple
     - &id8427
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 543
+      line: 547
       name: testWrongAndLateReceiptCannotClearReplacementApproval
       surface: gui.apple
     - &id8428
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 573
+      line: 577
       name: testBackendExpiryLogoutCancelAndProfileFenceWipeApproval
       surface: gui.apple
     - &id8429
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 599
+      line: 603
       name: testTransientAuthorizerPollErrorKeepsApprovalUntilMatchingReceiptAndAck
       surface: gui.apple
     - &id8430
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 721
+      line: 725
       name: testAcceptedReceiptReplaysOnlyIdenticalTokenPINAndServer
       surface: gui.apple
     - &id8431
@@ -68290,42 +68290,42 @@ assertions:
       surface: gui.apple
     - &id8472
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 543
+      line: 547
       name: testWrongAndLateReceiptCannotClearReplacementApproval
       surface: gui.apple
     - &id8473
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 573
+      line: 577
       name: testBackendExpiryLogoutCancelAndProfileFenceWipeApproval
       surface: gui.apple
     - &id8474
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 599
+      line: 603
       name: testTransientAuthorizerPollErrorKeepsApprovalUntilMatchingReceiptAndAck
       surface: gui.apple
     - &id8475
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 617
+      line: 621
       name: testReceiverRejectsMalformedPINAndStaleAttemptAndReceiptContainsNoPIN
       surface: gui.apple
     - &id8476
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 721
+      line: 725
       name: testAcceptedReceiptReplaysOnlyIdenticalTokenPINAndServer
       surface: gui.apple
     - &id8477
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 735
+      line: 739
       name: testActualExpiryCannotExtendOrReviveReceipt
       surface: gui.apple
     - &id8478
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 750
+      line: 754
       name: testReplacementLogoutAndProfileChangeDiscardPreviouslyAcceptedReceipt
       surface: gui.apple
     - &id8479
       path: apple/OpenMatesTests/WatchPairLoginRuntimeTests.swift
-      line: 765
+      line: 769
       name: testServerEquivalenceAndMalformedPINRespectExistingContract
       surface: gui.apple
     - &id8480

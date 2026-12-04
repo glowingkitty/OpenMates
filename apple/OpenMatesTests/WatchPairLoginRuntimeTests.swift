@@ -526,6 +526,10 @@ final class WatchPhonePairApprovalTests: XCTestCase {
         h.offer()
         let first = Task { try await h.bridge.approvePendingRequest(authManager: h.auth) }
         await settle { h.bridge.hasPendingApproval }
+        let original = try XCTUnwrap(h.bridge.pendingRequest)
+        h.now += 3
+        h.offer()
+        XCTAssertEqual(h.bridge.pendingRequest, original, "Retry delivery must preserve the active native approval")
         let second = Task { try await h.bridge.approvePendingRequest(authManager: h.auth) }
         try await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(h.authorizations, 1)
