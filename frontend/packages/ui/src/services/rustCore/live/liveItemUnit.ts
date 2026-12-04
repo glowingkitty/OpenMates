@@ -32,6 +32,13 @@ function run(call: () => void): true {
 }
 
 const BORROW_TIMEOUT_MS = 5000;
+/**
+ * Server frames are facts the core must apply in order (an assistant commit, a pending
+ * preview, an ack). The page fires them and forgets, so a refused borrow loses one for
+ * good: the open editor then never shows a saved assistant edit. Frames therefore wait for
+ * the shared client much longer than user calls, which the caller can retry.
+ */
+export const FRAME_BORROW_TIMEOUT_MS = 30_000;
 const TICK_MS = 2000;
 
 export interface LiveItemDeps {
@@ -116,7 +123,8 @@ export function createLiveItemHandlers(binding: LiveItemBinding, connection: str
 		liveFrame: async (p) => {
 			const type = record(p).type;
 			if (typeof type !== 'string' || !binding.live_is_frame(type)) return false;
-			return withClient((c) => c.live_on_frame(connection, type, JSON.stringify(record(p).payload ?? {})));
+			return withClient((c) => c.live_on_frame(connection, type, JSON.stringify(record(p).payload ?? {})),
+				FRAME_BORROW_TIMEOUT_MS);
 		},
 		liveConnected: async (p) => {
 			const connected = record(p).connected === true;

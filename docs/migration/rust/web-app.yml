@@ -359,7 +359,7 @@ units:
     the core''s events are pushed to the page as unit events (liveRemoteUpdate, liveView, livePresence, liveStatus,
     liveVersion) and its outgoing socket frames as `liveSend` (the page writes them on its WebSocket).'
   typescript_fallback: not declared in unit sources
-  unit_tests: []
+  unit_tests: [liveItemUnit.test.ts]
   e2e_specs: [live-collab-two-users.spec.ts, live-collab-conflicts.spec.ts, real-inference-live-assistant-doc.spec.ts,
     real-inference-live-assistant-sheet.spec.ts, real-inference-live-assistant-code.spec.ts, components/slides-live-pair.spec.ts]
   vectors: []
