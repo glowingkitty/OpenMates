@@ -189,3 +189,50 @@ def test_test_run_without_target_goes_to_the_machine_the_project_lives_on() -> N
     explicit = {"test_run": {**call["test_run"], "target": "e2b"}}
     assert pts.route_machine_test_run(explicit, [runnable]) is explicit
     assert pts.needs_snapshot(pts.route_machine_test_run(call, []))
+
+
+# contract-test: tooling
+def test_remote_source_test_run_without_an_id_goes_to_the_machine() -> None:
+    """Real dev run: Haiku named target remote_source but no source_id, and the run failed."""
+    runnable = {**MACHINE, "capabilities": [*MACHINE["capabilities"], "run_command"]}
+    call = {"test_run": {"kind": "unit", "target": "remote_source",
+                         "test_command": {"argv": ["node", "--test"], "cwd": "."}}}
+    routed = pts.route_machine_test_run(call, [runnable])
+    assert routed["test_run"]["source_id"] == "src_machine"
+    chosen = {"test_run": {**call["test_run"], "source_id": "src_other"}}
+    assert pts.route_machine_test_run(chosen, [runnable]) is chosen
+
+
+@pytest.mark.asyncio
+# contract-test: tooling
+async def test_test_run_keeps_project_and_source_ids_given_on_the_request(monkeypatch) -> None:
+    """Ids on the request are not dropped when the test_run spec omits them; the remote path authorizes them."""
+    seen: dict[str, Any] = {}
+
+    async def fake_resolve(spec: Any, **_kwargs: Any):
+        seen["spec"] = spec
+        return "remote_source", spec.project_id, spec.source_id
+
+    class FakeAuth:
+        def __init__(self, *_a: Any, **_k: Any) -> None: ...
+        async def get_active_focus(self, **_k: Any):
+            return None
+
+    monkeypatch.setattr(run_code_skill, "create_directus_service", lambda **_k: object())
+    monkeypatch.setattr(run_code_skill, "resolve_test_run_target", fake_resolve)
+    monkeypatch.setattr(
+        "backend.core.api.app.services.project_write_authorization_service.ProjectWriteAuthorizationService",
+        FakeAuth,
+    )
+    request = RunCodeRequest(
+        project_id="project-1", source_id="src_machine",
+        test_run={"kind": "unit", "target": "remote_source", "test_command": {"argv": ["node", "--test"], "cwd": "."}},
+    )
+    skill = RunCodeSkill(app=SimpleNamespace(), app_id="code", skill_id="run", skill_name="r", skill_description="r")
+    prepared, error = await skill._prepare_test_run(
+        request, chat_id="c", user_id="u", cache_service=MemoryCache(), encryption_service=object(),
+    )
+    assert error is None
+    assert (seen["spec"].project_id, seen["spec"].source_id) == ("project-1", "src_machine")
+    assert (prepared.target, prepared.project_id, prepared.source_id) == ("remote_source", "project-1", "src_machine")
+    assert prepared.argv == ["node", "--test"]

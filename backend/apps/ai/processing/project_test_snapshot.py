@@ -78,7 +78,7 @@ async def take_snapshot(
 
 
 def route_machine_test_run(arguments: Any, sources: list[dict[str, Any]]) -> Any:
-    """Send a test run without a target to the Project's machine source.
+    """Send a test run without a target (or a remote_source one without an id) to the Project's machine source.
 
     Tool contract (code app ``test_run.target``): an omitted target means the
     connected source that grants run_command, else E2B. A Project whose files live
@@ -90,7 +90,9 @@ def route_machine_test_run(arguments: Any, sources: list[dict[str, Any]]) -> Any
     if not isinstance(arguments, dict):
         return arguments
     test_run = arguments.get("test_run")
-    if not isinstance(test_run, dict) or test_run.get("target") is not None or test_run.get("source_id"):
+    # The model often names the remote_source target without its id: route it like an omitted target.
+    if (not isinstance(test_run, dict) or test_run.get("target") not in (None, "remote_source")
+            or test_run.get("source_id")):
         return arguments
     from backend.apps.ai.processing.project_file_tools import default_operation_source_id
 

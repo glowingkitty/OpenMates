@@ -914,6 +914,11 @@ class RunCodeSkill(BaseSkill):
 
         spec = request.test_run
         assert spec is not None
+        # Ids the model gave on the request itself still count; the remote path authorizes them.
+        spec = spec.model_copy(update={
+            "project_id": spec.project_id or request.project_id,
+            "source_id": spec.source_id or request.source_id,
+        })
         directus_service = create_directus_service(cache_service=cache_service, encryption_service=encryption_service)
         focus = await ProjectWriteAuthorizationService(directus_service, cache_service).get_active_focus(
             user_id=user_id, chat_id=chat_id,
