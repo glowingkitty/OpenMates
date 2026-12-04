@@ -31,6 +31,18 @@ def test_apple_unit_never_admits_ui_test_selectors():
         ci_apple.validate_specs("apple-unit", ["OpenMatesUITests/A"])
 
 
+def test_ipad_typed_send_selector_uses_ipad_for_build_and_test():
+    specs = [ci_apple.IPAD_TYPED_SEND_SPEC]
+    plan = ci_apple.xcode_plan("apple-ui", Path("/out"), specs)
+    build = next(command for label, command, _, _ in plan if label == ci_apple.BUILD_STEP)
+    test = plan[-1][1]
+    for command in (build, test):
+        assert command[command.index("-destination") + 1] == f"platform=iOS Simulator,name={ci_apple.IPAD_SIMULATOR}"
+    assert test[test.index("-only-testing") + 1] == ci_apple.IPAD_TYPED_SEND_SPEC
+    with pytest.raises(ValueError, match="requires its own simulator lane"):
+        ci_apple.validate_specs("apple-ui", [*specs, "OpenMatesUITests/A"])
+
+
 def test_apple_ui_plan_runs_exactly_the_selected_tests_serially():
     specs = ["OpenMatesUITests/A", "OpenMatesUITests/B/testC"]
     plan = ci_apple.xcode_plan("apple-ui", Path("/out"), specs)

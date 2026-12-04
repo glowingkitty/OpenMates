@@ -60,6 +60,7 @@ from pathlib import Path
 ALL = "all"
 RUST_TOOLCHAIN = "1.98.1"
 SIMULATOR = "iPhone 17"
+IPAD_SIMULATOR = "iPad Pro 13-inch (M5)"
 # Hosted simulator data migration can occupy more than three minutes before XCUITest starts.
 PINNED_SIMULATOR_BOOT_TIMEOUT = 360
 UNIT_TARGET = "OpenMatesTests"
@@ -79,6 +80,9 @@ SIGN_MAC_STARTUP_STEP = "sign the private macOS startup test app"
 LIVE_GUEST_SEND_SPEC = (
     "OpenMatesUITests/ChatFlowRealAccountUITests/"
     "testSignedOutAnonymousWelcomePromptCreatesChatAndReceivesAssistantResponse"
+)
+IPAD_TYPED_SEND_SPEC = (
+    "OpenMatesUITests/MessageInputAudioRecordingUITests/testTypedTextEnablesSendAndAppearsOnceOnIPad"
 )
 LIVE_DEV_VOICE_SPEC = (
     "OpenMatesUITests/NativeVoiceCallControlsUITests/"
@@ -266,6 +270,8 @@ def validate_specs(mode: str, specs: list[str]) -> list[str]:
     if mode == "apple-ui":
         if startup_benchmark_platform(specs) == "macOS":
             return list(specs)
+        if IPAD_TYPED_SEND_SPEC in specs and specs != [IPAD_TYPED_SEND_SPEC]:
+            raise ValueError("The iPad typed Send test requires its own simulator lane")
         pattern = WATCH_UI_SPEC if is_watch_ui(specs) else UI_SPEC
         if (
             not specs
@@ -358,6 +364,7 @@ def xcode_plan(
     destination = destination_override or (
         "platform=macOS" if mac_startup
         else watch_destination() if watch
+        else f"platform=iOS Simulator,name={IPAD_SIMULATOR}" if specs == [IPAD_TYPED_SEND_SPEC]
         else f"platform=iOS Simulator,name={SIMULATOR}"
     )
     shared = [

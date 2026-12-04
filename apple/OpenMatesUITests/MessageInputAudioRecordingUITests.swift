@@ -4,6 +4,9 @@
 // RecordAudio.svelte are exposed to XCUITest.
 
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 
 @MainActor
 final class MessageInputAudioRecordingUITests: XCTestCase {
@@ -53,6 +56,18 @@ final class MessageInputAudioRecordingUITests: XCTestCase {
 
     // contract-test: supporting surface=gui.apple assertions=message-input.send.ownership
     func testTypedTextEnablesSendAndAppearsOnce() throws {
+        try assertTypedTextEnablesSendAndAppearsOnce()
+    }
+
+    #if os(iOS)
+    // contract-test: supporting surface=gui.apple assertions=message-input.send.ownership
+    func testTypedTextEnablesSendAndAppearsOnceOnIPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Requires the iPad simulator")
+        try assertTypedTextEnablesSendAndAppearsOnce()
+    }
+    #endif
+
+    private func assertTypedTextEnablesSendAndAppearsOnce() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--dev-preview", "chat-opening", "--ui-test-composer-send", "accepted"]
         app.launch()
