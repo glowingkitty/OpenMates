@@ -531,7 +531,7 @@ impl LiveIo for ClientLiveIo<'_> {
                 .map_err(|_| LiveError::Io("live_read_failed"))?;
             let stored = self
                 .client
-                .replay_stored_revision_history(team.as_deref(), embed_id, &rows, &key, version)
+                .replay_stored_revision_history(team.as_deref(), embed_id, &rows, &key, version, true)
                 .await
                 .map_err(|_| LiveError::Io("live_read_failed"))?;
             if kind == LiveItemKind::Code {

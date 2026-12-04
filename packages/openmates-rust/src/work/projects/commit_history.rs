@@ -34,15 +34,19 @@ pub(crate) fn replay_rows(
     embed_key: &[u8; 32],
     version: u64,
 ) -> std::result::Result<Zeroizing<String>, ReplayError> {
-    replay_rows_with(rows, version, |_, _, ciphertext| {
+    replay_rows_with(rows, version, true, |_, _, ciphertext| {
         crypto::server_fields::decrypt_text(ciphertext, embed_key, &[]).map(Zeroizing::new)
     })
 }
 
 /// Rebuild a version with a field opener that can resolve mixed encryption epochs.
+/// Hosted Project history also accepts raw file patches after typed editor snapshots.
+/// # Errors
+/// As [`replay_rows`].
 pub(crate) fn replay_rows_with(
     rows: &[Value],
     version: u64,
+    project_file: bool,
     mut open: impl FnMut(u64, &str, &str) -> Result<Zeroizing<String>>,
 ) -> std::result::Result<Zeroizing<String>, ReplayError> {
     let mut content: Option<Zeroizing<String>> = None;
@@ -65,10 +69,20 @@ pub(crate) fn replay_rows_with(
                 (None, Some(previous)) => {
                     let cipher = row["encrypted_patch"].as_str().ok_or(Error::Protocol)?;
                     let patch = open(number, "patch", cipher)?;
-                    Zeroizing::new(
-                        crate::embed_read::patch::apply_version_patch(previous, &patch)
-                            .map_err(|_| ReplayError::InvalidPatch)?,
-                    )
+                    use crate::embed_read::patch::apply_version_patch;
+                    let updated = apply_version_patch(previous, &patch).or_else(|error| {
+                        if !project_file {
+                            return Err(error);
+                        }
+                        // Hosted writers patch the file text. A preceding live checkpoint
+                        // can store the complete typed embed under the same embed key.
+                        let file_text = super::file_text_content::version_text(previous.clone());
+                        if file_text.as_str() == previous.as_str() {
+                            return Err(error);
+                        }
+                        apply_version_patch(&file_text, &patch)
+                    });
+                    Zeroizing::new(updated.map_err(|_| ReplayError::InvalidPatch)?)
                 }
                 (None, None) => return Err(Error::Protocol.into()),
             },
