@@ -1820,21 +1820,26 @@ export async function sendNewMessageImpl(
 		try {
 			voiceDiagnostics.enter('predecessor');
 			voiceDiagnostics.enter('predecessor_wait');
+			recordSendPreparationPhase('personal_predecessor_begin');
 			predecessorVersion = await awaitPersonalChatPredecessor(personalTurn);
+			recordSendPreparationPhase('personal_predecessor_ready');
 			voiceDiagnostics.enter('journal_read');
 			retainedJournal = !!(await readPendingMessageJournal(
 				message.chat_id, message.message_id, MESSAGE_TURN_PREFLIGHT_FIELD,
 			));
 			if (!retainedJournal && personalTurn.predecessor === null && (chat?.messages_v ?? 0) > 1) {
 				voiceDiagnostics.enter('reply_discovery');
+				recordSendPreparationPhase('personal_reply_recovery_begin');
 				const { recoverCompletedRepliesBeforeSend } = await import('./chatSyncServiceHandlersRecovery');
 				predecessorVersion = await recoverCompletedRepliesBeforeSend(serviceInstance, message.chat_id);
 				chat = await chatDB.getChat(message.chat_id) ?? chat;
+				recordSendPreparationPhase('personal_reply_recovery_ready');
 			}
 			// A retained frame binds created_at in its encrypted intent MAC. A retry
 			// after a long disconnect must preserve that exact timestamp and identity.
 			if (!retainedJournal) {
 				voiceDiagnostics.enter('optimistic_timestamp');
+				recordSendPreparationPhase('personal_timestamp_begin');
 				const committedMessages = await chatDB.getMessagesForChat(message.chat_id);
 				const createdAt = nextPersonalUserCreatedAt(
 					Math.floor(Date.now() / 1000), message.created_at, committedMessages, message.message_id,
@@ -1843,6 +1848,7 @@ export async function sendNewMessageImpl(
 					message.chat_id, message.message_id, message.created_at, createdAt,
 				);
 				message.created_at = createdAt;
+				recordSendPreparationPhase('personal_timestamp_ready');
 			}
 		} catch (error) {
 			await updateMessageStatusForSendRetry(serviceInstance, message, "failed");
@@ -1852,6 +1858,7 @@ export async function sendNewMessageImpl(
 
 	// Personal and incognito turns always invoke AI; preserve their early gate.
 	voiceDiagnostics.enter('model_admission');
+	recordSendPreparationPhase('personal_model_gate_begin');
 	if ((!chat?.team_id || isIncognitoChat) && await blockSendWithoutConfiguredAiModels(serviceInstance, message)) {
 		failPersonalChatTurn(personalTurn, new Error('AI model admission blocked this chat turn.'));
 		return;
@@ -1860,14 +1867,17 @@ export async function sendNewMessageImpl(
 	// Fresh Personal authority gates text on every path, including retries. The
 	// key and recovery work below remains independent of focus preparation.
 	let privacyReceipt: PrivacySendReceipt | null = null;
+	recordSendPreparationPhase('personal_model_gate_ready');
 	let privacyContentChanged = false;
 	if (!chat?.team_id && !isIncognitoChat && get(authStore).isAuthenticated) {
 		voiceDiagnostics.enter('personal_privacy');
+		recordSendPreparationPhase('personal_privacy_authority_begin');
 		[privacyReceipt] = await Promise.all([
 			freshPersonalPrivacyForSend(generateUUID()),
 			chatKeyManager.getKey(message.chat_id),
 		]);
 		const filtered = filterWithFreshPersonalPrivacy(message.content ?? "", privacyReceipt, message);
+		recordSendPreparationPhase('personal_privacy_authority_ready');
 		privacyContentChanged = message.content !== filtered.content;
 		message.content = filtered.content;
 		if (filtered.mappings.length) message.pii_mappings = [...(message.pii_mappings ?? []), ...filtered.mappings];
