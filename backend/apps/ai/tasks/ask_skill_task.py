@@ -3856,6 +3856,10 @@ async def _async_process_ai_skill_ask_task(
                 if resume and resume[0].model_selection_reason
                 and resume[0].model_selection_reason.startswith("User override: ") else None
             )
+            if user_overrides and user_overrides.model_id and not resumed_model_override:
+                await store_turn_model_override(
+                    cache_service_instance, request_data, user_overrides.model_id, user_overrides.model_provider,
+                )
             if resumed_model_override and not (user_overrides and user_overrides.model_id):
                 # The @mention is gone from continuation history; keep the user's model.
                 if user_overrides is None:
@@ -4021,8 +4025,6 @@ async def _async_process_ai_skill_ask_task(
                 ))
                 if new_ref:
                     request_data.preprocessing_resume_ref = new_ref
-                if not resumed_model_override:
-                    await store_turn_model_override(cache_service_instance, request_data, preprocessing_result)
 
             if (typing_lifecycle.started and preprocessing_result
                     and not preprocessing_result.can_proceed and cache_service_instance):

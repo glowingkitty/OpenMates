@@ -77,18 +77,20 @@ def _is_continuation(request: AskSkillRequest) -> bool:
 
 
 async def store_turn_model_override(
-    cache_service: Any, request: AskSkillRequest, result: PreprocessingResult,
+    cache_service: Any, request: AskSkillRequest, model_id: str | None, model_provider: str | None,
 ) -> bool:
-    """Remember the model the user explicitly chose for this turn, bound to user, chat and turn.
+    """Remember the model the user explicitly chose (@mention) for this turn, bound to user, chat and turn.
 
-    Continuations of the turn no longer carry the @mention, and the routing snapshot can be
-    rejected (e.g. after a Project focus activation); this key alone keeps the user's choice.
+    Continuations of the turn no longer carry the @mention, and a Project consent turn ends with a
+    routing-only decision that names no model; this key alone keeps the user's choice. The
+    preprocessor still validates it like any explicit override.
     """
-    model_id = result.selected_main_llm_model_id
-    if not (cache_service and (result.model_selection_reason or "").startswith("User override")
-            and isinstance(model_id, str) and "/" in model_id and len(model_id) <= 200):
+    if not (cache_service and isinstance(model_id, str) and model_id):
         return False
-    return bool(await cache_service.set(_turn_model_key(request), model_id, ttl=PREPROCESSING_RESUME_TTL_SECONDS))
+    reference = model_id if "/" in model_id or not model_provider else f"{model_provider}/{model_id}"
+    if len(reference) > 200:
+        return False
+    return bool(await cache_service.set(_turn_model_key(request), reference, ttl=PREPROCESSING_RESUME_TTL_SECONDS))
 
 
 async def load_turn_model_override(cache_service: Any, request: AskSkillRequest) -> str | None:
@@ -96,7 +98,7 @@ async def load_turn_model_override(cache_service: Any, request: AskSkillRequest)
     if not (cache_service and _is_continuation(request)):
         return None
     value = await cache_service.get(_turn_model_key(request))
-    return value if isinstance(value, str) and "/" in value and len(value) <= 200 else None
+    return value if isinstance(value, str) and value and len(value) <= 200 else None
 
 
 async def store_preprocessing_resume(
