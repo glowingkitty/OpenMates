@@ -299,3 +299,25 @@ def test_alert_question_passes_the_push_guard():
             question = res.alert_question(problem, after)
             assert push_decision_guard.shape_error(question, "Free rebuildable data", []) == "", question
             assert len(question) <= 120 and "GiB" in question or "memory" in question
+
+
+# contract-test: tooling
+def test_sent_alert_fits_the_push_limit(tmp_path, monkeypatch):
+    """The whole push, recommendation included, must not need shortening."""
+    import discord_summary
+    import push_decision_guard
+
+    sent = []
+
+    def fake_run(command, **kwargs):
+        sent.append(command)
+        return type("Result", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr(res.subprocess, "run", fake_run)
+    for problem in ("disk 100% used, 100 GiB free (limits 83% / 10 GiB); largest growers: rust +6 GB",
+                    "zellij session `claude` (pid 1360820) uses 8.5 GiB RAM (limit 2 GiB) and 1400% CPU"):
+        assert res.alert(problem, "nothing", tmp_path, res.ALERT_AFTER_SECONDS, res.DISK_RECOMMENDATION)
+        question = sent[-1][sent[-1].index("--question") + 1]
+        answer = sent[-1][sent[-1].index("--recommendation") + 1]
+        assert push_decision_guard.shape_error(question, answer, []) == ""
+        assert len(f"{question} Recommendation: {answer}") <= discord_summary.ASK_MAX

@@ -242,9 +242,14 @@ def alert_question(problem: str, after: float) -> str:
     was refused and the owner learned of a 98% full disk from a stuck chat, not from this guard."""
     short = problem.split(" (", 1)[0].split(";", 1)[0].strip()
     if short.startswith("disk"):
-        return f"Dev {short} and automatic cleanup could not fix it; free rebuildable data by hand?"
+        return f"Dev {short}: free rebuildable data?"
     waited = f" for {int(after) // 60} min" if after else ""
-    return f"Dev server is short on resources ({short[:60]}){waited}; check it now?"
+    return f"Dev server short on resources ({short[:40]}){waited}; check it?"
+
+
+# Question and recommendation share a 120 character limit; a longer push is cut,
+# loses its question mark and is refused. The detailed advice goes to the event log.
+PUSH_ANSWER = "yes"
 
 
 def alert(problem: str, healed: str, directory: Path, after: float = ALERT_AFTER_SECONDS,
@@ -253,9 +258,10 @@ def alert(problem: str, healed: str, directory: Path, after: float = ALERT_AFTER
     env = dict(os.environ, CLAUDE_CODE_SESSION_ID=ALERT_CHAT_ID, CLAUDE_CHAT_TITLE="Host resources guard")
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "agent_question.py"), "ask", "--force", "--question", question,
-         "--recommendation", recommendation],
+         "--recommendation", PUSH_ANSWER],
         capture_output=True, text=True, timeout=60, env=env, check=False)
     guard.append_event(directory, "resources_alert", {"problem": problem, "healed": healed,
+                                                      "advice": recommendation,
                                                       "sent": result.returncode == 0,
                                                       "error": result.stderr.strip()[-300:]})
     return result.returncode == 0
