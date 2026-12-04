@@ -258,10 +258,11 @@ async function activeProjectAdapter(
     shared?.contents ?? projectRead.then(project => getProjectContents(project, context)),
     projectRead.then(project => getProjectSettings(project, context)),
   ]);
-  // The same send has already read this live activation. These endpoints
-  // authorize the Project independently. Still recheck Focus before any body read.
+  // The shared inventory comes from the same send's live activation, and its
+  // endpoints authorize metadata independently. The final binding check below
+  // still runs after inventory and settings are ready and before any body read.
   const [[project, contents, settings]] = await Promise.all([
-    inventory, admittedFocus ? requireFreshBinding() : Promise.resolve(),
+    inventory, admittedFocus && !shared ? requireFreshBinding() : Promise.resolve(),
   ]);
   let accessSettings = settings.settings;
   if (settings.encrypted?.encrypted_settings) {
@@ -471,6 +472,9 @@ export async function collectCustomRuleDocuments(input: {
     throw error;
   });
   if (input.inventory?.isStale()) return [];
+  // The pre-body guard has already run. With no Project Memory results, there
+  // is neither a body nor a Project catalog entry to validate for delivery.
+  if (input.inventory && !project.length) return personal;
   try { await deleteExpiredProjectMemories({ projectId: focus.project_id, teamId: focus.team_id, documents: project }); }
   catch (error) { console.warn('[ruleDocumentService] Project memory expiry sweep skipped', error); }
   const fresh = await getActiveProjectFocus(input.chatId);

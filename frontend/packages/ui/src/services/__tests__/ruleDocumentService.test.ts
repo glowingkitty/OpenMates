@@ -162,6 +162,7 @@ describe('encrypted private Rule transport', () => {
     expect(await pending).toEqual([[], [[], [], []]]);
     expect(mocks.getProject).toHaveBeenCalledTimes(1);
     expect(mocks.contents).toHaveBeenCalledTimes(1);
+    expect(mocks.activeFocus).toHaveBeenCalledTimes(2);
     expect(mocks.readHead).not.toHaveBeenCalled();
     expect(inventory.isStale()).toBe(false);
   });
@@ -180,6 +181,19 @@ describe('encrypted private Rule transport', () => {
     expect(inventory.isStale()).toBe(true);
     expect(mocks.contents).toHaveBeenCalledTimes(1);
     expect(mocks.readHead).not.toHaveBeenCalled();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.focus.default-owned,app-memories.selection.source-scoped
+  it('still validates a shared-inventory Memory after its body is read', async () => {
+    const active = { ...focus, focus_id: 'default', activation_id: 'activation-1', activated_at: 1 } as const;
+    mocks.activeFocus.mockResolvedValueOnce(active).mockResolvedValue({ ...active, activation_id: 'activation-2' });
+    const inventory = createProjectSendInventory('chat-1');
+    const input = { chatId: 'chat-1', initialFocus: async () => active, inventory };
+
+    expect(await collectCustomRuleDocuments(input)).toEqual([]);
+    expect(mocks.activeFocus).toHaveBeenCalledTimes(2);
+    expect(mocks.readHead).toHaveBeenCalledTimes(1);
+    expect(inventory.isStale()).toBe(true);
   });
 
   // contract-test: supporting surface=gui.web assertions=app-memories.selection.source-scoped,projects.focus.default-owned
