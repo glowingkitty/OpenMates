@@ -34,8 +34,8 @@ const LOCATION = process.env.OPENMATES_PROOF_LOOK_LOCATION === 'cloud' ? 'cloud'
 const PROJECT_NAME = process.env.OPENMATES_PROOF_LOOK_PROJECT
 	|| (LOCATION === 'cloud' ? 'Workout log' : 'Habit tracker');
 /** Anthropic direct first (owner, 3 Dec and TASK-8904); override for Gemini 3.8 Flash or Mercury 3. */
-const MODEL_QUERY = process.env.OPENMATES_PROOF_LOOK_MODEL_QUERY || 'claude-sonnet-5-5';
-const MODEL_NAME = process.env.OPENMATES_PROOF_LOOK_MODEL_NAME || 'Claude Sonnet 5.5';
+const MODEL_QUERY = process.env.OPENMATES_PROOF_LOOK_MODEL_QUERY || 'claude-haiku-5-5';
+const MODEL_NAME = process.env.OPENMATES_PROOF_LOOK_MODEL_NAME || 'Claude Haiku 5.5';
 /** More than this many files in one reply collapse into the folder card. */
 const FOLDER_CARD_THRESHOLD = 5;
 const TURN_TIMEOUT = 900_000;
@@ -131,7 +131,7 @@ async function hasAnswerText(page: Page): Promise<boolean> {
 	return text.replace(/\s+/g, ' ').trim().length > 40;
 }
 
-type StreamObservation = { liveCards: number; maxCards: number; folderCardWhileStreaming: boolean };
+type StreamObservation = { liveCards: number; maxCards: number; folderCardWhileStreaming: boolean; approvedCommands: number };
 
 /**
  * Waits for the turn to end (answer text, no stop button or typing indicator for 8 s) while
@@ -140,10 +140,18 @@ type StreamObservation = { liveCards: number; maxCards: number; folderCardWhileS
 async function waitForTurn(page: Page): Promise<StreamObservation> {
 	await waitForAssistantMessage(page, { timeout: TURN_TIMEOUT });
 	const busy = page.locator('[data-testid="stop-processing-button"]:visible, [data-testid="typing-indicator"]:visible');
-	const observed: StreamObservation = { liveCards: 0, maxCards: 0, folderCardWhileStreaming: false };
+	const observed: StreamObservation = { liveCards: 0, maxCards: 0, folderCardWhileStreaming: false, approvedCommands: 0 };
 	let idleSince = 0;
 	await expect.poll(async () => {
 		const reply = lastAssistant(page);
+		// The user approves a command the assistant asks to run (after Jev's risk review), as a person would.
+		const approve = page.getByTestId('remote-command-approve').filter({ visible: true });
+		if (await approve.count() > 0) {
+			observed.approvedCommands += 1;
+			await approve.first().scrollIntoViewIfNeeded();
+			await hold(page, 2_000);
+			await approve.first().click();
+		}
 		const cards = codeCards(reply);
 		observed.maxCards = Math.max(observed.maxCards, await cards.count());
 		observed.liveCards = Math.max(observed.liveCards,
@@ -163,7 +171,9 @@ async function waitForTurn(page: Page): Promise<StreamObservation> {
 
 /** The Project focus activation is visible in the reply and names the Project. */
 async function expectFocusActivation(page: Page): Promise<void> {
-	const activation = page.getByTestId('focus-mode-bar').filter({ hasText: PROJECT_NAME });
+	// While streaming the focus bar shows it; once the activity row collapses, its header names it.
+	const activation = page.getByTestId('focus-mode-bar')
+		.or(page.getByTestId('assistant-activity-summary-text')).filter({ hasText: PROJECT_NAME });
 	await expect(activation.last(), `"Work on ${PROJECT_NAME}" activation in the chat`).toBeVisible({ timeout: 240_000 });
 }
 

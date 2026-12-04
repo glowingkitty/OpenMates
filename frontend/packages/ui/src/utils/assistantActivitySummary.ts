@@ -25,7 +25,8 @@ export function activitySummaryCandidates(state: ActivitySummaryState, translate
   const created = state.createdProjects ?? [];
   const focus = (compact: boolean) => created.length && !state.activatingFocus
     ? t(compact ? 'project_created' : 'project_created_focus', { project: created.join("', '"), focus: state.focuses.join("', '") })
-    : t(compact ? state.activatingFocus ? 'focus_activating_count' : 'focus_activated_count'
+    // One focus keeps its name in the compact form: a Project activation must stay visible.
+    : t(compact && state.focuses.length > 1 ? state.activatingFocus ? 'focus_activating_count' : 'focus_activated_count'
     : state.activatingFocus ? 'focus_activating' : 'focus_activated', { focus: state.focuses.join("', '"), count: state.focuses.length });
   const subChats = () => t(state.workingSubChats ? 'sub_chats_working' : 'sub_chats');
   const memory = (compact: boolean) => t(!compact && state.memories.length === 1 ? 'memory_loaded' : 'memories_loaded', { memory: state.memories[0] ?? '', count: state.memories.length });
