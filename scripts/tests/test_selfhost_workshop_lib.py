@@ -12,7 +12,7 @@ import selfhost_workshop_lib as lib  # noqa: E402
 
 def test_docs_commands_parse_in_order():
     commands = lib.workshop_commands()
-    assert commands[0] == "npm install -g openmates"
+    assert commands[0] == "curl -fsSL https://openmates.org/install.sh | sh"
     assert any("server start" in c for c in commands) and any("server stop" in c for c in commands)
 
 
@@ -30,3 +30,8 @@ def test_memory_parsing_and_peak():
 
 def test_timings():
     assert lib.timings("x\nTIMING start_s=42\n") == {"start_s": 42}
+
+def test_chat_answered_rejects_ai_errors_with_exit_0():
+    assert lib.chat_answered("17 x 23 = 391\nEXIT chat=0\n")
+    assert not lib.chat_answered("chat.an_error_occured\nThe AI service encountered an error\nEXIT chat=0\n")
+    assert not lib.chat_answered("391\nEXIT chat=1\n")

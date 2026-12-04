@@ -27,7 +27,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from selfhost_workshop_lib import GIB, ROOT, SAMPLER, STATE, Box, Results, parse_samples, peak, timings, workshop_commands  # noqa: E402
+from selfhost_workshop_lib import GIB, ROOT, chat_answered, SAMPLER, STATE, Box, Results, parse_samples, peak, timings, workshop_commands  # noqa: E402
+INSTALL_SH = ROOT / "frontend/apps/website/static/install.sh"
 
 LITE_BUDGET_MIB, STANDARD_BUDGET_MIB = 2.5 * GIB, 3.0 * GIB
 RUNTIME_PATH = "export RUSTUP_HOME=/home/user/.rustup CARGO_HOME=/home/user/.cargo PATH=/home/user/.cargo/bin:$PATH"
@@ -79,8 +80,10 @@ def source_tarball() -> Path:
 
 def install_cli(box: Box, args, res: Results) -> bool:
     """Provide `openmates` in the sandbox: npm (documented) or a native build from this worktree."""
-    if args.cli == "npm":
-        return True  # the docs' own `npm install` step runs inside the timed attendee flow
+    if args.cli in ("npm", "installsh"):
+        if args.cli == "installsh":  # the docs' own install.sh step runs inside the timed attendee flow
+            box.put(INSTALL_SH, "/root/install.sh", 0o644)
+        return True
     if args.box and box.run("command -v openmates", 30)[0] == 0:
         return res.check(True, "native CLI already in reused sandbox")
     if args.binary:
@@ -121,8 +124,11 @@ def cmd_install(args, res: Results) -> None:
         return
     lines = []
     for cmd in commands:
-        if args.cli == "native" and cmd.startswith("npm install"):
-            continue
+        if cmd.startswith("curl ") and "install.sh" in cmd:
+            if args.cli == "native":
+                continue
+            # openmates.org serves install.sh only after the main merge: run this checkout's copy, same script
+            cmd = "sh /root/install.sh" if args.cli == "installsh" else "npm install -g openmates"
         if "server install" in cmd and args.image_tag:
             cmd += f" --image-tag {args.image_tag}"
         step = "start" if "server start" in cmd else "install" if "server install" in cmd else "check" if "server check" in cmd else "other"
@@ -136,9 +142,10 @@ echo "EXIT {step}=${{PIPESTATUS[0]}}"; echo "TIMING {step}_s=$(( $(date +%s) - s
     docker = ('chown root:root /root; chmod 700 /root; chmod go-w /usr/local /usr/local/bin; rm -rf /root/openmates\n'  # the E2B template ships /usr/local world-writable (0777); a normal box has 0755
                 # SDK file writes can leave /root owned by another user, which `server install` refuses
               'docker info >/dev/null 2>&1 || (curl -fsSL https://get.docker.com | sh >/tmp/docker.log 2>&1; systemctl enable --now docker)\n'
-              'docker info >/dev/null 2>&1 && echo DOCKER_OK\ns=$(date +%s)\n'
-              'which node >/dev/null || (apt-get install -y -q nodejs npm >/dev/null 2>&1)\n')
-    script = "set -o pipefail\n" + docker + "\n".join(lines) + "\n"
+              'docker info >/dev/null 2>&1 && echo DOCKER_OK\ns=$(date +%s)\n')
+    if args.cli == "npm":
+        docker += 'which node >/dev/null || (apt-get install -y -q nodejs npm >/dev/null 2>&1)\n'
+    script = "set -o pipefail\nexport PATH=/root/.local/bin:$PATH\n" + docker + "\n".join(lines) + "\n"
     code, log = box.detached("attendee", script, args.max_install_minutes * 60)
     t = timings(log)
     res.data["timings_s"] = t
@@ -207,7 +214,7 @@ def cmd_memory(args, res: Results) -> None:
     samples = parse_samples(box.get_text("/root/samples.jsonl"))
     top, per_peak = peak(samples)
     res.data.update(peak_mib=top, peak_per_container_mib=per_peak, samples=len(samples), chat_log=log[-1500:])
-    res.check("EXIT chat=0" in log, "chat turn via CLI succeeds", f"{timings(log).get('chat_s', '?')}s")
+    res.check(chat_answered(log), "chat turn via CLI answers (17 x 23 = 391)", f"{timings(log).get('chat_s', '?')}s")
     res.check(top <= args.peak_gib * GIB, f"peak memory under chat <= {args.peak_gib} GiB", f"{top / GIB:.2f} GiB over {len(samples)} samples")
     print(log[-1500:])
 
@@ -232,7 +239,7 @@ docker restart $(docker ps -q) >/dev/null; s=$(date +%s); {WAIT_HEALTH}; echo "T
     res.check(before.isdigit() and after == before, "messages table row count unchanged", f"{before} -> {after}")
     # .env now holds only IMPORTED_TO_VAULT for the key: a chat turn proves Vault kept it.
     code, chat = box.detached("chat-after-restart", CHAT, 20 * 60)
-    res.check("EXIT chat=0" in chat, "chat turn works after restart + docker restart (key from Vault)", f"{timings(chat).get('chat_s', '?')}s")
+    res.check(chat_answered(chat), "chat turn answers after restart + docker restart (key from Vault)", f"{timings(chat).get('chat_s', '?')}s")
     res.data["chat_after_restart_log"] = chat[-1000:]
 
 
@@ -295,7 +302,7 @@ def cmd_update(args, res: Results) -> None:
     count = lambda: box.run(PSQL.format(table="directus_users"), 60)[1].strip().splitlines()[-1:] or ["?"]  # noqa: E731
     box.run(CHAT.split("s=$(date +%s)")[0], 600)
     before = count()[0]
-    code, log = box.detached("update", f"openmates server update --path /root/openmates --image-tag {args.to_tag} 2>&1 | tail -10\n"
+    code, log = box.detached("update", f"openmates server update --path /root/openmates --image-tag {args.to_tag} --yes 2>&1 | tail -10\n"
                              f"echo \"EXIT update=${{PIPESTATUS[0]}}\"; {WAIT_HEALTH}", args.max_install_minutes * 60)
     res.check("EXIT update=0" in log, f"update to {args.to_tag} exits 0")
     after = count()[0]
@@ -339,7 +346,7 @@ COMMANDS = {"install": cmd_install, "memory": cmd_memory, "restart": cmd_restart
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("command", choices=sorted(COMMANDS))
-    p.add_argument("--cli", choices=("npm", "native"), default="npm")
+    p.add_argument("--cli", choices=("installsh", "npm", "native"), default="installsh")
     p.add_argument("--binary", help="prebuilt native openmates binary to upload instead of building")
     p.add_argument("--image-tag", help="passed to `server install` (default: whatever the docs command resolves)")
     p.add_argument("--from-tag", help="update: release A (use as --image-tag for install)")

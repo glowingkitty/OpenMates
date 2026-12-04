@@ -253,6 +253,18 @@ pub(super) fn systemd_quote(path: &Path) -> Result<String> {
             .replace('$', "$$")
     ))
 }
+/// Path for systemd path settings such as `WorkingDirectory=`. Unlike command
+/// lines these take the raw path: systemd rejects quotes there ("path is not
+/// absolute") and expands only `%` specifiers.
+pub(super) fn systemd_path(path: &Path) -> Result<String> {
+    let text = path.to_str().ok_or(Error::Io)?;
+    if text.contains(['\n', '\r', '\0']) || !text.starts_with('/') {
+        return Err(Error::Invalid(
+            "Systemd paths must be absolute and cannot contain control characters.",
+        ));
+    }
+    Ok(text.replace('%', "%%"))
+}
 fn units(c: &Configuration, executable: &Path) -> Result<Vec<(String, String)>> {
     use std::os::unix::fs::MetadataExt;
     let owner = std::fs::metadata(&c.install_path)
@@ -260,6 +272,7 @@ fn units(c: &Configuration, executable: &Path) -> Result<Vec<(String, String)>> 
         .unwrap_or_else(|_| rustix::process::geteuid().as_raw());
     let executable = systemd_quote(executable)?;
     let working = systemd_quote(&c.install_path)?;
+    let directory = systemd_path(&c.install_path)?;
     let mut files = vec![];
     for watchdog in [false, true] {
         let kind = if watchdog {
@@ -270,7 +283,7 @@ fn units(c: &Configuration, executable: &Path) -> Result<Vec<(String, String)>> 
         let service = format!("openmates-{}-{kind}.service", c.server_role);
         let timer = format!("openmates-{}-{kind}.timer", c.server_role);
         let unit = format!(
-            "[Unit]\nDescription=OpenMates {} {kind}\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nUser={owner}\nWorkingDirectory={working}\nExecStart={executable} server monitoring run --path {working} --role {}{}\n",
+            "[Unit]\nDescription=OpenMates {} {kind}\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nUser={owner}\nWorkingDirectory={directory}\nExecStart={executable} server monitoring run --path {working} --role {}{}\n",
             c.server_role,
             c.server_role,
             if watchdog { " --watchdog" } else { "" }
@@ -406,7 +419,14 @@ mod tests {
                 .contains("--path \"/srv/open mates/%%user\" --role core")
         );
         assert!(files[2].1.contains("--watchdog"));
+        // systemd refuses a quoted WorkingDirectory= ("path is not absolute").
+        assert!(
+            files[0]
+                .1
+                .contains("\nWorkingDirectory=/srv/open mates/%%user\n")
+        );
         assert!(systemd_quote(Path::new("/unsafe\npath")).is_err());
+        assert!(systemd_path(Path::new("relative/path")).is_err());
     }
     #[test]
     fn timestamps_and_journal_dedup_do_not_use_future_elapsed() {

@@ -59,9 +59,15 @@ When asking for help, bring the output of `openmates server check --path ~/openm
 
 **Chat answers with an error about credits or payment.** Your OpenRouter balance is empty: top up at <https://openrouter.ai/settings/credits>. 5 USD lasts for the whole workshop.
 
+**Every chat answers "The AI service encountered an error", although the key is saved.** Check `openmates server logs --path ~/openmates --tail 200` for `Permission denied: '/vault-data/api.token'`. Images up to v0.31.0 write that file so only root can read it, and the AI workers cannot load your key. Update to the current release (`openmates server update --path ~/openmates`).
+
 **I changed a key but nothing changed.** Run `openmates server start --path ~/openmates` after editing keys; it recreates the containers that read them.
 
 **Web search says it is not set up on this server.** Web search needs a Brave Search key: `openmates server env set SECRET__BRAVE__API_KEY --path ~/openmates`, then `openmates server start`. Chat without web search works with the OpenRouter key alone.
+
+## Updating
+
+**`openmates server update` ends with `System operation failed`, but the server runs.** In CLI 0.1.0-alpha.1 the last update step (the monitoring timers) fails; the containers are already updated and healthy. Check with `openmates server status --path ~/openmates`. A newer CLI fixes it: run the install command from [Before the workshop](setup.md#before-the-workshop) again.
 
 ## Starting over
 

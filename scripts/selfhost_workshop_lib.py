@@ -21,7 +21,7 @@ STATE = ROOT / ".runtime" / "selfhost-workshop"
 GIB = 1024.0
 UNITS = {"GiB": 1024.0, "MiB": 1.0, "KiB": 1 / 1024, "kB": 1 / 1024, "B": 1 / 1048576}
 # Subcommands the "Before the workshop" list must still contain; docs drift fails the test.
-REQUIRED_STEPS = ("npm install", "server install", "server check", "server start", "server stop")
+REQUIRED_STEPS = ("install.sh", "server install", "server check", "server start", "server stop")
 
 # Sampler run inside the sandbox: one JSON line per ~2 s with MiB per container.
 SAMPLER = r'''
@@ -54,12 +54,17 @@ def workshop_commands(text: str | None = None) -> list[str]:
         if not line.startswith("- [ ]"):
             continue
         for span in re.findall(r"`([^`]+)`", line):
-            if span.startswith(("npm install", "openmates ")):
+            if span.startswith(("curl ", "openmates ")):
                 commands.append(span)
     missing = [s for s in REQUIRED_STEPS if not any(s in c for c in commands)]
     if missing:
         raise ValueError(f"'Before the workshop' no longer contains steps: {missing}")
     return commands
+
+
+def chat_answered(log: str) -> bool:
+    """True when the CLI chat turn got the real answer: the CLI exits 0 even when the server answers with an AI error."""
+    return "EXIT chat=0" in log and "391" in log and "error_occured" not in log and "encountered an error" not in log
 
 
 def parse_mib(value: str) -> float:
@@ -166,8 +171,21 @@ class Box:
         self.sbx.files.write(f"/root/{name}.sh", script)
         self.run(f"rm -f /root/{name}.log; nohup bash -c 'bash /root/{name}.sh > /root/{name}.log 2>&1; "
                  f"echo \"DONE $?\" >> /root/{name}.log' >/dev/null 2>&1 &", 60)
-        code, _ = self.run(f"until grep -q '^DONE' /root/{name}.log; do sleep 15; done", max_seconds)
-        log = self.sbx.files.read(f"/root/{name}.log")
+        # Short reads instead of one call held open for the whole run: a long E2B stream can break
+        # ("stream error received") while the script itself keeps running in the sandbox.
+        end = time.time() + max_seconds
+        log, failures = "", 0
+        while time.time() < end:
+            try:
+                log = self.sbx.files.read(f"/root/{name}.log")
+                failures = 0
+            except Exception as exc:  # noqa: BLE001 - transport errors of the E2B SDK have no common base class
+                failures += 1
+                if failures >= 10:
+                    raise RuntimeError(f"sandbox unreachable while waiting for {name}: {exc}") from exc
+            if re.search(r"^DONE \d+", log, re.M):
+                break
+            time.sleep(15)
         done = re.search(r"^DONE (\d+)", log, re.M)
         return (int(done.group(1)) if done else 124), log
 
