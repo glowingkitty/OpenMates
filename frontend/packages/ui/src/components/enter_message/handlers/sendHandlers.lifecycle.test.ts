@@ -124,6 +124,7 @@ vi.mock('../services/piiDetectionService', async (importOriginal) => ({
   detectPII: vi.fn(() => []), replacePIIWithPlaceholders: vi.fn(), createPIIMappingsForStorage: vi.fn(() => []),
 }));
 vi.mock('../services/webPIIDetectionService', () => ({
+  WEB_PII_MAX_ENHANCED_CHARS: 2_048,
   createWebPIIScanContext: () => ({ purpose: 'send' as const }),
   isWebPIIModelEnabled: mocks.webPIIEnabled,
   isWebPIIModelSupported: mocks.webPIISupported,
@@ -1001,6 +1002,25 @@ describe('on-device send privacy preparation', () => {
     vi.mocked(rewrite.rewriteKnownPIIPlaceholders).mockImplementation((markdown) => ({ markdown, appliedMappings: [] }));
   });
   afterEach(() => { mocks.privacySettings.masterEnabled = false; });
+
+  // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,message-input.send.ownership
+  it('overlaps the immutable text scan with database readiness and reuses it once', async () => {
+    let releaseDatabase: () => void = () => undefined;
+    mocks.chatDB.ensureReadyForSend.mockImplementationOnce(() => new Promise<void>(resolve => { releaseDatabase = resolve; }));
+    const { editor } = makeEditor(false);
+    const pending = handleSend(editor, vi.fn(), vi.fn(), 'chat-auth');
+    try {
+      await vi.waitFor(() => {
+        expect(mocks.chatDB.ensureReadyForSend).toHaveBeenCalled();
+        expect(mocks.scanGate).toHaveBeenCalledTimes(1);
+      });
+      expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+    } finally {
+      releaseDatabase();
+    }
+    expect(await pending).toBe(true);
+    expect(mocks.scanGate).toHaveBeenCalledTimes(1);
+  });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,message-input.send.ownership
   it('sends a regex-protected payload when the model is unavailable and the facade returns its baseline', async () => {

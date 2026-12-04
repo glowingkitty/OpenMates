@@ -54,7 +54,7 @@ import {
   type PIIMatch,
   type PersonalDataForDetection,
 } from "../services/piiDetectionService"; // PII anonymization
-import { createWebPIIScanContext, detectPIIForWeb, isWebPIIModelEnabled, isWebPIIModelSupported, resetWebPIIDetector, type WebPIIScanContext } from "../services/webPIIDetectionService";
+import { WEB_PII_MAX_ENHANCED_CHARS, createWebPIIScanContext, detectPIIForWeb, isWebPIIModelEnabled, isWebPIIModelSupported, resetWebPIIDetector, type WebPIIScanContext } from "../services/webPIIDetectionService";
 import { modelPIIMatchId } from "../services/webPIIMatches";
 import { rewriteKnownPIIPlaceholders } from "../services/placeholderRewriteService";
 import { getActivePIIMappingsForRewrite } from "../../../stores/embedPIIStore";
@@ -544,7 +544,7 @@ function failEnhancedPrivacyScan(privacy: SendPrivacySnapshot): never {
   throw new PrivacyScanFailedError(notificationId);
 }
 
-async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot) {
+async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot, reportFailure = true) {
   privacy.assertCurrent();
   if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>() };
   try {
@@ -573,7 +573,7 @@ async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot)
     };
   } catch (error) {
     if (error instanceof PrivacySendContextChangedError) throw error;
-    if (privacy.enhanced) failEnhancedPrivacyScan(privacy);
+    if (privacy.enhanced && reportFailure) failEnhancedPrivacyScan(privacy);
     throw error;
   }
 }
@@ -937,6 +937,7 @@ export async function handleSend(
   let clearedEditorDoc: typeof submittedEditorDoc | null = null;
   let optimisticMessageDispatched = false;
   let optimisticMessage: Message | null = null;
+  let originalMarkdownForEarlyScan: string | null = null;
   let dispatchedMessage: Message | null = null;
   let sendAccepted = false;
   let queuedDeferredSend = false;
@@ -984,6 +985,10 @@ export async function handleSend(
   if (!earlyRowSkip) {
     try {
       const rawMarkdown = tipTapToCanonicalMarkdown(submittedEditorContent).replace(/^\n+/, "");
+      if (privacyAtClick.supported && privacyAtClick.enhanced && privacyAtClick.enabled
+          && submittedEmbeds.length === 0 && rawMarkdown.length <= WEB_PII_MAX_ENHANCED_CHARS) {
+        originalMarkdownForEarlyScan = rawMarkdown;
+      }
       optimisticMessage = createMessagePayload(rawMarkdown, chatIdAtClick, [], teamSenderName);
       // ActiveChat supplies first-turn context for an unsent shell or a persisted
       // draft-only chat. Both have no messages; the immutable draft ID must match.
@@ -1049,6 +1054,19 @@ export async function handleSend(
     recordSendDebugStep("model_selection_resolved");
     if (!contextIsCurrent()) return false;
   }
+
+  const earlyScanInput = originalMarkdownForEarlyScan === null
+    ? null : applyChatModelSendRouting(originalMarkdownForEarlyScan, selectedChatModel);
+  const earlyScan = earlyScanInput === null ? null : (() => {
+    // Use a separate scan budget and placeholder allocator. Only reuse the
+    // result if the actual serialized/routed text is byte-for-byte identical.
+    privacyAtClick.assertCurrent();
+    const snapshot = captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set(), privacyAtClick.mappings);
+    recordSendPreparationPhase('message_privacy_early_begin');
+    return redactTextForSend(earlyScanInput, snapshot, false)
+      .then(result => ({ result }), error => ({ error }))
+      .finally(() => recordSendPreparationPhase('message_privacy_early_settled'));
+  })();
 
   // This author marker stays in the local Message. The transport builds its own
   // encrypted envelope and the server assigns the authoritative author hash.
@@ -1722,7 +1740,16 @@ export async function handleSend(
   try {
     // Supported web hosts retain one immutable policy through the send.
     const scanPrivacy = privacyAtClick.supported ? privacyAtClick : captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set());
-    const redacted = await guestDeadline.bound(redactTextForSend(markdown, scanPrivacy), "privacy_scan");
+    const prepared = earlyScan && markdown === earlyScanInput
+      ? await guestDeadline.bound(earlyScan, "privacy_scan") : undefined;
+    scanPrivacy.assertCurrent();
+    if (prepared && 'error' in prepared) {
+      if (prepared.error instanceof PrivacySendContextChangedError) throw prepared.error;
+      failEnhancedPrivacyScan(scanPrivacy);
+    }
+    const redacted = prepared && 'result' in prepared
+      ? prepared.result : await guestDeadline.bound(redactTextForSend(markdown, scanPrivacy), "privacy_scan");
+    if (prepared) recordSendPreparationPhase('message_privacy_early_reused');
     markdown = redacted.markdown;
     piiMappingsForStorage = mergePIIMappingsForStorage(recordingPIIMappings, redacted.mappings);
     privacyExcludedOriginals = redacted.excludedOriginals;
