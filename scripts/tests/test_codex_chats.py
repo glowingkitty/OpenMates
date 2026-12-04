@@ -328,8 +328,12 @@ def test_app_chat_without_a_thread_name_is_titled_by_its_first_typed_prompt(home
     codex_chats.save({**codex_chats.new_record("Codex chat 0aaaaaaa", codex_chats.DEFAULT_MODEL, codex_chats.MAX_EFFORT,
                                                "/srv/example-project", False),
                       "chat_id": THREAD, "thread_id": THREAD, "adopted": True, "transport": "app-server"})
+    mirrored = codex_chats.mirror(THREAD)
     assert codex_chats.adopt_native_threads() == []
     assert codex_chats.load(THREAD)["title"] == "Resume the interrupted chats and add QR scanning"
+    codex_chats.mirror(THREAD)  # same rollout, new title: the listed title follows
+    header = json.loads(mirrored.read_text().splitlines()[0])
+    assert header["customTitle"] == "Resume the interrupted chats and add QR scanning"
 
 
 # contract-test: tooling

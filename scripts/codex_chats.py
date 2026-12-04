@@ -563,13 +563,16 @@ def transcript_path(chat_id: str) -> Path:
     return state_dir() / "transcripts" / f"{chat_id}.jsonl"
 
 
-def _mirror_is_current(target: Path, source_mtime_ns: int) -> bool:
+def _mirror_is_current(target: Path, source_mtime_ns: int, title: str | None = None) -> bool:
+    """True when the mirror matches the rollout's mtime, the mirror format and (when given) the
+    record's title: a chat renamed later (an adopted chat titled after the fact) is rewritten."""
     try:
         if target.stat().st_mtime_ns != source_mtime_ns:
             return False
         with target.open(encoding="utf-8") as handle:
             header = json.loads(handle.readline())
-        return isinstance(header, dict) and header.get("openmatesMirrorVersion") == MIRROR_VERSION
+        return (isinstance(header, dict) and header.get("openmatesMirrorVersion") == MIRROR_VERSION
+                and (title is None or header.get("customTitle") == title))
     except (OSError, ValueError):
         return False
 
@@ -590,7 +593,7 @@ def mirror(chat_id: str) -> Path | None:
             target.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         return target
     source_mtime = source.stat().st_mtime_ns
-    if _mirror_is_current(target, source_mtime):
+    if _mirror_is_current(target, source_mtime, record.get("title")):
         return target
     rows = to_claude_records(_rollout_lines(source), record)
     target.parent.mkdir(parents=True, exist_ok=True)
