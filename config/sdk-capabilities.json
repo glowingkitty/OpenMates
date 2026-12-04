@@ -8123,6 +8123,7 @@
             "client.live.session_types.Event",
             "client.live.session_types.Event.Presence",
             "client.live.session_types.Event.PrivateCopy",
+            "client.live.session_types.Event.ProjectPreview",
             "client.live.session_types.Event.RemoteUpdate",
             "client.live.session_types.Event.Status",
             "client.live.session_types.Event.VersionWritten",

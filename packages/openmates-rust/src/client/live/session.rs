@@ -32,6 +32,8 @@ pub(super) struct Slot {
     pub(super) kind: LiveItemKind,
     pub(super) key: Option<Zeroizing<[u8; 32]>>,
     pub(super) epoch: u32,
+    pub(super) last_project_preview: Option<String>,
+    pub(super) project_preview: Option<super::project_preview::PendingPreview>,
     pub(super) previous_keys: Vec<(u32, crate::crypto::Key)>,
     pub(super) item: Option<LiveItem>,
     /// `Some(true)` edit, `Some(false)` view, `None` before the server state arrived.
@@ -157,6 +159,8 @@ impl LiveSession {
                 kind,
                 key: None,
                 epoch: 0,
+                last_project_preview: None,
+                project_preview: None,
                 previous_keys: Vec::new(),
                 item: None,
                 can_edit: None,

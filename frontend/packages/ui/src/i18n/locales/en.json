@@ -7884,6 +7884,18 @@
     },
     "live_private_copy_download": {
       "text": "Download private copy"
+    },
+    "project_preview_pending": {
+      "text": "Project change saving…"
+    },
+    "project_preview_superseded": {
+      "text": "The file changed during this edit. Review the current version and retry."
+    },
+    "project_preview_failed": {
+      "text": "The Project change could not be saved. Try the edit again."
+    },
+    "project_preview_unconfirmed": {
+      "text": "Save could not be confirmed. Check the file history before retrying."
     }
   },
   "embeds": {

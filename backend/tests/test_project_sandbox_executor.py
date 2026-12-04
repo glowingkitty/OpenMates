@@ -565,3 +565,64 @@ async def test_worker_secrets_reach_the_sandbox_and_a_missing_e2b_key_keeps_the_
     )
     assert result is None
     assert built == [{"secrets_manager": vault}]
+
+
+# contract-test: supporting surface=gui.web assertions=projects.sandbox.write-back
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed,preview_unavailable", [(False, False), (True, False), (False, True)])
+async def test_pending_editor_ciphertext_is_visible_only_after_write_auth_and_resolves(
+    changed, preview_unavailable, monkeypatch,
+):
+    from base64 import b64encode
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from redis.exceptions import RedisError
+
+    directus, cache, client = FakeDirectus(), FakeCache(), FakeClient(merge_status="conflict")
+    directus.revisions["e1"] = 2 if changed else 1
+    rev = client.rev(1)
+    ciphertext = b64encode(bytes(range(48))).decode("ascii")
+    rev["transaction"]["head"]["encrypted_content"] = ciphertext
+    config = SimpleNamespace(get_backend_config=lambda: {"feature_flags": {"project_pending_save_preview": True}})
+    monkeypatch.setattr(writeback, "ConfigManager", lambda: config)
+    monkeypatch.setattr(writeback, "live_collaboration_enabled", lambda _: True)
+    events = []
+    authorize = writeback._authorize
+    transaction = writeback.EmbedVersionTransactionService.commit_sandbox_revision
+
+    async def checked(*args, **kwargs):
+        await authorize(*args, **kwargs)
+        events.append(("authorized", {}))
+
+    async def commit(*args, **kwargs):
+        events.append(("transaction", {}))
+        return await transaction(*args, **kwargs)
+
+    async def relay(_cache, _user, event, frame):
+        events.append((event, frame))
+        if preview_unavailable and event in {writeback.PENDING_PREVIEW_EVENT, writeback.RESOLVED_PREVIEW_EVENT}:
+            raise RedisError("synthetic delivery error")
+
+    monkeypatch.setattr(writeback, "_authorize", checked)
+    monkeypatch.setattr(writeback.EmbedVersionTransactionService, "commit_sandbox_revision", commit)
+    monkeypatch.setattr(writeback, "publish_project_editor_event", relay)
+
+    result = await run_commit(client, directus, cache, [rev])
+    assert [name for name, _ in events[:5]] == [
+        "authorized", "embed_assistant_editing", writeback.PENDING_PREVIEW_EVENT, "transaction",
+        writeback.RESOLVED_PREVIEW_EVENT,
+    ]
+    preview = events[2][1]
+    assert preview == {
+        "embed_id": "e1", "project_id": "p1", "operation_id": "op-1",
+        "base_revision": 1, "proposed_revision": 2, "encrypted_content": ciphertext,
+    }
+    assert events[4][1]["status"] == ("superseded" if changed else "saved")
+    assert result.committed == ([] if changed else ["a.txt"])
+    assert directus.revisions["e1"] == 2
+
+    events.clear()
+    monkeypatch.setattr(writeback, "_authorize", AsyncMock(side_effect=ProjectWriteAuthorizationError("DENIED")))
+    result = await run_commit(client, directus, cache, [rev])
+    assert not events
+    assert result.rejected == [{"path": "a.txt", "code": "DENIED"}]

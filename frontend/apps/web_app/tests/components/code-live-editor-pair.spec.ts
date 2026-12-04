@@ -64,3 +64,33 @@ test('the other person shows as a remote cursor and a header avatar', async ({ p
   await expect(page.getByTestId('code-live-pane-b').getByTestId('live-peer')).toHaveCount(1);
   await testInfo.attach('remote-cursor-1000', { body: await page.getByTestId('code-live-pair').screenshot(), contentType: 'image/png' });
 });
+
+// contract-test: supporting surface=gui.web assertions=projects.files.hosted-ciphertext-commit,live-collab.sync.concurrent-convergence
+test('a pending Project edit is visible while the editor keeps its current revision', async ({ page }, testInfo) => {
+  await page.goto(`${URL}&props=${encodeURIComponent(JSON.stringify({ projectPreview: 'saving' }))}`);
+  await waitForComponentPreview(page);
+  const a = page.getByTestId('code-live-pane-a');
+  const pending = a.getByTestId('project-edit-preview');
+  await expect(pending.getByRole('status')).toHaveText('Project change saving…');
+  await expect(pending.getByTestId('project-edit-preview-source')).toContainText('return a - b;');
+  const editor = a.getByTestId('code-editor-textarea');
+  await expect(editor).toContainText('return a + b;');
+  await expect(a).toContainText('export function subtract');
+  await expect(page.getByTestId('code-live-pane-b').getByTestId('project-edit-preview')).toHaveCount(0);
+  await testInfo.attach('project-change-saving-1000', { body: await a.screenshot(), contentType: 'image/png' });
+
+  await editor.press('End');
+  await page.keyboard.type(' // keep my edit');
+  await expect(page.getByTestId('code-live-pane-b').getByTestId('code-editor-textarea')).toContainText('// keep my edit');
+});
+
+// contract-test: supporting surface=gui.web assertions=projects.files.hosted-ciphertext-commit
+test('a Project revision conflict offers a retry without showing the attempted change', async ({ page }, testInfo) => {
+  await page.goto(`${URL}&props=${encodeURIComponent(JSON.stringify({ projectPreview: 'superseded' }))}`);
+  await waitForComponentPreview(page);
+  const a = page.getByTestId('code-live-pane-a');
+  await expect(a.getByTestId('project-edit-preview')).toHaveCount(0);
+  await expect(a.getByTestId('project-edit-preview-error')).toHaveText('The file changed during this edit. Review the current version and retry.');
+  await expect(a.getByTestId('code-editor-textarea')).toContainText('return a + b;');
+  await testInfo.attach('project-change-conflict-1000', { body: await a.screenshot(), contentType: 'image/png' });
+});

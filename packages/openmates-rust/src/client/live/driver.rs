@@ -274,6 +274,8 @@ impl<I: LiveIo> LiveDriver<I> {
                 }
             }
         }
+        let preview_settlements = self.session.expire_project_previews(now_ms, &events);
+        events.extend(preview_settlements);
         Ok(events)
     }
 
@@ -433,6 +435,27 @@ impl<I: LiveIo> LiveDriver<I> {
             && !message_type.starts_with(ASSISTANT_FRAME_PREFIX)
         {
             return Ok(None);
+        }
+        if matches!(
+            message_type,
+            "embed_assistant_project_preview" | "embed_assistant_project_preview_resolved"
+        ) {
+            let item = payload["embed_id"].as_str();
+            let project = payload["project_id"]
+                .as_str()
+                .filter(|value| !value.is_empty());
+            if item
+                .and_then(|id| self.io.opened_project(id))
+                .zip(project)
+                .is_none_or(|(opened, claimed)| opened != claimed)
+            {
+                return Ok(Some(Vec::new()));
+            }
+            return Ok(Some(self.session.on_project_preview(
+                message_type == "embed_assistant_project_preview",
+                payload,
+                now_ms,
+            )));
         }
         if message_type == "embed_assistant_project_commit" {
             let Some((item, project, operation, revision)) = payload["embed_id"]

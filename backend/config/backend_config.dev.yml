@@ -26,6 +26,7 @@ feature_flags:
   experimental_analytics: false
   live_collaboration: true
   project_warm_sessions: true
+  project_pending_save_preview: true
 
 project_warm_sessions:
   # Shared by all app_ai consumers on the single official dev host.

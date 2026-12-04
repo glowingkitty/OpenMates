@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import base64
+import binascii
 import json
 import logging
 import time
@@ -9,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
 from fastapi import HTTPException
+from redis.exceptions import RedisError
 
 from backend.apps.ai.assistant_live_changes import live_collaboration_enabled
 from backend.core.api.app.services.live_items.relay import publish_project_editor_event
@@ -28,6 +32,9 @@ logger = logging.getLogger(__name__)
 
 MAX_MERGE_ATTEMPTS = 3
 COMMITTED_EVENT = "send_embed_revision_committed"
+PENDING_PREVIEW_EVENT = "embed_assistant_project_preview"
+RESOLVED_PREVIEW_EVENT = "embed_assistant_project_preview_resolved"
+MAX_PREVIEW_CIPHERTEXT_CHARS = 128 * 1024
 Publisher = Callable[[str, dict], Awaitable[None]]
 HeadLoader = Callable[..., Awaitable[dict]]
 
@@ -153,6 +160,65 @@ async def _apply_item_transaction(handle, rev, path, kind, transaction, result, 
                         project_id=project_id, operation_id=op_id, kind=kind, tell_daemon=False)
 
 
+def _preview_frame(payload: dict) -> dict | None:
+    """Project only a bounded ciphertext head from an authorized update."""
+    head = payload.get("head")
+    encrypted = head.get("encrypted_content") if isinstance(head, dict) else None
+    revision = payload.get("expected_revision")
+    if (type(revision) is not int or revision < 1 or not isinstance(encrypted, str)
+            or len(encrypted) > MAX_PREVIEW_CIPHERTEXT_CHARS):
+        return None
+    try:
+        # A Personal revision carries the existing AES-GCM combined ciphertext.
+        # Keep malformed values away from an editor even when the commit rejects them.
+        if len(base64.b64decode(encrypted, validate=True)) <= 28:
+            return None
+    except (ValueError, binascii.Error):
+        return None
+    return {
+        "embed_id": payload["embed_id"], "project_id": payload["project_id"],
+        "operation_id": payload["operation_id"], "base_revision": revision,
+        "proposed_revision": revision + 1, "encrypted_content": encrypted,
+    }
+
+
+async def _publish_preview(cache_service: Any, user_id: str, event: str, payload: dict) -> None:
+    """A missing live preview cannot stop the authoritative commit."""
+    try:
+        async with asyncio.timeout(.1):
+            await publish_project_editor_event(cache_service, user_id, event, payload)
+    except (TimeoutError, RedisError) as exc:
+        logger.info("Project editor preview delivery failed (%s)", type(exc).__name__)
+
+
+async def _commit_with_pending_preview(
+    transactions: EmbedVersionTransactionService, payload: dict, *,
+    user_id: str, cache_service: Any, preview: dict | None,
+) -> dict:
+    """Resolve the ephemeral preview independently of the durable transaction outcome."""
+    if preview is not None:
+        await _publish_preview(cache_service, user_id, PENDING_PREVIEW_EVENT, preview)
+    outcome = None
+    started = time.monotonic()
+    try:
+        outcome = await transactions.commit_sandbox_revision(payload, user_id=user_id)
+        log_project_edit_stage(payload["operation_id"], "durable_transaction", started)
+        return outcome
+    except EmbedVersionTransactionError:
+        outcome = {"status": "failed"}
+        raise
+    finally:
+        if preview is not None:
+            resolved = {key: preview[key] for key in ("embed_id", "project_id", "operation_id")}
+            if outcome is None:
+                resolved["status"] = "unconfirmed"
+            elif outcome.get("status") == "committed":
+                resolved.update(status="saved", current_revision=outcome["current_revision"])
+            else:
+                resolved["status"] = "superseded" if outcome.get("status") == "conflict" else "failed"
+            await _publish_preview(cache_service, user_id, RESOLVED_PREVIEW_EVENT, resolved)
+
+
 async def _commit_one(handle, rev, path, embed_id, kind, transaction, result, *, user_id, chat_id,
                       project_id, team_id, operation_id, directus_service, authorization, transactions, cache_service,
                       publish, head_loader) -> None:
@@ -174,14 +240,19 @@ async def _commit_one(handle, rev, path, embed_id, kind, transaction, result, *,
             await _authorize(authorization, user_id=user_id, chat_id=chat_id, project_id=project_id,
                              team_id=team_id, operation_id=op_id, digest=digest)
             log_project_edit_stage(op_id, "write_authorization", started)
-            live_edit = kind == "update" and live_collaboration_enabled(ConfigManager())
+            config = ConfigManager() if kind == "update" else None
+            live_edit = config is not None and live_collaboration_enabled(config)
+            preview = None
             if live_edit:
                 await publish_project_editor_event(cache_service, user_id, "embed_assistant_editing", {
                     "embed_id": embed_id, "scope": [], "mate_name": "Assistant",
                 })
-            started = time.monotonic()
-            outcome = await transactions.commit_sandbox_revision(payload, user_id=user_id)
-            log_project_edit_stage(op_id, "durable_transaction", started)
+                flags = config.get_backend_config().get("feature_flags") or {}
+                if not team_id and not merged and flags.get("project_pending_save_preview") is True:
+                    preview = _preview_frame(payload)
+            outcome = await _commit_with_pending_preview(
+                transactions, payload, user_id=user_id, cache_service=cache_service, preview=preview,
+            )
         except (ProjectWriteAuthorizationError, EmbedVersionTransactionError) as exc:
             logger.warning("Sandbox write-back rejected: code=%s", exc.code)
             result.rejected.append({"path": path, "code": exc.code})

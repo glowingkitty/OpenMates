@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — live editor event plumbing is covered by the component tests.
 /**
  * Thin page facade to the core's live item in the shared Worker (`live` unit).
  * Forwarding only: calls become unit requests, unit-pushed events reach subscribers.
@@ -16,7 +17,7 @@ import type { LiveItemUnitProtocol } from '../rustCore/live/liveItemProtocol';
 import { createLivePrivateCopyNotice } from './livePrivateCopy';
 import type { LiveEventName, LiveEvents, LiveItemClient, LiveItemKind, LivePresence } from './liveItemTypes';
 
-const EVENT_NAMES: ReadonlySet<string> = new Set<LiveEventName>(['liveRemoteUpdate', 'liveView', 'livePresence', 'liveStatus', 'liveVersion']);
+const EVENT_NAMES: ReadonlySet<string> = new Set<LiveEventName>(['liveRemoteUpdate', 'liveView', 'livePresence', 'liveStatus', 'liveVersion', 'liveProjectPreview']);
 
 /** What the facade needs from a transport; the default one is the shared Worker unit port. */
 export interface LiveItemTransport {

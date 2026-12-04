@@ -720,3 +720,103 @@ fn revoked_reconnect_offers_pending_text_without_sending_the_outbox() {
         );
     }
 }
+
+#[test]
+fn project_preview_only_projects_the_exact_clean_head_and_never_adopts_it() {
+    use super::stored_form::stored_with_text;
+    use crate::crypto::server_fields;
+
+    let peer = create(LiveItemKind::Code, "let original = true;\n");
+    let (mut session, _) = connected_session(LiveItemKind::Code);
+    session
+        .on_frame(
+            "live_item_state",
+            &state("edit", Some(&snapshot_of(&peer)), &[]),
+            0,
+        )
+        .unwrap();
+    session.set_base_version(ID, Some(3));
+    let before = session.slots[ID].item.as_ref().unwrap().state_vector();
+    let text = "let edited = true;\n";
+    let content = stored_with_text(LiveItemKind::Code, &json!({}), text, 4).unwrap();
+    let ciphertext = server_fields::encrypt_text(&content, &KEY, &[]).unwrap();
+    let mut frame = json!({
+        "embed_id": ID, "operation_id": "preview-1",
+        "base_revision": 2, "proposed_revision": 3, "encrypted_content": ciphertext.clone(),
+    });
+
+    assert!(session.on_project_preview(true, &frame, 10).is_empty());
+    frame["base_revision"] = json!(3);
+    frame["proposed_revision"] = json!(4);
+    let wrong = stored_with_text(LiveItemKind::Code, &json!({}), text, 2).unwrap();
+    frame["encrypted_content"] = json!(server_fields::encrypt_text(&wrong, &KEY, &[]).unwrap());
+    assert!(session.on_project_preview(true, &frame, 10).is_empty());
+    frame["encrypted_content"] = json!(ciphertext);
+    let events = session.on_project_preview(true, &frame, 10);
+    assert!(
+        matches!(events.as_slice(), [Event::ProjectPreview { text: Some(projected), status: "saving", .. }] if projected == text)
+    );
+    assert!(session.on_project_preview(true, &frame, 11).is_empty());
+    let slot = &session.slots[ID];
+    assert_eq!(slot.base_version, Some(3));
+    let item = slot.item.as_ref().unwrap();
+    assert_eq!(item.state_vector(), before);
+    assert!(item.outbox().is_empty());
+    assert!(
+        session
+            .on_project_preview(
+                false,
+                &json!({
+                    "embed_id": ID, "operation_id": "different", "status": "superseded",
+                }),
+                12
+            )
+            .is_empty()
+    );
+    let settled = session.on_project_preview(
+        false,
+        &json!({
+            "embed_id": ID, "operation_id": "preview-1", "status": "superseded",
+        }),
+        13,
+    );
+    assert!(matches!(
+        settled.as_slice(),
+        [Event::ProjectPreview {
+            text: None,
+            status: "superseded",
+            ..
+        }]
+    ));
+    assert!(session.on_project_preview(true, &frame, 14).is_empty());
+
+    frame["operation_id"] = json!("preview-2");
+    assert_eq!(session.on_project_preview(true, &frame, 15).len(), 1);
+    let expired = session.expire_project_previews(12_016, &[]);
+    assert!(matches!(
+        expired.as_slice(),
+        [Event::ProjectPreview {
+            text: None,
+            status: "unconfirmed",
+            ..
+        }]
+    ));
+    frame["operation_id"] = json!("preview-3");
+    assert_eq!(session.on_project_preview(true, &frame, 12_017).len(), 1);
+    let peer_change = Event::RemoteUpdate {
+        item_id: ID.to_string(),
+        bytes: vec![1],
+    };
+    let cleared = session.expire_project_previews(12_018, &[peer_change]);
+    assert!(matches!(
+        cleared.as_slice(),
+        [Event::ProjectPreview {
+            text: None,
+            status: "cleared",
+            ..
+        }]
+    ));
+    session.slots.get_mut(ID).unwrap().can_edit = Some(false);
+    frame["operation_id"] = json!("preview-4");
+    assert!(session.on_project_preview(true, &frame, 12_019).is_empty());
+}

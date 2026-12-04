@@ -7825,6 +7825,18 @@
     },
     "live_private_copy_download": {
       "text": "Private Kopie herunterladen"
+    },
+    "project_preview_pending": {
+      "text": "Projektänderung wird gespeichert…"
+    },
+    "project_preview_superseded": {
+      "text": "Die Datei hat sich während der Bearbeitung geändert. Prüfe die aktuelle Version und versuche es erneut."
+    },
+    "project_preview_failed": {
+      "text": "Die Projektänderung konnte nicht gespeichert werden. Versuche die Bearbeitung erneut."
+    },
+    "project_preview_unconfirmed": {
+      "text": "Das Speichern konnte nicht bestätigt werden. Prüfe den Dateiverlauf, bevor du es erneut versuchst."
     }
   },
   "embeds": {

@@ -89,6 +89,15 @@ pub fn action_event(action: &Action) -> Option<(&'static str, Value)> {
             "livePrivateCopy",
             json!({"itemId": item_id, "copyId": copy_id, "kind": kind.as_str(), "text": text}),
         ),
+        Action::Emit(Event::ProjectPreview {
+            item_id,
+            operation_id,
+            text,
+            status,
+        }) => (
+            "liveProjectPreview",
+            json!({"itemId": item_id, "operationId": operation_id, "text": text, "status": status}),
+        ),
         Action::Emit(Event::VersionWritten {
             item_id,
             version,

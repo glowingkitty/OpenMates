@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — live editor event plumbing is covered by the component tests.
 /**
  * Preview/test fake: two page clients joined directly, as if the core relayed
  * mirror updates and presence between two people. No sealing, no server.
@@ -5,9 +6,13 @@
 import * as Y from 'yjs';
 import type { LiveEventName, LiveEvents, LiveItemClient, LivePeer } from './liveItemTypes';
 
-export interface FakeLiveEndpoint { client: LiveItemClient; peer: LivePeer }
+export interface FakeLiveEndpoint {
+	client: LiveItemClient;
+	peer: LivePeer;
+	emit: <E extends LiveEventName>(event: E, payload: LiveEvents[E]) => void;
+}
 
-function endpoint(peer: LivePeer): { client: LiveItemClient; emit: <E extends LiveEventName>(e: E, p: LiveEvents[E]) => void; peer: LivePeer; sendTo?: (p: LivePeer) => void } {
+function endpoint(peer: LivePeer): FakeLiveEndpoint {
 	const listeners = new Map<LiveEventName, Set<(payload: never) => void>>();
 	return {
 		peer,
@@ -46,5 +51,5 @@ export function createFakeLiveLink(a: LivePeer, b: LivePeer, seed?: Uint8Array):
 	};
 	wire(ea, eb);
 	wire(eb, ea);
-	return [{ client: ea.client, peer: a }, { client: eb.client, peer: b }];
+	return [ea, eb];
 }
