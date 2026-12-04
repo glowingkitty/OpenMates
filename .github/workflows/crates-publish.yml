@@ -35,9 +35,28 @@ jobs:
           fi
           rustup toolchain install "$TOOLCHAIN" --profile minimal
           rustup default "$TOOLCHAIN"
+      # Skip the OIDC exchange when every version is already on crates.io (e.g. a
+      # tag cut after a manual first publish), so the run stays green without it.
+      - name: Check for unpublished versions
+        id: pending
+        run: |
+          set -eu
+          pending=false
+          for spec in packages/third_party/voprf:openmates-voprf packages/third_party/opaque-ke:openmates-opaque-ke \
+                      packages/openmates-rust:openmates-sdk frontend/packages/openmates-tui-native:openmates; do
+            dir=${spec%%:*}; name=${spec##*:}
+            version=$(cargo metadata --no-deps --format-version 1 --manifest-path "$dir/Cargo.toml" \
+              | python3 -c 'import json,sys; n=sys.argv[1]; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]==n))' "$name")
+            code=$(curl -s -o /dev/null -w '%{http_code}' -A 'openmates-crates-publish' \
+              "https://crates.io/api/v1/crates/$name/$version")
+            if [ "$code" = 200 ]; then echo "$name $version already on crates.io"; else pending=true; fi
+          done
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+        if: steps.pending.outputs.pending == 'true'
         id: auth
       - name: Publish in dependency order, skipping existing versions
+        if: steps.pending.outputs.pending == 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         run: |
