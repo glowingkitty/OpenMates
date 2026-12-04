@@ -1086,6 +1086,15 @@ async function retainContextPhaseFrame(
 	return (await retainContextPhaseFrameWithSeal(message, chatKey, identity, phase, proposed))?.frame ?? null;
 }
 
+/** Record elapsed preparation stages without retaining context values. */
+async function observeSelectionDetailsStage<T>(stage: string, work: Promise<T>): Promise<T> {
+	try {
+		return await work;
+	} finally {
+		recordSendPreparationPhase(`selection_details_${stage}_settled`);
+	}
+}
+
 async function publishPostAdmissionContext(input: {
 	message: Message;
 	chat: Chat;
@@ -1195,7 +1204,9 @@ async function publishPostAdmissionContext(input: {
 				return routingFrame;
 			},
 			details: async () => {
+				recordSendPreparationPhase('selection_details_begin');
 				let detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details");
+				recordSendPreparationPhase('selection_details_replay_checked');
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
 				if (detailsFrame) return detailsFrame;
 				selectionDetails ??= collectSelectionDetails();
@@ -1206,22 +1217,28 @@ async function publishPostAdmissionContext(input: {
 					import("./projectSendInventory"),
 				]);
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
-				const sharedFocus = getActiveProjectFocus(message.chat_id);
+				recordSendPreparationPhase('selection_details_collect_begin');
+				const sharedFocus = observeSelectionDetailsStage('focus', getActiveProjectFocus(message.chat_id));
 				void sharedFocus.catch(() => undefined);
 				const initialFocus = async () => isV2Current() ? await sharedFocus : null;
 				const inventory = createProjectSendInventory(message.chat_id);
-				const memoryDocuments = collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus, inventory });
+				const memoryDocuments = observeSelectionDetailsStage(
+					'memory_documents', collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus, inventory }),
+				);
 				const [[tasks, plan, routedAccounts], [memoryDocs, memoryCatalog, [focusCatalog, focusDocs, projectDocs], designSource]] = await Promise.all([
-					selectionDetails,
+					observeSelectionDetailsStage('routing_metadata', selectionDetails),
 					Promise.all([
 						memoryDocuments,
-						collectMemoryCatalogForSend(memoryDocuments),
-						context.collectProjectGuidanceForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus, inventory }),
-						collectDesignSource(message.content ?? "", message.chat_id),
+						observeSelectionDetailsStage('memory_catalog', collectMemoryCatalogForSend(memoryDocuments)),
+						observeSelectionDetailsStage('project_guidance', context.collectProjectGuidanceForRequest({
+							chatId: message.chat_id, text: message.content ?? "", initialFocus, inventory,
+						})),
+						observeSelectionDetailsStage('design_source', collectDesignSource(message.content ?? "", message.chat_id)),
 					]),
 				]);
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
 				const projectContextCurrent = !inventory.isStale();
+				recordSendPreparationPhase('selection_details_retention_begin');
 				detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details", {
 					...identity, phase: "details",
 					context: {
