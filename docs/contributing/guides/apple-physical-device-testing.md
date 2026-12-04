@@ -20,4 +20,6 @@ For notification delivery, select the dev server in the app, sign in with the de
 
 `crash-logs` copies the device's diagnostic files to the Mac and transfers up to five OpenMates reports to private queue storage on the dev host. If CoreDevice does not expose a report, AirDrop the OpenMates report from iPad Analytics Data to the Mac, then run `enqueue-device --action import-app-diagnostics` with the same commit and device family. This reads only recent matching diagnostic files in Downloads. The queue log gives the private file path for review.
 
+Use `profile` with the installed OpenMates build already running on the cabled device. It records a 30-second Time Profiler trace of the OpenMates process and retains it in the Mac queue's private job folder. For a before-and-after comparison, repeat the same chat and interaction sequence on the same device, and record the time to the first readable transcript, the duration and count of main-thread stalls, and the scroll or streaming interval being compared.
+
 After notification capture, use the device microphone to start a voice call, speak, verify an audible answer, and hang up. Dictate a known phrase into the editor and verify the level meter responds and editable words appear. Record those interactions through Device Hub with only synthetic content visible.

@@ -3,6 +3,8 @@
 """Tests for the global Mac TestFlight queue and the Mac test-verb refusal."""
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 from importlib import import_module
 from pathlib import Path
@@ -128,6 +130,31 @@ def test_physical_diagnostic_export_excludes_unrelated_files(tmp_path, capsys):
     assert any("OpenMates-2026.ips.ca.synced" in line for line in lines)
     assert any("UIKit-hang.ips" in line for line in lines)
     assert lines[-1] == '{"app_diagnostics_found": 2}'
+
+
+def test_physical_profile_attaches_only_to_openmates_on_the_wired_device(tmp_path, monkeypatch):
+    device = {
+        "identifier": "0123456789abcdef",
+        "connectionProperties": {"transportType": "wired", "pairingState": "paired"},
+        "hardwareProperties": {"productType": "iPad16,3", "udid": "fedcba9876543210"},
+        "deviceProperties": {"developerModeStatus": "enabled"},
+    }
+
+    def discover(argv, *_):
+        assert argv[1:4] == ["devicectl", "list", "devices"]
+        Path(argv[-1]).write_text(json.dumps({"result": {"devices": [device]}}))
+        return subprocess.CompletedProcess(argv, 0)
+
+    operations = []
+    monkeypatch.setattr(physical, "command", discover)
+    monkeypatch.setattr(physical, "run_checked", lambda argv, *_: operations.append(argv))
+    physical.run(tmp_path, {"device": "ipad", "action": "profile", "job": "12345678"})
+    assert operations[0][1:-1] == [
+        "xctrace", "record", "--device", device["hardwareProperties"]["udid"],
+        "--template", "Time Profiler", "--attach", "OpenMates", "--time-limit", "30s", "--output",
+    ]
+    assert Path(operations[0][-1]).parent == tmp_path / "build" / "physical-device" / "12345678"
+    assert operations[1][1:-1] == ["xctrace", "export", "--input", operations[0][-1], "--toc", "--output"]
 
 
 def test_physical_build_report_requires_a_completed_build_from_the_same_chat():

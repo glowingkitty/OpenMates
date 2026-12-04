@@ -23,7 +23,7 @@ else:
 XCRUN = "/usr/bin/xcrun"
 BUNDLE = "org.openmates.app"
 ACTIONS = {"status", "install", "launch", "test", "test-without-building", "screenshot", "logs", "crash-logs",
-           "import-app-diagnostics", "build-report"}
+           "import-app-diagnostics", "profile", "build-report"}
 TEST_ACTIONS = {"test", "test-without-building"}
 TEST_SELECTOR = re.compile(r"OpenMates(?:UI)?Tests/[A-Za-z0-9_]+/test[A-Za-z0-9_]+")
 DIAGNOSTIC_FILENAME = re.compile(r"[a-zA-Z0-9_.-]+\.(ips|hang|spin|crash)(?:\.ca\.synced)?", re.I)
@@ -254,6 +254,15 @@ def run(root: Path, request: dict) -> None:
         run_checked([*device_cli, "copy", "from", "--device", identifier, "--domain-type", "systemCrashLogs",
                      "--source", ".", "--destination", str(reports)], root, env, log, 120)
         export_app_diagnostics(reports)
+        return
+    if action == "profile":
+        trace = job / "OpenMates.trace"
+        print("stage=record_openmates_time_profile duration_seconds=30", flush=True)
+        run_checked([XCRUN, "xctrace", "record", "--device", udid, "--template", "Time Profiler",
+                     "--attach", "OpenMates", "--time-limit", "30s", "--output", str(trace)],
+                    root, env, log, 120)
+        run_checked([XCRUN, "xctrace", "export", "--input", str(trace), "--toc",
+                     "--output", str(job / "trace-tables.xml")], root, env, log, 60)
         return
 
     commit = request["commit"]
