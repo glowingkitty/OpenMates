@@ -729,27 +729,6 @@ def test_task_workflow_app_skill_methods_expose_embed_contracts(monkeypatch):
 
     def fake_post(url, *, json, headers, timeout):
         requests.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
-        if url.endswith("/v1/apps/tasks/skills/create"):
-            return FakeResponse({
-                "success": True,
-                "data": {
-                    "success": True,
-                    "app_id": "tasks",
-                    "skill_id": "create",
-                    "parent_embed_id": "app-skill-use-1",
-                    "result_count": 1,
-                    "results": [{
-                        "type": "task",
-                        "parent_app_skill_type": "app_skill_use",
-                        "child_embed_id": "task-embed-1",
-                        "task_id": "task-1",
-                        "short_id": "TASK-1",
-                        "title": "Draft checklist",
-                        "status": "todo",
-                        "assignee": "user",
-                    }],
-                },
-            })
         if url.endswith("/v1/apps/tasks/skills/search"):
             return FakeResponse({
                 "success": True,
@@ -799,15 +778,13 @@ def test_task_workflow_app_skill_methods_expose_embed_contracts(monkeypatch):
     monkeypatch.setattr("openmates.sdk.requests.post", fake_post)
 
     client = OpenMates(api_key="sk-api-test")
-    task_create = client.apps.tasks.create({"tasks": [{"title": "Draft checklist"}]})
+    # Tasks are created inline in chat or through client.tasks, not as an app skill (857545f1ca).
+    assert not hasattr(client.apps.tasks, "create")
     task_search = client.apps.tasks.search({"query": "checklist"})
     # Authoring is an AI/first-party skill, intentionally absent from public SDK methods.
     assert not hasattr(client.apps.workflows, "create_or_modify")
     workflow_search = client.apps.workflows.search({"query": "weather", "include_temporary": True})
 
-    assert task_create["data"]["parent_embed_id"] == "app-skill-use-1"
-    assert task_create["data"]["results"][0]["parent_app_skill_type"] == "app_skill_use"
-    assert task_create["data"]["results"][0]["child_embed_id"] == "task-embed-1"
     assert task_search["data"]["status"] == "waiting_for_client"
     assert task_search["data"]["pending_client_search"]["request_id"] == "task-search-1"
     assert task_search["data"]["results"] == []
@@ -819,12 +796,10 @@ def test_task_workflow_app_skill_methods_expose_embed_contracts(monkeypatch):
     ]
 
     assert [request["url"] for request in requests] == [
-        "https://api.openmates.org/v1/apps/tasks/skills/create",
         "https://api.openmates.org/v1/apps/tasks/skills/search",
         "https://api.openmates.org/v1/apps/workflows/skills/search",
     ]
-    assert requests[0]["json"] == {"tasks": [{"title": "Draft checklist"}]}
-    assert requests[2]["json"] == {"query": "weather", "include_temporary": True}
+    assert requests[1]["json"] == {"query": "weather", "include_temporary": True}
 
 
 def test_task_workspace_methods_match_npm_sdk_contract(monkeypatch):

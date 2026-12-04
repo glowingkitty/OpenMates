@@ -2719,7 +2719,21 @@ function collectReadyCheck(installPath: string, flags: Record<string, string | b
     imagesRequired: imagesPresent === null ? null : imagesRequired,
     openRouterKeySet: getEnvVar(content, OPENROUTER_KEY_ENV).trim().length > 0,
     inviteCode: getEnvVar(content, "SELF_HOST_FIRST_INVITE_CODE") || undefined,
+    missingChatWorkers: missingChatAnswerWorkers(installPath),
   });
+}
+
+/** Chat-answering workers the installed core Compose files do not define (empty when unknown). */
+function missingChatAnswerWorkers(installPath: string): string[] {
+  const config = loadServerConfig();
+  if (!config || resolve(config.installPath) !== resolve(installPath) || (config.serverRole ?? "core") !== "core") return [];
+  const texts = (config.composeFiles ?? [])
+    .map((file) => join(config.installPath, file))
+    .filter((file) => existsSync(file))
+    .map((file) => readFileSync(file, "utf-8"));
+  if (!texts.length) return [];
+  const defined = composeDefinedServices(texts);
+  return [...CHAT_ANSWER_WORKERS].filter((service) => !defined.has(service));
 }
 
 function printReadyCheck(installPath: string, flags: Record<string, string | boolean>): boolean {
