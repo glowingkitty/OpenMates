@@ -8301,7 +8301,11 @@ async def _consume_main_processing_stream(
                         )
                         continue
 
-                if independent_reply or project_file_reference_output or request_data.is_anonymous:
+                # A turn that writes Project files as fences keeps its fence handling after a
+                # read: its fences naming Project paths are the edits (checked when committed).
+                # Decided per chunk: Project fence mode is set after the reference marker.
+                reference_only_text = project_file_reference_output and not fence_project_focus(request_data)
+                if independent_reply or reference_only_text or request_data.is_anonymous:
                     # Anonymous fences are converted to response-only embeds by
                     # the API adapter. Neither path may create persisted embeds.
                     # Preserve server-issued references as ordinary message text.
