@@ -97,8 +97,26 @@ def _cache_layout(request_kwargs: Dict[str, Any], native: bool) -> str:
     return (
         f"native={native} tools={_short_hash(request_kwargs.get('tools'))}:{len(request_kwargs.get('tools') or [])} "
         f"system=[{' '.join(parts)}] marked_messages={marked_messages} "
-        f"auto={'cache_control' in request_kwargs.get('extra_body', {})}"
+        f"auto={'cache_control' in request_kwargs.get('extra_body', {})} "
+        f"messages=[{' | '.join(_message_layout(m) for m in request_kwargs.get('messages', []))}]"
     )
+
+
+def _message_layout(message: Dict[str, Any]) -> str:
+    """Role plus hash:size of each heading-delimited section of each text block."""
+    content = message.get("content")
+    blocks = [{"type": "text", "text": content}] if isinstance(content, str) else (content or [])
+    rendered = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            continue
+        text = block.get("text") if block.get("type") == "text" else None
+        if not isinstance(text, str):
+            rendered.append(f"{block.get('type')}:{_short_hash(block)[:6]}")
+            continue
+        sections = [part for part in text.split("\n#") if part] or [""]
+        rendered.append(",".join(f"{_short_hash(part)[:6]}:{len(part)}" for part in sections))
+    return f"{str(message.get('role'))[:1]}:{';'.join(rendered)}"
 
 async def invoke_direct_api(
     task_id: str,

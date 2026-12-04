@@ -28,3 +28,11 @@ def test_only_the_changed_block_changes_its_hash() -> None:
     second = _cache_layout(_request("12:01"), native=False).split("system=[")[1].split()
     assert first[0] == second[0]
     assert first[1] != second[1]
+
+
+def test_message_sections_are_hashed_without_text() -> None:
+    request = _request("12:00")
+    request["messages"].append({"role": "user", "content": "# Rules\nkeep\n# Clock\n12:00"})
+    layout = _cache_layout(request, native=True)
+    assert "keep" not in layout and "Rules" not in layout and "12:00" not in layout
+    assert "u:" in layout.split("messages=[")[1]
