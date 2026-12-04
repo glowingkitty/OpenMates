@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import types
 
 POLICY_CODE = None
@@ -21,9 +22,11 @@ else:
 
 XCRUN = "/usr/bin/xcrun"
 BUNDLE = "org.openmates.app"
-ACTIONS = {"status", "install", "launch", "test", "test-without-building", "screenshot", "logs", "crash-logs", "build-report"}
+ACTIONS = {"status", "install", "launch", "test", "test-without-building", "screenshot", "logs", "crash-logs",
+           "import-app-diagnostics", "build-report"}
 TEST_ACTIONS = {"test", "test-without-building"}
 TEST_SELECTOR = re.compile(r"OpenMates(?:UI)?Tests/[A-Za-z0-9_]+/test[A-Za-z0-9_]+")
+DIAGNOSTIC_FILENAME = re.compile(r"[a-zA-Z0-9_.-]+\.(ips|hang|spin|crash)(?:\.ca\.synced)?", re.I)
 
 
 def validate_request(request: dict) -> dict:
@@ -153,11 +156,49 @@ def build_report(lane: Path, evidence_job: str) -> None:
     print(json.dumps({"build_errors": errors[-20:]}), flush=True)
 
 
+def export_app_diagnostics(reports: Path, *, airdrop: bool = False) -> None:
+    """Return only OpenMates reports from the cable copy or recent manual export."""
+    candidates = []
+    copied_files = 0
+    paths = reports.iterdir() if airdrop else reports.rglob("*")
+    for path in paths:
+        if path.is_symlink() or not path.is_file():
+            continue
+        policy.require_descendant(path, [reports])
+        copied_files += 1
+        if not DIAGNOSTIC_FILENAME.fullmatch(path.name):
+            continue
+        info = path.stat()
+        if not 0 < info.st_size <= 2 * 1024 * 1024:
+            continue
+        named_for_app = bool(re.match(r"OpenMates[-_.]", path.name, re.I))
+        if airdrop and (
+            time.time() - info.st_ctime > 3600 or
+            (not named_for_app and not re.match(r"(?:UIKit|hang|spin|watchdog)[-_.]", path.name, re.I))
+        ):
+            continue
+        with path.open("rb") as report:
+            header = report.read(8192)
+        if (named_for_app or re.search(rb"\borg\.openmates\.app\b(?!\.)", header)
+                or re.search(rb"^Process:\s+OpenMates\s+\[", header, re.M)):
+            candidates.append((info.st_mtime, path))
+    for _, path in sorted(candidates, reverse=True)[:5]:
+        print(json.dumps({"app_diagnostic_name": path.name,
+                          "app_diagnostic_data": base64.b64encode(path.read_bytes()).decode("ascii")}), flush=True)
+    evidence = {"app_diagnostics_found": len(candidates)}
+    if not airdrop:
+        evidence["device_diagnostics_copied"] = copied_files
+    print(json.dumps(evidence), flush=True)
+
+
 def run(root: Path, request: dict) -> None:
     parent = make_directory(root, root / "build")
     lane = make_directory(root, parent / "physical-device")
     if request["action"] == "build-report":
         build_report(lane, request["selector"])
+        return
+    if request["action"] == "import-app-diagnostics":
+        export_app_diagnostics(policy.canonical_directory(Path.home() / "Downloads"), airdrop=True)
         return
     job = policy.exclusive_directory(lane / request["job"])
     home = Path.home()
@@ -212,6 +253,7 @@ def run(root: Path, request: dict) -> None:
         reports = make_directory(root, job / "crash-reports")
         run_checked([*device_cli, "copy", "from", "--device", identifier, "--domain-type", "systemCrashLogs",
                      "--source", ".", "--destination", str(reports)], root, env, log, 120)
+        export_app_diagnostics(reports)
         return
 
     commit = request["commit"]

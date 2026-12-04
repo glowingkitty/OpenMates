@@ -117,6 +117,19 @@ def test_physical_request_rejects_simulators_and_remote_shell_selectors():
     assert physical.wired_device([wireless, wired], "ipad") == wired
 
 
+def test_physical_diagnostic_export_excludes_unrelated_files(tmp_path, capsys):
+    (tmp_path / "OpenMates-2026.ips.ca.synced").write_text("OpenMates watchdog")
+    (tmp_path / "UIKit-hang.ips").write_text('{"bundleID":"org.openmates.app"}')
+    (tmp_path / "UIKit-unrelated.ips").write_text('{"bundleID":"org.openmates.app.other"}')
+    (tmp_path / "OpenMates-linked.ips").symlink_to(tmp_path / "UIKit-unrelated.ips")
+    physical.export_app_diagnostics(tmp_path, airdrop=True)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 3
+    assert any("OpenMates-2026.ips.ca.synced" in line for line in lines)
+    assert any("UIKit-hang.ips" in line for line in lines)
+    assert lines[-1] == '{"app_diagnostics_found": 2}'
+
+
 def test_physical_build_report_requires_a_completed_build_from_the_same_chat():
     install = q.enqueue_device("a" * 40, "owner-chat", "install", "ipad")
     with pytest.raises(q.QueueError, match="completed build"):

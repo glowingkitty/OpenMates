@@ -18,4 +18,6 @@ Use `screenshot` if the Mac has `idevicescreenshot`. The queue saves the PNG as 
 
 For notification delivery, select the dev server in the app, sign in with the designated test account and allow notifications. Send a synthetic chat prompt through the dev service for the same account and put the app in the background. Capture the system notification showing its chat title, assistant name and answer text. Mark the device result separately from server sealing, simulator injection and XCTest assertions.
 
+`crash-logs` copies the device's diagnostic files to the Mac and transfers up to five OpenMates reports to private queue storage on the dev host. If CoreDevice does not expose a report, AirDrop the OpenMates report from iPad Analytics Data to the Mac, then run `enqueue-device --action import-app-diagnostics` with the same commit and device family. This reads only recent matching diagnostic files in Downloads. The queue log gives the private file path for review.
+
 After notification capture, use the device microphone to start a voice call, speak, verify an audible answer, and hang up. Dictate a known phrase into the editor and verify the level meter responds and editable words appear. Record those interactions through Device Hub with only synthetic content visible.

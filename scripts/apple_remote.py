@@ -5005,6 +5005,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                     with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as screenshot:
                         screenshot.write(image)
                     print(f"physical_screenshot={destination}")
+                elif args.action in {"crash-logs", "import-app-diagnostics"} and line.startswith('{"app_diagnostic_name":'):
+                    report = json.loads(line)
+                    name = report["app_diagnostic_name"]
+                    encoded = report["app_diagnostic_data"]
+                    if (not re.fullmatch(r"[a-zA-Z0-9_.-]{1,120}\.(ips|hang|spin|crash)(?:\.ca\.synced)?", name, re.I)
+                            or len(encoded) > 3 * 1024 * 1024):
+                        raise AppleRemoteError("Invalid physical-device app diagnostic")
+                    destination = mac_testflight_queue.state_dir() / f"{args.job}-{name}"
+                    with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as saved:
+                        saved.write(base64.b64decode(encoded, validate=True))
+                    print(f"physical_app_diagnostic={destination}")
                 else:
                     print(line)
             if result.returncode == 77:
