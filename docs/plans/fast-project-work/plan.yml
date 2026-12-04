@@ -21,12 +21,15 @@ scope:
   - Admit an explicit Project activation with the user turn in the shared Rust send path. Continue inferred Focus selection on the original turn and prewarm eligible cloud sandboxes in the background.
   - Exclude Projects marked mention-only from automatic title and summary disclosure while preserving explicit activation and existing permission checks.
   - Verify Project upload behavior with environment-scoped storage on the existing shared upload service.
+  - Target 4–5 seconds from click to confirmed encrypted save on already-focused warm hosted named-file follow-ups with one direct Haiku call. Measure first use separately. Matched direct Sonnet is an optional comparison.
+  - Share one authorized browser metadata inventory between Focus and Memory within the same turn. Fall back on changed context and preserve owner, activation, consent, and revision checks. The E2B manifest remains the working file tree.
+  - Overlap the authorized target read and independent routing, immutable history, and prompt preparation as close to admission as the eligible warm route allows. Keep the outbox and independent write-time conflict checks.
+  - Show the applied text in the open viewer while its encrypted save is pending. Preserve the authoritative revision and unsaved manual drafts until the transaction settles.
   out:
   - Machine-file sync to OpenMates.
   - Automatic transcription and OCR.
   - E2B native pause or snapshots.
   - Production application rollout or merge of the release PR. Keep the existing shared upload service.
-  - A dedicated shortcut for already-focused edits until the single-send results are measured and reviewed.
 scenarios:
 - id: S-1
   title: Create and edit on Cloud or a connected machine
@@ -48,6 +51,13 @@ scenarios:
   given: [A project holds an ordinary file and a Specification with multiple revisions.]
   when: [The user visits Overview, opens Files, searches by title, and approves the current revision.]
   then: [The Specification appears among Files entries and the reader preserves history and exact revision approval.]
+- id: S-5
+  title: Apply a focused edit with an encrypted save pending
+  given: [The user has an authorized Project file open and sends a simple edit from a warm focused chat.]
+  when: [The sandbox applies the edit and encrypted writeback is still in progress.]
+  then:
+  - The open viewer displays the applied text with a pending save state, bound to the exact file and expected revision.
+  - A durable receipt confirms the save. A failed or conflicting save clears the provisional text and displays the failure without changing the saved head or any open manual draft.
 acceptance_criteria:
 - id: AC-1
   scenario: S-1
@@ -72,4 +82,8 @@ acceptance_criteria:
 - id: AC-6
   scenario: S-1
   text: Verify first-edit latency after combining Project activation and chat admission, including retry and owner scope. Verify mention-only metadata stays off the automatic routing path in web and CLI.
+  required: true
+- id: AC-7
+  scenario: S-5
+  text: Prove several warm direct Haiku edits and measure first use separately on exact dev code. Report browser request counts and stage timings against the 9.176 s and 20.511 s baseline samples, including the 12.925 s dispatch delay. Verify live open-editor updates, concurrent edit survival, stale base and save failure with the existing security checks intact.
   required: true

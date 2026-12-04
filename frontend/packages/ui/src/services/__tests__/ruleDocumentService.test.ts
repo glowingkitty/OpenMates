@@ -28,6 +28,10 @@ vi.mock('../encryption/ChatKeyManager', () => ({ chatKeyManager: { getKey: async
 vi.mock('../cryptoService', () => ({ decryptWithEmbedKey: mocks.decrypt, encryptWithEmbedKey: async () => 'opaque-embed-ciphertext', wrapEmbedKeyWithChatKey: async () => 'wrapped-key' }));
 vi.mock('../projectService', () => ({
   getActiveProjectFocus: mocks.activeFocus, getProject: mocks.getProject, getProjectContents: mocks.contents,
+  beginProjectInventoryRead: (projectId: string, teamId: string | null) => {
+    const project = mocks.getProject(projectId, { teamId });
+    return { project, contents: project.then((record: unknown) => mocks.contents(record, { teamId })) };
+  },
   getProjectSettings: mocks.settings, readEncryptedProjectFile: mocks.readHead,
   getProjectFileRevisionReceipt: mocks.receipt, approveProjectWrite: mocks.approve,
   removeEmbedFromProject: mocks.removeEmbed,
@@ -37,7 +41,8 @@ import { authStore } from '../../stores/authStore';
 import { userProfile } from '../../stores/userProfile';
 import { serializeRuleDocument } from '../../utils/ruleDocuments';
 import { deleteExpiredProjectMemories, collectCustomRuleDocuments, collectMemoryCatalog, personalDocumentMemoryEntries, listPersonalRuleDocuments, savePersonalRuleDocument, saveProjectMarkdownDocument, readActiveProjectMarkdownDocuments } from '../ruleDocumentService';
-import { collectProjectFocusCatalog, collectPrivateFocusForRequest, collectProjectReferenceDocuments } from '../agenticProjectContextService';
+import { collectProjectFocusCatalog, collectPrivateFocusForRequest, collectProjectReferenceDocuments, collectProjectGuidanceForRequest } from '../agenticProjectContextService';
+import { createProjectSendInventory } from '../projectSendInventory';
 
 const guide = '---\ntitle: Private Python practices\ndescription: Private reusable service practices.\nwhen_to_use: Writing Python services.\n---\n- Preserve cancellation.\n- Release resources.\n';
 const personal = { id: 'personal:r1', document: guide };
@@ -132,6 +137,48 @@ describe('encrypted private Rule transport', () => {
       .rejects.toThrow('rule_project_activation_required');
     expect(initialFocus).toHaveBeenCalledTimes(1);
     expect(mocks.activeFocus).toHaveBeenCalledTimes(1);
+    expect(mocks.readHead).not.toHaveBeenCalled();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.focus.default-owned,app-memories.selection.source-scoped
+  it('shares one inventory for both send collectors while starting settings independently', async () => {
+    const active = { ...focus, focus_id: 'default', activation_id: 'activation-1', activated_at: 1 } as const;
+    mocks.activeFocus.mockResolvedValue(active);
+    let finishInventory!: (contents: { items: []; folders: [] }) => void;
+    mocks.contents.mockImplementationOnce(() => new Promise(resolve => { finishInventory = resolve; }));
+    const inventory = createProjectSendInventory('chat-1');
+    const input = { chatId: 'chat-1', initialFocus: async () => active, inventory };
+    const pending = Promise.all([
+      collectCustomRuleDocuments(input),
+      collectProjectGuidanceForRequest({ ...input, text: 'Change the heading in index.html' }),
+    ]);
+
+    await vi.waitFor(() => {
+      expect(mocks.contents).toHaveBeenCalledTimes(1);
+      expect(mocks.settings).toHaveBeenCalledTimes(1);
+    });
+    finishInventory({ items: [], folders: [] });
+
+    expect(await pending).toEqual([[], [[], [], []]]);
+    expect(mocks.getProject).toHaveBeenCalledTimes(1);
+    expect(mocks.contents).toHaveBeenCalledTimes(1);
+    expect(mocks.readHead).not.toHaveBeenCalled();
+    expect(inventory.isStale()).toBe(false);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.focus.default-owned,app-memories.selection.source-scoped
+  it('drops the shared inventory when the same Project gets a new activation', async () => {
+    const active = { ...focus, focus_id: 'default', activation_id: 'activation-1', activated_at: 1 } as const;
+    mocks.activeFocus.mockResolvedValue({ ...active, activation_id: 'activation-2' });
+    const inventory = createProjectSendInventory('chat-1');
+    const input = { chatId: 'chat-1', initialFocus: async () => active, inventory };
+
+    expect(await Promise.all([
+      collectCustomRuleDocuments(input),
+      collectProjectGuidanceForRequest({ ...input, text: 'Change the heading in index.html' }),
+    ])).toEqual([[], [[], [], []]]);
+    expect(inventory.isStale()).toBe(true);
+    expect(mocks.contents).toHaveBeenCalledTimes(1);
     expect(mocks.readHead).not.toHaveBeenCalled();
   });
 

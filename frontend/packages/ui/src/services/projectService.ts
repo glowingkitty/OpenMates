@@ -1332,23 +1332,48 @@ function logMetadataWarnings(warnings: Array<{ kind: "non_object" | "parse_error
   }
 }
 
-export async function getProjectContents(
-  project: ProjectViewModel,
-  context: ProjectApiContext = {},
-  chatOnly = false,
-): Promise<{
-  folders: ProjectFolderViewModel[];
-  items: ProjectItemViewModel[];
-}> {
-  const data = await requestJson<{
-    folders: ProjectFolderRecord[];
-    items: ProjectItemRecord[];
-  }>(
-    withProjectRemoteQuery(`/v1/projects/${project.project_id}/items`, {
-      team_id: context.teamId ?? project.teamId,
+type EncryptedProjectContents = {
+  folders: ProjectFolderRecord[];
+  items: ProjectItemRecord[];
+};
+
+function fetchProjectContents(projectId: string, teamId?: string | null, chatOnly = false) {
+  return requestJson<EncryptedProjectContents>(
+    withProjectRemoteQuery(`/v1/projects/${encodeURIComponent(projectId)}/items`, {
+      team_id: teamId,
       ...(chatOnly ? { chat_only: "true" } : {}),
     }),
   );
+}
+
+export async function getProjectContents(
+  project: ProjectViewModel, context: ProjectApiContext = {}, chatOnly = false,
+) {
+  const encrypted = await fetchProjectContents(project.project_id, context.teamId ?? project.teamId, chatOnly);
+  return decryptProjectContents(project, encrypted);
+}
+
+/** Start the independently authorized ciphertext read without waiting for the Project key. */
+export function beginProjectInventoryRead(projectId: string, teamId: string | null) {
+  const identity = getWorkspaceCacheIdentity();
+  assertCurrentProjectContext(teamId);
+  const project = getProject(projectId, { teamId });
+  const encrypted = fetchProjectContents(projectId, teamId);
+  const contents = Promise.all([project, encrypted]).then(async ([record, data]) => {
+    if (identity !== getWorkspaceCacheIdentity() || record.project_id !== projectId || record.teamId !== teamId) {
+      throw new WorkspaceCacheDiscardedError();
+    }
+    const result = await decryptProjectContents(record, data);
+    if (identity !== getWorkspaceCacheIdentity()) throw new WorkspaceCacheDiscardedError();
+    return result;
+  });
+  return { project, contents };
+}
+
+async function decryptProjectContents(project: ProjectViewModel, data: EncryptedProjectContents): Promise<{
+  folders: ProjectFolderViewModel[];
+  items: ProjectItemViewModel[];
+}> {
   const folderInputs = await Promise.all(
     data.folders.map(async (folder) => ({
       record: folder as unknown as Record<string, unknown>,

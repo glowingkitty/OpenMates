@@ -28,6 +28,7 @@ import {
 import { buildMemoryCatalog, type MemoryCatalogEntry } from '../utils/memoryCatalog';
 import { broadcastProjectFilesChanged } from './projectBrowserEvents';
 import { projectRecordRevision } from '../utils/projectContextRevision';
+import type { ProjectSendInventory } from './projectSendInventory';
 
 const PERSONAL_SETTINGS_KEY = 'memory_documents';
 const LEGACY_PERSONAL_SETTINGS_KEY = 'rule_documents';
@@ -232,7 +233,7 @@ function job(chatId: string, projectId: string, operation: ProjectFileJob['opera
 }
 
 async function activeProjectAdapter(
-  chatId: string, projectId: string, sendFocus?: ActiveProjectFocus,
+  chatId: string, projectId: string, sendFocus?: ActiveProjectFocus, sendInventory?: ProjectSendInventory,
 ): Promise<HostedProjectFileAdapter & { itemIdsByPath: Map<string, string>; itemsByPath: Map<string, ProjectItemViewModel>; writeMode: string | null }> {
   const owner = requireOwner();
   const admittedFocus = sendFocus?.activation_id && sendFocus.project_id === projectId ? sendFocus : null;
@@ -240,7 +241,8 @@ async function activeProjectAdapter(
   if (focus?.project_id !== projectId) throw new Error('rule_project_activation_required');
   const requireFreshBinding = async () => {
     const current = await getActiveProjectFocus(chatId);
-    if (requireOwner() !== owner || current?.project_id !== projectId || current?.team_id !== focus.team_id
+    sendInventory?.observe(current);
+    if (sendInventory?.isStale() || requireOwner() !== owner || current?.project_id !== projectId || current?.team_id !== focus.team_id
         || (admittedFocus && current.activation_id !== admittedFocus.activation_id)) {
       throw new Error('rule_project_activation_required');
     }
@@ -248,13 +250,17 @@ async function activeProjectAdapter(
   const chatKey = await chatKeyManager.getKey(chatId);
   if (!chatKey || requireOwner() !== owner) throw new Error('rule_auth_required');
   const context = { teamId: focus.team_id };
-  const inventory = getProject(projectId, context).then(async project => {
-    const [contents, settings] = await Promise.all([getProjectContents(project, context), getProjectSettings(project, context)]);
-    return { project, contents, settings };
-  });
+  const shared = sendInventory?.read(chatId, focus);
+  if (sendInventory?.isStale()) throw new Error('rule_project_activation_required');
+  const projectRead = shared?.project ?? getProject(projectId, context);
+  const inventory = Promise.all([
+    projectRead,
+    shared?.contents ?? projectRead.then(project => getProjectContents(project, context)),
+    projectRead.then(project => getProjectSettings(project, context)),
+  ]);
   // The same send has already read this live activation. These endpoints
   // authorize the Project independently. Still recheck Focus before any body read.
-  const [{ project, contents, settings }] = await Promise.all([
+  const [[project, contents, settings]] = await Promise.all([
     inventory, admittedFocus ? requireFreshBinding() : Promise.resolve(),
   ]);
   let accessSettings = settings.settings;
@@ -302,9 +308,9 @@ export function listProjectRuleDocuments(input: { chatId: string; projectId: str
 }
 
 async function readProjectRuleDocuments(
-  input: { chatId: string; projectId: string }, sendFocus?: ActiveProjectFocus,
+  input: { chatId: string; projectId: string }, sendFocus?: ActiveProjectFocus, inventory?: ProjectSendInventory,
 ): Promise<EditableRuleDocument[]> {
-  const adapter = await activeProjectAdapter(input.chatId, input.projectId, sendFocus);
+  const adapter = await activeProjectAdapter(input.chatId, input.projectId, sendFocus, inventory);
   const listings = await Promise.all([PROJECT_RULE_DIRECTORY, LEGACY_PROJECT_RULE_DIRECTORY].map(directory =>
     executeHostedProjectFileJob(adapter, job(input.chatId, input.projectId, 'list', directory))));
   const entries = listings.flatMap(listing => listing.entries as Array<{ path: string }>);
@@ -444,6 +450,7 @@ export async function saveProjectMarkdownDocument(input: {
 
 export async function collectCustomRuleDocuments(input: {
   chatId: string; projectId?: string | null; initialFocus?: () => Promise<ActiveProjectFocus | null>;
+  inventory?: ProjectSendInventory;
 }): Promise<CustomRuleDocument[]> {
   if (!get(authStore).isAuthenticated || !get(userProfile).user_id) return [];
   const owner = requireOwner();
@@ -455,15 +462,20 @@ export async function collectCustomRuleDocuments(input: {
     console.info('[ruleDocumentService] Project memories skipped', { focus: Boolean(focus) });
     return personal;
   }
-  const project = await readProjectRuleDocuments({ chatId: input.chatId, projectId: focus.project_id }, focus).catch((error: unknown) => {
+  const project = await readProjectRuleDocuments({
+    chatId: input.chatId, projectId: focus.project_id,
+  }, focus, input.inventory).catch((error: unknown) => {
+    if (input.inventory?.isStale()) return [];
     // Rethrown: the caller decides; logged so a failed Project Memory read is visible.
     console.warn('[ruleDocumentService] Project memories could not be listed', error instanceof Error ? error.message : error);
     throw error;
   });
+  if (input.inventory?.isStale()) return [];
   try { await deleteExpiredProjectMemories({ projectId: focus.project_id, teamId: focus.team_id, documents: project }); }
   catch (error) { console.warn('[ruleDocumentService] Project memory expiry sweep skipped', error); }
   const fresh = await getActiveProjectFocus(input.chatId);
-  if (requireOwner() !== owner) return [];
+  input.inventory?.observe(fresh);
+  if (input.inventory?.isStale() || requireOwner() !== owner) return [];
   const current = fresh?.project_id === focus.project_id && fresh?.team_id === focus.team_id
     && (!focus.activation_id || fresh.activation_id === focus.activation_id);
   // Only Auto include Project bodies travel with the request; Ask first ones are catalogued

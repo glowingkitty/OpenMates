@@ -1200,34 +1200,39 @@ async function publishPostAdmissionContext(input: {
 				if (detailsFrame) return detailsFrame;
 				selectionDetails ??= collectSelectionDetails();
 				void selectionDetails.catch(() => undefined);
-				const context = await import("./agenticProjectContextService");
-				const { collectCustomRuleDocuments } = await import("./ruleDocumentService");
+				const [context, { collectCustomRuleDocuments }, { createProjectSendInventory }] = await Promise.all([
+					import("./agenticProjectContextService"),
+					import("./ruleDocumentService"),
+					import("./projectSendInventory"),
+				]);
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
 				const sharedFocus = getActiveProjectFocus(message.chat_id);
 				void sharedFocus.catch(() => undefined);
 				const initialFocus = async () => isV2Current() ? await sharedFocus : null;
-				const memoryDocuments = collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus });
+				const inventory = createProjectSendInventory(message.chat_id);
+				const memoryDocuments = collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus, inventory });
 				const [[tasks, plan, routedAccounts], [memoryDocs, memoryCatalog, [focusCatalog, focusDocs, projectDocs], designSource]] = await Promise.all([
 					selectionDetails,
 					Promise.all([
 						memoryDocuments,
 						collectMemoryCatalogForSend(memoryDocuments),
-						context.collectProjectGuidanceForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
+						context.collectProjectGuidanceForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus, inventory }),
 						collectDesignSource(message.content ?? "", message.chat_id),
 					]),
 				]);
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
+				const projectContextCurrent = !inventory.isStale();
 				detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details", {
 					...identity, phase: "details",
 					context: {
 						related_task_candidates: tasks.slice(0, 60),
-						project_focus_catalog: projectFocusCatalogMetadata(focusCatalog),
+						project_focus_catalog: projectContextCurrent ? projectFocusCatalogMetadata(focusCatalog) : [],
 						...(plan ? { accepted_plan_context: plan } : {}),
 						connected_account_directory: routedAccounts?.directory ?? [],
-						custom_memory_documents: memoryDocs.slice(0, 24),
-						memory_catalog: memoryCatalog,
-						project_focus_documents: focusDocs.slice(0, 8),
-						project_context_documents: projectDocs.slice(0, 20),
+						custom_memory_documents: (projectContextCurrent ? memoryDocs : memoryDocs.filter(item => item.source === "personal")).slice(0, 24),
+						memory_catalog: projectContextCurrent ? memoryCatalog : memoryCatalog.filter(item => item.source === "personal"),
+						project_focus_documents: projectContextCurrent ? focusDocs.slice(0, 8) : [],
+						project_context_documents: projectContextCurrent ? projectDocs.slice(0, 20) : [],
 						connected_account_token_refs: routedAccounts?.tokenRefs ?? [],
 						...(designSource ? { design_source: designSource } : {}),
 					},
