@@ -7982,6 +7982,7 @@
             "client.live.driver.LiveIo.persist_outbox",
             "client.live.driver.LiveIo.post_assistant_outcome",
             "client.live.driver.LiveIo.read_content",
+            "client.live.driver.LiveIo.read_project_commit_text",
             "client.live.driver.LiveIo.read_version_text",
             "client.live.driver.LiveIo.resolve_key",
             "client.live.driver.LiveIo.send",

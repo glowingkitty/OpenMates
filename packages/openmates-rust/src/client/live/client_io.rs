@@ -516,31 +516,13 @@ impl LiveIo for ClientLiveIo<'_> {
             if version == head.version {
                 return self.read_content(embed_id).await;
             }
-            let team = self.team_of(embed_id);
             let key = self
                 .edit_key(embed_id)
                 .await
                 .map_err(|_| LiveError::Io("live_key_unavailable"))?;
-            let version = u64::try_from(version).map_err(|_| LiveError::Io("live_read_failed"))?;
-            let rows = self
-                .client
-                .projects()
-                .with_filters(restore_filters(team.as_deref()))
-                .version_rows(&project, embed_id, version)
-                .await
-                .map_err(|_| LiveError::Io("live_read_failed"))?;
-            let stored = self
-                .client
-                .replay_stored_revision_history(team.as_deref(), embed_id, &rows, &key, version, true)
-                .await
-                .map_err(|_| LiveError::Io("live_read_failed"))?;
-            if kind == LiveItemKind::Code {
-                // Older hosted history snapshots store file text directly.
-                return Ok(crate::work::version_text(stored).to_string());
-            }
-            let content = crate::client::toon::decode(&stored)
-                .map_err(|_| LiveError::Io("live_read_failed"))?;
-            return text_from_content(kind, &content);
+            return self
+                .read_project_history_text(&project, embed_id, version, kind, &key)
+                .await;
         }
         if let Some(team) = self.team_of(embed_id) {
             let (_, chat) = self
@@ -574,6 +556,44 @@ impl LiveIo for ClientLiveIo<'_> {
         text_from_content(kind, &content)
     }
 
+    async fn read_project_commit_text(
+        &mut self,
+        item_id: &str,
+        revision: i64,
+    ) -> Result<(String, String), LiveError> {
+        let project = self
+            .project_of(item_id)
+            .ok_or(LiveError::Io("live_scope_unavailable"))?;
+        let kind = self.kind_of(item_id).await?;
+        let (head, _) = self
+            .project_file_head(&project, item_id)
+            .await
+            .map_err(|_| LiveError::Io("live_read_failed"))?;
+        if revision < 2 || revision > head.version {
+            return Err(LiveError::Io("live_read_failed"));
+        }
+        let key = self
+            .edit_key(item_id)
+            .await
+            .map_err(|_| LiveError::Io("live_key_unavailable"))?;
+        // Use the same authorized encrypted head and key for this pair only.
+        // Historical versions still go through their scoped endpoint and replay.
+        let edited = if revision == head.version {
+            let item = self
+                .open_edit_item(item_id, &key)
+                .await
+                .map_err(|_| LiveError::Io("live_read_failed"))?;
+            text_from_content(kind, &item.fields["content"])?
+        } else {
+            self.read_project_history_text(&project, item_id, revision, kind, &key)
+                .await?
+        };
+        let base = self
+            .read_project_history_text(&project, item_id, revision - 1, kind, &key)
+            .await?;
+        Ok((base, edited))
+    }
+
     async fn post_assistant_outcome(
         &mut self,
         embed_id: &str,
@@ -603,6 +623,37 @@ impl LiveIo for ClientLiveIo<'_> {
 }
 
 impl ClientLiveIo<'_> {
+    async fn read_project_history_text(
+        &mut self,
+        project: &str,
+        embed_id: &str,
+        version: i64,
+        kind: LiveItemKind,
+        key: &Key,
+    ) -> Result<String, LiveError> {
+        let team = self.team_of(embed_id);
+        let version = u64::try_from(version).map_err(|_| LiveError::Io("live_read_failed"))?;
+        let rows = self
+            .client
+            .projects()
+            .with_filters(restore_filters(team.as_deref()))
+            .version_rows(project, embed_id, version)
+            .await
+            .map_err(|_| LiveError::Io("live_read_failed"))?;
+        let stored = self
+            .client
+            .replay_stored_revision_history(team.as_deref(), embed_id, &rows, key, version, true)
+            .await
+            .map_err(|_| LiveError::Io("live_read_failed"))?;
+        if kind == LiveItemKind::Code {
+            // Older hosted history snapshots store file text directly.
+            return Ok(crate::work::version_text(stored).to_string());
+        }
+        let content = crate::client::toon::decode(&stored)
+            .map_err(|_| LiveError::Io("live_read_failed"))?;
+        return text_from_content(kind, &content);
+    }
+
     /// One version through the user-revisions path on a freshly read head. A head that moved
     /// since `base_version` answers `Conflict` (the session retries on it: the live doc holds
     /// every change); the new version is the head plus one.

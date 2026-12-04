@@ -101,6 +101,20 @@ pub trait LiveIo {
         version: i64,
     ) -> Result<String, LiveError>;
 
+    /// Reads the two exact versions needed to adopt a durable Project edit.
+    ///
+    /// # Errors
+    /// The authorized Project head or either encrypted revision is unavailable.
+    async fn read_project_commit_text(
+        &mut self,
+        item_id: &str,
+        revision: i64,
+    ) -> Result<(String, String), LiveError> {
+        let base = self.read_version_text(item_id, revision - 1).await?;
+        let edited = self.read_version_text(item_id, revision).await?;
+        Ok((base, edited))
+    }
+
     /// `POST /v1/embeds/{embed_id}/assistant-change-outcome` with `body`.
     ///
     /// # Errors
@@ -437,8 +451,7 @@ impl<I: LiveIo> LiveDriver<I> {
             {
                 return Ok(Some(Vec::new()));
             }
-            let base = self.io.read_version_text(item, revision - 1).await?;
-            let committed = self.io.read_version_text(item, revision).await?;
+            let (base, committed) = self.io.read_project_commit_text(item, revision).await?;
             let actions = self
                 .session
                 .adopt_project_commit(item, operation, revision, &base, &committed, now_ms)?;

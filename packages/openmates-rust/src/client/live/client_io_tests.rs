@@ -3,7 +3,7 @@
 // contract-test: supporting surface=sdks.rust assertions=sdk.encryption.local-only
 // contract-test: supporting surface=sdk assertions=live-collab.access.roles
 use super::client_io::{ClientLiveIo, IoState, LiveSend};
-use super::driver::LiveDriver;
+use super::driver::{LiveDriver, LiveIo};
 use super::session_types::{Event, Status};
 use super::stored_form::stored_with_text;
 use super::{LiveError, LiveItemKind};
@@ -26,6 +26,7 @@ const MASTER: [u8; 32] = [1; 32];
 const PROJECT_KEY: [u8; 32] = [5; 32];
 const EMBED_KEY: [u8; 32] = [9; 32];
 const TEXT: &str = "| A |\n| --- |\n| 1 |";
+const BASE_TEXT: &str = "| A |\n| --- |\n| 0 |";
 
 /// Fake server that serves only the Project routes and the embed socket read.
 struct Peer {
@@ -151,6 +152,13 @@ impl Peer {
                             project_row()
                         };
                         respond(&mut stream, 200, json!({"project": row})).await;
+                    } else if path.starts_with(&format!("/v1/embeds/{EMBED}/versions/2?"))
+                        && path.contains(&format!("project_id={PROJECT}"))
+                    {
+                        let base = stored_with_text(LiveItemKind::Sheet, &json!({}), BASE_TEXT, 2).unwrap();
+                        let snapshot = crypto::server_fields::encrypt_text(&base, &EMBED_KEY, &[]).unwrap();
+                        respond(&mut stream, 200, json!({"embed_id": EMBED, "version_number": 2,
+                            "rows": [{"embed_id": EMBED, "version_number": 2, "encrypted_snapshot": snapshot}]})).await;
                     } else if path.starts_with(&format!("/v1/embeds/{EMBED}/encrypted"))
                         && path.contains("project_id=")
                         && refusals.project_head
@@ -279,6 +287,29 @@ async fn open_and_settle(peer: &Peer, project: Option<&str>, team: Option<&str>)
             .unwrap(),
     );
     events
+}
+
+#[tokio::test]
+async fn project_commit_reads_both_exact_versions_without_reloading_the_head_for_each() {
+    let peer = Peer::start().await;
+    let mut client = peer.client();
+    client.validate_session().await.unwrap();
+    let mut state = IoState::default();
+    state.kinds.insert(EMBED.into(), LiveItemKind::Sheet);
+    state.projects.insert(EMBED.into(), PROJECT.into());
+
+    let mut io = ClientLiveIo::new(&mut client, &mut state);
+    let (base, committed) = io.read_project_commit_text(EMBED, 3).await.unwrap();
+    assert_eq!(base, BASE_TEXT);
+    assert_eq!(committed, TEXT);
+    let requests = peer.requests.lock().unwrap();
+    let heads = requests
+        .iter()
+        .filter(|request| request.contains(&format!("/v1/embeds/{EMBED}/encrypted")))
+        .count();
+    // One authorized head and one wrapper read, instead of repeating both for each version.
+    assert_eq!(heads, 2);
+    peer.task.abort();
 }
 
 #[tokio::test]
