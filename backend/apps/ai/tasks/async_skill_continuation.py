@@ -521,7 +521,11 @@ async def cache_async_skill_continuation_context(
         context["capacity_replay_marker"] = capacity_marker
     if inline_wait_deadline is not None:
         context["inline_wait_deadline"] = inline_wait_deadline
-    if (not same_turn_batch_id and app_id == "system" and requires_current_turn
+    # A machine command whose caller names its source delivery hands the turn over like a
+    # Project file step, so the follow-up may run its own Project file steps.
+    if (not same_turn_batch_id
+            and (app_id == "system" or ((app_id, skill_id) == ("code", "run") and source_delivery_task_id))
+            and requires_current_turn
             and defer_until_initial_response_complete and request_data.resolved_recovery_inference_task_id()):
         await _prepare_async_recovery_handoff(
             cache=cache_service, directus=directus_service, request=request_data,

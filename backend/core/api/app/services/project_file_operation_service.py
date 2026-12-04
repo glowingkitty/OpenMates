@@ -8,6 +8,7 @@ fallback exists.
 
 from __future__ import annotations
 
+import re
 import asyncio
 import hashlib
 import posixpath
@@ -391,6 +392,11 @@ class ProjectFileOperationService:
                         and isinstance(base, str) and len(base) == 64
                         and all(character in "0123456789abcdef" for character in base)):
                     job["fence_expected_base"] = base
+                # A failure's short error code (never file content) says why a fence edit was refused.
+                code = result.get("code") or result.get("error")
+                if (status != "completed" and isinstance(code, str)
+                        and re.fullmatch(r"[a-z0-9_]{1,64}", code)):
+                    job["fence_error_code"] = code
             job["completed_lease_device_hash"] = device_fingerprint_hash
             job["completed_lease_token_hash"] = _hash(lease_token)
             job["completed_lease_generation"] = int(lease_generation)

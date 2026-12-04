@@ -57,7 +57,8 @@ async def run_remote_fence_operation(
         while True:
             job = await operations.get_job(user_id=user_id, operation_id=operation_id)
             if job["state"] == "COMPLETED":
-                return {"status": job["result_status"], "expected_base": job.get("fence_expected_base")}
+                return {"status": job["result_status"], "expected_base": job.get("fence_expected_base"),
+                        "code": job.get("fence_error_code")}
             if job["state"] == "AWAITING_APPROVAL":
                 return {"status": "pending", "code": "approval_required"}
             if job.get("last_wait_reason") == "source_offline":

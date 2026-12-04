@@ -215,6 +215,9 @@ async def apply_project_diff_fence(
     focus = fence_project_focus(request_data)
     if focus is None:
         return None
+    from backend.apps.ai.processing.project_fence_patch import canonical_fence_patch
+
+    patch = canonical_fence_patch(path, patch)
     current = await _sandbox_op(request_data, focus, "read_text", {"path": path},
                                 cache_service=cache_service, directus_service=directus_service,
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)

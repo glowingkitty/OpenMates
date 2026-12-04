@@ -12084,10 +12084,13 @@ async def handle_main_processing(
                                 preprocessing_result=preprocessing_results,
                                 inline_wait_deadline=inline_wait_deadline,
                                 requires_current_turn=is_remote_command,
-                                defer_until_initial_response_complete=(
-                                    is_remote_command and not waits_for_remote_command
-                                ),
+                                # A machine command's follow-up continues this turn after the
+                                # source finishes, through the recovery handoff like a Project
+                                # file operation, so its own Project file steps are accepted.
+                                defer_until_initial_response_complete=is_remote_command,
                                 same_turn_batch_id=same_turn_batch_id,
+                                **({"source_delivery_task_id": task_id, "directus_service": directus_service}
+                                   if is_remote_command else {}),
                             )
                             if same_turn_batch_id:
                                 request_count = len(parsed_args.get("requests") or []) if isinstance(parsed_args, dict) else 1
