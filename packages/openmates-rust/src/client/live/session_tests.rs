@@ -131,6 +131,8 @@ fn empty_log_asks_for_content_then_sends_the_initial_update() {
             .any(|a| matches!(a, Action::PersistOutbox { entries, .. } if entries.len() == 1))
     );
     assert_eq!(views(&out).len(), 1);
+    // Seeding from the stored version is not an edit: leaving the editor writes no version.
+    assert!(session.checkpoint_before_close(ID).is_empty());
 }
 
 #[test]
