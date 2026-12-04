@@ -332,10 +332,14 @@ def _prepare_messages_for_anthropic(
         processed_messages, native_events=native_events, index_offset=index_offset,
     )
     if native_events is not None:
-        # Automatic caching chooses the latest stable breakpoint. The legacy
-        # rolling four-marker policy edits old messages as history grows.
+        # Automatic caching writes at the end of the request, and a later turn
+        # reads only an entry it fully contains. When the newest turn's context
+        # follows the user message, no earlier end is ever a prefix again, so
+        # keep one explicit marker on the segment's immutable system prefix:
+        # tools plus system are then read on every turn. The legacy rolling
+        # four-marker policy on messages stays off: it edits old messages.
         if isinstance(system_prompt, list):
-            for block in system_prompt:
+            for block in system_prompt[:-1]:
                 block.pop("cache_control", None)
         for message in anthropic_messages:
             content = message.get("content")

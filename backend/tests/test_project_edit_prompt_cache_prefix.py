@@ -82,3 +82,28 @@ def test_volatile_clock_lands_after_cache_marker() -> None:
     assert "cache_control" not in system[1]
     # The trimmed optional section is gone from the cached prefix too.
     assert "Code block formatting." not in system[0]["text"]
+
+
+def test_repeated_project_instructions_before_the_clock_are_cached() -> None:
+    base = _instructions()
+    stable = [base["base_ethics_instruction"], base["base_privacy_instruction"], base[OPTIONAL_KEY]]
+    project_rules = "Project and app instructions repeated every edit. " * 300
+
+    def prefix_for(clock: str) -> str:
+        parts = [*stable, project_rules, clock, "Output reminder."]
+        trimmed = _without_optional_project_edit_formatting("\n\n".join(parts), parts, base)
+        prefix = _project_edit_cache_prefix(trimmed, stable, base, clock)
+        assert trimmed.startswith(prefix)
+        assert trimmed[len(prefix):].startswith(f"\n\n{clock}")
+        return prefix
+
+    first = prefix_for("Current date and time: 2026-12-04 10:00 UTC")
+    assert project_rules.strip() in first
+    assert first == prefix_for("Current date and time: 2026-12-04 10:07 UTC")
+
+
+def test_prefix_without_a_unique_clock_keeps_the_stable_parts() -> None:
+    base = _instructions()
+    stable = [base["base_ethics_instruction"], base["base_privacy_instruction"]]
+    prompt = "\n\n".join([*stable, "Per-turn text."])
+    assert _project_edit_cache_prefix(prompt, stable, base, "Clock missing") == "\n\n".join(stable)
