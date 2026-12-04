@@ -155,11 +155,15 @@ DEFAULTS = {
     # than passive_rss_mb only waits (CI, deploy, a Mac lock, a remote build) and holds no slot.
     "passive_cpu_share": 0.05,
     "passive_rss_mb": 400.0,
+    # Owner, 2026-12-04: a chat whose last step is older than this and whose commands are quiet
+    # (a waiter, a stalled CI wait, a forgotten dev server) holds no slot, whatever it still waits for.
+    "stale_slot_minutes": 15.0,
 }
 TERM_WAIT_SECONDS = 20.0
 TAIL_BYTES = 512 * 1024
 WORKER_MARKERS = ("--sdk-url", "/code/sessions/")
 TOOL_SERVER_MARKER = "mcp"
+CODEX_HOST = "codex-code-mode-host"  # Codex's own helper process: lives as long as the chat, not its work
 REFUSED_PREFIX = "UserPromptSubmit operation blocked by hook"
 EXIT_NO_ROOM = 3
 QUESTION_RE = re.compile(
@@ -799,8 +803,9 @@ def command_usage(pid: int) -> tuple[float, float] | None:
         if child in seen:
             continue
         seen.add(child)
-        if TOOL_SERVER_MARKER in " ".join(_cmdline_args(child)).lower():
-            continue  # MCP servers live as long as the chat; they are not its work
+        command = " ".join(_cmdline_args(child)).lower()
+        if TOOL_SERVER_MARKER in command or CODEX_HOST in command:
+            continue  # MCP servers and Codex's host live as long as the chat; they are not its work
         fields = _read(Path(f"/proc/{child}/stat")).rsplit(")", 1)[-1].split()
         if len(fields) < 22:
             continue
@@ -877,6 +882,31 @@ def drop_spent_timers(waiters: dict[str, list], live: list[Chat], registry: dict
     return dropped
 
 
+def _quiet_commands(pid: int, config: dict) -> bool:
+    """Whether a chat's commands do no real work: their CPU share stays below passive_cpu_share.
+
+    Memory does not count here: a dev server left running for a day holds memory but does no work."""
+    usage = command_usage(pid)
+    return usage is not None and usage[0] < config["passive_cpu_share"]
+
+
+def stale_wait(chat: Chat, now: float, config: dict) -> bool:
+    """Owner, 2026-12-04: only a chat at work holds a slot (a model turn or a command really running).
+
+    0ecd047f held a slot for 60 min inside `ci_coordinator.py wait` on a stalled job whose waiter
+    was already "ready". A chat whose last step is older than stale_slot_minutes, that runs no
+    sub-agent and whose commands are quiet only waits, so it holds no slot. A turn without any
+    command (the model is generating) always holds its slot."""
+    if now - chat.last_activity <= float(config["stale_slot_minutes"]) * 60 or chat.agents:
+        return False
+    if chat.status not in {"idle", "shell", "busy"}:
+        return False
+    commands = [command for command in chat.children if TOOL_SERVER_MARKER not in command.lower()]
+    if not commands:
+        return chat.status != "busy"
+    return _quiet_commands(chat.pid, config)
+
+
 def slot_reason(chat: Chat, now: float, config: dict) -> str:
     """Why this running Claude chat holds an admission slot, or '' when it is idle.
 
@@ -888,7 +918,7 @@ def slot_reason(chat: Chat, now: float, config: dict) -> str:
     a registered CI waiter, a quiet foreground or background command (CI wait, deploy wait,
     Mac lock, remote build).
     """
-    if passive_wait(chat, now, config):
+    if passive_wait(chat, now, config) or stale_wait(chat, now, config):
         return ""
     if chat.status == "waiting":
         # Owner, 2026-11-29: a chat stuck at a question, permission or other dialog (3d0fd39f,
@@ -917,12 +947,21 @@ def slot_reason(chat: Chat, now: float, config: dict) -> str:
 def codex_slot_reason(chat_id: str, pid: int, now: float, config: dict, directory: Path) -> str:
     """Why a running Codex chat holds an admission slot, or '' when it is idle (see slot_reason)."""
     activity, state = codex_chats.turn_activity(chat_id)
+    stale = now - activity > float(config["stale_slot_minutes"]) * 60
     if state != "idle":
-        return "turn running" if state else "no finished turn yet"
+        if state or not stale:
+            return "turn running" if state else "no finished turn yet"
+        return ""  # never finished a turn and silent for longer than stale_slot_minutes: stuck
     if now - activity <= config["idle_stop_minutes"] * 60:
         return f"active {(now - activity) / 60:.0f} min ago"
-    if not codex_can_suspend(chat_id, pid, directory, config):
+    if codex_can_suspend(chat_id, pid, directory, config):
+        return ""
+    if not stale:
         return "a message or background process is pending"
+    # Owner, 2026-12-04: 189fe8b5 and 2e9d64a0 held slots for 37 h as "pending" because a vite dev
+    # server they had started was still running. After stale_slot_minutes only real work counts.
+    if _real_children(pid) and not _quiet_commands(pid, config):
+        return "a background command is running"
     return ""
 
 
@@ -1462,12 +1501,26 @@ def codex_can_suspend(chat_id: str, pid: int, directory: Path, config: dict) -> 
     """Keep pinned chats, pending connector messages and real child jobs alive."""
     if chat_id in config.get("protected_chat_ids", []):
         return False
-    if chat_id in claude_chat_waiters._read_json(directory / "connector-deliveries.json"):
+    deliveries = claude_chat_waiters._read_json(directory / "connector-deliveries.json")
+    # Keys are "<chat>:<receipt>" since 2026-12 (one entry per message); older ones are the chat id.
+    if any((key == chat_id or key.startswith(chat_id + ":")) and (entry or {}).get("state", "pending") == "pending"
+           for key, entry in deliveries.items()):
         return False
     if (claude_chat_waiters._read_json(directory / "inputs.json").get(chat_id) or {}).get("verdict") == "typed":
         return False
-    return all(Path(command.split()[0]).name == "codex-code-mode-host" or TOOL_SERVER_MARKER in command.lower()
-               for command in _children(pid))
+    if not _real_children(pid):
+        return True
+    # A stuck "pending" chat (owner, 2026-12-04): idle past stale_slot_minutes with only quiet
+    # commands left (a forgotten dev server). It is stopped like any idle chat; a message reopens it.
+    activity, state = codex_chats.turn_activity(chat_id)
+    return (state == "idle" and time.time() - activity > float(config["stale_slot_minutes"]) * 60
+            and _quiet_commands(pid, config))
+
+
+def _real_children(pid: int) -> list[str]:
+    """A Codex chat's child commands other than its own host and tool servers."""
+    return [command for command in _children(pid)
+            if Path(command.split()[0]).name != CODEX_HOST and TOOL_SERVER_MARKER not in command.lower()]
 
 
 def run_cycle(args: argparse.Namespace, config: dict, room: int = 0, *, tidy: bool = True) -> tuple[list[Chat], int]:
