@@ -20,7 +20,8 @@
  */
 export {};
 
-import type { Locator, Page } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 
 const { test, expect } = require('./helpers/cookie-audit');
 const {
@@ -89,6 +90,13 @@ async function hold(page: Page, ms = 2_500): Promise<void> {
 
 function lastAssistant(page: Page): Locator {
 	return page.getByTestId('message-assistant').last();
+}
+
+/** Writes a text file into the test's output folder and returns its path. */
+async function saveText(testInfo: TestInfo, name: string, text: string): Promise<string> {
+	const file = testInfo.outputPath(name);
+	await writeFile(file, text, 'utf8');
+	return file;
 }
 
 function codeCards(scope: Locator): Locator {
@@ -282,6 +290,14 @@ test.describe(`Agentic coding look in a ${LOCATION} Project (real inference, dev
 		const observed = await waitForTurn(page);
 		const reply = lastAssistant(page);
 		console.log(`[look] stream ${JSON.stringify(observed)}`);
+		// The run deletes its chat afterwards: keep what the reply rendered (demo files only) for diagnosis.
+		await testInfo.attach('reply-text', { path: await saveText(testInfo, 'reply-text.txt', await reply.innerText()), contentType: 'text/plain' });
+		await testInfo.attach('reply-outline', {
+			path: await saveText(testInfo, 'reply-outline.txt', await reply.evaluate((root) => [...root.querySelectorAll('[data-testid], pre, code')]
+				.map((el) => `${el.tagName.toLowerCase()} ${el.getAttribute('data-testid') ?? ''} ${el.getAttribute('data-app-id') ?? ''}/${el.getAttribute('data-skill-id') ?? ''} ${el.getAttribute('data-status') ?? ''}`)
+				.join('\n'))),
+			contentType: 'text/plain',
+		});
 		await expectFocusActivation(page);
 		expect(observed.liveCards, 'files streamed as live code/diff cards').toBeGreaterThan(0);
 		await expectNoFileToolEntries(reply);

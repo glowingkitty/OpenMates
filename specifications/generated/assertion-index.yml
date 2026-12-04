@@ -176839,7 +176839,7 @@ assertions:
     direct_tests:
     - &id22343
       path: frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      line: 251
+      line: 259
       name: 'laptop 1080p: ${LOCATION} Project edited from a request that does not
         name it'
       surface: gui.web
@@ -176980,7 +176980,7 @@ assertions:
     direct_tests:
     - &id22350
       path: frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      line: 251
+      line: 259
       name: 'laptop 1080p: ${LOCATION} Project edited from a request that does not
         name it'
       surface: gui.web
@@ -177067,7 +177067,7 @@ assertions:
     direct_tests:
     - &id22358
       path: frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      line: 251
+      line: 259
       name: 'laptop 1080p: ${LOCATION} Project edited from a request that does not
         name it'
       surface: gui.web
@@ -177100,7 +177100,7 @@ assertions:
     direct_tests:
     - &id22361
       path: frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      line: 251
+      line: 259
       name: 'laptop 1080p: ${LOCATION} Project edited from a request that does not
         name it'
       surface: gui.web
