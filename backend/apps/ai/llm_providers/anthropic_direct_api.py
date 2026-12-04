@@ -405,7 +405,8 @@ async def _iterate_direct_api_stream(
                 tool_call = current_tool_calls.pop(block_index, None)
                 if tool_call is not None:
                     input_json_parts = tool_call["input_json_parts"]
-                    if input_json_parts:
+                    # A call without arguments streams only empty partial_json chunks.
+                    if "".join(input_json_parts).strip():
                         arguments_raw = "".join(input_json_parts)
                         try:
                             args_dict = json.loads(arguments_raw)
