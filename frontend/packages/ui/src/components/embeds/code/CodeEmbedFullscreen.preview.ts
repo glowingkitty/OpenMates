@@ -51,6 +51,7 @@ const defaultProps = {
 	data: codeData(sampleCode, 'typescript', 'SearchableList.svelte', 32),
 	embedId: 'preview-code-fullscreen-1',
 	onClose: () => {},
+	projectFileLink: null,
 	hasPreviousEmbed: true,
 	hasNextEmbed: true,
 	onNavigatePrevious: () => {},
@@ -124,6 +125,16 @@ export const variants = {
 		},
 		embedId: 'remote:studio-mac:SearchableList.svelte',
 		onClose: () => {},
+		projectFileLink: null,
+		hasPreviousEmbed: false,
+		hasNextEmbed: false
+	},
+	/** Chat embed with a Project path in a Project-focused chat: shows "Open in Project". */
+	chatProjectFile: {
+		...defaultProps,
+		data: codeData(sampleCode, 'tsx', 'web-app/src/App.tsx', 32),
+		embedId: 'preview-chat-project-file',
+		projectFileLink: { projectId: 'preview-project', path: 'web-app/src/App.tsx' },
 		hasPreviousEmbed: false,
 		hasNextEmbed: false
 	}

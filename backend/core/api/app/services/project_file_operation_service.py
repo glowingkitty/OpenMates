@@ -44,6 +44,15 @@ return 0
 """
 
 
+def is_project_fence_operation(job: dict[str, Any]) -> bool:
+    """Identify a stream-owned receipt, issued only through a bound remote fence."""
+    return (
+        bool(job.get("source_id"))
+        and job.get("operation") in {"read_text", "create_file", "update_file"}
+        and job.get("continuation_task_id") == f"project-fence:{job.get('operation_id')}"
+    )
+
+
 class ProjectFileOperationError(RuntimeError):
     def __init__(self, code: str, *, status_code: int = 400) -> None:
         super().__init__(code)
@@ -374,6 +383,14 @@ class ProjectFileOperationService:
             job["state"] = "COMPLETED"
             job["completed_at"] = current
             job["result_status"] = status
+            if is_project_fence_operation(job):
+                # The stream consumer only needs the exact read base and the outcome.
+                # Never retain machine file bodies or patch results in the job.
+                base = result.get("expected_base")
+                if (job["operation"] == "read_text" and status == "completed"
+                        and isinstance(base, str) and len(base) == 64
+                        and all(character in "0123456789abcdef" for character in base)):
+                    job["fence_expected_base"] = base
             job["completed_lease_device_hash"] = device_fingerprint_hash
             job["completed_lease_token_hash"] = _hash(lease_token)
             job["completed_lease_generation"] = int(lease_generation)

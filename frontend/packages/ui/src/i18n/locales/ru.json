@@ -6357,6 +6357,9 @@
     "code_snippet": {
       "text": "Фрагмент кода"
     },
+    "open_in_project": {
+      "text": "Открыть в проекте"
+    },
     "code_line_singular": {
       "text": "строка"
     },

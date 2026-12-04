@@ -115,7 +115,8 @@ def test_inline_links_point_at_the_chat_code_embed_of_the_file() -> None:
     linked = fence.link_project_file_references(text, {"web-app/src/App.tsx": FILE_ID})
     assert linked == f"See [App.tsx](embed:{FILE_ID}#L3) and [x](embed:web-app/other.ts)."
     assert fence.project_file_path("web-app/src/App.tsx") == "web-app/src/App.tsx"
-    for bad in ("App.tsx", "/etc/passwd", "web-app/../x", "a\\b", None):
+    assert fence.project_file_path("App.tsx") == "App.tsx"
+    for bad in ("/etc/passwd", "web-app/../x", "a\\b", None):
         assert fence.project_file_path(bad) is None
 
 
@@ -143,3 +144,112 @@ def test_whole_file_patch_marks_missing_final_newlines() -> None:
 
     assert patch.endswith("-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n")
     assert all(row for row in patch.split("\n")[:-1])
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.sources.chat-worktrees
+@pytest.mark.asyncio
+async def test_machine_fences_use_the_authorized_job_and_exact_returned_base(monkeypatch) -> None:
+    from backend.apps.ai.processing import project_remote_fence
+
+    request = _request()
+    request.active_project_focus.update(focus_id_hash="focus", activation_id="activation")
+    request.project_fence_source_id = "machine"
+    destination = []
+    base = "a" * 64
+
+    async def remote(_request, focus, operation, arguments, **_kwargs):
+        destination.append((focus["source_id"], operation, arguments))
+        return {"status": "completed", "expected_base": base if operation == "read_text" else None}
+
+    monkeypatch.setattr(project_remote_fence, "run_remote_fence_operation", remote)
+    created = await fence.commit_code_fence(request, path="app/index.html", content="<h1>New</h1>", **KW)
+    assert created == {"embed_id": None, "path": "app/index.html", "source_id": "machine", "created": True}
+    patch = "--- a/app/index.html\n+++ b/app/index.html\n@@ -1 +1 @@\n-<h1>New</h1>\n+<h1>Changed</h1>\n"
+    edited = await fence.apply_project_diff_fence(request, path="app/index.html", patch=patch, **KW)
+    assert edited == {"embed_id": None, "path": "app/index.html", "source_id": "machine", "created": False}
+    assert [operation for _, operation, _ in destination] == ["create_file", "read_text", "update_file"]
+    assert {source for source, _, _ in destination} == {"machine"}
+    assert destination[-1][2] == {"path": "app/index.html", "expected_base": base, "patch": patch}
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.sources.chat-worktrees
+def test_machine_fence_prompt_keeps_commit_and_explicit_apply() -> None:
+    prompt = build_project_focus_prompt(
+        {"instruction": "Keep human changes."},
+        [{"source_id": "machine", "capabilities": ["read", "write_request"], "status": "connected"}],
+        code_fences=True,
+    )
+    assert "authorized machine worktree" in prompt
+    assert "project_commit" in prompt and "project_apply" in prompt
+    assert "user's existing approval" in prompt
+    assert "target e2b" not in prompt
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.sources.chat-worktrees
+@pytest.mark.asyncio
+async def test_remote_fence_refuses_a_replaced_activation_before_dispatch(monkeypatch) -> None:
+    from unittest.mock import AsyncMock
+
+    from backend.apps.ai.processing import project_remote_fence
+
+    request = _request(chat_id="chat", message_id="turn")
+    focus = {
+        "project_id": "p-1", "team_id": None, "focus_id_hash": "focus",
+        "activation_id": "old-activation", "source_id": "machine",
+    }
+    active = AsyncMock(return_value={**focus, "activation_id": "new-activation"})
+    load_source = AsyncMock()
+    monkeypatch.setattr(project_remote_fence.ProjectWriteAuthorizationService, "get_active_focus", active)
+
+    result = await project_remote_fence.run_remote_fence_operation(
+        request, focus, "create_file", {"path": "app/index.html", "content": "<h1>New</h1>"},
+        cache_service=None, directus_service=SimpleNamespace(project=SimpleNamespace(get_source=load_source)),
+    )
+    assert result == {"status": "rejected", "code": "project_focus_changed"}
+    load_source.assert_not_awaited()
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.sources.chat-worktrees
+@pytest.mark.asyncio
+async def test_machine_fence_pending_approval_keeps_existing_machine_receipt(monkeypatch) -> None:
+    from unittest.mock import AsyncMock
+
+    from backend.apps.ai.processing import project_remote_fence
+
+    request = _request(chat_id="chat", message_id="turn")
+    focus = {
+        "project_id": "p-1", "team_id": None, "focus_id_hash": "focus",
+        "activation_id": "activation", "source_id": "machine",
+    }
+    active = AsyncMock(return_value={**focus, "focus_id": "base-focus"})
+    load_source = AsyncMock(return_value={"status": "ready", "capabilities": ["write_request", "read"]})
+    create = AsyncMock()
+    read = AsyncMock(return_value={"state": "AWAITING_APPROVAL", "content": "machine text stays private"})
+    monkeypatch.setattr(project_remote_fence.ProjectWriteAuthorizationService, "get_active_focus", active)
+    monkeypatch.setattr(
+        project_remote_fence, "ProjectFileOperationService",
+        lambda _: SimpleNamespace(create_operation=create, get_job=read),
+    )
+
+    result = await project_remote_fence.run_remote_fence_operation(
+        request, focus, "create_file", {"path": "app/index.html", "content": "<h1>New</h1>", "expected_base": None},
+        cache_service=None, directus_service=SimpleNamespace(project=SimpleNamespace(get_source=load_source)),
+    )
+    assert result == {"status": "pending", "code": "approval_required"}
+    kwargs = create.await_args.kwargs
+    assert kwargs["continuation_task_id"] == f"project-fence:{kwargs['operation_id']}"
+    assert kwargs["project_focus"]["source_id"] == "machine"
+    assert kwargs["project_focus"]["activation_id"] == "activation"
+    assert kwargs["chat_id"] == "chat" and kwargs["message_id"] == "turn"
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds
+def test_final_link_names_the_exact_project_and_keeps_pending_honest() -> None:
+    request = _request(project_fence_pending={"app/index.html": "approval_required"})
+    request.active_project_focus["project_id"] = FILE_ID
+    result = fence.append_project_fence_summary("The code change is ready.", request)
+    assert "approve the file change on the machine" in result
+    assert result.endswith(f"[Open Project](/#project-id={FILE_ID})")
+    assert fence.append_project_fence_summary(result, request) == result
+    request.active_project_focus["project_id"] = "arbitrary/link"
+    assert fence.append_project_fence_summary("The code change is ready.", request) == "The code change is ready."

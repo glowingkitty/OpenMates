@@ -2984,6 +2984,30 @@ code_snippet:
   sv: Kodstycke
   he: קטע קוד
   verified_by_human: []
+open_in_project:
+  context: Header button in a code or diff fullscreen that opens the Project at this file
+  en: Open in Project
+  de: Im Projekt öffnen
+  zh: 在项目中打开
+  es: Abrir en el proyecto
+  fr: Ouvrir dans le projet
+  pt: Abrir no projeto
+  ru: Открыть в проекте
+  ja: プロジェクトで開く
+  ko: 프로젝트에서 열기
+  it: Apri nel progetto
+  tr: Projede aç
+  vi: Mở trong dự án
+  id: Buka di proyek
+  pl: Otwórz w projekcie
+  nl: Openen in project
+  ar: فتح في المشروع
+  hi: प्रोजेक्ट में खोलें
+  th: เปิดในโปรเจกต์
+  cs: Otevřít v projektu
+  sv: Öppna i projektet
+  he: פתיחה בפרויקט
+  verified_by_human: []
 code_line_singular:
   context: Singular form of 'line' for code embeds, e.g. 'line'
   en: line

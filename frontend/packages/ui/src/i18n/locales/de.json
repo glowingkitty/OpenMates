@@ -8326,6 +8326,9 @@
     "code_snippet": {
       "text": "Code-Ausschnitt"
     },
+    "open_in_project": {
+      "text": "Im Projekt öffnen"
+    },
     "code_line_singular": {
       "text": "Zeile"
     },

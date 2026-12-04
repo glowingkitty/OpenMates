@@ -62,7 +62,12 @@ def focus() -> dict[str, Any]:
 # contract-test: supporting surface=gui.web assertions=projects.files.search-scoped
 def test_search_tools_have_distinct_targets_and_keep_read_write_tools() -> None:
     tools = {tool["function"]["name"]: tool["function"] for tool in build_project_file_tools()}
-    assert set(tools) == set(PROJECT_FILE_TOOL_TO_OPERATION)
+    cloud_only = {"project_load_file", "project_edit_video", "project_ocr_file", "project_transcribe_file"}
+    assert set(tools) == set(PROJECT_FILE_TOOL_TO_OPERATION) - cloud_only
+    cloud = build_project_file_tools(
+        load_cloud_media=True, edit_cloud_video=True, ocr_cloud_media=True, transcribe_cloud_media=True,
+    )
+    assert {tool["function"]["name"] for tool in cloud} == set(PROJECT_FILE_TOOL_TO_OPERATION)
     assert PROJECT_FILE_TOOL_TO_OPERATION["project_search_files"] == "search"
     assert PROJECT_FILE_TOOL_TO_OPERATION["project_search_text"] == "search"
     assert "file names and paths" in tools["project_search_files"]["description"]

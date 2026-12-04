@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required — project-file hash opens an existing file fullscreen; no new visuals, verified in the component preview and the real agentic coding recording. -->
 <!--
   Native Swift counterparts:
   - apple/OpenMates/Sources/Features/Projects/ProjectsWorkspaceView.swift
@@ -185,6 +186,7 @@
 
   const PROJECTS_ROUTE = '/';
   const PROJECT_ID_HASH_PARAM = 'project-id';
+  const PROJECT_FILE_HASH_PARAM = 'project-file';
 
   let { variant = 'main', onNewChat, onNewPlan, onNewWorkflow, previewState = null, initialTab = 'overview', quickCreate = null }: Props = $props();
 
@@ -229,6 +231,8 @@
   let remoteImageUrls = $state<Record<string, string>>({});
   let activeStoredFullscreen = $state<EmbedFullscreenDispatchDetail | null>(null);
   let projectHashId = $state<string | null>(null);
+  /** File path from the `project-file` hash param, kept until the file has been opened. */
+  let pendingProjectFilePath = $state<string | null>(null);
   let activeRemoteSourceId = $state<string | null>(null);
   let remotePath = $state('.');
   let remotePathParts = $derived(remotePath.split('/').filter((part) => part && part !== '.'));
@@ -754,8 +758,46 @@
     return parseHashParams(hash).get(PROJECT_ID_HASH_PARAM)?.trim() || null;
   }
 
+  function readProjectHashFile(hash: string): string | null {
+    return parseHashParams(hash).get(PROJECT_FILE_HASH_PARAM)?.trim() || null;
+  }
+
   function syncProjectHashFromLocation(): void {
     projectHashId = readProjectHashId(window.location.hash);
+    pendingProjectFilePath = readProjectHashFile(window.location.hash);
+  }
+
+  /** Opens the file named by the `project-file` hash once its Project is loaded, then drops the param. */
+  async function consumePendingProjectFile(): Promise<void> {
+    const path = pendingProjectFilePath;
+    const project = selectedProject;
+    if (!path || !project || project.project_id !== projectHashId) return;
+    const item = items.find((candidate) => candidate.metadata.source === 'hosted_project_file' && candidate.metadata.path === path);
+    if (!item) return;
+    pendingProjectFilePath = null;
+    const params = parseHashParams(window.location.hash);
+    params.delete(PROJECT_FILE_HASH_PARAM);
+    replaceState(`${PROJECTS_ROUTE}${serializeHashParams(params)}`, {});
+    const parent = directParentPath(path);
+    activeRemoteSourceId = null;
+    currentFolder = null;
+    currentFolderTrail = [];
+    currentFolderHash = null;
+    currentVirtualPath = parent === '.' ? null : parent;
+    activeTab = 'folders';
+    const resolved = await loadProjectEmbed(item);
+    if (!resolved || selectedProject?.project_id !== project.project_id) return;
+    const type = String(resolved.decodedContent.type || item.metadata.embed_type || 'code');
+    openStoredFullscreen({
+      embedId: item.target_id,
+      projectId: project.project_id,
+      teamId: project.teamId,
+      embedData: resolved.embedData,
+      decodedContent: resolved.decodedContent,
+      embedType: type,
+      attrs: { type, contentRef: `embed:${item.target_id}`, status: 'finished' },
+      hasChatContext: false,
+    });
   }
 
   function projectStateHash(projectId: string | null, baseHash = ''): string {
@@ -2212,6 +2254,11 @@
     if (selectedProject?.project_id === projectHashId) return;
     void selectProjectById(projectHashId, false);
   });
+
+  $effect(() => {
+    if (previewState || variant !== 'main' || !pendingProjectFilePath || items.length === 0) return;
+    void consumePendingProjectFile();
+  });
 </script>
 
 {#snippet specificationFile(item: SpecificationListItem)}
@@ -3065,6 +3112,7 @@
                 embedData: activeRemoteFullscreen.embedData,
               }}
               embedId={activeRemoteFullscreen.embedId}
+              projectFileLink={null}
               onClose={closeRemotePreview}
               onImport={activeRemoteImportEntry ? importActiveRemotePreview : undefined}
               isImporting={isSaving}

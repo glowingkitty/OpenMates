@@ -8385,6 +8385,9 @@
     "code_snippet": {
       "text": "Code snippet"
     },
+    "open_in_project": {
+      "text": "Open in Project"
+    },
     "code_line_singular": {
       "text": "line"
     },

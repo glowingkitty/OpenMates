@@ -41,6 +41,11 @@
       "enabling_work": "Account-free Vite-only Code preview intercepts Project authorization responses and verifies that a revision notification preserves an unsaved draft. The real encrypted readback is verified separately.",
       "specs": ["components/project-code-viewer-revision.spec.ts"]
     },
+    "code_fullscreen_open_in_project_preview": {
+      "execution": "e2e",
+      "enabling_work": "Account-free Vite-only Code fullscreen preview with a Project file link; asserts the Open in Project action is visible and sets the project-id and project-file hash. No backend, account or AI inference.",
+      "specs": ["components/code-fullscreen-open-in-project.spec.ts"]
+    },
     "design_embroidery_embed_preview": {
       "execution": "e2e",
       "enabling_work": "Account-free Vite-only bare embroidery result card and opened view. Fixtures carry inline preview media; download-URL and follow-up requests are intercepted and asserted. No backend, E2B sandbox, account credentials or AI inference. The real conversion is verified separately against the sandbox template and in chat.",

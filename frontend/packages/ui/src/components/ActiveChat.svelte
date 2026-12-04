@@ -6298,6 +6298,18 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         currentChat?.key_version, currentChat?.encrypted_chat_key, currentChat?.candidate_encrypted_keys,
     ]));
 
+    /** Project path of a code/diff chat embed in a Project-focused chat (root files too), else null. */
+    function chatProjectFileLink(
+        content: Record<string, unknown> | null | undefined,
+        embedType: string | undefined,
+    ): { projectId: string; path: string } | null {
+        if (!activeFocusProjectId || !embedType?.startsWith('code')) return null;
+        const filename = typeof content?.filename === 'string' ? content.filename.trim() : '';
+        const parts = filename.split('/');
+        if (!filename || parts.some((part) => !part || part === '.' || part === '..')) return null;
+        return { projectId: activeFocusProjectId, path: filename };
+    }
+
     async function refreshProjectFocusPresentation(chatId: string, focusId: string): Promise<void> {
         const identity = focusDisplayIdentity;
         const ownerEpoch = getWorkspaceCacheEpoch();
@@ -15033,6 +15045,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                 piiMappings={cumulativePIIMappingsArray}
                                 piiRevealed={piiRevealed}
                                 chatId={currentChat?.chat_id}
+                                projectFileLink={chatProjectFileLink(registryContent, fullscreenData.embedType)}
                             />
                         {:else}
                             <div class="embed-fullscreen-fallback">

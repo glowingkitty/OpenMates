@@ -16970,7 +16970,7 @@ features:
     - platform:projects
     dev: enabled
     prod: enabled
-  assertions: 82
+  assertions: 85
   surfaces:
     web:
       status: failing
@@ -16979,9 +16979,9 @@ features:
       assertions:
         passing: 24
         failing: 14
-        not_run: 14
+        not_run: 17
         missing: 30
-        counted: 82
+        counted: 85
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_multiple_project_jobs_dispatch_only_first
@@ -17001,11 +17001,13 @@ features:
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts
+      - frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
       - frontend/apps/web_app/tests/components/code-editor.spec.ts
+      - frontend/apps/web_app/tests/components/code-fullscreen-open-in-project.spec.ts
       - frontend/apps/web_app/tests/components/code-live-editor-pair.spec.ts
       - frontend/apps/web_app/tests/components/composer-embed-suggestions.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-followup.spec.ts
@@ -17058,8 +17060,8 @@ features:
         passing: 15
         failing: 2
         not_run: 1
-        missing: 64
-        counted: 82
+        missing: 67
+        counted: 85
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       key_tests: []
@@ -17092,8 +17094,8 @@ features:
         passing: 21
         failing: 0
         not_run: 16
-        missing: 45
-        counted: 82
+        missing: 48
+        counted: 85
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -17138,11 +17140,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 33
+        passing: 34
         failing: 0
-        not_run: 18
-        missing: 31
-        counted: 82
+        not_run: 17
+        missing: 34
+        counted: 85
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
@@ -17152,7 +17154,7 @@ features:
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
       - backend/tests/test_project_edit_prefetch.py
-      unit_test_files: 58
+      unit_test_files: 59
     sdk_npm:
       status: not_run
       source: tests
@@ -17161,8 +17163,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 76
-        counted: 82
+        missing: 79
+        counted: 85
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17178,8 +17180,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 77
-        counted: 82
+        missing: 80
+        counted: 85
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17795,8 +17797,11 @@ features:
     name: Agentic runs and checks
     description: Long turns, test results, checks, workspace chain, remote access
     assertion_ids:
+    - projects.agentic.card-opens-project-file
     - projects.agentic.earlier-steps-stay
     - projects.agentic.files-as-code-embeds
+    - projects.agentic.focus-visible-and-project-link
+    - projects.agentic.folder-card
     - projects.agentic.long-turn-stays-online
     - projects.agentic.test-result-in-reply
     - projects.agentic.test-run-installs-dependencies
@@ -17813,9 +17818,9 @@ features:
         assertions:
           passing: 3
           failing: 0
-          not_run: 2
+          not_run: 5
           missing: 5
-          counted: 10
+          counted: 13
       apple:
         status: partial
         source: tests
@@ -17824,8 +17829,8 @@ features:
           passing: 1
           failing: 0
           not_run: 0
-          missing: 9
-          counted: 10
+          missing: 12
+          counted: 13
       cli:
         status: partial
         source: tests
@@ -17834,8 +17839,8 @@ features:
           passing: 1
           failing: 0
           not_run: 1
-          missing: 8
-          counted: 10
+          missing: 11
+          counted: 13
       tui:
         status: unverified
         source: intent
@@ -17851,11 +17856,11 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 3
+          passing: 4
           failing: 0
-          not_run: 4
-          missing: 3
-          counted: 10
+          not_run: 3
+          missing: 6
+          counted: 13
       sdk_npm:
         status: unverified
         source: intent
@@ -17864,8 +17869,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 10
-          counted: 10
+          missing: 13
+          counted: 13
       sdk_pypi:
         status: unverified
         source: intent
@@ -17874,8 +17879,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 10
-          counted: 10
+          missing: 13
+          counted: 13
   - id: tile-presentation
     name: Project tile description, icon and category
     description: Encrypted one-line description, icon and category gradient on Project tiles; set at assistant creation and

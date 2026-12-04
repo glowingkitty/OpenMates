@@ -1018,7 +1018,7 @@ specifications:
     version: 2
     status: approved
     path: features/projects
-    fingerprint: 9c2a0624d39ebd6c740335734b61e78cb237590bd376de6aac93957cadda66ec
+    fingerprint: e9633e29dfa9cbc075abc6fa1bbcd0a3f6a948b54e3b1807ebe438a95b724e8d
     required_applies_to:
     - rest_api
     - cli
@@ -14431,7 +14431,43 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: 9ccc4482dc6563b64fe59b27472c31436bf07d9e5c0be220b13ffd39003abb2e
+    fingerprint: 74bc547d505a7cd9eb9e5462f1726be1d1e4bae5a2e410959ce8d2618226cd22
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.agentic.folder-card:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: 0d89e06aa54b2bb400c5d994c91437010cb4d9317e6eaccc75a990f718a5242e
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.agentic.card-opens-project-file:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: 526f4555d6cfcd76df23e368681ae8f579fd9ebd668cdf2507bfa98a51a54d8e
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.agentic.focus-visible-and-project-link:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: 3bf1039f81470252c8768d473564993e064d623da4ed52ffa374c77b3d7bfc55
     required_applies_to:
     - rest_api
     - cli

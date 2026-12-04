@@ -147,6 +147,11 @@
     chatId?: string;
     projectId?: string;
     teamId?: string | null;
+    /**
+     * Chat embeds in a chat with an active Project focus: shows "Open in Project".
+     * Separate from `projectId`, which turns on Project-scope editing.
+     */
+    projectFileLink: { projectId: string; path: string } | null;
   }
 
   let {
@@ -167,7 +172,8 @@
     piiRevealed = false,
     chatId,
     projectId,
-    teamId
+    teamId,
+    projectFileLink = null
   }: Props = $props();
 
   // ── Extract fields from data.decodedContent (with attrs fallback) ───────────
@@ -497,6 +503,12 @@
   
   // Handle copy code to clipboard.
   // Copies the PII-processed content (original values if revealed, placeholders if hidden).
+  /** Opens the Projects page at this file; ProjectsPage reads `project-file` from the hash. */
+  function openInProject(): void {
+    if (!projectFileLink) return;
+    window.location.hash = `project-id=${encodeURIComponent(projectFileLink.projectId)}&project-file=${encodeURIComponent(projectFileLink.path)}`;
+  }
+
   async function handleCopy() {
     try {
       const result = await copyToClipboard(renderCodeContent);
@@ -622,7 +634,7 @@
   let codeRunOverlayActive = $derived(runPanelOpen || runSelectionOpen);
   let outputPaneActive = $derived(previewActive);
   let splitPaneActive = $derived(outputPaneActive || codeRunOverlayActive);
-  let hasCodeHeaderCta = $derived(((isRunnable && !!embedId && !codeRunOverlayActive) || isPreviewable));
+  let hasCodeHeaderCta = $derived(((isRunnable && !!embedId && !codeRunOverlayActive) || isPreviewable || !!projectFileLink));
   let savedRunOutput = $state<SavedCodeRunOutput | null>(null);
   let runDisplayEvents = $derived(buildCompactRunEvents(runEvents));
   let orderedRunArtifacts = $derived(
@@ -1698,6 +1710,10 @@
   {#snippet embedHeaderCta()}
     {#if hasCodeHeaderCta}
       <div class="embed-header-cta-group">
+        {#if projectFileLink}
+          <EmbedHeaderCtaButton label={$text('embeds.open_in_project')} onclick={openInProject} variant="secondary" testId="code-fullscreen-open-in-project" />
+          <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
+        {/if}
         {#if isRunnable && embedId}
           <EmbedHeaderCtaButton label={runCtaLabel} onclick={toggleRunOutput} testId="embed-run-button" />
         {/if}

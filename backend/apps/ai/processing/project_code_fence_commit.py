@@ -16,6 +16,7 @@ from __future__ import annotations
 import difflib
 import logging
 import re
+from uuid import UUID
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -34,20 +35,36 @@ def hosted_project_focus(request_data: Any) -> dict[str, Any] | None:
 
 
 def fence_project_focus(request_data: Any) -> dict[str, Any] | None:
-    """The cloud Project focus whose files this turn writes as code fences (see project_code_fence_mode)."""
-    return hosted_project_focus(request_data) if getattr(request_data, "project_code_fences", False) else None
+    """Bind the turn's fences to its original hosted or machine Focus."""
+    if not getattr(request_data, "project_code_fences", False):
+        return None
+    source_id = getattr(request_data, "project_fence_source_id", None)
+    if source_id:
+        focus = getattr(request_data, "active_project_focus", None)
+        if isinstance(focus, dict) and focus.get("project_id"):
+            return {**focus, "source_id": source_id}
+        return None
+    return hosted_project_focus(request_data)
 
 
 async def project_code_fence_mode(request_data: Any, sources: list[dict[str, Any]] | None, directus_service: Any) -> bool:
-    """Whether this chat writes Project files as code fences: a cloud Project whose user allowed the sandbox.
-
-    Machine-folder Projects and users without E2B consent keep the Project file tools.
-    """
+    """Select the bound machine when present, or a consented cloud sandbox."""
     from backend.apps.ai.processing.project_file_tools import default_operation_source_id
     from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+    from backend.core.api.app.utils.config_manager import ConfigManager
 
-    if default_operation_source_id(sources or [], "write_request"):
-        return False
+    focus = getattr(request_data, "active_project_focus", None) or {}
+    source_id = focus.get("source_id") or default_operation_source_id(sources or [], "write_request")
+    request_data.project_fence_source_id = None
+    if source_id:
+        flags = ConfigManager().get_backend_config().get("feature_flags") or {}
+        if flags.get("project_machine_code_fences") is not True:
+            return False
+        if not any(source.get("source_id") == source_id and "write_request" in source.get("capabilities", ())
+                   for source in sources or []):
+            return False
+        request_data.project_fence_source_id = source_id
+        return True
     return await sandbox_applies_to_project(
         user_id=request_data.user_id, focus=hosted_project_focus(request_data),
         directus_service=directus_service,
@@ -55,12 +72,12 @@ async def project_code_fence_mode(request_data: Any, sources: list[dict[str, Any
 
 
 def project_file_path(filename: Any) -> str | None:
-    """A fence filename that names a Project file (relative, normalized, at least one folder)."""
+    """A fence filename that names a Project file (relative and normalized)."""
     if not isinstance(filename, str):
         return None
     path = filename.strip()
     parts = path.split("/")
-    if (len(parts) < 2 or len(path) > 1024 or path.startswith("/") or "\\" in path
+    if (len(path) > 1024 or path.startswith("/") or "\\" in path
             or any(part in {"", ".", ".."} or not _PATH_SEGMENT.match(part) for part in parts)):
         return None
     return path
@@ -76,6 +93,14 @@ def _committed_embed_id(envelope: dict[str, Any] | None) -> str | None:
 async def _sandbox_op(request_data: Any, focus: dict[str, Any], operation: str, arguments: dict[str, Any],
                       *, cache_service: Any, directus_service: Any, log_prefix: str,
                       secrets_manager: Any = None) -> dict[str, Any] | None:
+    if focus.get("source_id"):
+        from backend.apps.ai.processing.project_remote_fence import run_remote_fence_operation
+
+        return await run_remote_fence_operation(
+            request_data, focus, operation, arguments, cache_service=cache_service,
+            directus_service=directus_service,
+        )
+
     from backend.apps.ai.processing.project_sandbox_executor import run_project_tool_in_sandbox
 
     return await run_project_tool_in_sandbox(
@@ -98,6 +123,41 @@ def whole_file_patch(path: str, before: str, after: str) -> str:
     return "".join(row if row.endswith("\n") else f"{row}\n\\ No newline at end of file\n" for row in rows)
 
 
+def _record_remote_pending(request_data: Any, path: str, envelope: dict[str, Any] | None) -> None:
+    if (envelope or {}).get("status") != "pending":
+        return
+    pending = dict(getattr(request_data, "project_fence_pending", None) or {})
+    pending[path] = str(envelope["code"])
+    request_data.project_fence_pending = pending
+
+
+def append_project_fence_summary(text: str, request_data: Any) -> str:
+    """Add the authoritative Project link and any machine work awaiting confirmation."""
+    pending = getattr(request_data, "project_fence_pending", None) or {}
+    if not pending and not getattr(request_data, "project_fence_written", False):
+        return text
+    focus = fence_project_focus(request_data)
+    if not focus:
+        return text
+    try:
+        project_id = str(UUID(str(focus["project_id"])))
+    except (KeyError, ValueError):
+        return text
+    link = f"[Open Project](/#project-id={project_id})"
+    if text.rstrip().endswith(link):
+        return text
+    lines = [text.rstrip()]
+    for path, code in pending.items():
+        next_step = (
+            "approve the file change on the machine" if code == "approval_required"
+            else "reconnect the Project machine" if code == "source_offline"
+            else "check the file in the Project before retrying"
+        )
+        lines.append(f"`{path}` is waiting for the machine. To continue, {next_step}.")
+    lines.append(link)
+    return "\n\n".join(lines)
+
+
 async def commit_code_fence(
     request_data: Any, *, path: str, content: str, cache_service: Any, directus_service: Any, log_prefix: str,
     secrets_manager: Any = None,
@@ -114,8 +174,15 @@ async def commit_code_fence(
                                 {"path": path, "expected_base": None, "content": content},
                                 cache_service=cache_service, directus_service=directus_service,
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)
+    if focus.get("source_id"):
+        if (created or {}).get("status") == "completed":
+            request_data.project_fence_written = True
+            return {"embed_id": None, "path": path, "source_id": focus["source_id"], "created": True}
+        _record_remote_pending(request_data, path, created)
+        return None
     embed_id = _committed_embed_id(created)
     if embed_id:
+        request_data.project_fence_written = True
         return {"embed_id": embed_id, "path": path, "created": True}
     if not isinstance(created, dict) or created.get("code") != "file_exists":
         logger.warning("%s [PROJECT_FENCE] create of a Project file was not committed: %s",
@@ -151,6 +218,7 @@ async def apply_project_diff_fence(
                                 cache_service=cache_service, directus_service=directus_service,
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)
     if not isinstance(current, dict) or not isinstance(current.get("expected_base"), str):
+        _record_remote_pending(request_data, path, current)
         logger.warning("%s [PROJECT_FENCE] diff target is not a readable Project file", log_prefix)
         return None
     return await _update(request_data, focus, path, patch, current["expected_base"],
@@ -165,11 +233,18 @@ async def _update(request_data: Any, focus: dict[str, Any], path: str, patch: st
                                 {"path": path, "expected_base": expected_base, "patch": patch},
                                 cache_service=cache_service, directus_service=directus_service,
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)
+    if focus.get("source_id"):
+        if (updated or {}).get("status") == "completed":
+            request_data.project_fence_written = True
+            return {"embed_id": None, "path": path, "source_id": focus["source_id"], "created": False}
+        _record_remote_pending(request_data, path, updated)
+        return None
     embed_id = _committed_embed_id(updated)
     if not embed_id:
         logger.warning("%s [PROJECT_FENCE] update of a Project file was not committed: %s",
                        log_prefix, (updated or {}).get("code") or "no sandbox")
         return None
+    request_data.project_fence_written = True
     return {"embed_id": embed_id, "path": path, "created": False}
 
 

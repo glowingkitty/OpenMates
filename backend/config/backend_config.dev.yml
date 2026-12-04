@@ -22,6 +22,8 @@ logging:
   format: "json"
 
 feature_flags:
+  # Machine-folder Project chats write files as streaming reply code fences (TASK-8904).
+  project_machine_code_fences: true
   new_dashboard_feature: true
   experimental_analytics: false
   live_collaboration: true

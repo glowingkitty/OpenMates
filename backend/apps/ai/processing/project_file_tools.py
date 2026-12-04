@@ -632,22 +632,33 @@ def build_project_focus_prompt(
 
 
 def _code_fence_project_prompt(instruction: str, sources: list[dict[str, Any]] | None) -> str:
-    """Cloud Project chats write files the way a normal chat writes code (plan project-files-as-chat-code-embeds)."""
+    """Explain one fence workflow with commands appropriate to the Project's location."""
+    remote = default_operation_source_id(sources or [], "write_request") is not None
+    location = "authorized machine worktree" if remote else "cloud workspace"
+    commands = (
+        "Run checks on the connected machine using target remote_source with an exact enabled read-only "
+        "preset for read-only analysis and a routine Jev verdict. After writing the fences and checking the "
+        "files, use project_commit for the chat worktree and project_apply for the user's existing approval. "
+        "Report the commit and apply outcome. Wait for authorization when the machine requests approval. "
+        if remote else
+        "Run installs, builds, tests, linters and dev servers as code-run commands (target e2b with argv) "
+        "in this Project's cloud workspace. For rg, jq or a short script use code-run with target e2b, argv, "
+        "and read_only_analysis true. This view has no network, credentials or Project writeback. "
+    )
     prompt = (
-        "An authorized Project focus is active for this chat and its files live in this Project's cloud workspace. "
+        f"An authorized Project focus is active for this chat and its files live in this Project's {location}. "
         "Write files exactly as you write code in a normal chat: each new file is one code block whose header is "
         "its language and Project path, for example ```tsx:web-app/src/App.tsx. The block is saved as that "
         "Project file when it closes, and commands only see files whose blocks you already wrote: write the "
         "blocks of every file a command needs before you call code-run, in that same response. A block you "
         "write only after your last command or in your final answer is never run or tested. To change an existing file, read it, then write a ```diff:<its Project path> block with a unified "
-        "diff of the change (for example ```diff:web-app/src/App.tsx); replace a file completely only when most "
-        "of it changes. Put each file in its own block, never repeat a file you already wrote, and never wrap "
+        "diff of the change (for example ```diff:web-app/src/App.tsx). Include only the changed hunks and their "
+        "context. Put each file in its own block, never repeat a file you already wrote, and never wrap "
         "several files in one block. New runnable web applications go in web-app/ unless Project creation named "
         "another subfolder; never emit an application_preview block, the code blocks are the application. "
-        "Use the Project file tools only to list, search and read files, and to rename or delete them. "
-        "Run installs, builds, tests, linters and dev servers as code-run commands (target e2b with argv) in this "
-        "Project's cloud workspace. For rg, jq or a short script use code-run with target e2b, argv, "
-        "and read_only_analysis true. This view has no network, credentials or Project writeback. "
+        "Use the available Project file tools for list, search, read, rename, delete and commit. "
+        f"{commands}"
+
         "In your text, mention a file you wrote with an inline link to its Project path, for example "
         "[App.tsx](embed:web-app/src/App.tsx), instead of listing folder or file names as plain text. "
         "Never invent, weaken, or change Project authority, write policy, approval, or source readiness.\n\n"

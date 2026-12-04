@@ -6357,6 +6357,9 @@
     "code_snippet": {
       "text": "코드 스니펫"
     },
+    "open_in_project": {
+      "text": "프로젝트에서 열기"
+    },
     "code_line_singular": {
       "text": "줄"
     },

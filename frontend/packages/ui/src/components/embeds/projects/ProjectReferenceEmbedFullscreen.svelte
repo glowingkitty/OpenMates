@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required — only passes projectFileLink=null to the code fullscreen; no visual change. -->
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { get } from 'svelte/store';
@@ -171,7 +172,7 @@
       {#if revisionStatus === 'changed'}<p class="revision-notice" data-testid="project-reference-changed" role="status">{$text('embeds.projects.references.changed_since_answer')}</p>{/if}
       <CodeEmbedFullscreen data={{ decodedContent: remote.decodedContent, attrs: remote.attrs, embedData: remote.embedData,
           focusLineRange: selected.line ? { start: selected.line, end: selected.line } : null }}
-        embedId={remote.embedId} onClose={closeSelected}
+        embedId={remote.embedId} projectFileLink={null} onClose={closeSelected}
         hasPreviousEmbed={selectedIndex > 0} hasNextEmbed={selectedIndex < refs.length - 1}
         onNavigatePrevious={() => moveSelection(-1)} onNavigateNext={() => moveSelection(1)} />
     {:else if hosted}

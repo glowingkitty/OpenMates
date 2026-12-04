@@ -6384,6 +6384,9 @@
     "code_snippet": {
       "text": "Trecho de código"
     },
+    "open_in_project": {
+      "text": "Abrir no projeto"
+    },
     "code_line_singular": {
       "text": "linha"
     },
