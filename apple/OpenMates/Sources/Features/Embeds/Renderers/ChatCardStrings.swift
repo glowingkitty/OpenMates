@@ -93,3 +93,13 @@ extension AppStrings {
         LocalizationManager.shared.text("helplines.emergency", replacements: ["emergency_number": number])
     }
 }
+
+// MARK: - Project folder card (web: embeds.yml projects.folder_card.*)
+
+extension AppStrings {
+    static func projectFolderCardFiles(count: Int) -> String {
+        LocalizationManager.shared.text("projects.folder_card.files", replacements: ["count": "\(count)"])
+    }
+    static var projectFolderCardStateNew: String { localized("projects.folder_card.state_new") }
+    static var projectFolderCardStateChanged: String { localized("projects.folder_card.state_changed") }
+}

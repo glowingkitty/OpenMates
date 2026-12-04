@@ -1110,6 +1110,12 @@ impl Client {
             session,
         })
     }
+    /// Whether the current credential revision is durably acknowledged, the
+    /// admission every cached publication (list, chat open) checks first.
+    #[cfg(test)]
+    pub(crate) fn credentials_acknowledged(&self) -> bool {
+        self.credential_ack != 0 && self.credential_ack == self.credential_revision
+    }
     /// Call only after the exact snapshot has been persisted successfully.
     pub fn acknowledge_credentials(&mut self, revision: u64) -> Result<()> {
         if self.browser_cookies(){return Err(Error::Forbidden);}

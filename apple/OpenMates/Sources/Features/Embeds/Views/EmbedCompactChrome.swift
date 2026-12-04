@@ -336,6 +336,8 @@ extension EmbedRecord {
 
 extension AppStrings {
     static var embedAddToCalendar: String { LocalizationManager.shared.text("calendar_event.add") }
+    /// Web `embeds.open_in_project` (CodeEmbedFullscreen header CTA).
+    static var embedOpenInProject: String { LocalizationManager.shared.text("embeds.open_in_project") }
 }
 
 /// Source action shown under the compact bar for non-article content

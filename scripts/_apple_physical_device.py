@@ -142,7 +142,10 @@ def build_report(lane: Path, evidence_job: str) -> None:
                 failed_commands = 6
             if not failed_commands and not re.search(
                 r"(^|\s)(?:fatal )?error:|failed (?:to|with)|\*\* BUILD FAILED|No profiles for|command not found|"
-                r"No such file|errSec|User interaction is not allowed|keychain|unable to build chain",
+                r"No such file|errSec|User interaction is not allowed|keychain|unable to build chain|"
+                r"^\s*(?:Command \S+|\S+Compile\S*) .*(?:failed|nonzero)|signal \d|Killed|"
+                r"\*\* TEST (?:FAILED|SUCCEEDED|EXECUTE FAILED)|Testing failed|Test Case .* (?:failed|skipped)|"
+                r"XCTAssert|XCTSkip|Failing tests|Testing cancelled",
                 line, re.I
             ):
                 continue

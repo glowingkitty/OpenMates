@@ -18,7 +18,8 @@
 import Foundation
 
 struct ChatHistoryRenderDocument: Codable, Equatable, Sendable {
-    static let schemaVersion = 4
+    /// 5: embed references carry `project_path` / `project_change` (folder card).
+    static let schemaVersion = 5
 
     let version: Int
     let messageId: String
@@ -102,7 +103,7 @@ struct ChatHistoryRenderBlock: Codable, Equatable, Identifiable, Sendable {
     let items: [String]
     let tableHeaders: [String]
     let tableRows: [[String]]
-    let embedReferences: [ChatHistoryEmbedReference]
+    private(set) var embedReferences: [ChatHistoryEmbedReference]
     let resultsView: AppleResultsViewDescriptor?
     let subChatBatch: SubChatBatchDescriptor?
     let inlineEntities: [ChatHistoryInlineEntity]
@@ -233,8 +234,17 @@ struct ChatHistoryRenderBlock: Codable, Equatable, Identifiable, Sendable {
             id: reference.value,
             type: embedRefsById[reference.value]?.type ?? reference.type,
             isReference: reference.isRef,
-            isLargePreview: reference.isLargePreview
+            isLargePreview: reference.isLargePreview,
+            projectPath: reference.projectPath,
+            projectChange: reference.projectChange
         )
+    }
+
+    /// The same block showing only `references` (folder card grouping).
+    func replacingEmbedReferences(_ references: [ChatHistoryEmbedReference]) -> ChatHistoryRenderBlock {
+        var copy = self
+        copy.embedReferences = references
+        return copy
     }
 }
 
@@ -243,6 +253,15 @@ struct ChatHistoryEmbedReference: Codable, Equatable, Identifiable, Sendable {
     let type: String?
     let isReference: Bool
     let isLargePreview: Bool
+    /// Project-relative path of a Project-file code embed fence (`project_path`).
+    var projectPath: String? = nil
+    /// `new` or `changed` (`project_change`).
+    var projectChange: String? = nil
+
+    var markdownReference: MarkdownEmbedReference {
+        MarkdownEmbedReference(value: id, isRef: isReference, isLargePreview: isLargePreview, type: type,
+                               projectPath: projectPath, projectChange: projectChange)
+    }
 }
 
 struct ChatHistoryInlineEntity: Codable, Equatable, Identifiable, Sendable {

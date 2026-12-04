@@ -25,6 +25,7 @@ enum DevChatCardsFixtureKind: String {
     case projectCreatedUndo = "project-created-undo"
     case testResultPreviews = "test-result-previews"
     case testResultFullscreen = "test-result-fullscreen"
+    case projectFilesFolder = "project-files-folder"
 
     static let argument = "--dev-chat-cards-fixture"
 
@@ -75,6 +76,7 @@ struct DevChatCardsParityFixture: View {
                 case .projectCreatedUndo: DevProjectCreatedUndoFixture()
                 case .testResultPreviews: DevTestResultPreviewsFixture()
                 case .testResultFullscreen: DevTestResultFullscreenFixture()
+                case .projectFilesFolder: DevProjectFilesFolderFixture()
                 }
             }
             .padding(.spacing8)
@@ -298,6 +300,54 @@ private struct DevTestResultPreviewsFixture: View {
 private struct DevTestResultFullscreenFixture: View {
     var body: some View {
         EmbedContentView(embed: DevTestResultFixtureData.browser, mode: .fullscreen)
+    }
+}
+
+// Seven Project-file code embeds in one message (one still processing): six
+// become tree rows of the folder card, the processing one stays a live card.
+private struct DevProjectFilesFolderFixture: View {
+    @State private var opened: EmbedRecord?
+
+    private static let files: [(id: String, path: String, change: String)] = [
+        ("a", "src/app.js", "new"), ("b", "src/router.js", "changed"), ("c", "src/theme.css", "new"),
+        ("d", "README.md", "changed"), ("e", "tests/app.test.js", "new"), ("f", "package.json", "changed"),
+        ("g", "src/live.js", "new")
+    ]
+
+    private static let records: [String: EmbedRecord] = {
+        var result: [String: EmbedRecord] = [:]
+        for file in files {
+            let id = "dev-project-file-\(file.id)"
+            result[id] = EmbedRecord(id: id, type: EmbedType.codeCode.rawValue,
+                status: file.id == "g" ? .processing : .finished,
+                data: .raw(["code": AnyCodable("export const \(file.id) = 1\n"), "language": AnyCodable("javascript"),
+                            "filename": AnyCodable(file.path)]),
+                parentEmbedId: nil, appId: "code", skillId: nil, embedIds: nil, createdAt: "2026-12-04T08:30:00Z")
+        }
+        return result
+    }()
+
+    private static var content: String {
+        "I wrote the Project files:\n\n" + files.map {
+            "```json\n{\"type\": \"code\", \"embed_id\": \"dev-project-file-\($0.id)\", \"project_path\": \"\($0.path)\", \"project_change\": \"\($0.change)\"}\n```"
+        }.joined(separator: "\n\n")
+    }
+
+    var body: some View {
+        RichMarkdownView(content: Self.content, isUserMessage: false, embedLookup: Self.records,
+            allEmbedRecords: Self.records, onEmbedTap: { opened = $0 })
+            .overlay {
+                if let opened {
+                    VStack(spacing: 0) {
+                        Button { self.opened = nil } label: { Text("Close") }
+                            .accessibilityIdentifier("dev-project-file-fullscreen-close")
+                        EmbedContentView(embed: opened, mode: .fullscreen)
+                            .accessibilityIdentifier("dev-project-file-fullscreen")
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.grey0)
+                }
+            }
     }
 }
 #endif

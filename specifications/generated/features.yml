@@ -6950,6 +6950,7 @@ features:
       - apple/OpenMatesUITests/SettingsModesParityUITests.swift
       - apple/OpenMatesUITests/TasksWorkspaceInteractionUITests.swift
       - apple/OpenMatesUITests/WorkflowsParityUITests.swift
+      - apple/OpenMatesUITests/WorkspaceContinuationLayoutUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/NativeComposerSessionTests.swift
       - apple/OpenMatesTests/NativeComposerTextViewAdapterTests.swift
@@ -17060,10 +17061,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 15
+        passing: 17
         failing: 2
-        not_run: 1
-        missing: 67
+        not_run: 3
+        missing: 63
         counted: 85
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
@@ -17082,9 +17083,9 @@ features:
       - apple/OpenMatesTests/ProjectsWorkspaceTests.swift
       - apple/OpenMatesTests/FocusPhaseTests.swift
       - apple/OpenMatesTests/APIClientUploadTransportTests.swift
+      - apple/OpenMatesTests/AppDeepLinkRoutingTests.swift
       - apple/OpenMatesTests/ProjectApplicationFolderTests.swift
-      - apple/OpenMatesTests/ProjectReadmeTests.swift
-      unit_test_files: 13
+      unit_test_files: 16
       platforms:
       - ios
       - ipados
@@ -17829,10 +17830,10 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 1
+          passing: 3
           failing: 0
-          not_run: 0
-          missing: 12
+          not_run: 2
+          missing: 8
           counted: 13
       cli:
         status: partial

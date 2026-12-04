@@ -365,6 +365,41 @@ async fn restore_refuses_credentials_other_than_the_clients() {
 }
 
 #[tokio::test]
+async fn restore_of_the_stored_credentials_acknowledges_them() {
+    let f = fixture();
+    let mut writer = client();
+    f.shell.persist(&mut writer, &f.credentials).await.unwrap();
+    let session = synthetic_session();
+    let mut client = Client::new(&session.api_url.clone(), Some(session)).unwrap();
+    assert!(!client.credentials_acknowledged());
+    f.shell
+        .restore(
+            &mut client,
+            &f.credentials,
+            &CancellationToken::new(),
+            CacheLoad::Index,
+        )
+        .await
+        .unwrap();
+    assert!(client.credentials_acknowledged());
+
+    let mut other = synthetic_session();
+    other.session_id = "another-admission".into();
+    let mut refused = Client::new(&other.api_url.clone(), Some(other)).unwrap();
+    let result = f
+        .shell
+        .restore(
+            &mut refused,
+            &f.credentials,
+            &CancellationToken::new(),
+            CacheLoad::Index,
+        )
+        .await;
+    assert!(result.is_err());
+    assert!(!refused.credentials_acknowledged());
+}
+
+#[tokio::test]
 async fn index_restore_then_cached_chat_loads_only_that_chat() {
     let f = fixture();
     let mut writer = client();

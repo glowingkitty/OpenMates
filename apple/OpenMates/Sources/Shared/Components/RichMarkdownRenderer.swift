@@ -652,6 +652,8 @@ struct MarkdownEmbedReference: Equatable {
     let isRef: Bool
     let isLargePreview: Bool
     var type: String? = nil
+    var projectPath: String? = nil
+    var projectChange: String? = nil
 }
 
 enum AppleStandaloneEmbedPreviewPresentation {
@@ -986,7 +988,8 @@ enum MarkdownParser {
             return nil
         }
         let isLargePreview = object["large_preview"] as? Bool ?? object["is_large_preview"] as? Bool ?? false
-        return MarkdownEmbedReference(value: embedId, isRef: false, isLargePreview: isLargePreview, type: type)
+        return MarkdownEmbedReference(value: embedId, isRef: false, isLargePreview: isLargePreview, type: type,
+            projectPath: object["project_path"] as? String, projectChange: object["project_change"] as? String)
     }
 
     private static func parseTableRow(_ line: String) -> [String] {
@@ -1020,6 +1023,8 @@ struct RichMarkdownView: View {
     let interactiveQuestionAnswers: [String: AppleInteractiveQuestionAnswer]
     let searchHighlightQuery: String?
     private let blocks: [MarkdownBlock]
+    private let presentation: [ProjectFilesPresentationItem]
+    private let documentPresentation: [ProjectFilesDocumentItem]
 
     init(
         content: String,
@@ -1063,7 +1068,11 @@ struct RichMarkdownView: View {
         self.onInteractiveQuestionSubmit = onInteractiveQuestionSubmit
         self.interactiveQuestionAnswers = interactiveQuestionAnswers
         self.searchHighlightQuery = searchHighlightQuery
-        self.blocks = renderDocument == nil && progressiveRequest == nil ? MarkdownParser.parse(content) : []
+        let parsedBlocks = renderDocument == nil && progressiveRequest == nil ? MarkdownParser.parse(content) : []
+        self.blocks = parsedBlocks
+        self.presentation = ProjectFilesGrouping.present(parsedBlocks)
+        self.documentPresentation = progressiveRequest == nil
+            ? ProjectFilesGrouping.present(document: renderDocument?.blocks ?? []) : []
     }
 
     var body: some View {
@@ -1078,13 +1087,19 @@ struct RichMarkdownView: View {
                     }
                 }
                 .id(progressiveRequest.identity)
-            } else if let renderDocument {
-                ForEach(renderDocument.blocks) { block in
-                    documentBlockView(for: block)
+            } else if renderDocument != nil {
+                ForEach(Array(documentPresentation.enumerated()), id: \.offset) { _, item in
+                    switch item {
+                    case .block(let block): documentBlockView(for: block)
+                    case .folder(let folder): projectFolderView(folder)
+                    }
                 }
             } else {
-                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                    blockView(for: block)
+                ForEach(Array(presentation.enumerated()), id: \.offset) { _, item in
+                    switch item {
+                    case .block(let block): blockView(for: block)
+                    case .folder(let folder): projectFolderView(folder)
+                    }
                 }
             }
         }
@@ -1305,6 +1320,11 @@ struct RichMarkdownView: View {
         case .hiddenProtocol:
             EmptyView()
         }
+    }
+
+    private func projectFolderView(_ folder: ProjectFilesFolder) -> some View {
+        ChatProjectFolderCardView(folder: folder, embedLookup: embedLookup, allEmbedRecords: allEmbedRecords,
+            onEmbedTap: onEmbedTap)
     }
 
     private func resolveEmbed(_ reference: MarkdownEmbedReference) -> EmbedRecord? {
@@ -4218,7 +4238,9 @@ private struct MarkdownLinkChip: View {
     private var destinationURL: URL? {
         if urlString.hasPrefix("#") || urlString.hasPrefix("/#") {
             let fragment = urlString.hasPrefix("/#") ? String(urlString.dropFirst(2)) : String(urlString.dropFirst())
-            return URL(string: "https://app.openmates.org/#\(fragment)")
+            // Root the app hash on the selected server so the app's openURL
+            // handler routes it natively (e.g. `/#project-id=` on dev).
+            return URL(string: "https://\(ServerConfiguration.current.selectedDomain)/#\(fragment)")
         }
         return URL(string: urlString)
     }

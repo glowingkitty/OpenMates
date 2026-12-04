@@ -1278,7 +1278,9 @@ struct MainAppView: View {
         }
         .onChange(of: deepLinkHandler.pendingProjectID) { _, id in
             guard let id, isAuthenticated else { return }
-            openWorkspaceProject(id); deepLinkHandler.pendingProjectID = nil
+            let filePath = deepLinkHandler.pendingProjectFilePath
+            deepLinkHandler.pendingProjectFilePath = nil
+            openWorkspaceProject(id, filePath: filePath); deepLinkHandler.pendingProjectID = nil
         }
         .onChange(of: deepLinkHandler.pendingWorkflowID) { _, id in
             guard let id, isAuthenticated else { return }
@@ -1566,16 +1568,19 @@ struct MainAppView: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var workspaceReduceMotion
+    /// Reported directly by the welcome composer (its only owner) instead of a
+    /// preference reduced through the launch hierarchy (launch hang 09C1EC35).
+    @State private var welcomeComposerKeyboardEligible = false
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var workspaceVerticalSizeClass
     @State private var workspaceSoftwareKeyboardVisible = false
-    @State private var compactKeyboardComposerEligible = false
 
     private var collapsesHeaderForKeyboard: Bool {
         MessageComposerMetric.compactKeyboardLayout(
             isPhone: UIDevice.current.userInterfaceIdiom == .phone,
             compactHeight: workspaceVerticalSizeClass == .compact,
-            keyboardVisible: workspaceSoftwareKeyboardVisible) && compactKeyboardComposerEligible
+            keyboardVisible: workspaceSoftwareKeyboardVisible) && welcomeComposerKeyboardEligible
+            && (showNewChat || selectedChatId == nil)
     }
 
     private func updateWorkspaceKeyboardVisibility(_ notification: Notification) {
@@ -1583,11 +1588,23 @@ struct MainAppView: View {
               let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
                 .windows.first(where: \.isKeyWindow) else { return }
         let keyboard = window.convert(frame, from: nil)
-        workspaceSoftwareKeyboardVisible = window.bounds.intersection(keyboard).height > 0
+        let visible = window.bounds.intersection(keyboard).height > 0
+        if workspaceSoftwareKeyboardVisible != visible { workspaceSoftwareKeyboardVisible = visible }
     }
     #else
     private var collapsesHeaderForKeyboard: Bool { false }
     #endif
+
+    /// The inputs of the keyboard collapse, as the header's accessibility value,
+    /// so UI tests can tell which input kept the header (counts and flags only).
+    private var headerKeyboardStateValue: String {
+        #if os(iOS)
+        "keyboard=\(workspaceSoftwareKeyboardVisible) eligible=\(welcomeComposerKeyboardEligible) "
+            + "compactHeight=\(workspaceVerticalSizeClass == .compact) welcome=\(showNewChat || selectedChatId == nil)"
+        #else
+        ""
+        #endif
+    }
     @State private var workspaceWindowFrame: CGRect = .zero
     #if DEBUG
     @State private var workspaceContentFrame: CGRect = .zero
@@ -1648,11 +1665,10 @@ struct MainAppView: View {
         #endif
         .background(Color.grey0)
         #if os(iOS)
-        .onPreferenceChange(CompactKeyboardComposerEligibilityPreferenceKey.self) { compactKeyboardComposerEligible = $0 }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification), perform: updateWorkspaceKeyboardVisibility)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification), perform: updateWorkspaceKeyboardVisibility)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            workspaceSoftwareKeyboardVisible = false
+            if workspaceSoftwareKeyboardVisible { workspaceSoftwareKeyboardVisible = false }
         }
         #endif
         #if DEBUG
@@ -2694,6 +2710,12 @@ struct MainAppView: View {
     }
 
     private func openWorkspaceProject(_ id: String) {
+        openWorkspaceProject(id, filePath: nil)
+    }
+
+    /// Opens a Project, and with `filePath` (web `#project-id=X&project-file=path`)
+    /// that hosted file's fullscreen inside the Project once its contents load.
+    private func openWorkspaceProject(_ id: String, filePath: String?) {
         selectWorkspace(.projects, loadContent: false)
         guard let accountID = authManager.currentUser?.id else { return }
         let scope = sidebarAccountScope
@@ -2704,6 +2726,10 @@ struct MainAppView: View {
             guard sidebarAccountScope == scope, teamContext.isCurrent(context),
                   selectedWorkspace == .projects, isAuthenticated else { return }
             await projectsStore.selectProject(id)
+            guard let filePath, sidebarAccountScope == scope, teamContext.isCurrent(context),
+                  projectsStore.selectedProjectID == id, selectedWorkspace == .projects,
+                  let item = projectsStore.items.first(where: { $0.filePath == filePath }) else { return }
+            openProjectEmbed(item)
         }
     }
 
@@ -3231,8 +3257,6 @@ struct MainAppView: View {
             )
             // Native short-keyboard adaptation: retain header/editor identity
             // while yielding the chrome's height to the keyboard-safe workspace.
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("main-app-web-header")
             .fixedSize(horizontal: false, vertical: true)
             .frame(height: collapsesHeaderForKeyboard ? 0 : nil)
             // The workspace picker extends below this header's layout bounds.
@@ -3242,6 +3266,11 @@ struct MainAppView: View {
             .allowsHitTesting(!collapsesHeaderForKeyboard)
             .disabled(collapsesHeaderForKeyboard)
             .accessibilityHidden(collapsesHeaderForKeyboard)
+            // Accessibility measures this container from its overflowing
+            // children, so the collapsed state carries its own identifier.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(collapsesHeaderForKeyboard ? "main-app-web-header-collapsed" : "main-app-web-header")
+            .accessibilityValue(headerKeyboardStateValue)
             .animation(workspaceReduceMotion ? nil : .easeInOut(duration: 0.15), value: collapsesHeaderForKeyboard)
             .zIndex(2)
 
@@ -3852,6 +3881,9 @@ struct MainAppView: View {
                 recordRequest: newChatRecordRequest,
                 cameraCaptureRequest: newChatCameraCaptureRequest,
                 isSettingsOpen: currentViewportWidth > 1100 && showSettings,
+                onCompactKeyboardEligibilityChange: { eligible in
+                    if welcomeComposerKeyboardEligible != eligible { welcomeComposerKeyboardEligible = eligible }
+                },
                 onReportIssue: { openReportIssue(prefill: .init(title: "", category: "bug")) },
                 onCreateChatWithMessage: { message, piiMappings, composerEmbeds, speechScope, draftID in
                     let now = ChatSendPipeline.isoString(from: Date())
@@ -8724,6 +8756,8 @@ struct NewChatWelcomeView: View {
     let recordRequest: Int
     let cameraCaptureRequest: Int
     let isSettingsOpen: Bool
+    /// Reports whether the welcome composer may take the compact keyboard layout.
+    let onCompactKeyboardEligibilityChange: (Bool) -> Void
     var onReportIssue: (() -> Void)?
     let onCreateChatWithMessage: (String, [PIIMapping], [ComposerPendingEmbed], AssistantSpeechScope?, String) async throws -> String
     let onChatCreated: (String) -> Void
@@ -9317,24 +9351,33 @@ struct NewChatWelcomeView: View {
             .animation(.easeInOut(duration: 0.2), value: isWelcomeWorkspaceSuppressed)
         }
         .background(Color.clear)
-        .preference(key: CompactKeyboardComposerEligibilityPreferenceKey.self,
-            value: compactKeyboardComposerEligible)
     }
+
+    #if os(iOS)
+    private func updateWelcomeKeyboardFrame(_ notification: Notification) {
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
+            .windows.first(where: \.isKeyWindow)
+        let keyboard = window?.convert(frame, from: nil) ?? frame
+        keyboardEndMinY = window.map { $0.bounds.intersection(keyboard).height > 0 } == true
+            ? keyboard.minY : nil
+    }
+    #endif
 
     private var welcomeCameraSurface: some View {
         welcomeLayout
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
-                .windows.first(where: \.isKeyWindow)
-            let keyboard = window?.convert(frame, from: nil) ?? frame
-            keyboardEndMinY = window.map { $0.bounds.intersection(keyboard).height > 0 } == true
-                ? keyboard.minY : nil
-        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification), perform: updateWelcomeKeyboardFrame)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification), perform: updateWelcomeKeyboardFrame)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardEndMinY = nil
         }
+        // The welcome composer is the only owner. Send its settled layout
+        // directly to the header when it changes, without reducing preferences
+        // through the launch view hierarchy.
+        .onAppear { onCompactKeyboardEligibilityChange(compactKeyboardComposerEligible) }
+        .onChange(of: compactKeyboardComposerEligible) { _, eligible in onCompactKeyboardEligibilityChange(eligible) }
+        .onDisappear { onCompactKeyboardEligibilityChange(false) }
         #endif
         #if os(iOS)
         .fullScreenCover(isPresented: $showCameraCapture) {
