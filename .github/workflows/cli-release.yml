@@ -30,13 +30,16 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { os: macos-14, target: aarch64-apple-darwin }
+          - { os: macos-26, target: aarch64-apple-darwin }
           - { os: macos-15-intel, target: x86_64-apple-darwin }
           # ubuntu-22.04 keeps the glibc requirement low (2.35)
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
     env:
       TOOLCHAIN: '1.98.1'
+      # Runner images move to new macOS releases; keep binaries (and the C deps
+      # built by cc) runnable on attendees' older Macs.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
