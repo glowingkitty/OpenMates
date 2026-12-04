@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import {
+  groupProjectFileEmbeds,
+  PROJECT_FILES_GROUP_THRESHOLD,
+  shouldGroupProjectFiles,
+} from "../projectFilesGrouping";
+import type { TipTapDoc, TipTapNode } from "../types";
+
+const file = (n: number, change: "new" | "changed" = "new"): TipTapNode => ({
+  type: "embed",
+  attrs: {
+    id: `e${n}`, type: "code", status: "finished", contentRef: `embed:e${n}`,
+    project_path: `src/f${n}.ts`, project_change: change,
+  },
+});
+const docOf = (count: number): TipTapDoc => ({
+  type: "doc",
+  content: [
+    { type: "paragraph", content: [{ type: "text", text: "Here" }] },
+    ...Array.from({ length: count }, (_, i) => ({ type: "paragraph", content: [file(i)] })),
+    { type: "paragraph", content: [{ type: "text", text: "Done" }] },
+  ],
+});
+
+describe("groupProjectFileEmbeds", () => {
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+  it("uses a threshold of five", () => {
+    expect(PROJECT_FILES_GROUP_THRESHOLD).toBe(5);
+    expect(shouldGroupProjectFiles(5)).toBe(false);
+    expect(shouldGroupProjectFiles(6)).toBe(true);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+
+  it("leaves five or fewer files untouched", () => {
+    const doc = docOf(5);
+    expect(groupProjectFileEmbeds(doc)).toBe(doc);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+
+  it("collapses more than five files into one group at the first position, in order", () => {
+    const grouped = groupProjectFileEmbeds(docOf(7));
+    expect(grouped.content).toHaveLength(3);
+    const group = grouped.content![1].content![0];
+    expect(group.attrs?.type).toBe("project-files-group");
+    expect(group.attrs?.groupCount).toBe(7);
+    expect(group.attrs?.groupedItems?.map((i) => i.project_path)).toEqual(
+      Array.from({ length: 7 }, (_, i) => `src/f${i}.ts`),
+    );
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+
+  it("ignores ordinary code embeds", () => {
+    const doc: TipTapDoc = {
+      type: "doc",
+      content: Array.from({ length: 8 }, (_, i) => ({
+        type: "paragraph",
+        content: [{ type: "embed", attrs: { id: `c${i}`, type: "code", status: "finished", contentRef: null } }],
+      })),
+    };
+    expect(groupProjectFileEmbeds(doc)).toBe(doc);
+  });
+});

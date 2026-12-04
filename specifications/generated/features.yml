@@ -17006,6 +17006,7 @@ features:
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
+      - frontend/apps/web_app/tests/components/chat-project-folder-card.spec.ts
       - frontend/apps/web_app/tests/components/code-editor.spec.ts
       - frontend/apps/web_app/tests/components/code-fullscreen-open-in-project.spec.ts
       - frontend/apps/web_app/tests/components/code-live-editor-pair.spec.ts
@@ -17051,7 +17052,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/projectReadme.test.ts
       - backend/tests/test_project_file_references.py
       - backend/tests/test_project_focus_early_routing.py
-      unit_test_files: 42
+      unit_test_files: 43
     apple:
       status: failing
       source: tests
@@ -17142,8 +17143,8 @@ features:
       assertions:
         passing: 34
         failing: 0
-        not_run: 17
-        missing: 34
+        not_run: 18
+        missing: 33
         counted: 85
       key_tests: []
       e2e_tests:
@@ -17858,8 +17859,8 @@ features:
         assertions:
           passing: 4
           failing: 0
-          not_run: 3
-          missing: 6
+          not_run: 4
+          missing: 5
           counted: 13
       sdk_npm:
         status: unverified

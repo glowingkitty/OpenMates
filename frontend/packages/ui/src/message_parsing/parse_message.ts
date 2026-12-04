@@ -10,6 +10,7 @@ import { parseEmbedNodes } from "./embedParsing";
 import { handleStreamingSemantics } from "./streamingSemantics";
 import { enhanceDocumentWithEmbeds } from "./documentEnhancement";
 import { groupConsecutiveEmbedsInDocument } from "./embedGrouping";
+import { groupProjectFileEmbeds } from "./projectFilesGrouping";
 import { migrateEmbedNodes, needsMigration } from "./migration";
 import { resolveEmbedDisplayText } from "../utils/embedDisplayText";
 import { parseEmbedLinkTarget } from "../utils/embedFragmentUtils";
@@ -1250,7 +1251,9 @@ function parseMessageDocument(
   );
 
   // Group consecutive embeds of the same type at the document level where we can see actual text between them
-  let unifiedDoc = groupConsecutiveEmbedsInDocument(docWithIndividualEmbeds);
+  let unifiedDoc = groupConsecutiveEmbedsInDocument(
+    mode === "write" ? docWithIndividualEmbeds : groupProjectFileEmbeds(docWithIndividualEmbeds),
+  );
 
   // Promote eligible non app-skill embeds to large preview in assistant messages.
   // This runs AFTER grouping (so groups can be converted to slideshow runs) and

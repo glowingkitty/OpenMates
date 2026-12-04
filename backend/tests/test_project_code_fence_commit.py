@@ -253,3 +253,24 @@ def test_final_link_names_the_exact_project_and_keeps_pending_honest() -> None:
     assert fence.append_project_fence_summary(result, request) == result
     request.active_project_focus["project_id"] = "arbitrary/link"
     assert fence.append_project_fence_summary("The code change is ready.", request) == "The code change is ready."
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.folder-card
+def test_project_file_reference_marks_new_and_changed_files() -> None:
+    import json
+
+    base = json.dumps({"type": "code", "embed_id": "e-1"})
+    new = json.loads(fence.project_file_reference(base, "web-app/src/App.tsx", "tsx", created=True))
+    assert new == {"type": "code", "embed_id": "e-1", "project_path": "web-app/src/App.tsx", "project_change": "new"}
+    assert json.loads(fence.project_file_reference(base, "a.md", "diff"))["project_change"] == "changed"
+    assert json.loads(fence.project_file_reference(base, "a.md", "md", created=False))["project_change"] == "changed"
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.folder-card
+def test_a_streamed_new_marker_becomes_changed_when_the_file_existed() -> None:
+    import json
+
+    chunks = ["intro", "```json\n" + fence.project_file_reference(json.dumps({"type": "code", "embed_id": "e-1"}), "a.py", "python") + "\n```\n\n"]
+    assert json.loads(chunks[1].split("\n")[1])["project_change"] == "new"
+    assert fence.mark_streamed_project_change(chunks, "e-1", "a.py", "python") is True
+    assert json.loads(chunks[1].split("\n")[1])["project_change"] == "changed"

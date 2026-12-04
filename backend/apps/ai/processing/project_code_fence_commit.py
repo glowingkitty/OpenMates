@@ -14,6 +14,7 @@ Plan: docs/plans/project-files-as-chat-code-embeds/plan.yml.
 from __future__ import annotations
 
 import difflib
+import json
 import logging
 import re
 from uuid import UUID
@@ -267,3 +268,33 @@ def link_project_file_references(text: str, files: dict[str, str] | None) -> str
         return f"](embed:{embed_id}{match.group(2) or ''})" if embed_id else match.group(0)
 
     return _INLINE_PATH_LINK.sub(replace, text)
+
+
+def project_file_reference(embed_reference: str, path: str, language: str, created: bool | None = None) -> str:
+    """Add the Project-file marker to a code embed reference (metadata only, older clients ignore it).
+
+    A diff fence is a change; a whole-file fence is new unless the commit replaced an existing file.
+    The client folds more than five such embeds of one reply into one folder card.
+    """
+    reference = json.loads(embed_reference)
+    reference["project_path"] = path
+    reference["project_change"] = "changed" if language.lower() == "diff" or created is False else "new"
+    return json.dumps(reference)
+
+
+def streamed_code_reference_fence(request_data: Any, embed_reference: str, filename: str | None, language: str | None) -> str:
+    """The json fence that replaces an opening code fence in the stream, marked when it writes a Project file."""
+    path = project_file_path(filename) if filename and fence_project_focus(request_data) else None
+    reference = project_file_reference(embed_reference, path, language or "") if path else embed_reference
+    return f"```json\n{reference}\n```\n\n"
+
+
+def mark_streamed_project_change(chunks: list[str], embed_id: str, path: str, language: str) -> bool:
+    """Rewrite an already-streamed reference of a Project file that replaced an existing file to "changed"."""
+    old = json.dumps({"type": "code", "embed_id": embed_id, "project_path": path, "project_change": "new"})
+    new = project_file_reference(json.dumps({"type": "code", "embed_id": embed_id}), path, language, created=False)
+    for index in range(len(chunks) - 1, -1, -1):
+        if old in chunks[index]:
+            chunks[index] = chunks[index].replace(old, new, 1)
+            return True
+    return False

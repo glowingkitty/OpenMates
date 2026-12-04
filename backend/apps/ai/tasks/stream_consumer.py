@@ -61,7 +61,7 @@ from backend.shared.python_utils.application_identity import derive_application_
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.apps.ai.processing.project_code_fence_commit import (
     append_project_fence_summary, apply_project_diff_fence, commit_code_fence, fence_project_focus,
-    link_project_file_references,
+    link_project_file_references, mark_streamed_project_change, project_file_reference, streamed_code_reference_fence,
     project_file_path, remember_shown_file,
 )
 from backend.apps.ai.assistant_speech.projection import (
@@ -2551,7 +2551,8 @@ async def _apply_diff_block_to_existing_embed(
             user_vault_key_id=user_vault_key_id, status="finished", log_prefix=log_prefix,
         )
         remember_shown_file(request_data, project_diff_path, embed_id)
-        return f"```json\n{shown['embed_reference']}\n```\n\n"
+        marked_reference = project_file_reference(shown["embed_reference"], project_diff_path, "diff")
+        return f"```json\n{marked_reference}\n```\n\n"
 
     file_path_index = getattr(request_data, "embed_file_path_index", None) or {}
     resolved_ref = diff_embed_ref or next(iter(file_path_index), None)
@@ -9198,7 +9199,9 @@ async def _consume_main_processing_stream(
                                                     )
 
                                                     # Replace code block with embed reference in chunk
-                                                    embed_reference_code = f"```json\n{embed_data['embed_reference']}\n```\n\n"
+                                                    marked_reference = project_file_reference(embed_data["embed_reference"], complete_fence_path,
+                                                        current_code_language, complete_fence_file.get("created")) if complete_fence_file else embed_data["embed_reference"]
+                                                    embed_reference_code = f"```json\n{marked_reference}\n```\n\n"
                                                     chunk = embed_reference_code
                                                     logger.info(f"{log_prefix} Created and finalized code embed {current_code_embed_id} for complete code block")
 
@@ -9620,7 +9623,8 @@ async def _consume_main_processing_stream(
                                                 )
 
                                             # Replace opening fence with embed reference
-                                            embed_reference_code = f"```json\n{embed_data['embed_reference']}\n```\n\n"
+                                            embed_reference_code = streamed_code_reference_fence(
+                                                request_data, embed_data["embed_reference"], current_code_filename, current_code_language)
                                             chunk = embed_reference_code
                                             logger.info(f"{log_prefix} Created code embed placeholder {current_code_embed_id} (language: {current_code_language or 'none'})")
                             except RequiredRecoveryOutputError:
@@ -10057,7 +10061,8 @@ async def _consume_main_processing_stream(
                                                 )
 
                                             # Emit the embed reference now
-                                            embed_reference_code = f"```json\n{embed_data['embed_reference']}\n```\n\n"
+                                            embed_reference_code = streamed_code_reference_fence(
+                                                request_data, embed_data["embed_reference"], current_code_filename, current_code_language)
                                             chunk = embed_reference_code
                                             logger.info(f"{log_prefix} Created code embed placeholder {current_code_embed_id} (language: {current_code_language or 'none'}) after waiting for language")
                                         else:
@@ -10752,6 +10757,8 @@ async def _consume_main_processing_stream(
                                         )
                                         # The reply shows this chat code embed; inline links to the path point at it.
                                         remember_shown_file(request_data, project_fence_path, current_code_embed_id)
+                                        if project_fence_file.get("created") is False:
+                                            mark_streamed_project_change(final_response_chunks, current_code_embed_id, project_fence_path, current_code_language)
                                     if version_history_rows and new_version:
                                         await embed_service.update_code_embed_content(
                                             embed_id=current_code_embed_id,

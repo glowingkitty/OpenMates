@@ -11862,6 +11862,21 @@ projects.references.location_cell:
   en: 'Cell {value}'
   de: 'Zelle {value}'
   verified_by_human: []
+projects.folder_card.files:
+  context: Title of the folder card that collects the Project files written in one assistant reply; {count} is more than five
+  en: '{count} files'
+  de: '{count} Dateien'
+  verified_by_human: []
+projects.folder_card.state_new:
+  context: Marker on a Project file the assistant created in this reply (one lowercase word)
+  en: new
+  de: neu
+  verified_by_human: []
+projects.folder_card.state_changed:
+  context: Marker on an existing Project file the assistant edited in this reply (one lowercase word)
+  en: changed
+  de: geändert
+  verified_by_human: []
 
 business.search_trademarks.records:
   context: Number of trademark records; neutral label supports any count

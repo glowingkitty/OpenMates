@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import asyncio
 import json
+import logging
 import re
 import time
 from typing import Any
@@ -14,6 +15,17 @@ from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
     ProjectWriteAuthorizationService,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _turn_tag(value: Any) -> str:
+    """Short hash of a turn marker for logs; keeps the 'cancelled:' prefix visible, never the raw id."""
+    if value is None:
+        return "missing"
+    text = str(value)
+    prefix = "cancelled:" if text.startswith("cancelled:") else ""
+    return prefix + hashlib.sha256(text.encode()).hexdigest()[:10]
 
 PROJECT_FOCUS_REQUEST_TTL = 20 * 60
 PROJECT_CANDIDATE_LIMIT = 40
@@ -192,9 +204,14 @@ class ProjectFocusRequestService:
         keys = [pointer + ":" + request_id, pointer,
             async_skill_latest_user_turn_key(user, chat), self.authorization._focus_key(user, chat),
             self.approval_key(user, chat, request_id)]
-        return bool(await self._eval(script, keys,
+        written = bool(await self._eval(script, keys,
             [request_id, user, chat, pending["project_id"], pending["message_id"], time.time(),
              json.dumps(binding), PROJECT_FOCUS_TTL_SECONDS]))
+        if not written:
+            logger.warning("Project focus activation write refused (hashed): activation=%s pending_turn=%s policy=%s",
+                           _turn_tag(request_id), _turn_tag(pending.get("message_id")),
+                           pending.get("activation_policy", "delayed"))
+        return written
 
     async def activation_is_current(self, *, user_id: str, chat_id: str, binding: dict[str, Any]) -> bool:
         request_id = binding.get("activation_request_id")
@@ -316,6 +333,11 @@ class ProjectFocusRequestService:
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_EXPIRED", status_code=409)
         latest = await self.cache.get(async_skill_latest_user_turn_key(user_id, chat_id))
         if latest != pending.get("message_id"):
+            # Which turn replaced the pending request's turn (TASK-8904 stale activation on dev).
+            logger.warning(
+                "Project focus activation stale (hashed): latest_turn=%s pending_turn=%s activation=%s",
+                _turn_tag(latest), _turn_tag(pending.get("message_id")), _turn_tag(request_id),
+            )
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_STALE", status_code=409)
         await self.authorization._require_chat_access(user_id, chat_id, pending.get("team_id"))
         project, _ = await self.authorization._require_project_access(

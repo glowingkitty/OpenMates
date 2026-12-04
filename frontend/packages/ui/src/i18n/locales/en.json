@@ -9957,6 +9957,17 @@
         "conflict": {
           "text": "Project file changed; checking again…"
         }
+      },
+      "folder_card": {
+        "files": {
+          "text": "{count} files"
+        },
+        "state_new": {
+          "text": "new"
+        },
+        "state_changed": {
+          "text": "changed"
+        }
       }
     },
     "jobs": {

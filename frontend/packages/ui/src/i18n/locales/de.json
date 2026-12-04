@@ -9898,6 +9898,17 @@
         "conflict": {
           "text": "Projektdatei geändert; wird erneut geprüft…"
         }
+      },
+      "folder_card": {
+        "files": {
+          "text": "{count} Dateien"
+        },
+        "state_new": {
+          "text": "neu"
+        },
+        "state_changed": {
+          "text": "geändert"
+        }
       }
     },
     "jobs": {
