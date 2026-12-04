@@ -618,6 +618,17 @@ class AskSkill(BaseSkill):
             queue = "app_ai_routing" if use_routing_lane else "app_ai"
             if use_routing_lane:
                 dispatch_kwargs["inference_task_id"] = dispatch_task_id
+            else:
+                from backend.apps.ai.tasks.warm_project_turn import (
+                    WARM_PROJECT_BROKER_FALLBACK_HEADER, try_warm_project_dispatch,
+                )
+
+                direct = await try_warm_project_dispatch(request, dispatch_task_id, dispatch_kwargs)
+                if direct is True:
+                    logger.info("[project_warm_session] direct durable claim task=%s", dispatch_task_id)
+                    return AskSkillResponse(task_id=dispatch_task_id)
+                if direct is False:
+                    headers[WARM_PROJECT_BROKER_FALLBACK_HEADER] = True
             dispatch.apply_async(
                 kwargs=dispatch_kwargs, queue=queue, exchange=queue, routing_key=queue,
                 task_id=f"{dispatch_task_id}:routing" if use_routing_lane else dispatch_task_id,

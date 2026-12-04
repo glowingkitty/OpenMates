@@ -11,6 +11,7 @@ import time
 from typing import Optional, TYPE_CHECKING
 from urllib.parse import quote
 import asyncio
+from contextvars import ContextVar
 from datetime import timedelta
 from celery.schedules import crontab
 from backend.core.api.app.tasks.assistant_speech_routing import SPEECH_SEGMENT_QUEUE
@@ -148,6 +149,10 @@ invoice_template_service: Optional[InvoiceTemplateService] = None
 _worker_cache_service: Optional[_CacheService] = None
 _worker_cache_service_loop: Optional[asyncio.AbstractEventLoop] = None
 
+# A direct Project listener runs on a separate event loop in the same process.
+# Its Redis pool must never replace a broker task's worker-loop singleton.
+warm_worker_cache: ContextVar[Optional[_CacheService]] = ContextVar("warm_worker_cache", default=None)
+
 
 async def get_worker_cache_service() -> _CacheService:
     """
@@ -162,6 +167,9 @@ async def get_worker_cache_service() -> _CacheService:
         CacheService: The worker-level cache service instance
     """
     global _worker_cache_service, _worker_cache_service_loop
+
+    if (retained := warm_worker_cache.get()) is not None:
+        return retained
 
     current_loop = asyncio.get_running_loop()
 
@@ -1200,11 +1208,23 @@ def init_worker_process(*args, **kwargs):
     # PERFORMANCE OPTIMIZATION: Pre-warm AI provider clients for app-ai-worker
     # This eliminates the cold-start delay on the first AI request after restart
     asyncio.run(prewarm_ai_services())
+    if os.getenv("SERVER_ENVIRONMENT") in {"dev", "development"} and "app_ai" in _get_worker_queues():
+        from backend.apps.ai.tasks.warm_project_runtime import start_warm_project_runtime
+
+        start_warm_project_runtime()
 
     logger.info("Worker process initialized with JSON logging and sensitive data filtering")
     _pool_startup.report_child_init_duration(
         time.monotonic() - init_started_at, _POOL_PROC_ALIVE_TIMEOUT_SECONDS,
     )
+
+@signals.worker_process_shutdown.connect
+def shutdown_warm_project_runtime(**kwargs) -> None:
+    if os.getenv("SERVER_ENVIRONMENT") in {"dev", "development"} and "app_ai" in _get_worker_queues():
+        from backend.apps.ai.tasks.warm_project_runtime import stop_warm_project_runtime
+
+        stop_warm_project_runtime()
+
 
 # Dynamically generate task routes from TASK_CONFIG
 # Note: Task names can be explicitly set (e.g., "apps.ai.tasks.skill_ask") which may not match module path patterns

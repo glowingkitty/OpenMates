@@ -1,0 +1,109 @@
+"""Internal direct transport for the exact existing durable inference turn."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import time
+from typing import Any
+from uuid import UUID
+
+from redis.exceptions import RedisError
+
+from backend.core.api.app.services.project_warm_session_directory import (
+    WarmProjectLease,
+    WarmProjectScope,
+    WarmProjectSessionDirectory,
+)
+from backend.core.api.app.services.project_warm_turn_envelope import (
+    WarmProjectTurn,
+    WarmProjectTurnEnvelope,
+)
+
+# Best effort only. The caller uses ordinary dispatch with the very same
+# task identity if no receipt arrives, even if a direct worker claimed it.
+_RECEIPT_BUDGET_SECONDS = 1.25
+logger = logging.getLogger(__name__)
+
+
+def _receipt_channel(turn: WarmProjectTurn) -> str:
+    return turn.key + ":claimed"
+
+
+def _receipt_value(lease: WarmProjectLease, turn: WarmProjectTurn) -> bytes:
+    return (lease.session_id.hex + ":" + turn.outbox_id.hex + ":" + turn.turn_id.hex).encode("ascii")
+
+
+class WarmProjectTurnDispatch:
+    """Deliver a prepared invocation and observe its durable claim receipt."""
+
+    def __init__(
+        self, directory: WarmProjectSessionDirectory, envelope: WarmProjectTurnEnvelope,
+    ) -> None:
+        self.directory = directory
+        self.envelope = envelope
+
+    async def dispatch(
+        self, turn: WarmProjectTurn, scope: WarmProjectScope, vault_key_id: str,
+        invocation: dict[str, Any],
+    ) -> bool:
+        """Return whether the owning worker proved an exact durable claim."""
+        started = time.monotonic()
+        try:
+            async with asyncio.timeout(_RECEIPT_BUDGET_SECONDS):
+                lease = await self.directory.locate(scope)
+                if lease is None or not await self.envelope.put(
+                    turn, scope, lease, vault_key_id, invocation,
+                ):
+                    return False
+                claimed = await self._notify_and_wait(turn, scope, lease)
+                logger.info("[project_warm_session] offered task=%s claimed=%s duration_ms=%.1f",
+                            turn.task_id, claimed, (time.monotonic() - started) * 1000)
+                return claimed
+        except (RedisError, TimeoutError) as exc:
+            logger.info("[project_warm_session] fallback task=%s cause=%s duration_ms=%.1f",
+                        turn.task_id, type(exc).__name__, (time.monotonic() - started) * 1000)
+            return False
+
+    async def _notify_and_wait(
+        self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+    ) -> bool:
+        channel = _receipt_channel(turn)
+        expected = _receipt_value(lease, turn)
+        async with self.directory.redis.pubsub() as replies:
+            await replies.subscribe(channel)
+            async for message in replies.listen():
+                if message["type"] == "subscribe":
+                    # The server has installed the reply subscription before
+                    # the worker can see the turn.
+                    if not await self.directory.notify(
+                        scope, lease, turn.task_id, turn.outbox_id, turn.turn_id,
+                    ):
+                        return False
+                elif message["type"] == "message" and message["data"] in (expected, expected.decode("ascii")):
+                    return True
+        return False
+
+    async def acknowledge_claim(
+        self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+        claim: dict[str, Any],
+    ) -> bool:
+        """Publish only after the current worker wins the actual outbox claim."""
+        if (lease.activation_id != scope.activation_id or claim.get("claimed") is not True
+                or claim.get("state") != "RUNNING"
+                or claim.get("hashed_user_id") != hashlib.sha256(str(scope.owner_id).encode()).hexdigest()):
+            return False
+        expected = {
+            "inference_task_id": turn.task_id, "outbox_id": turn.outbox_id,
+            "turn_id": turn.turn_id, "chat_id": scope.chat_id,
+        }
+        try:
+            if any(UUID(str(claim.get(key))) != value for key, value in expected.items()):
+                return False
+            return await self.directory.publish_if_owned(
+                scope, lease, _receipt_channel(turn), _receipt_value(lease, turn),
+            )
+        except (RedisError, ValueError):
+            # The durable claim is still owned when the receipt is lost.
+            return False

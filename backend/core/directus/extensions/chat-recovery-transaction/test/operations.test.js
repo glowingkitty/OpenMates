@@ -1389,6 +1389,39 @@ test('claim_inference atomically claims once and suppresses duplicate delivery',
   assert.equal(duplicate.state, 'RUNNING');
 });
 
+test('direct inference claim checks the immutable turn tuple before changing outbox state', async () => {
+  const chatId = '018f4444-4444-7444-8444-444444444444';
+  const database = fakeDatabase({
+    chat_turn_preflights: [{
+      id: PREFLIGHT_ID, inference_task_id: TASK_ID, state: 'ENQUEUED',
+      expires_at: '2030-01-01T00:00:00.000Z', hashed_user_id: OWNER,
+      chat_id: chatId, turn_id: TURN_ID, outbox_id: OUTBOX_ID,
+    }],
+    chat_inference_outbox: [{
+      id: OUTBOX_ID, preflight_id: PREFLIGHT_ID, inference_task_id: TASK_ID,
+      hashed_user_id: OWNER, chat_id: chatId, turn_id: TURN_ID, state: 'PENDING',
+    }],
+  });
+  const now = new Date('2029-01-01T00:00:00.000Z');
+  const body = {
+    protocol_version: 1, inference_task_id: TASK_ID,
+    expected_preflight_id: PREFLIGHT_ID, expected_chat_id: chatId, expected_owner_hash: OWNER,
+    expected_turn_id: TURN_ID, expected_outbox_id: OUTBOX_ID,
+  };
+  await assert.rejects(executeOperation(database, 'claim_inference', {
+    ...body, expected_outbox_id: chatId,
+  }, now), /inference_claim_scope_mismatch/);
+  await assert.rejects(executeOperation(database, 'claim_inference', {
+    protocol_version: 1, inference_task_id: TASK_ID, expected_outbox_id: OUTBOX_ID,
+  }, now), /invalid_preflight_id/);
+  assert.equal(database.rows.chat_turn_preflights[0].state, 'ENQUEUED');
+  assert.equal(database.rows.chat_inference_outbox[0].state, 'PENDING');
+  assert.equal((await executeOperation(database, 'claim_inference', body, now)).claimed, true);
+  assert.equal((await executeOperation(database, 'claim_inference', {
+    protocol_version: 1, inference_task_id: TASK_ID,
+  }, now)).claimed, false);
+});
+
 test('same-turn skill pause authorizes one bounded successor delivery', async () => {
   const secondDelivery = '018f8888-8888-7888-8888-888888888888';
   const database = fakeDatabase({ chat_turn_preflights: [{

@@ -168,7 +168,10 @@ const OPERATION_FIELDS = Object.freeze({
   release_inference_outbox: new Set([
     'protocol_version', 'preflight_id', 'inference_task_id', 'outbox_id', 'hashed_user_id',
   ]),
-  claim_inference: new Set(['protocol_version', 'inference_task_id']),
+  claim_inference: new Set([
+    'protocol_version', 'inference_task_id', 'expected_preflight_id', 'expected_chat_id',
+    'expected_owner_hash', 'expected_turn_id', 'expected_outbox_id',
+  ]),
   pause_inference_for_skill: new Set(['protocol_version', 'inference_task_id', 'delivery_task_id', 'step_id', 'deadline_seconds']),
   resume_inference_for_skill: new Set(['protocol_version', 'inference_task_id', 'delivery_task_id', 'step_id']),
   mark_outbox_dispatched: new Set(['protocol_version', 'outbox_id', 'inference_task_id']),
@@ -3055,9 +3058,19 @@ async function verifyRoutingAdmission(database, raw, now, timing) {
 async function claimInference(database, raw, now) {
   const body = operationBody(raw, 'claim_inference');
   const taskId = uuid(body.inference_task_id, 'invalid_task_id');
+  const bound = Object.keys(body).some((key) => key.startsWith('expected_')) ? {
+    id: uuid(body.expected_preflight_id, 'invalid_preflight_id'),
+    chat_id: uuid(body.expected_chat_id, 'invalid_chat_id'),
+    hashed_user_id: hexDigest(body.expected_owner_hash, 'invalid_owner_hash'),
+    turn_id: uuid(body.expected_turn_id, 'invalid_turn_id'),
+    outbox_id: uuid(body.expected_outbox_id, 'invalid_outbox_id'),
+  } : null;
   return database.transaction(async (trx) => {
     const row = await trx(PREFLIGHTS).where({ inference_task_id: taskId }).forUpdate().first();
     if (!row || row.deletion_invalidated_at) fail(404, 'inference_task_not_found');
+    if (bound && Object.entries(bound).some(([field, value]) => row[field] !== value)) {
+      fail(409, 'inference_claim_scope_mismatch');
+    }
     if (!inferenceClaimDecision(row.state)) {
       return {
         inference_task_id: taskId,
@@ -3069,6 +3082,10 @@ async function claimInference(database, raw, now) {
     const outbox = await trx(OUTBOX).where({ id: row.outbox_id }).forUpdate().first();
     if (!outbox || outbox.preflight_id !== row.id || outbox.inference_task_id !== taskId) {
       fail(409, 'outbox_identity_mismatch');
+    }
+    if (bound && (outbox.chat_id !== bound.chat_id || outbox.turn_id !== bound.turn_id
+      || outbox.hashed_user_id !== bound.hashed_user_id)) {
+      fail(409, 'inference_claim_scope_mismatch');
     }
     if (outbox.state === 'HELD') {
       return { inference_task_id: taskId, claimed: false, state: 'HELD' };

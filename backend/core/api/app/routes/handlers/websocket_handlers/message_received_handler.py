@@ -3450,9 +3450,19 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 finally:
                     active_authenticated_volatile_ai.reset(volatile_token)
             else:
+                from backend.apps.ai.tasks.warm_project_turn import bind_released_warm_project_turn
                 from backend.shared.python_utils.active_input_authority import authorize_active_input_dispatch
 
-                with authorize_active_input_dispatch(user_id, chat_id, message_id):
+                released_outbox = recovery_enqueue_result or {}
+                with (
+                    authorize_active_input_dispatch(user_id, chat_id, message_id),
+                    bind_released_warm_project_turn(
+                        released_outbox.get("inference_task_id"),
+                        released_outbox.get("outbox_id"),
+                        ai_request_payload.recovery_turn_id,
+                        cache_service,
+                    ),
+                ):
                     broker_invoked = True
                     response_data = await get_global_registry().dispatch_skill(
                         "ai", "ask", request_payload,

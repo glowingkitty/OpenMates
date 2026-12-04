@@ -17038,30 +17038,30 @@ assertions:
     direct_tests:
     - &id2110
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2430
+      line: 2463
       name: active Team member can seal, lease, and persist an AI response in a chat
         created by another member
       surface: rest_api
     - &id2111
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2502
+      line: 2535
       name: Team recovery never leases sealed payload after membership removal or
         role downgrade
       surface: rest_api
     - &id2112
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2536
+      line: 2569
       name: removing a Team member revokes existing sealed-job replay, renewal, and
         terminal persistence
       surface: rest_api
     - &id2113
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2572
+      line: 2605
       name: a Personal chat never lends a recovery job to a different user
       surface: rest_api
     - &id2119
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3251
+      line: 3284
       name: embed and diff recovery acknowledge only after canonical encrypted rows
         exist
       surface: rest_api
@@ -17632,304 +17632,304 @@ assertions:
       surface: rest_api
     - &id2114
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2862
+      line: 2895
       name: account deletion preserves the sole pending Team output and fences later
         publication
       surface: rest_api
     - &id2115
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2912
+      line: 2945
       name: account deletion refuses active legacy Team job or unpublished preflight
       surface: rest_api
     - &id2116
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2936
+      line: 2969
       name: same-chat typed discovery authorizes each row once and rechecks the next
         request
       surface: rest_api
     - &id2117
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2961
+      line: 2994
       name: distinct-target typed discovery separately authorizes owned and foreign
         target chats
       surface: rest_api
     - &id2118
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2985
+      line: 3018
       name: distinct-target typed discovery retains independent Team role and workspace
         admission
       surface: rest_api
     - &id2120
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3307
+      line: 3340
       name: owner output status proves an acknowledged embed still has canonical encrypted
         bytes
       surface: rest_api
     - &id2121
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3397
+      line: 3430
       name: selected storage metadata rejects malformed unbounded or duplicate descriptors
         in single and batch saves
       surface: rest_api
     - &id2122
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3418
+      line: 3451
       name: selected storage metadata has strict retry equality including legacy null
         and explicit clear
       surface: rest_api
     - &id2123
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3447
+      line: 3480
       name: selected storage metadata accepts exact bounds and participates in atomic
         batch rollback
       surface: rest_api
     - &id2124
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3460
+      line: 3493
       name: selected storage metadata is immutable across external writer preparation
         and finalization
       surface: rest_api
     - &id2125
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3477
+      line: 3510
       name: canonical head reuse promotes selected dependencies before ACK without
         exposing server metadata
       surface: rest_api
     - &id2126
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3499
+      line: 3532
       name: legacy null selected metadata preserves canonical dependencies while explicit
         empty clears them
       surface: rest_api
     - &id2127
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3511
+      line: 3544
       name: selected dependency promotion fails closed on owner chat subject version
         digest and wrapper mismatches
       surface: rest_api
     - &id2128
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3538
+      line: 3571
       name: historical version ACK retains selected dependencies without replacing
         advanced head or expiring them
       surface: rest_api
     - &id2129
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3556
+      line: 3589
       name: selected dependencies and ACK commit atomically and retry after a failed
         ACK write
       surface: rest_api
     - &id2130
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4537
+      line: 4570
       name: genuinely claimed ordinary and batch legacy outputs durably register exact
         selected references
       surface: rest_api
     - &id2131
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4557
+      line: 4590
       name: legacy selected references reject claim state actor owner chat dispatch
         and task substitutions
       surface: rest_api
     - &id2132
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4590
+      line: 4623
       name: legacy asset metadata preserves immutable versions and rejects conflicting
         references or provenance
       surface: rest_api
     - &id2133
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4606
+      line: 4639
       name: legacy child asset metadata binds the actual orchestration root turn and
         prompt
       surface: rest_api
     - &id2134
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4624
+      line: 4657
       name: legacy asset lookup rejects wrong identity ambiguous claims and malformed
         stored manifests
       surface: rest_api
     - &id2135
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4644
+      line: 4677
       name: legacy asset ledger bounds entry count and total bytes and rolls back
         failed writes
       surface: rest_api
     - &id2136
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4669
+      line: 4702
       name: legacy selected references survive durable completion lifecycle expiry
         and protocol cutover
       surface: rest_api
     - &id2137
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4713
+      line: 4746
       name: asset deletion inspection requires exact bounded selectors and personal
         deletion authority
       surface: rest_api
     - &id2138
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4733
+      line: 4766
       name: asset release removes only exact deleted slots and preserves unrelated
         claim entries
       surface: rest_api
     - &id2139
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4756
+      line: 4789
       name: asset release retains any surviving head historical version or key wrapper
         across owners
       surface: rest_api
     - &id2140
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4775
+      line: 4808
       name: asset release rejects stale snapshots forged provenance and lost deletion
         authority
       surface: rest_api
     - &id2141
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4806
+      line: 4839
       name: account asset inspection preserves live Team targets and unrelated children
         in the same claim
       surface: rest_api
     - &id2142
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4832
+      line: 4865
       name: asset release rollback restores both legacy and sealed references after
         a partial transaction failure
       surface: rest_api
     - &id2143
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4848
+      line: 4881
       name: asset release validates bounded exact manifests and preserves account
         claim embed lock order
       surface: rest_api
     - &id2144
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4869
+      line: 4902
       name: concurrent fenced registration cannot replace released slots or remove
         unrelated metadata
       surface: rest_api
     - &id2145
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4911
+      line: 4944
       name: asset inspection pages more than 128 cross-claim and sealed slots and
         releases each bounded batch
       surface: rest_api
     - &id2146
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4941
+      line: 4974
       name: asset cursor resumes within a claim when the entry count fills the previous
         page
       surface: rest_api
     - &id2147
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4959
+      line: 4992
       name: asset cursor resumes an exact claim entry when the byte budget fills before
         128 slots
       surface: rest_api
     - &id2148
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4982
+      line: 5015
       name: asset pagination advances through retained candidates and rejects malformed
         cursor shapes
       surface: rest_api
     - &id2149
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5022
+      line: 5055
       name: exact message deletion releases only its assets in a live chat and retries
         after the row is gone
       surface: rest_api
     - &id2150
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5059
+      line: 5092
       name: message fences reject stale legacy new and replayed sealed references
         while another message remains writable
       surface: rest_api
     - &id2151
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5086
+      line: 5119
       name: message deletion fences reject foreign owner chat and Team target substitutions
       surface: rest_api
     - &id2152
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5100
+      line: 5133
       name: owned message deletion can fence pending references without a hot message
         and cannot revive them
       surface: rest_api
     - &id2153
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5112
+      line: 5145
       name: message fencing preserves PREPARING writer leases and exact release waits
         for the existing settle grace
       surface: rest_api
     - &id2154
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5145
+      line: 5178
       name: selected storage message identity is required and immutable for save and
         replay probes
       surface: rest_api
     - &id2155
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5165
+      line: 5198
       name: registered producer replay cannot borrow selected assets from another
         message header
       surface: rest_api
     - &id2156
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5182
+      line: 5215
       name: message asset inventory requires one exact target and does not let malformed
         filters widen scope
       surface: rest_api
     - &id2157
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5660
+      line: 5693
       name: sealed output batches commit and probe in requested order with one transaction
         each
       surface: rest_api
     - &id2158
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5679
+      line: 5712
       name: sealed output batch retries retain first randomized seal and reject changed
         content atomically
       surface: rest_api
     - &id2159
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5698
+      line: 5731
       name: second sealed output failure rolls back the complete batch
       surface: rest_api
     - &id2160
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5716
+      line: 5749
       name: output batches reject mixed identity, duplicate records and malformed
         protocol before transactions
       surface: rest_api
     - &id2161
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5747
+      line: 5780
       name: output batches enforce total UTF8 bytes and inline storage while accepting
         32 entries
       surface: rest_api
     - &id2162
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5771
+      line: 5804
       name: output batches retain account, deletion, preflight and current chat authority
         fences
       surface: rest_api
     - &id2163
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5800
+      line: 5833
       name: producer batch preserves child identity, first seal and permanent deletion
         fence on retries
       surface: rest_api
     - &id2164
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5836
+      line: 5869
       name: randomized sealed retries recheck existing root and target authority before
         returning first seal
       surface: rest_api
     - &id2165
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5874
+      line: 5907
       name: randomized sealed retries reject revoked Team membership before returning
         stored ciphertext
       surface: rest_api
@@ -76540,216 +76540,216 @@ assertions:
     supporting_tests:
     - &id9493
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3397
+      line: 3430
       name: selected storage metadata rejects malformed unbounded or duplicate descriptors
         in single and batch saves
       surface: rest_api
     - &id9494
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3418
+      line: 3451
       name: selected storage metadata has strict retry equality including legacy null
         and explicit clear
       surface: rest_api
     - &id9495
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3447
+      line: 3480
       name: selected storage metadata accepts exact bounds and participates in atomic
         batch rollback
       surface: rest_api
     - &id9496
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3460
+      line: 3493
       name: selected storage metadata is immutable across external writer preparation
         and finalization
       surface: rest_api
     - &id9497
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3477
+      line: 3510
       name: canonical head reuse promotes selected dependencies before ACK without
         exposing server metadata
       surface: rest_api
     - &id9498
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3499
+      line: 3532
       name: legacy null selected metadata preserves canonical dependencies while explicit
         empty clears them
       surface: rest_api
     - &id9499
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3511
+      line: 3544
       name: selected dependency promotion fails closed on owner chat subject version
         digest and wrapper mismatches
       surface: rest_api
     - &id9500
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3538
+      line: 3571
       name: historical version ACK retains selected dependencies without replacing
         advanced head or expiring them
       surface: rest_api
     - &id9501
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3556
+      line: 3589
       name: selected dependencies and ACK commit atomically and retry after a failed
         ACK write
       surface: rest_api
     - &id9502
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4537
+      line: 4570
       name: genuinely claimed ordinary and batch legacy outputs durably register exact
         selected references
       surface: rest_api
     - &id9503
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4557
+      line: 4590
       name: legacy selected references reject claim state actor owner chat dispatch
         and task substitutions
       surface: rest_api
     - &id9504
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4590
+      line: 4623
       name: legacy asset metadata preserves immutable versions and rejects conflicting
         references or provenance
       surface: rest_api
     - &id9505
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4606
+      line: 4639
       name: legacy child asset metadata binds the actual orchestration root turn and
         prompt
       surface: rest_api
     - &id9506
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4624
+      line: 4657
       name: legacy asset lookup rejects wrong identity ambiguous claims and malformed
         stored manifests
       surface: rest_api
     - &id9507
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4644
+      line: 4677
       name: legacy asset ledger bounds entry count and total bytes and rolls back
         failed writes
       surface: rest_api
     - &id9508
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4669
+      line: 4702
       name: legacy selected references survive durable completion lifecycle expiry
         and protocol cutover
       surface: rest_api
     - &id9509
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4713
+      line: 4746
       name: asset deletion inspection requires exact bounded selectors and personal
         deletion authority
       surface: rest_api
     - &id9510
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4733
+      line: 4766
       name: asset release removes only exact deleted slots and preserves unrelated
         claim entries
       surface: rest_api
     - &id9511
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4756
+      line: 4789
       name: asset release retains any surviving head historical version or key wrapper
         across owners
       surface: rest_api
     - &id9512
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4775
+      line: 4808
       name: asset release rejects stale snapshots forged provenance and lost deletion
         authority
       surface: rest_api
     - &id9513
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4806
+      line: 4839
       name: account asset inspection preserves live Team targets and unrelated children
         in the same claim
       surface: rest_api
     - &id9514
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4832
+      line: 4865
       name: asset release rollback restores both legacy and sealed references after
         a partial transaction failure
       surface: rest_api
     - &id9515
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4848
+      line: 4881
       name: asset release validates bounded exact manifests and preserves account
         claim embed lock order
       surface: rest_api
     - &id9516
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4869
+      line: 4902
       name: concurrent fenced registration cannot replace released slots or remove
         unrelated metadata
       surface: rest_api
     - &id9517
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4911
+      line: 4944
       name: asset inspection pages more than 128 cross-claim and sealed slots and
         releases each bounded batch
       surface: rest_api
     - &id9518
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4941
+      line: 4974
       name: asset cursor resumes within a claim when the entry count fills the previous
         page
       surface: rest_api
     - &id9519
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4959
+      line: 4992
       name: asset cursor resumes an exact claim entry when the byte budget fills before
         128 slots
       surface: rest_api
     - &id9520
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 4982
+      line: 5015
       name: asset pagination advances through retained candidates and rejects malformed
         cursor shapes
       surface: rest_api
     - &id9521
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5022
+      line: 5055
       name: exact message deletion releases only its assets in a live chat and retries
         after the row is gone
       surface: rest_api
     - &id9522
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5059
+      line: 5092
       name: message fences reject stale legacy new and replayed sealed references
         while another message remains writable
       surface: rest_api
     - &id9523
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5086
+      line: 5119
       name: message deletion fences reject foreign owner chat and Team target substitutions
       surface: rest_api
     - &id9524
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5100
+      line: 5133
       name: owned message deletion can fence pending references without a hot message
         and cannot revive them
       surface: rest_api
     - &id9525
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5112
+      line: 5145
       name: message fencing preserves PREPARING writer leases and exact release waits
         for the existing settle grace
       surface: rest_api
     - &id9526
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5145
+      line: 5178
       name: selected storage message identity is required and immutable for save and
         replay probes
       surface: rest_api
     - &id9527
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5165
+      line: 5198
       name: registered producer replay cannot borrow selected assets from another
         message header
       surface: rest_api
     - &id9528
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5182
+      line: 5215
       name: message asset inventory requires one exact target and does not let malformed
         filters widen scope
       surface: rest_api
@@ -102378,13 +102378,13 @@ assertions:
       surface: gui.apple
     - &id12757
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5536
+      line: 5569
       name: routing proof advances across server-bound follower prepare and durable
         queue marker
       surface: rest_api
     - &id12758
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5552
+      line: 5585
       name: routing proof catches up after unhinted follower marker but never credits
         unrelated version change
       surface: rest_api
@@ -103122,7 +103122,7 @@ assertions:
       surface: gui.apple
     - &id12872
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5620
+      line: 5653
       name: queued revision advances only an unchanged active routing proof
       surface: rest_api
     - &id12884
@@ -105375,13 +105375,13 @@ assertions:
     direct_tests:
     - &id13161
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2090
+      line: 2123
       name: first Personal admission shares only the protocol gate and retains owner
         and chat locks
       surface: rest_api
     - &id13162
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2106
+      line: 2139
       name: shared protocol probe leaves missing or repairable state for exclusive
         fallback
       surface: rest_api
@@ -106641,58 +106641,58 @@ assertions:
       surface: gui.apple
     - &id13480
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1722
+      line: 1755
       name: direct-chat preflight permits active participants including viewers, never
         a Team owner outsider
       surface: rest_api
     - &id13488
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2090
+      line: 2123
       name: first Personal admission shares only the protocol gate and retains owner
         and chat locks
       surface: rest_api
     - &id13489
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2106
+      line: 2139
       name: shared protocol probe leaves missing or repairable state for exclusive
         fallback
       surface: rest_api
     - &id13490
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2126
+      line: 2159
       name: atomic first Personal admission commits one message, preflight and held
         outbox and replays exactly
       surface: rest_api
     - &id13491
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2176
+      line: 2209
       name: atomic first Personal outbox failure rolls back chat, message and preflight
       surface: rest_api
     - &id13492
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2187
+      line: 2220
       name: atomic first Personal admission fails closed for key, version, pause,
         owner, device, deletion and account
       surface: rest_api
     - &id13493
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2213
+      line: 2246
       name: atomic first Personal incomplete locked projection rolls back before fallback
       surface: rest_api
     - &id13494
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2312
+      line: 2345
       name: first Personal projection rejects owner, direct, deletion, epoch and pause
         races
       surface: rest_api
     - &id13495
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2381
+      line: 2414
       name: first Personal wrong wrapped key leaves no outbox or enqueue transition
       surface: rest_api
     - &id13496
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2572
+      line: 2605
       name: a Personal chat never lends a recovery job to a different user
       surface: rest_api
     - &id13519
@@ -108727,180 +108727,180 @@ assertions:
       surface: gui.web
     - &id13478
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1662
+      line: 1695
       name: prepare_preflight atomically writes chat, user message, and preflight
       surface: rest_api
     - &id13479
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1678
+      line: 1711
       name: prepare_preflight creates team chat wrapper for new team chats
       surface: rest_api
     - &id13481
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1789
+      line: 1822
       name: prepare_preflight rolls back team chat when team wrapper insert fails
       surface: rest_api
     - &id13482
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1907
+      line: 1940
       name: prepare_preflight rolls back all writes when the final preflight insert
         fails
       surface: rest_api
     - &id13483
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1921
+      line: 1954
       name: prepare_preflight accepts matching metadata for an existing empty draft
         shell
       surface: rest_api
     - &id13484
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1948
+      line: 1981
       name: prepare_preflight completes a key-only empty shell but rejects conflicting
         encrypted metadata
       surface: rest_api
     - &id13485
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1982
+      line: 2015
       name: prepare_preflight completes a voice-call shell whose only message is the
         call-started lifecycle message
       surface: rest_api
     - &id13486
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2000
+      line: 2033
       name: prepare_preflight rejects metadata for an existing non-empty chat
       surface: rest_api
     - &id13487
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2027
+      line: 2060
       name: prepare_preflight is idempotent for an exact duplicate and rejects immutable
         key changes
       surface: rest_api
     - &id13497
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3014
+      line: 3047
       name: discovery cursor advances past a full page of revoked Team outputs
       surface: rest_api
     - &id13498
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5580
+      line: 5613
       name: atomic admission initializes proof from canonical ciphertext only on new
         schema
       surface: rest_api
     - &id13499
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5921
+      line: 5954
       name: generated child metadata uses the root recovery key after completion and
         commits bounded metadata once
       surface: rest_api
     - &id13500
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5959
+      line: 5992
       name: child metadata cannot borrow another owner root parent task or key identity
       surface: rest_api
     - &id13501
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6026
+      line: 6059
       name: personal draft registration creates only a key shell and concurrent retries
         preserve established metadata
       surface: rest_api
     - &id13502
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6051
+      line: 6084
       name: personal draft registration rejects foreign scope, key substitution and
         malformed requests without mutation
       surface: rest_api
     - &id13503
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6070
+      line: 6103
       name: personal draft registration respects durable account and chat deletion
         fences, including missing rows
       surface: rest_api
     - &id13504
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6081
+      line: 6114
       name: personal draft registration insertion crash rolls back and retry succeeds
       surface: rest_api
     - &id13505
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6089
+      line: 6122
       name: personal draft registration and deletion serialize without resurrecting
         the chat
       surface: rest_api
     - &id13506
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6106
+      line: 6139
       name: personal draft registration and account deletion serialize on the account
         fence
       surface: rest_api
     - &id13507
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6184
+      line: 6217
       name: only genuinely new voice shells arm cleanup; pre-bootstrap draft touches
         permanently exclude them
       surface: rest_api
     - &id13508
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6204
+      line: 6237
       name: call admission and finalization are durable; live calls and any issued
         turn cannot be cleaned
       surface: rest_api
     - &id13509
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6219
+      line: 6252
       name: conditional cleanup fences only exact lifecycle rows at the unchanged
         version and is retryable
       surface: rest_api
     - &id13510
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6244
+      line: 6277
       name: conditional cleanup retains unknown messages, drafts, embeds, recovery
         work and authored metadata
       surface: rest_api
     - &id13511
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6275
+      line: 6308
       name: draft admission and cleanup choose one outcome under the shared durable
         deletion lock
       surface: rest_api
     - &id13512
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6290
+      line: 6323
       name: first ordinary-message admission and cleanup serialize without deleting
         an admitted turn
       surface: rest_api
     - &id13513
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6307
+      line: 6340
       name: a subsequent tokenless call permanently disqualifies an earlier finished-call
         candidate
       surface: rest_api
     - &id13514
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6324
+      line: 6357
       name: hash-only Project admissions exclude pre-bootstrap shells and cannot write
         after conditional fencing
       surface: rest_api
     - &id13515
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6338
+      line: 6371
       name: a known legacy connection permanently excludes current candidates before
         initial sync
       surface: rest_api
     - &id13516
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6353
+      line: 6386
       name: lifecycle commits are durable and idempotent; late duplicate persistence
         cannot recreate a fenced chat
       surface: rest_api
     - &id13517
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6375
+      line: 6408
       name: server-proven failure before Ready permits null-ID cleanup and remains
         subject to content and legacy exclusions
       surface: rest_api
     - &id13518
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6405
+      line: 6438
       name: possibly exposed Ready or absent exposure proof always retains the bound
         call identity
       surface: rest_api
@@ -113282,59 +113282,59 @@ assertions:
       surface: gui.apple
     - &id14272
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1807
+      line: 1840
       name: ordinary Team relay proof binds preflight, sender, team, message, and
         ciphertext
       surface: rest_api
     - &id14273
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1843
+      line: 1876
       name: lost ordinary Team ACK replays one committed turn and rejects changed
         ciphertext
       surface: rest_api
     - &id14280
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2126
+      line: 2159
       name: atomic first Personal admission commits one message, preflight and held
         outbox and replays exactly
       surface: rest_api
     - &id14282
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2176
+      line: 2209
       name: atomic first Personal outbox failure rolls back chat, message and preflight
       surface: rest_api
     - &id14283
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2187
+      line: 2220
       name: atomic first Personal admission fails closed for key, version, pause,
         owner, device, deletion and account
       surface: rest_api
     - &id14284
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2213
+      line: 2246
       name: atomic first Personal incomplete locked projection rolls back before fallback
       surface: rest_api
     - &id14286
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2257
+      line: 2290
       name: atomic retry of a prepared row uses Python UUIDv5-compatible task, billing
         and outbox identities
       surface: rest_api
     - &id14287
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2282
+      line: 2315
       name: first Personal enqueue returns an authorized locked projection for exact
         duplicate
       surface: rest_api
     - &id14288
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2312
+      line: 2345
       name: first Personal projection rejects owner, direct, deletion, epoch and pause
         races
       surface: rest_api
     - &id14291
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2381
+      line: 2414
       name: first Personal wrong wrapped key leaves no outbox or enqueue transition
       surface: rest_api
     - &id14294
@@ -113848,75 +113848,75 @@ assertions:
       surface: gui.apple
     - &id14271
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1662
+      line: 1695
       name: prepare_preflight atomically writes chat, user message, and preflight
       surface: rest_api
     - &id14274
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1907
+      line: 1940
       name: prepare_preflight rolls back all writes when the final preflight insert
         fails
       surface: rest_api
     - &id14275
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1921
+      line: 1954
       name: prepare_preflight accepts matching metadata for an existing empty draft
         shell
       surface: rest_api
     - &id14276
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1948
+      line: 1981
       name: prepare_preflight completes a key-only empty shell but rejects conflicting
         encrypted metadata
       surface: rest_api
     - &id14277
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1982
+      line: 2015
       name: prepare_preflight completes a voice-call shell whose only message is the
         call-started lifecycle message
       surface: rest_api
     - &id14278
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2000
+      line: 2033
       name: prepare_preflight rejects metadata for an existing non-empty chat
       surface: rest_api
     - &id14279
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2027
+      line: 2060
       name: prepare_preflight is idempotent for an exact duplicate and rejects immutable
         key changes
       surface: rest_api
     - &id14281
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2164
+      line: 2197
       name: unreleased atomic HELD outbox expires to FAILED instead of remaining enqueued
         forever
       surface: rest_api
     - &id14285
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2233
+      line: 2266
       name: atomic first Personal epoch zero and unsupported Team mode leave no message
         or outbox
       surface: rest_api
     - &id14289
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2340
+      line: 2373
       name: stale first Personal version omits projection for fresh-read fallback
       surface: rest_api
     - &id14290
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2357
+      line: 2390
       name: first Personal projection omits malformed or mismatched locked metadata
       surface: rest_api
     - &id14292
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6026
+      line: 6059
       name: personal draft registration creates only a key shell and concurrent retries
         preserve established metadata
       surface: rest_api
     - &id14293
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6421
+      line: 6454
       name: get_finished_turn reports only finished, owned, undeleted turns and never
         writes
       surface: rest_api
@@ -115800,31 +115800,31 @@ assertions:
       surface: gui.apple
     - &id14541
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2936
+      line: 2969
       name: same-chat typed discovery authorizes each row once and rechecks the next
         request
       surface: rest_api
     - &id14542
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2961
+      line: 2994
       name: distinct-target typed discovery separately authorizes owned and foreign
         target chats
       surface: rest_api
     - &id14543
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3307
+      line: 3340
       name: owner output status proves an acknowledged embed still has canonical encrypted
         bytes
       surface: rest_api
     - &id14544
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6122
+      line: 6155
       name: discovery exposes an owner live lease as pending without making it claimable
         or leaking its secrets
       surface: rest_api
     - &id14545
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6152
+      line: 6185
       name: discovery names the device that started each turn so the API can keep
         it the persister
       surface: rest_api
@@ -117120,7 +117120,7 @@ assertions:
     supporting_tests:
     - &id14743
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6122
+      line: 6155
       name: discovery exposes an owner live lease as pending without making it claimable
         or leaking its secrets
       surface: rest_api
@@ -118378,19 +118378,19 @@ assertions:
       surface: gui.apple
     - &id14915
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5940
+      line: 5973
       name: delayed child metadata cannot replace an owner edit or a later accepted
         child turn
       surface: rest_api
     - &id14916
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5980
+      line: 6013
       name: child bootstrap and missed-typing rename at allocated v1 retain existing
         fields while recovering missing summary
       surface: rest_api
     - &id14917
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6007
+      line: 6040
       name: genuine next-turn authoritative base permits replacing an existing AI
         summary
       surface: rest_api
@@ -119044,30 +119044,30 @@ assertions:
       surface: gui.apple
     - &id14968
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5921
+      line: 5954
       name: generated child metadata uses the root recovery key after completion and
         commits bounded metadata once
       surface: rest_api
     - &id14969
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5940
+      line: 5973
       name: delayed child metadata cannot replace an owner edit or a later accepted
         child turn
       surface: rest_api
     - &id14970
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5959
+      line: 5992
       name: child metadata cannot borrow another owner root parent task or key identity
       surface: rest_api
     - &id14971
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 5980
+      line: 6013
       name: child bootstrap and missed-typing rename at allocated v1 retain existing
         fields while recovering missing summary
       surface: rest_api
     - &id14972
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 6007
+      line: 6040
       name: genuine next-turn authoritative base permits replacing an existing AI
         summary
       surface: rest_api
@@ -196063,19 +196063,19 @@ assertions:
     direct_tests:
     - &id24724
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1807
+      line: 1840
       name: ordinary Team relay proof binds preflight, sender, team, message, and
         ciphertext
       surface: rest_api
     - &id24725
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1843
+      line: 1876
       name: lost ordinary Team ACK replays one committed turn and rejects changed
         ciphertext
       surface: rest_api
     - &id24726
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1869
+      line: 1902
       name: failed Team preflight cannot authorize a relay
       surface: rest_api
     - &id24728
@@ -196368,7 +196368,7 @@ assertions:
     supporting_tests:
     - &id24727
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1891
+      line: 1924
       name: paused sends cannot commit an ordinary Team preflight
       surface: rest_api
     - &id24733
@@ -197517,19 +197517,19 @@ assertions:
     direct_tests:
     - &id24917
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2430
+      line: 2463
       name: active Team member can seal, lease, and persist an AI response in a chat
         created by another member
       surface: rest_api
     - &id24918
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2502
+      line: 2535
       name: Team recovery never leases sealed payload after membership removal or
         role downgrade
       surface: rest_api
     - &id24919
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2536
+      line: 2569
       name: removing a Team member revokes existing sealed-job replay, renewal, and
         terminal persistence
       surface: rest_api
@@ -197634,34 +197634,34 @@ assertions:
     supporting_tests:
     - &id24915
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1678
+      line: 1711
       name: prepare_preflight creates team chat wrapper for new team chats
       surface: rest_api
     - &id24916
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1789
+      line: 1822
       name: prepare_preflight rolls back team chat when team wrapper insert fails
       surface: rest_api
     - &id24920
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2862
+      line: 2895
       name: account deletion preserves the sole pending Team output and fences later
         publication
       surface: rest_api
     - &id24921
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2912
+      line: 2945
       name: account deletion refuses active legacy Team job or unpublished preflight
       surface: rest_api
     - &id24922
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 2985
+      line: 3018
       name: distinct-target typed discovery retains independent Team role and workspace
         admission
       surface: rest_api
     - &id24923
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 3014
+      line: 3047
       name: discovery cursor advances past a full page of revoked Team outputs
       surface: rest_api
     - &id24924
@@ -198808,7 +198808,7 @@ assertions:
     direct_tests:
     - &id25075
       path: backend/core/directus/extensions/chat-recovery-transaction/test/operations.test.js
-      line: 1722
+      line: 1755
       name: direct-chat preflight permits active participants including viewers, never
         a Team owner outsider
       surface: rest_api

@@ -38,21 +38,67 @@ CREATE_RATE_LIMIT_BACKOFF_SECONDS = 3.0
 DEFAULT_CALL_TIMEOUT_SECONDS = 60.0
 
 _DaemonConnectionKey = tuple[str, tuple[tuple[str, str], ...]]
-_DaemonClients = tuple[AsyncExitStack, dict[_DaemonConnectionKey, httpx.AsyncClient]]
-_daemon_clients: ContextVar[_DaemonClients | None] = ContextVar("project_daemon_clients", default=None)
+_daemon_clients: ContextVar[ProjectDaemonConnections | None] = ContextVar("project_daemon_clients", default=None)
 
 
-@asynccontextmanager
-async def project_daemon_connection_scope() -> AsyncIterator[None]:
-    """Keep authenticated daemon connections for the lifetime of one inference turn."""
-    clients: dict[_DaemonConnectionKey, httpx.AsyncClient] = {}
-    async with AsyncExitStack() as stack:
-        token = _daemon_clients.set((stack, clients))
+class ProjectDaemonConnections:
+    """Loop-local HTTP connections for one authorized Project scope."""
+
+    def __init__(self, *, capacity: int | None = 1) -> None:
+        self._capacity = capacity
+        self._stack = AsyncExitStack()
+        self._clients: dict[_DaemonConnectionKey, httpx.AsyncClient] = {}
+        self._closed = False
+
+    @asynccontextmanager
+    async def activate(self) -> AsyncIterator[None]:
+        """Borrow these connections for one turn without transferring ownership."""
+        if self._closed:
+            raise RuntimeError("Project daemon connections already closed")
+        token = _daemon_clients.set(self)
         try:
             yield
         finally:
             _daemon_clients.reset(token)
-            clients.clear()
+
+    def get(self, key: _DaemonConnectionKey) -> httpx.AsyncClient | None:
+        """Reuse only an exact endpoint and credential tuple."""
+        if self._closed:
+            return None
+        client = self._clients.get(key)
+        if client is not None:
+            return client
+        if self._capacity is not None and len(self._clients) >= self._capacity:
+            return None
+        if self._capacity is None:
+            client = httpx.AsyncClient()
+        else:
+            client = httpx.AsyncClient(limits=httpx.Limits(
+                max_connections=4, max_keepalive_connections=2, keepalive_expiry=8 * 60,
+            ))
+        self._stack.push_async_callback(client.aclose)
+        self._clients[key] = client
+        return client
+
+    async def aclose(self) -> None:
+        """Discard the credentials and close the retained HTTP connections."""
+        self._closed = True
+        self._clients.clear()
+        await self._stack.aclose()
+
+
+@asynccontextmanager
+async def project_daemon_connection_scope() -> AsyncIterator[None]:
+    """Reuse a session's connection or allocate a turn-local pool."""
+    if _daemon_clients.get() is not None:
+        yield
+        return
+    connections = ProjectDaemonConnections(capacity=None)
+    try:
+        async with connections.activate():
+            yield
+    finally:
+        await connections.aclose()
 
 
 class ProjectSandboxError(Exception):
@@ -103,17 +149,11 @@ class ProjectSandboxClient:
         }
         try:
             scope = _daemon_clients.get() if self._transport is None else None
-            if scope is None:
-                async with httpx.AsyncClient(transport=self._transport) as client:
-                    response = await client.request(method, f"{self._base}{endpoint}", **request)
+            client = scope.get((self._base, tuple(sorted(self._headers.items())))) if scope else None
+            if client is None:
+                async with httpx.AsyncClient(transport=self._transport) as temporary:
+                    response = await temporary.request(method, f"{self._base}{endpoint}", **request)
             else:
-                stack, clients = scope
-                key = (self._base, tuple(sorted(self._headers.items())))
-                client = clients.get(key)
-                if client is None:
-                    client = httpx.AsyncClient()
-                    stack.push_async_callback(client.aclose)
-                    clients[key] = client
                 response = await client.request(method, f"{self._base}{endpoint}", **request)
         except httpx.HTTPError as exc:
             raise ProjectSandboxError("unreachable", type(exc).__name__) from exc
