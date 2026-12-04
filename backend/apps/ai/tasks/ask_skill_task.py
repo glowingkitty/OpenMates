@@ -3850,6 +3850,17 @@ async def _async_process_ai_skill_ask_task(
                     "Same-turn routing snapshot expired; refusing to reroute the original tool turn"
                 )
             selected_app_ids = resume[1] if resume and resume[2] else None
+            resumed_model_override = (
+                (resume[0].model_selection_reason or "").removeprefix("User override: ")
+                if resume and resume[0].model_selection_reason
+                and resume[0].model_selection_reason.startswith("User override: ") else None
+            )
+            if resumed_model_override and not (user_overrides and user_overrides.model_id):
+                # The @mention is gone from continuation history; keep the user's model.
+                if user_overrides is None:
+                    user_overrides = UserOverrides(has_overrides=True)
+                user_overrides.model_id = resumed_model_override
+                user_overrides.has_overrides = True
             if fixed_active_input_reply:
                 # A fixed reply uses no provider inference or private context.
                 # Keep the existing account/credit and client continuation gates.

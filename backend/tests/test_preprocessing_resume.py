@@ -223,3 +223,30 @@ async def test_sub_chat_completion_event_keeps_original_source_turn(resume):
         ],
     )
     assert await resume.load_preprocessing_resume(cache, request) is not None
+
+
+@pytest.mark.asyncio
+# contract-test: tooling
+async def test_continuation_keeps_user_override_model(resume):
+    cache = _Cache()
+    decision = _decision()
+    decision.selected_main_llm_model_id = "anthropic/claude-sonnet-5-5"
+    decision.model_selection_reason = "User override with provider: anthropic/claude-sonnet-5-5"
+    ref = await resume.store_preprocessing_resume(cache, _request(), decision)
+    request = _request(is_async_skill_continuation=True, preprocessing_resume_ref=ref)
+    loaded = await resume.load_preprocessing_resume(cache, request)
+
+    assert loaded is not None
+    assert loaded[0].model_selection_reason == "User override: anthropic/claude-sonnet-5-5"
+
+
+@pytest.mark.asyncio
+# contract-test: tooling
+async def test_automatic_model_is_not_marked_as_user_override(resume):
+    cache = _Cache()
+    ref = await resume.store_preprocessing_resume(cache, _request(), _decision())
+    request = _request(is_async_skill_continuation=True, preprocessing_resume_ref=ref)
+    loaded = await resume.load_preprocessing_resume(cache, request)
+
+    assert loaded is not None
+    assert loaded[0].model_selection_reason is None

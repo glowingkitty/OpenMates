@@ -13,6 +13,7 @@ from backend.apps.ai.skills.ask_skill import AskSkillRequest
 
 PREPROCESSING_RESUME_TTL_SECONDS = 24 * 60 * 60
 _KEY_PREFIX = "ai_preprocessing_resume"
+USER_OVERRIDE_REASON_PREFIX = "User override: "
 _DECISION_FIELDS = frozenset({
     "can_proceed", "enable_subchats", "ai_model_topics", "harmful_or_illegal_score",
     "category", "topic_area", "topic_shift", "llm_response_temp", "complexity",
@@ -77,6 +78,13 @@ async def store_preprocessing_resume(
     ref = secrets.token_urlsafe(32)
     focus_id, project_id, project_activation_id = _focus_scope(request)
     decisions = result.model_dump(mode="json", include=_DECISION_FIELDS)
+    # The @mention is stripped from continuation history, so keep the model the
+    # user explicitly chose; a rerouting continuation re-applies it.
+    reason = result.model_selection_reason or ""
+    model_override_id = (
+        result.selected_main_llm_model_id
+        if reason.startswith(USER_OVERRIDE_REASON_PREFIX.rstrip(": ")) else None
+    )
     selected_apps = getattr(result, "selected_app_ids", None)
     record = {
         "version": 1,
@@ -93,6 +101,7 @@ async def store_preprocessing_resume(
         "project_id": project_id,
         "project_activation_id": project_activation_id,
         "decisions": decisions,
+        "model_override_id": model_override_id,
         "selected_app_ids": (
             [app for app in selected_apps[:64]
              if isinstance(app, str) and 0 < len(app) <= 100]
@@ -189,6 +198,9 @@ async def load_preprocessing_resume(
     if not result.can_proceed or not result.selected_main_llm_model_id:
         return None
     result.selected_app_ids = list(selected_apps) if selected_apps is not None else None
+    model_override_id = record.get("model_override_id")
+    if isinstance(model_override_id, str) and "/" in model_override_id and len(model_override_id) <= 200:
+        result.model_selection_reason = f"{USER_OVERRIDE_REASON_PREFIX}{model_override_id}"
     diagram_types = record.get("selected_diagram_types")
     if isinstance(diagram_types, list) and len(diagram_types) <= 3 and all(
             isinstance(value, str) and value.startswith("type-") and len(value) <= 100 for value in diagram_types):

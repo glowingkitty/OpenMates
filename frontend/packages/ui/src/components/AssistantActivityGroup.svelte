@@ -237,9 +237,10 @@
   }).map((item) => String(item.id)));
   const focusNames = $derived(focuses.filter((item) => !cancelledFocusIds.includes(String(item.id))).map((item) => {
     const fallback = String(item.focus_id ?? '').split('-').slice(1).join(' ').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    const key = String(item.focus_mode_name ?? fallback);
-    return displayName(key, key.includes('.') ? fallback : key);
-  }));
+    const projectName = item.project_name ? `Work on ${String(item.project_name)}` : '';
+    const key = String(item.focus_mode_name || projectName || fallback);
+    return displayName(key, key.includes('.') ? fallback || projectName : key);
+  }).filter((name) => name.trim() !== ''));
   const createdProjectNames = $derived(focuses.filter((item) => item.project_created === true && item.project_name &&
     !cancelledFocusIds.includes(String(item.id))).map((item) => String(item.project_name)));
   const hasSubChats = $derived(workedInSubChats || batches.length > 0);
