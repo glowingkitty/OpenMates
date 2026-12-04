@@ -3842,7 +3842,8 @@ async def _async_process_ai_skill_ask_task(
                     }
 
             from backend.apps.ai.tasks.preprocessing_resume import (
-                load_preprocessing_resume, store_preprocessing_resume,
+                load_preprocessing_resume, load_turn_model_override, store_preprocessing_resume,
+                store_turn_model_override,
             )
             resume = await load_preprocessing_resume(cache_service_instance, request_data)
             if request_data.same_turn_batch_id and (not resume or resume[2]):
@@ -3850,7 +3851,7 @@ async def _async_process_ai_skill_ask_task(
                     "Same-turn routing snapshot expired; refusing to reroute the original tool turn"
                 )
             selected_app_ids = resume[1] if resume and resume[2] else None
-            resumed_model_override = (
+            resumed_model_override = await load_turn_model_override(cache_service_instance, request_data) or (
                 (resume[0].model_selection_reason or "").removeprefix("User override: ")
                 if resume and resume[0].model_selection_reason
                 and resume[0].model_selection_reason.startswith("User override: ") else None
@@ -3861,6 +3862,7 @@ async def _async_process_ai_skill_ask_task(
                     user_overrides = UserOverrides(has_overrides=True)
                 user_overrides.model_id = resumed_model_override
                 user_overrides.has_overrides = True
+                logger.info("[Task ID: %s] Continuation keeps the user's chosen model %s", task_id, resumed_model_override)
             if fixed_active_input_reply:
                 # A fixed reply uses no provider inference or private context.
                 # Keep the existing account/credit and client continuation gates.
@@ -4019,6 +4021,8 @@ async def _async_process_ai_skill_ask_task(
                 ))
                 if new_ref:
                     request_data.preprocessing_resume_ref = new_ref
+                if not resumed_model_override:
+                    await store_turn_model_override(cache_service_instance, request_data, preprocessing_result)
 
             if (typing_lifecycle.started and preprocessing_result
                     and not preprocessing_result.can_proceed and cache_service_instance):

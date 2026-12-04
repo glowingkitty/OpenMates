@@ -65,6 +65,40 @@ def _focus_scope(request: AskSkillRequest) -> tuple[str | None, str | None, str 
     )
 
 
+def _turn_model_key(request: AskSkillRequest) -> str:
+    return f"ai_turn_model_override:{request.user_id}:{request.chat_id}:{_turn_id(request)}"
+
+
+def _is_continuation(request: AskSkillRequest) -> bool:
+    return bool(request.is_async_skill_continuation or request.is_focus_mode_continuation
+                or request.is_app_settings_memories_continuation
+                or request.is_connected_account_permission_continuation
+                or request.is_sub_chat_continuation)
+
+
+async def store_turn_model_override(
+    cache_service: Any, request: AskSkillRequest, result: PreprocessingResult,
+) -> bool:
+    """Remember the model the user explicitly chose for this turn, bound to user, chat and turn.
+
+    Continuations of the turn no longer carry the @mention, and the routing snapshot can be
+    rejected (e.g. after a Project focus activation); this key alone keeps the user's choice.
+    """
+    model_id = result.selected_main_llm_model_id
+    if not (cache_service and (result.model_selection_reason or "").startswith("User override")
+            and isinstance(model_id, str) and "/" in model_id and len(model_id) <= 200):
+        return False
+    return bool(await cache_service.set(_turn_model_key(request), model_id, ttl=PREPROCESSING_RESUME_TTL_SECONDS))
+
+
+async def load_turn_model_override(cache_service: Any, request: AskSkillRequest) -> str | None:
+    """The user's explicit model for this turn, for internal continuations only."""
+    if not (cache_service and _is_continuation(request)):
+        return None
+    value = await cache_service.get(_turn_model_key(request))
+    return value if isinstance(value, str) and "/" in value and len(value) <= 200 else None
+
+
 async def store_preprocessing_resume(
     cache_service: Any, request: AskSkillRequest, result: PreprocessingResult,
 ) -> str | None:
