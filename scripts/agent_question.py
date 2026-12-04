@@ -88,6 +88,7 @@ MAX_CHARS = 1900  # per Discord message (limit 2000); longer pushes go out as se
 MAX_PARTS = 4
 DONE, ASK = "✅", "❓"
 SCHEDULER_CHAT_ID = "dev-connector-scheduler"
+COORDINATOR_ESCALATION = "OPENMATES_COORDINATOR_ESCALATION"  # set by the dev connector for its own escalations
 TASK_REFERENCE = re.compile(r"\b(?:check|see|open|read|review|look at) (?:the|its) task\b", re.I)
 NOTICE = "🗒️"  # informational only: neither done nor a question
 DETAILS_MAX = 3600  # at most two Discord messages
@@ -595,7 +596,13 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     urgent = is_urgent(args, text, recommendation)
     validate_push(root, chat_id, now, args.command, text, recommendation, options, args.task or "", title,
                   urgent=urgent)
-    body = build_body(kind, text, recommendation, getattr(args, "paused_until", None) or "", title, options)
+    # Routine housekeeping questions never reach Marco (owner, 4 Dec); the coordinator's own
+    # escalations (COORDINATOR_ESCALATION) were already checked against the same policy.
+    if kind == ASK and not urgent and not os.environ.get(COORDINATOR_ESCALATION):
+        if reply := push_decision_guard.coordinator_answer(root, text, recommendation, title, chat_id,
+                                                           log=not args.dry_run):
+            raise QuestionError(push_decision_guard.ROUTINE_REFUSAL.format(reply=reply))
+    body =build_body(kind, text, recommendation, getattr(args, "paused_until", None) or "", title, options)
     rejections = rejection_count(root, chat_id, kind) if chat_id else discord_summary.MAX_REJECTIONS
     try:
         body = discord_summary.fit(

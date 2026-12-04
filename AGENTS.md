@@ -90,7 +90,14 @@ when a skill or this file points to it.
    route), done in the deploy path with a backup, validation and reload, are
    pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask
    Marco only for real product decisions or authorization for larger spend,
-   production changes or irreversible actions.
+   production changes or irreversible actions. Never ask about routine
+   housekeeping (owner, 4 Dec), just do it and name it in your done push:
+   killing crashed, hung or stale processes, test runners, simulators, build or
+   test sessions and dead terminal panes (dev server or build Mac); freeing
+   clearly dead test or check accounts on staging; the safe Mac cache cleanup;
+   "go"/"continue" after Marco already said yes. If the process is another
+   chat's active work, check that chat's state and agree with it instead.
+   `agent_question.py ask` refuses such a push with the coordinator's answer.
 5. Low disk: deleting rebuildable data never needs a question (owner, 1 Dec),
    also when a brief lists narrower folders: Docker images, Cargo `target/`,
    DerivedData, old release work folders (`.runtime/testflight-build-*`,

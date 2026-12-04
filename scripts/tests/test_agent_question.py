@@ -581,3 +581,35 @@ def test_new_explicit_task_can_be_resolved_before_the_hourly_cache(root, tmp_pat
     message = aq.send(done_args(task=TASK_UUID), root, "chat-1", 1000)
     assert commands == [["openmates", "tasks", "show", TASK_UUID, "--json"]]
     assert "Task TASK-9947 Useful push notifications" in message
+
+
+# Routine housekeeping questions are answered by the coordinator, not pushed (owner, 4 Dec).
+def test_a_routine_question_the_coordinator_answers_is_not_pushed(root, monkeypatch):
+    seen = []
+    def coordinator(_root, question, recommendation, _title, chat, log):
+        seen.append((question, recommendation, chat, log))
+        return "Go ahead with your recommendation: Yes, kill it."
+    monkeypatch.setattr(aq.push_decision_guard, "coordinator_answer", coordinator)
+    with pytest.raises(aq.QuestionError, match="Not sent: this is routine housekeeping.*Yes, kill it"):
+        aq.send(args(question="Stuck test runner blocks the iPad automation: may I kill it on the Mac?",
+                     recommendation="Yes, kill it", option=[]), root, "chat-1", 1000.0,
+                post=lambda **_: pytest.fail("posted"))
+    assert seen == [("Stuck test runner blocks the iPad automation: may I kill it on the Mac?", "Yes, kill it",
+                     "chat-1", True)]
+
+
+def test_urgent_and_coordinator_escalations_skip_the_routine_check(root, monkeypatch):
+    monkeypatch.setattr(aq.push_decision_guard, "coordinator_answer", lambda *_, **__: pytest.fail("checked"))
+    monkeypatch.setenv(aq.COORDINATOR_ESCALATION, "1")
+    assert aq.send(args(dry_run=True, question="Kill the stuck test runner?", recommendation="yes", option=[]),
+                   root, "chat-1", 1000.0)
+
+
+def test_a_question_for_marco_still_goes_out(root, monkeypatch):
+    monkeypatch.setattr(aq.push_decision_guard, "coordinator_answer", lambda *_, **__: "")
+    assert "Allow opt-in job keys?" in aq.send(args(dry_run=True, question="Allow opt-in job keys?",
+                                                    recommendation="yes"), root, "chat-1", 1000.0)
+
+
+def test_without_the_connector_the_guard_lets_the_push_through(tmp_path):
+    assert aq.push_decision_guard.coordinator_answer(tmp_path, "Kill the stuck runner?", "yes", "", "c", False) == ""
