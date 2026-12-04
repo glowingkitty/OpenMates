@@ -52,6 +52,23 @@ describe('prepared Personal privacy', () => {
 
 
   // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.prepared-privacy
+  it('binds an early check to the current connection and live preferences', async () => {
+    const service = await import('../preparedPrivacyForSend');
+    expect(await service.beginPersonalPrivacyForFocusedSend()).toBeNull();
+    expect(mocks.send).not.toHaveBeenCalled();
+    mocks.handlers.get('server_capabilities')!({ capabilities: ['personal_send_context_snapshot_v2'] });
+    mocks.send.mockImplementation(async (_type: string, request: Record<string, unknown>) =>
+      mocks.handlers.get('personal_send_context_snapshot_result')!(full('send', request)));
+    const receipt = await service.beginPersonalPrivacyForFocusedSend();
+    expect(receipt).not.toBeNull();
+    expect(service.canReuseEarlyPersonalPrivacyReceipt(receipt!)).toBe(true);
+    expect(service.canReuseEarlyPersonalPrivacyReceipt({ ...receipt!, checkedAt: Date.now() - 25_000 })).toBe(false);
+    expect(service.canReuseEarlyPersonalPrivacyReceipt({ ...receipt!, connection: {} })).toBe(false);
+    service.invalidatePreparedPrivacy();
+    expect(service.canReuseEarlyPersonalPrivacyReceipt(receipt!)).toBe(false);
+  });
+
+  // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.prepared-privacy
   it('opts out of the directory only when supported and keeps the fresh turn receipt', async () => {
     vi.stubEnv('VITE_OPENMATES_RUST_CORE', '1');
     const service = await import('../preparedPrivacyForSend');

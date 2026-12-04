@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => {
   const scope = { workspace: 'account-a|personal', teamId: null as string | null,
     teamEpoch: 1, authenticated: true };
   return { scope, read: vi.fn(), prepare: vi.fn(), phases: vi.fn(),
-    store: <T>(read: () => T) => ({ subscribe(run: (value: T) => void) {
+    beginPrivacy: vi.fn(), store: <T>(read: () => T) => ({ subscribe(run: (value: T) => void) {
       run(read()); return () => undefined;
     } }),
   };
@@ -19,9 +19,10 @@ vi.mock('../projectService', () => ({
   listFreshProjectsForSend: mocks.read, preparePersonalProjectInventory: mocks.prepare,
 }));
 vi.mock('../projectState/decide', () => ({ PROJECT_RUST_CORE: true }));
+vi.mock('../preparedPrivacyForSend', () => ({ beginPersonalPrivacyForFocusedSend: mocks.beginPrivacy }));
 
 import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend,
-  reserveFreshProjectRoutingForSend, reservePreparedProjectInventory } from '../earlyProjectRoutingForSend';
+  reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from '../earlyProjectRoutingForSend';
 
 function pending<T>() {
   let resolve!: (value: T) => void;
@@ -42,6 +43,7 @@ describe('click-time fresh Project read', () => {
     mocks.scope.authenticated = true;
     mocks.read.mockReset();
     mocks.prepare.mockReset();
+    mocks.beginPrivacy.mockReset().mockResolvedValue(null);
     mocks.phases.mockReset();
   });
 
@@ -106,6 +108,24 @@ describe('click-time fresh Project read', () => {
     expect(mocks.read).toHaveBeenCalledOnce();
     expect(reserveFreshProjectRoutingForSend(input.chatId, input.messageId)).toBeNull();
   });
+  // contract-test: supporting surface=gui.web assertions=projects.memories.active-access
+  it('hands privacy only to the same exact message and leaves inventory available', async () => {
+    const receipt = { turnId: 'private-turn' };
+    mocks.beginPrivacy.mockResolvedValue(receipt);
+    mocks.prepare.mockResolvedValue({ revision: 'r1' });
+    beginFreshProjectRoutingForSend({ ...input, focused: true });
+    expect(takeEarlyProjectPrivacy('another-chat', input.messageId)).toBeUndefined();
+    expect(takeEarlyProjectPrivacy(input.chatId, 'older-message')).toBeUndefined();
+    await expect(takeEarlyProjectPrivacy(input.chatId, input.messageId)).resolves.toBe(receipt);
+    expect(takeEarlyProjectPrivacy(input.chatId, input.messageId)).toBeUndefined();
+    expect(reservePreparedProjectInventory(input.chatId, input.messageId)?.readyRevision()).toBe('r1');
+
+    beginFreshProjectRoutingForSend({ ...input, focused: true });
+    mocks.scope.teamEpoch += 1;
+    expect(takeEarlyProjectPrivacy(input.chatId, input.messageId)).toBeUndefined();
+    expect(reservePreparedProjectInventory(input.chatId, input.messageId)?.take()).toBeNull();
+  });
+
   // contract-test: supporting surface=gui.web assertions=projects.memories.active-access
   it('reserves one prepared inventory for the exact focused Personal send', async () => {
     const prepared = { focus: { activation_id: 'activation' }, revision: 'fresh' };

@@ -4,7 +4,7 @@ import { noteLocalSend } from "./eventSounds";
 import { prepareSavedPersonalAdmissionHistory, selectPersonalPhasedAdmission } from './savedPersonalAdmissionHistory';
 import { withoutPresentationOnlyEvents } from './contextEntryEvents';
 import { initialChatHistoryGate } from './initialChatHistoryGate';
-import { freshPersonalPrivacyForSend, filterWithFreshPersonalPrivacy, attachFreshPrivacyReceipt, personalPrivacyMetadataKeys, type PrivacySendReceipt } from "./preparedPrivacyForSend";
+import { freshPersonalPrivacyForSend, canReuseEarlyPersonalPrivacyReceipt, filterWithFreshPersonalPrivacy, attachFreshPrivacyReceipt, personalPrivacyMetadataKeys, type PrivacySendReceipt } from "./preparedPrivacyForSend";
 import { createVoiceCallSendDiagnostics } from "./voiceCallTurns";
 import { collectMemoryCatalogForSend, collectProjectSendContextDetails, observeSelectionDetailsStage, preparedProjectInventoryForDetails } from "./projectSendContextDetails";
 /**
@@ -19,7 +19,7 @@ import { collectMemoryCatalogForSend, collectProjectSendContextDetails, observeS
  * See docs/architecture/ for the dual-phase encryption architecture.
  */
 import { recordSendPreparationPhase, type ChatSynchronizationService } from "./chatSyncService";
-import { reserveFreshProjectRoutingForSend, reservePreparedProjectInventory } from "./earlyProjectRoutingForSend";
+import { reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from "./earlyProjectRoutingForSend";
 import { getAssistantSpeechPreference, hasAssistantSpeechPreferenceIntent, setAssistantSpeechPreference } from "./assistantSpeechPreference";
 import { chatDB } from "./db";
 import { webSocketService } from "./websocketService";
@@ -1874,8 +1874,16 @@ export async function sendNewMessageImpl(
 	if (!chat?.team_id && !isIncognitoChat && get(authStore).isAuthenticated) {
 		voiceDiagnostics.enter('personal_privacy');
 		recordSendPreparationPhase('personal_privacy_authority_begin');
+		const readCurrentPrivacy = async () => {
+			const early = await takeEarlyProjectPrivacy(message.chat_id, message.message_id);
+			if (early && canReuseEarlyPersonalPrivacyReceipt(early)) {
+				recordSendPreparationPhase('project_privacy_prepare_reused');
+				return early;
+			}
+			return freshPersonalPrivacyForSend(generateUUID());
+		};
 		[privacyReceipt] = await Promise.all([
-			freshPersonalPrivacyForSend(generateUUID()),
+			readCurrentPrivacy(),
 			chatKeyManager.getKey(message.chat_id),
 		]);
 		const filtered = filterWithFreshPersonalPrivacy(message.content ?? "", privacyReceipt, message);

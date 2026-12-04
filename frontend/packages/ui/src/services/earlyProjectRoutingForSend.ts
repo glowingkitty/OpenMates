@@ -6,6 +6,7 @@ import { getActiveTeamContextSnapshot } from '../stores/teamStore';
 import { getWorkspaceCacheIdentity } from './workspaceQueryCache';
 import { listFreshProjectsForSend, preparePersonalProjectInventory, type PreparedPersonalProjectInventory } from './projectService';
 import { PROJECT_RUST_CORE } from './projectState/decide';
+import type { PrivacySendReceipt } from './preparedPrivacyForSend';
 
 type ProjectRows = Awaited<ReturnType<typeof listFreshProjectsForSend>>;
 type Scope = { workspace: string; teamEpoch: number };
@@ -14,7 +15,8 @@ type Entry = Scope & {
   draftChatId: string | null;
 } & (
   { kind: 'routing'; promise: Promise<ProjectRows> }
-  | { kind: 'inventory'; prepared: PreparedPersonalProjectInventory | null }
+  | { kind: 'inventory'; prepared: PreparedPersonalProjectInventory | null;
+      privacy?: Promise<PrivacySendReceipt | null> }
 );
 const pending = new Map<string, Entry>();
 const MAX_PENDING_READS = 8;
@@ -47,6 +49,15 @@ export function beginFreshProjectRoutingForSend(input: {
       ...scope, kind: 'inventory', chatId: input.chatId, draftChatId: input.draftChatId, prepared: null,
     };
     pending.set(input.messageId, entry);
+    input.recordPhase('project_privacy_prepare_begin');
+    entry.privacy = import('./preparedPrivacyForSend').then(({ beginPersonalPrivacyForFocusedSend }) =>
+      beginPersonalPrivacyForFocusedSend(),
+    ).then((receipt) => {
+      input.recordPhase(receipt ? 'project_privacy_prepare_ready' : 'project_privacy_prepare_unavailable');
+      return receipt;
+    });
+    // The sender receives any refusal for this exact message if it still sends.
+    void entry.privacy.catch(() => undefined);
     input.recordPhase('project_inventory_prepare_begin');
     void preparePersonalProjectInventory(input.chatId).then((prepared) => {
       entry.prepared = prepared;
@@ -89,6 +100,16 @@ function reserve<K extends Entry['kind']>(chatId: string, messageId: string, kin
 export function reserveFreshProjectRoutingForSend(chatId: string, messageId: string): (() => Promise<ProjectRows> | null) | null {
   const take = reserve(chatId, messageId, 'routing');
   return take ? () => take()?.promise ?? null : null;
+}
+
+/** The receipt and inventory are independently consumed by the same scoped send. */
+export function takeEarlyProjectPrivacy(chatId: string, messageId: string): Promise<PrivacySendReceipt | null> | undefined {
+  const entry = pending.get(messageId);
+  if (entry?.kind !== 'inventory' || entry.chatId !== chatId) return;
+  const privacy = entry.privacy;
+  delete entry.privacy;
+  const scope = personalScope();
+  if (scope && entry.workspace === scope.workspace && entry.teamEpoch === scope.teamEpoch) return privacy;
 }
 
 export interface PreparedProjectInventoryReservation {

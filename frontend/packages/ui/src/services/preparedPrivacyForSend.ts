@@ -247,6 +247,19 @@ export function warmPersonalPrivacyForSend(): void {
   })().catch(() => { if (sequence === requestSequence) invalidatePreparedPrivacy(); }).finally(() => { preparing = null; });
 }
 
+/** Begin the existing one-use authority check without sending any message text. */
+export async function beginPersonalPrivacyForFocusedSend(): Promise<PrivacySendReceipt | null> {
+  if (!capabilities.has('personal_send_context_snapshot_v2') || !scope()) return null;
+  return freshPersonalPrivacyForSend(crypto.randomUUID());
+}
+
+export function canReuseEarlyPersonalPrivacyReceipt(receipt: PrivacySendReceipt): boolean {
+  return receipt.receiptId !== null && Date.now() - receipt.checkedAt < 25_000
+    && receipt.authEpoch === authRejectionEpoch && scope() === receipt.scope
+    && receipt.mutation === mutationEpoch && !personalDataStore.hasPendingPrivacyMutations()
+    && receipt.connection !== null && receipt.connection === webSocketService.getConnectionForSend();
+}
+
 /** Every Send checks fresh server authority before any filtered text leaves. */
 export async function freshPersonalPrivacyForSend(turnId: string): Promise<PrivacySendReceipt> {
   installMutationObservers();
