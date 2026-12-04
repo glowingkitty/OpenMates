@@ -53,9 +53,9 @@ from backend.core.api.app.services.team_realtime_service import broadcast_team_e
 from backend.core.api.app.services.team_member_mention_service import TeamMemberMentionNotificationSink, notify_team_member_mentions
 from backend.shared.python_utils.team_log_correlation import team_correlation_fields
 from backend.shared.python_utils.native_cache_history import (
-    add_history_with_optional_native_context, canonical_content_sha256, canonical_history_content,
+    add_history_with_optional_native_context, canonical_content_sha256,
     canonical_history_content_sha256,
-    history_message_id, history_sender_name, retained_native_cache_contexts,
+    history_message_id, history_sender_name, prepare_client_history_replacement,
 )
 
 # Import comprehensive ASCII smuggling sanitization
@@ -2054,49 +2054,21 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             if client_provided_history and isinstance(client_provided_history, list):
                 # Client provided full history - use it directly and re-cache
                 logger.info(f"Client provided {len(client_provided_history)} messages for chat {chat_id}. Using client history and re-caching.")
-                retained_native_contexts: Dict[str, str] = {}
-                if not (is_incognito or is_duplication):
-                    try:
-                        previous_ai_rows = await cache_service.get_ai_messages_history(user_id, chat_id)
-                    except Exception:
-                        previous_ai_rows = []
-                    retained_native_contexts = await retained_native_cache_contexts(
-                        client_provided_history, previous_ai_rows,
-                        current_message_id=message_id, chat_id=chat_id,
-                        encryption_service=encryption_service, user_vault_key_id=user_vault_key_id,
-                    )
-                
-                # The current turn was already admitted to the AI cache above.
-                # Preserve that exact ID and Vault ciphertext when replacing the
-                # earlier history supplied by the client.
-                recache_step = "prior_rows_encrypt"
+                # Keep the admitted current row's exact ID and ciphertext. All
+                # preparation must succeed before removing or replacing any rows.
+                recache_step = "prior_rows_prepare"
                 try:
-                    # Prepare one user-scoped Vault batch before replacing the cache.
-                    # The admitted current row keeps its original ciphertext; empty
-                    # content keeps encrypt_with_user_key's ("", "") behavior.
-                    prior_rows = [
-                        (hist_msg, canonical_history_content(hist_msg))
-                        for hist_msg in client_provided_history
-                        if history_message_id(hist_msg) != message_id
-                    ]
-                    nonempty_contents = [content for _, content in prior_rows if content]
-                    encrypted_rows = (
-                        await encryption_service.encrypt_many_with_user_key(
-                            nonempty_contents, user_vault_key_id,
-                        ) if nonempty_contents else []
+                    prior_rows, encrypted_rows, retained_native_contexts = await prepare_client_history_replacement(
+                        client_provided_history, cache_service=cache_service, encryption_service=encryption_service,
+                        user_id=user_id, chat_id=chat_id, current_message_id=message_id,
+                        user_vault_key_id=user_vault_key_id, retain_native=not (is_incognito or is_duplication),
                     )
-                    if len(encrypted_rows) != len(nonempty_contents):
-                        raise RuntimeError("ai_history_encryption_batch_incomplete")
-                    if any(
-                        not isinstance(item, (tuple, list)) or len(item) != 2
-                        or not isinstance(item[0], str) or not item[0].startswith("vault:v")
-                        for item in encrypted_rows
-                    ):
-                        raise RuntimeError("ai_history_encryption_batch_invalid")
                     encrypted_rows_iter = iter(encrypted_rows)
 
+                    cache_replace_started = time.monotonic()
                     recache_step = "delete"
                     deleted = await cache_service.delete_ai_messages_history(user_id, chat_id)
+                    cache_write_seconds = time.monotonic() - cache_replace_started
                     if not deleted and not is_incognito:
                         raise RuntimeError("ai_history_delete_failed")
 
@@ -2160,18 +2132,22 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         )
                         
                         recache_step = "prior_row_append"
+                        cache_write_started = time.monotonic()
                         cached = await add_history_with_optional_native_context(
                             cache_service, user_id, chat_id, cached_msg,
                             message_history_for_ai[-1],
                         )
+                        cache_write_seconds += time.monotonic() - cache_write_started
                         if not cached:
                             raise RuntimeError("ai_history_write_failed")
 
                     if not is_incognito:
                         recache_step = "current_row_append"
+                        cache_write_started = time.monotonic()
                         cached = await cache_service.add_message_to_chat_history(
                             user_id, chat_id, message_for_cache.model_dump_json(),
                         )
+                        cache_write_seconds += time.monotonic() - cache_write_started
                         if not cached:
                             raise RuntimeError("ai_history_write_failed")
                 except Exception as e_recache:
@@ -2189,6 +2165,8 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         logger.warning("Could not deliver AI history cache error for chat %s", chat_id)
                     return
                 
+                logger.info("[PERF] AI history ordered replacement took %.3fs (cache writes %.3fs), chat_id=%s",
+                            time.monotonic() - cache_replace_started, cache_write_seconds, chat_id)
                 logger.info(f"Re-cached client history for chat {chat_id} with current vault key")
                 
             else:

@@ -105420,7 +105420,7 @@ assertions:
       surface: rest_api
     - &id13157
       path: backend/tests/test_agent_context_history_transport.py
-      line: 183
+      line: 187
       name: test_client_history_current_turn_cache_write_failure_stops_inference
       surface: rest_api
     - &id13158
@@ -108883,7 +108883,7 @@ assertions:
       surface: rest_api
     - &id13540
       path: backend/tests/test_agent_context_history_transport.py
-      line: 183
+      line: 187
       name: test_client_history_current_turn_cache_write_failure_stops_inference
       surface: rest_api
     - &id13541
@@ -113867,7 +113867,7 @@ assertions:
       surface: rest_api
     - &id14296
       path: backend/tests/test_agent_context_history_transport.py
-      line: 183
+      line: 187
       name: test_client_history_current_turn_cache_write_failure_stops_inference
       surface: rest_api
     - &id14297

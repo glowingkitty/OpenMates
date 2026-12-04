@@ -59,7 +59,11 @@ def test_ask_admission_and_serialization_project_replayed_receipts_only(model):
 @pytest.mark.parametrize('include_empty', [False, True])
 async def test_next_turn_handler_recache_and_queued_worker_transport_remove_private_receipt_bodies(monkeypatch, caplog, include_current, include_empty):
     from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler as handler
+    from backend.shared.python_utils import chat_orchestration_interpretation
     from backend.shared.python_utils.recent_work_summary_client import RecentWorkSummaryClient
+
+    # The spawned-chat streak uses separate Redis state from the tested history list.
+    monkeypatch.setattr(chat_orchestration_interpretation, 'reset_streak', AsyncMock())
     cached_rows = []
 
     async def save_current(*, message_data, **_kwargs):
@@ -126,7 +130,7 @@ async def test_next_turn_handler_recache_and_queued_worker_transport_remove_priv
                     'created_at': 5, 'chat_has_title': False}}
     manager = SimpleNamespace(set_active_chat=lambda *_: None, send_personal_message=AsyncMock(),
                               broadcast_to_user=AsyncMock(), broadcast_to_user_specific_event=AsyncMock())
-    await handler.handle_message_received(websocket=SimpleNamespace(), manager=manager, cache_service=cache,
+    await handler.handle_message_received(websocket=SimpleNamespace(scope={}), manager=manager, cache_service=cache,
         directus_service=directus, encryption_service=encryption, user_id='owner', device_fingerprint_hash='device', payload=payload)
     cache.queue_message.assert_awaited_once()
     redis.delete.assert_awaited_once()
@@ -243,7 +247,7 @@ async def test_client_history_current_turn_cache_write_failure_stops_inference(
                               broadcast_to_user=AsyncMock(), broadcast_to_user_specific_event=AsyncMock(),
                               dispatch_skill=AsyncMock())
     await handler.handle_message_received(
-        websocket=SimpleNamespace(), manager=manager, cache_service=cache,
+        websocket=SimpleNamespace(scope={}), manager=manager, cache_service=cache,
         directus_service=directus, encryption_service=encryption,
         user_id='owner', device_fingerprint_hash='device',
         payload={'chat_id': 'chat', 'message_history': [{
