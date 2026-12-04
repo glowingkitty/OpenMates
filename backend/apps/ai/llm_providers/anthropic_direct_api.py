@@ -9,6 +9,7 @@ from .anthropic_reasoning import claude_reasoning_body
 from typing import Dict, Any, List, Optional, Union, AsyncIterator
 import tiktoken
 import anthropic
+import hashlib
 
 from .anthropic_shared import (
     AnthropicUsageMetadata, 
@@ -68,6 +69,36 @@ def _cache_creation_ttl_tokens(usage: Any) -> Dict[str, int]:
               for field in fields}
     return {field: value for field, value in values.items() if value is not None}
 
+
+
+def _short_hash(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:10]
+
+
+def _cache_layout(request_kwargs: Dict[str, Any], native: bool) -> str:
+    """Content-free prefix fingerprint: which cached part changes between turns.
+
+    Prints only short hashes and sizes of the tools and system blocks (and where
+    the breakpoints sit), never their text, so a cache miss can be traced to the
+    block that changed without logging prompts.
+    """
+    system = request_kwargs.get("system")
+    blocks = system if isinstance(system, list) else ([{"text": system}] if system else [])
+    parts = [
+        f"{_short_hash(block.get('text'))}:{len(block.get('text') or '')}"
+        f"{'*' if 'cache_control' in block else ''}"
+        for block in blocks
+    ]
+    marked_messages = sum(
+        1 for message in request_kwargs.get("messages", [])
+        if isinstance(message.get("content"), list)
+        and any(isinstance(b, dict) and "cache_control" in b for b in message["content"])
+    )
+    return (
+        f"native={native} tools={_short_hash(request_kwargs.get('tools'))}:{len(request_kwargs.get('tools') or [])} "
+        f"system=[{' '.join(parts)}] marked_messages={marked_messages} "
+        f"auto={'cache_control' in request_kwargs.get('extra_body', {})}"
+    )
 
 async def invoke_direct_api(
     task_id: str,
@@ -161,7 +192,7 @@ async def invoke_direct_api(
             # into the wire JSON without changing legacy request typing.
             request_kwargs.setdefault("extra_body", {})["cache_control"] = {"type": "ephemeral"}
 
-        logger.debug(f"{log_prefix} Request prepared with caching optimizations.")
+        logger.info("%s cache_layout %s", log_prefix, _cache_layout(request_kwargs, native_cache_context is not None))
 
         require_tool = bool(anthropic_tools and tool_choice == "required" and (adaptive_reasoning or bare_model.startswith("claude-sonnet-5-5")))
         if stream:
