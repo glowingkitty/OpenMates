@@ -171,7 +171,7 @@ def export_app_diagnostics(reports: Path, *, airdrop: bool = False) -> None:
         info = path.stat()
         if not 0 < info.st_size <= 2 * 1024 * 1024:
             continue
-        named_for_app = bool(re.match(r"OpenMates[-_.]", path.name, re.I))
+        named_for_app = bool(re.match(r"(?:UIKit-runloop-)?OpenMates[-_.]", path.name, re.I))
         if airdrop and (
             time.time() - info.st_ctime > 3600 or
             (not named_for_app and not re.match(r"(?:UIKit|hang|spin|watchdog)[-_.]", path.name, re.I))
@@ -180,7 +180,7 @@ def export_app_diagnostics(reports: Path, *, airdrop: bool = False) -> None:
         with path.open("rb") as report:
             header = report.read(8192)
         if (named_for_app or re.search(rb"\borg\.openmates\.app\b(?!\.)", header)
-                or re.search(rb"^Process:\s+OpenMates\s+\[", header, re.M)):
+                or re.search(rb"^(?:Command|Process):[ \t]+OpenMates(?:[ \t]+\[|\r?$)", header, re.M)):
             candidates.append((info.st_mtime, path))
     for _, path in sorted(candidates, reverse=True)[:5]:
         print(json.dumps({"app_diagnostic_name": path.name,

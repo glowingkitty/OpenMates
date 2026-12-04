@@ -123,13 +123,17 @@ def test_physical_diagnostic_export_excludes_unrelated_files(tmp_path, capsys):
     (tmp_path / "OpenMates-2026.ips.ca.synced").write_text("OpenMates watchdog")
     (tmp_path / "UIKit-hang.ips").write_text('{"bundleID":"org.openmates.app"}')
     (tmp_path / "UIKit-unrelated.ips").write_text('{"bundleID":"org.openmates.app.other"}')
+    (tmp_path / "UIKit-runloop-OpenMates-2026.ips").write_text("Extended Launch Runloop Hang")
+    (tmp_path / "hang-2026.ips").write_text("Command:          OpenMates\nEvent: hang")
     (tmp_path / "OpenMates-linked.ips").symlink_to(tmp_path / "UIKit-unrelated.ips")
     physical.export_app_diagnostics(tmp_path, airdrop=True)
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 3
+    assert len(lines) == 5
     assert any("OpenMates-2026.ips.ca.synced" in line for line in lines)
     assert any("UIKit-hang.ips" in line for line in lines)
-    assert lines[-1] == '{"app_diagnostics_found": 2}'
+    assert any("UIKit-runloop-OpenMates-2026.ips" in line for line in lines)
+    assert any("hang-2026.ips" in line for line in lines)
+    assert lines[-1] == '{"app_diagnostics_found": 4}'
 
 
 def test_physical_profile_attaches_only_to_openmates_on_the_wired_device(tmp_path, monkeypatch):
