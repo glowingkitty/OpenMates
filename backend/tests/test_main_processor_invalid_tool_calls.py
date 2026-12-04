@@ -1238,6 +1238,7 @@ async def test_named_project_replacement_needs_only_one_model_call_after_commit(
     assert len(provider_calls) == (1 if committed else 2)
     assert provider_calls[0]["blocked_server_ids"] == {"openrouter"}
     assert "PRESERVE_ETHICS_REQUIREMENTS" in provider_calls[0]["system_prompt"]
+    assert [tool["function"]["name"] for tool in provider_calls[0]["tools"]] == ["project_update_file"]
     assert "FORMATTING_GUIDE_" not in provider_calls[0]["system_prompt"]
     if not committed:
         assert "FORMATTING_GUIDE_RENDER_CODE" in provider_calls[1]["system_prompt"]

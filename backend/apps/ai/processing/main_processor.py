@@ -7655,6 +7655,19 @@ async def handle_main_processing(
                 omitted_chars = len(full_system_prompt) - len(iteration_system_prompt)
                 edit_prompt_trimmed = omitted_chars > 0
                 logger.info("%s [project_edit] stage=prompt_formatting omitted_chars=%d", log_prefix, omitted_chars)
+                if (iteration_tools and current_tool_choice == "auto"
+                        and not explicit_dependency_task_ids and not user_requested_skills_only):
+                    update_tools = [
+                        tool for tool in iteration_tools
+                        if tool["function"]["name"] == "project_update_file"
+                    ]
+                    if len(update_tools) == 1:
+                        # The checked read is already in context. Keep all safety
+                        # and guide text, but offer only the named-file mutation.
+                        omitted_tools = len(iteration_tools) - 1
+                        iteration_tools = update_tools
+                        iteration_allowed_tool_names = {_canonicalize_tool_name("project_update_file")}
+                        logger.info("%s [project_edit] stage=tool_schema omitted=%d", log_prefix, omitted_tools)
         if budget_warning_injected:
             if follow_up_suggestions_enabled:
                 budget_guidance = (
