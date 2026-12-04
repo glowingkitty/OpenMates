@@ -701,20 +701,31 @@ def run_private_apple_test(
 def run_paired_watch_tests(root: Path, phone_command: list[str], watch_command: list[str],
                            output: Path, ready_file: Path, phone_log) -> int:
     """Keep the phone approval test active while starting the Watch receiver."""
+    print("Paired Watch proof: starting iPhone sign-in and sync", flush=True)
     with subprocess.Popen(phone_command, cwd=root, stdout=phone_log, stderr=subprocess.STDOUT) as phone:
         try:
             # This clock starts before XCTest launches. Hosted runners can spend
             # over a minute on launch and then another two on sign-in and sync.
             deadline = time.monotonic() + 330
             while not ready_file.is_file():
-                if phone.poll() is not None or time.monotonic() >= deadline:
+                phone_status = phone.poll()
+                if phone_status is not None:
+                    print(f"Paired Watch proof: iPhone exited before sync (status {phone_status})", flush=True)
+                    phone_log.write("\nPhone did not reach authenticated dev sync before Watch launch.\n")
+                    return 1
+                if time.monotonic() >= deadline:
+                    print("Paired Watch proof: timed out waiting for iPhone sync", flush=True)
                     phone_log.write("\nPhone did not reach authenticated dev sync before Watch launch.\n")
                     return 1
                 time.sleep(1)
+            print("Paired Watch proof: iPhone synced, starting Watch test", flush=True)
             with (output / "watch" / "private-xcode.log").open("w") as watch_log:
                 watch = subprocess.run(watch_command, cwd=root, stdout=watch_log, stderr=subprocess.STDOUT,
                                        timeout=420, check=False)
-            return phone.wait(timeout=150) or watch.returncode
+            print(f"Paired Watch proof: Watch XCTest exited with status {watch.returncode}", flush=True)
+            phone_status = phone.wait(timeout=150)
+            print(f"Paired Watch proof: iPhone XCTest exited with status {phone_status}", flush=True)
+            return phone_status or watch.returncode
         finally:
             if phone.poll() is None:
                 phone.terminate()

@@ -526,7 +526,7 @@ def test_paired_preinstall_finds_only_the_matching_xcode_ui_app(tmp_path, config
         ci_apple.paired_test_app(command, "org.openmates.app")
 
 
-def test_paired_run_waits_for_phone_sign_in_past_the_previous_host_deadline(monkeypatch, tmp_path):
+def test_paired_run_waits_for_phone_sign_in_past_the_previous_host_deadline(monkeypatch, tmp_path, capsys):
     class PhoneProcess:
         def __enter__(self):
             return self
@@ -554,8 +554,16 @@ def test_paired_run_waits_for_phone_sign_in_past_the_previous_host_deadline(monk
     def run_watch(command, **_kwargs):
         assert command == ["watch-test"]
         assert ready_file.is_file()
+        _kwargs["stdout"].write("private XCTest output\n")
         return ci_apple.subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(ci_apple.subprocess, "run", run_watch)
     with (tmp_path / "phone.log").open("w") as log:
         assert ci_apple.run_paired_watch_tests(tmp_path, ["phone-test"], ["watch-test"], tmp_path, ready_file, log) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Paired Watch proof: starting iPhone sign-in and sync",
+        "Paired Watch proof: iPhone synced, starting Watch test",
+        "Paired Watch proof: Watch XCTest exited with status 0",
+        "Paired Watch proof: iPhone XCTest exited with status 0",
+    ]
+    assert (tmp_path / "watch" / "private-xcode.log").read_text() == "private XCTest output\n"
