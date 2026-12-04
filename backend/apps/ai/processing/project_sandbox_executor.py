@@ -11,6 +11,7 @@ from typing import Any, Optional
 from fastapi import HTTPException
 from kombu.exceptions import OperationalError
 
+from backend.apps.ai.processing.project_edit_prefetch import take_named_update_attach
 from backend.apps.ai.processing.project_file_tools import requests_project_ocr
 from backend.apps.ai.processing.project_folder_scope import ProjectSearchScope
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
@@ -89,6 +90,11 @@ async def run_project_tool_in_sandbox(
                 prepared = attach_task.result()
                 if prepared is not None:
                     scope_args["prepared_attach"] = prepared
+        if operation == "update_file":
+            prepared = take_named_update_attach(request_data, dispatch_focus, operation_arguments)
+            if prepared is not None:
+                # The service rechecks the live record, lease and lifetime before reuse.
+                scope_args["prepared_attach"] = prepared
         handle = await service.ensure_ready(user_id=user_id, chat_id=chat_id, project_id=project_id,
                                             team_id=team_id,
                                             target_path=target if isinstance(target, str) else None,

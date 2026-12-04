@@ -225,9 +225,23 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
     if change in {"unchanged", "already_loaded"}:
         ordinary.assert_not_awaited()
         assert result.content == "old"
+        arguments = {"path": result.path, "expected_base": result.expected_base}
+        prepared = request._project_warm_update_attach
+        assert prefetch.take_named_update_attach(request, focus, arguments) is staged.attach
+        assert prefetch.take_named_update_attach(request, focus, arguments) is None
+        for rejected_focus, rejected_arguments in (
+            ({**focus, "activation_id": "different"}, arguments),
+            (focus, {**arguments, "path": "different.html"}),
+            (focus, {**arguments, "expected_base": "b" * 64}),
+            (focus, {**arguments, "source_id": "remote"}),
+        ):
+            request._project_warm_update_attach = prepared
+            assert prefetch.take_named_update_attach(request, rejected_focus, rejected_arguments) is None
+            assert request._project_warm_update_attach is None
     else:
         ordinary.assert_awaited_once()
         assert result.content == "fresh"
+        assert getattr(request, "_project_warm_update_attach", None) is None
 
 
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs

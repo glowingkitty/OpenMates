@@ -127,6 +127,14 @@ class WarmNamedProjectRead:
     head_stamp: str
 
 
+@dataclass(frozen=True, slots=True)
+class WarmNamedUpdateAttach:
+    binding: tuple[str, ...]
+    path: str
+    expected_base: str
+    attach: PreparedProjectSandboxAttach = field(repr=False)
+
+
 def _sealed_snapshot_stamp(rows: list[dict]) -> str:
     values = sorted(json.dumps(row, sort_keys=True, separators=(",", ":")) for row in rows)
     return hashlib.sha256(json.dumps(values).encode()).hexdigest()
@@ -140,6 +148,20 @@ def _warm_binding(focus: dict | None) -> tuple[str, ...] | None:
     if not all(isinstance(value, str) and value for value in values):
         return None
     return values
+
+
+def take_named_update_attach(
+    request: Any, focus: dict, arguments: dict,
+) -> PreparedProjectSandboxAttach | None:
+    """Consume only the handshake for this turn's exact checked read base."""
+    prepared = getattr(request, "_project_warm_update_attach", None)
+    if prepared is None:
+        return None
+    request._project_warm_update_attach = None
+    if (prepared.binding != _warm_binding(focus) or prepared.path != arguments.get("path")
+            or prepared.expected_base != arguments.get("expected_base") or arguments.get("source_id") is not None):
+        return None
+    return prepared.attach
 
 
 def closed_warm_target_path(request: Any, focus: dict | None) -> str | None:
@@ -512,6 +534,9 @@ async def prefetch_named_edit(
                 service = ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager)
                 read = await _current_warm_read(staged, request_data, focus, path, service)
                 if read is not None:
+                    request_data._project_warm_update_attach = WarmNamedUpdateAttach(
+                        staged.binding, read.path, read.expected_base, staged.attach,
+                    )
                     logger.info("%s [project_edit] stage=warm_named_read_reused", log_prefix)
         elif not warm_read.done():
             warm_read.cancel()
