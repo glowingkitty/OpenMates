@@ -235,7 +235,7 @@ async def _send_initial_server_capabilities(
             "chat_turn_admit_v1", "chat_turn_context_v1", "chat_turn_context_failure_v1",
             "chat_turn_context_selection_details_v2", "suggested_followup_message_v1",
             "personal_memory_snapshot_v1", "personal_send_context_snapshot_v1", "personal_send_context_snapshot_v2",
-            "personal_project_routing_directory_v1",
+            "personal_project_routing_directory_v1", "personal_privacy_only_snapshot_v1",
             "chat_turn_project_activation_v1",
         ]}
         if supports_opened_startup and socket_uses_opened_startup(websocket, None):
@@ -479,10 +479,17 @@ async def handle_personal_send_context_snapshot_v2(
                     error_code = "unauthorized"
                 else:
                     started = time.perf_counter()
-                    privacy, candidates = await asyncio.gather(
-                        read_personal_privacy_snapshot(directus_service, auth_data["user_id"], request.get("known_generation")),
-                        fresh_personal_project_candidates(directus_service, auth_data["user_id"]),
-                    )
+                    user_id = auth_data["user_id"]
+                    known_generation = request.get("known_generation")
+                    if request.get("omit_project_directory") is True:
+                        # The typed browser retrieves routing candidates through its separate directory.
+                        candidates = []
+                        privacy = await read_personal_privacy_snapshot(directus_service, user_id, known_generation)
+                    else:
+                        privacy, candidates = await asyncio.gather(
+                            read_personal_privacy_snapshot(directus_service, user_id, known_generation),
+                            fresh_personal_project_candidates(directus_service, user_id),
+                        )
                     if privacy is None:
                         snapshot = await _load_fresh_personal_memories(directus_service, auth_data["user_id"], durable_snapshot=False)
                         privacy = {"privacy_generation": None, "unchanged": False,
@@ -498,9 +505,10 @@ async def handle_personal_send_context_snapshot_v2(
                     if not privacy["unchanged"]:
                         result["personal_memories"] = privacy["personal_memories"]
                     await websocket.send_json({"type": "personal_send_context_snapshot_result", "payload": result})
-                    logger.info("Personal privacy phases auth_ms=%.2f read_ms=%.2f serialization_ms=%.2f unchanged=%s source_phases=%s",
+                    logger.info("Personal privacy phases auth_ms=%.2f read_ms=%.2f serialization_ms=%.2f unchanged=%s directory_omitted=%s source_phases=%s",
                                 auth_ms, read_ms, (time.perf_counter()-serialize_started)*1000,
-                                privacy["unchanged"], privacy.get("phase_durations_ms", {}))
+                                privacy["unchanged"], request.get("omit_project_directory") is True,
+                                privacy.get("phase_durations_ms", {}))
                     return
             except PersonalPrivacyReceiptCapacityError:
                 error_code = "receipt_capacity"

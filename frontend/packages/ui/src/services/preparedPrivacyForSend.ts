@@ -164,6 +164,14 @@ async function requestSendSnapshot(turnId: string, knownGeneration?: string): Pr
 
 async function requestSnapshot(purpose: 'prepare' | 'send', turnId: string | null, knownGeneration?: string): Promise<Record<string, unknown>> {
   const requestId = crypto.randomUUID();
+  const baseFrame = {
+    request_id: requestId, purpose, turn_id: turnId,
+    ...(knownGeneration ? { known_generation: knownGeneration } : {}),
+  };
+  const frame = import.meta.env.VITE_OPENMATES_RUST_CORE === '1' && capabilities.has('personal_privacy_only_snapshot_v1')
+    ? await import('./rustCore/chatState/chatListUnitClient').then(({ chatStateCall }) =>
+        chatStateCall('projectDecide', { op: 'projectPrivacyOnlySnapshot', input: baseFrame }))
+    : baseFrame;
   return new Promise((resolve, reject) => {
     const finish = (error?: Error, payload?: Record<string, unknown>) => {
       clearTimeout(timer);
@@ -185,10 +193,8 @@ async function requestSnapshot(purpose: 'prepare' | 'send', turnId: string | nul
     const timer = setTimeout(() => finish(new Error('Personal privacy freshness check timed out')), 10_000);
     webSocketService.on('personal_send_context_snapshot_result', handler);
     webSocketService.addEventListener('close', closed);
-    void webSocketService.sendMessage('personal_send_context_snapshot', {
-      request_id: requestId, purpose, turn_id: turnId,
-      ...(knownGeneration ? { known_generation: knownGeneration } : {}),
-    }).catch(() => finish(new Error('Personal privacy freshness request could not be sent')));
+    void webSocketService.sendMessage('personal_send_context_snapshot', frame as Record<string, unknown>)
+      .catch(() => finish(new Error('Personal privacy freshness request could not be sent')));
   });
 }
 

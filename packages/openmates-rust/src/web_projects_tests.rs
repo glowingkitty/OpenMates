@@ -2,6 +2,19 @@
 use crate::web_projects::run_json;
 use serde_json::{Value, json};
 
+#[test]
+fn web_privacy_only_snapshot_retains_original_turn_binding() {
+    let source = serde_json::json!({
+        "request_id": "request", "turn_id": "turn", "purpose": "send", "known_generation": "g"
+    });
+    let wire = run_json("projectPrivacyOnlySnapshot", &source.to_string()).expect("request");
+    let frame: Value = serde_json::from_str(&wire).expect("frame");
+    assert_eq!(frame["omit_project_directory"], true);
+    for field in ["request_id", "turn_id", "purpose", "known_generation"] {
+        assert_eq!(frame[field], source[field]);
+    }
+}
+
 fn vectors() -> Value {
     serde_json::from_str(include_str!("web_projects_ts_vectors.json")).expect("vectors parse")
 }

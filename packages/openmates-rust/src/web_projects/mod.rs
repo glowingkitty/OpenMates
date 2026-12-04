@@ -58,6 +58,7 @@ pub(crate) const OPS: &[&str] = &[
     "projectUploadEmbedType",
     "projectFileHead",
     "projectFocusIntent",
+    "projectPrivacyOnlySnapshot",
     "projectDefaultFocusRead",
     "projectPreparedInventoryMatches",
     "projectReadmeFind",
@@ -136,6 +137,13 @@ pub fn run_json(op: &str, input_json: &str) -> Result<String, String> {
 
 fn dispatch(op: &str, input: &Value) -> Outcome {
     match op {
+        "projectPrivacyOnlySnapshot" => {
+            // Typed browser routing fetches its own directory after local Send.
+            // Voice and native senders continue using their original frames.
+            let mut frame = input.clone();
+            frame["omit_project_directory"] = Value::Bool(true);
+            Ok(frame)
+        }
         "projectRemotePreflight" => remote_access::preflight(input),
         "projectRemoteTransfer" => remote_access::transfer(input),
         "projectIgnoredRead" => remote_access::ignored_read(input),

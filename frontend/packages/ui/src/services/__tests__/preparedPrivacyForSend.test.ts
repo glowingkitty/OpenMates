@@ -4,11 +4,12 @@ import type { PersonalDataEntry, PIIDetectionSettings } from '../../stores/perso
 const mocks = vi.hoisted(() => ({
   connection: {} as object, scope: 'account-a|key-1', session: 'session-a', handlers: new Map<string, (data: any) => void>(),
   listeners: new Map<string, () => void>(), invalidators: [] as Array<() => void>,
-  send: vi.fn(), connect: vi.fn(async () => undefined), checkAuth: vi.fn(async () => false), serializeRead: vi.fn((read: () => Promise<unknown>) => read()), waitMutations: vi.fn(async () => true), decrypt: vi.fn(async (value: string) => value),
+  privacyFrame: vi.fn(), send: vi.fn(), connect: vi.fn(async () => undefined), checkAuth: vi.fn(async () => false), serializeRead: vi.fn((read: () => Promise<unknown>) => read()), waitMutations: vi.fn(async () => true), decrypt: vi.fn(async (value: string) => value),
   store: { subscribe(callback: (value: any) => void) { callback({ user_id: 'account-a', isAuthenticated: true }); return () => {}; } },
   entries: null as unknown as Writable<PersonalDataEntry[]>,
   settings: null as unknown as Writable<PIIDetectionSettings>, pending: false,
 }));
+vi.mock('../rustCore/chatState/chatListUnitClient', () => ({ chatStateCall: mocks.privacyFrame }));
 vi.mock('../workspaceQueryCache', () => ({ getWorkspaceCacheIdentity: () => mocks.scope }));
 vi.mock('../workspaceCacheLifecycle', () => ({ registerWorkspaceCacheClear: (fn: () => void) => mocks.invalidators.push(fn) }));
 vi.mock('../../stores/authState', () => ({ authStore: mocks.store }));
@@ -42,13 +43,36 @@ function full(purpose: string, request: any, generation: string | null = 'genera
     privacy_generation: generation, receipt_id: purpose === 'send' ? 'receipt-a' : null, turn_id: request.turn_id };
 }
 describe('prepared Personal privacy', () => {
-  afterEach(() => { mocks.invalidators.forEach(fn => fn()); vi.useRealTimers(); vi.unstubAllGlobals(); });
+  afterEach(() => { mocks.invalidators.forEach(fn => fn()); vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
   beforeEach(() => { vi.resetModules(); mocks.handlers.clear(); mocks.listeners.clear(); mocks.invalidators.length = 0;
     mocks.pending = false;
     mocks.entries?.set([]);
     mocks.settings?.set({ masterEnabled: true, enhancedEnabled: true, categories: { email: true, phone: true } });
     mocks.scope = 'account-a|key-1'; mocks.session = 'session-a'; mocks.send.mockReset(); mocks.connect.mockClear(); mocks.decrypt.mockImplementation(async (value: string) => value); mocks.decrypt.mockClear(); mocks.waitMutations.mockReset().mockResolvedValue(true); mocks.checkAuth.mockReset().mockResolvedValue(false); mocks.serializeRead.mockClear(); });
 
+
+  // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.prepared-privacy
+  it('opts out of the directory only when supported and keeps the fresh turn receipt', async () => {
+    vi.stubEnv('VITE_OPENMATES_RUST_CORE', '1');
+    const service = await import('../preparedPrivacyForSend');
+    mocks.privacyFrame.mockImplementation(async (_op: string, value: { input: Record<string, unknown> }) => ({
+      ...value.input, omit_project_directory: true,
+    }));
+    mocks.send.mockImplementation(async (_type: string, request: Record<string, unknown>) =>
+      mocks.handlers.get('personal_send_context_snapshot_result')!(full('send', request)));
+    mocks.handlers.get('server_capabilities')!({
+      capabilities: ['personal_send_context_snapshot_v2', 'personal_privacy_only_snapshot_v1'],
+    });
+    const receipt = await service.freshPersonalPrivacyForSend('turn-a');
+    expect(receipt).toMatchObject({ turnId: 'turn-a', receiptId: 'receipt-a' });
+    expect(mocks.send).toHaveBeenLastCalledWith('personal_send_context_snapshot',
+      expect.objectContaining({ turn_id: 'turn-a', omit_project_directory: true }));
+
+    mocks.handlers.get('server_capabilities')!({ capabilities: ['personal_send_context_snapshot_v2'] });
+    await service.freshPersonalPrivacyForSend('turn-b');
+    expect(mocks.send.mock.lastCall?.[1]).toMatchObject({ turn_id: 'turn-b' });
+    expect(mocks.send.mock.lastCall?.[1]).not.toHaveProperty('omit_project_directory');
+  });
 
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,ai-model-routing.preprocessing.prepared-privacy
   it('decrypts the enhanced opt-out while retaining the complete basic policy', async () => {
