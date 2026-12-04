@@ -103,13 +103,14 @@ MAC_STARTUP_BENCHMARK_SPECS = {
     spec.replace("OpenMatesUITests/", "OpenMatesMacUITests/", 1)
     for spec in STARTUP_BENCHMARK_SPECS
 }
+REALISTIC_CHAT_OPEN_BENCHMARK = "OpenMatesUITests/RealisticChatOpenBenchUITests"
 PERSONAL_CREDENTIAL_KEYS = tuple(
     f"OPENMATES_PERSONAL_TEST_ACOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
 )
 DEV_CREDENTIAL_KEYS = tuple(
     f"OPENMATES_TEST_ACCOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
 )
-# Release optimisation for the private startup benchmark (the Release defaults).
+# Release optimisation for the Apple performance benchmarks (the Release defaults).
 OPTIMIZED_BENCHMARK_SETTINGS = (
     "SWIFT_OPTIMIZATION_LEVEL=-O",
     "SWIFT_COMPILATION_MODE=wholemodule",
@@ -346,6 +347,10 @@ def xcode_plan(
     build_only = mode == "apple-build"
     only = [] if build_only else [UNIT_TARGET] if specs == [ALL] else specs
     startup_platform = startup_benchmark_platform(specs) if benchmark and mode == "apple-ui" else None
+    realistic_chat_open = mode == "apple-ui" and any(
+        spec == REALISTIC_CHAT_OPEN_BENCHMARK or spec.startswith(f"{REALISTIC_CHAT_OPEN_BENCHMARK}/")
+        for spec in only
+    )
     mac_startup = startup_platform == "macOS"
     allowance = STARTUP_TEST_ALLOWANCE_SECONDS if startup_platform else TEST_ALLOWANCE_SECONDS
     watch = mode == "apple-ui" and is_watch_ui(specs)
@@ -389,7 +394,7 @@ def xcode_plan(
     # fixtures seed the core's cached chat list). They are always set together; a Release build
     # with the condition fails to compile. The core and TestFlight lanes never set either.
     settings += [TEST_SUPPORT_SETTING, TEST_SUPPORT_SWIFT_FLAGS]
-    if startup_platform:
+    if startup_platform or realistic_chat_open:
         # Timings must reflect shipped code: the Release optimizer on the Debug
         # configuration that still compiles the benchmark's timing probes.
         settings += list(OPTIMIZED_BENCHMARK_SETTINGS)

@@ -409,12 +409,18 @@ def test_apple_build_compiles_macos_even_when_the_ios_build_fails(tmp_path, monk
     assert errors == ["apple/A.swift:1:2: error: ios only", "apple/B.swift:3:4: error: mac only"]
 
 
-def test_only_private_startup_builds_with_the_release_optimizer():
+def test_apple_performance_benchmarks_build_with_the_release_optimizer():
     for specs in (sorted(ci_apple.STARTUP_BENCHMARK_SPECS), sorted(ci_apple.MAC_STARTUP_BENCHMARK_SPECS)):
         build = ci_apple.xcode_plan("apple-ui", Path("/out"), specs, benchmark=True)[2][1]
         assert all(setting in build for setting in ci_apple.OPTIMIZED_BENCHMARK_SETTINGS)
-    ordinary = ci_apple.xcode_plan("apple-ui", Path("/out"), ["OpenMatesUITests/A/testB"])[2][1]
+    bench = ci_apple.REALISTIC_CHAT_OPEN_BENCHMARK
+    for spec in (bench, f"{bench}/testRealisticChatsOpenFromSidebarUnderOneSecondWithoutPopInAndScrollSmoothly"):
+        build = ci_apple.xcode_plan("apple-ui", Path("/out"), [spec])[2][1]
+        assert all(setting in build for setting in ci_apple.OPTIMIZED_BENCHMARK_SETTINGS)
+    ordinary_spec = ["OpenMatesUITests/A/testB"]
+    ordinary = ci_apple.xcode_plan("apple-ui", Path("/out"), ordinary_spec)[2][1]
     assert not any(setting in ordinary for setting in ci_apple.OPTIMIZED_BENCHMARK_SETTINGS)
+    assert ci_apple.build_identity("apple-ui", [bench]) != ci_apple.build_identity("apple-ui", ordinary_spec)
 
 
 def test_benchmark_collects_the_apps_own_main_thread_samples(tmp_path):
