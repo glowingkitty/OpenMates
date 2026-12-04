@@ -820,3 +820,56 @@ fn project_preview_only_projects_the_exact_clean_head_and_never_adopts_it() {
     frame["operation_id"] = json!("preview-4");
     assert!(session.on_project_preview(true, &frame, 12_019).is_empty());
 }
+
+#[test]
+fn project_preview_outcome_names_the_gate_that_decided() {
+    use super::project_preview::PreviewGate;
+    use super::stored_form::stored_with_text;
+    use crate::crypto::server_fields;
+
+    let peer = create(LiveItemKind::Code, "let original = true;\n");
+    let (mut session, _) = connected_session(LiveItemKind::Code);
+    session
+        .on_frame(
+            "live_item_state",
+            &state("edit", Some(&snapshot_of(&peer)), &[]),
+            0,
+        )
+        .unwrap();
+    session.set_base_version(ID, Some(3));
+    let content =
+        stored_with_text(LiveItemKind::Code, &json!({}), "let edited = true;\n", 4).unwrap();
+    let frame = json!({
+        "embed_id": ID, "operation_id": "gate-1", "base_revision": 3, "proposed_revision": 4,
+        "encrypted_content": server_fields::encrypt_text(&content, &KEY, &[]).unwrap(),
+    });
+    let gate = |session: &mut LiveSession, frame: &Value| {
+        session.project_preview_outcome(true, frame, 10).1.as_str()
+    };
+
+    let mut wrong = frame.clone();
+    wrong["proposed_revision"] = json!(9);
+    assert_eq!(gate(&mut session, &wrong), "wrong_revision");
+    let mut stale = frame.clone();
+    stale["base_revision"] = json!(2);
+    stale["proposed_revision"] = json!(3);
+    assert_eq!(gate(&mut session, &stale), "base_mismatch");
+    session.slots.get_mut(ID).unwrap().can_edit = Some(false);
+    assert_eq!(gate(&mut session, &frame), "read_only");
+    session.slots.get_mut(ID).unwrap().can_edit = Some(true);
+    session.set_connected(false);
+    assert_eq!(gate(&mut session, &frame), "not_connected");
+    session.set_connected(true);
+    // A reconnect resubscribes; until the server's state frame answers, no preview applies.
+    assert_eq!(gate(&mut session, &frame), "not_subscribed");
+    session
+        .on_frame(
+            "live_item_state",
+            &state("edit", Some(&snapshot_of(&peer)), &[]),
+            11,
+        )
+        .unwrap();
+    session.set_base_version(ID, Some(3));
+    assert_eq!(gate(&mut session, &frame), PreviewGate::Accepted.as_str());
+    assert_eq!(gate(&mut session, &frame), "duplicate");
+}

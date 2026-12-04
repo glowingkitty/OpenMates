@@ -19,6 +19,7 @@ import { collectMemoryCatalogForSend, collectProjectSendContextDetails, observeS
  * See docs/architecture/ for the dual-phase encryption architecture.
  */
 import { recordSendPreparationPhase, type ChatSynchronizationService } from "./chatSyncService";
+import { takePrewarmedReceipt } from "./sendPrivacyPrewarm";
 import { reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from "./earlyProjectRoutingForSend";
 import { getAssistantSpeechPreference, hasAssistantSpeechPreferenceIntent, setAssistantSpeechPreference } from "./assistantSpeechPreference";
 import { chatDB } from "./db";
@@ -1829,7 +1830,14 @@ export async function sendNewMessageImpl(
 			retainedJournal = !!(await readPendingMessageJournal(
 				message.chat_id, message.message_id, MESSAGE_TURN_PREFLIGHT_FIELD,
 			));
-			if (!retainedJournal && personalTurn.predecessor === null && (chat?.messages_v ?? 0) > 1) {
+			const mayRecoverReplies = !retainedJournal && personalTurn.predecessor === null && (chat?.messages_v ?? 0) > 1;
+			// The Rust core proves from its reply-settled marker that no completed reply
+			// can be missing locally; only then the discovery round trip is skipped.
+			const replyRecoverySkipped = mayRecoverReplies && sendWorkspaceIdentity !== null
+				&& await (await import('./rustCore/send/rustReplySettled')).maySkipReplyRecovery(
+					message.chat_id, sendWorkspaceIdentity, chat?.messages_v ?? 0);
+			if (replyRecoverySkipped) recordSendPreparationPhase('personal_reply_recovery_skipped');
+			if (mayRecoverReplies && !replyRecoverySkipped) {
 				voiceDiagnostics.enter('reply_discovery');
 				recordSendPreparationPhase('personal_reply_recovery_begin');
 				const { recoverCompletedRepliesBeforeSend } = await import('./chatSyncServiceHandlersRecovery');
@@ -1880,6 +1888,8 @@ export async function sendNewMessageImpl(
 				recordSendPreparationPhase('project_privacy_prepare_reused');
 				return early;
 			}
+			const prewarmed = await takePrewarmedReceipt(recordSendPreparationPhase);
+			if (prewarmed) return prewarmed;
 			return freshPersonalPrivacyForSend(generateUUID());
 		};
 		[privacyReceipt] = await Promise.all([

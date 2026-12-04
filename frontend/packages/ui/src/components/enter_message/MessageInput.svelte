@@ -115,7 +115,8 @@
     import VoiceCallLiveTranscript from './VoiceCallLiveTranscript.svelte';
 
     // Handlers
-    import { handleSend, prepareQueuedMessageRevision, detectUrlsInText } from './handlers/sendHandlers';
+    import { handleSend, prepareQueuedMessageRevision, detectUrlsInText, prewarmEnhancedPrivacyScan } from './handlers/sendHandlers';
+    import { composerTextPresence } from '../../services/sendPrivacyPrewarm';
     import type { Message } from '../../types/chat';
     import { shouldAwaitAITaskStart } from './handlers/sendClassification';
     import MentionDropdown from './MentionDropdown.svelte';
@@ -3699,6 +3700,17 @@
             lastDirectEditOwner.teamId === get(activeTeamId);
     }
 
+    // Ready the privacy receipt and local PII scan before Send (decisions live in Rust).
+    let prewarmScanTimer: ReturnType<typeof setTimeout> | null = null;
+    function prewarmSendPrivacy(editor: Editor, hasText: boolean) {
+        composerTextPresence(hasText);
+        if (prewarmScanTimer) clearTimeout(prewarmScanTimer);
+        prewarmScanTimer = hasText ? setTimeout(() => {
+            prewarmScanTimer = null;
+            prewarmEnhancedPrivacyScan(editor.getJSON(), new Set(piiExclusions));
+        }, 400) : null;
+    }
+
     function handleEditorUpdate({ editor, transaction }: { editor: Editor; transaction: Transaction }) {
         if (transaction.docChanged) deferUserDraftEditDuringRestore(editor);
         // --- Text-change guard ---
@@ -3713,6 +3725,7 @@
         const currentText = editor.getText();
         const textActuallyChanged = currentText !== lastEditorUpdateText;
         if (textActuallyChanged && currentText.trim()) dismissGhostSuggestion();
+        if (textActuallyChanged) prewarmSendPrivacy(editor, currentText.trim().length > 0);
 
         updateAutoConvertedPasteCandidateVisibility(editor);
         

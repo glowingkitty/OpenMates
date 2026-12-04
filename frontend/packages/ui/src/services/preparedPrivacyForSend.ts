@@ -260,6 +260,17 @@ export function canReuseEarlyPersonalPrivacyReceipt(receipt: PrivacySendReceipt)
     && receipt.connection !== null && receipt.connection === webSocketService.getConnectionForSend();
 }
 
+/** Facts for the Rust prewarm decision (send_privacy_prewarm.rs); no policy lives here. */
+export function privacyReceiptFacts(receipt: PrivacySendReceipt) {
+  return {
+    ageMs: Math.max(0, Date.now() - receipt.checkedAt), hasReceiptId: receipt.receiptId !== null,
+    alreadyConsumed: false, authCurrent: receipt.authEpoch === authRejectionEpoch,
+    scopeCurrent: scope() === receipt.scope, mutationCurrent: receipt.mutation === mutationEpoch,
+    noPendingMutations: !personalDataStore.hasPendingPrivacyMutations(),
+    connectionCurrent: receipt.connection !== null && receipt.connection === webSocketService.getConnectionForSend(),
+  };
+}
+
 /** Every Send checks fresh server authority before any filtered text leaves. */
 export async function freshPersonalPrivacyForSend(turnId: string): Promise<PrivacySendReceipt> {
   installMutationObservers();

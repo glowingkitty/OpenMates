@@ -8,6 +8,8 @@ but processing does not wait for the client to receive it and send another frame
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import time
 import logging
 import re
 from dataclasses import dataclass
@@ -137,6 +139,7 @@ async def handle_chat_turn_admit(
     schedule_context_dispatch: Callable[[ContextAdmissionLane], None] | None = None,
     on_durable_admission: Callable[[], None] | None = None,
 ) -> None:
+    admit_started = time.perf_counter()
     request = payload.get("inference_request")
     message = request.get("message") if isinstance(request, dict) else None
     explicit_project = None
@@ -287,6 +290,9 @@ async def handle_chat_turn_admit(
         allow_atomic_first_personal=True,
         server_queued_after_task_id=queued_after_task_id,
     )
+    logger.info("Chat turn admit stage=preflight_ack_sent ms=%.1f turn_hash=%s",
+                (time.perf_counter() - admit_started) * 1000,
+                hashlib.sha256(str(payload.get("turn_id")).encode()).hexdigest()[:16])
     if not acknowledgement or not acknowledgement.get("preflight_id"):
         return
 

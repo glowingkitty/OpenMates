@@ -580,6 +580,20 @@ def _without_optional_project_edit_formatting(
     return system_prompt
 
 
+def _project_edit_cache_prefix(
+    system_prompt: str, stable_prefix_parts: list[str], base_instructions: dict[str, Any],
+) -> str:
+    """Stable cacheable prefix of a trimmed Project-edit prompt, or "" if it is not one.
+
+    The edit trim removes optional sections from inside the stable prefix, so the
+    untrimmed prefix no longer matches. Recompute it from the retained stable
+    parts; the time-dependent clock and other per-turn text stay after it.
+    """
+    _, retained = _without_optional_fact_format_sections([], stable_prefix_parts, base_instructions)
+    prefix = "\n\n".join(filter(None, retained))
+    return prefix if prefix and system_prompt.startswith(prefix) else ""
+
+
 def _trusted_focus_override(overrides: UserOverrides | None, focus_id: str) -> bool:
     if overrides and overrides.plan_requested and focus_id in PLANNER_FOCUS_IDS:
         return True  # @plan is explicit consent for whichever planner preprocessing resolved.
@@ -7941,7 +7955,11 @@ async def handle_main_processing(
                     iteration_system_prompt += "\n\n" + COMPOSER_FOLLOWUP_OUTPUT_REMINDER
                 iteration_cache_prefix = cacheable_system_prefix
                 if edit_prompt_trimmed and not iteration_system_prompt.startswith(iteration_cache_prefix):
-                    iteration_cache_prefix = ""
+                    # Keep the stable prefix cacheable: without it the per-minute
+                    # clock sits before every message breakpoint and nothing is read.
+                    iteration_cache_prefix = _project_edit_cache_prefix(
+                        iteration_system_prompt, stable_prefix_parts, base_instructions,
+                    )
                 native_prepared_context = None
                 reservation_system_prompt = iteration_system_prompt
                 reservation_history = current_message_history

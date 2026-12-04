@@ -9,9 +9,13 @@
 pub mod deferred_delete;
 pub mod outbox_order;
 pub mod outbox_receipt;
+pub mod reply_settled;
 pub mod routing_restrictions;
+pub mod send_privacy_prewarm;
 pub mod turn_outcome;
 
+#[cfg(test)]
+mod reply_settled_tests;
 #[cfg(test)]
 mod tests;
 

@@ -15,6 +15,7 @@ import { forgetPreparedChatForSend } from "../../../services/preparedChatForSend
 import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend } from "../../../services/earlyProjectRoutingForSend";
 import { createSendClaimSet, createSendStepTrail, discardEmptyClaimedChatsAfterFailedSend } from "../../../services/drafts/draftSendClaims";
 import { incognitoMode } from "../../../stores/incognitoModeStore";
+import { registerPrewarmedScan, takePrewarmedScan } from "../../../services/sendPrivacyPrewarm";
 import { chatSyncService, recordSendPreparationPhase } from "../../../services/chatSyncService"; // Import chatSyncService
 import { failPersonalChatTurn, reservePersonalChatTurn, type PersonalChatTurn } from "../../../services/personalChatTurnBarrier";
 import type { Chat, Message, PIIMapping } from "../../../types/chat"; // Import Message type
@@ -501,6 +502,9 @@ function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActiv
     options,
     mappings: mappingSnapshot,
     failureNotificationId: undefined as string | undefined,
+    /** Everything the scan result depends on besides the text (compared by Rust). */
+    policy: JSON.stringify([settingsFingerprint, [...options.excludedIds ?? []].sort(), mappingSnapshot,
+      enhanced, supported, enhancementReady, team.teamId, team.epoch, userId]),
     uniqueMatches(matches: PIIMatch[]): PIIMatch[] {
       return matches.map((match) => {
         let placeholder = match.placeholder;
@@ -542,6 +546,18 @@ function failEnhancedPrivacyScan(privacy: SendPrivacySnapshot): never {
   // SDK failures can contain input text. Only a fixed local message leaves this boundary.
   const notificationId = privacy.failureNotificationId ?? notificationStore.error(get(text)("enter_message.pii.enhanced_scan_failed"));
   throw new PrivacyScanFailedError(notificationId);
+}
+
+/** Scan the composer text while the user types, under the policy a click would capture. */
+export function prewarmEnhancedPrivacyScan(editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0], exclusions: ReadonlySet<string>): void {
+  if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return;
+  const markdown = tipTapToCanonicalMarkdown(editorJson).replace(/^\n+/, "");
+  if (!markdown || markdown.length > WEB_PII_MAX_ENHANCED_CHARS) return;
+  const snapshot = captureSendPrivacy(exclusions);
+  if (!snapshot.supported || !snapshot.enhanced || !snapshot.enabled) return;
+  const result = redactTextForSend(markdown, snapshot, false)
+    .then(value => ({ result: value }), error => ({ error }));
+  registerPrewarmedScan({ text: markdown, policy: snapshot.policy, result });
 }
 
 async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot, reportFailure = true) {
@@ -1063,8 +1079,14 @@ export async function handleSend(
     privacyAtClick.assertCurrent();
     const snapshot = captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set(), privacyAtClick.mappings);
     recordSendPreparationPhase('message_privacy_early_begin');
-    return redactTextForSend(earlyScanInput, snapshot, false)
-      .then(result => ({ result }), error => ({ error }))
+    const fresh = () => redactTextForSend(earlyScanInput, snapshot, false)
+      .then(result => ({ result }), error => ({ error }));
+    type EarlyScan = Awaited<ReturnType<typeof fresh>>;
+    return takePrewarmedScan<EarlyScan>(earlyScanInput, snapshot.policy)
+      .then(prewarmed => {
+        recordSendPreparationPhase(prewarmed ? 'privacy_scan_prewarm_reused' : 'privacy_scan_prewarm_missed');
+        return prewarmed ?? fresh();
+      })
       .finally(() => recordSendPreparationPhase('message_privacy_early_settled'));
   })();
 

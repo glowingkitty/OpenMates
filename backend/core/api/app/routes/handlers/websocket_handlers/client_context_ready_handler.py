@@ -1,6 +1,8 @@
 """First-party authenticated context delivery; admission is the authority source."""
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any
 
 from backend.core.api.app.services.client_context_continuation import (
@@ -8,10 +10,14 @@ from backend.core.api.app.services.client_context_continuation import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 async def handle_client_context_ready(
     *, manager: Any, cache_service: Any, directus_service: Any, encryption_service: Any,
     user_id: str, device_fingerprint_hash: str, payload: dict,
 ) -> None:
+    started = time.perf_counter()
     allowed = {"chat_id", "turn_id", "message_id", "request_id", "team_id", "phase", "context"}
     status = "rejected"
     if isinstance(payload, dict) and not set(payload) - allowed:
@@ -29,10 +35,16 @@ async def handle_client_context_ready(
             # No private payload/error detail is reflected or logged.
             status = "rejected"
     payload = payload if isinstance(payload, dict) else {}
+    processed = time.perf_counter()
     await manager.send_personal_message(
         {"type": "chat_turn_context_ack", "payload": {
             key: payload.get(key) for key in ("chat_id", "turn_id", "message_id", "request_id", "phase")
         } | {"status": status}}, user_id, device_fingerprint_hash,
+    )
+    logger.info(
+        "Client context ack stage=sent process_ms=%.0f send_ms=%.0f status=%s phase=%s",
+        (processed - started) * 1000, (time.perf_counter() - processed) * 1000,
+        status, payload.get("phase") if payload.get("phase") in {"routing", "details"} else "other",
     )
 
 

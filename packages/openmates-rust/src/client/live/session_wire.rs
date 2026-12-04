@@ -98,6 +98,14 @@ pub fn action_event(action: &Action) -> Option<(&'static str, Value)> {
             "liveProjectPreview",
             json!({"itemId": item_id, "operationId": operation_id, "text": text, "status": status}),
         ),
+        Action::Emit(Event::ProjectPreviewGate {
+            item_id,
+            operation_id,
+            reason,
+        }) => (
+            "liveProjectPreviewGate",
+            json!({"itemId": item_id, "operationId": operation_id, "reason": reason}),
+        ),
         Action::Emit(Event::VersionWritten {
             item_id,
             version,

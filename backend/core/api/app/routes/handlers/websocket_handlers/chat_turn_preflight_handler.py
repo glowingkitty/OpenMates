@@ -9,11 +9,13 @@ returns a committed acknowledgement.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
 import logging
 import os
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -362,10 +364,32 @@ async def prepare_chat_turn(
                 return result
         logger.info("Chat preflight phase=cutover_started turn=%s", turn_id[:8])
         recovery_service = ChatRecoveryService(directus_service)
-        cutover_state = await recovery_service.execute(
-            "get_cutover_state",
-            {"protocol_version": 1},
+        # The chat-row lookup depends only on chat_id, so it overlaps the epoch
+        # read instead of following it. Both are read-only; authorization below
+        # still uses their results exactly as before.
+        first_personal_lookup_skipped = (
+            payload.get("team_id") is None
+            and type(payload.get("expected_messages_v")) is int
+            and payload["expected_messages_v"] == 0
+            and isinstance(payload.get("encrypted_chat_metadata"), dict)
+            and isinstance(payload.get("inference_request"), dict)
+            and isinstance(payload["inference_request"].get("message"), dict)
+            and payload["inference_request"]["message"].get("role") == "user"
         )
+        cutover_started = time.perf_counter()
+        if first_personal_lookup_skipped:
+            cutover_state = await recovery_service.execute(
+                "get_cutover_state",
+                {"protocol_version": 1},
+            )
+            prefetched_chat = None
+        else:
+            cutover_state, prefetched_chat = await asyncio.gather(
+                recovery_service.execute("get_cutover_state", {"protocol_version": 1}),
+                directus_service.chat.get_chat_metadata(str(payload["chat_id"]), admin_required=True),
+            )
+        logger.info("Chat preflight stage=cutover_and_chat_read ms=%.1f turn=%s",
+                    (time.perf_counter() - cutover_started) * 1000, turn_id[:8])
         logger.info(
             "Chat preflight phase=cutover_completed turn=%s epoch=%s",
             turn_id[:8],
@@ -387,12 +411,7 @@ async def prepare_chat_turn(
             and isinstance(inference_request_payload.get("message"), dict)
             and inference_request_payload["message"].get("role") == "user"
         )
-        existing_chat = (
-            None if first_personal_metadata_candidate
-            else await directus_service.chat.get_chat_metadata(
-                str(payload["chat_id"]), admin_required=True,
-            )
-        )
+        existing_chat = None if first_personal_metadata_candidate else prefetched_chat
         direct_turn = is_direct_chat(existing_chat)
         if direct_turn:
             try:

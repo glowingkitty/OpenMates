@@ -3468,6 +3468,12 @@ async def _deliver_metadata_event(manager, user_id, event_name, payload, recover
 
 
 # Authentication logic is now in auth_ws.py
+def _turn_hash(payload: object) -> str:
+    """Content-free turn correlation used only in timing logs."""
+    turn_id = payload.get("turn_id") if isinstance(payload, dict) else None
+    return hashlib.sha256(str(turn_id).encode()).hexdigest()[:16]
+
+
 @router.websocket("")
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -3800,6 +3806,7 @@ async def websocket_endpoint(
                 )
                 if not still_admitting:
                     active_context_lane = None
+            frame_received_at = time.perf_counter()
             try:
                 volatile_session_live = await refresh_volatile_ai_live_session(
                     cache_service, volatile_session_nonce, user_id,
@@ -3820,6 +3827,9 @@ async def websocket_endpoint(
 
             message_type = data.get("type")
             payload = data.get("payload", {})
+            if message_type in {"chat_turn_admit", "chat_turn_context_ready"}:
+                logger.info("Chat turn frame stage=session_refresh type=%s ms=%.1f", message_type,
+                            (time.perf_counter() - frame_received_at) * 1000)
             if presence_legacy_apple and message_type != "native_client_lifecycle":
                 await refresh_legacy_apple_presence_on_message(
                     cache_service, user_id, presence_connection_id, presence_foreground,
@@ -3988,6 +3998,8 @@ async def websocket_endpoint(
                     schedule_context_dispatch=schedule_context_dispatch,
                     on_durable_admission=lambda: personal_privacy_socket_state.mark_admitted(payload),
                 )
+                logger.info("Chat turn frame stage=admit_handler_done ms=%.1f turn_hash=%s",
+                            (time.perf_counter() - frame_received_at) * 1000, _turn_hash(payload))
 
             elif message_type == "chat_turn_context_ready":
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_ready
@@ -3998,6 +4010,8 @@ async def websocket_endpoint(
                     user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
                     payload=payload,
                 )
+                logger.info("Chat turn frame stage=context_handler_done ms=%.1f turn_hash=%s",
+                            (time.perf_counter() - frame_received_at) * 1000, _turn_hash(payload))
 
             elif message_type == "chat_turn_context_failed":
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_failed

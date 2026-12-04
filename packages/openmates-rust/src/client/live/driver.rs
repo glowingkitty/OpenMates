@@ -7,6 +7,7 @@
 use super::LiveError;
 use super::LiveItemKind;
 use super::engine::SealedUpdate;
+use super::project_preview::PreviewGate;
 use super::session::LiveSession;
 use super::session_types::{Action, CheckpointRequest, CheckpointResult, Event, Status};
 use serde_json::Value;
@@ -440,22 +441,34 @@ impl<I: LiveIo> LiveDriver<I> {
             message_type,
             "embed_assistant_project_preview" | "embed_assistant_project_preview_resolved"
         ) {
+            let opening = message_type == "embed_assistant_project_preview";
             let item = payload["embed_id"].as_str();
             let project = payload["project_id"]
                 .as_str()
                 .filter(|value| !value.is_empty());
-            if item
-                .and_then(|id| self.io.opened_project(id))
-                .zip(project)
-                .is_none_or(|(opened, claimed)| opened != claimed)
-            {
-                return Ok(Some(Vec::new()));
+            let opened = item.and_then(|id| self.io.opened_project(id));
+            let gate = match (opened, project) {
+                (None, _) => Some(PreviewGate::NoOpenProject),
+                (Some(opened), Some(claimed)) if opened == claimed => None,
+                _ => Some(PreviewGate::ProjectMismatch),
+            };
+            let (mut events, gate) = match gate {
+                Some(gate) => (Vec::new(), gate),
+                None => self
+                    .session
+                    .project_preview_outcome(opening, payload, now_ms),
+            };
+            if opening && gate != PreviewGate::Accepted {
+                events.push(Event::ProjectPreviewGate {
+                    item_id: item.unwrap_or_default().to_owned(),
+                    operation_id: payload["operation_id"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    reason: gate.as_str(),
+                });
             }
-            return Ok(Some(self.session.on_project_preview(
-                message_type == "embed_assistant_project_preview",
-                payload,
-                now_ms,
-            )));
+            return Ok(Some(events));
         }
         if message_type == "embed_assistant_project_commit" {
             let Some((item, project, operation, revision)) = payload["embed_id"]

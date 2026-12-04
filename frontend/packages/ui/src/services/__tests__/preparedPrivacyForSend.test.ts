@@ -64,7 +64,13 @@ describe('prepared Personal privacy', () => {
     expect(service.canReuseEarlyPersonalPrivacyReceipt(receipt!)).toBe(true);
     expect(service.canReuseEarlyPersonalPrivacyReceipt({ ...receipt!, checkedAt: Date.now() - 25_000 })).toBe(false);
     expect(service.canReuseEarlyPersonalPrivacyReceipt({ ...receipt!, connection: {} })).toBe(false);
+    expect(service.privacyReceiptFacts(receipt!)).toMatchObject({
+      hasReceiptId: true, alreadyConsumed: false, authCurrent: true, scopeCurrent: true,
+      mutationCurrent: true, noPendingMutations: true, connectionCurrent: true,
+    });
+    expect(service.privacyReceiptFacts({ ...receipt!, connection: {} }).connectionCurrent).toBe(false);
     service.invalidatePreparedPrivacy();
+    expect(service.privacyReceiptFacts(receipt!).mutationCurrent).toBe(false);
     expect(service.canReuseEarlyPersonalPrivacyReceipt(receipt!)).toBe(false);
   });
 
@@ -315,7 +321,7 @@ describe('prepared Personal privacy', () => {
     release!();
     await new Promise(resolve => setTimeout(resolve, 0));
     await service.freshPersonalPrivacyForSend('turn-next');
-    expect(mocks.send.mock.calls.at(-1)![1].known_generation).toBe('new-generation');
+    expect(mocks.send.mock.lastCall![1].known_generation).toBe('new-generation');
   });
 
   // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.prepared-privacy
@@ -329,10 +335,10 @@ describe('prepared Personal privacy', () => {
     service.warmPersonalPrivacyForSend();
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000 + 1);
     await service.freshPersonalPrivacyForSend('turn-b');
-    expect(mocks.send.mock.calls.at(-1)![1].known_generation).toBe('generation-a');
+    expect(mocks.send.mock.lastCall![1].known_generation).toBe('generation-a');
     await vi.advanceTimersByTimeAsync(2 * 60 * 60 * 1000 + 1);
     await service.freshPersonalPrivacyForSend('turn-c');
-    expect(mocks.send.mock.calls.at(-1)![1].known_generation).toBeUndefined();
+    expect(mocks.send.mock.lastCall![1].known_generation).toBeUndefined();
   });
 
   // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.prepared-privacy
@@ -349,7 +355,7 @@ describe('prepared Personal privacy', () => {
     mocks.scope = 'account-a|key-2';
     expect(() => service.filterWithFreshPersonalPrivacy('Secret Orchard', receipt)).toThrow('owner');
     await service.freshPersonalPrivacyForSend('turn-b');
-    expect(mocks.send.mock.calls.at(-1)![1].known_generation).toBeUndefined();
+    expect(mocks.send.mock.lastCall![1].known_generation).toBeUndefined();
   });
 
   // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.prepared-privacy
@@ -394,7 +400,7 @@ describe('prepared Personal privacy', () => {
     expect(mocks.send).toHaveBeenCalledOnce();
     mocks.handlers.get('server_capabilities')!({ capabilities: ['personal_send_context_snapshot_v2'] });
     await service.freshPersonalPrivacyForSend('user-retry');
-    expect(mocks.send.mock.calls.at(-1)![1].known_generation).toBeUndefined();
+    expect(mocks.send.mock.lastCall![1].known_generation).toBeUndefined();
   });
 
   // contract-test: direct surface=gui.web assertions=ai-model-routing.preprocessing.prepared-privacy,auth.session.lifecycle

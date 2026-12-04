@@ -682,3 +682,35 @@ async def test_invalid_plaintext_remains_fail_closed_without_hydration(setup, pl
     assert request.client_context_pending is True
     assert not hasattr(request, 'project_focus_candidates')
     assert not getattr(request, '_client_context_routing_loaded', False)
+
+
+# contract-test: supporting surface=gui.web assertions=ai-model-routing.preprocessing.early-resolution
+@pytest.mark.asyncio
+async def test_vault_checks_overlap_and_failed_check_persists_nothing(setup):
+    cache, redis, vault, scope = setup
+    await context.register_client_context(cache_service=cache, encryption_service=vault,
+        device_fingerprint_hash='device', **scope)
+    running = peak = 0
+    plain_encrypt, plain_decrypt = vault.encrypt_with_user_key, vault.decrypt_with_user_key
+
+    async def tracked(call, *args):
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0.01)
+        try:
+            return await call(*args)
+        finally:
+            running -= 1
+
+    vault.encrypt_with_user_key = lambda *args: tracked(plain_encrypt, *args)
+    vault.decrypt_with_user_key = lambda *args: tracked(plain_decrypt, *args)
+    routing = {'project_focus_candidates': [{'project_id': 'project', 'name': 'Name'}]}
+    assert await context.receive_client_context(cache_service=cache, encryption_service=vault,
+        device_fingerprint_hash='device', phase='routing', context=routing, **scope) == 'accepted'
+    assert peak >= 2
+    before = dict(redis.values)
+    with pytest.raises(context.ClientContextUnavailable):
+        await context.receive_client_context(cache_service=cache, encryption_service=vault,
+            device_fingerprint_hash='other-device', phase='details', context={}, **scope)
+    assert redis.values == before

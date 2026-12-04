@@ -160,26 +160,34 @@ async def _apply_item_transaction(handle, rev, path, kind, transaction, result, 
                         project_id=project_id, operation_id=op_id, kind=kind, tell_daemon=False)
 
 
-def _preview_frame(payload: dict) -> dict | None:
-    """Project only a bounded ciphertext head from an authorized update."""
+def _preview_frame(payload: dict) -> tuple[dict | None, str]:
+    """Project only a bounded ciphertext head; the reason names the gate (content-free)."""
     head = payload.get("head")
-    encrypted = head.get("encrypted_content") if isinstance(head, dict) else None
+    if not isinstance(head, dict) or not isinstance(head.get("encrypted_content"), str):
+        return None, "no_head_ciphertext"
+    encrypted = head["encrypted_content"]
     revision = payload.get("expected_revision")
-    if (type(revision) is not int or revision < 1 or not isinstance(encrypted, str)
-            or len(encrypted) > MAX_PREVIEW_CIPHERTEXT_CHARS):
-        return None
+    if type(revision) is not int or revision < 1:
+        return None, "bad_revision"
+    if len(encrypted) > MAX_PREVIEW_CIPHERTEXT_CHARS:
+        return None, "too_big"
     try:
         # A Personal revision carries the existing AES-GCM combined ciphertext.
         # Keep malformed values away from an editor even when the commit rejects them.
         if len(base64.b64decode(encrypted, validate=True)) <= 28:
-            return None
+            return None, "ciphertext_too_short"
     except (ValueError, binascii.Error):
-        return None
+        return None, "bad_base64"
     return {
         "embed_id": payload["embed_id"], "project_id": payload["project_id"],
         "operation_id": payload["operation_id"], "base_revision": revision,
         "proposed_revision": revision + 1, "encrypted_content": encrypted,
-    }
+    }, "emitted"
+
+
+def _log_preview(trace_id: str, outcome: str) -> None:
+    """One content-free line per preview decision: no text, keys or ciphertext."""
+    logger.info("[project_edit] trace=%s preview=%s", trace_id, outcome)
 
 
 async def _publish_preview(cache_service: Any, user_id: str, event: str, payload: dict) -> None:
@@ -243,13 +251,22 @@ async def _commit_one(handle, rev, path, embed_id, kind, transaction, result, *,
             config = ConfigManager() if kind == "update" else None
             live_edit = config is not None and live_collaboration_enabled(config)
             preview = None
-            if live_edit:
+            if not live_edit:
+                _log_preview(op_id, "skipped:not_live_edit")
+            else:
                 await publish_project_editor_event(cache_service, user_id, "embed_assistant_editing", {
                     "embed_id": embed_id, "scope": [], "mate_name": "Assistant",
                 })
                 flags = config.get_backend_config().get("feature_flags") or {}
-                if not team_id and not merged and flags.get("project_pending_save_preview") is True:
-                    preview = _preview_frame(payload)
+                if team_id:
+                    _log_preview(op_id, "skipped:team_project")
+                elif merged:
+                    _log_preview(op_id, "skipped:merged")
+                elif flags.get("project_pending_save_preview") is not True:
+                    _log_preview(op_id, "skipped:flag_off")
+                else:
+                    preview, reason = _preview_frame(payload)
+                    _log_preview(op_id, reason if preview else f"skipped:{reason}")
             outcome = await _commit_with_pending_preview(
                 transactions, payload, user_id=user_id, cache_service=cache_service, preview=preview,
             )

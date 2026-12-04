@@ -240,20 +240,28 @@ async def receive_client_context(*, cache_service: Any, encryption_service: Any,
     if not client or not vault_key_id:
         raise ClientContextUnavailable("Context handoff unavailable")
     key = _key(_reference(scope))
-    sealed_binding = await client.get(key)
-    if not sealed_binding:
-        raise ClientContextUnavailable("No admitted context binding")
-    binding = await _open(encryption_service, vault_key_id, sealed_binding)
-    if binding != {"scope": scope, "device": device_fingerprint_hash}:
-        raise ClientContextUnavailable("Context binding mismatch")
-    binding_checked = time.monotonic()
-    checked_ciphertext = await _check_cross_phase_selection(
-        client=client, key=key, phase=phase, scope=scope, context=context,
-        encryption=encryption_service, vault_key_id=vault_key_id,
-    )
-    cross_phase_checked = time.monotonic()
     record = {"scope": scope, "phase": phase, "context": context}
-    sealed = await _seal(encryption_service, vault_key_id, record)
+
+    async def check_binding() -> str | bytes:
+        sealed_binding = await client.get(key)
+        if not sealed_binding:
+            raise ClientContextUnavailable("No admitted context binding")
+        binding = await _open(encryption_service, vault_key_id, sealed_binding)
+        if binding != {"scope": scope, "device": device_fingerprint_hash}:
+            raise ClientContextUnavailable("Context binding mismatch")
+        return sealed_binding
+
+    # The binding proof, the cross-phase proof and the seal are independent
+    # Vault/Redis round trips. Nothing is persisted until all three succeed, and
+    # the persist script still compares the exact binding ciphertext.
+    sealed_binding, checked_ciphertext, sealed = await asyncio.gather(
+        check_binding(),
+        _check_cross_phase_selection(
+            client=client, key=key, phase=phase, scope=scope, context=context,
+            encryption=encryption_service, vault_key_id=vault_key_id,
+        ),
+        _seal(encryption_service, vault_key_id, record),
+    )
     sealed_at = time.monotonic()
     status = await client.eval(_PUT_PHASE, 3, key, key + ":" + phase,
                                key + ":failed", sealed, sealed_binding)
@@ -273,9 +281,8 @@ async def receive_client_context(*, cache_service: Any, encryption_service: Any,
         encryption=encryption_service, vault_key_id=vault_key_id, checked_ciphertext=checked_ciphertext,
     )
     logger.info(
-        "Client context handoff turn_hash=%s phase=%s binding_ms=%.1f validation_ms=%.1f seal_ms=%.1f persist_ms=%.1f",
-        hashlib.sha256(turn_id.encode()).hexdigest()[:16], phase, (binding_checked - started) * 1000, (cross_phase_checked - binding_checked) * 1000,
-        (sealed_at - cross_phase_checked) * 1000, (time.monotonic() - sealed_at) * 1000,
+        "Client context handoff turn_hash=%s phase=%s parallel_checks_ms=%.1f persist_ms=%.1f",
+        hashlib.sha256(turn_id.encode()).hexdigest()[:16], phase, (sealed_at - started) * 1000, (time.monotonic() - sealed_at) * 1000,
     )
     return "accepted" if status == 1 else "duplicate"
 
