@@ -41,6 +41,9 @@ from backend.core.api.app.services.project_write_authorization_service import (
 from backend.core.api.app.services.personal_send_context_snapshot import (
     fresh_personal_project_candidates,
     personal_focus_inventory_revision,
+    read_personal_focus_inventory,
+    safe_project_focus_projection,
+    serialize_project_settings,
 )
 from backend.core.api.app.services.workflow_service import DirectusWorkflowRepository, WorkflowNotFoundError, WorkflowService
 from backend.core.api.app.services.workspace_change_history_service import WorkspaceChangeHistoryService, build_history_commands, s3_workspace_history_archive_io
@@ -541,32 +544,6 @@ class ProjectWriteApprovalRequest(BaseModel):
     proposal_digest: str = Field(pattern="^[a-f0-9]{64}$")
 
 
-def serialize_project_settings(settings: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    if not settings:
-        return {
-            "write_mode": None,
-            "auto_selection": True,
-            "focus_activation_policy": "delayed",
-            "selection_required": True,
-            "default_focus_id_hash": None,
-            "encrypted_settings": None,
-            "updated_at": None,
-        }
-    stored_mode = settings.get("write_mode")
-    write_mode = "apply_and_show" if stored_mode == "auto_approve_safe_writes" else stored_mode
-    if write_mode not in {"apply_and_show", "always_ask"}:
-        write_mode = None
-    return {
-        "write_mode": write_mode,
-        "auto_selection": settings.get("auto_selection") is not False,
-        "focus_activation_policy": settings.get("focus_activation_policy") if settings.get("focus_activation_policy") in {"delayed", "immediate", "approval"} else "delayed",
-        "selection_required": write_mode is None,
-        "default_focus_id_hash": settings.get("default_focus_id_hash"),
-        "encrypted_settings": settings.get("encrypted_settings"),
-        "updated_at": settings.get("updated_at"),
-    }
-
-
 @router.post("/presentation/suggest")
 @limiter.limit("20/minute")
 async def suggest_project_presentation_route(
@@ -594,18 +571,6 @@ async def suggest_project_presentation_route(
         raise HTTPException(status_code=502, detail="Project presentation suggestion failed") from exc
     return {"presentation": proposal.model_dump()}
 
-
-def _safe_project_focus_projection(binding: Dict[str, Any]) -> Dict[str, Any]:
-    return {
-        "active": True,
-        "project_id": binding["project_id"],
-        "focus_id": binding["focus_id"],
-        "activation_id": binding["activation_id"],
-        "specialist_focus_id": binding.get("specialist_focus_id"),
-        **({"specialist_focus_ids": binding["specialist_focus_ids"]} if binding.get("specialist_focus_ids") else {}),
-        "team_id": binding.get("team_id"),
-        "activated_at": binding["activated_at"],
-    }
 
 
 def _raise_project_authorization_error(exc: ProjectWriteAuthorizationError) -> None:
@@ -1644,7 +1609,7 @@ async def activate_project_focus(
         cache_service=request.app.state.cache_service, directus_service=directus_service,
         secrets_manager=getattr(request.app.state, "secrets_manager", None),
     )
-    return {"focus": _safe_project_focus_projection(binding)}
+    return {"focus": safe_project_focus_projection(binding)}
 
 
 @router.get("/focus/current")
@@ -1664,31 +1629,19 @@ async def get_current_project_focus(
     user_id = current_user.id
     if not (include_inventory or inventory_revision):
         binding = await authorization.get_active_focus(user_id=user_id, chat_id=chat_id)
-        return {"focus": _safe_project_focus_projection(binding) if binding else None}
+        return {"focus": safe_project_focus_projection(binding) if binding else None}
     authorized = await authorization.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
     if not authorized:
         return {"focus": None}
     binding, project, settings = authorized
-    focus = _safe_project_focus_projection(binding)
-    if focus["team_id"] is not None or project.get("archived") or not settings.get("encrypted_settings"):
+    focus = safe_project_focus_projection(binding)
+    inventory = await read_personal_focus_inventory(directus_service, user_id, focus, project, settings)
+    if inventory is None:
         return {"focus": focus}
-
-    project_id = focus["project_id"]
-    projects = directus_service.project
-    folders, items, wrappers = await asyncio.gather(
-        projects.list_folders(project_id, user_id, strict=True),
-        projects.list_items(project_id, user_id, strict=True),
-        projects.list_project_key_wrappers(user_id, project_id, strict=True),
-    )
-    inventory = {
-        "project": {**project, "key_wrappers": wrappers, "mutation_permissions": _project_mutation_permissions(None)},
-        "folders": folders,
-        "items": items,
-        "settings": serialize_project_settings(settings),
-    }
     revision = personal_focus_inventory_revision(user_id, chat_id, focus, inventory)
     if inventory_revision:
         return {"focus": focus, "inventory_revision": revision} if inventory_revision == revision else {"focus": focus}
+    inventory["project"]["mutation_permissions"] = _project_mutation_permissions(None)
     return {"focus": focus, "inventory_revision": revision, "inventory": inventory}
 
 

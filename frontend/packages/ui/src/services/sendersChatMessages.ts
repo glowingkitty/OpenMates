@@ -1610,8 +1610,10 @@ async function dispatchFastPersonalTurn(input: {
 		}
 		const privacyTransport = await attachFreshPrivacyReceipt(admission, privacyReceipt, message);
 		assertCurrentAdmissionScope();
-		if (privacyTransport) await webSocketService.sendMessage("chat_turn_admit", admission, privacyTransport);
-		else await webSocketService.sendMessage("chat_turn_admit", admission);
+		const inventoryRevision = project || retainedFastAdmission ? undefined : consumePreparedInventory?.readyRevision();
+		const frame = inventoryRevision ? { ...admission, prepared_project_inventory_revision: inventoryRevision } : admission;
+		if (privacyTransport) await webSocketService.sendMessage("chat_turn_admit", frame, privacyTransport);
+		else await webSocketService.sendMessage("chat_turn_admit", frame);
 		recordPreflightDebugStep("admission_frame_dispatched", {
 			turnId: admission.turn_id, elapsedMs: performance.now() - started,
 		});

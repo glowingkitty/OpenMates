@@ -91,10 +91,24 @@ export function reserveFreshProjectRoutingForSend(chatId: string, messageId: str
   return take ? () => take()?.promise ?? null : null;
 }
 
-/** An unfinished read never delays a turn. Normal fresh context collection can proceed. */
-export function reservePreparedProjectInventory(chatId: string, messageId: string): (() => PreparedPersonalProjectInventory | null) | null {
+export interface PreparedProjectInventoryReservation {
+  readyRevision(): string | undefined;
+  take(): PreparedPersonalProjectInventory | null;
+}
+
+/** An unfinished read never delays a turn. Only its revision may be sent before the ACK. */
+export function reservePreparedProjectInventory(chatId: string, messageId: string): PreparedProjectInventoryReservation | null {
+  const entry = pending.get(messageId);
   const take = reserve(chatId, messageId, 'inventory');
-  return take ? () => take()?.prepared ?? null : null;
+  if (entry?.kind !== 'inventory' || !take) return null;
+  return {
+    readyRevision() {
+      const scope = personalScope();
+      return scope && entry.workspace === scope.workspace && entry.teamEpoch === scope.teamEpoch
+        ? entry.prepared?.revision : undefined;
+    },
+    take: () => take()?.prepared ?? null,
+  };
 }
 
 /** Called even when local validation, cancellation or transport fails. */

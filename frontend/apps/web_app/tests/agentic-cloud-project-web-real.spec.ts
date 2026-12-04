@@ -507,12 +507,36 @@ test.describe('One-file cloud Project edit timing', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     const committed: Array<{ at: number; revision: number; embed: string }> = [];
+    let inventoryOffer: { turn: string; revision: string } | undefined;
+    let inventoryConfirmed = false;
+    let verificationRequests = 0;
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === '/v1/projects/focus/current' && url.searchParams.has('inventory_revision')) {
+        verificationRequests += 1;
+      }
+    });
     page.on('websocket', (socket) => {
+      socket.on('framesent', ({ payload }) => {
+        if (typeof payload !== 'string' || !payload.includes('prepared_project_inventory_revision')) return;
+        const event = JSON.parse(payload);
+        if (event.type === 'chat_turn_admit' && typeof event.payload.prepared_project_inventory_revision === 'string') {
+          inventoryOffer = { turn: event.payload.turn_id, revision: event.payload.prepared_project_inventory_revision };
+        }
+      });
       socket.on('framereceived', ({ payload }) => {
-        if (typeof payload !== 'string' || !payload.includes('embed_revision_committed')) return;
+        if (typeof payload !== 'string' || (!payload.includes('embed_revision_committed')
+          && !payload.includes('chat_turn_preflight_ack'))) return;
         try {
           const event = JSON.parse(payload);
           const revision = event.payload;
+          if (event.type === 'chat_turn_preflight_ack' && inventoryOffer && revision?.turn_id === inventoryOffer.turn
+            && revision.project_focus?.inventory_revision !== undefined) {
+            expect(revision.project_focus).toMatchObject({
+              project_id: ownedProjectId, active: true, inventory_revision: inventoryOffer.revision,
+            });
+            inventoryConfirmed = true;
+          }
           if (event.type === 'embed_revision_committed' && revision?.source === 'project_sandbox'
             && revision.project_id === ownedProjectId && Number.isInteger(revision.current_revision)
             && typeof revision.embed_id === 'string') {
@@ -536,11 +560,14 @@ test.describe('One-file cloud Project edit timing', () => {
       await recordOwnedProject(page, [...ownedChatIds][0] ?? '');
       expect(ownedProjectId, 'the test owns the created Project').not.toBe('');
 
-      const times: Array<{ sample: number; durableMs: number; visibleMs: number }> = [];
+      const times = [];
       const headings = ['Recipe planning', 'Dinner planning', 'Weekend recipes', 'Family recipes'];
       let editedEmbed = '';
       for (let index = 1; index < headings.length; index += 1) {
         const previous = committed.length;
+        inventoryOffer = undefined;
+        inventoryConfirmed = false;
+        verificationRequests = 0;
         await page.evaluate(() => {
           performance.clearMarks('project-edit-test-send');
           document.addEventListener('click', function markSend(event) {
@@ -549,8 +576,8 @@ test.describe('One-file cloud Project edit timing', () => {
             document.removeEventListener('click', markSend, true);
           }, true);
         });
-        await send(page, `In web-app/index.html, change the existing h1 from "${headings[index - 1]}" to "${headings[index]}". `
-          + 'Edit this one Project file. Do not write to other files or run commands. Confirm the new heading after it is applied.');
+        await send(page, `Read web-app/index.html and change its existing h1 from "${headings[index - 1]}" to "${headings[index]}". `
+          + 'Use the Project file tools for this one file only. Confirm the new heading after the edit is applied.');
         await expect.poll(() => committed.length, { timeout: 90_000 }).toBe(previous + 1);
         await expect(lastAssistant(page)).toContainText(headings[index], { timeout: 90_000 });
         const visibleAt = Date.now();
@@ -564,7 +591,11 @@ test.describe('One-file cloud Project edit timing', () => {
         if (editedEmbed) expect(event.embed).toBe(editedEmbed);
         editedEmbed = event.embed;
         expect(event.revision).toBeGreaterThan(1);
-        const timing = { sample: index, durableMs: Math.round(event.at - startedAt), visibleMs: Math.round(visibleAt - startedAt) };
+        if (inventoryConfirmed) expect(verificationRequests, 'admission confirmation replaces the verification GET').toBe(0);
+        const timing = {
+          sample: index, durableMs: Math.round(event.at - startedAt), visibleMs: Math.round(visibleAt - startedAt),
+          inventoryOffered: Boolean(inventoryOffer), inventoryConfirmed, verificationRequests,
+        };
         expect(timing.durableMs).toBeGreaterThan(0);
         expect(timing.visibleMs).toBeGreaterThanOrEqual(timing.durableMs);
         times.push(timing);

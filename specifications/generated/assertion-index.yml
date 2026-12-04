@@ -30602,7 +30602,7 @@ assertions:
     supporting_tests:
     - &id3867
       path: backend/tests/test_chat_turn_admit.py
-      line: 497
+      line: 529
       name: test_privacy_receipt_replay_authority_is_marked_only_after_durable_acceptance
       surface: rest_api
     - &id3882
@@ -102338,12 +102338,12 @@ assertions:
       surface: rest_api
     - &id12755
       path: backend/tests/test_chat_turn_admit.py
-      line: 473
+      line: 505
       name: test_queue_proof_hint_comes_only_from_server_active_task
       surface: rest_api
     - &id12756
       path: backend/tests/test_chat_turn_admit.py
-      line: 485
+      line: 517
       name: test_legacy_active_task_hint_never_rejects_preflight
       surface: rest_api
     - &id12757
@@ -105556,7 +105556,7 @@ assertions:
       surface: gui.web
     - &id13188
       path: frontend/packages/ui/src/services/__tests__/preflightAcknowledgement.test.ts
-      line: 84
+      line: 91
       name: finishes a pending retry status write before reconnect can mark the row
         synced
       surface: gui.web
@@ -109101,27 +109101,27 @@ assertions:
       surface: rest_api
     - &id13590
       path: backend/tests/test_chat_turn_admit.py
-      line: 252
+      line: 284
       name: test_rejected_persistence_never_dispatches
       surface: rest_api
     - &id13591
       path: backend/tests/test_chat_turn_admit.py
-      line: 286
+      line: 318
       name: test_invalid_message_identity_rejected_before_persistence
       surface: rest_api
     - &id13592
       path: backend/tests/test_chat_turn_admit.py
-      line: 324
+      line: 356
       name: test_epoch_zero_uses_existing_legacy_dispatch
       surface: rest_api
     - &id13593
       path: backend/tests/test_chat_turn_admit.py
-      line: 389
+      line: 421
       name: test_first_personal_wrapper_mismatch_rejected_before_enqueue
       surface: rest_api
     - &id13594
       path: backend/tests/test_chat_turn_admit.py
-      line: 404
+      line: 436
       name: test_client_cannot_forge_expected_wrapped_chat_key
       surface: rest_api
     - &id13595
@@ -113965,62 +113965,62 @@ assertions:
       surface: rest_api
     - &id14315
       path: backend/tests/test_chat_turn_admit.py
-      line: 162
+      line: 165
       name: test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit
       surface: rest_api
     - &id14316
       path: backend/tests/test_chat_turn_admit.py
-      line: 194
+      line: 226
       name: test_saved_edit_with_predecessor_carries_no_confirmed_focus
       surface: rest_api
     - &id14317
       path: backend/tests/test_chat_turn_admit.py
-      line: 227
+      line: 259
       name: test_replayed_project_turn_does_not_restore_deactivated_focus
       surface: rest_api
     - &id14318
       path: backend/tests/test_chat_turn_admit.py
-      line: 262
+      line: 294
       name: test_scope_mismatch_rejected_before_persistence
       surface: rest_api
     - &id14319
       path: backend/tests/test_chat_turn_admit.py
-      line: 286
+      line: 318
       name: test_invalid_message_identity_rejected_before_persistence
       surface: rest_api
     - &id14320
       path: backend/tests/test_chat_turn_admit.py
-      line: 299
+      line: 331
       name: test_cold_context_binding_registered_after_commit_before_dispatch
       surface: rest_api
     - &id14321
       path: backend/tests/test_chat_turn_admit.py
-      line: 334
+      line: 366
       name: test_only_committed_first_personal_turn_gets_server_internal_projection_hint
       surface: rest_api
     - &id14322
       path: backend/tests/test_chat_turn_admit.py
-      line: 369
+      line: 401
       name: test_epoch_zero_first_personal_admission_keeps_legacy_dispatch
       surface: rest_api
     - &id14323
       path: backend/tests/test_chat_turn_admit.py
-      line: 404
+      line: 436
       name: test_client_cannot_forge_expected_wrapped_chat_key
       surface: rest_api
     - &id14324
       path: backend/tests/test_chat_turn_admit.py
-      line: 414
+      line: 446
       name: test_atomic_enqueued_ack_passes_server_only_projection_to_handler
       surface: rest_api
     - &id14325
       path: backend/tests/test_chat_turn_admit.py
-      line: 436
+      line: 468
       name: test_atomic_context_binding_is_completed_before_ack_and_not_repeated
       surface: rest_api
     - &id14326
       path: backend/tests/test_chat_turn_admit.py
-      line: 497
+      line: 529
       name: test_privacy_receipt_replay_authority_is_marked_only_after_durable_acceptance
       surface: rest_api
     - &id14327
@@ -114495,12 +114495,12 @@ assertions:
       surface: gui.web
     - &id14467
       path: frontend/packages/ui/src/services/__tests__/preflightAcknowledgement.test.ts
-      line: 23
+      line: 24
       name: ignores another turn
       surface: gui.web
     - &id14468
       path: frontend/packages/ui/src/services/__tests__/preflightAcknowledgement.test.ts
-      line: 40
+      line: 41
       name: rejects %s promptly and removes pending listeners
       surface: gui.web
     - &id14470
@@ -117426,7 +117426,7 @@ assertions:
       surface: gui.web
     - &id14817
       path: frontend/packages/ui/src/services/__tests__/preflightAcknowledgement.test.ts
-      line: 76
+      line: 83
       name: reports an epoch-zero LEGACY admission so its reply uses legacy storage
       surface: gui.web
     - &id14821
@@ -152857,7 +152857,7 @@ assertions:
       surface: gui.web
     - &id19355
       path: frontend/packages/ui/src/services/__tests__/earlyProjectRoutingForSend.test.ts
-      line: 123
+      line: 124
       name: falls back immediately when the snapshot is pending or the scope changed
       surface: gui.web
     - &id19356
@@ -152912,23 +152912,23 @@ assertions:
       surface: gui.web
     - &id19365
       path: frontend/packages/ui/src/services/__tests__/preflightAcknowledgement.test.ts
-      line: 50
+      line: 51
       name: cancels a waiter when the admission frame could not be sent
       surface: gui.web
     - &id19366
       path: frontend/packages/ui/src/services/__tests__/preflightAcknowledgement.test.ts
-      line: 61
+      line: 62
       name: requires the exact turn ID before releasing private context
       surface: gui.web
     - &id19367
       path: frontend/packages/ui/src/services/__tests__/preflightAcknowledgement.test.ts
-      line: 84
+      line: 91
       name: finishes a pending retry status write before reconnect can mark the row
         synced
       surface: gui.web
     - &id19368
       path: frontend/packages/ui/src/services/__tests__/preflightAcknowledgement.test.ts
-      line: 101
+      line: 108
       name: does not reconnect another owner after a pending status write
       surface: gui.web
     - &id19369
@@ -170191,12 +170191,12 @@ assertions:
     supporting_tests:
     - &id21486
       path: backend/tests/test_chat_turn_admit.py
-      line: 162
+      line: 165
       name: test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit
       surface: rest_api
     - &id21487
       path: backend/tests/test_chat_turn_admit.py
-      line: 194
+      line: 226
       name: test_saved_edit_with_predecessor_carries_no_confirmed_focus
       surface: rest_api
     - &id21488
@@ -170451,7 +170451,7 @@ assertions:
       surface: rest_api
     - &id21519
       path: backend/tests/test_chat_turn_admit.py
-      line: 227
+      line: 259
       name: test_replayed_project_turn_does_not_restore_deactivated_focus
       surface: rest_api
     - &id21520

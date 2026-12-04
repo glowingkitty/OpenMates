@@ -27,7 +27,7 @@ export function preparedProjectInventoryForDetails(
 	take: ReturnType<typeof reservePreparedProjectInventory> | undefined,
 	recordPhase: (phase: string) => void,
 ): Promise<PreparedPersonalProjectInventory | null> {
-	const prepared = admitted && take?.();
+	const prepared = admitted && take?.take();
 	if (!prepared || !admitted) return Promise.resolve(null);
 	recordPhase('project_inventory_verify_begin');
 	return import('./projectSendInventory').then(({ confirmPreparedProjectInventory }) =>

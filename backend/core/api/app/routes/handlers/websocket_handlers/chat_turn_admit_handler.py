@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 from uuid import UUID
@@ -85,21 +86,46 @@ class ContextAdmissionLane:
             pass
 
 
-async def _closed_edit_focus(directus: Any, cache: Any, user_id: str, chat_id: str, content: object):
-    """Advise the same admitted turn that it can skip Project discovery."""
+async def _closed_edit_focus(
+    directus: Any, cache: Any, user_id: str, chat_id: str, content: object, inventory_revision: object,
+) -> dict[str, Any] | None:
+    """Return optional fresh metadata advice for an authenticated named edit."""
     from backend.apps.ai.processing.project_edit_prefetch import closed_project_edit_path, named_edit_path
+    from backend.core.api.app.services.personal_send_context_snapshot import (
+        personal_focus_inventory_revision, read_personal_focus_inventory, safe_project_focus_projection,
+    )
 
     if not isinstance(content, str) or not named_edit_path(content):
         return None
+    authorization = ProjectWriteAuthorizationService(directus, cache)
+    check_inventory = isinstance(inventory_revision, str) and re.fullmatch(r"[a-f0-9]{64}", inventory_revision)
     try:
-        focus = await ProjectWriteAuthorizationService(directus, cache).get_active_focus(user_id=user_id, chat_id=chat_id)
+        if check_inventory:
+            authorized = await authorization.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
+            focus = authorized[0] if authorized else None
+        else:
+            authorized = None
+            focus = await authorization.get_active_focus(user_id=user_id, chat_id=chat_id)
     except (httpx.HTTPError, HTTPException, ProjectWriteAuthorizationError) as error:
         logger.info("Saved Project discovery advice unavailable (%s)", type(error).__name__)
         return None
     if (not focus or focus.get("team_id") or not focus.get("activation_id")
             or not closed_project_edit_path(content, focus)):
         return None
-    return focus
+    advice = {key: focus[key] for key in ("project_id", "focus_id", "activation_id", "team_id")}
+    if authorized is not None:
+        projection = safe_project_focus_projection(focus)
+        try:
+            # Leave slow inventory verification to the separate request rather
+            # than holding the durable acknowledgement behind a slow read.
+            async with asyncio.timeout(.45):
+                inventory = await read_personal_focus_inventory(directus, user_id, projection, authorized[1], authorized[2])
+        except (TimeoutError, httpx.HTTPError, HTTPException, RuntimeError) as error:
+            logger.info("Saved Project inventory advice unavailable (%s)", type(error).__name__)
+            return advice
+        if inventory is not None and personal_focus_inventory_revision(user_id, chat_id, projection, inventory) == inventory_revision:
+            advice.update(active=True, inventory_revision=inventory_revision)
+    return advice
 
 
 async def handle_chat_turn_admit(
@@ -234,12 +260,13 @@ async def handle_chat_turn_admit(
               and message.get("chat_has_title") is True and message.get("role") == "user"):
             context_ref, binding = await asyncio.gather(
                 bind_atomic_context_before_ack(admission),
-                _closed_edit_focus(directus_service, cache_service, user_id, payload["chat_id"], message.get("content")),
+                _closed_edit_focus(
+                    directus_service, cache_service, user_id, payload["chat_id"], message.get("content"),
+                    payload.get("prepared_project_inventory_revision"),
+                ),
             )
             if binding:
-                admission["project_focus"] = {
-                    key: binding[key] for key in ("project_id", "focus_id", "activation_id", "team_id")
-                }
+                admission["project_focus"] = binding
             return context_ref
         if binding:
             admission["project_focus"] = {

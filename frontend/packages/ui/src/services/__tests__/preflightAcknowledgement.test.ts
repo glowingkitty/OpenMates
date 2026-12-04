@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. This checks acknowledgement parsing.
 import { describe, expect, it, vi } from "vitest";
 import {
 	PreflightRejectionError,
@@ -63,13 +64,19 @@ describe("durable preflight acknowledgement", () => {
 		const pending = waitForPreflightAcknowledgement("turn-current", source, vi.fn(), undefined, true);
 		const resolved = vi.fn();
 		void pending.then(resolved);
-		emit("chat_turn_preflight_ack", { preflight_id: "unbound" });
-		emit("chat_turn_preflight_ack", { turn_id: "turn-other", preflight_id: "other" });
+		const projectFocus = {
+			project_id: "project", focus_id: "focus", activation_id: "activation", team_id: null,
+			active: true, inventory_revision: "a".repeat(64),
+		};
+		emit("chat_turn_preflight_ack", { preflight_id: "unbound", project_focus: projectFocus });
+		emit("chat_turn_preflight_ack", { turn_id: "turn-other", preflight_id: "other", project_focus: projectFocus });
 		await Promise.resolve();
 		expect(resolved).not.toHaveBeenCalled();
 		expect(handlers.has("chat_turn_preflight_ack")).toBe(true);
-		emit("chat_turn_preflight_ack", { turn_id: "turn-current", preflight_id: "matched" });
-		await expect(pending).resolves.toEqual({ preflight_id: "matched" });
+		emit("chat_turn_preflight_ack", {
+			turn_id: "turn-current", preflight_id: "matched", project_focus: projectFocus,
+		});
+		await expect(pending).resolves.toEqual({ preflight_id: "matched", project_focus: projectFocus });
 	});
 
 	// contract-test: supporting surface=gui.web assertions=chats.completion.lease-fenced

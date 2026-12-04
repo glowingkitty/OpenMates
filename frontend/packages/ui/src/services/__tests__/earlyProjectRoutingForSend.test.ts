@@ -115,8 +115,9 @@ describe('click-time fresh Project read', () => {
     await Promise.resolve();
     expect(mocks.prepare).toHaveBeenCalledWith(input.chatId);
     expect(mocks.read).not.toHaveBeenCalled();
-    expect(take?.()).toBe(prepared);
-    expect(take?.()).toBeNull();
+    expect(take?.readyRevision()).toBe(prepared.revision);
+    expect(take?.take()).toBe(prepared);
+    expect(take?.take()).toBeNull();
   });
 
   // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
@@ -125,13 +126,14 @@ describe('click-time fresh Project read', () => {
     mocks.prepare.mockReturnValue(read.promise);
     beginFreshProjectRoutingForSend({ ...input, focused: true });
     const take = reservePreparedProjectInventory(input.chatId, input.messageId);
-    expect(take?.()).toBeNull();
+    expect(take?.take()).toBeNull();
     beginFreshProjectRoutingForSend({ ...input, focused: true });
     const takeAfterScopeChange = reservePreparedProjectInventory(input.chatId, input.messageId);
     read.resolve({});
     await Promise.resolve();
     mocks.scope.teamEpoch += 1;
-    expect(takeAfterScopeChange?.()).toBeNull();
+    expect(takeAfterScopeChange?.readyRevision()).toBeUndefined();
+    expect(takeAfterScopeChange?.take()).toBeNull();
   });
 
 });

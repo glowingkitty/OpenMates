@@ -152,17 +152,23 @@ async def test_saved_edit_schedules_keyless_prewarm_only_for_new_admission(admis
         await asyncio.sleep(0)
 
 
-# contract-test: supporting surface=rest_api assertions=projects.focus.default-owned,chats.message.identity-idempotent
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("active", "prompt", "include_focus"), [
-    (True, 'Change the heading in index.html to "Meal plan".', True),
-    (False, 'Change the heading in index.html to "Meal plan".', False),
-    (True, 'Read index.html and explain the layout.', False),
+@pytest.mark.parametrize(("active", "prompt", "include_focus", "inventory_state"), [
+    (True, 'Change the heading in index.html to "Meal plan".', True, None),
+    (True, 'Change the heading in index.html to "Meal plan".', True, "fresh"),
+    (True, 'Change the heading in index.html to "Meal plan".', True, "stale"),
+    (True, 'Change the heading in index.html to "Meal plan".', True, "unavailable"),
+    (False, 'Change the heading in index.html to "Meal plan".', False, "fresh"),
+    (True, 'Read index.html and explain the layout.', False, "fresh"),
 ])
+# contract-test: supporting surface=rest_api assertions=projects.focus.default-owned,chats.message.identity-idempotent
 async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
-    admission, monkeypatch, active, prompt, include_focus,
+    admission, monkeypatch, active, prompt, include_focus, inventory_state,
 ):
     from backend.core.api.app.services import client_context_continuation, project_sandbox_service
+    from backend.core.api.app.services.personal_send_context_snapshot import (
+        personal_focus_inventory_revision, safe_project_focus_projection,
+    )
 
     args, preflight, dispatch = admission
     payload = args["payload"]
@@ -171,7 +177,25 @@ async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
     request["message"].update(content=prompt, role="user", chat_has_title=True)
     args["websocket"].app = SimpleNamespace(state=SimpleNamespace())
     binding = {"project_id": "project", "focus_id": "focus", "activation_id": "active", "team_id": None}
-    authorization = SimpleNamespace(get_active_focus=AsyncMock(return_value=binding if active else None))
+    live_binding = {**binding, "activated_at": 1}
+    project = {"encrypted_name": "name"}
+    settings = {"encrypted_settings": "settings"}
+    inventory = {"project": project, "items": [], "folders": [], "settings": settings}
+    read_inventory = AsyncMock(return_value=inventory)
+    if inventory_state == "unavailable":
+        read_inventory.side_effect = TimeoutError
+    monkeypatch.setattr(
+        "backend.core.api.app.services.personal_send_context_snapshot.read_personal_focus_inventory", read_inventory,
+    )
+    revision = personal_focus_inventory_revision(
+        "owner", payload["chat_id"], safe_project_focus_projection(live_binding), inventory,
+    )
+    if inventory_state:
+        payload["prepared_project_inventory_revision"] = "0" * 64 if inventory_state == "stale" else revision
+    authorization = SimpleNamespace(
+        get_active_focus=AsyncMock(return_value=live_binding if active else None),
+        get_active_focus_with_project=AsyncMock(return_value=(live_binding, project, settings) if active else None),
+    )
     monkeypatch.setattr(handler, "ProjectWriteAuthorizationService", lambda *args: authorization)
     monkeypatch.setattr(client_context_continuation, "register_client_context", AsyncMock(return_value="server-binding"))
     monkeypatch.setattr(project_sandbox_service, "prewarm_admitted_project_edit", AsyncMock())
@@ -179,7 +203,10 @@ async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
     async def commit(**kwargs):
         committed = {"preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "state": "PREPARED"}
         committed["client_context_binding_ref"] = await kwargs["atomic_before_ack"](committed)
-        assert committed.get("project_focus") == (binding if include_focus else None)
+        expected = binding if include_focus else None
+        if include_focus and inventory_state == "fresh":
+            expected = {**binding, "active": True, "inventory_revision": revision}
+        assert committed.get("project_focus") == expected
         return committed
 
     preflight.side_effect = commit
@@ -187,6 +214,11 @@ async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
     dispatch.assert_awaited_once()
     assert dispatch.await_args.kwargs["client_context_binding_ref"] == "server-binding"
     assert "project_focus" not in dispatch.await_args.kwargs["payload"]
+    assert "prepared_project_inventory_revision" not in dispatch.await_args.kwargs["payload"]
+    if include_focus and inventory_state:
+        read_inventory.assert_awaited_once()
+    else:
+        read_inventory.assert_not_awaited()
 
 
 # contract-test: supporting surface=rest_api assertions=projects.focus.default-owned,chats.message.identity-idempotent

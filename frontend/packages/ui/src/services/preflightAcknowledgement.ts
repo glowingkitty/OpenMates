@@ -29,6 +29,8 @@ export interface AdmittedProjectFocus {
 	focus_id: string;
 	activation_id?: string;
 	team_id?: string | null;
+	inventory_revision?: string;
+	active?: true;
 }
 
 export function waitForPreflightAcknowledgement(
@@ -48,7 +50,7 @@ export function waitForPreflightAcknowledgement(
 		const handleAck = (payload: unknown) => {
 			const ack = payload as {
 				turn_id?: string; preflight_id?: string; state?: unknown;
-				project_focus?: { project_id?: unknown; focus_id?: unknown; activation_id?: unknown; team_id?: unknown };
+				project_focus?: { project_id?: unknown; focus_id?: unknown; activation_id?: unknown; team_id?: unknown; inventory_revision?: unknown; active?: unknown };
 			};
 			if (requireExactTurnId ? ack.turn_id !== turnId : !!ack.turn_id && ack.turn_id !== turnId) {
 				recordDebugStep("preflight_ack_ignored_turn_mismatch", {
@@ -74,6 +76,10 @@ export function waitForPreflightAcknowledgement(
 							project_id: ack.project_focus.project_id,
 							focus_id: ack.project_focus.focus_id,
 							...(typeof ack.project_focus.activation_id === "string" ? { activation_id: ack.project_focus.activation_id } : {}),
+							...(requireExactTurnId && ack.project_focus.active === true
+								&& typeof ack.project_focus.inventory_revision === "string"
+								&& /^[a-f0-9]{64}$/.test(ack.project_focus.inventory_revision)
+								? { active: true as const, inventory_revision: ack.project_focus.inventory_revision } : {}),
 							...(typeof ack.project_focus.team_id === "string" ? { team_id: ack.project_focus.team_id }
 								: ack.project_focus.team_id === null ? { team_id: null } : {}),
 						},

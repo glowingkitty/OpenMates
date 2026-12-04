@@ -18,12 +18,16 @@ type Inventory = ReturnType<typeof beginProjectInventoryRead> & {
 export async function confirmPreparedProjectInventory(
   chatId: string, admitted: AdmittedProjectFocus, prepared: PreparedPersonalProjectInventory,
 ): Promise<PreparedPersonalProjectInventory | null> {
+  const matches = (current: AdmittedProjectFocus | ActiveProjectFocus | null, revision: string | undefined) =>
+    chatStateCall('projectDecide', { op: 'projectPreparedInventoryMatches', input: {
+      admitted, prepared: prepared.focus, current,
+      prepared_revision: prepared.revision, current_revision: revision,
+    } });
+  if (admitted.inventory_revision
+    && await matches(admitted, admitted.inventory_revision) === true) return prepared;
+
   const current = await verifyPersonalProjectInventory(chatId, prepared.revision);
-  const matches = await chatStateCall('projectDecide', { op: 'projectPreparedInventoryMatches', input: {
-    admitted, prepared: prepared.focus, current: current.focus,
-    prepared_revision: prepared.revision, current_revision: current.inventory_revision,
-  } });
-  return matches === true ? prepared : null;
+  return await matches(current.focus, current.inventory_revision) === true ? prepared : null;
 }
 
 function sameActivation(expected: ActiveProjectFocus, current: ActiveProjectFocus | null): boolean {
