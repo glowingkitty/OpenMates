@@ -220,7 +220,11 @@ async def apply_project_diff_fence(
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)
     if not isinstance(current, dict) or not isinstance(current.get("expected_base"), str):
         _record_remote_pending(request_data, path, current)
-        logger.warning("%s [PROJECT_FENCE] diff target is not a readable Project file", log_prefix)
+        logger.warning(
+            "%s [PROJECT_FENCE] diff target is not a readable Project file: status=%s code=%s has_base=%s",
+            log_prefix, (current or {}).get("status"), (current or {}).get("code"),
+            bool((current or {}).get("expected_base")),
+        )
         return None
     return await _update(request_data, focus, path, patch, current["expected_base"],
                          cache_service=cache_service, directus_service=directus_service, log_prefix=log_prefix,
@@ -239,6 +243,8 @@ async def _update(request_data: Any, focus: dict[str, Any], path: str, patch: st
             request_data.project_fence_written = True
             return {"embed_id": None, "path": path, "source_id": focus["source_id"], "created": False}
         _record_remote_pending(request_data, path, updated)
+        logger.warning("%s [PROJECT_FENCE] machine diff was not applied: status=%s code=%s",
+                       log_prefix, (updated or {}).get("status"), (updated or {}).get("code"))
         return None
     embed_id = _committed_embed_id(updated)
     if not embed_id:

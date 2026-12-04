@@ -162,7 +162,7 @@ async function waitForTurn(page: Page): Promise<StreamObservation> {
 		if (await busy.count() > 0 || !(await hasAnswerText(page))) { idleSince = 0; return false; }
 		idleSince ||= Date.now();
 		return Date.now() - idleSince >= 8_000;
-	}, { timeout: TURN_TIMEOUT, intervals: [1_000] }).toBe(true);
+	}, { timeout: TURN_TIMEOUT, intervals: [250] }).toBe(true);
 	const generatedBy = lastAssistant(page).getByTestId('generated-by');
 	await expect(generatedBy).toBeVisible({ timeout: 120_000 });
 	await expect(generatedBy, 'the reply comes from the selected model').toContainText(MODEL_NAME);
