@@ -1,17 +1,21 @@
-/** A click-scoped fresh Project read for the first admitted personal text turn. */
+// figma-visual-proof: not-required. This service prepares Project metadata for transport.
+/** Click-scoped Project preparation for one admitted Personal turn. */
 import { get } from 'svelte/store';
 import { authStore } from '../stores/authStore';
 import { getActiveTeamContextSnapshot } from '../stores/teamStore';
 import { getWorkspaceCacheIdentity } from './workspaceQueryCache';
-import { listFreshProjectsForSend } from './projectService';
+import { listFreshProjectsForSend, preparePersonalProjectInventory, type PreparedPersonalProjectInventory } from './projectService';
+import { PROJECT_RUST_CORE } from './projectState/decide';
 
 type ProjectRows = Awaited<ReturnType<typeof listFreshProjectsForSend>>;
 type Scope = { workspace: string; teamEpoch: number };
 type Entry = Scope & {
   chatId: string;
   draftChatId: string | null;
-  promise: Promise<ProjectRows>;
-};
+} & (
+  { kind: 'routing'; promise: Promise<ProjectRows> }
+  | { kind: 'inventory'; prepared: PreparedPersonalProjectInventory | null }
+);
 const pending = new Map<string, Entry>();
 const MAX_PENDING_READS = 8;
 
@@ -27,6 +31,7 @@ export function beginFreshProjectRoutingForSend(input: {
   chatId: string;
   messageId: string;
   draftChatId: string | null;
+  focused?: true;
   recordPhase: (phase: string) => void;
 }): void {
   const scope = personalScope();
@@ -37,6 +42,18 @@ export function beginFreshProjectRoutingForSend(input: {
   }
   forgetFreshProjectRoutingForSend(input.messageId);
   if (pending.size >= MAX_PENDING_READS) pending.delete(pending.keys().next().value!);
+  if (input.focused && PROJECT_RUST_CORE) {
+    const entry: Entry & { kind: 'inventory' } = {
+      ...scope, kind: 'inventory', chatId: input.chatId, draftChatId: input.draftChatId, prepared: null,
+    };
+    pending.set(input.messageId, entry);
+    input.recordPhase('project_inventory_prepare_begin');
+    void preparePersonalProjectInventory(input.chatId).then((prepared) => {
+      entry.prepared = prepared;
+      input.recordPhase(prepared ? 'project_inventory_prepare_ready' : 'project_inventory_prepare_unavailable');
+    }, () => input.recordPhase('project_inventory_prepare_failed'));
+    return;
+  }
   input.recordPhase('project_read_begin');
   const promise = listFreshProjectsForSend().then((rows) => {
     input.recordPhase('project_read_ready');
@@ -48,14 +65,14 @@ export function beginFreshProjectRoutingForSend(input: {
   // The ACK may arrive after the read has failed. Preserve that rejection for
   // the admitted turn while observing it immediately to avoid an unhandled one.
   void promise.catch(() => undefined);
-  pending.set(input.messageId, { ...scope, chatId: input.chatId,
+  pending.set(input.messageId, { ...scope, kind: 'routing', chatId: input.chatId,
     draftChatId: input.draftChatId, promise });
 }
 
-/** Move ownership to the sender; open the result only after its exact ACK. */
-export function reserveFreshProjectRoutingForSend(chatId: string, messageId: string): (() => Promise<ProjectRows> | null) | null {
+function reserve<K extends Entry['kind']>(chatId: string, messageId: string, kind: K):
+  (() => Extract<Entry, { kind: K }> | null) | null {
   const entry = pending.get(messageId);
-  if (!entry) return null;
+  if (!entry || entry.kind !== kind) return null;
   pending.delete(messageId);
   if (entry.chatId !== chatId || (entry.draftChatId && entry.draftChatId !== chatId)) return null;
   let consumed = false;
@@ -64,8 +81,20 @@ export function reserveFreshProjectRoutingForSend(chatId: string, messageId: str
     consumed = true;
     const scope = personalScope();
     return scope && entry.workspace === scope.workspace && entry.teamEpoch === scope.teamEpoch
-      ? entry.promise : null;
+      ? entry as Extract<Entry, { kind: K }> : null;
   };
+}
+
+/** Move ownership to the sender and open the result only after its exact ACK. */
+export function reserveFreshProjectRoutingForSend(chatId: string, messageId: string): (() => Promise<ProjectRows> | null) | null {
+  const take = reserve(chatId, messageId, 'routing');
+  return take ? () => take()?.promise ?? null : null;
+}
+
+/** An unfinished read never delays a turn. Normal fresh context collection can proceed. */
+export function reservePreparedProjectInventory(chatId: string, messageId: string): (() => PreparedPersonalProjectInventory | null) | null {
+  const take = reserve(chatId, messageId, 'inventory');
+  return take ? () => take()?.prepared ?? null : null;
 }
 
 /** Called even when local validation, cancellation or transport fails. */

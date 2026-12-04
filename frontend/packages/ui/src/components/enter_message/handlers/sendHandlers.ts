@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. This changes when Send prepares existing Project metadata.
 import { initialChatHistoryGate } from '../../../services/initialChatHistoryGate';
 import { noteChatMetadataTurn } from "../../../services/lateChatMetadataGuard";
 import { registerPersonalPrivacyExclusions } from "../../../services/preparedPrivacyForSend";
@@ -1008,6 +1009,7 @@ export async function handleSend(
         beginFreshProjectRoutingForSend({
           chatId: chatIdAtClick, messageId: optimisticMessage.message_id,
           draftChatId: draftChatIdAtClick, recordPhase: recordSendPreparationPhase,
+          ...(focusedSavedChat ? { focused: true as const } : {}),
         });
       }
       const provisionalChat = !currentChatId || sourceDemoIdAtClick

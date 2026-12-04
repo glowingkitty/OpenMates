@@ -222,6 +222,13 @@ class ProjectWriteAuthorizationService:
         return binding
 
     async def get_active_focus(self, *, user_id: str, chat_id: str) -> dict[str, Any] | None:
+        authorized = await self.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
+        return authorized[0] if authorized else None
+
+    async def get_active_focus_with_project(
+        self, *, user_id: str, chat_id: str,
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]] | None:
+        """Return the active binding and the Project and settings used to authorize it."""
         binding = await self.cache_service.get(self._focus_key(user_id, chat_id))
         # This cache entry is the authority, not a projection of durable state.
         # A miss means inactive: falling back to encrypted chat history would
@@ -245,6 +252,7 @@ class ProjectWriteAuthorizationService:
             for result in access_results:
                 if isinstance(result, BaseException):
                     raise result
+            project, _ = access_results[1]
             settings = access_results[2]
         except ProjectWriteAuthorizationError:
             return None
@@ -263,11 +271,12 @@ class ProjectWriteAuthorizationService:
         ):
             return None
         related = specialist.get("additional_focus_ids") if specialist_id and isinstance(specialist, dict) else None
-        return {
+        active = {
             **binding, "specialist_focus_id": specialist_id,
             **({"specialist_focus_ids": [specialist_id, *related]}
                if isinstance(related, list) and related else {}),
         }
+        return active, project, settings
 
     async def inherit_focus_for_sub_chat(
         self,

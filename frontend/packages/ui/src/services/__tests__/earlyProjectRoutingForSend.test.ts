@@ -1,9 +1,10 @@
+// figma-visual-proof: not-required. Tests cover Project metadata transport and scope.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const scope = { workspace: 'account-a|personal', teamId: null as string | null,
     teamEpoch: 1, authenticated: true };
-  return { scope, read: vi.fn(), phases: vi.fn(),
+  return { scope, read: vi.fn(), prepare: vi.fn(), phases: vi.fn(),
     store: <T>(read: () => T) => ({ subscribe(run: (value: T) => void) {
       run(read()); return () => undefined;
     } }),
@@ -14,10 +15,13 @@ vi.mock('../../stores/teamStore', () => ({ getActiveTeamContextSnapshot: () => (
   teamId: mocks.scope.teamId, epoch: mocks.scope.teamEpoch,
 }) }));
 vi.mock('../workspaceQueryCache', () => ({ getWorkspaceCacheIdentity: () => mocks.scope.workspace }));
-vi.mock('../projectService', () => ({ listFreshProjectsForSend: mocks.read }));
+vi.mock('../projectService', () => ({
+  listFreshProjectsForSend: mocks.read, preparePersonalProjectInventory: mocks.prepare,
+}));
+vi.mock('../projectState/decide', () => ({ PROJECT_RUST_CORE: true }));
 
 import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend,
-  reserveFreshProjectRoutingForSend } from '../earlyProjectRoutingForSend';
+  reserveFreshProjectRoutingForSend, reservePreparedProjectInventory } from '../earlyProjectRoutingForSend';
 
 function pending<T>() {
   let resolve!: (value: T) => void;
@@ -37,6 +41,7 @@ describe('click-time fresh Project read', () => {
     mocks.scope.teamEpoch += 1;
     mocks.scope.authenticated = true;
     mocks.read.mockReset();
+    mocks.prepare.mockReset();
     mocks.phases.mockReset();
   });
 
@@ -101,4 +106,32 @@ describe('click-time fresh Project read', () => {
     expect(mocks.read).toHaveBeenCalledOnce();
     expect(reserveFreshProjectRoutingForSend(input.chatId, input.messageId)).toBeNull();
   });
+  // contract-test: supporting surface=gui.web assertions=projects.memories.active-access
+  it('reserves one prepared inventory for the exact focused Personal send', async () => {
+    const prepared = { focus: { activation_id: 'activation' }, revision: 'fresh' };
+    mocks.prepare.mockResolvedValue(prepared);
+    beginFreshProjectRoutingForSend({ ...input, focused: true });
+    const take = reservePreparedProjectInventory(input.chatId, input.messageId);
+    await Promise.resolve();
+    expect(mocks.prepare).toHaveBeenCalledWith(input.chatId);
+    expect(mocks.read).not.toHaveBeenCalled();
+    expect(take?.()).toBe(prepared);
+    expect(take?.()).toBeNull();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
+  it('falls back immediately when the snapshot is pending or the scope changed', async () => {
+    const read = pending<object>();
+    mocks.prepare.mockReturnValue(read.promise);
+    beginFreshProjectRoutingForSend({ ...input, focused: true });
+    const take = reservePreparedProjectInventory(input.chatId, input.messageId);
+    expect(take?.()).toBeNull();
+    beginFreshProjectRoutingForSend({ ...input, focused: true });
+    const takeAfterScopeChange = reservePreparedProjectInventory(input.chatId, input.messageId);
+    read.resolve({});
+    await Promise.resolve();
+    mocks.scope.teamEpoch += 1;
+    expect(takeAfterScopeChange?.()).toBeNull();
+  });
+
 });

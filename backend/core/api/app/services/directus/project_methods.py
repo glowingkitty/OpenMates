@@ -302,6 +302,7 @@ class ProjectMethods:
         user_id: str,
         project_id: str,
         team_id: str | None = None,
+        *, strict: bool = False,
     ) -> List[Dict[str, Any]]:
         params = {
             "filter[hashed_project_id][_eq]": hash_id(project_id),
@@ -309,7 +310,11 @@ class ProjectMethods:
             "limit": 50,
         }
         params.update(_owner_params(user_id, team_id))
-        response = await self.directus_service.get_items("project_key_wrappers", params=params, no_cache=True)
+        response = await self.directus_service.get_items(
+            "project_key_wrappers", params=params, no_cache=True, **({"raise_on_error": True} if strict else {}),
+        )
+        if strict and not isinstance(response, list):
+            raise RuntimeError("Project key wrappers unavailable")
         return response if isinstance(response, list) else []
 
     async def update_project(
@@ -833,7 +838,9 @@ class ProjectMethods:
                 raise
             raise ProjectMoveError("Project move failed before parent mutation") from exc
 
-    async def list_folders(self, project_id: str, user_id: str, team_id: str | None = None) -> List[Dict[str, Any]]:
+    async def list_folders(
+        self, project_id: str, user_id: str, team_id: str | None = None, *, strict: bool = False,
+    ) -> List[Dict[str, Any]]:
         params = {
             "filter[hashed_project_id][_eq]": hash_id(project_id),
             "fields": FOLDER_FIELDS,
@@ -841,7 +848,11 @@ class ProjectMethods:
             "limit": -1,
         }
         params.update(_owner_params(user_id, team_id))
-        response = await self.directus_service.get_items("project_folders", params=params, no_cache=True)
+        response = await self.directus_service.get_items(
+            "project_folders", params=params, no_cache=True, **({"raise_on_error": True} if strict else {}),
+        )
+        if strict and not isinstance(response, list):
+            raise RuntimeError("Project folders unavailable")
         return response if isinstance(response, list) else []
 
     async def create_folder(
@@ -901,7 +912,10 @@ class ProjectMethods:
         }, no_cache=True)
         return isinstance(rows, list) and bool(rows)
 
-    async def list_items(self, project_id: str, user_id: str, team_id: str | None = None, *, item_type: str | None = None) -> List[Dict[str, Any]]:
+    async def list_items(
+        self, project_id: str, user_id: str, team_id: str | None = None, *,
+        item_type: str | None = None, strict: bool = False,
+    ) -> List[Dict[str, Any]]:
         params = {
             "filter[hashed_project_id][_eq]": hash_id(project_id),
             "fields": ITEM_FIELDS,
@@ -911,7 +925,11 @@ class ProjectMethods:
         params.update(_owner_params(user_id, team_id))
         if item_type is not None:
             params["filter[item_type][_eq]"] = item_type
-        response = await self.directus_service.get_items("project_items", params=params, no_cache=True)
+        response = await self.directus_service.get_items(
+            "project_items", params=params, no_cache=True, **({"raise_on_error": True} if strict else {}),
+        )
+        if strict and not isinstance(response, list):
+            raise RuntimeError("Project items unavailable")
         return response if isinstance(response, list) else []
 
     async def get_item(

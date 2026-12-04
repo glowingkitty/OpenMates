@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 
 from backend.core.api.app.services.directus.project_methods import _owner_params, hash_id
@@ -61,3 +63,19 @@ async def fresh_personal_project_candidates(directus: Any, user_id: str) -> list
         if not isinstance(settings.get(row["project_id"]), dict)
         or settings[row["project_id"]].get("auto_selection") is not False
     ]
+
+
+def personal_focus_inventory_revision(
+    owner: str, chat_id: str, focus: dict[str, Any], inventory: dict[str, Any],
+) -> str:
+    """Version the authorized ciphertext inventory, with the exact chat and Focus scope.
+
+    Opening a Project changes its activity timestamp but leaves its send context intact.
+    The revision is a freshness check and grants no read or write authority.
+    """
+    project = {key: value for key, value in inventory["project"].items() if key != "last_opened_at"}
+    encoded = json.dumps(
+        [owner, chat_id, focus, {**inventory, "project": project}],
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    )
+    return hashlib.sha256(encoded.encode()).hexdigest()

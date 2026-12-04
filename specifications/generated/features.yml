@@ -17048,7 +17048,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/projectReadme.test.ts
       - backend/tests/test_project_file_references.py
       - backend/tests/test_project_focus_early_routing.py
-      unit_test_files: 39
+      unit_test_files: 40
     apple:
       status: failing
       source: tests
@@ -17137,10 +17137,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 32
+        passing: 33
         failing: 0
         not_run: 18
-        missing: 32
+        missing: 31
         counted: 82
       key_tests: []
       e2e_tests:
@@ -18110,10 +18110,10 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 2
+          passing: 3
           failing: 0
           not_run: 0
-          missing: 2
+          missing: 1
           counted: 4
       sdk_npm:
         status: not_run

@@ -38,7 +38,10 @@ from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
     ProjectWriteAuthorizationService,
 )
-from backend.core.api.app.services.personal_send_context_snapshot import fresh_personal_project_candidates
+from backend.core.api.app.services.personal_send_context_snapshot import (
+    fresh_personal_project_candidates,
+    personal_focus_inventory_revision,
+)
 from backend.core.api.app.services.workflow_service import DirectusWorkflowRepository, WorkflowNotFoundError, WorkflowService
 from backend.core.api.app.services.workspace_change_history_service import WorkspaceChangeHistoryService, build_history_commands, s3_workspace_history_archive_io
 from backend.shared.python_utils.encrypted_slug_metadata import DuplicateObjectSlugError
@@ -1653,13 +1656,40 @@ async def get_current_project_focus(
     chat_id: str = Query(..., min_length=1, max_length=128),
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
+    include_inventory: bool = False,
+    inventory_revision: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
 ) -> Dict[str, Any]:
-    """Return safe focus metadata after fresh DB access revalidation."""
-    binding = await ProjectWriteAuthorizationService(
-        directus_service,
-        request.app.state.cache_service,
-    ).get_active_focus(user_id=current_user.id, chat_id=chat_id)
-    return {"focus": _safe_project_focus_projection(binding) if binding else None}
+    """First-party session read of current Focus and optional encrypted Personal inventory."""
+    authorization = ProjectWriteAuthorizationService(directus_service, request.app.state.cache_service)
+    user_id = current_user.id
+    if not (include_inventory or inventory_revision):
+        binding = await authorization.get_active_focus(user_id=user_id, chat_id=chat_id)
+        return {"focus": _safe_project_focus_projection(binding) if binding else None}
+    authorized = await authorization.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
+    if not authorized:
+        return {"focus": None}
+    binding, project, settings = authorized
+    focus = _safe_project_focus_projection(binding)
+    if focus["team_id"] is not None or project.get("archived") or not settings.get("encrypted_settings"):
+        return {"focus": focus}
+
+    project_id = focus["project_id"]
+    projects = directus_service.project
+    folders, items, wrappers = await asyncio.gather(
+        projects.list_folders(project_id, user_id, strict=True),
+        projects.list_items(project_id, user_id, strict=True),
+        projects.list_project_key_wrappers(user_id, project_id, strict=True),
+    )
+    inventory = {
+        "project": {**project, "key_wrappers": wrappers, "mutation_permissions": _project_mutation_permissions(None)},
+        "folders": folders,
+        "items": items,
+        "settings": serialize_project_settings(settings),
+    }
+    revision = personal_focus_inventory_revision(user_id, chat_id, focus, inventory)
+    if inventory_revision:
+        return {"focus": focus, "inventory_revision": revision} if inventory_revision == revision else {"focus": focus}
+    return {"focus": focus, "inventory_revision": revision, "inventory": inventory}
 
 
 @router.post("/focus/deactivate")

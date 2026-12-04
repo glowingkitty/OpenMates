@@ -1337,6 +1337,45 @@ type EncryptedProjectContents = {
   items: ProjectItemRecord[];
 };
 
+export interface PreparedPersonalProjectInventory {
+  focus: ActiveProjectFocus;
+  revision: string;
+  project: ProjectViewModel;
+  contents: Awaited<ReturnType<typeof decryptProjectContents>>;
+  settings: ProjectSettingsViewModel;
+}
+
+/** Read only the metadata this browser can already decrypt in its active Personal Project. */
+export async function preparePersonalProjectInventory(chatId: string): Promise<PreparedPersonalProjectInventory | null> {
+  if (projectsAreDisabled()) return null;
+  assertCurrentProjectContext(null);
+  const identity = getWorkspaceCacheIdentity();
+  if (!identity) return null;
+  const query = new URLSearchParams({ chat_id: chatId, include_inventory: "true" });
+  const { focus, inventory, inventory_revision } = await requestJson<{
+    focus: ActiveProjectFocus | null;
+    inventory_revision?: string;
+    inventory?: EncryptedProjectContents & { project: EncryptedProjectRecord; settings: ProjectSettingsRecord };
+  }>(`/v1/projects/focus/current?${query}`, { cache: "no-store" });
+  if (!focus || !inventory || !inventory_revision || identity !== getWorkspaceCacheIdentity()) return null;
+  const project = await decryptProject(inventory.project, null);
+  if (!project || identity !== getWorkspaceCacheIdentity()) return null;
+  const [contents, settings] = await Promise.all([
+    decryptProjectContents(project, inventory),
+    decryptProjectSettings(inventory.settings, project.projectKey),
+  ]);
+  if (identity !== getWorkspaceCacheIdentity()) return null;
+  return { focus, revision: inventory_revision, project, contents, settings };
+}
+
+/** A digest-only verification reads current authorized metadata without resending the inventory. */
+export async function verifyPersonalProjectInventory(chatId: string, revision: string): Promise<{
+  focus: ActiveProjectFocus | null; inventory_revision?: string;
+}> {
+  const query = new URLSearchParams({ chat_id: chatId, inventory_revision: revision });
+  return requestJson(`/v1/projects/focus/current?${query}`, { cache: "no-store" });
+}
+
 function fetchProjectContents(projectId: string, teamId?: string | null, chatOnly = false) {
   return requestJson<EncryptedProjectContents>(
     withProjectRemoteQuery(`/v1/projects/${encodeURIComponent(projectId)}/items`, {

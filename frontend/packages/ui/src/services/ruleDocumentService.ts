@@ -256,7 +256,7 @@ async function activeProjectAdapter(
   const inventory = Promise.all([
     projectRead,
     shared?.contents ?? projectRead.then(project => getProjectContents(project, context)),
-    projectRead.then(project => getProjectSettings(project, context)),
+    shared?.settings ?? projectRead.then(project => getProjectSettings(project, context)),
   ]);
   // The shared inventory comes from the same send's live activation, and its
   // endpoints authorize metadata independently. The final binding check below

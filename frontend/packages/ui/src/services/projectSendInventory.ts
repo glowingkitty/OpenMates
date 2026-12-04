@@ -3,9 +3,28 @@
 import { get } from 'svelte/store';
 import { authStore } from '../stores/authStore';
 import { userProfile } from '../stores/userProfile';
-import { beginProjectInventoryRead, type ActiveProjectFocus } from './projectService';
+import {
+  beginProjectInventoryRead, verifyPersonalProjectInventory,
+  type ActiveProjectFocus, type PreparedPersonalProjectInventory,
+} from './projectService';
+import type { AdmittedProjectFocus } from './preflightAcknowledgement';
+import { chatStateCall } from './rustCore/chatState/chatListUnitClient';
 
-type Inventory = ReturnType<typeof beginProjectInventoryRead>;
+type Inventory = ReturnType<typeof beginProjectInventoryRead> & {
+  settings?: PreparedPersonalProjectInventory['settings'];
+};
+
+/** The worker compares the snapshot, the exact acknowledgement and a current authorized read. */
+export async function confirmPreparedProjectInventory(
+  chatId: string, admitted: AdmittedProjectFocus, prepared: PreparedPersonalProjectInventory,
+): Promise<PreparedPersonalProjectInventory | null> {
+  const current = await verifyPersonalProjectInventory(chatId, prepared.revision);
+  const matches = await chatStateCall('projectDecide', { op: 'projectPreparedInventoryMatches', input: {
+    admitted, prepared: prepared.focus, current: current.focus,
+    prepared_revision: prepared.revision, current_revision: current.inventory_revision,
+  } });
+  return matches === true ? prepared : null;
+}
 
 function sameActivation(expected: ActiveProjectFocus, current: ActiveProjectFocus | null): boolean {
   return !!expected.activation_id && current?.activation_id === expected.activation_id
@@ -14,10 +33,14 @@ function sameActivation(expected: ActiveProjectFocus, current: ActiveProjectFocu
 }
 
 /** Each consumer still authorizes its own file reads and checks current revisions. */
-export function createProjectSendInventory(chatId: string) {
+export function createProjectSendInventory(chatId: string, prepared?: PreparedPersonalProjectInventory | null) {
   const owner = get(userProfile).user_id;
-  let observed: ActiveProjectFocus | undefined;
-  let inventory: Inventory | undefined;
+  let observed = prepared?.focus;
+  let inventory: Inventory | undefined = prepared ? {
+    project: Promise.resolve(prepared.project),
+    contents: Promise.resolve(prepared.contents),
+    settings: prepared.settings,
+  } : undefined;
   let changed = false;
   const isStale = () => changed || !get(authStore).isAuthenticated || get(userProfile).user_id !== owner;
 

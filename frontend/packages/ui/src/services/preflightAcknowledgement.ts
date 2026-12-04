@@ -24,13 +24,20 @@ export function isPreflightAcknowledgementTimeout(error: unknown): boolean {
 	return error instanceof Error && error.message === CHAT_PREFLIGHT_TIMEOUT_MESSAGE;
 }
 
+export interface AdmittedProjectFocus {
+	project_id: string;
+	focus_id: string;
+	activation_id?: string;
+	team_id?: string | null;
+}
+
 export function waitForPreflightAcknowledgement(
 	turnId: string,
 	events: PreflightEventSource,
 	recordDebugStep: RecordDebugStep,
 	signal?: AbortSignal,
 	requireExactTurnId = false,
-): Promise<{ preflight_id: string; state?: string; project_focus?: { project_id: string; focus_id: string } }> {
+): Promise<{ preflight_id: string; state?: string; project_focus?: AdmittedProjectFocus }> {
 	return new Promise((resolve, reject) => {
 		recordDebugStep("preflight_waiter_registered", { turnId });
 		const timeout = globalThis.setTimeout(() => {
@@ -41,7 +48,7 @@ export function waitForPreflightAcknowledgement(
 		const handleAck = (payload: unknown) => {
 			const ack = payload as {
 				turn_id?: string; preflight_id?: string; state?: unknown;
-				project_focus?: { project_id?: unknown; focus_id?: unknown };
+				project_focus?: { project_id?: unknown; focus_id?: unknown; activation_id?: unknown; team_id?: unknown };
 			};
 			if (requireExactTurnId ? ack.turn_id !== turnId : !!ack.turn_id && ack.turn_id !== turnId) {
 				recordDebugStep("preflight_ack_ignored_turn_mismatch", {
@@ -63,7 +70,13 @@ export function waitForPreflightAcknowledgement(
 				...(typeof ack.state === "string" ? { state: ack.state } : {}),
 				...(typeof ack.project_focus?.project_id === "string"
 					&& typeof ack.project_focus?.focus_id === "string" ? {
-						project_focus: { project_id: ack.project_focus.project_id, focus_id: ack.project_focus.focus_id },
+						project_focus: {
+							project_id: ack.project_focus.project_id,
+							focus_id: ack.project_focus.focus_id,
+							...(typeof ack.project_focus.activation_id === "string" ? { activation_id: ack.project_focus.activation_id } : {}),
+							...(typeof ack.project_focus.team_id === "string" ? { team_id: ack.project_focus.team_id }
+								: ack.project_focus.team_id === null ? { team_id: null } : {}),
+						},
 					} : {}),
 			});
 		};
