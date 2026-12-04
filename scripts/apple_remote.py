@@ -2134,6 +2134,9 @@ archive_cmd = [
     "Release",
     "-destination",
     archive_destination,
+    # Keep processed ONNX inputs and outputs within the checkout, like preflight.
+    "-derivedDataPath",
+    str(pathlib.Path(derived) / "DerivedData"),
     "-archivePath",
     str(archive_path),
     "DEVELOPMENT_TEAM=Z9B2YFKN2X",
@@ -5182,7 +5185,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             result = subprocess.run(ssh_command(config, no_delete_guard.release_command()),
                                     input=json.dumps(request), capture_output=True, text=True,
-                                    timeout=7200, check=False)
+                                    timeout=3 * 60 * 60, check=False)
             if result.stdout:
                 print(result.stdout.strip())
             if result.stderr:

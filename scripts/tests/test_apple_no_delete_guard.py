@@ -287,6 +287,14 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
             installs.append((argv, kwargs['cwd']))
         elif argv[0] != '/bin/bash':
             assert installs, 'UI dependencies are restored before any release script'
+            if len(argv) > 3 and argv[3] == helper.BUNDLE_ID and argv[-1] == '0':
+                assert len(platforms) == 2, 'processing is checked after both platform uploads'
+                return types.SimpleNamespace(returncode=0, stdout=(
+                    'build=ios appVersion=0.36.0 buildNumber=7 processingState=VALID '
+                    'uploadedDate=2026-12-04 platform=IOS train=0.36.0\n'
+                    'build=mac appVersion=0.36.0 buildNumber=7 processingState=VALID '
+                    'uploadedDate=2026-12-04 platform=MAC_OS train=0.36.0\n'
+                ))
             if len(argv) > 3 and argv[3] in ('ios', 'macos'):
                 platforms.append((argv[3], len(cleanups)))
                 work = Path(kwargs['env']['TMPDIR']) / f'openmates-testflight-{argv[3]}{len(platforms)}'
@@ -308,6 +316,9 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
         'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', 'TESTFLIGHT_IOS_SCRIPT')})
     monkeypatch.setattr(helper.sys, 'stdin', io.StringIO(json.dumps(_release_request(repo, commit))))
     assert helper.main() == 0
+    output = capsys.readouterr().out
+    assert 'testflight_processing=IOS version=0.36.0 build=7 state=VALID' in output
+    assert 'testflight_processing=MAC_OS version=0.36.0 build=7 state=VALID' in output
     assert [a[1:] for a, _ in git_calls] == [
         ['fetch', 'origin', 'dev'], ['reset', '--hard'], ['clean', '-fd'],
         ['merge-base', '--is-ancestor', commit, 'origin/dev'], ['checkout', '--detach', commit],

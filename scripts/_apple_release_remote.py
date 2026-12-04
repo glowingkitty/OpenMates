@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import types
 
 POLICY_CODE = None
@@ -41,6 +42,12 @@ KEYS = {'repo', 'branch', 'commit', 'internal_only', 'whats_new_b64', 'whats_new
         'api_key_path', 'api_key_id', 'api_issuer_id'}
 DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer'
 BUNDLE_ID = 'org.openmates.app'
+RELEASE_PLATFORMS = {'IOS', 'MAC_OS'}
+PROCESSING_TIMEOUT_SECONDS = 20 * 60
+BUILD_LIST_ENTRY = re.compile(
+    r'^build=\S+ appVersion=(\S+) buildNumber=(\d+) '
+    r'processingState=(\S+) uploadedDate=\S+ platform=(\S+) train=\S+$'
+)
 
 
 class RequestError(ValueError):
@@ -176,6 +183,31 @@ def install_web_dependencies(root, env):
     print('web_dependencies=installed', flush=True)
 
 
+def wait_for_processing(root, env, number):
+    deadline = time.monotonic() + PROCESSING_TIMEOUT_SECONDS
+    while True:
+        listing = run_script(root, env, 'APP_STORE_BUILDS_SCRIPT', BUNDLE_ID,
+                             '50', '0', 'en-US', '0', capture=True)
+        states = {}
+        for line in listing.splitlines():
+            match = BUILD_LIST_ENTRY.fullmatch(line)
+            if match:
+                version, build, state, platform = match.groups()
+                if build == number and platform in RELEASE_PLATFORMS:
+                    states[platform] = (version, state)
+        for platform, (version, state) in sorted(states.items()):
+            if state in {'INVALID', 'FAILED'}:
+                raise RequestError(f'App Store Connect rejected {platform} {version} ({number}): {state}')
+        if states.keys() == RELEASE_PLATFORMS and all(state == 'VALID' for _, state in states.values()):
+            for platform, (version, state) in sorted(states.items()):
+                print(f'testflight_processing={platform} version={version} build={number} state={state}', flush=True)
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RequestError(f'Build {number} uploaded for iOS and macOS; processing is still unverified')
+        time.sleep(min(30, remaining))
+
+
 def release(root, request):
     # Allowlisted caches only; refused paths are logged, never deleted (owner policy, 30 Nov 2026).
     cleanup.run(checkout=root)
@@ -207,6 +239,7 @@ def release(root, request):
         run_script(root, env, 'TESTFLIGHT_IOS_SCRIPT', '1' if request['internal_only'] else '0', platform,
                    request['whats_new_b64'], request['whats_new_locale'])
         clear_platform_work(tmp, before)
+    wait_for_processing(root, env, number)
 
 
 RUN_WORK_PREFIXES = ('openmates-testflight-', 'openmates-release-preflight-')
