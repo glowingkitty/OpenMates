@@ -264,6 +264,7 @@ def run(root: Path, request: dict) -> None:
         ui = source / "frontend" / "packages" / "ui"
         run_checked([*pnpm, "run", "build:tokens"], ui, env, log, 180)
         run_checked([*pnpm, "run", "build:translations"], ui, env, log, 180)
+        run_checked([sys.executable, "apple/WhistleBridge/prepare-build.py", "--fetch"], source, env, log, 600)
     if action == "install":
         print("stage=build_signed_ios_app", flush=True)
         run_checked([*xcode, "build"], source, env, log, 3600)
@@ -276,8 +277,20 @@ def run(root: Path, request: dict) -> None:
         run_checked([*device_cli, "install", "app", "--device", identifier, str(app)], root, env, log, 300)
         run_checked([*device_cli, "process", "launch", "--device", identifier, BUNDLE], root, env, log, 120)
         return
-    run_checked([*xcode, "-only-testing:" + request["selector"], "-resultBundlePath", str(job / "result.xcresult"),
-                 "-parallel-testing-enabled", "NO", action], source, env, log, 3600)
+    selector = request["selector"]
+    result = ["-only-testing:" + selector, "-resultBundlePath", str(job / "result.xcresult"),
+              "-parallel-testing-enabled", "NO"]
+    if selector.startswith("OpenMatesUITests/"):
+        if action == "test":
+            run_checked([*xcode, "-only-testing:" + selector, "build-for-testing"], source, env, log, 3600)
+        products = derived / "Build" / "Products"
+        run_checked([sys.executable, "scripts/ci_apple.py", "keep-recordings", str(products)],
+                    source, env, log)
+        run_checked([XCRUN, "xcodebuild", "test-without-building", "-destination", f"platform=iOS,id={udid}",
+                     "-xctestrun", str(products / "OpenMates_recorded.xctestrun"), *result],
+                    source, env, log, 3600)
+    else:
+        run_checked([*xcode, *result, action], source, env, log, 3600)
 
 
 def main() -> int:

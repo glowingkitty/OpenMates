@@ -12,7 +12,7 @@ python3 scripts/mac_testflight_queue.py enqueue-device --commit "$revision" --de
 python3 scripts/mac_testflight_queue.py status
 ```
 
-Use `launch` to open the installed OpenMates app. `test` and `test-without-building` require one full `--selector OpenMatesUITests/Class/testMethod` or `OpenMatesTests/Class/testMethod`. The latter reuses products from the same commit. The queue chooses the device ID from Apple hardware discovery. It does not accept a destination string, a shell command, or simulator requests.
+Use `launch` to open the installed OpenMates app. `test` and `test-without-building` require one full `--selector OpenMatesUITests/Class/testMethod` or `OpenMatesTests/Class/testMethod`. The latter reuses products from the same commit. UI tests retain XCTest screenshots and recordings in the private result bundle on the Mac. The queue chooses the device ID from Apple hardware discovery. It does not accept a destination string, a shell command, or simulator requests.
 
 Use `screenshot` if the Mac has `idevicescreenshot`. The queue saves the PNG as a private file and reports its path. Xcode Device Hub can also take a screenshot or record the physical device. `logs` collects a five-minute device log archive. `crash-logs` requests crash and hang reports through CoreDevice. `build-report --evidence-job <queue-job>` reports redacted errors for a completed build in the same chat. The Mac retains raw evidence privately under `build/physical-device/<queue-job>`. Share a reviewed image of the synthetic test alert or recording only. The queue log reports readiness and command outcomes without device identifiers.
 

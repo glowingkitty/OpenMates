@@ -117,6 +117,30 @@ def test_physical_request_rejects_simulators_and_remote_shell_selectors():
     assert physical.wired_device([wireless, wired], "ipad") == wired
 
 
+def test_physical_build_report_requires_a_completed_build_from_the_same_chat():
+    install = q.enqueue_device("a" * 40, "owner-chat", "install", "ipad")
+    with pytest.raises(q.QueueError, match="completed build"):
+        q.enqueue_device("a" * 40, "owner-chat", "build-report", "ipad", install["id"])
+    assert q.pick_next()["id"] == install["id"]
+    q.finish(install["id"], 65, lambda *args: None)
+    with pytest.raises(q.QueueError, match="completed build"):
+        q.enqueue_device("a" * 40, "other-chat", "build-report", "ipad", install["id"])
+    report = q.enqueue_device("a" * 40, "owner-chat", "build-report", "ipad", install["id"])
+    assert q.pick_next()["id"] == report["id"]
+
+
+def test_physical_signing_accepts_only_the_mac_signing_key_locations(tmp_path, monkeypatch):
+    monkeypatch.setattr(physical.Path, "home", lambda: tmp_path)
+    values = {"api_key_path": str(tmp_path / ".appstoreconnect/private_keys/AuthKey_fixture.p8"),
+              "api_key_id": "KEY123", "api_issuer_id": "ISSUER123"}
+    assert physical.signing_flags(values) == [
+        "-authenticationKeyPath", values["api_key_path"], "-authenticationKeyID", "KEY123",
+        "-authenticationKeyIssuerID", "ISSUER123",
+    ]
+    with pytest.raises(ValueError, match="configured Mac key directory"):
+        physical.signing_flags({**values, "api_key_path": str(tmp_path / "Documents/another-key.p8")})
+
+
 def test_upload_verbs_only_from_worker(monkeypatch):
     with pytest.raises(q.QueueError, match="queue"):
         q.require_queue_worker("deploy-latest-testflight")
