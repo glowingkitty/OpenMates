@@ -185,7 +185,6 @@ mod work_authority;
 mod cache_policy;
 mod chat_details_cache;
 pub use cache_policy::CachedContentLoader;
-pub(crate) use monitor::cached_view::CachedChatOpen;
 pub mod snapshot_sections;
 mod chat_list_freshness;
 mod chat_arrival_order;
