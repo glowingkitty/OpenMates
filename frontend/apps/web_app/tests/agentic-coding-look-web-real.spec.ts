@@ -234,11 +234,32 @@ async function deleteOwnedData(page: Page): Promise<string[]> {
 	return failures;
 }
 
+/** Routing metadata of stream frames only (never message content): which task, final or interim, recovery ids. */
+const FRAME_KEYS = ['task_id', 'message_id', 'user_message_id', 'sequence', 'is_final_chunk', 'is_final',
+	'awaiting_async_skill_continuation', 'waiting_for_skill_completion', 'is_project_operation_pending',
+	'recovery_turn_id', 'recovery_job_id', 'recovery_protocol_version', 'status'];
+const wsFrames: string[] = [];
+function recordFrameMetadata(text: string): void {
+	let frame: Record<string, unknown>;
+	try { frame = JSON.parse(text); } catch { return; }
+	if (!frame || typeof frame !== 'object') return;
+	const payload = (frame.payload && typeof frame.payload === 'object' ? frame.payload : frame) as Record<string, unknown>;
+	const kept = Object.fromEntries(FRAME_KEYS.filter((key) => key in payload).map((key) => [key, payload[key]]));
+	const type = frame.type ?? frame.event;
+	if (typeof type === 'string' && !/pong|ping|heartbeat/i.test(type)) {
+		wsFrames.push(`${new Date().toISOString()} ${type} ${JSON.stringify(kept)}`);
+	}
+}
+
 test.use({ viewport: SIZE, video: { mode: 'on', size: SIZE }, colorScheme: 'light', actionTimeout: 60_000, navigationTimeout: 60_000 });
 
 test.describe(`Agentic coding look in a ${LOCATION} Project (real inference, dev only)`, () => {
 	test.describe.configure({ mode: 'serial', retries: 0 });
 	test.beforeAll(() => { requireDirectDevRealInference(); });
+
+	test.afterEach(async (_fixtures: unknown, testInfo: TestInfo) => {
+		await testInfo.attach('ws-frames', { path: await saveText(testInfo, 'ws-frames.txt', wsFrames.join('\n')), contentType: 'text/plain' });
+	});
 
 	test.afterAll(async ({ browser }: { browser: any }) => {
 		if (process.env.OPENMATES_PROOF_LOOK_KEEP === '1' || (!ownedChatIds.size && !ownedProjectId)) return;
@@ -260,6 +281,9 @@ test.describe(`Agentic coding look in a ${LOCATION} Project (real inference, dev
 		test.setTimeout(3_600_000);
 		test.skip(!getTestAccount().email, 'Test account credentials required.');
 		pageOpenedAt = Date.now();
+		page.on('websocket', (socket) => socket.on('framereceived', ({ payload }) => {
+			if (typeof payload === 'string') recordFrameMetadata(payload);
+		}));
 		await hideDevNotices(page);
 		await loginToTestAccount(page);
 

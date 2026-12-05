@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (parsing and preview-kind logic; no design reference)
 import { describe, expect, it } from "vitest";
 import {
   groupProjectFileEmbeds,
@@ -9,7 +10,7 @@ import type { TipTapDoc, TipTapNode } from "../types";
 const file = (n: number, change: "new" | "changed" = "new"): TipTapNode => ({
   type: "embed",
   attrs: {
-    id: `e${n}`, type: "code", status: "finished", contentRef: `embed:e${n}`,
+    id: `e${n}`, type: "code-code", status: "finished", contentRef: `embed:e${n}`,
     project_path: `src/f${n}.ts`, project_change: change,
   },
 });
@@ -61,5 +62,25 @@ describe("groupProjectFileEmbeds", () => {
       })),
     };
     expect(groupProjectFileEmbeds(doc)).toBe(doc);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+  it("groups real streamed Project file references (parsed as code-code nodes)", async () => {
+    const { parse_message } = await import("../parse_message");
+    const refs = Array.from({ length: 6 }, (_, i) =>
+      "```json\n" + JSON.stringify({
+        type: "code", embed_id: `00000000-0000-4000-8000-00000000000${i}`,
+        project_path: `src/f${i}.js`, project_change: i < 2 ? "changed" : "new",
+      }) + "\n```\n",
+    );
+    const doc = parse_message(`I changed the app.\n\n${refs.join("\n")}\nDone.`, "read", { unifiedParsingEnabled: true, role: "assistant" });
+    const groups: TipTapNode[] = [];
+    const walk = (nodes: TipTapNode[] = []) => nodes.forEach((n) => {
+      if (n.attrs?.type === "project-files-group") groups.push(n);
+      walk(n.content);
+    });
+    walk(doc.content);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].attrs?.groupCount).toBe(6);
   });
 });

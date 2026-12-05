@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (parsing and preview-kind logic; no design reference)
 // Presentation grouping of Project-file code embeds (Specification assertion
 // projects.agentic.folder-card). Pure and small on purpose so it can move into the
 // Rust client core later: the backend marks each Project-file code embed reference
@@ -15,7 +16,8 @@ export function isProjectFileEmbedNode(node: TipTapNode | undefined): boolean {
   const attrs = node?.attrs as EmbedNodeAttributes | undefined;
   return (
     node?.type === "embed" &&
-    attrs?.type === "code" &&
+    // Parsed code references are "code-code" nodes (the registry's frontend type of backend "code").
+    (attrs?.type === "code-code" || attrs?.type === "code") &&
     typeof attrs.project_path === "string" &&
     attrs.project_path.length > 0
   );
