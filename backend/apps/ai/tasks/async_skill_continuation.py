@@ -440,6 +440,25 @@ async def cancel_async_recovery_handoff_source(
     return stopped
 
 
+def continuation_orchestration_id(original_request: AskSkillRequest) -> str | None:
+    """The orchestration a continuation belongs to: only a sub-chat's.
+
+    A root turn gets its orchestration id in memory once it may start sub-chats.
+    Copied onto the root's continuation (focus activation, async skill results),
+    it made that root turn look orchestrated: its output was capped at the
+    sub-chat allowance (reasoning included) and Project edits ran out of tokens
+    before writing a file. A root turn that starts sub-chats later derives the
+    same id again from its root chat and turn ids, which the continuation keeps.
+    """
+    is_descendant = (
+        original_request.is_sub_chat
+        or original_request.is_sub_chat_continuation
+        or original_request.parent_id
+        or (original_request.sub_chat_depth or 0) > 0
+    )
+    return original_request.orchestration_id if is_descendant else None
+
+
 async def cache_async_skill_continuation_context(
     *,
     cache_service: Any,
@@ -906,7 +925,7 @@ async def dispatch_async_skill_continuation(
         is_sub_chat_continuation=original_request.is_sub_chat_continuation,
         parent_id=original_request.parent_id,
         is_sub_chat=original_request.is_sub_chat,
-        orchestration_id=original_request.orchestration_id,
+        orchestration_id=continuation_orchestration_id(original_request),
         root_chat_id=original_request.root_chat_id,
         root_turn_id=original_request.root_turn_id,
         sub_chat_depth=original_request.sub_chat_depth,
