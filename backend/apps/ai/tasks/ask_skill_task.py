@@ -5586,20 +5586,20 @@ async def _async_process_ai_skill_ask_task(
                 and secrets_manager
             ):
                 try:
-                    from backend.core.api.app.tasks.daily_inspiration_tasks import trigger_first_run_inspirations
                     # Resolve the user's UI language so first-run inspirations are generated
                     # in their preferred locale (phrases + Brave search localisation).
                     _inspiration_language = (
                         request_data.user_preferences.get("language", "en")
                         if request_data.user_preferences else "en"
                     ) or "en"
-                    await trigger_first_run_inspirations(
-                        user_id=request_data.user_id,
-                        cache_service=cache_service_instance,
-                        secrets_manager=secrets_manager,
-                        task_id=task_id,
-                        language=_inspiration_language,
-                        directus_service=directus_service_instance,
+                    # Off this task: generation searches and validates videos for
+                    # many seconds and would hold the worker slot the user's next
+                    # message needs. The persistence queue runs it instead.
+                    celery_config.app.send_task(
+                        name="daily_inspiration.first_run",
+                        kwargs={"user_id": request_data.user_id, "language": _inspiration_language,
+                                "task_id": task_id},
+                        queue="persistence",
                     )
                 except Exception as e_first_run:
                     # Non-fatal: daily inspiration generation is a best-effort feature

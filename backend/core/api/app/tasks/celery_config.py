@@ -1391,6 +1391,7 @@ _EXPLICIT_TASK_ROUTES = {
 
     # Daily Inspiration tasks
     "daily_inspiration.generate_daily": "persistence",
+    "daily_inspiration.first_run": "persistence",
 
     # Daily defaults selection from pool (replaces old admin-curated pipeline)
     "daily_inspiration.select_defaults": "persistence",

@@ -73,3 +73,32 @@ async def test_failed_write_closes_the_socket_and_fails_the_next_chat_frame():
         await lane.before("chat_turn_admit")
     await asyncio.sleep(0)
     assert len(closed) == 1
+
+
+@pytest.mark.asyncio
+async def test_cache_warmups_pass_and_metadata_job_writes_join_the_lane():
+    from backend.core.api.app.routes.handlers.websocket_handlers.background_metadata_lane import (
+        FRAMES_THAT_MAY_PASS, LANE_FRAMES,
+    )
+
+    assert {"chat_metadata_warmup", "workflow_metadata_warmup"} <= FRAMES_THAT_MAY_PASS
+    assert "metadata_job_persist" in LANE_FRAMES
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def write(name: str):
+        if name == "post_processing":
+            await release.wait()
+        order.append(name)
+
+    lane = BackgroundMetadataLane(_never_fails)
+    lane.submit(lambda: write("post_processing"))
+    await asyncio.wait_for(lane.before("chat_metadata_warmup"), timeout=0.1)
+    await asyncio.wait_for(lane.before("metadata_job_persist"), timeout=0.1)
+    lane.submit(lambda: write("metadata_job"))
+    claim = asyncio.ensure_future(lane.before("metadata_job_claim"))
+    await asyncio.sleep(0)
+    assert not claim.done()
+    release.set()
+    await asyncio.wait_for(claim, timeout=1)
+    assert order == ["post_processing", "metadata_job"]

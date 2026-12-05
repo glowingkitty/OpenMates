@@ -6,7 +6,8 @@ at the moment the user sends the next message, and its durable Directus write
 takes most of a second. Read-only send preparation on the same socket (the
 privacy snapshot and the chat model preference) must not queue behind it.
 
-The lane runs those writes in the background, one after another. Only the
+The lane runs those writes (and a recovered metadata job's write, which
+touches the same chat metadata) in the background, one after another. Only the
 frames in ``FRAMES_THAT_MAY_PASS`` are handled while a write is still running;
 every other frame first waits for the lane, so turn admission, chat metadata
 and every other chat mutation keep the exact order the client sent them in.
@@ -22,13 +23,17 @@ from collections.abc import Awaitable, Callable
 
 logger = logging.getLogger(__name__)
 
-LANE_FRAMES = frozenset({"update_post_processing_metadata"})
+# Durable chat metadata writes that run on the lane, in the order received:
+# the previous turn's post-processing result and a recovered metadata job.
+LANE_FRAMES = frozenset({"update_post_processing_metadata", "metadata_job_persist"})
 # Read-only (or independent per-user preference) frames that never touch chat
-# versions or chat metadata.
+# versions or chat metadata. The warmups only fill read caches.
 FRAMES_THAT_MAY_PASS = frozenset({
     "personal_send_context_snapshot",
     "get_chat_model_preference",
     "update_chat_model_preference",
+    "chat_metadata_warmup",
+    "workflow_metadata_warmup",
 })
 
 

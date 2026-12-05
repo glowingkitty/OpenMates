@@ -215,7 +215,7 @@ from .handlers.websocket_handlers.chat_compression_checkpoint_handler import (
     handle_store_chat_compression_checkpoint,
 )
 from .handlers.websocket_handlers.chat_model_preference_handler import handle_chat_model_preference
-from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane, LANE_FRAMES
+from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane
 
 logger = logging.getLogger(__name__)
 _workflow_metadata_warmup_tasks: set[asyncio.Task] = set()
@@ -3835,7 +3835,7 @@ async def websocket_endpoint(
             message_type = data.get("type")
             payload = data.get("payload", {})
             await metadata_lane.before(message_type)
-            if message_type in LANE_FRAMES:
+            if message_type == "update_post_processing_metadata":
                 # Off the receive loop so this socket's next send preparation
                 # never queues behind the previous turn's durable write.
                 lane_payload = payload
@@ -4097,12 +4097,22 @@ async def websocket_endpoint(
                         inventory_request_id=(inventory_request_id
                             if payload.get("inventory_request_id") == inventory_request_id else None),
                     )
+                elif message_type == "metadata_job_persist":
+                    # A durable chat metadata write: on the lane, after the
+                    # post-processing write before it, without holding reads.
+                    persist_payload = payload
+                    metadata_lane.submit(lambda: handle_metadata_recovery(
+                        manager=manager, cache_service=cache_service, directus_service=directus_service,
+                        user_id=user_id, user_id_hash=user_id_hash,
+                        device_fingerprint_hash=device_fingerprint_hash, payload=persist_payload,
+                        persist=True,
+                    ))
                 else:
                     await handle_metadata_recovery(
                         manager=manager, cache_service=cache_service, directus_service=directus_service,
                         user_id=user_id, user_id_hash=user_id_hash,
                         device_fingerprint_hash=device_fingerprint_hash, payload=payload,
-                        persist=message_type == "metadata_job_persist",
+                        persist=False,
                     )
 
             elif message_type == "recovery_job_claim":
@@ -5730,7 +5740,7 @@ async def websocket_endpoint(
                     user_otel_attrs=user_otel_attrs,
                 )
 
-            elif message_type in LANE_FRAMES:
+            elif message_type == "update_post_processing_metadata":
                 pass  # Submitted to the metadata lane above.
             else:
                 logger.warning(f"Received unknown message type from {user_id}/{device_fingerprint_hash}: {message_type}")
