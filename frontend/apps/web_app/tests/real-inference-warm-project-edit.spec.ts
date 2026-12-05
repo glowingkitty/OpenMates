@@ -155,6 +155,23 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		});
 	});
 
+	// Content-free browser diagnostics: warnings, errors and send/Project lines, capped.
+	let consoleLines = 0;
+	page.on('console', message => {
+		const text = message.text();
+		if (consoleLines >= 400) return;
+		if (message.type() === 'error' || message.type() === 'warning'
+			|| /send|privacy|Project|context|preflight|turn/i.test(text)) {
+			consoleLines += 1;
+			console.log('[warm-edit-console]', message.type(), text.slice(0, 300));
+		}
+	});
+	const logStall = async (index: number) => console.log('[warm-project-edit-stall]', JSON.stringify({
+		index, wire: !!sample?.wire, admitted: !!sample?.admission,
+		contextSent: Object.keys(sample?.contextSent ?? {}), contextAcknowledged: Object.keys(sample?.contextAcknowledged ?? {}),
+		prepPhases: await prepPhases(page).catch(() => []),
+	}));
+
 	let filePage: Page | undefined;
 	try {
 		await loginWorkflowCliViaPair(page, apiUrl, cliHome, 'WARM_PROJECT_EDIT');
@@ -188,7 +205,8 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		sample.click = await sendHaiku(page,
 			'Create index.html in this Project containing exactly: <h1>Recipe planning</h1>');
 		await expect.poll(() => sample?.revisionVisible, { timeout: 240_000,
-			message: 'the cold turn saves index.html as an encrypted Project revision' }).toBeTruthy();
+			message: 'the cold turn saves index.html as an encrypted Project revision' }).toBeTruthy()
+			.catch(async error => { await logStall(0); throw error; });
 		console.log('[warm-project-edit]', JSON.stringify({ index: 0, cold: true,
 			clickToDurableRevisionEventMs: sample.revisionVisible! - sample.click, prepPhases: await prepPhases(page) }));
 		await waitForAssistantMessage(page, { timeout: 120_000 });
@@ -228,7 +246,8 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 				.then(() => Date.now(), () => null);
 			sample.click = await sendHaiku(page, `Change the heading in index.html to "${title}".`);
 			await expect.poll(() => sample?.revisionVisible, { timeout: 90_000,
-				message: `warm edit ${index} saves an encrypted Project revision` }).toBeTruthy();
+				message: `warm edit ${index} saves an encrypted Project revision` }).toBeTruthy()
+				.catch(async error => { await logStall(index); throw error; });
 			const phases = await prepPhases(page);
 			const confirmedInventory = Boolean(sample.admittedInventoryRevision
 				&& (sample.admittedInventoryRevision === sample.offeredInventoryRevision
