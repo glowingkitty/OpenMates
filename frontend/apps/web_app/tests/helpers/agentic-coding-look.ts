@@ -111,7 +111,8 @@ export class LookRun {
 			// A machine Project asks before it runs a command; the recording approves it like the user.
 			const approve = page.getByTestId('remote-command-approve').filter({ visible: true });
 			if (await approve.count() > 0) {
-				await approve.first().click();
+				// Bounded: a card answered meanwhile is gone, and the poll retries instead of waiting forever.
+				await approve.first().click({ timeout: 10_000 });
 				this.approvedCommands += 1;
 			}
 			const cards = codeCards(reply);
@@ -120,11 +121,9 @@ export class LookRun {
 			observed.diffCards = Math.max(observed.diffCards, await reply.getByTestId('code-preview-diff').count());
 			observed.liveCards = Math.max(observed.liveCards, await cards.and(page.locator('[data-status="processing"]')).count());
 			if (count >= 2 && await busy.count() > 0) {
-				const tops: number[] = [];
-				for (let i = 0; i < count; i += 1) {
-					const box = await cards.nth(i).boundingBox();
-					if (box) tops.push(box.y);
-				}
+				// One atomic read: above 5 files the cards move into the folder card mid-stream, and
+				// boundingBox() of a card that has gone waits forever (cloud proof 5 Dec hung 10 min).
+				const tops = await cards.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().y));
 				if (tops.length >= 2 && Math.max(...tops) - Math.min(...tops) > ROW_TOLERANCE_PX) {
 					observed.rowViolations.push(`y positions ${tops.map(Math.round).join(',')}`);
 				}
