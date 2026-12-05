@@ -606,6 +606,7 @@ features:
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatCardsParityUITests.swift
+      - apple/OpenMatesUITests/ChatNavigationParityUITests.swift
       - apple/OpenMatesUITests/ProgressiveMessagePreviewUITests.swift
       - apple/OpenMatesUITests/SettingsMemoriesParityUITests.swift
       key_unit_tests:

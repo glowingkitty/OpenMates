@@ -1,6 +1,7 @@
 // The consent dialog of a chat turn that runs through the Rust core: the
 // assistant asks permission to use app settings / memories; the user picks the
-// items and answers through `CoreChatActions.answerConsent`.
+// items and answers through `CoreChatActions.answerConsent`. A request stored
+// in the chat's history after its turn ended is loaded when the chat opens.
 // Mounted by ChatView as `.overlay(alignment: .bottom) { CoreConsentRequestOverlay(chatId:) }`.
 //
 // ─── Web source ─────────────────────────────────────────────────────
@@ -18,14 +19,39 @@ struct CoreConsentRequestOverlay: View {
     @ObservedObject private var actions = CoreChatActions.shared
 
     var body: some View {
-        if let request = actions.pendingConsent[chatId] {
-            CoreConsentRequestCard(chatId: chatId, request: request, actions: actions)
-                .id(request.requestId)
-                .padding(.horizontal, .spacing6)
-                .padding(.bottom, .spacing6)
+        // A ZStack with an always-present anchor: an empty Group has no
+        // child, so its `.task` would never run and no stored request loads.
+        ZStack(alignment: .bottom) {
+            Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+            if let request = actions.pendingConsent[chatId] {
+                CoreConsentRequestCard(chatId: chatId, request: request, actions: actions)
+                    .id(request.requestId)
+                    .padding(.horizontal, .spacing6)
+                    .padding(.bottom, .spacing6)
+            }
+        }
+        // A request the server still holds after its turn ended (relaunch,
+        // sign-in again) is answered from history, as on web.
+        .task(id: chatId) { await actions.loadStoredConsent(chatId: chatId) }
+        #if DEBUG
+        .overlay { storedAnswerProbe }
+        #endif
+    }
+}
+
+#if DEBUG
+extension CoreConsentRequestOverlay {
+    /// UI-test-only count of answers the stored-request fixture received.
+    @ViewBuilder fileprivate var storedAnswerProbe: some View {
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-stored-memory-request") {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityIdentifier("ui-test-stored-consent-answers")
+                .accessibilityLabel("\(UITestStoredConsentClient.shared.answerCount)")
         }
     }
 }
+#endif
 
 private struct CoreConsentRequestCard: View {
     let chatId: String

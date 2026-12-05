@@ -4605,6 +4605,29 @@ public protocol ViewModelCoreProtocol: AnyObject, Sendable {
     func answerConsent(chatId: String, requestId: String, approvedItemIds: [String]) throws 
     
     /**
+     * Answer the stored memory request `request_id` of `chat_id`, approving
+     * exactly `approved_keys` (an empty list declines). Releases through the
+     * same path as a live consent answer. Runs on the actor.
+     *
+     * # Errors
+     * `Forbidden` for a key outside the request's `dialog_keys`; `Invalid`
+     * for an unknown, answered or expired request; `Authentication` when
+     * signed out; `Offline`; `Cancelled`.
+     */
+    func answerStoredMemoryRequest(chatId: String, requestId: String, approvedKeys: [String], cancellation: CoreCancellation?) async throws  -> StoredMemoryAnswerRecord
+    
+    /**
+     * The latest unanswered memory request of `chat_id` (at most 7 days
+     * old) with its consent dialog, or `nil`. Releases nothing. Runs on the
+     * actor.
+     *
+     * # Errors
+     * `Authentication` when signed out; `Unavailable` in a Team scope;
+     * `Offline`; `Cancelled`.
+     */
+    func pendingMemoryRequest(chatId: String, cancellation: CoreCancellation?) async throws  -> StoredMemoryRequestRecord?
+    
+    /**
      * Swift stored the payload of `revision` (see
      * `CredentialStore.credentialsChanged`). Callable from any thread.
      *
@@ -6141,6 +6164,57 @@ open func answerConsent(chatId: String, requestId: String, approvedItemIds: [Str
         FfiConverterSequenceString.lower(approvedItemIds),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Answer the stored memory request `request_id` of `chat_id`, approving
+     * exactly `approved_keys` (an empty list declines). Releases through the
+     * same path as a live consent answer. Runs on the actor.
+     *
+     * # Errors
+     * `Forbidden` for a key outside the request's `dialog_keys`; `Invalid`
+     * for an unknown, answered or expired request; `Authentication` when
+     * signed out; `Offline`; `Cancelled`.
+     */
+open func answerStoredMemoryRequest(chatId: String, requestId: String, approvedKeys: [String], cancellation: CoreCancellation?)async throws  -> StoredMemoryAnswerRecord  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_openmates_apple_bindings_fn_method_viewmodelcore_answer_stored_memory_request(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(chatId),FfiConverterString.lower(requestId),FfiConverterSequenceString.lower(approvedKeys),FfiConverterOptionTypeCoreCancellation.lower(cancellation)
+                )
+            },
+            pollFunc: ffi_openmates_apple_bindings_rust_future_poll_rust_buffer,
+            completeFunc: ffi_openmates_apple_bindings_rust_future_complete_rust_buffer,
+            freeFunc: ffi_openmates_apple_bindings_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeStoredMemoryAnswerRecord_lift,
+            errorHandler: FfiConverterTypeCoreError_lift
+        )
+}
+    
+    /**
+     * The latest unanswered memory request of `chat_id` (at most 7 days
+     * old) with its consent dialog, or `nil`. Releases nothing. Runs on the
+     * actor.
+     *
+     * # Errors
+     * `Authentication` when signed out; `Unavailable` in a Team scope;
+     * `Offline`; `Cancelled`.
+     */
+open func pendingMemoryRequest(chatId: String, cancellation: CoreCancellation?)async throws  -> StoredMemoryRequestRecord?  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_openmates_apple_bindings_fn_method_viewmodelcore_pending_memory_request(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(chatId),FfiConverterOptionTypeCoreCancellation.lower(cancellation)
+                )
+            },
+            pollFunc: ffi_openmates_apple_bindings_rust_future_poll_rust_buffer,
+            completeFunc: ffi_openmates_apple_bindings_rust_future_complete_rust_buffer,
+            freeFunc: ffi_openmates_apple_bindings_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterOptionTypeStoredMemoryRequestRecord.lift,
+            errorHandler: FfiConverterTypeCoreError_lift
+        )
 }
     
     /**
@@ -20534,6 +20608,195 @@ public func FfiConverterTypeSlidesRemoteStateRecord_lower(_ value: SlidesRemoteS
 
 
 /**
+ * What an answered stored memory request released.
+ */
+public struct StoredMemoryAnswerRecord: Equatable, Hashable {
+    /**
+     * Answered request id.
+     */
+    public var requestId: String
+    /**
+     * Approved keys, Auto include ones included.
+     */
+    public var approvedKeys: [String]
+    /**
+     * Entries sent to the server.
+     */
+    public var entryCount: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Answered request id.
+         */requestId: String, 
+        /**
+         * Approved keys, Auto include ones included.
+         */approvedKeys: [String], 
+        /**
+         * Entries sent to the server.
+         */entryCount: UInt64) {
+        self.requestId = requestId
+        self.approvedKeys = approvedKeys
+        self.entryCount = entryCount
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StoredMemoryAnswerRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStoredMemoryAnswerRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StoredMemoryAnswerRecord {
+        return
+            try StoredMemoryAnswerRecord(
+                requestId: FfiConverterString.read(from: &buf), 
+                approvedKeys: FfiConverterSequenceString.read(from: &buf), 
+                entryCount: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StoredMemoryAnswerRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.requestId, into: &buf)
+        FfiConverterSequenceString.write(value.approvedKeys, into: &buf)
+        FfiConverterUInt64.write(value.entryCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredMemoryAnswerRecord_lift(_ buf: RustBuffer) throws -> StoredMemoryAnswerRecord {
+    return try FfiConverterTypeStoredMemoryAnswerRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredMemoryAnswerRecord_lower(_ value: StoredMemoryAnswerRecord) -> RustBuffer {
+    return FfiConverterTypeStoredMemoryAnswerRecord.lower(value)
+}
+
+
+/**
+ * A stored, unanswered memory request with the dialog to render (the same
+ * items a live consent prompt carries).
+ */
+public struct StoredMemoryRequestRecord: Equatable, Hashable {
+    /**
+     * Request id; the answer names it.
+     */
+    public var requestId: String
+    /**
+     * User message the request belongs to.
+     */
+    public var userMessageId: String
+    /**
+     * Keys the stored request asked about.
+     */
+    public var requestedKeys: [String]
+    /**
+     * Keys the user may approve; others are refused with `Forbidden`.
+     */
+    public var dialogKeys: [String]
+    /**
+     * Consent dialog items.
+     */
+    public var items: [EmbedRefRecord]
+    /**
+     * Creation time in seconds since the epoch.
+     */
+    public var createdAt: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Request id; the answer names it.
+         */requestId: String, 
+        /**
+         * User message the request belongs to.
+         */userMessageId: String, 
+        /**
+         * Keys the stored request asked about.
+         */requestedKeys: [String], 
+        /**
+         * Keys the user may approve; others are refused with `Forbidden`.
+         */dialogKeys: [String], 
+        /**
+         * Consent dialog items.
+         */items: [EmbedRefRecord], 
+        /**
+         * Creation time in seconds since the epoch.
+         */createdAt: Int64) {
+        self.requestId = requestId
+        self.userMessageId = userMessageId
+        self.requestedKeys = requestedKeys
+        self.dialogKeys = dialogKeys
+        self.items = items
+        self.createdAt = createdAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StoredMemoryRequestRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStoredMemoryRequestRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StoredMemoryRequestRecord {
+        return
+            try StoredMemoryRequestRecord(
+                requestId: FfiConverterString.read(from: &buf), 
+                userMessageId: FfiConverterString.read(from: &buf), 
+                requestedKeys: FfiConverterSequenceString.read(from: &buf), 
+                dialogKeys: FfiConverterSequenceString.read(from: &buf), 
+                items: FfiConverterSequenceTypeEmbedRefRecord.read(from: &buf), 
+                createdAt: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StoredMemoryRequestRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.requestId, into: &buf)
+        FfiConverterString.write(value.userMessageId, into: &buf)
+        FfiConverterSequenceString.write(value.requestedKeys, into: &buf)
+        FfiConverterSequenceString.write(value.dialogKeys, into: &buf)
+        FfiConverterSequenceTypeEmbedRefRecord.write(value.items, into: &buf)
+        FfiConverterInt64.write(value.createdAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredMemoryRequestRecord_lift(_ buf: RustBuffer) throws -> StoredMemoryRequestRecord {
+    return try FfiConverterTypeStoredMemoryRequestRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStoredMemoryRequestRecord_lower(_ value: StoredMemoryRequestRecord) -> RustBuffer {
+    return FfiConverterTypeStoredMemoryRequestRecord.lower(value)
+}
+
+
+/**
  * One entry of `batch_unwrap_chat_keys`, in input order.
  */
 public struct UnwrappedChatKeyRecord: Equatable, Hashable {
@@ -29678,6 +29941,30 @@ fileprivate struct FfiConverterOptionTypeSessionInfoRecord: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeStoredMemoryRequestRecord: FfiConverterRustBuffer {
+    typealias SwiftType = StoredMemoryRequestRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeStoredMemoryRequestRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeStoredMemoryRequestRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeVideoTimelineRecord: FfiConverterRustBuffer {
     typealias SwiftType = VideoTimelineRecord?
 
@@ -32926,6 +33213,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_answer_consent() != 46826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_answer_stored_memory_request() != 1737) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_pending_memory_request() != 17827) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_method_viewmodelcore_acknowledge_credentials() != 21570) {

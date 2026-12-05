@@ -102,6 +102,31 @@ final class ChatNavigationParityUITests: XCTestCase {
         XCTAssertFalse(app.buttons["workspace-switcher"].value as? String == "expanded")
     }
 
+    // contract-test: supporting surface=gui.apple assertions=app-memories.selection.source-scoped
+    func testStoredMemoryRequestShowsOnOpenAndIsAnsweredThroughStoredPath() throws {
+        addUIInterruptionMonitor(withDescription: "Notification permission") { alert in
+            let deny = alert.buttons["Don’t Allow"].exists ? alert.buttons["Don’t Allow"] : alert.buttons["Don't Allow"]
+            guard deny.exists else { return false }
+            deny.tap(); return true
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-authenticated-chat-navigation", "--ui-test-stored-memory-request"]
+        app.launch()
+        let dialog = app.descendants(matching: .any)["app-settings-memories-permission-dialog"]
+        XCTAssertTrue(dialog.waitForExistence(timeout: 15))
+        let before = XCTAttachment(screenshot: app.screenshot())
+        before.name = "stored memory request dialog"; before.lifetime = .keepAlways; add(before)
+        let include = app.buttons["btn-include"]
+        XCTAssertTrue(include.waitForExistence(timeout: 5))
+        include.tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 15))
+        let probe = app.descendants(matching: .any)["ui-test-stored-consent-answers"]
+        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        XCTAssertEqual(probe.label, "1")
+        let after = XCTAttachment(screenshot: app.screenshot())
+        after.name = "after answering"; after.lifetime = .keepAlways; add(after)
+    }
+
     // contract-test: supporting surface=gui.apple assertions=message-input.drafts.preview-persistence,message-input.embeds.gated-send,drafts.draft-only.presentation
     func testImageAndAudioDraftRestoreSurvivesSaveTypingAndReopenWithoutHeader() throws {
         let app = XCUIApplication()
@@ -388,11 +413,13 @@ final class ChatNavigationParityUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-authenticated-chat-navigation", "--ui-test-delayed-visible-window"]
         app.launch()
-        try assertHeaderTitle("Current Chat", in: app)
         RealAccountUITestSupport.resolveStartupNotificationPrompt()
+        let title = app.staticTexts["chat-header-title"].firstMatch
         let loading = app.descendants(matching: .any)["chat-initial-content-loading"].firstMatch
-        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: loading)
-        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 20), .completed)
+        let initialMessageVisible = waitForCurrentChatMessage(in: app, timeout: 20)
+        if !initialMessageVisible { attachSyntheticDraftNavigationReceipt(app, name: "Initial cached chat viewport") }
+        XCTAssertTrue(initialMessageVisible, "The initial cached chat must render its readable message before closing")
+        XCTAssertEqual(title.label, "Current Chat")
         let close = try NativeUITestElementResolution.requireVisible(
             app.buttons.matching(identifier: "chat-close-button"), in: app, timeout: 5)
         close.tap()
@@ -414,36 +441,31 @@ final class ChatNavigationParityUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 8))
         card.tap()
         XCTAssertTrue(loading.waitForExistence(timeout: 1), "The delay is in the selected content, not a welcome/new-chat shell")
-        let title = app.staticTexts["chat-header-title"].firstMatch
         XCTAssertEqual(title.label, "Current Chat", "Cached decrypted identity must appear before the window finishes loading")
         XCTAssertFalse(app.descendants(matching: .any)["chat-workspace-welcome"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["follow-up-suggestions"].exists)
         XCTAssertFalse(app.keyboards.firstMatch.exists)
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == false"), object: loading)], timeout: 20), .completed)
+        let selectedMessageVisible = waitForCurrentChatMessage(in: app, timeout: 20)
+        if !selectedMessageVisible { attachSyntheticDraftNavigationReceipt(app, name: "Selected cached chat viewport") }
+        XCTAssertTrue(selectedMessageVisible, "The selected chat's actual user row must render inside the transcript viewport")
+        XCTAssertEqual(title.label, "Current Chat")
+    }
+
+    private func waitForCurrentChatMessage(in app: XCUIApplication, timeout: TimeInterval) -> Bool {
         let history = app.descendants(matching: .any)["chat-history-container"].firstMatch
-        XCTAssertTrue(history.waitForExistence(timeout: 5))
         // The selectable user text exposes its stable message identity even when
         // SwiftUI flattens the single row's containing accessibility element.
         let selectedMessage = history.textViews.matching(NSPredicate(format:
             "identifier == %@ AND label == %@ AND value == %@",
             "message-selectable-text-message-ui-test-current-chat", "Current Chat", "Current Chat")).firstMatch
-        let selectedRowExists = selectedMessage.waitForExistence(timeout: 5)
-        if !selectedRowExists {
-            let hierarchy = XCTAttachment(string: app.debugDescription)
-            hierarchy.name = "synthetic-selected-chat-missing-row-AX"; hierarchy.lifetime = .keepAlways; add(hierarchy)
-        }
-        XCTAssertTrue(selectedRowExists, "The actual selected Current Chat user row must exist")
         let visibleSelectedMessage = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            guard selectedMessage.exists, !selectedMessage.frame.isEmpty else { return false }
+            guard selectedMessage.exists else { return false }
+            let frame = selectedMessage.frame
+            guard !frame.isEmpty else { return false }
             let visibleTranscript = history.frame.intersection(app.windows.firstMatch.frame)
-            return visibleTranscript.contains(CGPoint(x: selectedMessage.frame.midX, y: selectedMessage.frame.midY))
-                && selectedMessage.label == "Current Chat"
-                && (selectedMessage.value as? String) == "Current Chat"
+            return visibleTranscript.contains(CGPoint(x: frame.midX, y: frame.midY))
         }, object: selectedMessage)
-        XCTAssertEqual(XCTWaiter.wait(for: [visibleSelectedMessage], timeout: 5), .completed,
-                       "The selected chat's actual user row must render inside the transcript viewport")
-        XCTAssertEqual(title.label, "Current Chat")
+        return XCTWaiter.wait(for: [visibleSelectedMessage], timeout: timeout) == .completed
     }
 
     // contract-test: direct surface=gui.apple assertions=chat-navigation.open.local-first-coherent

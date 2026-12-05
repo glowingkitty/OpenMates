@@ -73,6 +73,17 @@ protocol CreatedProjectUndoCoreClient: AnyObject, Sendable {
     func undoCreatedProject(chatId: String) async throws -> CreatedProjectRecord
 }
 
+/// The core calls that find and answer a memory request stored in a chat's
+/// history after its turn ended (relaunch, sign-in again, timeout); separate so
+/// a client without them stays valid.
+@MainActor
+protocol StoredConsentCoreClient: AnyObject, Sendable {
+    /// The chat's latest unanswered memory request (at most 7 days old), or nil.
+    func pendingMemoryRequest(chatId: String) async throws -> StoredMemoryRequestRecord?
+    /// Answers stored request `requestId` with approved dialog keys (empty: reject all).
+    func answerStoredMemoryRequest(chatId: String, requestId: String, approvedKeys: [String]) async throws
+}
+
 /// Why the core refused to undo an assistant-created Project.
 enum CoreCreatedProjectUndoError: Error, Equatable {
     /// The chat has no assistant-created Project (the core's `Forbidden`).
@@ -90,7 +101,8 @@ enum CoreQueuedRevisionRejection: Error, Equatable {
 
 /// The app's core calls, each with a `CoreCancellation` tied to the calling task.
 @MainActor
-final class CoreSessionChatActionsClient: ChatActionsCoreClient, QueuedRevisionCoreClient, CreatedProjectUndoCoreClient {
+final class CoreSessionChatActionsClient: ChatActionsCoreClient, QueuedRevisionCoreClient, CreatedProjectUndoCoreClient,
+    StoredConsentCoreClient {
     private let session: CoreSession
 
     init(session: CoreSession) {
@@ -162,6 +174,19 @@ final class CoreSessionChatActionsClient: ChatActionsCoreClient, QueuedRevisionC
         }
     }
 
+    func pendingMemoryRequest(chatId: String) async throws -> StoredMemoryRequestRecord? {
+        try await session.perform { core, cancellation in
+            try await core.pendingMemoryRequest(chatId: chatId, cancellation: cancellation)
+        }
+    }
+
+    func answerStoredMemoryRequest(chatId: String, requestId: String, approvedKeys: [String]) async throws {
+        _ = try await session.perform { core, cancellation in
+            try await core.answerStoredMemoryRequest(chatId: chatId, requestId: requestId,
+                                                     approvedKeys: approvedKeys, cancellation: cancellation)
+        }
+    }
+
     func answerConsent(chatId: String, requestId: String, approvedItemIds: [String]) async throws {
         let core = session.core
         try await Task.detached {
@@ -170,10 +195,12 @@ final class CoreSessionChatActionsClient: ChatActionsCoreClient, QueuedRevisionC
     }
 }
 
-/// A consent request of a running turn: the assistant asks permission to use `items`.
+/// A consent request: the assistant asks permission to use `items`. `stored`:
+/// read from the chat's history after its turn ended, answered without a turn.
 struct CoreConsentRequest: Equatable {
     let requestId: String
     let items: [EmbedRefRecord]
+    var stored = false
 }
 
 /// One turn the core sends.
@@ -271,6 +298,7 @@ final class CoreChatActions: ObservableObject {
     private var client: ChatActionsCoreClient?
     private var revisionClient: QueuedRevisionCoreClient?
     private var projectUndoClient: CreatedProjectUndoCoreClient?
+    private var storedConsentClient: StoredConsentCoreClient?
     private let window: CoreChatWindow
     private var subscription: AnyCancellable?
     private var runtimes: [UInt64: Runtime] = [:]
@@ -283,6 +311,15 @@ final class CoreChatActions: ObservableObject {
     /// Attaches the app's actions to the app's core. Without a core (creation
     /// failed, see `CoreSession.launchError`) every action reports no core.
     static func launch() {
+        #if DEBUG
+        // The fixture runs with or without a core: seeded UI-test launches
+        // may have no core, and the stored request must still show.
+        defer {
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-stored-memory-request") {
+                shared.storedConsentClient = UITestStoredConsentClient.shared
+            }
+        }
+        #endif
         guard let session = CoreSession.shared else {
             NativeDiagnostics.error("core_chat_actions_unavailable reason=no_core", category: "core_bridge")
             return
@@ -295,6 +332,7 @@ final class CoreChatActions: ObservableObject {
         self.client = client
         revisionClient = client as? QueuedRevisionCoreClient
         projectUndoClient = client as? CreatedProjectUndoCoreClient
+        storedConsentClient = client as? StoredConsentCoreClient
         subscription = events.sink { [weak self] event in
             self?.apply(event)
         }
@@ -395,11 +433,34 @@ final class CoreChatActions: ObservableObject {
     /// approved item ids (empty rejects all) and clears it; a failure keeps the
     /// request so the dialog can be answered again.
     func answerConsent(chatId: String, requestId: String, approvedItemIds: [String]) async throws {
-        let client = try attachedClient()
-        try await timed("answer_consent") {
-            try await client.answerConsent(chatId: chatId, requestId: requestId, approvedItemIds: approvedItemIds)
+        if let pending = pendingConsent[chatId], pending.requestId == requestId, pending.stored {
+            guard let storedClient = storedConsentClient else { throw CoreChatActionsError.noCore }
+            try await timed("answer_stored_consent") {
+                try await storedClient.answerStoredMemoryRequest(chatId: chatId, requestId: requestId,
+                                                                 approvedKeys: approvedItemIds)
+            }
+        } else {
+            let client = try attachedClient()
+            try await timed("answer_consent") {
+                try await client.answerConsent(chatId: chatId, requestId: requestId, approvedItemIds: approvedItemIds)
+            }
         }
         if pendingConsent[chatId]?.requestId == requestId { pendingConsent[chatId] = nil }
+    }
+
+    /// Shows a memory request the server still holds for `chatId` after its
+    /// turn ended (web keeps answering these for 7 days). A live turn's request
+    /// wins; a Team scope or an offline core shows none.
+    func loadStoredConsent(chatId: String) async {
+        guard pendingConsent[chatId] == nil, let storedClient = storedConsentClient else { return }
+        do {
+            let request = try await storedClient.pendingMemoryRequest(chatId: chatId)
+            guard let request, pendingConsent[chatId] == nil, !request.items.isEmpty else { return }
+            pendingConsent[chatId] = CoreConsentRequest(requestId: request.requestId, items: request.items, stored: true)
+            NativeSyncPerfLog.info("phase=core.consent.stored_shown items=\(request.items.count)")
+        } catch {
+            NativeSyncPerfLog.info("phase=core.consent.stored_unavailable outcome=\(CoreSession.errorClass(error))")
+        }
     }
 
     /// Revises queued message `messageId` of `chatId` (expected `revision`):
@@ -629,3 +690,30 @@ final class CoreChatActions: ObservableObject {
         }
     }
 }
+
+#if DEBUG
+/// UI-test fixture (`--ui-test-stored-memory-request`): the seeded
+/// "Current Chat" holds one unanswered stored memory request until answered.
+@MainActor
+final class UITestStoredConsentClient: StoredConsentCoreClient {
+    static let shared = UITestStoredConsentClient()
+    static let chatId = "ui-test-current-chat"
+    private(set) var answerCount = 0
+    private var answered = false
+
+    func pendingMemoryRequest(chatId: String) async throws -> StoredMemoryRequestRecord? {
+        guard chatId == Self.chatId, !answered else { return nil }
+        let item = EmbedRefRecord(id: "code-preferred_technologies", kind: "memory", appId: "code", skillId: "",
+                                  title: "Preferred technologies", description: "", status: "finished", dataJson: "{}")
+        return StoredMemoryRequestRecord(requestId: "ui-test-stored-request", userMessageId: "ui-test-message",
+                                         requestedKeys: ["code-preferred_technologies"],
+                                         dialogKeys: ["code-preferred_technologies"], items: [item], createdAt: 0)
+    }
+
+    func answerStoredMemoryRequest(chatId: String, requestId: String, approvedKeys: [String]) async throws {
+        guard requestId == "ui-test-stored-request" else { return }
+        answered = true
+        answerCount += 1
+    }
+}
+#endif

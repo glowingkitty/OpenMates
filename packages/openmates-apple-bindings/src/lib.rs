@@ -161,6 +161,8 @@ pub use view_projects::{
     RemoteCommandOutcomeRecord, RemoteCommandRecord, RemoteCommandResultRecord,
     RemoteRefusalRecord,
 };
+/// Stored, unanswered memory requests and their answer (`view_consent`).
+pub use view_consent::{StoredMemoryAnswerRecord, StoredMemoryRequestRecord};
 /// Project Checks list, detail, run and human confirmation (`view_project_checks`).
 pub use view_project_checks::{
     ProjectCheckDetailRecord, ProjectCheckHeadRecord, ProjectCheckRevisionRecord,

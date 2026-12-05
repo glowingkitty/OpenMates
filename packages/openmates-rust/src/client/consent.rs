@@ -30,6 +30,47 @@ enum ConsentInbox {
     Decision(Plain<Option<(String, Vec<String>)>>),
     Frame(Result<Plain<(String, Value)>>),
 }
+/// Who answers a memory request: the live send turn (policy or receiver) or
+/// the caller of a stored-request answer (already-chosen dialog keys).
+pub(super) enum ConsentAnswer {
+    /// Inside the turn that received `request_app_settings_memories`.
+    Live(SendConsentPolicy),
+    /// After the turn: the request is in history, these keys are approved.
+    Stored(BTreeSet<String>),
+}
+/// The consent dialog items of `dialog` keys: one item per category with its
+/// saved-entry count, then one Ask first item per Memory. Used by the live
+/// prompt and by the stored-request view so both render the same dialog.
+pub(super) fn consent_items(
+    dialog: &BTreeSet<String>,
+    ask: &[memory_catalog::ResolvedMemory],
+    memories: &[Value],
+) -> Vec<Item> {
+    let mut items = Vec::<Item>::new();
+    for category in dialog
+        .iter()
+        .filter(|key| !memory_catalog::is_memory_request_key(key))
+    {
+        let mut entries = Plain::new(Vec::<Value>::new());
+        for memory in memories
+            .iter()
+            .filter(|m| format!("{}-{}", text(m, "app_id"), text(m, "item_type")) == *category)
+        {
+            entries.push(memory["data"].clone());
+        }
+        items.push(Item {
+            id: category.clone(),
+            title: category.replace('_', " "),
+            description: format!("{} saved entries", entries.len()),
+            fields: json!({"entries":&*entries}),
+            ..Item::default()
+        });
+    }
+    for memory in ask {
+        items.push(memory_catalog::ask_first_item(memory));
+    }
+    items
+}
 impl Client {
     #[allow(clippy::too_many_arguments)]
     pub(super) async fn subchat_consent(
@@ -227,6 +268,49 @@ impl Client {
         cancel: &CancellationToken,
         policy: SendConsentPolicy,
     ) -> Result<(Vec<(String, Value)>, SendMemoryRequest, Vec<Value>)> {
+        self.memory_consent_core(
+            ws,
+            scope,
+            event,
+            chat_id,
+            user_message,
+            key,
+            memories,
+            mappings,
+            decision,
+            updates,
+            cancel,
+            ConsentAnswer::Live(policy),
+        )
+        .await
+    }
+    /// The shared release path of [`Self::memory_consent_decided`] (live turn)
+    /// and the stored-request answer: one selection, one decision, one
+    /// anonymization, one `app_settings_memories_confirmed` and one response
+    /// system message. Only `answer` differs: a live turn persists the request
+    /// message and takes the decision from the policy or the caller's receiver;
+    /// a stored request already exists in history and is answered by the keys
+    /// the caller passes.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn memory_consent_core(
+        &mut self,
+        ws: &mut Socket,
+        scope: &AsyncCryptoScope,
+        event: &Value,
+        chat_id: &str,
+        user_message: &str,
+        key: &[u8; 32],
+        memories: &[Value],
+        mappings: &[Value],
+        decision: Plain<memory_catalog::MemoryRequestDecision>,
+        updates: &mpsc::Sender<StreamUpdate>,
+        cancel: &CancellationToken,
+        answer: ConsentAnswer,
+    ) -> Result<(Vec<(String, Value)>, SendMemoryRequest, Vec<Value>)> {
+        let policy = match &answer {
+            ConsentAnswer::Live(policy) => *policy,
+            ConsentAnswer::Stored(_) => SendConsentPolicy::Reject,
+        };
         scope.check_chat(self, chat_id)?;
         let key = zeroize::Zeroizing::new(*key);
         let request_id = Plain::new(
@@ -265,31 +349,17 @@ impl Client {
         // Only Auto include Memories were requested: answer at once, with no
         // request/response pair to approve (web `handleRequestAppSettingsMemoriesImpl`).
         let needs_dialog = !dialog.keys.is_empty();
-        let mut items = Plain::new(Vec::<Item>::new());
-        for category in dialog
-            .keys
-            .iter()
-            .filter(|key| !memory_catalog::is_memory_request_key(key))
+        // Approved keys of a stored request must come from its own dialog:
+        // checked before anything is persisted or sent.
+        if let ConsentAnswer::Stored(selected) = &answer
+            && !selected.is_subset(&dialog.keys)
         {
-            let mut entries = Plain::new(Vec::<Value>::new());
-            for memory in memories
-                .iter()
-                .filter(|m| format!("{}-{}", text(m, "app_id"), text(m, "item_type")) == *category)
-            {
-                entries.push(memory["data"].clone());
-            }
-            items.push(Item {
-                id: category.clone(),
-                title: category.replace('_', " "),
-                description: format!("{} saved entries", entries.len()),
-                fields: json!({"entries":&*entries}),
-                ..Item::default()
-            });
+            return Err(Error::Forbidden);
         }
-        for memory in &decision.ask {
-            items.push(memory_catalog::ask_first_item(memory));
-        }
-        if needs_dialog {
+        let items = Plain::new(consent_items(&dialog.keys, &decision.ask, memories));
+        // A stored request is already in the chat history: persisting it again
+        // would show the dialog twice.
+        if needs_dialog && matches!(answer, ConsentAnswer::Live(_)) {
             let mut request_content = Plain::new(
                 json!({"type":"app_settings_memories_request","user_message_id":user_message,"request_id":request_id.as_str(),"requested_keys":&dialog.keys}),
             );
@@ -322,6 +392,13 @@ impl Client {
             }
             Plain::new(ConsentKeys {
                 keys: BTreeSet::new(),
+            })
+        } else if let ConsentAnswer::Stored(selected) = &answer {
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            Plain::new(ConsentKeys {
+                keys: selected.clone(),
             })
         } else if policy == SendConsentPolicy::Caller {
             if updates.is_closed() {
