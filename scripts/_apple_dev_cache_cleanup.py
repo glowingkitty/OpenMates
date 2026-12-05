@@ -367,10 +367,18 @@ def free_bytes(home=None) -> int:
     return shutil.disk_usage(Path(home or Path.home())).free
 
 
+XCODE_DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer'
+
+
 def _command(argv, timeout=900):
     """(exit code, stdout) of a fixed argv; a missing tool or timeout counts as failure."""
+    env = dict(os.environ)
+    if 'DEVELOPER_DIR' not in env and os.path.isdir(XCODE_DEVELOPER_DIR):
+        # 5 Dec 2026: over SSH xcode-select pointed at the Command Line Tools, so `xcrun simctl`
+        # exited 72 and no simulator rule ever ran. Use the same Xcode as the release build.
+        env['DEVELOPER_DIR'] = XCODE_DEVELOPER_DIR
     try:
-        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False, env=env)
     except (OSError, subprocess.TimeoutExpired):
         return 1, ''
     return result.returncode, result.stdout
@@ -479,6 +487,14 @@ def usage_report(home=None, checkout=None, *, run_command=_command) -> dict:
     report = {name: du(home / rel) for name, rel in USAGE_PATHS if (home / rel).is_dir()}
     if checkout is not None:
         report['openmates-checkout'] = du(checkout)
+        # Largest folders inside the checkout (read-only), so an uncovered cause is visible.
+        code, output = run_command(['du', '-kx', '-d', '3', str(checkout)])
+        rows = []
+        for line in (output.splitlines() if not code or output else []):
+            size, _, path = line.partition('\t')
+            if path and path != str(checkout) and size.strip().isdigit():
+                rows.append((int(size) * 1024, os.path.relpath(path, str(checkout))))
+        report['checkout_top'] = {path: size for size, path in sorted(rows, reverse=True)[:15]}
     code, output = run_command(['xcrun', 'simctl', 'runtime', 'list', '-j'])
     try:
         images = json.loads(output) if not code else {}

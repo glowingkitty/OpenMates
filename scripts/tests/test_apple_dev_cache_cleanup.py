@@ -350,3 +350,31 @@ def test_cleanup_runs_below_40_gib(cleanup, home, monkeypatch):
     monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 30 * 1024 ** 3)
     cleanup.run(home, out=io.StringIO(), run_command=FakeXcrun({}, []))
     assert not (home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc').exists()
+
+
+def test_usage_report_lists_the_largest_checkout_folders(tmp_path):
+    """5 Dec 2026: the Mac checkout held 22.6 GB and the report could not say where."""
+    import _apple_dev_cache_cleanup as cleanup
+
+    checkout = tmp_path / "repo"
+    checkout.mkdir()
+
+    def fake(argv):
+        if argv[:2] == ["du", "-kx"]:
+            return 0, f"100\t{checkout}/a\n9000\t{checkout}/apple/build\n9100\t{checkout}\n"
+        return 1, ""
+
+    report = cleanup.usage_report(tmp_path, checkout, run_command=fake)
+    assert list(report["checkout_top"].items()) == [("apple/build", 9000 * 1024), ("a", 100 * 1024)]
+
+
+def test_commands_use_the_full_xcode_when_none_is_selected(monkeypatch):
+    import _apple_dev_cache_cleanup as cleanup
+
+    seen = {}
+    monkeypatch.delenv("DEVELOPER_DIR", raising=False)
+    monkeypatch.setattr(cleanup.os.path, "isdir", lambda path: path == cleanup.XCODE_DEVELOPER_DIR)
+    monkeypatch.setattr(cleanup.subprocess, "run",
+                        lambda argv, **kw: seen.update(kw["env"]) or type("R", (), {"returncode": 0, "stdout": ""})())
+    cleanup._command(["xcrun", "simctl", "list"])
+    assert seen["DEVELOPER_DIR"] == cleanup.XCODE_DEVELOPER_DIR

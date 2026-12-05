@@ -614,8 +614,9 @@ def alert_text(cid: str, incident: dict, mark: dict, now: float) -> str:
     if incident.get("coordinator"):
         state = coordinator_checks.alert(incident, now, title)
     elif mark.get("disk_wait"):
-        state = (f"{title} · Waiting for disk space after automatic cleanup. "
-                 "Free space on the dev host so the disk coordinator can grant its reservation.")
+        # Never a request to free space by hand (owner, 5 Dec 2026, TASK-6543).
+        state = (f"{title} · Waiting for disk space; the disk policy keeps cleaning and the chat "
+                 "is woken automatically once space is back. Log: python3 scripts/disk_policy.py log.")
     elif kind == "queued_start":
         queue_id = agent_question.push_line(incident.get("queue_id", cid), 58)
         if incident.get("failed"):
