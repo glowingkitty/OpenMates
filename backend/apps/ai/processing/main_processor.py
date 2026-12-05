@@ -1803,6 +1803,14 @@ def _has_visible_text(content: str) -> bool:
     return bool(content.strip())
 
 
+def _iteration_text_join(published_answer_text: List[str], text: str) -> str:
+    """Start a later tool iteration's text as a new paragraph, so "organized." and "The" never run together."""
+    previous = "".join(published_answer_text[-1:])
+    if previous and text and not previous[-1].isspace() and not text[0].isspace():
+        return "\n\n" + text
+    return text
+
+
 def _pseudo_tool_call_names(
     available_tools: Optional[List[Dict[str, Any]]],
     discovered_apps_metadata: Optional[Dict[str, Any]],
@@ -8365,6 +8373,7 @@ async def handle_main_processing(
             native_available=memory_runtime is not None and "diagrams" in discovered_apps_metadata,
         )
         current_turn_text_buffer = []
+        iteration_text_started = False
         suggested_followup_stream = SuggestedFollowupStream()
         tool_calls_for_this_turn: List[Union[ParsedMistralToolCall, ParsedGoogleToolCall, ParsedAnthropicToolCall, ParsedBedrockToolCall, ParsedOpenAIToolCall]] = []
         # Hallucinated tool calls that must round-trip through the history as
@@ -9070,6 +9079,9 @@ async def handle_main_processing(
                     if chunk.content:
                         visible_text = suggested_followup_stream.feed(chunk.content)
                         if visible_text:
+                            if not iteration_text_started:
+                                iteration_text_started = True
+                                visible_text = _iteration_text_join(published_answer_text, visible_text)
                             if _has_visible_text(visible_text):
                                 announced_reasoning_iteration = None
                                 llm_turn_had_content = True
@@ -9086,6 +9098,9 @@ async def handle_main_processing(
                 if chunk:
                     visible_text = suggested_followup_stream.feed(chunk)
                     if visible_text:
+                        if not iteration_text_started:
+                            iteration_text_started = True
+                            visible_text = _iteration_text_join(published_answer_text, visible_text)
                         if _has_visible_text(visible_text):
                             announced_reasoning_iteration = None
                             llm_turn_had_content = True

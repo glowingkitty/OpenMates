@@ -151,6 +151,24 @@ describe("browser remote command origin client", () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=code-run.remote.explicit-approval
+  it("asks once when the server offers the same pending review again", async () => {
+    const sent: string[] = [];
+    const requestApproval = vi.fn(async () => true);
+    const client = createBrowserRemoteCommandClient({
+      transport: { send: async (event) => { sent.push(event); } },
+      isActiveChat: () => true,
+      requestApproval,
+    });
+
+    await client.review(review);
+    await client.review(review);
+
+    expect(requestApproval).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual(["remote_command_prepare"]);
+    client.stop();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=code-run.remote.explicit-approval
   it("rejects shell-like or parent-relative policy input before it reaches approval", () => {
     expect(() =>
       validateRemoteCommandReview({
