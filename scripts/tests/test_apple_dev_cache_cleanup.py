@@ -378,3 +378,20 @@ def test_commands_use_the_full_xcode_when_none_is_selected(monkeypatch):
                         lambda argv, **kw: seen.update(kw["env"]) or type("R", (), {"returncode": 0, "stdout": ""})())
     cleanup._command(["xcrun", "simctl", "list"])
     assert seen["DEVELOPER_DIR"] == cleanup.XCODE_DEVELOPER_DIR
+
+
+def test_device_lane_keeps_its_two_newest_commit_builds(cleanup, tmp_path):
+    """5 Dec 2026 (incident M9): four 5-7 GB device-lane builds held 23 GB of the Mac."""
+    root = tmp_path / 'OpenMates'
+    lane = root / 'build/physical-device'
+    for i, name in enumerate(('1a63f50cdc', 'b57cf760f2', 'cd2500b986', 'a2be69b6a9')):
+        _file(lane / name / 'DerivedData/Build/x')
+        os.utime(lane / name, (1_700_000_000 + i,) * 2)
+    _file(lane / 'pnpm-store/v3/x')  # shared store, not a commit build
+    _file(lane / 'npm-cache/x')
+    os.utime(lane / 'pnpm-store', (1,) * 2)
+    (tmp_path / 'home').mkdir()
+    (tmp_path / 'T').mkdir()
+    items, refused = cleanup.plan(tmp_path / 'home', root, temp_dir=tmp_path / 'T')
+    device = sorted(path.name for name, path, _ in items if name == 'physical-device-builds')
+    assert device == ['1a63f50cdc', 'b57cf760f2'] and refused == []

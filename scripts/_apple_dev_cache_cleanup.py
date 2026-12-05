@@ -101,9 +101,11 @@ SKIP_WHILE_RUNNING = {rule['id']: rule['skip_while_running'] for rule in POLICY[
 # Inside the verified OpenMates checkout only (root from policy.verify_checkout).
 _CHECKOUT = {rule['id']: rule for rule in POLICY['checkout_rules']}
 CARGO_TARGET_DEPTH = _CHECKOUT['cargo-target']['select']['max_depth']
-RELEASE_TMP = _CHECKOUT['release-tmp']['root'][len('<checkout>/'):]
-RELEASE_TMP_PREFIXES = tuple(_CHECKOUT['release-tmp']['select']['prefixes'])
-KEEP_NEWEST_ARCHIVES = _CHECKOUT['release-tmp']['select']['keep']
+# keep_newest folders: (rule, path below the checkout, name prefixes or regex, keep).
+KEEP_NEWEST_FOLDERS = tuple(
+    (rule['id'], rule['root'][len('<checkout>/'):], tuple(rule['select'].get('prefixes', ())),
+     rule['select'].get('name_regex', ''), rule['select']['keep'])
+    for rule in POLICY['checkout_rules'] if rule['select']['kind'] == 'keep_newest')
 CHECKOUT_REASONS = {rule_id: rule['reason'] for rule_id, rule in _CHECKOUT.items()}
 NEVER = tuple(path[2:] for path in POLICY['never_touch'] if path.startswith('~/'))
 # Folders in the per-user temp folder (getconf DARWIN_USER_TEMP_DIR), by name prefix and age.
@@ -291,12 +293,14 @@ def _checkout_candidates(checkout: Path):
             if (child.is_dir() and not child.is_symlink()
                     and child.name not in {'.git', 'node_modules', 'target', 'build', 'DerivedData'}):
                 stack.append((child, depth + 1))
-    tmp = checkout / RELEASE_TMP
-    if tmp.is_dir() and not tmp.is_symlink():
-        runs = sorted((c for c in tmp.iterdir() if c.is_dir() and not c.is_symlink()
-                       and c.name.startswith(RELEASE_TMP_PREFIXES)),
+    for rule_id, rel, prefixes, name_regex, keep in KEEP_NEWEST_FOLDERS:
+        folder = checkout / rel
+        if not folder.is_dir() or folder.is_symlink():
+            continue
+        runs = sorted((c for c in folder.iterdir() if c.is_dir() and not c.is_symlink()
+                       and (c.name.startswith(prefixes) if prefixes else re.fullmatch(name_regex, c.name))),
                       key=lambda p: (p.stat().st_mtime, p.name))
-        found += [('release-tmp', run) for run in runs[:-KEEP_NEWEST_ARCHIVES]]
+        found += [(rule_id, run) for run in runs[:-keep]]
     return sorted(found, key=lambda pair: str(pair[1]))
 
 

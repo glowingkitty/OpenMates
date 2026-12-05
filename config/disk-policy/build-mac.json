@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-05.1",
+  "version": "2026-12-05.2",
   "machine": "build-mac",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
   "thresholds": {
@@ -186,6 +186,17 @@
         "order": "mtime"
       },
       "reason": "Old archive/export folders our TestFlight scripts create; the newest two stay."
+    },
+    {
+      "id": "physical-device-builds",
+      "root": "<checkout>/build/physical-device",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 2,
+        "name_regex": "^[0-9a-f]{8,40}$",
+        "order": "mtime"
+      },
+      "reason": "Per-commit Debug builds of the cabled device lane (5-7 GB each); the newest two stay for reruns and crash symbolication (incident M9, 5 Dec 2026: 23 GB)."
     }
   ],
   "simulator_rules": [

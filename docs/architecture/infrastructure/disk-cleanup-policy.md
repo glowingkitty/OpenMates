@@ -55,6 +55,7 @@ ordered by (last use, path), so the same state gives the same plan, and a dry ru
 | M6 | 12-03 | Mac | back-to-back releases | automatic | 4 h maintenance keeps 40 GiB |
 | M7 | 12-04 | Mac | duplicate 7.9 GB simulator runtime | chats removed it by hand | `simulator-runtimes`, `unavailable-simulators` |
 | M8 | 12-05 | Mac | 153 Xcode export temp folders (15 GB), 121 MB free; OpenMates build at 5.1 GB between platforms | a chat by hand | `xcode-export-temp`, `xcode-archives` (newest per app and platform) |
+| M9 | 12-05 | Mac | 4 per-commit device-lane builds (23 GB), 11 GiB free; maintenance also blocked by a missing guard identity, `simctl` without Xcode over SSH and a dead queue worker | this work | `physical-device-builds` (newest 2 stay), maintenance identity, `DEVELOPER_DIR`, orphaned queue entries recovered |
 
 Still outside any rule: about 66 GB of root-only space on the dev host ("other",
 measured only once `scripts/host-disk-root-setup.sh` is installed with sudo) and the
