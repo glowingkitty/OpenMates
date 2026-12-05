@@ -34,6 +34,7 @@ type Sample = {
 	click: number;
 	wire?: number;
 	admission?: number;
+	commitSent?: number;
 	revisionVisible?: number;
 	turn?: string;
 	confirmedFocus?: boolean;
@@ -115,6 +116,7 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		if (!sample || url.host !== apiHost || url.pathname !== '/v1/projects/focus/current') return;
 		if (url.searchParams.has('inventory_revision')) sample.inventoryVerifyRequests = (sample.inventoryVerifyRequests ?? 0) + 1;
 	});
+	const projectCommits = new Map<string, string>();
 	page.on('websocket', socket => {
 		socket.on('framesent', ({ payload }) => {
 			if (!sample || typeof payload !== 'string') return;
@@ -126,6 +128,12 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 				sample.wire = Date.now();
 				sample.turn = frame.payload.turn_id;
 				sample.offeredInventoryRevision = frame.payload.prepared_project_inventory_revision;
+			}
+			// Personal Projects: this browser commits the assistant's file revision itself.
+			if (frame.type === 'commit_embed_revision' && frame.payload?.project_id === projectId
+				&& (!embedId || frame.payload.embed_id === embedId)) {
+				projectCommits.set(frame.payload.operation_id, frame.payload.embed_id);
+				sample.commitSent ??= Date.now();
 			}
 			if (frame.type === 'chat_turn_context_ready' && frame.payload?.turn_id === sample.turn) {
 				const phase = frame.payload.phase;
@@ -147,6 +155,12 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 				const phase = frame.payload.phase;
 				if (phase === 'routing' || phase === 'details') sample.contextAcknowledged[phase as ContextPhase] ??= Date.now();
 			}
+			if (frame.type === 'commit_embed_revision_result' && frame.payload?.status === 'committed'
+				&& projectCommits.has(frame.payload.operation_id)) {
+				embedId ||= projectCommits.get(frame.payload.operation_id) ?? '';
+				sample.revisionVisible ??= Date.now();
+			}
+			// Cloud Projects: the sandbox write-back commits and tells every device.
 			if (frame.type === 'embed_revision_committed' && frame.payload?.source === 'project_sandbox'
 				&& frame.payload.project_id === projectId && (!embedId || frame.payload.embed_id === embedId)) {
 				embedId ||= frame.payload.embed_id;
@@ -167,7 +181,7 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		}
 	});
 	const logStall = async (index: number) => console.log('[warm-project-edit-stall]', JSON.stringify({
-		index, wire: !!sample?.wire, admitted: !!sample?.admission,
+		index, wire: !!sample?.wire, admitted: !!sample?.admission, commitSent: !!sample?.commitSent,
 		contextSent: Object.keys(sample?.contextSent ?? {}), contextAcknowledged: Object.keys(sample?.contextAcknowledged ?? {}),
 		prepPhases: await prepPhases(page).catch(() => []),
 	}));

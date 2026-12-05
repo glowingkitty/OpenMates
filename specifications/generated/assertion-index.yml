@@ -146826,7 +146826,7 @@ assertions:
     supporting_tests:
     - &id18535
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 79
+      line: 80
       name: times warm Haiku edits of an open Project file through the encrypted saved
         revision
       surface: gui.web
@@ -168881,7 +168881,7 @@ assertions:
       surface: gui.web
     - &id21340
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 79
+      line: 80
       name: times warm Haiku edits of an open Project file through the encrypted saved
         revision
       surface: gui.web
@@ -173522,7 +173522,7 @@ assertions:
       surface: gui.web
     - &id21914
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 79
+      line: 80
       name: times warm Haiku edits of an open Project file through the encrypted saved
         revision
       surface: gui.web
