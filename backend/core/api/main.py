@@ -1004,9 +1004,14 @@ async def lifespan(app: FastAPI):
     recovery_cutover_task = asyncio.create_task(run_auto_cutover(
         app.state.cache_service, app.state.directus_service, websockets.manager,
     ))
+    # Development only: name code that holds the single event loop.
+    from backend.core.api.app.utils.event_loop_watchdog import start_dev_event_loop_watchdog
+    loop_watchdog = start_dev_event_loop_watchdog()
     try:
         yield  # This is where FastAPI serves requests
     finally:
+        if loop_watchdog is not None:
+            await loop_watchdog.stop()
         for startup_task in (compatibility_task, recovery_cutover_task):
             startup_task.cancel()
             try:
