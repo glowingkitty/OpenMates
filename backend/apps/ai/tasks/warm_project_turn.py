@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
+import time
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -41,6 +43,8 @@ from backend.core.api.app.services.project_write_authorization_service import (
 if TYPE_CHECKING:
     from backend.apps.ai.skills.ask_skill import AskSkillDefaultConfig, AskSkillRequest
 
+
+logger = logging.getLogger(__name__)
 
 _admitted_turn: ContextVar[tuple[WarmProjectTurn, Any] | None] = ContextVar(
     "admitted_warm_project_turn", default=None,
@@ -163,6 +167,7 @@ async def open_verified_project_turn(
 
     scope = session.scope
     owner = str(scope.owner_id)
+    started = time.monotonic()
     vault_key = await cache.get_user_vault_key_id(owner)
     if not vault_key:
         return None
@@ -190,6 +195,7 @@ async def open_verified_project_turn(
         for result in (active, admitted, focus, consent, sources):
             if isinstance(result, BaseException):
                 raise result
+        logger.info("[project_edit] stage=warm_open_verify elapsed_ms=%.1f", (time.monotonic() - started) * 1000)
     except ValueError:
         return None
     except ChatRecoveryProtocolError as exc:

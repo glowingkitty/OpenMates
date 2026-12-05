@@ -4191,6 +4191,20 @@ async def _stream_independent_answer(
         yield last_usage
 
 
+
+class _WarmSetupTimer:
+    """Logs each main-processing setup step of a sticky warm Project edit (stage timings only)."""
+
+    def __init__(self, log_prefix: str) -> None:
+        self._log_prefix = log_prefix
+        self._last = time.monotonic()
+
+    def mark(self, stage: str) -> None:
+        now = time.monotonic()
+        logger.info("%s [project_edit] stage=setup_%s elapsed_ms=%.1f", self._log_prefix, stage,
+                    (now - self._last) * 1000)
+        self._last = now
+
 async def _warm_safety_block(request_data: Any, preprocessing_results: Any, log_prefix: str) -> tuple[str | None, str | None]:
     """Await this turn's own Jev verdict when its routing was the previous warm turn's.
 
@@ -5099,6 +5113,9 @@ async def handle_main_processing(
         # The search verb describes the future workflow, not a request to use
         # an Events/News search tool in the clarification chat now.
         user_requested_skills_only = False
+    from backend.apps.ai.processing import warm_edit_safety as _warm_edit_safety
+
+    _warm_setup_timer = _WarmSetupTimer(log_prefix) if _warm_edit_safety.has_gate(request_data) else None
     orchestration_skills, orchestration_instruction = await orchestration_skill_additions(
         cache_service=cache_service, encryption_service=encryption_service, request_data=request_data,
     )
@@ -5117,6 +5134,8 @@ async def handle_main_processing(
         prompt_parts.append(blocked_write_note)
     if preselected_skills and "workflows-create-or-modify" in preselected_skills:
         prompt_parts.append(WORKFLOW_AUTHORING_TOOL_INSTRUCTION)
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("orchestration_skills")
 
     task_tool_context = None
     task_context_prompt = ""
@@ -5150,6 +5169,8 @@ async def handle_main_processing(
             active_project_focus = await ProjectWriteAuthorizationService(
                 directus_service, cache_service
             ).get_active_focus(user_id=request_data.user_id, chat_id=request_data.chat_id)
+            if _warm_setup_timer:
+                _warm_setup_timer.mark("focus_authorization")
         except Exception:
             logger.warning("%s Project focus authorization failed closed", log_prefix, exc_info=True)
             active_project_focus = None
@@ -5193,6 +5214,8 @@ async def handle_main_processing(
             logger.warning("%s Project source discovery failed closed", log_prefix, exc_info=True)
             active_project_sources = []
     request_data.active_project_focus = active_project_focus
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("project_sources")
     command_skills = project_command_skills(active_project_sources) if active_project_focus else set()
     if command_skills and not user_requested_skills_only:
         preselected_skills = (preselected_skills or set()) | command_skills
@@ -5320,6 +5343,8 @@ async def handle_main_processing(
             effective_project_focus, active_project_sources, code_fences=project_code_fences)
         prompt_parts.append(project_phase_prompt_section)
     mark_project_reference_setup("project_focus")
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("references_and_runtime")
     suppress_task_runtime_tools = should_suppress_task_runtime_tools_for_app_skill(
         preselected_skills,
         user_requested_skills_only=user_requested_skills_only,
@@ -5352,6 +5377,8 @@ async def handle_main_processing(
                 logger.error("%s Failed to resolve task tool context", log_prefix, exc_info=True)
 
     mark_project_reference_setup("task_context")
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("task_context")
     task_queue_blocks_plan_tools = task_context_blocks_plan_creation(task_tool_context)
     preselected_skills, removed_plan_skills = filter_plan_skills_for_task_queue(
         preselected_skills,
@@ -6629,6 +6656,8 @@ async def handle_main_processing(
         tool_resolver_map[task_tool_name] = (TASK_TOOL_RESOLVER_APP_ID, task_tool_skill_id(task_tool_name))
         tool_resolver_map[task_tool_name.replace("-", "_")] = (TASK_TOOL_RESOLVER_APP_ID, task_tool_skill_id(task_tool_name))
 
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("tools")
     current_message_history: List[Dict[str, Any]] = apply_embed_update_history(
         [_llm_history_message(msg) for msg in request_data.message_history]
     )
