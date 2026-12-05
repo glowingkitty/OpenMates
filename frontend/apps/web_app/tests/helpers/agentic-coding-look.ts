@@ -29,6 +29,8 @@ export const PROMPT_EDIT = 'In my workout app, add a weekly summary page: for ea
 /** Chats a run opens, deleted at its end. */
 export class LookRun {
 	readonly chats = new Set<string>();
+	/** Commands the recording approved on the machine, like the user would. */
+	approvedCommands = 0;
 	private lastSocketOpen = 0;
 
 	constructor(readonly page: Page, readonly testInfo: TestInfo) {}
@@ -108,7 +110,10 @@ export class LookRun {
 			const reply = lastAssistant(page);
 			// A machine Project asks before it runs a command; the recording approves it like the user.
 			const approve = page.getByTestId('remote-command-approve').filter({ visible: true });
-			if (await approve.count() > 0) await approve.first().click();
+			if (await approve.count() > 0) {
+				await approve.first().click();
+				this.approvedCommands += 1;
+			}
 			const cards = codeCards(reply);
 			const count = await cards.count();
 			observed.maxCards = Math.max(observed.maxCards, count);

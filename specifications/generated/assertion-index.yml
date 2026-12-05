@@ -177207,7 +177207,7 @@ assertions:
       surface: gui.web
     - &id22412
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-look-machine.spec.ts
-      line: 194
+      line: 195
       name: 'agentic coding in a machine-folder Project: live code cards in one row,
         diff cards, folder card, fullscreen, Project link'
       surface: gui.web
@@ -177648,7 +177648,7 @@ assertions:
       surface: gui.web
     - &id22447
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-look-machine.spec.ts
-      line: 194
+      line: 195
       name: 'agentic coding in a machine-folder Project: live code cards in one row,
         diff cards, folder card, fullscreen, Project link'
       surface: gui.web
@@ -177832,7 +177832,7 @@ assertions:
       surface: gui.web
     - &id22460
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-look-machine.spec.ts
-      line: 194
+      line: 195
       name: 'agentic coding in a machine-folder Project: live code cards in one row,
         diff cards, folder card, fullscreen, Project link'
       surface: gui.web
@@ -177898,7 +177898,7 @@ assertions:
       surface: gui.web
     - &id22464
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-look-machine.spec.ts
-      line: 194
+      line: 195
       name: 'agentic coding in a machine-folder Project: live code cards in one row,
         diff cards, folder card, fullscreen, Project link'
       surface: gui.web

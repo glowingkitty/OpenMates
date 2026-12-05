@@ -14,7 +14,8 @@ export {};
  * live code cards in one row, diff cards of the real file, the folder card above 5 files, no
  * Project file tool entries, fullscreen with "Open in Project", and the final Project link.
  * Commands the turn runs on the machine are approved in the chat like the user would. They run in
- * the host's command sandbox (Seatbelt on a Mac; bubblewrap on this Linux runner, set up first).
+ * the host's command sandbox (Seatbelt on a Mac; the AppArmor-confined bubblewrap launcher on this
+ * Linux runner, installed first like a Linux user would).
  * The Project, its chats and the folder are removed at the end.
  *
  * Run: ci_coordinator.py submit --mode e2e --spec real-inference-agentic-coding-look-machine.spec.ts
@@ -23,7 +24,7 @@ export {};
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Page, TestInfo } from '@playwright/test';
 import { LookRun } from './helpers/agentic-coding-look';
@@ -139,15 +140,15 @@ Open \`index.html\` through a local server (for example \`npx serve .\`). Run th
 `,
 };
 
-/** bubblewrap's flags as the source host probes them (source_host/command_sandbox.rs). */
-const BWRAP_PROBE = ['--unshare-all', '--unshare-user', '--disable-userns', '--assert-userns-disabled', '--die-with-parent',
-	'--new-session', '--cap-drop', 'ALL', '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev', '--', '/bin/true'];
-const USERNS_RESTRICTION = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
+/** The confined launcher both CLIs prefer (scripts/setup_remote_command_apparmor.py). */
+const CONFINED_BWRAP = '/usr/libexec/openmates-bwrap';
+const REPOSITORY_ROOT = resolve(__dirname, '../../../..');
 
 /**
  * A user's machine runs the assistant's commands in a sandbox; without one the host does not offer
- * commands and the assistant cannot run the tests it wrote. The disposable CI runner gets the
- * rootless bubblewrap tier: the package, and Ubuntu's unprivileged user namespace restriction lifted.
+ * commands and the assistant cannot run the tests it wrote. The disposable CI runner is set up like a
+ * Linux user's machine: bubblewrap plus the OpenMates AppArmor launcher from the repository's own
+ * installer. The CLI then probes it itself before it offers commands.
  */
 function ensureCommandSandbox(): void {
 	if (process.platform !== 'linux') return;
@@ -155,10 +156,10 @@ function ensureCommandSandbox(): void {
 		execFileSync('sudo', ['-n', 'apt-get', 'update', '-qq'], { stdio: 'inherit', timeout: 180_000 });
 		execFileSync('sudo', ['-n', 'apt-get', 'install', '-y', '-qq', 'bubblewrap'], { stdio: 'inherit', timeout: 180_000 });
 	}
-	if (existsSync(USERNS_RESTRICTION) && readFileSync(USERNS_RESTRICTION, 'utf8').trim() === '1') {
-		execFileSync('sudo', ['-n', 'sysctl', '-w', 'kernel.apparmor_restrict_unprivileged_userns=0'], { stdio: 'inherit' });
-	}
-	execFileSync('/usr/bin/bwrap', BWRAP_PROBE, { stdio: 'inherit', timeout: 30_000 });
+	const user = execFileSync('id', ['-un'], { encoding: 'utf8' }).trim();
+	execFileSync('sudo', ['-n', 'python3', '-I', join(REPOSITORY_ROOT, 'scripts/setup_remote_command_apparmor.py'), '--user', user],
+		{ stdio: 'inherit', timeout: 180_000 });
+	expect(existsSync(CONFINED_BWRAP), 'the confined command launcher is installed').toBe(true);
 }
 
 /** Connects the folder as a new Project and resolves once the CLI reports the connection. */
@@ -223,6 +224,8 @@ test('agentic coding in a machine-folder Project: live code cards in one row, di
 		await page.goto(`/projects/${encodeURIComponent(projectId)}`, { waitUntil: 'domcontentloaded' });
 		await run.describeProject();
 		await run.editWithoutNamingProject(apiUrl, projectId, projectName);
+		// The turn checked its change by running the tests on the machine, approved in the chat.
+		expect(run.approvedCommands, 'the assistant ran a command on the machine').toBeGreaterThan(0);
 		// The edit really reached the machine folder.
 		expect(readFileSync(join(folder, 'README.md'), 'utf8'), 'the README on the machine mentions the new page')
 			.not.toBe(WORKOUT_APP['README.md']);
