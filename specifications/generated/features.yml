@@ -6308,8 +6308,8 @@ features:
       assertions:
         passing: 2
         failing: 0
-        not_run: 8
-        missing: 6
+        not_run: 9
+        missing: 5
         counted: 16
       key_tests: []
       e2e_tests:
@@ -6324,6 +6324,7 @@ features:
       - frontend/apps/web_app/tests/real-inference-live-assistant-code.spec.ts
       - frontend/apps/web_app/tests/real-inference-live-assistant-doc.spec.ts
       - frontend/apps/web_app/tests/real-inference-live-assistant-sheet.spec.ts
+      - frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/services/live/liveItemClient.test.ts
       - frontend/packages/ui/src/components/embeds/shared/__tests__/liveHeaderStatus.test.ts
@@ -17047,6 +17048,7 @@ features:
       - frontend/apps/web_app/tests/projects-remote-sources.spec.ts
       - frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
       - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
+      - frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
       - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       - frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
       - frontend/apps/web_app/tests/unified-detail-pages.spec.ts
