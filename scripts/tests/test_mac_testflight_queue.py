@@ -313,6 +313,17 @@ def test_maintenance_runs_every_project_cleanup_even_when_one_fails(tmp_path, mo
     assert code == 1
 
 
+def test_scheduled_maintenance_carries_its_own_guard_identity(tmp_path, monkeypatch):
+    """5 Dec 2026: a chat-less maintenance had no task identity, so the no-delete guard refused it."""
+    monkeypatch.setenv("MAC_TESTFLIGHT_APPS", str(tmp_path / "none.json"))
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "spawning-chat")
+    entry = q.enqueue_maintenance()
+    envs = []
+    q.run_entry(entry, lambda argv, env, out: envs.append(env) or 0)
+    assert {env["CLAUDE_SESSION_ID"] for env in envs} == {q.MAINTENANCE_IDENTITY}
+    assert all(env["CLAUDE_CODE_SESSION_ID"] == q.MAINTENANCE_IDENTITY for env in envs)
+
+
 def test_build_stopped_for_disk_space_is_requeued_after_maintenance():
     build = add("openmates", "a" * 40, "chat-1")
     assert q.pick_next(lambda *a: None)["id"] == build["id"]

@@ -65,6 +65,7 @@ ENQUEUE_REFUSAL = ("TestFlight uploads go through the global queue: run `python3
 
 MIN_WHATS_NEW_LINES = 5  # matches apple_remote.MIN_TESTFLIGHT_WHATS_NEW_LINES
 MAINTENANCE_APP = "mac-maintenance"
+MAINTENANCE_IDENTITY = "openmates-mac-maintenance"
 MAINTENANCE_TARGET_GIB = 40
 MAX_DISK_REQUEUES = 2
 # Log lines that mean a build stopped for disk space (both projects' release pre-flights,
@@ -426,7 +427,10 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
     """Clean checkout first, then build and upload; stops at the first failing step."""
     # A stop must land on the chat that asked for this build, never on whoever spawned the worker.
     env = {k: v for k, v in os.environ.items() if k not in ("CODEX_THREAD_ID", "CODEX_SESSION_ID")}
-    env.update({WORKER_ENV: "1", "CLAUDE_SESSION_ID": entry["chat"], "CLAUDE_CODE_SESSION_ID": entry["chat"]})
+    # Scheduled maintenance has no chat: it gets one fixed identity of its own, so a guard stop
+    # latches every later maintenance run (until a person clears it) and never a chat's builds.
+    identity = entry["chat"] or (MAINTENANCE_IDENTITY if entry["app"] == MAINTENANCE_APP else "")
+    env.update({WORKER_ENV: "1", "CLAUDE_SESSION_ID": identity, "CLAUDE_CODE_SESSION_ID": identity})
     log = state_dir() / f"{entry['id']}.log"
     if entry["app"] == MAINTENANCE_APP:
         steps = maintenance_steps()
