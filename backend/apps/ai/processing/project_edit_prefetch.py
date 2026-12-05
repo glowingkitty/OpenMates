@@ -567,6 +567,35 @@ def _named_read_result(result: Any, path: str) -> NamedProjectRead | None:
     return NamedProjectRead(path, expected_base, content)
 
 
+def start_warm_read_check(
+    *, request_data: Any, focus: dict[str, Any] | None, cache_service: Any, directus_service: Any,
+    secrets_manager: Any,
+) -> None:
+    """Re-check the staged warm read while main processing sets up, not after it.
+
+    Same live scope, manifest, head and VM checks as at use; the result stays on
+    this request only and the edit's expected_base check still guards the write.
+    """
+    warm_read = getattr(request_data, "_project_warm_read", None)
+    if warm_read is None or not focus or getattr(request_data, "_project_warm_read_check", None) is not None:
+        return
+    path = named_edit_path(_edit_prompt(request_data, focus))
+    if not path:
+        return
+
+    async def check() -> NamedProjectRead | None:
+        staged = await asyncio.shield(warm_read)
+        if staged is None:
+            return None
+        service = ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager)
+        return await _current_warm_read(staged, request_data, focus, path, service)
+
+    task = asyncio.create_task(check())
+    # A turn that never reaches the prefetch still retrieves the outcome.
+    task.add_done_callback(lambda done: done.cancelled() or done.exception())
+    request_data._project_warm_read_check = (task, focus, path)
+
+
 async def prefetch_named_edit(
     *,
     history: list[dict[str, Any]],
@@ -588,13 +617,20 @@ async def prefetch_named_edit(
     started = time.monotonic()
     read = None
     warm_read = getattr(request_data, "_project_warm_read", None)
+    early = getattr(request_data, "_project_warm_read_check", None)
+    request_data._project_warm_read_check = None
     if warm_read is not None:
         request_data._project_warm_read = None
         if warm_read.done() and not warm_read.cancelled() and warm_read.exception() is None:
             staged = warm_read.result()
             if staged is not None:
-                service = ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager)
-                read = await _current_warm_read(staged, request_data, focus, path, service)
+                if early is not None and early[1] == focus and early[2] == path:
+                    read = await early[0]
+                else:
+                    if early is not None:
+                        early[0].cancel()
+                    service = ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager)
+                    read = await _current_warm_read(staged, request_data, focus, path, service)
                 if read is not None:
                     # The update may skip the manifest only for this exact
                     # path and item rows, in this same VM.
@@ -606,6 +642,8 @@ async def prefetch_named_edit(
         elif not warm_read.done():
             warm_read.cancel()
             await asyncio.gather(warm_read, return_exceptions=True)
+    if early is not None and not early[0].done():
+        early[0].cancel()
     if read is None:
         if executor is None:
             from backend.apps.ai.processing.project_sandbox_executor import run_project_tool_in_sandbox

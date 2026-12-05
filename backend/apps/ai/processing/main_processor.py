@@ -5175,6 +5175,13 @@ async def handle_main_processing(
             ).get_active_focus(user_id=request_data.user_id, chat_id=request_data.chat_id)
             if _warm_setup_timer:
                 _warm_setup_timer.mark("focus_authorization")
+            if project_file_tools_enabled and not request_data.is_external:
+                from backend.apps.ai.processing.project_edit_prefetch import start_warm_read_check
+
+                start_warm_read_check(
+                    request_data=request_data, focus=active_project_focus, cache_service=cache_service,
+                    directus_service=directus_service, secrets_manager=secrets_manager,
+                )
         except Exception:
             logger.warning("%s Project focus authorization failed closed", log_prefix, exc_info=True)
             active_project_focus = None

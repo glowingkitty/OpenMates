@@ -236,6 +236,12 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
         "expected_base": "f" * 64, "truncated": False,
     })
     history = [{"role": "user", "content": text}]
+    if change in {"unchanged", "head"}:
+        # The re-check started during main setup decides exactly like the late one.
+        prefetch.start_warm_read_check(
+            request_data=request, focus=focus, cache_service=None, directus_service=None, secrets_manager=None,
+        )
+        assert request._project_warm_read_check is not None
 
     result = await prefetch_named_edit(
         history=history, request_data=request, focus=focus, cache_service=None, directus_service=None,
