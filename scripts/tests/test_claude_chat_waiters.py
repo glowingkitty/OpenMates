@@ -246,7 +246,7 @@ def test_a_registered_handoff_keeps_the_chat_and_firing_it_wakes_the_chat_once(t
 
 def test_add_refuses_unknown_kinds_and_non_chat_ids(tmp_path):
     with pytest.raises(ValueError):
-        cw.add(tmp_path, CHAT, "disk", "x")
+        cw.add(tmp_path, CHAT, "ci", "x")
     with pytest.raises(ValueError):
         cw.add(tmp_path, "not-a-chat", "handoff", "x")
 
@@ -568,3 +568,23 @@ def test_legacy_codex_wait_fires_before_its_old_reset_when_usage_recovers(tmp_pa
     cw.settle_timers(tmp_path, NOW + 120)
     data = cw._read_json(tmp_path / "registered.json")
     assert data[key]["fired_at"] == NOW + 120
+
+
+# ---------------------------------------------------------------------------
+# Registered disk waits (TASK-6543): woken automatically once space is back.
+# ---------------------------------------------------------------------------
+
+
+def test_a_registered_disk_wait_fires_only_when_enough_space_is_free(tmp_path):
+    folder = tmp_path / "state"
+    folder.mkdir()
+    cw.add(folder, CHAT, "disk", "No space left on device during the cargo build", now=NOW)
+    assert cw.settle_disk(folder, NOW, lambda: cw.DISK_READY_FREE_BYTES - 1) == []
+    waiter = cw.registered_waiters(folder)[0]
+    assert waiter.kind == "disk" and not waiter.ready
+    assert cw.settle_disk(folder, NOW + 60, lambda: 30 * 1024 ** 3) == [CHAT]
+    waiter = cw.registered_waiters(folder)[0]
+    assert waiter.ready
+    assert "disk space is fixed, continue where you stopped and check your state first" in waiter.ready_text
+    assert "30 GiB free" in waiter.ready_text
+    assert cw.settle_disk(folder, NOW + 120, lambda: 30 * 1024 ** 3) == []  # fires once

@@ -74,11 +74,14 @@ when a skill or this file points to it.
    "go"/"continue" after Marco already said yes. If the process is another
    chat's active work, check that chat's state and agree with it instead.
    `agent_question.py ask` refuses such a push with the coordinator's answer.
-5. Low disk: deleting rebuildable data never needs a question (owner, 1 Dec),
-   also when a brief lists narrower folders: Docker images, Cargo `target/`,
-   DerivedData, old release work folders (`.runtime/testflight-build-*`,
-   `build/testflight-tmp`), toolchains and caches. Check nothing running uses
-   it, delete, report what was freed. Preserve documents, simulators, installed
+5. Disk cleanup is always automatic and never a question for Marco (owner, 5 Dec):
+   one deterministic system with versioned policies (`config/disk-policy/`,
+   `docs/architecture/infrastructure/disk-cleanup-policy.md`). Low on disk (dev or
+   Mac): run `python3 scripts/disk_policy.py run --machine dev-host --apply` or
+   `--machine build-mac`, never `rm` by hand; a cause no rule covers gets a policy
+   rule, not an ad-hoc delete. Blocked by disk: `claude_chat_waiters.py add --kind
+   disk --on "<what>"` (woken when space is back); a Mac build that failed for space
+   is requeued automatically. Preserve documents, simulators in use, installed
    apps, archives being released and active/unfinished work. Worktrees of chats inactive
    for 24 hours are archived and removed by the nightly expiry (archives kept
    7 days; `sessions.py worktree restore-archive --session <id>`); never

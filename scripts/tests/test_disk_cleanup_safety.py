@@ -191,7 +191,9 @@ def test_below_cleanup_target_all_unused_build_cache_goes(tmp_path):
     builder = [command for command in commands if command[:2] == ["builder", "prune"]]
     assert builder == [["builder", "prune", "-a", "-f", "--keep-storage", "0MB"]]
     assert ["image", "prune", "-f", "--filter", "until=10m"] in commands
-    assert ["image", "prune", "-a", "-f", "--filter", "until=24h"] in commands
+    # Unused images only keep 2 h below the target: each dev deploy adds ~5.7 GB (TASK-6543).
+    assert ["image", "prune", "-a", "-f", "--filter", "until=2h"] in commands
+    assert ["image", "prune", "-a", "-f", "--filter", "until=24h"] not in commands
     assert not any(command[0] in {"volume", "container", "network"} for command in commands)
 
 

@@ -8,6 +8,11 @@ Before archiving, when the home volume has less than 20 GB free, it clears only 
 allowlisted Apple/Xcode developer caches (_apple_dev_cache_cleanup.py, owner policy
 30 Nov 2026), logging a dry-run plan and free space before and after.
 Exit 77 with {"status": "scope_stop"} means the checkout verification failed.
+
+A maintenance request ({"mode": "maintenance", "repo", "target_free_gib"}, sent by the
+scheduled Mac maintenance of scripts/mac_testflight_queue.py, TASK-6543) runs only the
+allowlisted cleanup (forced, toward the target) and prints what uses the disk; it never
+touches Git. Exit 3 means even the cleanup left less than the release minimum free.
 """
 from __future__ import annotations
 
@@ -60,10 +65,21 @@ def fullmatch(pattern, value, label):
     return value
 
 
+MAINTENANCE_KEYS = {'mode', 'repo', 'target_free_gib'}
+BELOW_MINIMUM_EXIT = 3
+
+
 def validate(raw):
     if len(raw) > MAX_REQUEST:
         raise RequestError('request too large')
     request = json.loads(raw)
+    if isinstance(request, dict) and request.get('mode') == 'maintenance':
+        if set(request) != MAINTENANCE_KEYS or not isinstance(request['repo'], str):
+            raise RequestError('exact maintenance keys required')
+        target = request['target_free_gib']
+        if not isinstance(target, int) or isinstance(target, bool) or not 10 <= target <= 200:
+            raise RequestError('invalid target_free_gib')
+        return request
     if not isinstance(request, dict) or set(request) != KEYS:
         raise RequestError('exact request keys required')
     if not isinstance(request['repo'], str) or not isinstance(request['internal_only'], bool):
@@ -260,6 +276,30 @@ def clear_platform_work(tmp, before):
         print('release_work_cleared=' + child.name, flush=True)
 
 
+def maintenance(root, target_gib):
+    """Scheduled Mac maintenance: usage report, allowlisted cleanup toward the target, report."""
+    before = cleanup.free_bytes()
+    usage = cleanup.usage_report(checkout=root)
+    print('mac_usage_before=' + json.dumps(usage, sort_keys=True), flush=True)
+    target = target_gib * 1024 ** 3
+    if before < target:
+        saved = cleanup.FREE_SPACE_THRESHOLD_BYTES
+        cleanup.FREE_SPACE_THRESHOLD_BYTES = target
+        try:
+            cleanup.run(checkout=root, force=True)
+        finally:
+            cleanup.FREE_SPACE_THRESHOLD_BYTES = saved
+    after = cleanup.free_bytes()
+    status = ('ok' if after >= target else 'below_target' if after >= cleanup.MINIMUM_FREE_BYTES
+              else 'below_minimum')
+    summary = {'status': status, 'mode': 'maintenance', 'free_before': before, 'free_after': after,
+               'target': target}
+    if status != 'ok':
+        summary['usage'] = cleanup.usage_report(checkout=root)
+    print(json.dumps(summary, sort_keys=True), flush=True)
+    return BELOW_MINIMUM_EXIT if status == 'below_minimum' else 0
+
+
 def main():
     try:
         request = validate(sys.stdin.read(MAX_REQUEST + 1))
@@ -273,6 +313,8 @@ def main():
     except policy.ScopeError:
         print(json.dumps({'status': 'scope_stop'}))
         return 77
+    if request.get('mode') == 'maintenance':
+        return maintenance(root, request['target_free_gib'])
     try:
         sync(root, request['branch'], request['commit'])
         release(root, request)

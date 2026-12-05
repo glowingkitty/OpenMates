@@ -84,6 +84,9 @@ def release_command():
     # Owner policy (30 Nov 2026): the release helper may clear the allowlisted Apple/Xcode
     # developer caches in this file before archiving; every other path stays protected.
     cleanup = Path(__file__).with_name('_apple_dev_cache_cleanup.py').read_text()
+    # The versioned Mac disk policy (config/disk-policy/build-mac.json) travels with it.
+    mac_policy = (Path(__file__).resolve().parents[1] / 'config' / 'disk-policy' / 'build-mac.json').read_text()
+    cleanup = cleanup.replace('MAC_POLICY_JSON = None', 'MAC_POLICY_JSON = ' + repr(mac_policy), 1)
     helper = helper.replace('CLEANUP_CODE = None', 'CLEANUP_CODE = ' + repr(cleanup))
     helper = helper.replace('SCRIPTS = None', 'SCRIPTS = ' + repr(apple_remote.release_scripts()))
     return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
@@ -247,6 +250,10 @@ def require_safe_operation(operation: str):
         # any deletion and exits 77 (latched by the caller) when verification fails.
         return
     if operation == 'physical-device-op' and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
+        return
+    if operation == 'mac-maintenance' and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
+        # Same fixed release_command() helper in its maintenance mode: verified checkout,
+        # then only the allowlisted cleanup (owner, 5 Dec 2026, TASK-6543); never Git.
         return
     if operation in {'xcode-cache-clean', 'sync-repo'}:
         block(f'Apple helper {operation!r} includes file deletion.')

@@ -45,14 +45,19 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-TMP_MAX_AGE_DAYS = 3
-RECOVERY_MAX_AGE_DAYS = 14
-CI_ARTIFACT_MAX_AGE_DAYS = 3
-PROOF_MEDIA_MAX_AGE_DAYS = 14
+sys.path.insert(0, str(ROOT / "scripts"))
+import disk_policy  # noqa: E402 - sibling module, path set just above
+
+# Ages come from the versioned policy (config/disk-policy/dev-host.json).
+_POLICY = disk_policy.load("dev-host")
+TMP_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "tmp-scratch")["max_age_days"]
+RECOVERY_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "recovery-archives")["max_age_days"]
+CI_ARTIFACT_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "ci-artifacts-age")["max_age_days"]
+PROOF_MEDIA_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "proof-media")["max_age_days"]
 PROOF_MEDIA_SUFFIXES = {".webm", ".mp4", ".mov", ".mkv", ".png", ".jpg", ".jpeg"}
-RUST_IDLE_HOURS = 24
-CACHE_SCRATCH_MAX_AGE_DAYS = 3
-TRANSLATION_MAX_AGE_DAYS = 1
+RUST_IDLE_HOURS = disk_policy.rule(_POLICY, "rust-idle")["max_age_hours"]
+CACHE_SCRATCH_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "session-cache-scratch")["max_age_days"]
+TRANSLATION_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "runtime-translations")["max_age_days"]
 TRANSLATION_ARTIFACT_RE = re.compile(r"([0-9a-f]{40})-v[0-9]+")
 SESSION_SCRATCH_RE = re.compile(r"^[0-9a-f]{4}-[A-Za-z0-9._-]+$")
 # Sibling folders holding one-off worktree recovery archives (same retention).
@@ -337,6 +342,11 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         report["budgets"] = host_disk_budgets.enforce(repository, apply=apply, in_use=in_use, cargo=cargo,
                                                       references=references, now=now)
         report["reclaimed_bytes"] += report["budgets"]["reclaimed_bytes"]
+        import host_disk_projects  # noqa: E402 - repo-local module, same path as above
+
+        # Sibling projects' worktrees (rebuildable dirs, idle checkouts, stray dev servers).
+        report["projects"] = host_disk_projects.run(apply=apply, now=now, free_bytes=free_bytes)
+        report["reclaimed_bytes"] += report["projects"]["reclaimed_bytes"]
     if repository is not None:
         # The floor check (TASK-5181): a pass that leaves less than the 10 GiB floor
         # fails, so the coordinator records it, retries after its backoff and shows it.
@@ -385,7 +395,13 @@ def main(argv: list[str] | None = None) -> int:
     recovery = args.recovery_root or repository.parent / ".openmates-worktree-recovery"
     if args.apply and not _coordinated(repository):
         return 0
+    free_before = shutil.disk_usage(repository).free
     report = run(args.tmp_root, recovery, apply=args.apply, repository=repository, budgets=True)
+    # One line per run in logs/disk-policy/dev-host.jsonl: every path, its rule and why.
+    disk_policy.record_run("dev-host", _POLICY, mode="apply" if args.apply else "dry-run",
+                           reason=os.environ.get("OPENMATES_DISK_CLEANUP_REASON", "coordinator host cleanup"),
+                           free_before=free_before, free_after=report.get("free_after", free_before),
+                           deleted=disk_policy.deleted_from_host_report(report))
     print(json.dumps(report, indent=1))
     return FLOOR_BREACH_EXIT if args.apply and report.get("floor_breached") else 0
 

@@ -472,7 +472,14 @@ def check_disk_waits(directory: Path, now: float, notify: bool, snapshot: dict) 
     if coordinator is None:
         return {}
     def send(text: str, chats: list[str]) -> bool:
-        lines = [text + " Free disk space on the dev host so the waiting jobs can start."]
+        # Never a request to delete things by hand (owner, 5 Dec 2026, TASK-6543): name what
+        # uses the space; the chats are woken automatically once cleanup frees enough.
+        import host_disk_usage
+
+        root = lifecycle.canonical_root()
+        growth = host_disk_usage.growth_summary(root / "logs" / "host-disk", root.parent)
+        lines = [text + (f" {growth[0].upper()}{growth[1:]}." if growth else "")
+                 + " Waiting chats are woken automatically once space is back."]
         for cid in chats[:3]:
             row = snapshot.get(cid) or agent_question.chat_push_context(lifecycle.canonical_root(), cid, "", "")
             lines.append(f"{agent_question.chat_label(cid, row.get('title') or '')} · "

@@ -4806,6 +4806,13 @@ def build_parser() -> argparse.ArgumentParser:
     add_testflight_notes_args(deploy_testflight_parser)
     add_app_store_connect_api_args(deploy_testflight_parser)
 
+    maintenance_parser = subparsers.add_parser(
+        "mac-maintenance",
+        help="Queue worker only: allowlisted Mac disk cleanup toward a free-space target, with a usage report",
+    )
+    maintenance_parser.add_argument("--target-gib", type=int, default=40,
+                                    help="Free space to reach on the Mac home volume (GiB), default 40")
+
     certificate_parser = subparsers.add_parser(
         "ensure-ios-distribution-certificate",
         help="Check or create the local Apple Distribution certificate needed for TestFlight signing",
@@ -5240,6 +5247,21 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(redact_output(result.stderr, config), file=sys.stderr)
             if result.returncode == 77:
                 no_delete_guard.block("Typed release operation encountered a repository-scope stop; retained remote evidence: " + result.stdout[:4000])
+            return result.returncode
+        if args.command == "mac-maintenance":
+            if not config.repo_path:
+                raise AppleRemoteError("Set OPENMATES_APPLE_REPO_PATH or local repo_path for Mac maintenance")
+            request = {"mode": "maintenance", "repo": config.repo_path, "target_free_gib": args.target_gib}
+            result = subprocess.run(ssh_command(config, no_delete_guard.release_command()),
+                                    input=json.dumps(request), capture_output=True, text=True,
+                                    timeout=2 * 60 * 60, check=False)
+            if result.stdout:
+                print(result.stdout.strip())
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
+            if result.returncode == 77:
+                no_delete_guard.block("Mac maintenance encountered a repository-scope stop; retained remote evidence: "
+                                      + result.stdout[:4000])
             return result.returncode
         if args.command == "ensure-ios-distribution-certificate":
             return run_remote(

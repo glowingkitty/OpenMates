@@ -278,3 +278,111 @@ def test_run_entry_env_binds_the_entry_chat_not_the_worker_spawner(monkeypatch):
     assert env[q.WORKER_ENV] == "1"
     assert env["CLAUDE_SESSION_ID"] == env["CLAUDE_CODE_SESSION_ID"] == "chat-b"
     assert "CODEX_THREAD_ID" not in env and "CODEX_SESSION_ID" not in env
+
+
+# --- Disk maintenance (owner, 5 Dec 2026, TASK-6543) -------------------------------------------
+
+def _log(entry_id, text):
+    (q.state_dir() / f"{entry_id}.log").write_text(text)
+
+
+def _summary(status, free_after):
+    return json.dumps({"status": status, "mode": "maintenance", "free_before": 5 * 1024 ** 3,
+                       "free_after": free_after, "target": 40 * 1024 ** 3,
+                       "usage": {"derived-data": 30 * 1024 ** 3, "home_top": {"Movies": 90 * 1024 ** 3}}},
+                      sort_keys=True)
+
+
+def test_maintenance_is_deduplicated_and_runs_before_waiting_builds():
+    build = add("openmates", "a" * 40)
+    first = q.enqueue_maintenance("scheduled")
+    assert q.enqueue_maintenance("again")["id"] == first["id"]
+    assert q.pick_next(lambda *a: None)["id"] == first["id"]
+    assert build["status"] == "waiting"
+
+
+def test_maintenance_runs_every_project_cleanup_even_when_one_fails(tmp_path, monkeypatch):
+    apps = tmp_path / "apps.json"
+    apps.write_text('{"other-app": {"repo": "/srv/other", "release": "r.sh", "maintenance": "m.sh"}}')
+    monkeypatch.setenv("MAC_TESTFLIGHT_APPS", str(apps))
+    entry = q.enqueue_maintenance()
+    seen = []
+    code = q.run_entry(entry, lambda argv, env, out: seen.append(argv) or (1 if "m.sh" in argv[0] else 0))
+    assert [seen[0][2], seen[1][0]] == ["mac-maintenance", "/srv/other/m.sh"]
+    assert seen[0][-2:] == ["--target-gib", "40"] and seen[1][1:] == ["--target-gb", "40"]
+    assert code == 1
+
+
+def test_build_stopped_for_disk_space_is_requeued_after_maintenance():
+    build = add("openmates", "a" * 40, "chat-1")
+    assert q.pick_next(lambda *a: None)["id"] == build["id"]
+    _log(build["id"], "error: unable to open output file: 'No space left on device'\n")
+    told, alerts = [], []
+    q.finish(build["id"], 65, lambda chat, key, msg: told.append((chat, msg)), alerts.append)
+    entries = {e["id"]: e for e in q._load()}
+    assert entries[build["id"]]["status"] == "disk_blocked"
+    maintenance = q.pick_next(lambda *a: None)
+    assert maintenance["app"] == q.MAINTENANCE_APP
+    assert "do not ask anyone to free space" in told[-1][1]
+    _log(maintenance["id"], "noise\n" + _summary("ok", 45 * 1024 ** 3) + "\n")
+    q.finish(maintenance["id"], 0, lambda chat, key, msg: told.append((chat, msg)), alerts.append)
+    retry = [e for e in q._load() if e.get("requeue_of") == build["id"]]
+    assert len(retry) == 1 and retry[0]["status"] == "waiting" and retry[0]["commit"] == "a" * 40
+    assert retry[0]["whats_new_file"] == build["whats_new_file"]
+    assert told[-1][0] == "chat-1" and "continue where you stopped" in told[-1][1]
+    assert alerts == []
+
+
+def test_ordinary_build_failure_is_not_requeued():
+    build = add("openmates", "a" * 40)
+    q.pick_next(lambda *a: None)
+    _log(build["id"], "error: signing certificate expired\n")
+    q.finish(build["id"], 65, lambda *a: None, lambda text: True)
+    assert {e["status"] for e in q._load()} == {"failed"}
+
+
+def test_disk_requeues_are_bounded():
+    build = add("openmates", "a" * 40)
+    q.pick_next(lambda *a: None)
+    entries = q._load()
+    entries[0]["disk_requeues"] = q.MAX_DISK_REQUEUES
+    q._save(entries)
+    _log(build["id"], "No space left on device\n")
+    q.finish(build["id"], 65, lambda *a: None, lambda text: True)
+    assert [e["status"] for e in q._load()] == ["failed"]
+
+
+def test_missed_target_alerts_once_with_the_largest_users_and_still_requeues():
+    build = add("openmates", "a" * 40)
+    q.pick_next(lambda *a: None)
+    _log(build["id"], "FAILED: only 9 GiB free after automatic cleanup, need 10 GiB.\n")
+    alerts = []
+    q.finish(build["id"], 1, lambda *a: None, alerts.append)
+    for _ in range(2):
+        maintenance = q.pick_next(lambda *a: None) or q.enqueue_maintenance() and q.pick_next(lambda *a: None)
+        _log(maintenance["id"], _summary("below_target", 22 * 1024 ** 3) + "\n")
+        q.finish(maintenance["id"], 0, lambda *a: None, lambda text: alerts.append(text) or True)
+    assert len(alerts) == 1
+    assert "22 GiB free of the 40 GiB target" in alerts[0] and "~/Movies 90 GiB" in alerts[0]
+    assert any(e.get("requeue_of") == build["id"] for e in q._load())
+
+
+def test_below_minimum_does_not_requeue():
+    build = add("openmates", "a" * 40)
+    q.pick_next(lambda *a: None)
+    _log(build["id"], "No space left on device\n")
+    q.finish(build["id"], 1, lambda *a: None, lambda text: True)
+    maintenance = q.pick_next(lambda *a: None)
+    _log(maintenance["id"], _summary("below_minimum", 3 * 1024 ** 3) + "\n")
+    q.finish(maintenance["id"], 3, lambda *a: None, lambda text: True)
+    assert not any(e.get("requeue_of") for e in q._load())
+    assert [e["status"] for e in q._load() if e["id"] == build["id"]] == ["disk_blocked"]
+
+
+def test_maintenance_admitted_only_for_the_queue_worker(monkeypatch):
+    monkeypatch.setattr(guard, "require_unlatched", lambda: None)
+    monkeypatch.delenv(q.WORKER_ENV, raising=False)
+    with pytest.raises(guard.UnsupportedRemoteOperation):
+        guard.require_safe_operation("mac-maintenance")
+    monkeypatch.setenv(q.WORKER_ENV, "1")
+    guard.require_safe_operation("mac-maintenance")

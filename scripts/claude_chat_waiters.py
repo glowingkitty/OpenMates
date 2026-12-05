@@ -74,6 +74,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import time
@@ -89,7 +90,12 @@ import disk_coordinator_state  # noqa: E402  (path set above; the units run pyth
 # A CI run takes 12-15 min (Nov 2026): a CI waiter times out at about twice that, and the
 # chat is then woken once with the job's real state (ci_overdue) instead of staying silent.
 TIMEOUT_MINUTES = {"disk": 360.0, "ci": 30.0, "handoff": 240.0, "background": 240.0, "timer": 0.0}
-REGISTERED_KINDS = ("handoff", "background", "timer")
+REGISTERED_KINDS = ("handoff", "background", "timer", "disk")
+# A registered disk wait (a chat stopped by "No space left on device" or any other
+# disk shortage, TASK-6543) fires on its own once the dev filesystem has this much free:
+# the hard floor plus one build's margin. The chat is told to continue and check its state.
+DISK_READY_FREE_BYTES = 20 * 1024 ** 3
+DISK_READY_TEXT = "disk space is fixed, continue where you stopped and check your state first"
 # Weekly used percent; a usage-checked timer waits while usage is at or above it. It equals
 # claude_weekly_model.RESERVE_PERCENT: above it a woken Claude chat is handed to Codex
 # (claude_dispatch.resume_chat), which fails when Codex is used up too, so a timer meant to
@@ -340,6 +346,24 @@ def settle_timers(state: Path, now: float, usage: Callable[[], tuple[float, date
             _write_json(path, data)
 
 
+def settle_disk(state: Path, now: float, free_bytes: Callable[[], int] | None = None) -> list[str]:
+    """Fire registered disk waits once enough space is free; returns the woken chats."""
+    with _locked(state):
+        path = state / "registered.json"
+        data = _read_json(path)
+        due = [entry for entry in data.values() if entry["kind"] == "disk" and not entry.get("fired_at")]
+        if not due:
+            return []
+        free = (free_bytes or (lambda: shutil.disk_usage(state).free))()
+        if free < DISK_READY_FREE_BYTES:
+            return []
+        for entry in due:
+            entry["fired_at"] = now
+            entry["message"] = f"{DISK_READY_TEXT} ({free / 1024 ** 3:.0f} GiB free now)"
+        _write_json(path, data)
+        return [entry["chat_id"] for entry in due]
+
+
 def registered_waiters(state: Path) -> list[Waiter]:
     found = []
     for key, entry in _read_json(state / "registered.json").items():
@@ -368,6 +392,7 @@ def collect(sources: Sources, now: float, *, settle: bool = True) -> dict[str, l
     """chat id -> its waiters now, with CI jobs that ended since last cycle as ready waiters."""
     if settle:
         settle_timers(sources.state, now, sources.usage)
+        settle_disk(sources.state, now)
     current = (disk_waiters(sources.ledger or default_ledger(), now)
                + ci_waiters(sources.root, sources.sessions, now) + registered_waiters(sources.state))
     seen = {waiter.key for waiter in current}
