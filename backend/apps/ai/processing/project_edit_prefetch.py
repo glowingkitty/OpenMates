@@ -227,6 +227,12 @@ async def prepare_warm_named_read(
     """Stage an exact text read in an existing keyed VM, with no lifecycle fallback."""
     started = time.monotonic()
     early_heads: asyncio.Future | None = None
+    from backend.core.api.app.services.project_sandbox_service import log_project_edit_stage
+
+    def step(name: str) -> None:
+        # Content-free sub-stage timings, measured from the start of this read.
+        log_project_edit_stage(request.message_id, f"warm_read_{name}", started)
+
     try:
         if closed_warm_target_path(request, focus) != path:
             return None
@@ -238,6 +244,7 @@ async def prepare_warm_named_read(
             service.directus.project.list_items(project_id, request.user_id, team_id=None),
             attach_task,
         )
+        step("scope_items_attach")
         if not live:
             return None
         scope = {"user_id": request.user_id, "chat_id": request.chat_id, "project_id": project_id}
@@ -250,10 +257,12 @@ async def prepare_warm_named_read(
             # Matched to the read's own embed id and revision below before any use.
             early_heads = asyncio.ensure_future(_warm_read_heads(request, service, project_id, (remembered,)))
             early_heads.add_done_callback(lambda done: done.cancelled() or done.exception())
+        step("client")
         plan = await client.call(
             "/v1/file-ids",
             {"items": items, "target_path": path, "plan_large_search": True, "read_path": path}, timeout=3,
         )
+        step("plan")
         # The daemon resolves encrypted paths and reports policy dependencies.
         # Leave Projects with policy files or ambiguous paths to the normal job.
         pending = plan.get("embed_ids")
@@ -265,7 +274,9 @@ async def prepare_warm_named_read(
         if pending:
             heads = (await early_heads if early_heads is not None and pending == [remembered]
                      else await _warm_read_heads(request, service, project_id, tuple(pending)))
+            step("heads")
             synced = await client.call("/v1/sync-in", {"heads": heads, "keep_loaded": True}, timeout=4)
+            step("sync_in")
             if synced.get("failed"):
                 return None
         # A daemon that already holds the file returns the read with the plan
@@ -273,6 +284,7 @@ async def prepare_warm_named_read(
         answer = plan.get("read") if not pending else None
         if not isinstance(answer, dict):
             answer = await client.call("/v1/op", {"operation": "read_text", "arguments": {"path": path}}, timeout=3)
+            step("read_text")
         result = answer.get("result")
         read = _named_read_result({**result, "status": result.get("status", "completed")}, path) if isinstance(result, dict) else None
         binding = _warm_binding(focus)
@@ -290,6 +302,7 @@ async def prepare_warm_named_read(
         if (heads[0]["embed"].get("embed_id") != embed_id
                 or heads[0]["embed"].get("version_number") != result.get("revision")):
             return None
+        step("heads_matched")
         _remember_embed_id(memory_key, embed_id)
         return WarmNamedProjectRead(binding, attach, read, _sealed_snapshot_stamp(items), ids, _sealed_snapshot_stamp(heads))
     except (HTTPException, ProjectSandboxError, TimeoutError):
@@ -297,7 +310,6 @@ async def prepare_warm_named_read(
     finally:
         if early_heads is not None and not early_heads.done():
             early_heads.cancel()
-        from backend.core.api.app.services.project_sandbox_service import log_project_edit_stage
         log_project_edit_stage(request.message_id, "warm_named_read_prepared", started)
 
 
