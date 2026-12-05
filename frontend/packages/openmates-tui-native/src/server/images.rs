@@ -26,13 +26,12 @@ pub(super) fn parse_compose_images(output: &str) -> Vec<String> {
     images
 }
 
-/// Services named on the command line; empty means "the whole Compose project" like npm.
+/// Services whose images are pulled or exported: the ones `server start` runs
+/// for this role and profile (or `--services`/`--exclude`). Deliberately not the
+/// whole Compose project like npm: a minimal workshop install would otherwise
+/// download the monitoring stack it never starts.
 fn requested_services(c: &Configuration, flags: &Flags) -> Result<Vec<String>> {
-    if flags.contains_key("services") || flags.contains_key("exclude") {
-        services(c, flags)
-    } else {
-        Ok(Vec::new())
-    }
+    services(c, flags)
 }
 
 /// Images the installation needs, from `docker compose config --images`.

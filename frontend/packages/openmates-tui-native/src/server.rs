@@ -24,6 +24,7 @@ mod images_tests;
 mod install_text;
 mod monitoring_host;
 mod release_tag;
+mod tracing_env;
 pub use human::human_text;
 mod local_models;
 mod monitoring;
@@ -831,6 +832,7 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
     };
     overlay::resolve(&mut c, flags, &content, true)?;
     overlay::write_environment(&c)?;
+    tracing_env::sync(&c)?;
     chat_bootstrap::prepare(&c)?;
     // Inspect-before-create distinguishes an existing shared network from an
     // actual daemon or permission error; such failures never become success.

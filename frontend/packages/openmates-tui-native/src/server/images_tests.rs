@@ -3,6 +3,14 @@ use super::images::*;
 use super::tests::c;
 use super::*;
 
+/// `docker compose <tail> <default services of c>`: pull/export/import select the
+/// services `server start` runs, never the whole Compose project.
+fn selected(c: &Configuration, tail: &[&str], output: Result<Vec<u8>>) -> fake::Call {
+    let mut call = call(c, tail, output);
+    call.args.extend(services(c, &Flags::new()).unwrap());
+    call
+}
+
 fn call(c: &Configuration, tail: &[&str], output: Result<Vec<u8>>) -> fake::Call {
     let mut args = compose(c);
     args.extend(tail.iter().map(|arg| (*arg).to_owned()));
@@ -107,7 +115,7 @@ fn export_saves_every_image_into_one_tar() {
     let c = c();
     fake::with(
         vec![
-            call(&c, &["config", "--images"], Ok(b"b:1\na:1\n".to_vec())),
+            selected(&c, &["config", "--images"], Ok(b"b:1\na:1\n".to_vec())),
             plain(&["image", "inspect", "a:1"], Ok(vec![])),
             plain(&["image", "inspect", "b:1"], Ok(vec![])),
             plain(
@@ -134,7 +142,7 @@ fn export_refuses_when_an_image_is_not_downloaded() {
     let c = c();
     fake::with(
         vec![
-            call(&c, &["config", "--images"], Ok(b"a:1\n".to_vec())),
+            selected(&c, &["config", "--images"], Ok(b"a:1\n".to_vec())),
             plain(&["image", "inspect", "a:1"], Err(Error::Io)),
         ],
         || {
@@ -156,7 +164,7 @@ fn import_loads_the_archive_then_reports_readiness() {
         vec![
             plain(&["load", "-i", &path], Ok(vec![])),
             plain(&["version"], Ok(vec![])),
-            call(&c, &["config", "--images"], Ok(b"a:1\n".to_vec())),
+            selected(&c, &["config", "--images"], Ok(b"a:1\n".to_vec())),
             plain(&["image", "inspect", "a:1"], Ok(vec![])),
         ],
         || {
@@ -196,10 +204,10 @@ fn check_reports_not_ready_with_a_failed_status() {
 #[test]
 fn install_pull_downloads_and_failure_stays_resumable() {
     let c = c();
-    fake::with(vec![call(&c, &["pull"], Ok(vec![]))], || {
+    fake::with(vec![selected(&c, &["pull"], Ok(vec![]))], || {
         assert!(pull_after_install(&c, &Flags::new()));
     });
-    fake::with(vec![call(&c, &["pull"], Err(Error::Io))], || {
+    fake::with(vec![selected(&c, &["pull"], Err(Error::Io))], || {
         assert!(!pull_after_install(&c, &Flags::new()));
     });
     let mut source = c.clone();

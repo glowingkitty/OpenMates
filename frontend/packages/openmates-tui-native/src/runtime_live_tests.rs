@@ -415,11 +415,13 @@ async fn known_validation_expiry_security_notification_precedes_failing_store_cl
     )
     .await
     .unwrap();
-    assert!(result.is_err());
-    assert!(matches!(
-        receive.recv().await.unwrap().view,
-        View::Monitor(Error::Expired, _)
-    ));
+    assert!(result.is_err(), "monitor result: {result:?}");
+    // Bounded: the test holds `send`, so a missing notification fails instead of hanging.
+    let notice = tokio::time::timeout(Duration::from_secs(8), receive.recv())
+        .await
+        .expect("the expiry notification is sent before the failing store clear")
+        .unwrap();
+    assert!(matches!(notice.view, View::Monitor(Error::Expired, _)));
     assert!(actor.core.client_mut().session().is_none());
     tokio::time::timeout(Duration::from_secs(4), server)
         .await
@@ -434,12 +436,18 @@ async fn known_start_expiry_security_notification_precedes_failing_store_clear()
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move {
-        let (mut stream, _) = listener.accept().await.unwrap();
-        assert_eq!(
-            read_http(&mut stream).await,
-            "POST /v1/auth/session HTTP/1.1"
-        );
-        respond_http_status(&mut stream, 401, json!({"detail":"expired"})).await;
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let request = read_http(&mut stream).await;
+            if request == "GET /v1/chats?limit=10 HTTP/1.1" {
+                // Cold-start sidebar preview (sync_feed cold_start_recent_chats).
+                respond_http(&mut stream, json!({"chats":[]})).await;
+                continue;
+            }
+            assert_eq!(request, "POST /v1/auth/session HTTP/1.1");
+            respond_http_status(&mut stream, 401, json!({"detail":"expired"})).await;
+            break;
+        }
     });
     let mut session = actor.core.client_mut().clone_session().unwrap();
     session.api_url = api.clone();
@@ -452,12 +460,18 @@ async fn known_start_expiry_security_notification_precedes_failing_store_clear()
     )
     .await
     .unwrap();
-    assert!(result.is_err());
-    assert!(matches!(
-        receive.recv().await.unwrap().view,
-        View::Monitor(Error::Expired, _)
-    ));
-    server.await.unwrap();
+    assert!(result.is_err(), "monitor result: {result:?}");
+    // Bounded: the test holds `send`, so a missing notification would otherwise
+    // wait forever instead of failing.
+    let notice = tokio::time::timeout(Duration::from_secs(8), receive.recv())
+        .await
+        .expect("the expiry notification is sent before the failing store clear")
+        .unwrap();
+    assert!(matches!(notice.view, View::Monitor(Error::Expired, _)));
+    tokio::time::timeout(Duration::from_secs(8), server)
+        .await
+        .expect("the session check reached the server")
+        .unwrap();
 }
 
 #[tokio::test]
