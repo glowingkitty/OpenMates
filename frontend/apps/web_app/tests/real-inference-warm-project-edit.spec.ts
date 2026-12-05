@@ -20,7 +20,7 @@ export {};
 import type { Page } from '@playwright/test';
 
 const { test, expect } = require('./helpers/cookie-audit');
-const { focusMessageEditor, loginToTestAccount, waitForAssistantMessage } = require('./helpers/chat-test-helpers');
+const { focusMessageEditor, waitForAssistantMessage } = require('./helpers/chat-test-helpers');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { naturalProjectName } = require('./helpers/project-names');
@@ -163,8 +163,8 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		projectId = created.project.project_id;
 		expect(projectId).toMatch(/^[a-f0-9-]{36}$/);
 
+		// The pairing above already signed this browser in.
 		await page.goto('/');
-		await loginToTestAccount(page);
 		await page.evaluate(id => { window.location.hash = `project-id=${id}`; }, projectId);
 		await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 30_000 });
 		await page.getByTestId('project-tab-folders').click();
