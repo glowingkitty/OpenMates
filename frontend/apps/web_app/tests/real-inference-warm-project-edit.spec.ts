@@ -20,7 +20,7 @@ export {};
 import type { Page } from '@playwright/test';
 
 const { test, expect } = require('./helpers/cookie-audit');
-const { focusMessageEditor, waitForAssistantMessage } = require('./helpers/chat-test-helpers');
+const { allowE2bUpload, focusMessageEditor, waitForAssistantMessage } = require('./helpers/chat-test-helpers');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { naturalProjectName } = require('./helpers/project-names');
@@ -189,6 +189,8 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 	let filePage: Page | undefined;
 	try {
 		await loginWorkflowCliViaPair(page, apiUrl, cliHome, 'WARM_PROJECT_EDIT');
+		// Cloud Project edits (warm VM, show-first preview) need the E2B upload consent; without it every edit takes the browser-only path.
+		await allowE2bUpload(page);
 		const created = await runWorkflowCliJson(apiUrl, cliHome, ['projects', 'create', projectName,
 			'--write-policy', 'apply_and_show', '--personal'], 'create the disposable Project');
 		projectId = created.project.project_id;
