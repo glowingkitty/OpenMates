@@ -170470,7 +170470,7 @@ assertions:
       surface: rest_api
     - &id21522
       path: backend/tests/test_project_edit_prefetch.py
-      line: 154
+      line: 155
       name: test_provisional_warm_result_is_only_used_after_exact_scope_and_head_checks
       surface: rest_api
     - &id21523
@@ -172865,27 +172865,27 @@ assertions:
     supporting_tests:
     - &id21827
       path: backend/tests/test_project_edit_prefetch.py
-      line: 251
+      line: 254
       name: test_exact_replacement_rejects_missing_or_ambiguous_anchors
       surface: rest_api
     - &id21828
       path: backend/tests/test_project_edit_prefetch.py
-      line: 259
+      line: 262
       name: test_exact_replacement_uses_current_hash_and_preserves_no_final_newline
       surface: rest_api
     - &id21829
       path: backend/tests/test_project_edit_prefetch.py
-      line: 270
+      line: 273
       name: test_prefetched_root_file_can_be_edited_when_fence_mode_omits_the_update_tool
       surface: rest_api
     - &id21830
       path: backend/tests/test_project_edit_prefetch.py
-      line: 282
+      line: 285
       name: test_replacement_tool_variant_keeps_the_diff_and_does_not_change_base_schema
       surface: rest_api
     - &id21831
       path: backend/tests/test_project_edit_prefetch.py
-      line: 297
+      line: 300
       name: test_timing_separates_provider_wait_from_processing
       surface: rest_api
     - &id21832
@@ -173015,7 +173015,7 @@ assertions:
       surface: rest_api
     - &id21855
       path: backend/tests/test_project_edit_prefetch.py
-      line: 154
+      line: 155
       name: test_provisional_warm_result_is_only_used_after_exact_scope_and_head_checks
       surface: rest_api
     - &id21856

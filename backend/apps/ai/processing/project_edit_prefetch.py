@@ -204,15 +204,22 @@ async def prepare_warm_named_read(
     """Stage an exact text read in an existing keyed VM, with no lifecycle fallback."""
     started = time.monotonic()
     try:
-        if closed_warm_target_path(request, focus) != path or not await _warm_read_has_live_scope(request, focus, service):
+        if closed_warm_target_path(request, focus) != path:
             return None
-        attach = await attach_task
         project_id = focus["project_id"]
+        # The scope check, the item rows and the VM attach are independent reads;
+        # nothing reaches the VM until the scope check has passed.
+        live, items, attach = await asyncio.gather(
+            _warm_read_has_live_scope(request, focus, service),
+            service.directus.project.list_items(project_id, request.user_id, team_id=None),
+            attach_task,
+        )
+        if not live:
+            return None
         scope = {"user_id": request.user_id, "chat_id": request.chat_id, "project_id": project_id}
         client = await service.warm_only_client(**scope, prepared=attach) if attach is not None else None
         if client is None:
             return None
-        items = await service.directus.project.list_items(project_id, request.user_id, team_id=None)
         plan = await client.call(
             "/v1/file-ids", {"items": items, "target_path": path, "plan_large_search": True}, timeout=3,
         )

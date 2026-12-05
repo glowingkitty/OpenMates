@@ -150,7 +150,8 @@ async def test_prefetch_omits_incomplete_result():
 
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first,projects.focus.default-owned
 @pytest.mark.anyio
-@pytest.mark.parametrize("change", ["unchanged", "head", "activation", "broad_routing", "policy_dependency", "already_loaded"])
+@pytest.mark.parametrize("change", ["unchanged", "head", "activation", "broad_routing", "policy_dependency",
+                                    "already_loaded", "live_source"])
 async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_checks(monkeypatch, change):
     from backend.apps.ai.processing import project_edit_prefetch as prefetch
     from backend.core.api.app.routes import embeds_api
@@ -172,7 +173,8 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
     live = AsyncMock(return_value=focus)
     monkeypatch.setattr(prefetch, "ProjectWriteAuthorizationService", lambda *_args: SimpleNamespace(get_active_focus=live))
     monkeypatch.setattr(prefetch, "sandbox_applies_to_project", AsyncMock(return_value=True))
-    project_api = SimpleNamespace(list_sources=AsyncMock(return_value=[]),
+    sources = [{"status": "connected"}] if change == "live_source" else []
+    project_api = SimpleNamespace(list_sources=AsyncMock(return_value=sources),
                                   list_items=AsyncMock(return_value=[{"id": "link", "encrypted_metadata": "opaque"}]))
     head = {"embed": {"embed_id": "file", "version_number": 2, "encrypted_content": "ciphertext"}}
     load = AsyncMock(return_value=head)
@@ -194,7 +196,8 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
     if change == "broad_routing":
         request.project_focus_candidates = [{"project_id": "candidate"}]
     staged = await prefetch.prepare_warm_named_read(request, focus, "index.html", attach, service)
-    if change == "broad_routing":
+    if change in {"broad_routing", "live_source"}:
+        # A linked live source leaves the read to the normal job: the VM is never called.
         assert staged is None
         call.assert_not_awaited()
         return
