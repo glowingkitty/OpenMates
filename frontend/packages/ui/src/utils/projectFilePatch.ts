@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (diff applier logic; no design reference)
 /** A deliberately small, exact unified-diff applier shared by browser previews and the CLI. */
 
 export interface AppliedProjectFilePatch {
@@ -31,8 +32,11 @@ const HEADER = /^(---|\+\+\+) ([^\t]+)(?:\t.*)?$/;
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?$/;
 
 /**
- * Apply one-file unified diff hunks only at their declared line positions.
- * Context, counts, ordering and final-newline markers must all match exactly.
+ * Apply one-file unified diff hunks. Context, counts, ordering and final-newline
+ * markers must all match exactly. A hunk whose old lines are not at its declared
+ * line is moved to the nearest exact match of those lines after the previous hunk
+ * (as `git apply` does for a shifted hunk); a tie between two equally near
+ * matches is refused, and the content is never matched loosely.
  */
 export function applyProjectFilePatch(
 	original: string,
@@ -107,8 +111,11 @@ export function applyProjectFilePatch(
 	const output: PatchLine[] = [];
 	let sourceIndex = 0;
 	let outputLine = 1;
+	let relocated = false;
 	for (const hunk of hunks) {
-		const expectedSourceIndex = hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart - 1;
+		const declaredSourceIndex = hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart - 1;
+		const expectedSourceIndex = locateHunk(source, hunk, declaredSourceIndex, sourceIndex);
+		relocated ||= expectedSourceIndex !== declaredSourceIndex;
 		const expectedOutputLine = hunk.newCount === 0 ? hunk.newStart + 1 : hunk.newStart;
 		if (expectedSourceIndex < sourceIndex || expectedSourceIndex > source.length) {
 			throw new ProjectFilePatchError('Patch hunks overlap or are outside the source');
@@ -118,7 +125,8 @@ export function applyProjectFilePatch(
 			sourceIndex += 1;
 			outputLine += 1;
 		}
-		if (outputLine !== expectedOutputLine) {
+		// The new-file coordinates restate the old ones; after a moved hunk they are shifted with it.
+		if (!relocated && outputLine !== expectedOutputLine) {
 			throw new ProjectFilePatchError('Patch new-file coordinates are inconsistent');
 		}
 		for (const item of hunk.lines) {
@@ -143,6 +151,33 @@ export function applyProjectFilePatch(
 		oldPath,
 		newPath,
 	};
+}
+
+/** Where the hunk's old lines start: the declared index when they match there, else the nearest exact match. */
+function locateHunk(source: PatchLine[], hunk: PatchHunk, declared: number, from: number): number {
+	const old = hunk.lines.filter((item) => item.kind !== 'add').map((item) => item.line);
+	if (old.length === 0) return declared;
+	const matchesAt = (start: number) => old.every((line, offset) => {
+		const actual = source[start + offset];
+		return actual !== undefined && actual.value === line.value && actual.hasNewline === line.hasNewline;
+	});
+	if (declared >= from && matchesAt(declared)) return declared;
+	let best = -1;
+	let tie = false;
+	for (let start = from; start + old.length <= source.length; start += 1) {
+		if (!matchesAt(start)) continue;
+		const distance = Math.abs(start - declared);
+		const bestDistance = Math.abs(best - declared);
+		if (best === -1 || distance < bestDistance) {
+			best = start;
+			tie = false;
+		} else if (distance === bestDistance) {
+			tie = true;
+		}
+	}
+	if (best === -1) throw new ProjectFilePatchError('Patch context does not match the source exactly');
+	if (tie) throw new ProjectFilePatchError('Patch context matches more than one place in the source');
+	return best;
 }
 
 function parseCoordinate(value: string | undefined): number {
