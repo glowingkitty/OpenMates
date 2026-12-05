@@ -31,6 +31,7 @@ def profile():
 # contract-test: tooling
 @pytest.mark.parametrize("spec", [
     "real-inference-task-inline-embeds.spec.ts",
+    "real-inference-warm-project-edit.spec.ts",
     "real-inference-tui-artifact-steering.spec.ts",
     "real-inference-tui-chat-processing.spec.ts",
 ])

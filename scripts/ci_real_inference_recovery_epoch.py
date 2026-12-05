@@ -14,6 +14,8 @@ else:
 
 REAL_INFERENCE_RECOVERY_SPECS = CODEX_REAL_INFERENCE_SPECS | {
     "real-inference-task-inline-embeds.spec.ts",
+    # Explicit-Project turns are refused on epoch zero (project_focus_admission_unavailable).
+    "real-inference-warm-project-edit.spec.ts",
     CODEX_WEB_VOICE_SPEC,
 }
 FIXTURE_FLAG = "OPENMATES_CI_REAL_INFERENCE_RECOVERY_FIXTURE"
