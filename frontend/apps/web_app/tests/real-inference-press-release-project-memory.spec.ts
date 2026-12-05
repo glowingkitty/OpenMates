@@ -24,9 +24,11 @@ const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openma
 const API_BASE_URL = process.env.OPENMATES_E2E_API_URL || process.env.OPENMATES_API_URL || process.env.PLAYWRIGHT_TEST_API_URL
   || BASE_URL.replace('://app.dev.', '://api.dev.').replace('://app.', '://api.');
 const TURN_TIMEOUT = 420_000;
-// Real-inference proofs pin Gemini 3.8 Flash and fail when another model answered.
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+// Real-inference proofs pin the real-inference model (Claude Haiku 5.5, or Gemini 3.8 Flash on the fallback lane) and fail when another model answered.
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 
 const STYLE = "Our press style: always write 'Example Solar' (never 'ExampleSolar'), product name 'SunShare' in camel case, plain and friendly tone, no superlatives, English with AP style, end with ###. About paragraph: Example Solar GmbH, based in Leipzig, makes plug-in balcony solar kits for renters. Founded in 2021, the company has equipped more than 3,000 apartments in Germany.";
 const NEWS = "All synthetic test data. Company: Example Solar GmbH, Leipzig, founded 2021, 24 employees, makes balcony solar kits for renters. News: on 18 November 2026 we launch SunShare, an app that lets neighbours in one building pool their balcony solar power. Pilot: 120 households in Leipzig saved on average 11 percent on electricity over six months (our own pilot data, May to October 2026). Available from 18 November in Germany, free for Example Solar customers, 2 EUR a month otherwise, at example.org/sunshare. Quote from Mara Example, CEO: she wants renters to share energy like they share a stairwell. Media contact: Jonas Example, press officer, press@example.org, +49 341 0000000. Release for immediate publication.";
@@ -99,7 +101,7 @@ async function sendWithProjectMention(
   await sendMessage(page, ` ${prompt}`, undefined, undefined, 'project-file', { preserveExistingContent: true });
 }
 
-/** Inserts the Gemini 3.8 Flash mention through the dropdown at the caret. */
+/** Inserts the real-inference model mention through the dropdown at the caret. */
 async function insertModelMention(page: Page): Promise<void> {
   await page.keyboard.insertText(` @${MODEL_QUERY}`);
   const dropdown = page.getByTestId('mention-dropdown');

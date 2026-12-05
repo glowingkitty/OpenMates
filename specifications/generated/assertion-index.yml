@@ -813,7 +813,7 @@ assertions:
       surface: rest_api
     - &id101
       path: frontend/apps/web_app/tests/real-inference-image-upload-svg.spec.ts
-      line: 110
+      line: 112
       name: 'an uploaded photo plus '
       surface: gui.web
     supporting_tests:
@@ -31006,7 +31006,7 @@ assertions:
     direct_tests:
     - &id3964
       path: frontend/apps/web_app/tests/real-inference-events-question.spec.ts
-      line: 75
+      line: 77
       name: the largest open source conference question is answered through the Events
         app, with web search only as fallback
       surface: gui.web
@@ -34819,7 +34819,7 @@ assertions:
       surface: gui.web
     - &id4419
       path: frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
-      line: 192
+      line: 194
       name: a second chat of the Project writes the press release in the saved style
       surface: gui.web
     - &id4422
@@ -38066,7 +38066,7 @@ assertions:
     direct_tests:
     - &id4830
       path: frontend/apps/web_app/tests/real-inference-memory-suggestions.spec.ts
-      line: 100
+      line: 102
       name: 'memory suggestion: ${example.name}'
       surface: gui.web
     supporting_tests:
@@ -47991,7 +47991,7 @@ assertions:
       surface: rest_api
     - &id5990
       path: frontend/apps/web_app/tests/real-inference-events-question.spec.ts
-      line: 171
+      line: 173
       name: one Events result view contains the dated conferences and sourced venue
         details
       surface: gui.web
@@ -48067,7 +48067,7 @@ assertions:
       surface: rest_api
     - &id6010
       path: frontend/apps/web_app/tests/real-inference-events-question.spec.ts
-      line: 171
+      line: 173
       name: one Events result view contains the dated conferences and sourced venue
         details
       surface: gui.web
@@ -77905,7 +77905,7 @@ assertions:
       surface: sdks.pip
     - &id9721
       path: frontend/apps/web_app/tests/real-inference-events-question.spec.ts
-      line: 171
+      line: 173
       name: one Events result view contains the dated conferences and sourced venue
         details
       surface: gui.web
@@ -78259,7 +78259,7 @@ assertions:
       surface: gui.web
     - &id9744
       path: frontend/apps/web_app/tests/real-inference-events-question.spec.ts
-      line: 171
+      line: 173
       name: one Events result view contains the dated conferences and sourced venue
         details
       surface: gui.web
@@ -101152,7 +101152,7 @@ assertions:
     direct_tests:
     - &id12627
       path: frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts
-      line: 269
+      line: 271
       name: assumption and Task sub-chats inherit the Project focus and link back
         to the Plan
       surface: gui.web
@@ -101181,7 +101181,7 @@ assertions:
     direct_tests:
     - &id12629
       path: frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts
-      line: 269
+      line: 271
       name: assumption and Task sub-chats inherit the Project focus and link back
         to the Plan
       surface: gui.web
@@ -123885,7 +123885,7 @@ assertions:
       surface: gui.web
     - &id15663
       path: frontend/apps/web_app/tests/real-inference-image-upload-svg.spec.ts
-      line: 110
+      line: 112
       name: 'an uploaded photo plus '
       surface: gui.web
     supporting_tests: []
@@ -135460,7 +135460,7 @@ assertions:
     direct_tests:
     - &id17195
       path: frontend/apps/web_app/tests/real-inference-design-editor.spec.ts
-      line: 17
+      line: 21
       name: creates a reviewed Design, applies a proposal and reads the saved chat
         from CLI
       surface: gui.web
@@ -135500,7 +135500,7 @@ assertions:
     direct_tests:
     - &id17198
       path: frontend/apps/web_app/tests/real-inference-design-editor.spec.ts
-      line: 17
+      line: 21
       name: creates a reviewed Design, applies a proposal and reads the saved chat
         from CLI
       surface: gui.web
@@ -135636,7 +135636,7 @@ assertions:
     direct_tests:
     - &id17214
       path: frontend/apps/web_app/tests/real-inference-design-editor.spec.ts
-      line: 17
+      line: 21
       name: creates a reviewed Design, applies a proposal and reads the saved chat
         from CLI
       surface: gui.web
@@ -137517,7 +137517,7 @@ assertions:
     direct_tests:
     - &id17426
       path: frontend/apps/web_app/tests/real-inference-life-compass-focus.spec.ts
-      line: 172
+      line: 174
       name: activates, agrees steps as Tasks, saves a Memory on yes and follows up
         in a later chat
       surface: gui.web
@@ -137544,7 +137544,7 @@ assertions:
     direct_tests:
     - &id17427
       path: frontend/apps/web_app/tests/real-inference-life-compass-focus.spec.ts
-      line: 172
+      line: 174
       name: activates, agrees steps as Tasks, saves a Memory on yes and follows up
         in a later chat
       surface: gui.web
@@ -137563,7 +137563,7 @@ assertions:
     direct_tests:
     - &id17428
       path: frontend/apps/web_app/tests/real-inference-life-compass-focus.spec.ts
-      line: 172
+      line: 174
       name: activates, agrees steps as Tasks, saves a Memory on yes and follows up
         in a later chat
       surface: gui.web
@@ -137582,7 +137582,7 @@ assertions:
     direct_tests:
     - &id17431
       path: frontend/apps/web_app/tests/real-inference-life-compass-focus.spec.ts
-      line: 172
+      line: 174
       name: activates, agrees steps as Tasks, saves a Memory on yes and follows up
         in a later chat
       surface: gui.web
@@ -137618,7 +137618,7 @@ assertions:
     direct_tests:
     - &id17432
       path: frontend/apps/web_app/tests/real-inference-life-compass-focus.spec.ts
-      line: 172
+      line: 174
       name: activates, agrees steps as Tasks, saves a Memory on yes and follows up
         in a later chat
       surface: gui.web
@@ -140072,13 +140072,13 @@ assertions:
       surface: gui.web
     - &id17744
       path: frontend/apps/web_app/tests/real-inference-spec-authoring-focus.spec.ts
-      line: 170
+      line: 172
       name: phases with confirmations, Specification and Checks before approval, Plan
         and Tasks after
       surface: gui.web
     - &id17745
       path: frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts
-      line: 269
+      line: 271
       name: assumption and Task sub-chats inherit the Project focus and link back
         to the Plan
       surface: gui.web
@@ -140468,17 +140468,17 @@ assertions:
       surface: gui.web
     - &id17800
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 259
+      line: 261
       name: review and save incident instructions for the next Project chat
       surface: gui.web
     - &id17801
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 388
+      line: 390
       name: new feature request layers Write specification over the Project focus
       surface: gui.web
     - &id17802
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 424
+      line: 426
       name: a Project
       surface: gui.web
     supporting_tests:
@@ -140596,7 +140596,7 @@ assertions:
     direct_tests:
     - &id17809
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 388
+      line: 390
       name: new feature request layers Write specification over the Project focus
       surface: gui.web
     supporting_tests:
@@ -140741,12 +140741,12 @@ assertions:
     direct_tests:
     - &id17822
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 388
+      line: 390
       name: new feature request layers Write specification over the Project focus
       surface: gui.web
     - &id17823
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 424
+      line: 426
       name: a Project
       surface: gui.web
     supporting_tests:
@@ -141039,7 +141039,7 @@ assertions:
       surface: rest_api
     - &id17863
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 259
+      line: 261
       name: review and save incident instructions for the next Project chat
       surface: gui.web
     supporting_tests:
@@ -141326,7 +141326,7 @@ assertions:
       surface: rest_api
     - &id17908
       path: frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts
-      line: 259
+      line: 261
       name: review and save incident instructions for the next Project chat
       surface: gui.web
     supporting_tests:
@@ -154997,7 +154997,7 @@ assertions:
       surface: gui.web
     - &id19640
       path: frontend/apps/web_app/tests/real-inference-events-question.spec.ts
-      line: 171
+      line: 173
       name: one Events result view contains the dated conferences and sourced venue
         details
       surface: gui.web
@@ -158953,7 +158953,7 @@ assertions:
       surface: gui.web
     - &id20125
       path: frontend/apps/web_app/tests/real-inference-chat-notice-headline.spec.ts
-      line: 35
+      line: 37
       name: a background chat notice shows the summary headline, the chat title and
         the mate image
       surface: gui.web
@@ -166397,7 +166397,7 @@ assertions:
     direct_tests:
     - &id21047
       path: frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts
-      line: 269
+      line: 271
       name: assumption and Task sub-chats inherit the Project focus and link back
         to the Plan
       surface: gui.web
@@ -167089,7 +167089,7 @@ assertions:
     direct_tests:
     - &id21118
       path: frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts
-      line: 269
+      line: 271
       name: assumption and Task sub-chats inherit the Project focus and link back
         to the Plan
       surface: gui.web
@@ -167123,7 +167123,7 @@ assertions:
     direct_tests:
     - &id21125
       path: frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts
-      line: 269
+      line: 271
       name: assumption and Task sub-chats inherit the Project focus and link back
         to the Plan
       surface: gui.web
@@ -170841,7 +170841,7 @@ assertions:
       surface: gui.web
     - &id21577
       path: frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
-      line: 192
+      line: 194
       name: a second chat of the Project writes the press release in the saved style
       surface: gui.web
     supporting_tests:
@@ -174611,7 +174611,7 @@ assertions:
       surface: gui.web
     - &id22048
       path: frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
-      line: 31
+      line: 18
       name: Project and search follow-ups create focused chats, and an inline follow-up
         stays in its chat
       surface: gui.web
@@ -176214,7 +176214,7 @@ assertions:
       surface: cli
     - &id22258
       path: frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
-      line: 192
+      line: 194
       name: a second chat of the Project writes the press release in the saved style
       surface: gui.web
     supporting_tests:
@@ -181367,7 +181367,7 @@ assertions:
     direct_tests:
     - &id22901
       path: frontend/apps/web_app/tests/real-inference-live-assistant-sheet.spec.ts
-      line: 77
+      line: 79
       name: the assistant creates a formatted spreadsheet from a natural-language
         request
       surface: gui.web
@@ -181485,7 +181485,7 @@ assertions:
     direct_tests:
     - &id22906
       path: frontend/apps/web_app/tests/real-inference-live-assistant-sheet.spec.ts
-      line: 125
+      line: 127
       name: the assistant formats a cell in an open sheet while the user edits a different
         cell
       surface: gui.web
@@ -185298,7 +185298,7 @@ assertions:
       surface: gui.web
     - &id23384
       path: frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
-      line: 31
+      line: 18
       name: Project and search follow-ups create focused chats, and an inline follow-up
         stays in its chat
       surface: gui.web
@@ -186004,7 +186004,7 @@ assertions:
     direct_tests:
     - &id23466
       path: frontend/apps/web_app/tests/real-inference-slides-focus-modes.spec.ts
-      line: 208
+      line: 210
       name: template designer focus leads a beginner to a refined, saved template
         (real inference)
       surface: gui.web
@@ -186069,7 +186069,7 @@ assertions:
     direct_tests:
     - &id23476
       path: frontend/apps/web_app/tests/real-inference-slides-focus-modes.spec.ts
-      line: 259
+      line: 261
       name: presentation planner focus takes a beginner from idea to a deck with speaker
         notes (real inference)
       surface: gui.web
@@ -186789,7 +186789,7 @@ assertions:
       surface: gui.web
     - &id23561
       path: frontend/apps/web_app/tests/real-inference-slides-focus-modes.spec.ts
-      line: 314
+      line: 316
       name: a phone remote steers the laptop presentation of a real deck (real inference)
       surface: gui.web
     - &id23562
@@ -187699,7 +187699,7 @@ assertions:
       surface: rest_api
     - &id23647
       path: frontend/apps/web_app/tests/real-inference-task-inline-embeds.spec.ts
-      line: 116
+      line: 118
       name: creates a task card, edits it with versions and undo, then finds it by
         search
       surface: gui.web
@@ -187842,7 +187842,7 @@ assertions:
       surface: rest_api
     - &id23662
       path: frontend/apps/web_app/tests/real-inference-task-inline-embeds.spec.ts
-      line: 116
+      line: 118
       name: creates a task card, edits it with versions and undo, then finds it by
         search
       surface: gui.web
@@ -187916,7 +187916,7 @@ assertions:
     direct_tests:
     - &id23675
       path: frontend/apps/web_app/tests/real-inference-task-inline-embeds.spec.ts
-      line: 116
+      line: 118
       name: creates a task card, edits it with versions and undo, then finds it by
         search
       surface: gui.web

@@ -50,10 +50,12 @@ const API_BASE_URL = process.env.OPENMATES_E2E_API_URL || process.env.OPENMATES_
 const TURN_TIMEOUT = 420_000;
 const SPEC_FOCUS_ID = 'code-write_specification';
 const PROVIDER_FOCUS_NAME = 'Add a new provider';
-// Isolated CI has Google AI Studio credentials. Check the final reply's model
+// Isolated CI has Anthropic direct credentials (Gemini on the fallback lane). Check the final reply's model
 // so the proof fails if the request fell back to another model.
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 
 const FEATURE_REQUEST = 'I want a new feature for my garden planner that reminds me when to water each bed.';
 const STOP_LAYER = "Let's stop the specification focus for now and just talk about the project.";
