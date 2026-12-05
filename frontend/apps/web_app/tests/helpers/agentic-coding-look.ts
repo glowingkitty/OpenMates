@@ -106,7 +106,7 @@ export class LookRun {
 		const observed: StreamObservation = { liveCards: 0, maxCards: 0, diffCards: 0, rowViolations: [], folderCardWhileStreaming: false };
 		let idleSince = 0;
 		let shotTaken = false;
-		await expect.poll(async () => {
+		const turnEnded = expect.poll(async () => {
 			const reply = lastAssistant(page);
 			// A machine Project asks before it runs a command; the recording approves it like the user.
 			const approve = page.getByTestId('remote-command-approve').filter({ visible: true });
@@ -137,6 +137,20 @@ export class LookRun {
 			idleSince ||= Date.now();
 			return Date.now() - idleSince >= 8_000;
 		}, { timeout: TURN_TIMEOUT, intervals: [250] }).toBe(true);
+		await turnEnded.catch(async (error: Error) => {
+			// Name what kept the turn open, so a failure says which signal never settled.
+			const states = await busy.evaluateAll((elements) => elements.map((element) => {
+				const box = element.getBoundingClientRect();
+				const style = getComputedStyle(element);
+				return `${element.getAttribute('data-testid')} at ${Math.round(box.x)},${Math.round(box.y)} `
+					+ `${Math.round(box.width)}x${Math.round(box.height)} opacity=${style.opacity} `
+					+ `text="${(element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)}"`;
+			}));
+			const answer = (await lastAssistant(page).innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+			await this.shot('turn-did-not-end');
+			throw new Error(`${error.message}\nTurn state: busy=[${states.join('; ') || 'none'}], `
+				+ `answer chars=${answer.length}, answer end="${answer.slice(-160)}"`);
+		});
 		const generatedBy = lastAssistant(page).getByTestId('generated-by');
 		await expect(generatedBy).toBeVisible({ timeout: 120_000 });
 		await expect(generatedBy, 'the persisted assistant model is the selected Haiku').toContainText(MODEL_NAME);
