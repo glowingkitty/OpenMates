@@ -2432,6 +2432,15 @@ async def _compress_for_selected_model(
     return True
 
 
+def _defers_active_summary(request_data: Any) -> bool:
+    """True for a warm Project edit, whose routing skips the related-summary reads."""
+    from backend.apps.ai.processing.project_edit_prefetch import (
+        WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path,
+    )
+    return bool(request_data.active_project_focus) and warm_project_edit_path(
+        request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)) is not None
+
+
 async def _drain_preparation_tasks(*tasks):
     """Cancel and await every pending preparation job on all exit paths."""
     pending = [task for task in tasks if task is not None]
@@ -3385,6 +3394,12 @@ async def _async_process_ai_skill_ask_task(
         summary_operation = _time_setup_stage(
             "active_summary", task_id, mark_response_summary_active(request_data, task_id)
         )
+    deferred_summary_task = None
+    if summary_operation is not None and _defers_active_summary(request_data):
+        # A warm Project edit skips the routing reads, so this marker is written
+        # alongside the preprocessing setup and joined before the detailed Jev.
+        deferred_summary_task = asyncio.create_task(summary_operation)
+        summary_operation = None
     artifact_operation = None
     if not skip_chat_enrichment:
         artifact_operation = _time_setup_stage(
@@ -3649,6 +3664,8 @@ async def _async_process_ai_skill_ask_task(
     # directly to postprocessing. All variables that postprocessing depends on are set
     # from the fixture.
     if _test_marker and _test_marker[0] == "mock":
+        if deferred_summary_task is not None:
+            await deferred_summary_task
         from backend.apps.ai.testing.mock_replay import replay_fixture
         compression_performed = False
         mock_result = await replay_fixture(
@@ -3948,7 +3965,9 @@ async def _async_process_ai_skill_ask_task(
                     await _time_setup_stage(
                         "active_summary", task_id, mark_response_summary_active(request_data, task_id),
                     )
-                summary_task = None
+                # A warm edit's early summary write joins the same lifecycle as the
+                # delayed one: before any detailed Jev, then deferred or awaited.
+                summary_task = deferred_summary_task
                 embed_task = None
                 if first_turn_overlap:
                     from backend.apps.ai.processing.main_processor import _has_diffable_embeds_for_prompt
@@ -4520,8 +4539,14 @@ async def _async_process_ai_skill_ask_task(
                     debug_cache_task, debug_cache_started_at, wait_for_budget=False,
                     write_cancelled=debug_cache_write_cancelled,
                 )
-                await _drain_preparation_tasks(initial_metadata_task, early_metadata_task)
+                await _drain_preparation_tasks(
+                    initial_metadata_task, early_metadata_task, deferred_summary_task,
+                )
 
+        if deferred_summary_task is not None and deferred_summary_task not in (
+            _owned_summary_tasks.get() or []
+        ):
+            await deferred_summary_task
         # --- Step 2: Main Processing (with streaming) ---
         # Sync wrapper handles Celery state update for progress
         logger.info(f"[Task ID: {task_id}] Starting main processing step (streaming)...")

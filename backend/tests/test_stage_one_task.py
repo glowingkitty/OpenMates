@@ -165,6 +165,29 @@ def test_warm_single_file_edit_dispatches_directly_without_reserved_routing():
         assert stage_one_task.eligible_for_routing_lane(updated)
 
 
+def test_only_a_warm_project_edit_writes_its_active_summary_beside_preprocessing():
+    class Request:
+        def __init__(self, fields):
+            self.fields = fields
+            self.active_project_focus = fields.get("active_project_focus")
+
+        def model_dump(self, include):
+            return {key: value for key, value in self.fields.items() if key in include}
+
+    request = {
+        "user_id": "owner", "chat_has_title": True, "client_capabilities": ["project_file_jobs"],
+        "active_project_focus": {"project_id": "project", "activation_id": "active"},
+        "current_user_content": 'Change the heading in index.html to "Readout".',
+    }
+    assert ask_skill_task._defers_active_summary(Request(request))
+    for change in (
+        {"active_project_focus": None},
+        {"current_user_content": "What does this Project do?"},
+        {"current_user_content": request["current_user_content"] + " Then generate an image."},
+    ):
+        assert not ask_skill_task._defers_active_summary(Request({**request, **change}))
+
+
 def test_concurrent_original_deliveries_acquire_one_paid_routing_slot(monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier, Lock
