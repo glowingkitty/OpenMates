@@ -742,3 +742,39 @@ def test_project_apply_tool_lands_on_a_machine_source_without_arguments() -> Non
     ProjectFileOperationService._validate_arguments("apply", {})
     with pytest.raises(ProjectFileOperationError, match="invalid_apply_arguments"):
         ProjectFileOperationService._validate_arguments("apply", {"force": True})
+
+
+# contract-test: supporting surface=gui.web assertions=projects.files.executor-wait
+@pytest.mark.asyncio
+async def test_source_registration_reoffers_parked_jobs_of_its_projects_only() -> None:
+    cache = MemoryCache()
+    service = ProjectFileOperationService(cache)
+    await create_read(service, now=100)
+    lease = await service.claim(
+        user_id="user-1", device_fingerprint_hash="device-a", operation_id="operation-1",
+        chat_id="chat-1", project_id="project-1", now=101,
+    )
+    await service.settle(
+        user_id="user-1", device_fingerprint_hash="device-a", operation_id="operation-1",
+        chat_id="chat-1", project_id="project-1", lease_token=lease["lease_token"],
+        lease_generation=lease["lease_generation"], status="waiting_for_executor",
+        result={"reason": "source_offline"}, now=102,
+    )
+    cache.published.clear()
+
+    assert await service.republish_waiting_for_projects(
+        user_id="user-1", project_ids={"project-other"}, now=150) == 0
+    assert await service.republish_waiting_for_projects(
+        user_id="user-2", project_ids={"project-1"}, now=150) == 0
+    assert cache.published == []
+
+    assert await service.republish_waiting_for_projects(
+        user_id="user-1", project_ids={"project-1"}, now=150) == 1
+    channel, event = cache.published[-1]
+    assert event["event_for_client"] == "project_file_operation_available"
+    assert event["payload"]["operation_id"] == "operation-1"
+    assert "lease_token" not in event["payload"]
+
+    # A job past its pause deadline is never re-offered.
+    assert await service.republish_waiting_for_projects(
+        user_id="user-1", project_ids={"project-1"}, now=100 + PROJECT_FILE_OPERATION_PAUSE_SECONDS) == 0

@@ -496,6 +496,29 @@ class ProjectFileOperationService:
                 published += 1
         return published
 
+    async def republish_waiting_for_projects(
+        self, *, user_id: str, project_ids: set[str], now: int | None = None,
+    ) -> int:
+        """Re-offer parked operations of these Projects once their source registers again.
+
+        A job the executor parked as ``waiting_for_executor`` (machine offline or
+        reconnecting) is otherwise only re-offered when the executing browser
+        itself reconnects. Publishing goes through ``publish_available``, so only
+        a device allowed to run the job for its focused chat receives it.
+        """
+        current = int(time.time()) if now is None else int(now)
+        owner_hash = _hash(user_id)
+        published = 0
+        for operation_id in list(await self.cache.get(self._index_key(owner_hash)) or []):
+            job = await self.cache.get(self._job_key(owner_hash, str(operation_id)))
+            if (not isinstance(job, dict) or job.get("project_id") not in project_ids
+                    or job.get("state") != "WAITING_FOR_EXECUTOR"
+                    or int(job.get("pause_at") or 0) <= current):
+                continue
+            if await self.publish_available(job):
+                published += 1
+        return published
+
     async def _pause_locked(self, job: dict[str, Any], now: int) -> None:
         lease_token = job.get("lease_token")
         if isinstance(lease_token, str) and lease_token:

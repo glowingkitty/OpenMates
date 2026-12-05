@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import logging
 import time
 from typing import Any
 
@@ -23,6 +24,8 @@ from backend.core.api.app.services.project_remote_access_service import (
     ProjectRemoteAccessService,
 )
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError
+
+logger = logging.getLogger(__name__)
 
 
 IDENTIFIER_MAX_LENGTH = 128
@@ -137,6 +140,16 @@ async def handle_project_remote_access_register(
             await _send_error(websocket, exc.code)
             return
         await websocket.send_json({"type": "project_remote_access_registered", "payload": result})
+        # The source is ready again: a Project file job parked while it was offline
+        # goes back to the browser that runs it, instead of waiting for that browser
+        # to reconnect (the turn otherwise stays open until the job pauses).
+        from backend.core.api.app.services.project_file_operation_service import ProjectFileOperationService
+
+        republished = await ProjectFileOperationService(cache_service).republish_waiting_for_projects(
+            user_id=user_id, project_ids={binding["project_id"] for binding in bindings},
+        )
+        if republished:
+            logger.info("Re-offered %d parked Project file operation(s) after source registration", republished)
     finally:
         _end_ws_span(_otel_span, _otel_token)
 
