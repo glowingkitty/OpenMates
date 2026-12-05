@@ -752,17 +752,34 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
             if didOpenCurrentSocket { return true }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        // The ping answers only when the socket opens or URLSession gives up
+        // (60 s by default). Bound the whole open to the core's 10 s handshake
+        // deadline so a stalled TCP/TLS connect enters the retry path instead
+        // of holding the state at `.connecting` and blocking every connect().
+        return await Self.awaitOpenProbe(connectingTask, timeout: Self.socketOpenProbeTimeout)
+    }
+
+    /// Pings the not-yet-open task and answers whether it opened; after
+    /// `timeout` the stalled task is cancelled and the answer is `false`.
+    static func awaitOpenProbe(_ connectingTask: URLSessionWebSocketTask, timeout: Duration) async -> Bool {
+        let once = SocketOpenProbeResult()
         return await withCheckedContinuation { continuation in
             connectingTask.sendPing { error in
-                if let error {
-                    Self.recordSocketFailure("socket_open_probe_failed", error: error)
-                    continuation.resume(returning: false)
-                } else {
-                    continuation.resume(returning: true)
-                }
+                if let error { Self.recordSocketFailure("socket_open_probe_failed", error: error) }
+                if once.claim() { continuation.resume(returning: error == nil) }
+            }
+            Task {
+                try? await Task.sleep(for: timeout)
+                guard once.claim() else { return }
+                NativeDiagnostics.event("socket_open_timeout", category: "network", level: .warning)
+                connectingTask.cancel(with: .goingAway, reason: nil)
+                continuation.resume(returning: false)
             }
         }
     }
+
+    /// The ping probe's share of the 10 s open deadline (3 s polling before it).
+    static let socketOpenProbeTimeout: Duration = .seconds(7)
 
     // MARK: - Receive loop
 
@@ -3059,3 +3076,16 @@ final class NativeStartupSyncTrace: @unchecked Sendable {
     }
 }
 #endif
+
+/// Resumes a socket-open probe exactly once: the ping reply or the deadline,
+/// whichever comes first.
+private final class SocketOpenProbeResult: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+    func claim() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if claimed { return false }
+        claimed = true
+        return true
+    }
+}
