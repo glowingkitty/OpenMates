@@ -3570,7 +3570,7 @@ def run_action(action: str):
             # same bound covers the whole spec instead of its last minute.
             # The AI worker gets it too: real-inference specs fail on a model
             # round minutes before the end, which a 150-line tail drops.
-            for service in ("api", "cms", "ai-worker"):
+            for service in ("api", "cms", "ai-worker", "runner-gateway"):
                 if service in profile["services"]:
                     longer = compose("logs", "--no-color", service, capture=True)
                     kept = [line for line in longer.stdout.splitlines()

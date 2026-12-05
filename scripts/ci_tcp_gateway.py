@@ -12,6 +12,7 @@ import ipaddress
 import re
 import select
 import socket
+import sys
 import socketserver
 import threading
 
@@ -71,9 +72,27 @@ def public_provider_target(line: bytes, allowed: frozenset[str] | None = None) -
     return host
 
 
+def destination_class(line: bytes) -> str:
+    """A loggable name for a CONNECT target: sandbox ids are reduced to their shape."""
+    try:
+        host = line.decode("ascii").strip().split(" ")[1].rpartition(":")[0]
+    except (UnicodeError, IndexError):
+        return "malformed"
+    if E2B_SANDBOX_HOST.fullmatch(host):
+        return "e2b-sandbox:" + host.split("-", 1)[0]
+    if host.endswith(".e2b.app"):
+        return "e2b-other:" + host.split(".", 1)[0].split("-", 1)[0] + "-*"
+    return host if re.fullmatch(r"[a-z0-9.-]{1,253}", host) else "invalid"
+
+
+def log_decision(line: bytes, result: str) -> None:
+    print(f"provider-proxy destination={destination_class(line)} result={result}", file=sys.stderr, flush=True)
+
+
 class ProviderProxy(socketserver.StreamRequestHandler):
     def handle(self):
         self.request.settimeout(10)
+        line = b""
         try:
             line = self.rfile.readline(MAX_PROXY_HEADER + 1)
             host = public_provider_target(line, self.server.allowed_hosts)
@@ -91,14 +110,17 @@ class ProviderProxy(socketserver.StreamRequestHandler):
             if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
                 raise ValueError("Provider did not resolve to public addresses")
             address = (addresses[0][4][0], 443)
-        except (ValueError, UnicodeError, OSError):
+        except (ValueError, UnicodeError, OSError) as exc:
+            log_decision(line, f"refused:{type(exc).__name__}:{str(exc)[:60]}")
             self.wfile.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
             return
         try:
             upstream = socket.create_connection(address, timeout=10)
-        except OSError:
+        except OSError as exc:
+            log_decision(line, f"upstream_failed:{type(exc).__name__}")
             self.wfile.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
             return
+        log_decision(line, "allowed")
         with upstream:
             self.wfile.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             self.wfile.flush()
