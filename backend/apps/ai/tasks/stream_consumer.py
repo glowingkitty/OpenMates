@@ -5842,6 +5842,25 @@ def _finalize_interactive_question_protocol(text: str) -> str:
     return "".join(output).rstrip() + "\n"
 
 
+def start_reference_on_own_line(chunk: str, previous_chunks: list[str]) -> None:
+    """End the text before a whole server-issued embed reference with a paragraph break.
+
+    Skill and Project references are yielded as complete ```json fences right after
+    the model's text. When that text ended mid-line ("I'll read the files next."),
+    the fence was glued to the sentence, the client could not parse it and showed
+    the raw JSON. The break goes on the previous chunk (every publish sends the
+    joined text), so the reference chunk itself still starts with its fence.
+    Model-written fences stream token by token and are not touched.
+    """
+    if not chunk.startswith("```json\n") or '"embed_id"' not in chunk or not chunk.rstrip().endswith("```"):
+        return
+    for index in range(len(previous_chunks) - 1, -1, -1):
+        if previous_chunks[index]:
+            if not previous_chunks[index].endswith("\n"):
+                previous_chunks[index] += "\n\n"
+            return
+
+
 def _should_process_chunk_as_code_block(
     chunk: str,
     aggregated_so_far: str,
@@ -8257,6 +8276,9 @@ async def _consume_main_processing_stream(
                 # Skip empty chunks after stripping (the entire chunk might have been a tool_call block)
                 if not chunk:
                     continue
+
+                if not in_code_block:
+                    start_reference_on_own_line(chunk, final_response_chunks)
 
                 if work_cues and work_cues.phase and chunk.strip():
                     if work_cues.phase == "thinking" or (not in_code_block and not in_table_block):

@@ -347,9 +347,9 @@ test.describe(`Agentic coding look in a ${LOCATION} Project (real inference, dev
 		}
 
 		scene('fullscreen');
-		const cards = codeCards(reply);
-		const card = (await cards.count()) > 0 ? cards.first()
-			: folderCard.getByTestId('chat-project-folder-card-file').first();
+		// A Project file: from the folder card when the files collapsed into it, else its live card.
+		const folderFiles = folderCard.getByTestId('chat-project-folder-card-file');
+		const card = (await folderFiles.count()) > 0 ? folderFiles.first() : codeCards(reply).first();
 		const code = await openCard(page, card);
 		const looksLikeDiff = /^@@ .* @@/m.test(code) || /^[+-](?![+-])/m.test(code);
 		console.log(`[look] fullscreen opened, diff=${looksLikeDiff}, ${code.split('\n').length} lines`);
