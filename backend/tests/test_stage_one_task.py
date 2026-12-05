@@ -175,7 +175,8 @@ def test_only_a_warm_project_edit_writes_its_active_summary_beside_preprocessing
             return {key: value for key, value in self.fields.items() if key in include}
 
     request = {
-        "user_id": "owner", "chat_has_title": True, "client_capabilities": ["project_file_jobs"],
+        "user_id": "owner", "recovery_task_id": "task", "recovery_preflight_id": "preflight",
+        "chat_has_title": True, "client_capabilities": ["project_file_jobs"],
         "active_project_focus": {"project_id": "project", "activation_id": "active"},
         "current_user_content": 'Change the heading in index.html to "Readout".',
     }

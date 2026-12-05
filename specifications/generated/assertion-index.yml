@@ -101608,7 +101608,7 @@ assertions:
       surface: cli
     - &id12673
       path: backend/tests/test_stage_one_task.py
-      line: 284
+      line: 285
       name: test_stage_one_overlaps_setup_reads_and_rechecks_authority_before_publication
       surface: cli
     - &id12681
