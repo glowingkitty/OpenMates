@@ -164,9 +164,8 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		expect(projectId).toMatch(/^[a-f0-9-]{36}$/);
 
 		// The pairing above already signed this browser in.
-		await page.goto('/');
-		await page.evaluate(id => { window.location.hash = `project-id=${id}`; }, projectId);
-		await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 30_000 });
+		await page.goto(`/projects/${encodeURIComponent(projectId)}`, { waitUntil: 'domcontentloaded' });
+		await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 60_000 });
 		await page.getByTestId('project-tab-folders').click();
 		await page.getByTestId('project-folder-create-menu-button').click();
 		await page.getByTestId('project-create-chat').click();
@@ -208,7 +207,7 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 			if (document.body) observe();
 			else document.addEventListener('DOMContentLoaded', observe, { once: true });
 		});
-		await filePage.goto(`/#project-id=${encodeURIComponent(projectId)}`);
+		await filePage.goto(`/projects/${encodeURIComponent(projectId)}`, { waitUntil: 'domcontentloaded' });
 		await expect(filePage.getByTestId('project-workspace-header')).toBeVisible({ timeout: 60_000 });
 		await filePage.getByTestId('project-tab-folders').click();
 		const card = filePage.getByTestId('project-item-card').filter({ hasText: 'index.html' });
