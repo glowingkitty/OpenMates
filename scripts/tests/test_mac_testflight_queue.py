@@ -136,6 +136,25 @@ def test_physical_diagnostic_export_excludes_unrelated_files(tmp_path, capsys):
     assert lines[-1] == '{"app_diagnostics_found": 4}'
 
 
+def test_cable_diagnostic_pull_keeps_large_hang_reports_and_lists_inventory(tmp_path, capsys):
+    (tmp_path / "Retired").mkdir()
+    (tmp_path / "Retired" / "OpenMates-2026-12-05-104400.ips").write_bytes(b"OpenMates hang" + b"x" * (5 * 1024 * 1024))
+    (tmp_path / "ExcUserFault_OpenMates-2026.ips").write_text("fault")
+    (tmp_path / "OtherApp-2026.ips").write_text('{"bundleID":"com.example.other"}')
+    (tmp_path / "Analytics-2026.ips.ca.synced").write_text("not an app report")
+    physical.export_app_diagnostics(tmp_path)
+    lines = capsys.readouterr().out.splitlines()
+    exported = [json.loads(line)["app_diagnostic_name"] for line in lines if line.startswith('{"app_diagnostic_name"')]
+    assert sorted(exported) == ["ExcUserFault_OpenMates-2026.ips", "OpenMates-2026-12-05-104400.ips"]
+    evidence = json.loads(lines[-1])
+    assert evidence["app_diagnostics_found"] == 2
+    assert evidence["device_diagnostics_copied"] == 4
+    assert {item["name"] for item in evidence["device_diagnostics_inventory"]} == {
+        "OpenMates-2026-12-05-104400.ips", "ExcUserFault_OpenMates-2026.ips",
+        "OtherApp-2026.ips", "Analytics-2026.ips.ca.synced",
+    }
+
+
 def test_physical_profile_attaches_only_to_openmates_on_the_wired_device(tmp_path, monkeypatch):
     device = {
         "identifier": "0123456789abcdef",

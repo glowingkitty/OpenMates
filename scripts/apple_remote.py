@@ -5010,7 +5010,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     name = report["app_diagnostic_name"]
                     encoded = report["app_diagnostic_data"]
                     if (not re.fullmatch(r"[a-zA-Z0-9_.-]{1,120}\.(ips|hang|spin|crash)(?:\.ca\.synced)?", name, re.I)
-                            or len(encoded) > 3 * 1024 * 1024):
+                            or len(encoded) > 17 * 1024 * 1024):  # 12 MB hang reports, base64-encoded
                         raise AppleRemoteError("Invalid physical-device app diagnostic")
                     destination = mac_testflight_queue.state_dir() / f"{args.job}-{name}"
                     with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as saved:

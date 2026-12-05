@@ -26,6 +26,11 @@ ACTIONS = {"status", "install", "launch", "test", "test-without-building", "scre
            "import-app-diagnostics", "profile", "build-report"}
 TEST_ACTIONS = {"test", "test-without-building"}
 TEST_SELECTOR = re.compile(r"OpenMates(?:UI)?Tests/[A-Za-z0-9_]+/test[A-Za-z0-9_]+")
+# Hang reports carry spindumps and often exceed 2 MB; a cable pull must return
+# all recent OpenMates reports so they can be grouped by top frames.
+MAX_DIAGNOSTIC_BYTES = 12 * 1024 * 1024
+MAX_DIAGNOSTIC_REPORTS = 60
+MAX_DIAGNOSTIC_TOTAL_BYTES = 96 * 1024 * 1024
 DIAGNOSTIC_FILENAME = re.compile(r"[a-zA-Z0-9_.-]+\.(ips|hang|spin|crash)(?:\.ca\.synced)?", re.I)
 
 
@@ -163,18 +168,21 @@ def export_app_diagnostics(reports: Path, *, airdrop: bool = False) -> None:
     """Return only OpenMates reports from the cable copy or recent manual export."""
     candidates = []
     copied_files = 0
+    inventory = []
     paths = reports.iterdir() if airdrop else reports.rglob("*")
     for path in paths:
         if path.is_symlink() or not path.is_file():
             continue
         policy.require_descendant(path, [reports])
         copied_files += 1
+        info = path.stat()
+        if len(inventory) < 400:
+            inventory.append({"name": path.name[:120], "bytes": info.st_size})
         if not DIAGNOSTIC_FILENAME.fullmatch(path.name):
             continue
-        info = path.stat()
-        if not 0 < info.st_size <= 2 * 1024 * 1024:
+        if not 0 < info.st_size <= MAX_DIAGNOSTIC_BYTES:
             continue
-        named_for_app = bool(re.match(r"(?:UIKit-runloop-)?OpenMates[-_.]", path.name, re.I))
+        named_for_app = bool(re.match(r"(?:UIKit-runloop-|ExcUserFault_)?OpenMates[-_.]", path.name, re.I))
         if airdrop and (
             time.time() - info.st_ctime > 3600 or
             (not named_for_app and not re.match(r"(?:UIKit|hang|spin|watchdog)[-_.]", path.name, re.I))
@@ -185,12 +193,17 @@ def export_app_diagnostics(reports: Path, *, airdrop: bool = False) -> None:
         if (named_for_app or re.search(rb"\borg\.openmates\.app\b(?!\.)", header)
                 or re.search(rb"^(?:Command|Process):[ \t]+OpenMates(?:[ \t]+\[|\r?$)", header, re.M)):
             candidates.append((info.st_mtime, path))
-    for _, path in sorted(candidates, reverse=True)[:5]:
+    exported_bytes = 0
+    for _, path in sorted(candidates, reverse=True)[:MAX_DIAGNOSTIC_REPORTS]:
+        exported_bytes += path.stat().st_size
+        if exported_bytes > MAX_DIAGNOSTIC_TOTAL_BYTES:
+            break
         print(json.dumps({"app_diagnostic_name": path.name,
                           "app_diagnostic_data": base64.b64encode(path.read_bytes()).decode("ascii")}), flush=True)
     evidence = {"app_diagnostics_found": len(candidates)}
     if not airdrop:
         evidence["device_diagnostics_copied"] = copied_files
+        evidence["device_diagnostics_inventory"] = inventory
     print(json.dumps(evidence), flush=True)
 
 
