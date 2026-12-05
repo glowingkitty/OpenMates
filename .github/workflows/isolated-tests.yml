@@ -1315,7 +1315,7 @@ jobs:
         if: always() && env.CI_CODEX_REAL_INFERENCE != '1' && env.CI_CODEX_WEB_VOICE != '1'
         with:
           name: isolated-test-results
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-environment.json
             subject/test-results/ci-startup-phases.json
@@ -1377,7 +1377,7 @@ jobs:
         if: always() && (env.CI_CODEX_REAL_INFERENCE == '1' || env.CI_CODEX_WEB_VOICE == '1')
         with:
           name: isolated-test-results
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-environment.json
             subject/test-results/ci-vault-seed.json
@@ -1394,7 +1394,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: isolated-rust-wasm-private-diagnostics
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-rust-wasm-private/cargo-tail.log
             subject/test-results/ci-rust-wasm-private/identity.json
@@ -1404,7 +1404,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: isolated-backend-probe-private-diagnostics
-          retention-days: 7
+          retention-days: 1
           path: subject/test-results/ci-backend-probe-private/
           if-no-files-found: ignore
       - name: Retain exact private storage diagnostics after credential cleanup
@@ -1412,7 +1412,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: isolated-storage-private-diagnostics
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-capacity-private/capacity-failure-rows.jsonl
             subject/test-results/ci-capacity-calibration-private/receipt.json
@@ -1427,7 +1427,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: documentation-screenshots
-          retention-days: 7
+          retention-days: 1
           path: subject/docs/images/user-guide/apps/**/*.jpg
   apple:
     # Apple lanes run on GitHub-hosted arm64 macOS with the Xcode the release Mac uses (26.6);
@@ -1750,7 +1750,7 @@ jobs:
         if: always()
         with:
           name: isolated-test-results
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-results.json
             subject/test-results/apple-core/rows/
@@ -1781,7 +1781,7 @@ jobs:
         with:
           # Separate from isolated-test-results: recordings are large and are evidence, not the verdict.
           name: apple-ui-evidence
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/apple-ui/attachments/
             subject/test-results/apple-ui/summary.json
@@ -1837,20 +1837,20 @@ jobs:
         if: always() && startsWith(inputs.proof_video_profile, 'apple-startup:')
         with:
           name: apple-startup-encrypted-evidence
-          retention-days: 7
+          retention-days: 1
           path: ${{ runner.temp }}/apple-evidence.cms
           if-no-files-found: warn
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && startsWith(inputs.proof_video_profile, 'apple-dev-voice:')
         with:
           name: apple-dev-voice-encrypted-evidence
-          retention-days: 7
+          retention-days: 1
           path: ${{ runner.temp }}/apple-evidence.cms
           if-no-files-found: warn
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && startsWith(inputs.proof_video_profile, 'apple-dev-watch:')
         with:
           name: apple-dev-watch-encrypted-evidence
-          retention-days: 7
+          retention-days: 1
           path: ${{ runner.temp }}/apple-evidence.cms
           if-no-files-found: warn

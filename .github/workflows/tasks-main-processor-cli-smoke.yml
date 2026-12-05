@@ -76,4 +76,4 @@ jobs:
           name: tasks-main-processor-cli-smoke-${{ github.run_id }}
           path: test-results/tasks-main-processor-cli-smoke.json
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 1

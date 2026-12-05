@@ -182,7 +182,7 @@ jobs:
             test-results/
             frontend/apps/web_app/test-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 1
 
       - name: Fail workflow on selected suite failure
         if: |
