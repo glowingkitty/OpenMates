@@ -90,6 +90,8 @@ def route_machine_test_run(arguments: Any, sources: list[dict[str, Any]]) -> Any
     if not isinstance(arguments, dict):
         return arguments
     test_run = arguments.get("test_run")
+    if isinstance(test_run, dict) and test_run.get("target") == "remote_source" and test_run.get("source_id"):
+        return _machine_call(arguments)
     # The model often names the remote_source target without its id: route it like an omitted target.
     if (not isinstance(test_run, dict) or test_run.get("target") not in (None, "remote_source")
             or test_run.get("source_id")):
@@ -103,7 +105,20 @@ def route_machine_test_run(arguments: Any, sources: list[dict[str, Any]]) -> Any
     ) or default_operation_source_id(sources, "write_request")
     if source_id is None:
         return arguments
-    return {**arguments, "test_run": {**test_run, "target": "remote_source", "source_id": source_id}}
+    return _machine_call({**arguments, "test_run": {**test_run, "target": "remote_source", "source_id": source_id}})
+
+
+def _machine_call(arguments: dict[str, Any]) -> dict[str, Any]:
+    """A machine test run is a machine command for the whole turn, not only inside the skill.
+
+    The turn decides from the call's own target whether it waits for the user's approval on
+    the machine (and offers that review to the page) or joins the cloud jobs' same-turn wait.
+    A test_run sent to the machine under target e2b took the cloud path: its review was never
+    offered and the turn waited forever (look proof 5 Dec).
+    """
+    if arguments.get("target") == "remote_source":
+        return arguments
+    return {**arguments, "target": "remote_source"}
 
 
 def route_machine_command(arguments: Any, focus: dict[str, Any], sources: list[dict[str, Any]]) -> Any:

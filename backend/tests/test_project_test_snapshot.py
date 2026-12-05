@@ -200,7 +200,18 @@ def test_remote_source_test_run_without_an_id_goes_to_the_machine() -> None:
     routed = pts.route_machine_test_run(call, [runnable])
     assert routed["test_run"]["source_id"] == "src_machine"
     chosen = {"test_run": {**call["test_run"], "source_id": "src_other"}}
-    assert pts.route_machine_test_run(chosen, [runnable]) is chosen
+    kept = pts.route_machine_test_run(chosen, [runnable])
+    assert kept["test_run"]["source_id"] == "src_other" and kept["target"] == "remote_source"
+
+
+# contract-test: supporting surface=rest_api assertions=code-run.remote.explicit-approval
+def test_a_machine_test_run_under_target_e2b_waits_for_the_machine_approval() -> None:
+    """Look proof 5 Dec: target e2b + test_run sent to the machine never offered its review."""
+    runnable = {**MACHINE, "capabilities": [*MACHINE["capabilities"], "run_command"]}
+    call = {"target": "e2b", "test_run": {"kind": "unit", "test_command": {"argv": ["node", "--test"], "cwd": "."}}}
+    routed = pts.route_machine_test_run(call, [runnable])
+    assert routed["target"] == "remote_source"
+    assert routed["test_run"]["target"] == "remote_source"
 
 
 @pytest.mark.asyncio
