@@ -5730,6 +5730,8 @@ async def websocket_endpoint(
                     user_otel_attrs=user_otel_attrs,
                 )
 
+            elif message_type in LANE_FRAMES:
+                pass  # Submitted to the metadata lane above.
             else:
                 logger.warning(f"Received unknown message type from {user_id}/{device_fingerprint_hash}: {message_type}")
 

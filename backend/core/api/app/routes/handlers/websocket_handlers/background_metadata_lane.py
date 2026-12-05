@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,10 @@ class BackgroundMetadataLane:
             return
         tail = self._tail
         if not tail.done():
+            started = time.perf_counter()
             await asyncio.shield(tail)
+            logger.info("Metadata lane held frame type=%s ms=%.1f", message_type,
+                        (time.perf_counter() - started) * 1000)
         if self._tail is tail:
             self._tail = None
         if tail.exception() is not None:
