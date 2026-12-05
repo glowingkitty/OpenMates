@@ -237,6 +237,17 @@ def focus_modes_after_project_creation(focus_modes: list[str], project_candidate
     return [focus for focus in focus_modes if focus not in project_candidates]
 
 
+def continues_user_turn(request_data: Any) -> bool:
+    """True for a continuation of the same user turn (focus confirmation, async skill result, resume).
+
+    Such a continuation never offers another Project once one is active: look proof 5 Dec, the
+    focus continuation of "Workout log" activated a second, unrelated Project in the same reply.
+    """
+    return bool(getattr(request_data, "is_focus_mode_continuation", False)
+                or getattr(request_data, "is_async_skill_continuation", False)
+                or getattr(request_data, "continuation_message_id", None))
+
+
 def carried_created_project_reference(request_data: Any) -> str | None:
     """The created-Project card of an earlier continuation of this reply, or None.
 

@@ -5195,7 +5195,7 @@ async def handle_main_processing(
     # Assistant-created Project: the activation card leads the resumed answer.
     from backend.apps.ai.processing.project_focus_orchestration import (
         carried_created_project_reference, created_project_activation_reference,
-        focus_modes_after_project_creation,
+        continues_user_turn, focus_modes_after_project_creation,
     )
     created_project_reference = await created_project_activation_reference(
         task_id=task_id, request_data=request_data, active_project_focus=active_project_focus,
@@ -6133,6 +6133,9 @@ async def handle_main_processing(
             and (not active_project_focus or project_candidates[focus]["project_id"] != active_project_focus["project_id"])
         )
     ]
+    if active_project_focus and continues_user_turn(request_data):
+        # The turn already works on one Project: its continuations never offer another one.
+        relevant_focus_modes = [focus for focus in relevant_focus_modes if focus not in project_candidates]
     # An accepted specialist already supplies its instructions. Reoffering it
     # would restart the countdown on every continuation of the same user turn.
     relevant_focus_modes = [focus for focus in relevant_focus_modes if focus != request_data.active_focus_id]
@@ -8210,6 +8213,11 @@ async def handle_main_processing(
                     admit_actual_provider = None
                 if iteration == 0 and model_fallback_attempts == 1:
                     mark_project_reference_setup("provider_dispatch")
+                logger.info(
+                    "%s Output limit for call %d: %s (personal=%s, orchestrated=%s, admission=%s)",
+                    log_prefix, iteration + 1, current_output_token_limit, personal_normal_chat,
+                    bool(request_data.orchestration_id), admit_actual_provider is not None,
+                )
                 from backend.apps.ai.testing.voice_pipeline_fixture import main_stream as voice_fixture_stream
                 llm_stream = voice_fixture_stream(
                     request_data, message_history=current_message_history,

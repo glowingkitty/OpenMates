@@ -39,3 +39,12 @@ def test_sub_chat_continuations_keep_their_orchestration():
     for flags in ({"is_sub_chat": True, "sub_chat_depth": 1}, {"is_sub_chat_continuation": True},
                   {"parent_id": "parent-chat"}):
         assert continuation_orchestration_id(_request(orchestration_id="orch-1", **flags)) == "orch-1"
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds
+def test_only_continuations_of_a_turn_count_as_continuing_it():
+    from backend.apps.ai.processing.project_focus_orchestration import continues_user_turn
+    assert not continues_user_turn(_request())
+    for flags in ({"is_focus_mode_continuation": True}, {"is_async_skill_continuation": True},
+                  {"continuation_message_id": "msg-1"}):
+        assert continues_user_turn(_request(**flags))
