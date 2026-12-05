@@ -17046,6 +17046,7 @@ features:
       - frontend/apps/web_app/tests/projects-readme-focus.spec.ts
       - frontend/apps/web_app/tests/projects-remote-sources.spec.ts
       - frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-coding-look.spec.ts
       - frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
       - frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
       - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
