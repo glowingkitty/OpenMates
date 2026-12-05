@@ -7,8 +7,8 @@ export {};
  * How agentic coding looks in a chat for a hosted (cloud) Project, with real inference in the
  * `real_inference` CI group: the job's own stack and direct Anthropic Haiku (no OpenRouter).
  *
- * A setup chat asks OpenMates to create the hosted "Workout log" Project and write its files
- * (live code cards). A fresh chat then sends a request that does not name the Project. Asserts:
+ * Setup creates the hosted "Workout log" Project through the CLI and a chat inside it writes its
+ * files (live code cards). A fresh chat then sends a request that does not name the Project. Asserts:
  * the Project focus activation is visible; files stream as live code cards in ONE horizontal row;
  * edits are diff cards showing the real file (added rows, no "@@" or "+++" text); more than 5 files
  * collapse into the folder card; no Project create/update tool entries; a card opens fullscreen,
@@ -22,13 +22,14 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 
 const { test, expect } = require('./helpers/cookie-audit');
 const {
-	focusMessageEditor, loginToTestAccount, startNewChat, waitForAssistantMessage, deleteActiveChat,
+	focusMessageEditor, startNewChat, waitForAssistantMessage, deleteActiveChat,
 } = require('./helpers/chat-test-helpers');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { naturalProjectName } = require('./helpers/project-names');
 const { requireRealInference } = require('./helpers/real-inference-guard');
-const { workflowApiUrl } = require('./helpers/workflow-cli-e2e-helpers');
+const { createWorkflowCliHome, removeWorkflowCliHome, loginWorkflowCliViaPair, runWorkflowCliJson, workflowApiUrl } =
+	require('./helpers/workflow-cli-e2e-helpers');
 
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL;
 const MODEL_QUERY = 'claude-haiku-5-5';
@@ -148,6 +149,7 @@ test('agentic coding in a cloud Project: live code cards in one row, diff cards,
 	const account = getTestAccount();
 	skipWithoutCredentials(test, account.email, account.password, account.otpKey);
 	const apiUrl = workflowApiUrl();
+	const cliHome = createWorkflowCliHome('agentic-coding-look');
 	const projectName = naturalProjectName('Workout log');
 	let projectId = '';
 
@@ -169,8 +171,7 @@ test('agentic coding in a cloud Project: live code cards in one row, diff cards,
 		};
 	});
 
-	const promptSetup = `Create a new cloud Project named "${projectName}" and write a small plain JavaScript web app `
-		+ 'into it, no build step: index.html with a form to log a workout (activity and minutes), '
+	const promptSetup = 'Write a small plain JavaScript web app into this Project, no build step: index.html with a form to log a workout (activity and minutes), '
 		+ 'src/workouts.js with the logic (add a workout, total minutes), src/app.js for the page, '
 		+ 'src/styles.css, test/workouts.test.js using node:test, and a short README.md. Only write the files.';
 	const promptEdit = 'In my workout app, add a weekly summary page: for each activity it shows the minutes of the last '
@@ -178,13 +179,27 @@ test('agentic coding in a cloud Project: live code cards in one row, diff cards,
 		+ 'stylesheet, link it from the main page and mention it in the README. Only change what is needed.';
 
 	try {
-		await loginToTestAccount(page);
+		// Pairing the CLI also signs this browser in. The Project is created up front so the
+		// recording does not depend on the assistant choosing to create it.
+		await loginWorkflowCliViaPair(page, apiUrl, cliHome, 'AGENTIC_CODING_LOOK');
+		const created = await runWorkflowCliJson(apiUrl, cliHome, ['projects', 'create', projectName,
+			'--write-policy', 'apply_and_show', '--personal'], 'create the disposable Project');
+		projectId = created.project.project_id;
+		expect(projectId).toMatch(/^[a-f0-9-]{36}$/);
 
-		await startNewChat(page);
+		await page.goto(`/projects/${encodeURIComponent(projectId)}`, { waitUntil: 'domcontentloaded' });
+		await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 60_000 });
+		await page.getByTestId('project-tab-folders').click();
+		await page.getByTestId('project-folder-create-menu-button').click();
+		await page.getByTestId('project-create-chat').click();
+		await page.getByTestId('message-field').click();
+		const access = page.getByTestId('message-editor').getByTestId('project-access-chip');
+		await expect(access).toBeVisible({ timeout: 30_000 });
+		if (await access.getAttribute('data-project-access-mode') === 'read') await access.click();
+		await expect(access).toHaveAttribute('data-project-access-mode', 'read_write');
 		await sendHaiku(page, promptSetup);
 		const setup = await waitForTurn(page);
-		projectId = await currentProjectId(page, apiUrl, await recordOwnedChat(page));
-		expect(projectId, 'the setup chat created and focused the cloud Project').not.toBe('');
+		await recordOwnedChat(page);
 		expect(setup.liveCards, 'new files streamed as live code cards').toBeGreaterThan(0);
 		await expectNoFileToolEntries(lastAssistant(page));
 
@@ -248,8 +263,9 @@ test('agentic coding in a cloud Project: live code cards in one row, diff cards,
 			if (await item.isVisible({ timeout: 15_000 }).catch(() => false)) await deleteActiveChat(page).catch(() => undefined);
 		}
 		if (projectId) {
-			await page.request.delete(`${apiUrl}/v1/projects/${encodeURIComponent(projectId)}?confirmation_project_id=${encodeURIComponent(projectId)}`)
-				.catch(() => undefined);
+			await runWorkflowCliJson(apiUrl, cliHome, ['projects', 'delete', projectId, '--confirm', projectId],
+				'delete the disposable Project').catch(() => undefined);
 		}
+		removeWorkflowCliHome(cliHome);
 	}
 });

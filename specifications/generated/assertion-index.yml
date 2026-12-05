@@ -177172,7 +177172,7 @@ assertions:
       surface: gui.web
     - &id22407
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-look.spec.ts
-      line: 145
+      line: 146
       name: 'agentic coding in a cloud Project: live code cards in one row, diff cards,
         folder card, fullscreen, Project link'
       surface: gui.web
@@ -177605,7 +177605,7 @@ assertions:
       surface: gui.web
     - &id22441
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-look.spec.ts
-      line: 145
+      line: 146
       name: 'agentic coding in a cloud Project: live code cards in one row, diff cards,
         folder card, fullscreen, Project link'
       surface: gui.web
@@ -177781,7 +177781,7 @@ assertions:
       surface: gui.web
     - &id22453
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-look.spec.ts
-      line: 145
+      line: 146
       name: 'agentic coding in a cloud Project: live code cards in one row, diff cards,
         folder card, fullscreen, Project link'
       surface: gui.web
@@ -177839,7 +177839,7 @@ assertions:
       surface: gui.web
     - &id22456
       path: frontend/apps/web_app/tests/real-inference-agentic-coding-look.spec.ts
-      line: 145
+      line: 146
       name: 'agentic coding in a cloud Project: live code cards in one row, diff cards,
         folder card, fullscreen, Project link'
       surface: gui.web
