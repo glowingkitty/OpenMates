@@ -1162,7 +1162,7 @@
     },
     "real_inference_dev_only": {
       "execution": null,
-      "enabling_work": "Run only on the coordinated dev stack with isolated provisioned test accounts, bounded disposable Team credits and real inference; never dispatch to CI.",
+      "enabling_work": "Needs the isolated real-inference stack to provide Team billing with bounded disposable Team credits, plus provisioned collaborator accounts; until then these specs are not dispatched to CI. Dev is never a proof target.",
       "specs": [
         "chat-orchestration-main-chats.spec.ts",
         "design-embroidery-chat.spec.ts",
@@ -1440,7 +1440,10 @@
         "real-inference-wellbeing-helpline.spec.ts",
         "real-inference-live-assistant-doc.spec.ts",
         "real-inference-live-assistant-sheet.spec.ts",
-        "real-inference-live-assistant-code.spec.ts"
+        "real-inference-live-assistant-code.spec.ts",
+        "real-inference-agentic-cloud-project-web.spec.ts",
+        "real-inference-agentic-coding-promo-web.spec.ts",
+        "real-inference-design-print-focus.spec.ts"
       ]
     },
     "proof_audio_capture_component": {

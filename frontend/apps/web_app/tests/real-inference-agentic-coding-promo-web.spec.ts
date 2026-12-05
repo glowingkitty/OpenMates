@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Playwright helpers expose CommonJS exports. */
-// playwright-account: required reason=real_ai_personal_dev_only
 /**
- * Promo recording of agentic coding in a cloud Project (real inference, dev only, no mocks).
+ * Promo recording of agentic coding in a cloud Project (real inference, no mocks).
  *
  * One continuous 1080p laptop flow paced for a viewer: a developer asks OpenMates for a small trip
  * expense splitter (Vite + TypeScript with unit tests), OpenMates creates a hosted Project and writes
@@ -11,7 +10,7 @@
  * commits. Prompts are typed visibly. The spec writes `promo-scenes.json` (scene start/end in ms
  * since the page opened) so the raw video can be cut to a 60-120 s promo without re-running.
  *
- * Run through scripts/agentic_coding_promo_web_real_test.py; never in CI.
+ * Runs in the `real_inference` CI group (isolated per-run stack, no mocks) via `ci_coordinator.py submit --mode e2e --spec tests/real-inference-agentic-coding-promo-web.spec.ts`.
  */
 export {};
 
@@ -50,8 +49,9 @@ const proofContract = defineVideoProof({
 	tutorial: { readingWordsPerSecond: 2.5, minimumHoldMs: 1800, maximumHoldMs: 5000 },
 });
 
-const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
-const API_BASE_URL = BASE_URL.replace('://app.', '://api.');
+const { resolveProofTarget } = require('./helpers/proof-target');
+const { requireRealInference } = require('./helpers/real-inference-guard');
+const { baseUrl: BASE_URL, apiUrl: API_BASE_URL } = resolveProofTarget();
 const TURN_TIMEOUT = 900_000;
 /**
  * Model order (owner, 30 Nov): Gemini by default; Mercury 3 when Gemini is capped
@@ -90,14 +90,7 @@ const scenes: { scene: string; startMs: number; endMs?: number }[] = [];
 let pageOpenedAt = 0;
 
 function requireDirectDevRealInference(): void {
-	const harnessRun = process.env.OPENMATES_PROOF_REAL_DEV === '1';
-	if (process.env.GITHUB_ACTIONS || process.env.OPENMATES_CI_ISOLATED === '1' || (process.env.CI && !harnessRun)) {
-		throw new Error('Real-inference promo recording is dev-only and must never run in CI.');
-	}
-	if (process.env.E2E_USE_MOCKS || process.env.E2E_USE_LIVE_MOCKS) {
-		throw new Error('This recording requires real inference; mock replay must be disabled.');
-	}
-	if (!new URL(BASE_URL).hostname.includes('.dev.')) throw new Error('This recording may target only the dev web host.');
+  requireRealInference('Coding promo recording', BASE_URL);
 }
 
 /** Marks the start of a scene (and ends the previous one) on the video's clock. */

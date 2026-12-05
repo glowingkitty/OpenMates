@@ -67,7 +67,7 @@ notes: |
   embed (model output); the committed Project row is sealed in the sandbox with
   the Project key only, as today.
 
-  Proof: agentic-cloud-project-web-real.spec.ts (recipe app) asserts code
+  Proof: real-inference-agentic-cloud-project-web.spec.ts (recipe app) asserts code
   embeds in the reply and no File changed entries; pytest of fence commit,
   diff routing and the tool list; component/unit tests of the removed event
   rendering.

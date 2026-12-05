@@ -2,6 +2,10 @@
 # contract-test-file: infrastructure
 """Opt-in dev-only real-inference browser proof of layered focuses in a Project chat.
 
+DEPRECATED: proof recordings run on isolated CI, not against dev. Use
+`python3 scripts/ci_coordinator.py submit --mode e2e --spec tests/real-inference-project-layered-focus.spec.ts`.
+This dev harness stays only for manual checks and is not a proof source.
+
 Runs frontend/apps/web_app/tests/real-inference-project-layered-focus.spec.ts without mocks against
 https://app.dev.openmates.org: a new feature request layers Write specification over the
 Project focus, ending that layer keeps the Project focus, and a Focus stored in the Project

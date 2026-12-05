@@ -1,0 +1,71 @@
+schema_version: 1
+id: architecture.dev-server-test-boundary
+version: 2
+status: draft
+title: Dev Server Is Not A Test Target
+summary: >
+  Unit and end-to-end tests of the web app, CLI, backend and the Apple
+  simulator suites, including proof recordings and benchmarks, run on isolated
+  GitHub CI (or E2B when CI has no free slot) with their own backend stack and
+  the CI/E2B keys. Only physical-device tests through the Mac queue use the
+  shared dev server. Any other dev-server test, or a deploy to dev only to
+  test, needs the owner's verified approval first. A Bash guard enforces it.
+
+scope:
+  includes:
+    - Where chats run tests, proofs and benchmarks (isolated CI or E2B, never the shared dev server).
+    - The physical-device exception through scripts/mac_testflight_queue.py enqueue-device.
+    - The owner-approval path (dev-connector receipt) and its audit log.
+    - The Bash guard scripts/dev_server_test_guard.py run by .claude/hooks/bash-guard.sh.
+  excludes:
+    - Production servers and release verification on production.
+    - Health checks and read-only inspection of dev that are not tests (curl health, logs).
+    - How isolated CI schedules jobs (architecture.test-orchestration, ci_coordinator.py).
+
+assertions:
+  - id: dev-server-test-boundary.tests-run-isolated
+    type: invariant
+    must: A test, proof or benchmark command started from a dev-host chat that targets the shared dev server (a *.dev.openmates.org URL, a dev-host harness such as *_real_test.py or benchmark_chat_latency_*, the personal dev test account flags, OPENMATES_PROOF_REAL_DEV, or the Personal DevTest CI evidence options) is refused before it runs, with a message naming the isolated CI/E2B command to use instead and the owner-approval path.
+    depends_on: [examples.boundary]
+  - id: dev-server-test-boundary.device-lane-and-ci-allowed
+    type: behavior
+    must: Isolated CI submissions without dev targets, physical-device queue commands, read-only inspection that is not a test, and ordinary deploys pass the guard unchanged.
+    depends_on: [examples.boundary]
+  - id: dev-server-test-boundary.deploy-only-to-test-refused
+    type: behavior
+    must: A sessions.py deploy whose title or message says it exists only to test, prove, record or benchmark on dev is refused like a dev-server test.
+    depends_on: [examples.boundary]
+  - id: dev-server-test-boundary.owner-receipt-exception
+    type: security
+    must: A refused command runs only when prefixed OPENMATES_DEV_TEST_APPROVAL with an owner dev-connector receipt that owner_message.py verifies for the same chat; each such run is appended to logs/dev-test-guard/approvals.jsonl, and a copied or foreign receipt is refused.
+    depends_on: [examples.boundary]
+  - id: dev-server-test-boundary.provider-keys-from-dev
+    type: security
+    must: When an isolated CI/E2B run needs a provider key, the dev server's existing key is copied into the protected CI environment by scripts/ci_provider_secret.py from the dev Vault straight to gh secret set on stdin, never printed, logged or committed; the guard's refusal text names this path, and needing a key is never a reason to test against dev or to ask the owner.
+    depends_on: [examples.boundary]
+
+applies_to:
+  rest_api:
+    required: false
+    role: Internal dev tooling; no public or developer API.
+  cli:
+    required: true
+    parity: canonical
+    role: scripts/dev_server_test_guard.py (via .claude/hooks/bash-guard.sh) is the canonical surface.
+  sdks:
+    required: false
+    role: Not an npm or pip SDK capability.
+    implementations:
+      npm: {required: false}
+      pip: {required: false}
+  gui:
+    required: false
+    role: No web or Apple product UI.
+    implementations:
+      web: {required: false}
+      apple: {required: false}
+    exceptions: []
+
+examples:
+  file: examples.yml
+  required_groups: [boundary]

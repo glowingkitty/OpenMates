@@ -72,7 +72,8 @@ def fake_host_env(tmp_path: Path, *, overloaded: bool) -> dict:
         "timeout 900 node_modules/.bin/svelte-check --threshold error",
         "node scripts/web_rust_bench/bench.cjs",
         "python3 -m scripts.rust_bench",
-        "node scripts/benchmark_chat_latency_web.cjs",
+        # benchmark_chat_latency_web.cjs targets the dev server: the earlier dev-server
+        # test guard refuses it (test_dev_server_test_guard.py BLOCKED list).
         "chromium --headless=new about:blank",
     ],
 )

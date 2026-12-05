@@ -180,6 +180,21 @@ def valid_apple_dev_voice_profile(profile: str, mode: str, specs: list[str]) -> 
     return specs == [LIVE_DEV_VOICE_SPEC] and valid_apple_evidence_profile(profile, mode, APPLE_DEV_VOICE_PROFILE_PREFIX)
 
 
+def require_owner_receipt(receipt: str) -> None:
+    """Refuse a Personal DevTest Apple profile (dev backend, personal account) without the owner's receipt."""
+    import owner_message
+
+    if not receipt:
+        raise SystemExit("Personal DevTest Apple profiles use dev and the personal account: pass --owner-receipt")
+    chat = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    try:
+        verified, text = owner_message.check(owner_message.ask_broker(receipt), chat)
+    except (OSError, ValueError) as err:
+        raise SystemExit(f"owner receipt not verified: {err}")
+    if not verified:
+        raise SystemExit(text)
+
+
 def valid_apple_dev_watch_profile(profile: str, mode: str, specs: list[str]) -> bool:
     try:
         from scripts.ci_apple import LIVE_DEV_WATCH_SPEC
@@ -2334,6 +2349,11 @@ def main():
         help="dev-connector receipt of the owner's answer, required at the cost cap (10 failed attempts of a target)",
     )
     submit.add_argument(
+        "--owner-receipt",
+        default="",
+        help="dev-connector receipt of the owner's approval; required by the Apple evidence-recipient profiles, which use dev and the personal account",
+    )
+    submit.add_argument(
         "--new-approach",
         default="",
         help="what you learned and the genuinely different approach, required after 3 identical failures in a row",
@@ -2396,17 +2416,17 @@ def main():
     evidence_profile.add_argument(
         "--apple-startup-evidence-recipient",
         type=Path,
-        help="Public PEM certificate for the private Personal DevTest startup benchmark",
+        help="Public PEM certificate for the private Personal DevTest startup benchmark (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
     )
     evidence_profile.add_argument(
         "--apple-dev-voice-evidence-recipient",
         type=Path,
-        help="Public PEM certificate for the signed-in iPhone voice call test on dev",
+        help="Public PEM certificate for the signed-in iPhone voice call test on dev (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
     )
     evidence_profile.add_argument(
         "--apple-dev-watch-evidence-recipient",
         type=Path,
-        help="Public PEM certificate for native iPhone and Watch pairing on dev",
+        help="Public PEM certificate for native iPhone and Watch pairing on dev (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
     )
     submit.add_argument(
         "--web-rust-core",
@@ -2557,6 +2577,8 @@ def main():
                 timeout_seconds=args.capacity_timeout_seconds,
             )
         proof_profile = args.proof_video_profile
+        if any(getattr(args, f"apple_{n}_evidence_recipient") is not None for n in ("startup", "dev_voice", "dev_watch")):
+            require_owner_receipt(args.owner_receipt)
         if args.apple_startup_evidence_recipient is not None:
             proof_profile = apple_startup_profile(args.apple_startup_evidence_recipient)
         if args.apple_dev_voice_evidence_recipient is not None:

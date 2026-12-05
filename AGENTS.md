@@ -211,6 +211,23 @@ when a skill or this file points to it.
   provider per call. Treat any Anthropic fallback or billing error as no
   available credits. Use Gemini 3.8 Flash next, then Mercury 3.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
+- The dev server is not a test target (owner, 5 Dec, enforced by
+  `scripts/dev_server_test_guard.py`): all web, CLI, backend and Apple
+  simulator tests, proof recordings and benchmarks run on isolated GitHub CI
+  (E2B when CI is full) with their own backend stack and CI keys. Only
+  physical-device tests through the Mac queue use dev, against what is already
+  deployed. Any other dev test, or a deploy to dev only to test, needs Marco's
+  OK first (`agent_question.py ask`, then `OPENMATES_DEV_TEST_APPROVAL=<receipt>`).
+- An isolated CI/E2B run that needs a provider (Anthropic, E2B, Jev/Typesafe,
+  search, ...) gets the dev server's existing key as a CI secret
+  (`scripts/ci_provider_secret.py sync`, never printed, logged or committed),
+  then the provider is wired into the isolated stack (owner, 5 Dec). Never fall
+  back to the dev server and never ask Marco for it.
+- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted):
+  Anthropic direct (dev key, Haiku/Sonnet) first, Gemini as fallback; a
+  fallback or billing error counts as no credits and moves on to the next
+  provider. Small test costs are pre-approved. Never ask Marco about enabling
+  it, its cost, or running on dev instead.
 - Testing Projects: use clear natural-language Project names ("Kitchen
   renovation"), never timestamps or numbers (`naturalProjectName()` helper).
 - Builds, unit tests, `svelte-check` and benchmarks (cargo, vitest, vite build, …) run on the

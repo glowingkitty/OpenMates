@@ -567,3 +567,10 @@ def test_paired_run_waits_for_phone_sign_in_past_the_previous_host_deadline(monk
         "Paired Watch proof: iPhone XCTest exited with status 0",
     ]
     assert (tmp_path / "watch" / "private-xcode.log").read_text() == "private XCTest output\n"
+
+
+def test_server_talking_specs_are_skipped_without_an_isolated_ci_backend():
+    guest, other = ci_apple.LIVE_GUEST_SEND_SPEC, "OpenMatesUITests/A"
+    assert ci_apple.split_server_specs([guest, other], False, "") == ([other], [guest])
+    assert ci_apple.split_server_specs([guest, other], False, "ci.example.org") == ([guest, other], [])
+    assert ci_apple.split_server_specs([guest], True, "") == ([guest], [])

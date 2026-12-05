@@ -1,14 +1,13 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Playwright helpers expose CommonJS exports. */
-// playwright-account: required reason=real_ai_personal_dev_only
 /**
- * Real-inference, dev-only cloud agentic coding flow with the web app as the sending client: a recipe
+ * Real-inference cloud agentic coding flow with the web app as the sending client: a recipe
  * app request creates a hosted Project and application, a command turn installs and builds in the
  * Project workspace, a test turn records a browser test and commits, then preview, Project files and
  * Timeline are shown at laptop and phone size. A last test asks for a Specification with Checks and a
  * Plan in the same Project (separate so a failure there does not hide the earlier steps).
  * The web runs every hosted Project file job through the Rust core in the shared Worker.
  *
- * Run through scripts/agentic_cloud_project_web_real_test.py; never in CI, no mocks. The CLI is not used.
+ * Runs in the `real_inference` CI group (isolated per-run stack, no mocks) via `ci_coordinator.py submit --mode e2e --spec tests/real-inference-agentic-cloud-project-web.spec.ts`. The CLI is not used.
  */
 export {};
 
@@ -61,7 +60,9 @@ const proofContract = defineVideoProof({
 });
 type Proof = ReturnType<typeof createVideoProofRuntime>;
 
-const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
+const { resolveProofTarget } = require('./helpers/proof-target');
+const { requireRealInference } = require('./helpers/real-inference-guard');
+const { baseUrl: BASE_URL, apiUrl: API_BASE_URL } = resolveProofTarget();
 const TURN_TIMEOUT = 840_000;
 const MODEL_QUERY = 'gemini-3.8-flash';
 const MODEL_NAME = /Gemini 3\.8 Flash/i;
@@ -82,17 +83,9 @@ let appChatId = '';
 // Ids this run created, recorded as they appear; the afterAll cleanup deletes only these.
 const ownedChatIds = new Set<string>();
 let ownedProjectId = '';
-const API_BASE_URL = BASE_URL.replace('://app.', '://api.');
 
 function requireDirectDevRealInference(): void {
-  const harnessRun = process.env.OPENMATES_PROOF_REAL_DEV === '1';
-  if (process.env.GITHUB_ACTIONS || process.env.OPENMATES_CI_ISOLATED === '1' || (process.env.CI && !harnessRun)) {
-    throw new Error('Real-inference cloud Project proof is dev-only and must never run in CI.');
-  }
-  if (process.env.E2E_USE_MOCKS || process.env.E2E_USE_LIVE_MOCKS) {
-    throw new Error('This proof requires real inference; mock replay must be disabled.');
-  }
-  if (!new URL(BASE_URL).hostname.includes('.dev.')) throw new Error('This proof may target only the dev web host.');
+  requireRealInference('Cloud Project proof', BASE_URL);
 }
 
 async function shot(page: Page, testInfo: any, name: string): Promise<void> {

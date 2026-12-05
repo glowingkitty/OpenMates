@@ -12294,8 +12294,6 @@ features:
       - frontend/apps/web_app/tests/skill-code-docs.spec.ts
       - frontend/apps/web_app/tests/skill-code-search-repos.spec.ts
       e2e_tests:
-      - frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts
-      - frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
       - frontend/apps/web_app/tests/application-preview.spec.ts
       - frontend/apps/web_app/tests/code-generation-multiturn.spec.ts
       - frontend/apps/web_app/tests/code-run-dependency-flow.spec.ts
@@ -12309,6 +12307,8 @@ features:
       - frontend/apps/web_app/tests/components/test-result-embed.spec.ts
       - frontend/apps/web_app/tests/e2b-upload-consent.spec.ts
       - frontend/apps/web_app/tests/file-attachment-code-flow.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-canonical-receipts.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-replay.spec.ts
       key_unit_tests:
@@ -17005,9 +17005,7 @@ features:
         binding is unavailable
       key_tests: []
       e2e_tests:
-      - frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
-      - frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
@@ -17047,6 +17045,8 @@ features:
       - frontend/apps/web_app/tests/projects-presentation-flow.spec.ts
       - frontend/apps/web_app/tests/projects-readme-focus.spec.ts
       - frontend/apps/web_app/tests/projects-remote-sources.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
       - frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
       - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
       - frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
@@ -26001,8 +26001,11 @@ features:
     status: draft
     path: specifications/architecture/test-orchestration
   - id: architecture.dev-run-routing
-    status: approved
+    status: draft
     path: specifications/architecture/dev-run-routing
+  - id: architecture.dev-server-test-boundary
+    status: draft
+    path: specifications/architecture/dev-server-test-boundary
   apps: []
   product_features: []
   release: unverified
@@ -26010,7 +26013,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 8
+  assertions: 13
   surfaces:
     web:
       status: not_planned
@@ -26051,15 +26054,17 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 8
+        not_run: 13
         missing: 0
-        counted: 8
+        counted: 13
       key_tests: []
       e2e_tests: []
       key_unit_tests:
       - scripts/tests/test_daily_test_recovery.py
+      - scripts/tests/test_dev_server_test_guard.py
+      - scripts/tests/test_ci_provider_secret.py
       - scripts/tests/test_heavy_remote_plan.py
-      unit_test_files: 2
+      unit_test_files: 4
     tui:
       status: not_planned
       source: intent

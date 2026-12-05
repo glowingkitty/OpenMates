@@ -1,7 +1,7 @@
 schema_version: 1
 id: architecture.dev-run-routing
-version: 1
-status: approved
+version: 2
+status: draft
 title: Dev Run Routing To E2B
 summary: >
   Heavy builds, tests and browser proofs that Claude Code chats start on the
@@ -17,11 +17,12 @@ scope:
     - The product's own test execution (spec-driven development flow, user E2E tests on E2B or a remote access machine).
     - GitHub CI scheduling and its E2B overflow runners.
     - Production servers.
+    - Which server a test may target: tests never target the shared dev server (architecture.dev-server-test-boundary).
 
 assertions:
   - id: dev-run-routing.e2b-first-logged-host-fallback
     type: behavior
-    must: A remote-eligible dev build, test or browser proof (including real-inference Playwright proofs against the dev stack with dev test accounts) goes to an E2B sandbox at once instead of waiting for host memory or a local slot, within 70% of the E2B concurrency limit and the daily dev budget; it runs on the host only when E2B is unavailable, over budget or disabled, every such fallback is logged with its reason, and the commands that must stay on the host are listed with why.
+    must: A remote-eligible dev build, test or browser proof goes to an E2B sandbox at once instead of waiting for host memory or a local slot, within 70% of the E2B concurrency limit and the daily dev budget; it runs on the host only when E2B is unavailable, over budget or disabled, every such fallback is logged with its reason, and the commands that must stay on the host are listed with why.
     depends_on: [examples.dev_run_routing]
 
 applies_to:

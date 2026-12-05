@@ -55,10 +55,17 @@ specifications:
     required_applies_to:
     - cli
   architecture.dev-run-routing:
-    version: 1
-    status: approved
+    version: 2
+    status: draft
     path: architecture/dev-run-routing
-    fingerprint: 5f989645bdd578a9afd818ec76ba17c928b14ffc348d57acb97ba865219f77f9
+    fingerprint: 53f7e3c8aec397c1c22b5778d0086ded460ac038005a2289bcd1cc91a41fbbcb
+    required_applies_to:
+    - cli
+  architecture.dev-server-test-boundary:
+    version: 2
+    status: draft
+    path: architecture/dev-server-test-boundary
+    fingerprint: 15ec68568abb6c1c620d322b0bfa4e20f6f09e9d6de92a8a91577910a0c1b1d2
     required_applies_to:
     - cli
   architecture.drafts:
@@ -2030,10 +2037,45 @@ assertions:
     required_applies_to:
     - cli
   dev-run-routing.e2b-first-logged-host-fallback:
-    specification: architecture.dev-run-routing@1
+    specification: architecture.dev-run-routing@2
     specification_id: architecture.dev-run-routing
     type: behavior
-    fingerprint: 004bbf4515736a66c6c1db6d1d97e559e258efba4d75a10e577a5145ba9ba5ef
+    fingerprint: dd12bc4bfe07d3de4f0f36ba74b6f875d9eb2f34dccea20f0f7051dc570081e0
+    required_applies_to:
+    - cli
+  dev-server-test-boundary.tests-run-isolated:
+    specification: architecture.dev-server-test-boundary@2
+    specification_id: architecture.dev-server-test-boundary
+    type: invariant
+    fingerprint: a913188e88dab4102295d620da5f3d6df41d1d474dea16a2586951fd29490f47
+    required_applies_to:
+    - cli
+  dev-server-test-boundary.device-lane-and-ci-allowed:
+    specification: architecture.dev-server-test-boundary@2
+    specification_id: architecture.dev-server-test-boundary
+    type: behavior
+    fingerprint: b505db08774f975790d88256758f5f3b1ee2ca68a7c869e3e2c861c8b8be850e
+    required_applies_to:
+    - cli
+  dev-server-test-boundary.deploy-only-to-test-refused:
+    specification: architecture.dev-server-test-boundary@2
+    specification_id: architecture.dev-server-test-boundary
+    type: behavior
+    fingerprint: ccf754224d355837441564b2b7f2bdae430742c43971d319a0548ccc236d2c0c
+    required_applies_to:
+    - cli
+  dev-server-test-boundary.owner-receipt-exception:
+    specification: architecture.dev-server-test-boundary@2
+    specification_id: architecture.dev-server-test-boundary
+    type: security
+    fingerprint: 7b8b6dab37677c43fd373c43bafd5ce908af330b5c3d4ceb7b3182081b83b552
+    required_applies_to:
+    - cli
+  dev-server-test-boundary.provider-keys-from-dev:
+    specification: architecture.dev-server-test-boundary@2
+    specification_id: architecture.dev-server-test-boundary
+    type: security
+    fingerprint: 3212de334fd83b3405138c491539be952ed3cf2311c585e9e86f5be85595f5c2
     required_applies_to:
     - cli
   drafts.access.first-party-encrypted:

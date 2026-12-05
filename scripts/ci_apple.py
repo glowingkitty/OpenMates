@@ -21,11 +21,13 @@ version the release Mac builds with), never on the shared dev host.
                OpenMatesTests unit target (XCUITest targets are never selected).
   apple-ui     targets `OpenMatesUITests/<Class>[/<test>]` (one or more, never `all`): the same
                generated inputs and build step, then exactly those XCUITests in the
-               iOS simulator, serially. The app under test is the Debug build, so tests
-               that talk to a server reach the dev backend; the lane passes no secrets,
-               so real-account tests skip themselves. Private profiles run the exact
-               read-only startup selectors or the signed-in iPhone voice test on a
-               published dev commit, with separate encrypted evidence.
+               iOS simulator, serially. Ordinary lanes never talk to the dev backend (owner
+               rule): a Debug build defaults to dev, so a server-talking spec (LIVE_GUEST_SEND_SPEC)
+               is skipped with a reason unless CI_APPLE_BACKEND_DOMAIN names an isolated CI
+               backend host (the app reads OPENMATES_SERVER_DOMAIN in Debug builds). The lane
+               passes no secrets. Private Personal DevTest profiles (startup, dev voice, dev
+               Watch pairing) sign in to dev with the personal account and need OWNER approval
+               (an owner receipt); they are not part of ordinary CI.
                A focused run (at most
                MAX_RECORDED_UI_SPECS targets) runs from a patched copy of the built
                .xctestrun that keeps the screen recording of every test,
@@ -852,6 +854,18 @@ def restore_shared_products(root: Path, out: Path, mode: str, specs: list[str], 
     return built[0], f"tests the products built for {manifest['source_commit']} by the round's first job"
 
 
+SERVER_TALKING_SPECS = (LIVE_GUEST_SEND_SPEC,)
+NO_CI_BACKEND_SKIP = "needs an isolated CI backend (CI_APPLE_BACKEND_DOMAIN); ordinary Apple lanes never use dev"
+
+
+def split_server_specs(specs: list[str], private: bool, backend: str) -> tuple[list[str], list[str]]:
+    """Specs to run and specs skipped because no isolated CI backend is configured."""
+    if private or backend:
+        return specs, []
+    return ([s for s in specs if s not in SERVER_TALKING_SPECS],
+            [s for s in specs if s in SERVER_TALKING_SPECS])
+
+
 def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     specs = validate_specs(mode, specs)
     benchmark = os.environ.get("CI_APPLE_PRIVATE_STARTUP") == "1"
@@ -877,8 +891,20 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     if private and not all(credentials.values()):
         raise ValueError("The private Apple lane requires repository test credentials")
 
+    backend = os.environ.get("CI_APPLE_BACKEND_DOMAIN", "")
+    if backend:
+        os.environ["TEST_RUNNER_OPENMATES_SERVER_DOMAIN"] = backend
+    specs, skipped_specs = split_server_specs(specs, private, backend)
     out = root / "test-results" / mode
     out.mkdir(parents=True, exist_ok=True)
+    for spec in skipped_specs:
+        print(f"::notice title=skipped::{spec}: {NO_CI_BACKEND_SKIP}", flush=True)
+        results.append({
+            "suite": f"{mode}:server-talking spec", "target": spec, "command": "skipped",
+            "exit_code": 0, "seconds": 0, "skipped": NO_CI_BACKEND_SKIP, "diagnostics": 0, "failures": [],
+        })
+    if not specs:
+        return
     os.environ["RUST_CI_RESULTS"] = str(out / "rows")
     phase = os.environ.get("CI_APPLE_PHASE", "")
     shared_in = os.environ.get("CI_APPLE_PRODUCTS_IN", "")

@@ -276,8 +276,19 @@ enum ServerConfiguration {
     private static let customDomainsKey = "openmates.server.customDomains"
     private static let debugDefaultMigrationKey = "openmates.server.debugDefaultMigration.v1"
 
+    /// Debug builds only: a launch environment value that pins the app to one backend host
+    /// (CI points XCUITests at an isolated stack this way). It never changes stored settings.
+    /// figma-visual-proof: not-required (no visible UI; backend host selection only)
+    static let backendDomainOverrideKey = "OPENMATES_SERVER_DOMAIN"
+
     static var current: ServerEndpointConfiguration {
         get {
+            #if DEBUG
+            if let raw = ProcessInfo.processInfo.environment[backendDomainOverrideKey], !raw.isEmpty {
+                let domain = ServerEndpointConfiguration.normalizedDomain(raw)
+                return ServerEndpointConfiguration(selectedDomain: domain, customDomains: [domain])
+            }
+            #endif
             migrateDebugDefaultIfNeeded()
             let selectedDomain = defaults.string(forKey: selectedDomainKey)
                 ?? ServerEndpointConfiguration.defaultSelectedDomain
