@@ -1206,6 +1206,80 @@ WAKE_SUBMIT_TRIES = 3  # Enter presses before a typed wake-up counts as unsent
 WAKE_SUBMIT_PAUSE = 0.4  # seconds; grows per try so a long paste can settle before Enter
 HOOK_BLOCK_MARK = "operation blocked by hook"
 _sleep = time.sleep  # tests replace it
+WAKE_CONFIRM_SECONDS = 30  # submit -> transcript record; repository UserPromptSubmit hooks take up to ~15 s
+WAKE_CONFIRM_POLL = 1.0
+_PASTED = re.compile(r'^\s*<pasted_content(?:\s[^>]*)?>\s*', re.S)
+
+
+def unwrap_pasted(text: str) -> str:
+    """A prompt without Claude Code's leading <pasted_content id="…"> wrapper (seen from 2026-12-04)."""
+    text = text or ""
+    if not _PASTED.match(text):
+        return text
+    return _PASTED.sub("", text, count=1).replace("</pasted_content>", "").strip()
+
+
+def _squash(text: str) -> str:
+    return " ".join(_PASTED.sub("", text or "").replace("</pasted_content>", " ").split())
+
+
+def wake_recorded(transcript: str, text: str, since: float) -> str:
+    """'taken' once the chat recorded the wake after `since`, 'refused' when a hook refused it, else ''.
+
+    Taken: a user prompt with the text (also inside Claude Code's <pasted_content> wrapper), or a
+    queued_command attachment / queue enqueue when the turn was still ending. An empty box alone
+    proves nothing (2026-12-05, TASK-352: the connector reported owner messages delivered or lost
+    from the screen and from a reader that skipped wrapped prompts)."""
+    wanted = _squash(text)[:160]
+    if not wanted:
+        return ""
+    try:
+        with open(transcript, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - TAIL_BYTES))
+            lines = handle.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    for line in lines[1:] if size > TAIL_BYTES else lines:  # a cut first line is no record
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("isSidechain") or _iso(record.get("timestamp")) < since - 2:
+            continue
+        kind = record.get("type")
+        attachment = record.get("attachment") if isinstance(record.get("attachment"), dict) else {}
+        if kind == "system" and HOOK_BLOCK_MARK in _text(record) and wanted[:60] in _squash(_text(record)):
+            return "refused"
+        if kind == "user" and not record.get("isMeta"):
+            body = _text(record)
+        elif kind == "attachment" and attachment.get("type") == "queued_command":
+            body = str(attachment.get("prompt") or "")
+        elif kind == "queue-operation" and record.get("operation") == "enqueue":
+            body = str(record.get("content") or "")
+        else:
+            continue
+        if wanted in _squash(body):
+            return "taken"
+    return ""
+
+
+def _confirm_wake(chat: "Chat", text: str, since: float) -> bool:
+    """Wait for the transcript to prove the submitted wake; log it when it never shows up."""
+    polls = max(1, int(WAKE_CONFIRM_SECONDS / WAKE_CONFIRM_POLL))
+    for poll in range(polls + 1):
+        seen = wake_recorded(chat.transcript, text, since)
+        if seen == "taken":
+            return True
+        if seen == "refused" or poll == polls:
+            log_event(state_dir(), {"event": "wake_unconfirmed", "session_id": chat.session_id,
+                                    "title": chat.title or chat.name, "text": text[:200],
+                                    "reason": submit_block_reason(chat.transcript) if seen else
+                                    f"the box was empty but the transcript has no record after {WAKE_CONFIRM_SECONDS} s"})
+            return False
+        _sleep(WAKE_CONFIRM_POLL)
+    return False
 
 
 def _box_holds(screen: str, text: str) -> bool:
@@ -1309,6 +1383,7 @@ def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
     else:
         return False
     text = text or claude_chat_pending.wake_prompt(chat.undelivered)
+    typed_at = time.time()
     if zellij(chat.zellij_session, "write-chars", "--pane-id", pane, text).returncode:
         return False
     for attempt in range(1, WAKE_SUBMIT_TRIES + 1):
@@ -1318,7 +1393,8 @@ def wake(chat: Chat, text: str = "", *, preserve_input: bool = False) -> bool:
         _sleep(WAKE_SUBMIT_PAUSE)
         screen = zellij(chat.zellij_session, "dump-screen", "--pane-id", pane)
         if screen.returncode or not _box_holds(screen.stdout, text):
-            return True  # submitted (or the pane closed, as after /exit)
+            # Left the box (or the pane closed, as after /exit): delivered only once the transcript has it.
+            return _confirm_wake(chat, text, typed_at) if chat.transcript else True
     reason = submit_block_reason(chat.transcript)
     directory = state_dir()
     log_event(directory, {"event": "wake_unsent", "session_id": chat.session_id, "title": chat.title or chat.name,

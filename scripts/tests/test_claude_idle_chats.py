@@ -1112,3 +1112,52 @@ def test_wake_types_over_claudes_grey_suggestion(tmp_path, monkeypatch):
     draft = BOX.format("half typed")
     monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [draft, draft, BOX.format("half typedq"), draft]))
     assert not lc.wake(chat(pane_id="7", zellij_session="claude"), "wake", preserve_input=True)
+
+
+# --- a wake counts only once the transcript has it (TASK-352, 2026-12-05) ---
+
+def _wake_transcript(tmp_path, *records) -> str:
+    path = tmp_path / "wake.jsonl"
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+    return str(path)
+
+
+def _stamp(at: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(at)) + ".000Z"
+
+
+@pytest.mark.parametrize("shape", ["prompt", "wrapped", "queued"])
+def test_wake_is_confirmed_by_the_transcript_in_every_shape(tmp_path, monkeypatch, shape):
+    text = "[chat lifecycle] A wait of this chat is over, so it was woken: CI pytest job 4a7874ae finished"
+    later = _stamp(time.time() + 5)
+    record = {
+        "prompt": {"type": "user", "timestamp": later, "message": {"content": text}},
+        "wrapped": {"type": "user", "timestamp": later,
+                    "message": {"content": f'\n\n<pasted_content id="b12d">\n{text}\n</pasted_content>\n'}},
+        "queued": {"type": "attachment", "timestamp": later, "attachment": {"type": "queued_command", "prompt": text}},
+    }[shape]
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [BOX.format(""), BOX.format("")]))
+    woken = chat(pane_id="7", zellij_session="claude", transcript=_wake_transcript(tmp_path, record))
+    assert lc.wake(woken, text)
+
+
+def test_wake_that_left_the_box_but_never_reached_the_transcript_is_not_delivered(tmp_path, monkeypatch):
+    text = "[chat lifecycle] A wait of this chat is over, so it was woken: CI pytest job 4a7874ae finished"
+    old = {"type": "user", "timestamp": _stamp(time.time() - 3600), "message": {"content": text}}
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [BOX.format(""), BOX.format("")]))
+    woken = chat(pane_id="7", zellij_session="claude", transcript=_wake_transcript(tmp_path, old))
+    assert not lc.wake(woken, text)  # an older copy of the same text proves nothing
+    events = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
+    assert events[-1]["event"] == "wake_unconfirmed" and "no record" in events[-1]["reason"]
+
+
+def test_unwrap_pasted_keeps_plain_text_and_strips_the_wrapper():
+    assert lc.unwrap_pasted("hello") == "hello"
+    assert lc.unwrap_pasted('\n<pasted_content id="x">\n[chat lifecycle] hi\n</pasted_content>\n') == "[chat lifecycle] hi"
+    assert lc.unwrap_pasted("<task-notification>x") == "<task-notification>x"

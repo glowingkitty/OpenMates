@@ -100,6 +100,7 @@ def codex_age(chat_id: str, now: float) -> tuple[float, bool]:
 
 
 def recovery_prompt(text: str) -> bool:
+    text = lifecycle.unwrap_pasted(text)  # a long wake arrives wrapped in <pasted_content> (TASK-352)
     return text.startswith((PROMPT, "The dev-host watchdog found", waiters.WAKE_PREFIX))
 
 

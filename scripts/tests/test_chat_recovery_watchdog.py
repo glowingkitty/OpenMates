@@ -401,3 +401,11 @@ def test_wake_question_fits_the_lock_screen():
     question = watchdog.wake_question(CHAT, {"title": "Public profiles in People and message requests"})
     assert question.startswith(f"Chat {CHAT[:8]} (Public profiles") and question.endswith("Send it the wake now?")
     assert len(question) + len(watchdog.WAKE_RECOMMENDATION) <= 120
+
+
+def test_wrapped_wake_prompt_is_still_a_recovery_prompt_not_owner_input():
+    """TASK-352: Claude Code wraps a long wake in <pasted_content>; it must not count as real user input."""
+    wrapped = '\n\n<pasted_content id="a1">\n[chat lifecycle] A wait of this chat is over, so it was woken\n</pasted_content>\n'
+    assert watchdog.recovery_prompt(wrapped)
+    rows = [{"type": "user", "timestamp": "2026-12-05T09:00:00Z", "message": {"content": wrapped}}]
+    assert watchdog.transcript_step(rows)[1] == 0.0
