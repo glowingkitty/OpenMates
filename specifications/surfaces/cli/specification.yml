@@ -111,7 +111,7 @@ assertions:
     depends_on: [examples.native_migration]
   - id: cli.distribution.cargo-prereleases
     type: behavior
-    must: The primary CLI distribution is cargo install of the application crate from crates.io, separate from the reusable Rust SDK library crate. Development builds use explicit versioned prereleases rather than silently selecting stable or an unversioned development branch. Preserve version, update and recovery behavior with truthful channel reporting. npm/Python remain direct library SDK distributions.
+    must: The primary CLI distribution is cargo install of the single `openmates` crate from crates.io, whose binary is the CLI and whose library is the Rust SDK (owner decision 2026-12-05, like the one npm and Python packages); no separate SDK or forked crypto crates are published. Development builds use explicit versioned prereleases rather than silently selecting stable or an unversioned development branch. Preserve version, update and recovery behavior with truthful channel reporting. npm/Python remain direct library SDK distributions.
     depends_on: [examples.native_distribution]
   - id: cli.distribution.prebuilt-installer
     type: behavior

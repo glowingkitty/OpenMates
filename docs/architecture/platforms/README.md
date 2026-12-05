@@ -53,9 +53,11 @@ client code only after reliable verification and explicit agent plus user
 acceptance. Backend Rust migration begins only after every client and accepted
 cleanup are complete; backend implementation is outside this migration.
 
-The primary CLI distribution is its crates.io application crate through
-`cargo install`, with a separate Rust SDK library crate and explicit versioned
-development prereleases. npm and Python remain direct library SDKs under shared
+The primary CLI distribution is the single crates.io crate `openmates` through
+`cargo install`: its binary is the CLI and its library is the Rust SDK
+(`cargo add openmates --no-default-features` for the library alone), assembled
+by `scripts/assemble_openmates_crate.py`, with explicit versioned development
+prereleases. npm and Python remain direct library SDKs under shared
 conformance gates. Prebuilt CLI binaries ship on GitHub Releases for the openmates.org installer. Required
 acceptance includes actual Linux dev use, an explicit coordinated Mac-chat handoff
 or admitted typed `apple_remote` Mac operation or the CI modes

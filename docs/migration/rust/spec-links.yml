@@ -62,7 +62,6 @@ sdk:
   - sdk.client.thin-platform-boundary
   - sdk.migration.ordered-client-rollout
   - sdk.web.before-after-performance
-  - sdk.distribution.separate-rust-crate
   - sdk.parity.executable-release-gate
   - sdk.auth.approved-api-key-device
   - sdk.encryption.local-only

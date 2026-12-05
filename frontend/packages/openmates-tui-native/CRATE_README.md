@@ -18,7 +18,7 @@ curl -fsSL https://openmates.org/install.sh | sh
 With Rust (install it from <https://rustup.rs>):
 
 ```sh
-cargo install openmates --version 0.1.0-alpha.1 --locked
+cargo install openmates --version 0.1.0-alpha.2 --locked
 ```
 
 ## Use
@@ -43,7 +43,9 @@ openmates server status
 
 ## Library
 
-The Rust SDK is re-exported as `openmates::sdk`. For the library only:
+One crate holds both: the library is the OpenMates Rust SDK (`openmates::…`,
+API-key client in `openmates::sdk`), the binary is the CLI. For the library
+only, without the CLI's dependencies:
 
 ```sh
 cargo add openmates --no-default-features

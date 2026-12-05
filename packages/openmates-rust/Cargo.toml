@@ -1,6 +1,9 @@
 [package]
 name = "openmates-sdk"
 version = "0.1.0-alpha.1"
+# Internal: crates.io gets it inside the single `openmates` crate
+# (scripts/assemble_openmates_crate.py).
+publish = false
 edition = "2024"
 rust-version = "1.98.1"
 description = "Headless, end-to-end encrypted OpenMates Rust SDK"
@@ -44,11 +47,17 @@ zeroize = { version = "1", features = ["derive"] }
 x25519-dalek = { version = "2", features = ["static_secrets"] }
 crypto_box = { version = "0.9", features = ["std"] }
 crypto_secretbox = { version = "0.1", default-features = false, features = ["alloc", "salsa20"] }
-# Ristretto255-only fork (RUSTSEC-2026-0387), published as openmates-opaque-ke.
-opaque-ke = { package = "openmates-opaque-ke", version = "=4.0.0", path = "../third_party/opaque-ke", features = ["argon2"] }
+# Upstream OPAQUE (RFC 9807). 5.0.0-pre.0 is the first release on RustCrypto 0.14,
+# which drops crypto-bigint 0.5 (RUSTSEC-2026-0387); serialized bytes are unchanged.
+# Pinned exactly: prerelease, upgrade deliberately with the pairing vectors.
+opaque-ke = { version = "=5.0.0-pre.0", features = ["argon2"] }
+# RNG and TripleDH hash at the versions opaque-ke 5 requires (rand_core 0.10, digest 0.11).
+rand_010 = { package = "rand", version = "0.10", default-features = false, features = ["sys_rng"] }
+sha2_011 = { package = "sha2", version = "0.11", default-features = false }
+# The argon2 0.6 opaque-ke 5 uses, with zeroize so the pairing KSF wipes its Argon2 blocks.
+argon2_06 = { package = "argon2", version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 url = "2"
-generic-array = "0.14"
 unicode-normalization = "0.1"
 regex = "1"
 # Allowlist HTML sanitizer for edited documents (work/projects/doc_html.rs).

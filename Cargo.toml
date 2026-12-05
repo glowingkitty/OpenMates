@@ -1,6 +1,6 @@
 # OpenMates Rust workspace: one lockfile, one build cache (no [patch]: crates.io ignores it).
-# Published package: `openmates` (frontend/packages/openmates-tui-native) - CLI/TUI binary
-# plus the SDK re-exported as `openmates::sdk`. The other members are internal.
+# Published package: one `openmates` crate (Rust SDK library + CLI/TUI binary), assembled from
+# the SDK and CLI members by scripts/assemble_openmates_crate.py. All members are publish = false.
 [workspace]
 resolver = "3"
 members = [
@@ -10,7 +10,6 @@ members = [
     "packages/openmates-browser-bindings",
     "packages/openmates-apple-bindings",
 ]
-exclude = ["packages/third_party"]
 
 # Debug/test builds: optimize only the password KDF crates. Production Argon2
 # parameters (64 MiB, 3 passes) stay unchanged; unoptimized they cost ~3.3 s per

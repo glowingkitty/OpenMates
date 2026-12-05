@@ -1,9 +1,11 @@
 [package]
 name = "openmates"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
+# Published only as the assembled single crate (scripts/assemble_openmates_crate.py).
+publish = false
 edition = "2024"
 rust-version = "1.98.1"
-description = "OpenMates CLI/TUI and Rust SDK (re-exported as openmates::sdk)"
+description = "OpenMates CLI/TUI (published together with the Rust SDK as the single openmates crate)"
 license = "MIT"
 repository = "https://github.com/glowingkitty/OpenMates"
 readme = "CRATE_README.md"
@@ -52,7 +54,6 @@ cli = [
     "dep:zeroize",
     "dep:x25519-dalek",
     "dep:crypto_box",
-    "dep:opaque-ke",
     "dep:keyring",
     "dep:uuid",
     "dep:url",
@@ -102,7 +103,6 @@ rand = { version = "0.8", optional = true }
 zeroize = { version = "1", features = ["derive"], optional = true }
 x25519-dalek = { version = "2", features = ["static_secrets"], optional = true }
 crypto_box = { version = "0.9", features = ["std"], optional = true }
-opaque-ke = { package = "openmates-opaque-ke", version = "=4.0.0", path = "../../../packages/third_party/opaque-ke", features = ["argon2"], optional = true }
 keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"], optional = true }
 uuid = { version = "1", features = ["v4", "serde"], optional = true }
 url = { version = "2", optional = true }

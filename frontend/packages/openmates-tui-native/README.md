@@ -116,8 +116,9 @@ The in-checkout Rust catalog test retains its repository audit; standalone crate
 tests use the included catalog and fixtures without the legacy source tree.
 A local SDK override is staging proof only, not public registry resolution.
 
-The `openmates` crate (CLI/TUI plus the SDK re-exported as `openmates::sdk`) is
-MIT licensed like the npm and PyPI packages; see `LICENSE` and `NOTICE`. The
+The published `openmates` crate (the CLI/TUI binary plus the Rust SDK as its
+library, assembled by `scripts/assemble_openmates_crate.py`) is MIT licensed
+like the npm and PyPI packages; see `LICENSE` and `NOTICE`. The
 OpenMates server and web app remain AGPL-3.0-only.
 
 ### Local transcription and chat usage

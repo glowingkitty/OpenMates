@@ -1,7 +1,9 @@
-# Publish the `openmates` CLI crate and its path dependencies to crates.io with
-# Trusted Publishing (OIDC); no long-lived token. Configure each crate once at
-# crates.io -> crate -> Settings -> Trusted Publishing (repo glowingkitty/OpenMates,
-# workflow crates-publish.yml). Crates whose version already exists are skipped.
+# Publish the single `openmates` crate (CLI/TUI binary + Rust SDK library) to
+# crates.io with Trusted Publishing (OIDC); no long-lived token. Configured once
+# at crates.io -> openmates -> Settings -> Trusted Publishing (owner glowingkitty,
+# repo OpenMates, workflow crates-publish.yml, no environment). The package is
+# assembled from the two internal workspace crates by
+# scripts/assemble_openmates_crate.py. A version already on crates.io is skipped.
 name: Publish crates
 
 on:
@@ -35,51 +37,30 @@ jobs:
           fi
           rustup toolchain install "$TOOLCHAIN" --profile minimal
           rustup default "$TOOLCHAIN"
-      # Skip the OIDC exchange when every version is already on crates.io (e.g. a
-      # tag cut after a manual first publish), so the run stays green without it.
-      - name: Check for unpublished versions
-        id: pending
+      - name: Assemble the openmates crate
+        id: crate
         run: |
           set -eu
-          pending=false
-          for spec in packages/third_party/voprf:openmates-voprf packages/third_party/opaque-ke:openmates-opaque-ke \
-                      packages/openmates-rust:openmates-sdk frontend/packages/openmates-tui-native:openmates; do
-            dir=${spec%%:*}; name=${spec##*:}
-            version=$(cargo metadata --no-deps --format-version 1 --manifest-path "$dir/Cargo.toml" \
-              | python3 -c 'import json,sys; n=sys.argv[1]; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]==n))' "$name")
-            code=$(curl -s -o /dev/null -w '%{http_code}' -A 'openmates-crates-publish' \
-              "https://crates.io/api/v1/crates/$name/$version")
-            if [ "$code" = 200 ]; then echo "$name $version already on crates.io"; else pending=true; fi
-          done
-          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          out="$RUNNER_TEMP/openmates-crate"
+          python3 scripts/assemble_openmates_crate.py --out "$out"
+          version=$(python3 -c 'import sys,tomllib; print(tomllib.load(open(sys.argv[1],"rb"))["package"]["version"])' "$out/Cargo.toml")
+          # A tag must name the version it publishes (openmates-v0.1.0-alpha.2).
+          if [ "${GITHUB_REF_TYPE:-}" = tag ] && [ "$GITHUB_REF_NAME" != "openmates-v$version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match crate version $version" >&2
+            exit 1
+          fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' -A 'openmates-crates-publish' \
+            "https://crates.io/api/v1/crates/openmates/$version")
+          if [ "$code" = 200 ]; then pending=false; echo "openmates $version already on crates.io"; else pending=true; fi
+          { echo "dir=$out"; echo "version=$version"; echo "pending=$pending"; } >> "$GITHUB_OUTPUT"
+      # Skip the OIDC exchange when the version is already published, so a rerun stays green.
       - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
-        if: steps.pending.outputs.pending == 'true'
+        if: steps.crate.outputs.pending == 'true'
         id: auth
-      - name: Publish in dependency order, skipping existing versions
-        if: steps.pending.outputs.pending == 'true'
+      - name: Publish openmates ${{ steps.crate.outputs.version }}
+        if: steps.crate.outputs.pending == 'true'
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        run: |
-          set -eu
-          publish() {
-            dir=$1; name=$2
-            version=$(cargo metadata --no-deps --format-version 1 --manifest-path "$dir/Cargo.toml" \
-              | python3 -c 'import json,sys; n=sys.argv[1]; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]==n))' "$name")
-            code=$(curl -s -o /dev/null -w '%{http_code}' -A 'openmates-crates-publish' \
-              "https://crates.io/api/v1/crates/$name/$version")
-            if [ "$code" = 200 ]; then echo "$name $version already on crates.io, skipping"; return; fi
-            echo "Publishing $name $version"
-            # The forks are standalone workspaces without a lockfile; the CLI and
-            # SDK resolve from the root Cargo.lock.
-            if [ -f "$dir/Cargo.lock" ] || [ "$name" = openmates ] || [ "$name" = openmates-sdk ]; then
-              cargo publish --locked --manifest-path "$dir/Cargo.toml"
-            else
-              cargo publish --manifest-path "$dir/Cargo.toml"
-            fi
-            # let the index catch up before dependants resolve it
-            sleep 30
-          }
-          publish packages/third_party/voprf openmates-voprf
-          publish packages/third_party/opaque-ke openmates-opaque-ke
-          publish packages/openmates-rust openmates-sdk
-          publish frontend/packages/openmates-tui-native openmates
+        # Not a git checkout, so no VCS dirty check; cargo still builds the
+        # packaged crate before uploading it.
+        run: cargo publish --allow-dirty --manifest-path "${{ steps.crate.outputs.dir }}/Cargo.toml"

@@ -15,7 +15,7 @@ copies it to `~/.local/bin` (override with `OPENMATES_INSTALL_DIR`). It needs no
 sudo and does not touch Docker. If the directory is not on your `PATH`, the
 script adds one line to your shell profile and says so (set
 `OPENMATES_NO_MODIFY_PATH=1` to only print the line). Pin a version with
-`OPENMATES_VERSION=0.1.0-alpha.1`.
+`OPENMATES_VERSION=0.1.0-alpha.2`.
 
 Linux runtime: the keyring uses `libdbus-1-3`, which standard desktops and
 servers already ship (`apt install libdbus-1-3` otherwise).
@@ -24,7 +24,7 @@ servers already ship (`apt install libdbus-1-3` otherwise).
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-cargo install openmates --version 0.1.0-alpha.1 --locked
+cargo install openmates --version 0.1.0-alpha.2 --locked
 ```
 
 On Linux this needs `libdbus-1-dev` and `pkg-config` to compile. Compiling takes about 5 minutes on 8 cores and needs

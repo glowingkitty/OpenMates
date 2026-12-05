@@ -228799,7 +228799,7 @@ assertions:
     current_direct_proof: false
   cli.distribution.cargo-prereleases:
     specification: surface.cli@1
-    fingerprint: 0a400a78c1b0343174c9286e9d178cef9d5464d7a123054c3b879848b1aa43b1
+    fingerprint: 660f755bb8a890e8c25203b213ed3dcf15c484eb621c4e69f131bd2c01b1ce28
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -233121,9 +233121,9 @@ assertions:
         - *id29346
         - *id29347
     current_direct_proof: false
-  sdk.distribution.separate-rust-crate:
+  sdk.distribution.single-openmates-crate:
     specification: surface.sdk@1
-    fingerprint: 33e31c0991a61583c99a854f0c4b4fffb402aa802e2e8b7f97284f5991d1f363
+    fingerprint: 7e8db5643fa4a4e0ed1c9fc77c3ea440a591b9e0ff8c3d9cda9c155a61b6cdd0
     direct_tests: []
     supporting_tests: []
     tests: []
