@@ -236,6 +236,7 @@ async def handle_chat_turn_admit(
     async def activate_and_bind_before_ack(admission: dict[str, Any]) -> str | None:
         binding = None
         if explicit_project is not None and admission.get("state") == "LEGACY":
+            logger.warning("Project focus admission refused reason=legacy_admission")
             raise ChatRecoveryProtocolError(409, "project_focus_admission_unavailable")
         # The atomic first-Personal transaction returns ENQUEUED after it creates
         # a held outbox. No worker can consume that newly admitted turn yet.
@@ -245,6 +246,7 @@ async def handle_chat_turn_admit(
         if explicit_project is not None and new_admission:
             version = admission.get("committed_messages_v")
             if type(version) is not int or version < 1:
+                logger.warning("Project focus admission refused reason=no_committed_version")
                 raise ChatRecoveryProtocolError(409, "project_focus_admission_unavailable")
             try:
                 binding = await ProjectWriteAuthorizationService(directus_service, cache_service).activate_focus(
@@ -252,6 +254,8 @@ async def handle_chat_turn_admit(
                     **explicit_project, admitted_turn=(payload["turn_id"], version),
                 )
             except ProjectWriteAuthorizationError as exc:
+                # Fixed reason codes only (e.g. PROJECT_FOCUS_MISMATCH); never Project content.
+                logger.warning("Project focus admission refused reason=%s", exc.code)
                 raise ChatRecoveryProtocolError(exc.status_code, "project_focus_admission_unavailable") from None
             if len(_warm_tasks) < 32:
                 from backend.core.api.app.services.project_sandbox_service import prewarm_focused_project

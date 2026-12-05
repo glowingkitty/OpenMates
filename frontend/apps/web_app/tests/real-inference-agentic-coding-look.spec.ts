@@ -60,7 +60,22 @@ async function recordOwnedChat(page: Page): Promise<string> {
 	return id;
 }
 
+/** Time the page last opened a WebSocket; capability installs force several reconnects. */
+const lastSocketOpen = new WeakMap<Page, number>();
+
+/**
+ * Waits until the page has opened no new WebSocket for a few seconds. A send started during the
+ * reconnects that follow capability installs is admitted but then stalls (tracked as its own
+ * Task); the recording shows the coding look, so it sends once the connection has settled.
+ */
+async function waitForSettledSocket(page: Page): Promise<void> {
+	await expect.poll(() => Date.now() - (lastSocketOpen.get(page) ?? 0), {
+		timeout: 60_000, message: 'the WebSocket settles after capability reconnects',
+	}).toBeGreaterThan(5_000);
+}
+
 async function sendHaiku(page: Page, prompt: string): Promise<void> {
+	await waitForSettledSocket(page);
 	const before = await page.getByTestId('message-user').count();
 	await focusMessageEditor(page.getByTestId('message-editor'));
 	await page.keyboard.press('End');
@@ -153,6 +168,17 @@ test('agentic coding in a cloud Project: live code cards in one row, diff cards,
 	const projectName = naturalProjectName('Workout log');
 	let projectId = '';
 
+	page.on('websocket', () => lastSocketOpen.set(page, Date.now()));
+	// The CI run keeps send, socket and privacy diagnostics of the browser, so a stalled send
+	// shows where the client stopped.
+	page.on('console', (message: { type: () => string; text: () => string }) => {
+		const text = message.text();
+		if (message.type() === 'debug') return;
+		if (message.type() === 'error' || message.type() === 'warning'
+			|| /Send|Senders|WebSocket|PreparedPrivacy|Admission|chat_turn|Outbox|ProjectAccess/i.test(text)) {
+			console.log(`[agentic-look console ${message.type()}] ${text.slice(0, 400)}`);
+		}
+	});
 	// Direct Anthropic Haiku only: no OpenRouter fallback.
 	await page.addInitScript(() => {
 		const send = WebSocket.prototype.send;
