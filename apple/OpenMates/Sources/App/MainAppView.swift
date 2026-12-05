@@ -814,7 +814,7 @@ struct MainAppView: View {
                         .frame(width: 1, height: 1)
                         .accessibilityElement()
                         .accessibilityIdentifier("startup-sync-trace")
-                        .accessibilityLabel("authority=\(authManager.hasNetworkAuthority) state=\(authManager.sessionValidationState.diagnosticCode) socket=\(wsManager.connectionState); \(NativeStartupSyncTrace.shared.summary)")
+                        .accessibilityLabel(NativeStartupSyncTrace.shared.summary)
                 }
             }
         }
@@ -1903,10 +1903,6 @@ struct MainAppView: View {
             authFlowState.resetForAnotherAccount()
             authFlowState.authMode = .login
             showAuthSheet = true
-        case .offlineAuthenticated where scenePhase == .active:
-            // Cold restore can admit the cache after the scene became active,
-            // with no prior network authority change to start recovery.
-            authManager.recoverNetworkAuthorityWhileForeground { Self.isAppForeground }
         case .onlineAuthenticated:
             if isReauthenticatingCachedSession {
                 isReauthenticatingCachedSession = false
@@ -1937,7 +1933,8 @@ struct MainAppView: View {
             workspaceMaintenanceResume?.cancel()
             NativeWorkspaceOfflineRuntime.pauseMaintenance()
             TeamWorkspaceOfflineRetention.pause()
-            // A readmission failure during use also needs foreground recovery.
+            // Lost while in use (a readmit failed): keep re-admitting so the
+            // socket returns without waiting for a scene change. TASK-1410.
             if scenePhase == .active {
                 authManager.recoverNetworkAuthorityWhileForeground { Self.isAppForeground }
             }
@@ -13065,7 +13062,7 @@ private struct NativeReadOnlyResponsivenessProbe: View {
         let route = selectedChatID.map {
             SHA256.hash(data: Data($0.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         } ?? "none"
-        return "account-hash=\(identity);server-kind=\(serverKind);route-hash=\(route);search-visible=\(searchVisible);sidebar-visible=\(sidebarVisible);sidebar-populated-rows=\(populatedSidebarRows);app-entry-uptime-ms=\(NativeStartupBenchmark.appEntryUptimeMS);shell-mount-uptime-ms=\(shellMountUptimeMS ?? 0);sidebar-first-row-uptime-ms=\(firstRowReadyUptimeMS ?? 0);sidebar-ten-rows-uptime-ms=\(tenRowsReadyUptimeMS ?? 0);\(NativeStartupBenchmark.stageFields(selectedChatID: selectedChatID));scope-setup-ms=\(NativeStartupBenchmark.scopeSetupDurationMS);scope-pending-count-ms=\(NativeStartupBenchmark.scopePendingCountDurationMS);samples=\(frames["sample_count"] ?? 0);average-fps=\(frames["average_fps"] ?? 0);worst-frame-ms=\(frames["worst_frame_ms"] ?? 0);jank-count=\(frames["jank_count"] ?? 0)"
+        return "account-hash=\(identity);server-kind=\(serverKind);route-hash=\(route);search-visible=\(searchVisible);sidebar-visible=\(sidebarVisible);sidebar-populated-rows=\(populatedSidebarRows);app-entry-uptime-ms=\(NativeStartupBenchmark.appEntryUptimeMS);shell-mount-uptime-ms=\(shellMountUptimeMS ?? 0);sidebar-first-row-uptime-ms=\(firstRowReadyUptimeMS ?? 0);sidebar-ten-rows-uptime-ms=\(tenRowsReadyUptimeMS ?? 0);\(NativeStartupBenchmark.stageFields);scope-setup-ms=\(NativeStartupBenchmark.scopeSetupDurationMS);scope-pending-count-ms=\(NativeStartupBenchmark.scopePendingCountDurationMS);samples=\(frames["sample_count"] ?? 0);average-fps=\(frames["average_fps"] ?? 0);worst-frame-ms=\(frames["worst_frame_ms"] ?? 0);jank-count=\(frames["jank_count"] ?? 0)"
     }
 }
 
