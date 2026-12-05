@@ -12385,10 +12385,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 17
+        passing: 18
         failing: 0
         not_run: 8
-        missing: 15
+        missing: 14
         counted: 40
       key_tests: []
       e2e_tests: []

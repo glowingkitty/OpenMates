@@ -10482,6 +10482,12 @@ async def handle_main_processing(
                     from backend.apps.ai.processing import project_test_snapshot as _pts
                     if active_project_focus:
                         parsed_args = _pts.route_machine_test_run(parsed_args, active_project_sources)
+                        routed_command = _pts.route_machine_command(
+                            parsed_args, active_project_focus, active_project_sources)
+                        if routed_command is not parsed_args:
+                            logger.info("%s Project command routed to the Project machine (model target=%s)",
+                                        log_prefix, parsed_args.get("target"))
+                            parsed_args = routed_command
                     parsed_args = _pts.without_forged_snapshot(parsed_args)
                     if _pts.is_cloud_command(parsed_args) and active_project_focus:
                         from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project

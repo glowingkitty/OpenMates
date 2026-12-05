@@ -236,3 +236,19 @@ async def test_test_run_keeps_project_and_source_ids_given_on_the_request(monkey
     assert (seen["spec"].project_id, seen["spec"].source_id) == ("project-1", "src_machine")
     assert (prepared.target, prepared.project_id, prepared.source_id) == ("remote_source", "project-1", "src_machine")
     assert prepared.argv == ["node", "--test"]
+
+
+# contract-test: supporting surface=rest_api assertions=code-run.remote.explicit-approval
+def test_a_machine_project_command_runs_on_the_machine_not_in_an_empty_sandbox() -> None:
+    machine = [{"source_id": "laptop", "status": "connected", "capabilities": ["read", "run_command"]}]
+    project = {"project_id": "p-1"}
+    command = {"target": "e2b", "argv": ["node", "--test"], "cwd": "."}
+    routed = pts.route_machine_command(command, project, machine)
+    assert routed["target"] == "remote_source"
+    assert (routed["project_id"], routed["source_id"], routed["argv"]) == ("p-1", "laptop", ["node", "--test"])
+    # A hosted Project (no run_command source) and code snippets keep their E2B run.
+    assert pts.route_machine_command(command, project, []) is command
+    snippet = {"target": "e2b", "argv": ["python", "a.py"], "files": [{"path": "a.py", "content": "1"}]}
+    assert pts.route_machine_command(snippet, project, machine) is snippet
+    complete = {"target": "remote_source", "argv": ["git", "status"], "project_id": "p-1", "source_id": "laptop"}
+    assert pts.route_machine_command(complete, project, machine) is complete

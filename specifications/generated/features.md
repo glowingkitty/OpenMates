@@ -126,7 +126,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Read and search events | ? | ? |  | ? | ? | **live** 1/1 | ? | ? | | | |
 | &nbsp;&nbsp;↳ Create, update and delete | ? | ? |  | ? | ? | **live** 4/4 | ? | ? | | | |
 | &nbsp;&nbsp;↳ Workflows | ? | ? |  | ? | ? | ? | ? | ? | | | |
-| [Code](#code) | **FAIL** 7/42 | partial 9/40 |  | partial 9/40 | impl | partial 17/40 | not run 0/40 | impl | on | on | v0.1-alpha-1 |
+| [Code](#code) | **FAIL** 7/42 | partial 9/40 |  | partial 9/40 | impl | partial 18/40 | not run 0/40 | impl | on | on | v0.1-alpha-1 |
 | [Design](#design) | partial 6/49 | partial 1/25 |  | partial 1/38 | impl | partial 24/31 | impl | impl | on | on | v0.19.0 |
 | &nbsp;&nbsp;↳ Figma and Penpot designs | not run 0/14 | planned |  | wip | ? | partial 7/14 | wip | wip | | | |
 | &nbsp;&nbsp;↳ Design editor preview | wip | ? |  | ? | ? | ? | ? | ? | | | |
@@ -1210,7 +1210,7 @@ Get coding help, docs & project advice.
 | Apple | partial 9/40 | 9 pass · 0 fail · 0 not run · 31 no test | [AgenticCodingPreviewUITests.swift](../../apple/OpenMatesUITests/AgenticCodingPreviewUITests.swift)<br>[EmbedRenderingParityUITests.swift](../../apple/OpenMatesUITests/EmbedRenderingParityUITests.swift)<br>10 unit test file(s), e.g. [CodeRunOutputSyncTests.swift](../../apple/OpenMatesTests/CodeRunOutputSyncTests.swift), [ProjectWorkspaceReviewRuntimeTests.swift](../../apple/OpenMatesTests/ProjectWorkspaceReviewRuntimeTests.swift) |
 | CLI | partial 9/40 | 9 pass · 0 fail · 9 not run · 22 no test | [cli-native-agentic-app-real.spec.ts](../../frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts)<br>[cli-native-code-run-real.spec.ts](../../frontend/apps/web_app/tests/cli-native-code-run-real.spec.ts)<br>[cli-native-code-run.spec.ts](../../frontend/apps/web_app/tests/cli-native-code-run.spec.ts)<br>[cli-project-file-chat.spec.ts](../../frontend/apps/web_app/tests/cli-project-file-chat.spec.ts)<br>19 unit test file(s), e.g. [test_remote_command_service.py](../../backend/tests/test_remote_command_service.py), [remoteCommandRuntime.test.ts](../../frontend/packages/openmates-cli/tests/remoteCommandRuntime.test.ts) |
 | TUI | impl | — | — |
-| REST API | partial 17/40 | 17 pass · 0 fail · 8 not run · 15 no test | 37 unit test file(s), e.g. [test_code_execution.py](../../backend/tests/test_code_execution.py), [test_code_run_skill_execution.py](../../backend/apps/ai/tests/test_code_run_skill_execution.py) |
+| REST API | partial 18/40 | 18 pass · 0 fail · 8 not run · 14 no test | 37 unit test file(s), e.g. [test_code_execution.py](../../backend/tests/test_code_execution.py), [test_code_run_skill_execution.py](../../backend/apps/ai/tests/test_code_run_skill_execution.py) |
 | npm SDK | not run 0/40 | 0 pass · 0 fail · 2 not run · 38 no test | 1 unit test file(s), e.g. [sdk.test.ts](../../frontend/packages/openmates-cli/tests/sdk.test.ts) |
 | PyPI SDK | impl | 0 pass · 0 fail · 0 not run · 40 no test | — |
 
