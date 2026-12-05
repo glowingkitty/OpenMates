@@ -814,7 +814,7 @@ struct MainAppView: View {
                         .frame(width: 1, height: 1)
                         .accessibilityElement()
                         .accessibilityIdentifier("startup-sync-trace")
-                        .accessibilityLabel(NativeStartupSyncTrace.shared.summary)
+                        .accessibilityLabel("authority=\(authManager.hasNetworkAuthority) state=\(authManager.sessionValidationState.diagnosticCode) socket=\(wsManager.connectionState); \(NativeStartupSyncTrace.shared.summary)")
                 }
             }
         }
@@ -1903,6 +1903,10 @@ struct MainAppView: View {
             authFlowState.resetForAnotherAccount()
             authFlowState.authMode = .login
             showAuthSheet = true
+        case .offlineAuthenticated where scenePhase == .active:
+            // Cold restore can admit the cache after the scene became active,
+            // with no prior network authority change to start recovery.
+            authManager.recoverNetworkAuthorityWhileForeground { Self.isAppForeground }
         case .onlineAuthenticated:
             if isReauthenticatingCachedSession {
                 isReauthenticatingCachedSession = false
@@ -1933,8 +1937,7 @@ struct MainAppView: View {
             workspaceMaintenanceResume?.cancel()
             NativeWorkspaceOfflineRuntime.pauseMaintenance()
             TeamWorkspaceOfflineRetention.pause()
-            // Lost while in use (a readmit failed): keep re-admitting so the
-            // socket returns without waiting for a scene change. TASK-1410.
+            // A readmission failure during use also needs foreground recovery.
             if scenePhase == .active {
                 authManager.recoverNetworkAuthorityWhileForeground { Self.isAppForeground }
             }
@@ -6958,6 +6961,7 @@ struct MainAppView: View {
             case "phase_1_last_chat_ready":
                 let start = NativeSyncPerfLog.now()
                 let envelope = try await NativeSyncPayloadDecoder.shared.decode(WSEnvelope<Phase1SyncPayload>.self, from: raw).value
+                traceNativeStartupSync("phase=phase1Decoded")
                 guard expectedScope == OfflineStore.shared.scopeGeneration,
                       expectedTransport == wsManager.transportGeneration,
                       appSession.ownsSharedSync(windowRuntimeID) else { return }
@@ -6966,7 +6970,9 @@ struct MainAppView: View {
                     ([payload.chatDetails].compactMap { $0 }) + (payload.recentChatMetadata ?? []),
                     metadataDecryption: .all
                 )
+                traceNativeStartupSync("phase=phase1ChatsUpserted")
                 await updateSyncedSuggestions(payload.newChatSuggestions ?? [])
+                traceNativeStartupSync("phase=phase1SuggestionsUpdated")
                 NativeSyncPerfLog.info(
                     "phase=phase1a recent=\(payload.recentChatMetadata?.count ?? 0) suggestions=\(payload.newChatSuggestions?.count ?? 0) processMs=\(NativeSyncPerfLog.ms(since: start))"
                 )
@@ -7396,6 +7402,7 @@ struct MainAppView: View {
         if let userId = authManager.currentUser?.id {
             await loadChatKeys(chats: chats, userId: userId)
         }
+        traceNativeStartupSync("phase=metadataKeysLoaded reason=\(reason) chats=\(chats.count)")
         // Keys first (the bulk load above, then per-chat fallbacks for wrappers
         // it could not cover), then one batched core decrypt for every chat.
         var readable: [Chat] = []
@@ -7410,7 +7417,9 @@ struct MainAppView: View {
             }
             readable.append(chat)
         }
+        traceNativeStartupSync("phase=metadataFallbackKeysLoaded readable=\(readable.count)")
         let decryptedChats = await ChatKeyManager.shared.decryptMetadata(readable, replaceEmptyTitle: true)
+        traceNativeStartupSync("phase=metadataDecrypted")
         guard isCurrent() else { return }
         chatStore.upsertChats(decryptedChats.filter { canRead($0) && chatStore.chat(for: $0.id) != nil })
         NativeSyncPerfLog.info(
@@ -13056,7 +13065,7 @@ private struct NativeReadOnlyResponsivenessProbe: View {
         let route = selectedChatID.map {
             SHA256.hash(data: Data($0.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         } ?? "none"
-        return "account-hash=\(identity);server-kind=\(serverKind);route-hash=\(route);search-visible=\(searchVisible);sidebar-visible=\(sidebarVisible);sidebar-populated-rows=\(populatedSidebarRows);app-entry-uptime-ms=\(NativeStartupBenchmark.appEntryUptimeMS);shell-mount-uptime-ms=\(shellMountUptimeMS ?? 0);sidebar-first-row-uptime-ms=\(firstRowReadyUptimeMS ?? 0);sidebar-ten-rows-uptime-ms=\(tenRowsReadyUptimeMS ?? 0);\(NativeStartupBenchmark.stageFields);scope-setup-ms=\(NativeStartupBenchmark.scopeSetupDurationMS);scope-pending-count-ms=\(NativeStartupBenchmark.scopePendingCountDurationMS);samples=\(frames["sample_count"] ?? 0);average-fps=\(frames["average_fps"] ?? 0);worst-frame-ms=\(frames["worst_frame_ms"] ?? 0);jank-count=\(frames["jank_count"] ?? 0)"
+        return "account-hash=\(identity);server-kind=\(serverKind);route-hash=\(route);search-visible=\(searchVisible);sidebar-visible=\(sidebarVisible);sidebar-populated-rows=\(populatedSidebarRows);app-entry-uptime-ms=\(NativeStartupBenchmark.appEntryUptimeMS);shell-mount-uptime-ms=\(shellMountUptimeMS ?? 0);sidebar-first-row-uptime-ms=\(firstRowReadyUptimeMS ?? 0);sidebar-ten-rows-uptime-ms=\(tenRowsReadyUptimeMS ?? 0);\(NativeStartupBenchmark.stageFields(selectedChatID: selectedChatID));scope-setup-ms=\(NativeStartupBenchmark.scopeSetupDurationMS);scope-pending-count-ms=\(NativeStartupBenchmark.scopePendingCountDurationMS);samples=\(frames["sample_count"] ?? 0);average-fps=\(frames["average_fps"] ?? 0);worst-frame-ms=\(frames["worst_frame_ms"] ?? 0);jank-count=\(frames["jank_count"] ?? 0)"
     }
 }
 
