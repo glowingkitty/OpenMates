@@ -257,7 +257,7 @@ test.describe(`Agentic coding look in a ${LOCATION} Project (real inference, dev
 	test.describe.configure({ mode: 'serial', retries: 0 });
 	test.beforeAll(() => { requireDirectDevRealInference(); });
 
-	test.afterEach(async (_fixtures: unknown, testInfo: TestInfo) => {
+	test.afterEach(async ({ page: _page }: { page: Page }, testInfo: TestInfo) => {
 		await testInfo.attach('ws-frames', { path: await saveText(testInfo, 'ws-frames.txt', wsFrames.join('\n')), contentType: 'text/plain' });
 	});
 
