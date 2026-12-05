@@ -1432,6 +1432,7 @@
         "real-inference-project-layered-focus.spec.ts",
         "real-inference-project-embed-follow-up.spec.ts",
         "real-inference-agentic-coding-look.spec.ts",
+        "real-inference-agentic-coding-look-machine.spec.ts",
         "real-inference-warm-project-edit.spec.ts",
         "real-inference-safety-suspension.spec.ts",
         "real-inference-slides-focus-modes.spec.ts",

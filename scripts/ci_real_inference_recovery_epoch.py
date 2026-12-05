@@ -18,6 +18,7 @@ REAL_INFERENCE_RECOVERY_SPECS = CODEX_REAL_INFERENCE_SPECS | {
     "real-inference-warm-project-edit.spec.ts",
     # The coding-look recording sends from a chat with an explicit Project focus too.
     "real-inference-agentic-coding-look.spec.ts",
+    "real-inference-agentic-coding-look-machine.spec.ts",
     CODEX_WEB_VOICE_SPEC,
 }
 FIXTURE_FLAG = "OPENMATES_CI_REAL_INFERENCE_RECOVERY_FIXTURE"
