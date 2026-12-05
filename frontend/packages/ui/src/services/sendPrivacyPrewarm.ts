@@ -35,6 +35,17 @@ export function composerTextPresence(hasText: boolean): void {
   receiptSlot = { promise, timer };
 }
 
+/**
+ * Hand the receipt requested while the user typed to the focused Project send that
+ * starts now. The sender still checks it like any early receipt and requests a
+ * fresh one when it is no longer valid.
+ */
+export function claimPrewarmedReceipt(): Promise<PrivacySendReceipt | null> | null {
+  const slot = receiptSlot;
+  discardReceipt();
+  return slot?.promise ?? null;
+}
+
 /** One-use: the prewarmed receipt if Rust accepts it now, else null (caller requests a fresh one). */
 export async function takePrewarmedReceipt(recordPhase: Phase): Promise<PrivacySendReceipt | null> {
   const slot = receiptSlot;

@@ -7,6 +7,7 @@ import { getWorkspaceCacheIdentity } from './workspaceQueryCache';
 import { listFreshProjectsForSend, preparePersonalProjectInventory, type PreparedPersonalProjectInventory } from './projectService';
 import { PROJECT_RUST_CORE } from './projectState/decide';
 import type { PrivacySendReceipt } from './preparedPrivacyForSend';
+import { claimPrewarmedReceipt } from './sendPrivacyPrewarm';
 
 type ProjectRows = Awaited<ReturnType<typeof listFreshProjectsForSend>>;
 type Scope = { workspace: string; teamEpoch: number };
@@ -49,15 +50,15 @@ export function beginFreshProjectRoutingForSend(input: {
       ...scope, kind: 'inventory', chatId: input.chatId, draftChatId: input.draftChatId, prepared: null,
     };
     pending.set(input.messageId, entry);
-    input.recordPhase('project_privacy_prepare_begin');
-    entry.privacy = import('./preparedPrivacyForSend').then(({ beginPersonalPrivacyForFocusedSend }) =>
-      beginPersonalPrivacyForFocusedSend(),
-    ).then((receipt) => {
-      input.recordPhase(receipt ? 'project_privacy_prepare_ready' : 'project_privacy_prepare_unavailable');
-      return receipt;
-    });
-    // The sender receives any refusal for this exact message if it still sends.
-    void entry.privacy.catch(() => undefined);
+    // The receipt requested while the user typed serves this send; the sender
+    // checks it like any early receipt and requests a fresh one when it is no
+    // longer valid. A second click-time request would only queue behind it on
+    // the same socket.
+    const prewarmed = claimPrewarmedReceipt();
+    input.recordPhase(prewarmed ? 'project_privacy_prepare_prewarmed' : 'project_privacy_prepare_begin');
+    entry.privacy = observeClickPrivacy(prewarmed ?? import('./preparedPrivacyForSend').then(
+      ({ beginPersonalPrivacyForFocusedSend }) => beginPersonalPrivacyForFocusedSend(),
+    ), input.recordPhase);
     input.recordPhase('project_inventory_prepare_begin');
     void preparePersonalProjectInventory(input.chatId).then((prepared) => {
       entry.prepared = prepared;
@@ -78,6 +79,18 @@ export function beginFreshProjectRoutingForSend(input: {
   void promise.catch(() => undefined);
   pending.set(input.messageId, { ...scope, kind: 'routing', chatId: input.chatId,
     draftChatId: input.draftChatId, promise });
+}
+
+function observeClickPrivacy(
+  receipt: Promise<PrivacySendReceipt | null>, recordPhase: (phase: string) => void,
+): Promise<PrivacySendReceipt | null> {
+  const privacy = receipt.then((ready) => {
+    recordPhase(ready ? 'project_privacy_prepare_ready' : 'project_privacy_prepare_unavailable');
+    return ready;
+  });
+  // The sender receives any refusal for this exact message if it still sends.
+  void privacy.catch(() => undefined);
+  return privacy;
 }
 
 function reserve<K extends Entry['kind']>(chatId: string, messageId: string, kind: K):

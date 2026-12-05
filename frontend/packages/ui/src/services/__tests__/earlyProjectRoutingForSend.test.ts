@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => {
   const scope = { workspace: 'account-a|personal', teamId: null as string | null,
     teamEpoch: 1, authenticated: true };
   return { scope, read: vi.fn(), prepare: vi.fn(), phases: vi.fn(),
-    beginPrivacy: vi.fn(), store: <T>(read: () => T) => ({ subscribe(run: (value: T) => void) {
+    beginPrivacy: vi.fn(), claimPrewarmed: vi.fn(), store: <T>(read: () => T) => ({ subscribe(run: (value: T) => void) {
       run(read()); return () => undefined;
     } }),
   };
@@ -20,6 +20,7 @@ vi.mock('../projectService', () => ({
 }));
 vi.mock('../projectState/decide', () => ({ PROJECT_RUST_CORE: true }));
 vi.mock('../preparedPrivacyForSend', () => ({ beginPersonalPrivacyForFocusedSend: mocks.beginPrivacy }));
+vi.mock('../sendPrivacyPrewarm', () => ({ claimPrewarmedReceipt: mocks.claimPrewarmed }));
 
 import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend,
   reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from '../earlyProjectRoutingForSend';
@@ -44,6 +45,7 @@ describe('click-time fresh Project read', () => {
     mocks.read.mockReset();
     mocks.prepare.mockReset();
     mocks.beginPrivacy.mockReset().mockResolvedValue(null);
+    mocks.claimPrewarmed.mockReset().mockReturnValue(null);
     mocks.phases.mockReset();
   });
 
@@ -124,6 +126,25 @@ describe('click-time fresh Project read', () => {
     mocks.scope.teamEpoch += 1;
     expect(takeEarlyProjectPrivacy(input.chatId, input.messageId)).toBeUndefined();
     expect(reservePreparedProjectInventory(input.chatId, input.messageId)?.take()).toBeNull();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.memories.active-access
+  it('hands the receipt requested while typing to the send instead of requesting another', async () => {
+    const receipt = { turnId: 'typed-turn' };
+    mocks.claimPrewarmed.mockReturnValue(Promise.resolve(receipt));
+    mocks.prepare.mockResolvedValue({ revision: 'r1' });
+    beginFreshProjectRoutingForSend({ ...input, focused: true });
+    expect(mocks.claimPrewarmed).toHaveBeenCalledOnce();
+    expect(mocks.beginPrivacy).not.toHaveBeenCalled();
+    expect(mocks.phases).toHaveBeenCalledWith('project_privacy_prepare_prewarmed');
+    await expect(takeEarlyProjectPrivacy(input.chatId, input.messageId)).resolves.toBe(receipt);
+    expect(mocks.phases).toHaveBeenCalledWith('project_privacy_prepare_ready');
+
+    // Without a typed receipt the click starts the one-use check as before.
+    mocks.claimPrewarmed.mockReturnValue(null);
+    beginFreshProjectRoutingForSend({ ...input, focused: true });
+    await expect(takeEarlyProjectPrivacy(input.chatId, input.messageId)).resolves.toBeNull();
+    expect(mocks.beginPrivacy).toHaveBeenCalledOnce();
   });
 
   // contract-test: supporting surface=gui.web assertions=projects.memories.active-access
