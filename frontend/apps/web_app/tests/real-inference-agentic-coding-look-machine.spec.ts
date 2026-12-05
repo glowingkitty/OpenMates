@@ -13,14 +13,15 @@ export {};
  * assertions are the cloud spec's (helpers/agentic-coding-look.ts): Project focus activation,
  * live code cards in one row, diff cards of the real file, the folder card above 5 files, no
  * Project file tool entries, fullscreen with "Open in Project", and the final Project link.
- * Commands the turn runs on the machine are approved in the chat like the user would.
+ * Commands the turn runs on the machine are approved in the chat like the user would. They run in
+ * the host's command sandbox (Seatbelt on a Mac; bubblewrap on this Linux runner, set up first).
  * The Project, its chats and the folder are removed at the end.
  *
  * Run: ci_coordinator.py submit --mode e2e --spec real-inference-agentic-coding-look-machine.spec.ts
  */
 
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -138,6 +139,28 @@ Open \`index.html\` through a local server (for example \`npx serve .\`). Run th
 `,
 };
 
+/** bubblewrap's flags as the source host probes them (source_host/command_sandbox.rs). */
+const BWRAP_PROBE = ['--unshare-all', '--unshare-user', '--disable-userns', '--assert-userns-disabled', '--die-with-parent',
+	'--new-session', '--cap-drop', 'ALL', '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev', '--', '/bin/true'];
+const USERNS_RESTRICTION = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns';
+
+/**
+ * A user's machine runs the assistant's commands in a sandbox; without one the host does not offer
+ * commands and the assistant cannot run the tests it wrote. The disposable CI runner gets the
+ * rootless bubblewrap tier: the package, and Ubuntu's unprivileged user namespace restriction lifted.
+ */
+function ensureCommandSandbox(): void {
+	if (process.platform !== 'linux') return;
+	if (!existsSync('/usr/bin/bwrap')) {
+		execFileSync('sudo', ['-n', 'apt-get', 'update', '-qq'], { stdio: 'inherit', timeout: 180_000 });
+		execFileSync('sudo', ['-n', 'apt-get', 'install', '-y', '-qq', 'bubblewrap'], { stdio: 'inherit', timeout: 180_000 });
+	}
+	if (existsSync(USERNS_RESTRICTION) && readFileSync(USERNS_RESTRICTION, 'utf8').trim() === '1') {
+		execFileSync('sudo', ['-n', 'sysctl', '-w', 'kernel.apparmor_restrict_unprivileged_userns=0'], { stdio: 'inherit' });
+	}
+	execFileSync('/usr/bin/bwrap', BWRAP_PROBE, { stdio: 'inherit', timeout: 30_000 });
+}
+
 /** Connects the folder as a new Project and resolves once the CLI reports the connection. */
 async function connectMachine(apiUrl: string, cliHome: string, folder: string) {
 	const [command, args] = cliSpawnArgs(['remote-access', '--path', folder, '--project', 'new', '--personal',
@@ -190,6 +213,7 @@ test('agentic coding in a machine-folder Project: live code cards in one row, di
 		}
 		// Pairing the CLI also signs this browser in.
 		await loginWorkflowCliViaPair(page, apiUrl, cliHome, 'AGENTIC_CODING_LOOK_MACHINE');
+		ensureCommandSandbox();
 		host = await connectMachine(apiUrl, cliHome, folder);
 		const listed = await runWorkflowCliJson(apiUrl, cliHome, ['projects', 'list', '--personal'], 'list Projects');
 		const projects: { project_id: string; name: string }[] = Array.isArray(listed) ? listed : listed.projects;

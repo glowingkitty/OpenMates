@@ -101,7 +101,7 @@ export class LookRun {
 		const { page } = this;
 		await waitForAssistantMessage(page, { timeout: TURN_TIMEOUT });
 		const busy = page.locator('[data-testid="stop-processing-button"]:visible, [data-testid="typing-indicator"]:visible');
-		const observed: StreamObservation = { liveCards: 0, maxCards: 0, rowViolations: [], folderCardWhileStreaming: false };
+		const observed: StreamObservation = { liveCards: 0, maxCards: 0, diffCards: 0, rowViolations: [], folderCardWhileStreaming: false };
 		let idleSince = 0;
 		let shotTaken = false;
 		await expect.poll(async () => {
@@ -112,6 +112,7 @@ export class LookRun {
 			const cards = codeCards(reply);
 			const count = await cards.count();
 			observed.maxCards = Math.max(observed.maxCards, count);
+			observed.diffCards = Math.max(observed.diffCards, await reply.getByTestId('code-preview-diff').count());
 			observed.liveCards = Math.max(observed.liveCards, await cards.and(page.locator('[data-status="processing"]')).count());
 			if (count >= 2 && await busy.count() > 0) {
 				const tops: number[] = [];
@@ -174,27 +175,39 @@ export class LookRun {
 		await expectNoFileToolEntries(reply);
 		expect(await currentProjectId(page, apiUrl, chatId), 'the request focused the workout Project').toBe(projectId);
 
-		// Edits are diff cards showing the real file around the change.
-		const diffs = reply.getByTestId('code-preview-diff');
-		await expect(diffs.first(), 'edits show as diff cards').toBeVisible();
-		await expect(diffs.first().locator('[data-kind="added"]').first()).toBeVisible();
-		for (const text of await diffs.allInnerTexts()) {
-			expect(text, 'diff cards show no raw hunk header').not.toMatch(/^@@/m);
-			expect(text, 'diff cards show no raw file header').not.toMatch(/^\+\+\+/m);
-		}
-
 		const folderCard = reply.getByTestId('chat-project-folder-card');
-		const files = Math.max(observed.maxCards, await codeCards(reply).count()
-			+ await folderCard.getByTestId('chat-project-folder-card-file').count());
+		const folderFiles = folderCard.getByTestId('chat-project-folder-card-file');
+		const files = Math.max(observed.maxCards, await codeCards(reply).count() + await folderFiles.count());
 		if (files > FOLDER_CARD_THRESHOLD) {
 			await expect(folderCard, 'more than 5 files collapse into the folder card').toBeVisible();
-			await expect(folderCard.getByTestId('chat-project-folder-card-file').first()).toBeVisible();
+			await expect(folderFiles.first()).toBeVisible();
 		}
 		await reply.scrollIntoViewIfNeeded();
 		await this.shot('finished-reply');
 
-		const folderFiles = folderCard.getByTestId('chat-project-folder-card-file');
-		const card = (await folderFiles.count()) > 0 ? folderFiles.first() : codeCards(reply).first();
+		// Edits are diff cards showing the real file around the change: in the reply, or, once the
+		// folder card holds the files, in the fullscreen of a changed file.
+		const changed = folderFiles.filter({ hasText: 'changed' });
+		const inFolder = await changed.count() > 0;
+		expect(inFolder || observed.diffCards > 0, 'the edit changed an existing file').toBe(true);
+		if (inFolder) {
+			await changed.first().scrollIntoViewIfNeeded();
+			await changed.first().click();
+		}
+		const diffs = inFolder ? page.getByTestId('code-fullscreen-diff') : reply.getByTestId('code-preview-diff');
+		await expect(diffs.first(), 'edits show as the real file with the change').toBeVisible({ timeout: 30_000 });
+		await expect(diffs.first().locator('[data-kind="added"]').first()).toBeVisible();
+		for (const text of await diffs.allInnerTexts()) {
+			expect(text, 'diffs show no raw hunk header').not.toMatch(/^@@/m);
+			expect(text, 'diffs show no raw file header').not.toMatch(/^\+\+\+/m);
+		}
+		if (inFolder) {
+			await this.shot('changed-file-fullscreen');
+			await page.keyboard.press('Escape');
+			await expect(diffs.first()).toBeHidden({ timeout: 15_000 });
+		}
+
+		const card = inFolder ? folderFiles.filter({ hasText: 'new' }).first() : codeCards(reply).first();
 		await card.scrollIntoViewIfNeeded();
 		await card.click();
 		await expect(page.getByTestId('code-fullscreen-code'), 'code fullscreen').toBeVisible({ timeout: 30_000 });
@@ -224,7 +237,9 @@ export class LookRun {
 	}
 }
 
-export type StreamObservation = { liveCards: number; maxCards: number; rowViolations: string[]; folderCardWhileStreaming: boolean };
+export type StreamObservation = {
+	liveCards: number; maxCards: number; diffCards: number; rowViolations: string[]; folderCardWhileStreaming: boolean;
+};
 
 export function lastAssistant(page: Page): Locator {
 	return page.getByTestId('message-assistant').last();
