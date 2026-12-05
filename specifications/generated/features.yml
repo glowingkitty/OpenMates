@@ -17057,7 +17057,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/projectReadme.test.ts
       - backend/tests/test_project_file_references.py
       - backend/tests/test_project_focus_early_routing.py
-      unit_test_files: 45
+      unit_test_files: 46
     apple:
       status: failing
       source: tests
