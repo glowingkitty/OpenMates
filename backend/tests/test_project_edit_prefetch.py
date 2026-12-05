@@ -148,6 +148,15 @@ async def test_prefetch_omits_incomplete_result():
     assert history == [{"role": "user", "content": text}]
 
 
+@pytest.fixture(autouse=True)
+def _forget_remembered_embed_ids():
+    from backend.apps.ai.processing import project_edit_prefetch as prefetch
+
+    prefetch._REMEMBERED_EMBED_IDS.clear()
+    yield
+    prefetch._REMEMBERED_EMBED_IDS.clear()
+
+
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first,projects.focus.default-owned
 @pytest.mark.anyio
 @pytest.mark.parametrize("change", ["unchanged", "head", "activation", "broad_routing", "policy_dependency",
@@ -311,3 +320,50 @@ async def test_timing_separates_provider_wait_from_processing(monkeypatch):
     assert timing.first_output_seconds == pytest.approx(0.3)
     assert timing.waiting_seconds == pytest.approx(0.4)
     assert timing.finished_at == 1.5
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.anyio
+@pytest.mark.parametrize("remembered", ["file", "stale"])
+async def test_remembered_embed_id_only_starts_the_head_load_early(monkeypatch, remembered):
+    from backend.apps.ai.processing import project_edit_prefetch as prefetch
+    from backend.core.api.app.routes import embeds_api
+
+    focus = {"project_id": "project", "focus_id": "focus", "activation_id": "activation",
+             "instruction_revision": "settings-revision", "team_id": None}
+    text = 'Change the heading in index.html to "Meal plan".'
+    request = SimpleNamespace(
+        user_id="owner", chat_id="chat", message_id="turn", chat_has_title=True,
+        current_user_content=text, active_project_focus=focus,
+        recovery_task_id="task", recovery_preflight_id="turn", client_capabilities=["project_file_jobs"],
+        admission_context={"active_project_id": "project", "active_project_activation_id": "activation"},
+        _client_context_routing_loaded=True, project_focus_candidates=[],
+    )
+    request.model_dump = lambda *, include: {key: value for key, value in vars(request).items() if key in include}
+    monkeypatch.setattr(prefetch, "ProjectWriteAuthorizationService",
+                        lambda *_args: SimpleNamespace(get_active_focus=AsyncMock(return_value=focus)))
+    monkeypatch.setattr(prefetch, "sandbox_applies_to_project", AsyncMock(return_value=True))
+    project_api = SimpleNamespace(list_sources=AsyncMock(return_value=[]),
+                                  list_items=AsyncMock(return_value=[{"id": "link"}]))
+    loaded: list[str] = []
+
+    async def load(*, embed_id, **_kwargs):
+        loaded.append(embed_id)
+        return {"embed": {"embed_id": embed_id, "version_number": 2, "encrypted_content": "ciphertext"}}
+
+    monkeypatch.setattr(embeds_api, "build_project_embed_head", load)
+    response = {"result": {"path": "index.html", "content": "old", "embed_id": "file",
+                          "expected_base": "e" * 64, "truncated": False, "revision": 2}}
+    call = AsyncMock(side_effect=[{"scoped": True, "embed_ids": [], "search_policy_ids": []}, response])
+    service = SimpleNamespace(cache=object(), directus=SimpleNamespace(project=project_api),
+                              warm_only_client=AsyncMock(return_value=SimpleNamespace(call=call)))
+    attach = asyncio.get_running_loop().create_future()
+    attach.set_result(object())
+    key = prefetch._embed_memory_key(request, focus, "index.html")
+    prefetch._remember_embed_id(key, remembered)
+
+    staged = await prefetch.prepare_warm_named_read(request, focus, "index.html", attach, service)
+    assert staged is not None and staged.head_ids == ("file",)
+    # A stale id loads a head that is never used; the read's own id is loaded and checked.
+    assert sorted(loaded) == (["file"] if remembered == "file" else ["file", "stale"])
+    assert prefetch._REMEMBERED_EMBED_IDS[key] == "file"

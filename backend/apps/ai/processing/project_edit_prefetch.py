@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 import hashlib
 import json
 import logging
@@ -198,11 +199,34 @@ async def _warm_read_heads(request: Any, service: ProjectSandboxService, project
     ) for embed_id in ids))
 
 
+# The embed id a warm read resolved for (user, chat, binding, path), kept in
+# this worker's memory only (no content). The next warm turn starts loading
+# that file's sealed head alongside the VM read; the head is still matched to
+# the read's own embed id and revision before it is used.
+_REMEMBERED_EMBED_IDS: "OrderedDict[tuple, str]" = OrderedDict()
+_MAX_REMEMBERED_EMBED_IDS = 256
+
+
+def _embed_memory_key(request: Any, focus: dict, path: str) -> tuple | None:
+    binding = _warm_binding(focus)
+    return None if binding is None else (str(request.user_id), str(request.chat_id), binding, path)
+
+
+def _remember_embed_id(key: tuple | None, embed_id: str) -> None:
+    if key is None:
+        return
+    _REMEMBERED_EMBED_IDS[key] = embed_id
+    _REMEMBERED_EMBED_IDS.move_to_end(key)
+    while len(_REMEMBERED_EMBED_IDS) > _MAX_REMEMBERED_EMBED_IDS:
+        _REMEMBERED_EMBED_IDS.popitem(last=False)
+
+
 async def prepare_warm_named_read(
     request: Any, focus: dict, path: str, attach_task: asyncio.Task, service: ProjectSandboxService,
 ) -> WarmNamedProjectRead | None:
     """Stage an exact text read in an existing keyed VM, with no lifecycle fallback."""
     started = time.monotonic()
+    early_heads: asyncio.Future | None = None
     try:
         if closed_warm_target_path(request, focus) != path:
             return None
@@ -220,6 +244,12 @@ async def prepare_warm_named_read(
         client = await service.warm_only_client(**scope, prepared=attach) if attach is not None else None
         if client is None:
             return None
+        memory_key = _embed_memory_key(request, focus, path)
+        remembered = _REMEMBERED_EMBED_IDS.get(memory_key) if memory_key else None
+        if remembered:
+            # Matched to the read's own embed id and revision below before any use.
+            early_heads = asyncio.ensure_future(_warm_read_heads(request, service, project_id, (remembered,)))
+            early_heads.add_done_callback(lambda done: done.cancelled() or done.exception())
         plan = await client.call(
             "/v1/file-ids", {"items": items, "target_path": path, "plan_large_search": True}, timeout=3,
         )
@@ -232,7 +262,8 @@ async def prepare_warm_named_read(
             return None
         heads = None
         if pending:
-            heads = await _warm_read_heads(request, service, project_id, tuple(pending))
+            heads = (await early_heads if early_heads is not None and pending == [remembered]
+                     else await _warm_read_heads(request, service, project_id, tuple(pending)))
             synced = await client.call("/v1/sync-in", {"heads": heads, "keep_loaded": True}, timeout=4)
             if synced.get("failed"):
                 return None
@@ -246,15 +277,21 @@ async def prepare_warm_named_read(
         if not isinstance(embed_id, str) or not embed_id or (pending and pending != [embed_id]):
             return None
         ids = (embed_id,)
+        if heads is None and early_heads is not None:
+            if remembered == embed_id:
+                heads = await early_heads
         if heads is None:
             heads = await _warm_read_heads(request, service, project_id, ids)
         if (heads[0]["embed"].get("embed_id") != embed_id
                 or heads[0]["embed"].get("version_number") != result.get("revision")):
             return None
+        _remember_embed_id(memory_key, embed_id)
         return WarmNamedProjectRead(binding, attach, read, _sealed_snapshot_stamp(items), ids, _sealed_snapshot_stamp(heads))
     except (HTTPException, ProjectSandboxError, TimeoutError):
         return None
     finally:
+        if early_heads is not None and not early_heads.done():
+            early_heads.cancel()
         from backend.core.api.app.services.project_sandbox_service import log_project_edit_stage
         log_project_edit_stage(request.message_id, "warm_named_read_prepared", started)
 
