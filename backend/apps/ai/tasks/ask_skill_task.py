@@ -141,6 +141,7 @@ from backend.core.api.app.schemas.chat import AIHistoryMessage, MessageInCache
 
 
 from backend.core.api.app.utils.chat_id import is_valid_uuid
+from backend.apps.ai.tasks.typing_chat_key import begin_typing_chat_key, typing_chat_key
 
 logger = logging.getLogger(__name__)
 
@@ -3691,6 +3692,8 @@ async def _async_process_ai_skill_ask_task(
         preprocessing_result: Optional[PreprocessingResult] = None
         typing_lifecycle = EarlyTypingLifecycle(cache_service_instance, request_data, task_id)
         typing_lifecycle.started = bool(stage_one_snapshot and stage_one_snapshot.get("typing_started"))
+        typing_chat_key_read = None if typing_lifecycle.started or request_data.is_external else begin_typing_chat_key(
+            cache_service_instance, request_data.user_id, request_data.chat_id, task_id)
 
         async def time_pre_main(stage: str, operation):
             started = time.monotonic()
@@ -4386,33 +4389,10 @@ async def _async_process_ai_skill_ask_task(
                         # For NEW chats, the cache may not have the key yet (the client's
                         # sendEncryptedStoragePackage/persist_encrypted_chat_metadata Celery task
                         # may not have completed). Fall back to Directus if cache misses.
-                        encrypted_chat_key_for_typing: str | None = None
-                        try:
-                            chat_list_item = await time_pre_main("late_key_cache", cache_service_instance.get_chat_list_item_data(
-                                request_data.user_id, request_data.chat_id
-                            ))
-                            if chat_list_item and hasattr(chat_list_item, 'encrypted_chat_key'):
-                                encrypted_chat_key_for_typing = chat_list_item.encrypted_chat_key
-                                logger.debug(f"[Task ID: {task_id}] Retrieved encrypted_chat_key from cache for typing event")
-                        except Exception as e_key:
-                            logger.warning(f"[Task ID: {task_id}] Could not fetch encrypted_chat_key from cache for typing event: {e_key}")
-
-                        # Fallback: If cache miss (common for new chats), try Directus directly
-                        if not encrypted_chat_key_for_typing and is_valid_uuid(request_data.chat_id):
-                            try:
-                                ds = DirectusService()
-                                chat_data = await time_pre_main("late_key_directus", ds.get_items('chats', {
-                                    'filter[id][_eq]': request_data.chat_id,
-                                    'fields': 'encrypted_chat_key',
-                                    'limit': 1
-                                }))
-                                if chat_data and chat_data[0].get('encrypted_chat_key'):
-                                    encrypted_chat_key_for_typing = chat_data[0]['encrypted_chat_key']
-                                    logger.info(f"[Task ID: {task_id}] Retrieved encrypted_chat_key from Directus fallback for typing event")
-                                else:
-                                    logger.info(f"[Task ID: {task_id}] encrypted_chat_key not yet in Directus for chat {request_data.chat_id} (very new chat)")
-                            except Exception as e_db:
-                                logger.warning(f"[Task ID: {task_id}] Could not fetch encrypted_chat_key from Directus for typing event: {e_db}")
+                        encrypted_chat_key_for_typing = (
+                            await typing_chat_key(typing_chat_key_read, cache_service_instance, request_data.user_id,
+                                                 request_data.chat_id, task_id)
+                            if typing_chat_key_read else None)
 
                         # Build typing payload with conditional metadata (only for new chats)
                         typing_payload_data = {

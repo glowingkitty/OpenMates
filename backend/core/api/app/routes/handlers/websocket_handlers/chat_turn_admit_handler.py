@@ -101,14 +101,11 @@ async def _closed_edit_focus(
     if not isinstance(content, str) or not named_edit_path(content):
         return None
     authorization = ProjectWriteAuthorizationService(directus, cache)
-    check_inventory = isinstance(inventory_revision, str) and re.fullmatch(r"[a-f0-9]{64}", inventory_revision)
+    offered = inventory_revision if (
+        isinstance(inventory_revision, str) and re.fullmatch(r"[a-f0-9]{64}", inventory_revision)) else None
     try:
-        if check_inventory:
-            authorized = await authorization.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
-            focus = authorized[0] if authorized else None
-        else:
-            authorized = None
-            focus = await authorization.get_active_focus(user_id=user_id, chat_id=chat_id)
+        authorized = await authorization.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
+        focus = authorized[0] if authorized else None
     except (httpx.HTTPError, HTTPException, ProjectWriteAuthorizationError) as error:
         logger.info("Saved Project discovery advice unavailable (%s)", type(error).__name__)
         return None
@@ -116,24 +113,32 @@ async def _closed_edit_focus(
             or not closed_project_edit_path(content, focus)):
         return None
     advice = {key: focus[key] for key in ("project_id", "focus_id", "activation_id", "team_id")}
-    if authorized is not None:
-        projection = safe_project_focus_projection(focus)
-        try:
-            # Leave slow inventory verification to the separate request rather
-            # than holding the durable acknowledgement behind a slow read.
-            async with asyncio.timeout(.45):
-                inventory = await read_personal_focus_inventory(directus, user_id, projection, authorized[1], authorized[2])
-        except (TimeoutError, httpx.HTTPError, HTTPException, RuntimeError) as error:
-            logger.info("Saved Project inventory advice unavailable (%s)", type(error).__name__)
-            return advice
-        if inventory is not None:
-            revision = personal_focus_inventory_revision(user_id, chat_id, projection, inventory)
-            if revision == inventory_revision:
-                advice.update(active=True, inventory_revision=inventory_revision)
-            else:
-                logger.info("Personal inventory admission mismatch offered=%s current=%s parts=%s",
-                            str(inventory_revision)[:8], revision[:8],
-                            personal_focus_inventory_part_digests(projection, inventory))
+    if inventory_revision is not None and offered is None:
+        # A malformed offer is never answered with the current revision.
+        return advice
+    projection = safe_project_focus_projection(focus)
+    try:
+        # Leave slow inventory verification to the separate request rather
+        # than holding the durable acknowledgement behind a slow read.
+        async with asyncio.timeout(.45):
+            inventory = await read_personal_focus_inventory(directus, user_id, projection, authorized[1], authorized[2])
+    except (TimeoutError, httpx.HTTPError, HTTPException, RuntimeError) as error:
+        logger.info("Saved Project inventory advice unavailable (%s)", type(error).__name__)
+        return advice
+    if inventory is not None:
+        revision = personal_focus_inventory_revision(user_id, chat_id, projection, inventory)
+        if offered is None:
+            # The browser's own inventory read finished after it sent the turn.
+            # The server's current revision lets it confirm that read against
+            # this acknowledgement instead of a second verify request; it
+            # still reuses the read only when both revisions are equal.
+            advice.update(active=True, inventory_revision=revision)
+        elif revision == offered:
+            advice.update(active=True, inventory_revision=offered)
+        else:
+            logger.info("Personal inventory admission mismatch offered=%s current=%s parts=%s",
+                        offered[:8], revision[:8],
+                        personal_focus_inventory_part_digests(projection, inventory))
     return advice
 
 

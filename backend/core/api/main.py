@@ -1007,6 +1007,14 @@ async def lifespan(app: FastAPI):
     # Development only: name code that holds the single event loop.
     from backend.core.api.app.utils.event_loop_watchdog import start_dev_event_loop_watchdog
     loop_watchdog = start_dev_event_loop_watchdog()
+    # Tokenizer tables load (and on first use download) synchronously; load them
+    # in a thread now instead of on the loop during the first budgeted request.
+    from backend.shared.providers.typesafe.budget import warm_encodings
+    tokenizer_warmup = asyncio.create_task(asyncio.to_thread(warm_encodings))
+    tokenizer_warmup.add_done_callback(
+        lambda done: done.cancelled() or done.exception() is None
+        or logger.warning("Tokenizer warmup failed: %s", done.exception())
+    )
     try:
         yield  # This is where FastAPI serves requests
     finally:

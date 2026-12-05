@@ -204,7 +204,7 @@ async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
         committed = {"preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "state": "PREPARED"}
         committed["client_context_binding_ref"] = await kwargs["atomic_before_ack"](committed)
         expected = binding if include_focus else None
-        if include_focus and inventory_state == "fresh":
+        if include_focus and inventory_state in {"fresh", None}:
             expected = {**binding, "active": True, "inventory_revision": revision}
         assert committed.get("project_focus") == expected
         return committed
@@ -215,7 +215,7 @@ async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
     assert dispatch.await_args.kwargs["client_context_binding_ref"] == "server-binding"
     assert "project_focus" not in dispatch.await_args.kwargs["payload"]
     assert "prepared_project_inventory_revision" not in dispatch.await_args.kwargs["payload"]
-    if include_focus and inventory_state:
+    if include_focus:
         read_inventory.assert_awaited_once()
     else:
         read_inventory.assert_not_awaited()
