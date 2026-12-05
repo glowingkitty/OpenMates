@@ -201,6 +201,22 @@ def test_a_machine_folder_without_git_is_edited_directly_without_a_commit() -> N
 
 
 # contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.sources.chat-worktrees
+def test_a_machine_project_chat_is_told_to_run_its_tests_with_chat_approval() -> None:
+    # Look proof 5 Dec: told only about "an exact enabled read-only preset", the model said it had no
+    # preset and never ran the tests it wrote, though code-run was offered for the machine.
+    prompt = build_project_focus_prompt(
+        {"instruction": "Keep human changes."},
+        [{"source_id": "machine", "source_type": "local_folder",
+          "capabilities": ["read", "write_request", "run_command"], "status": "connected"}],
+        code_fences=True,
+    )
+    assert "target remote_source" in prompt and "npm test" in prompt
+    assert "approves each command in the chat" in prompt
+    assert "never assume approval" in prompt
+    assert "read-only preset" not in prompt
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.sources.chat-worktrees
 @pytest.mark.asyncio
 async def test_remote_fence_refuses_a_replaced_activation_before_dispatch(monkeypatch) -> None:
     from unittest.mock import AsyncMock

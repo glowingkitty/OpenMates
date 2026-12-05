@@ -659,9 +659,14 @@ def _code_fence_project_prompt(instruction: str, sources: list[dict[str, Any]] |
         "project_apply; finish once the check is green. "
     )
     commands = (
-        "Run checks on the connected machine using target remote_source with an exact enabled read-only "
-        f"preset for read-only analysis and a routine Jev verdict. {finish}"
-        "Wait for authorization when the machine requests approval. "
+        # Look proof 5 Dec: "read-only preset" alone read as "no preset, no command", so the turn
+        # never ran the tests it wrote. A command runs after the user's one-run approval in the chat
+        # (or an exact enabled preset), as the code app's run rules say.
+        "Check your change on the connected machine: after the blocks are written, run the Project's own "
+        "checks (its tests such as npm test, or its linter) as code-run commands with target remote_source "
+        "and argv. The user approves each command in the chat before it runs on the machine (an exact "
+        "enabled preset runs without asking); never assume approval, and wait while the machine requests it. "
+        f"{finish}"
         if remote else
         "Run installs, builds, tests, linters and dev servers as code-run commands (target e2b with argv) "
         "in this Project's cloud workspace. For rg, jq or a short script use code-run with target e2b, argv, "
