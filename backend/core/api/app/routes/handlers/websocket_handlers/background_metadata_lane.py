@@ -1,0 +1,73 @@
+"""Per-connection lane for client-encrypted post-processing metadata writes.
+
+A socket handles its frames one after another. The previous turn's
+post-processing metadata (follow-up suggestions, tags, summary) usually arrives
+at the moment the user sends the next message, and its durable Directus write
+takes most of a second. Read-only send preparation on the same socket (the
+privacy snapshot and the chat model preference) must not queue behind it.
+
+The lane runs those writes in the background, one after another. Only the
+frames in ``FRAMES_THAT_MAY_PASS`` are handled while a write is still running;
+every other frame first waits for the lane, so turn admission, chat metadata
+and every other chat mutation keep the exact order the client sent them in.
+A failed write closes the socket, as an inline failure did.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+
+logger = logging.getLogger(__name__)
+
+LANE_FRAMES = frozenset({"update_post_processing_metadata"})
+# Read-only (or independent per-user preference) frames that never touch chat
+# versions or chat metadata.
+FRAMES_THAT_MAY_PASS = frozenset({
+    "personal_send_context_snapshot",
+    "get_chat_model_preference",
+    "update_chat_model_preference",
+})
+
+
+class BackgroundMetadataLane:
+    """Serial background writes that later chat frames wait for."""
+
+    def __init__(self, on_failure: Callable[[BaseException], Awaitable[None]]) -> None:
+        self._tail: asyncio.Task[None] | None = None
+        self._on_failure = on_failure
+
+    def submit(self, write: Callable[[], Awaitable[None]]) -> None:
+        previous = self._tail
+
+        async def run() -> None:
+            if previous is not None:
+                await previous
+            await write()
+
+        task = asyncio.ensure_future(run())
+        task.add_done_callback(self._report)
+        self._tail = task
+
+    def _report(self, task: asyncio.Task[None]) -> None:
+        if task.cancelled() or task.exception() is None:
+            return
+        # A chained task re-raises its predecessor's failure; close once.
+        if task is not self._tail:
+            return
+        error = task.exception()
+        logger.error("Background post-processing metadata write failed: %s", error, exc_info=error)
+        asyncio.ensure_future(self._on_failure(error))
+
+    async def before(self, message_type: str | None) -> None:
+        """Wait for pending writes unless this frame may pass them."""
+        if self._tail is None or message_type in FRAMES_THAT_MAY_PASS or message_type in LANE_FRAMES:
+            return
+        tail = self._tail
+        if not tail.done():
+            await asyncio.shield(tail)
+        if self._tail is tail:
+            self._tail = None
+        if tail.exception() is not None:
+            raise tail.exception()

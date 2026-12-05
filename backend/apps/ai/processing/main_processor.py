@@ -759,6 +759,11 @@ async def _load_main_agentic_context(
             current_chat_id=request.chat_id, request=request.current_user_content or "",
             model_id=decision_model, secrets_manager=secrets_manager,
         )
+        # A sticky warm follow-up reuses this pick instead of another selection call.
+        from backend.apps.ai.processing import warm_edit_safety
+        warm_edit_safety.remember_related(
+            request, [{"id": item.id, "kind": item.kind, "revision": item.revision} for item in selected],
+        )
         return [item.as_context() for item in selected]
     initial_binding = await timed("initial_binding", agentic_context.fresh_project(request, directus, cache))
     if (initial and getattr(preprocessing, "context_fast_path", False)

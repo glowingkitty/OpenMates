@@ -6587,8 +6587,9 @@
         }
         const selectionChatId = currentChatId;
         const selectionGeneration = modelSelectionRestoreGeneration;
-        modelSelectionReady = false;
-        modelSelectionSettled = (async () => {
+        // The user's choice is known now and is already the composer selection, so
+        // a send may use it while the encrypted preference saves. Only a restore
+        // (value unknown until read) holds the send, through modelSelectionSettled.
         try {
             const persistedSelection = await chatModelSelectionService.select({
                 userId,
@@ -6610,18 +6611,7 @@
             ) return;
             console.error('[MessageInput] Failed to persist chat model selection:', error);
             notificationStore.error($text('enter_message.model_selector.save_failed'));
-        } finally {
-            if (
-                selectionGeneration === modelSelectionRestoreGeneration &&
-                $userProfile.user_id === userId &&
-                currentChatId === selectionChatId
-            ) {
-                modelSelectionReady = true;
-            }
         }
-        return true;
-        })();
-        await modelSelectionSettled;
     }
 
     function handleModelSelect(event: CustomEvent<{ selection: string }>): void {

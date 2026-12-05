@@ -93,3 +93,17 @@ async def test_allowed_verdict_applies_this_turns_wellbeing(monkeypatch):
     assert reply is None
     assert instruction == "Be gentle."
     assert results.wellbeing_scores == {"distress": 0.8}
+
+
+def test_related_work_pick_carries_to_the_next_sticky_turn_of_the_same_activation():
+    request = _request()
+    warm_edit_safety.remember(request, None, {"category": "coding", "relevant_related_work": None})
+    warm_edit_safety.remember_related(request, [{"id": "t1", "kind": "task", "revision": "r1", "extra": "x"}])
+    assert warm_edit_safety.recall(_request("m2"), None)["relevant_related_work"] == [
+        {"id": "t1", "kind": "task", "revision": "r1"}]
+    # The next turn's fresh decision has no related-work pick; the kept one survives.
+    warm_edit_safety.remember(_request("m2"), None, {"category": "coding", "relevant_related_work": None})
+    assert warm_edit_safety.recall(_request("m3"), None)["relevant_related_work"][0]["id"] == "t1"
+    # Another activation never receives it.
+    warm_edit_safety.remember_related(_request("m4", activation="act-2"), [])
+    assert warm_edit_safety.recall(_request("m5"), None)["relevant_related_work"][0]["id"] == "t1"

@@ -215,6 +215,7 @@ from .handlers.websocket_handlers.chat_compression_checkpoint_handler import (
     handle_store_chat_compression_checkpoint,
 )
 from .handlers.websocket_handlers.chat_model_preference_handler import handle_chat_model_preference
+from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane, LANE_FRAMES
 
 logger = logging.getLogger(__name__)
 _workflow_metadata_warmup_tasks: set[asyncio.Task] = set()
@@ -3796,6 +3797,12 @@ async def websocket_endpoint(
     personal_snapshot_used = False
     personal_privacy_socket_state = PersonalPrivacySocketState()
     active_context_lane: ContextAdmissionLane | None = None
+
+    async def close_after_metadata_failure(_error: BaseException) -> None:
+        if websocket.application_state == WebSocketState.CONNECTED:
+            await websocket.close(code=status.WS_1011_INTERNAL_ERROR, reason="Internal server error")
+
+    metadata_lane = BackgroundMetadataLane(close_after_metadata_failure)
     try:
         while True:
             if active_context_lane is None:
@@ -3827,7 +3834,24 @@ async def websocket_endpoint(
 
             message_type = data.get("type")
             payload = data.get("payload", {})
-            if message_type in {"chat_turn_admit", "chat_turn_context_ready"}:
+            await metadata_lane.before(message_type)
+            if message_type in LANE_FRAMES:
+                # Off the receive loop so this socket's next send preparation
+                # never queues behind the previous turn's durable write.
+                lane_payload = payload
+                metadata_lane.submit(lambda: handle_post_processing_metadata(
+                    websocket=websocket,
+                    manager=manager,
+                    cache_service=cache_service,
+                    directus_service=directus_service,
+                    encryption_service=encryption_service,
+                    user_id=user_id,
+                    user_id_hash=user_id_hash,
+                    device_fingerprint_hash=device_fingerprint_hash,
+                    payload=lane_payload,
+                    user_otel_attrs=user_otel_attrs,
+                ))
+            elif message_type in {"chat_turn_admit", "chat_turn_context_ready"}:
                 logger.info("Chat turn frame stage=session_refresh type=%s ms=%.1f", message_type,
                             (time.perf_counter() - frame_received_at) * 1000)
             if presence_legacy_apple and message_type != "native_client_lifecycle":
@@ -5056,22 +5080,6 @@ async def websocket_endpoint(
                     device_fingerprint_hash=device_fingerprint_hash,
                     payload=payload,
                     operation="update",
-                    user_otel_attrs=user_otel_attrs,
-                )
-
-            elif message_type == "update_post_processing_metadata":
-                # Handle client-encrypted post-processing metadata sync to Directus
-                # Client sends encrypted suggestions, summary, and tags after receiving plaintext
-                await handle_post_processing_metadata(
-                    websocket=websocket,
-                    manager=manager,
-                    cache_service=cache_service,
-                    directus_service=directus_service,
-                    encryption_service=encryption_service,
-                    user_id=user_id,
-                    user_id_hash=user_id_hash,
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
                     user_otel_attrs=user_otel_attrs,
                 )
 

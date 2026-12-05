@@ -105540,7 +105540,7 @@ assertions:
       surface: cli
     - &id13201
       path: frontend/apps/web_app/tests/personal-account-model-loading.spec.ts
-      line: 217
+      line: 228
       name: failed post-admission Project discovery reports the exact turn without
         starting a Mate
       surface: gui.web
@@ -107311,7 +107311,7 @@ assertions:
       surface: gui.web
     - &id13795
       path: frontend/apps/web_app/tests/personal-account-model-loading.spec.ts
-      line: 217
+      line: 228
       name: failed post-admission Project discovery reports the exact turn without
         starting a Mate
       surface: gui.web
@@ -152550,7 +152550,7 @@ assertions:
       surface: gui.web
     - &id19320
       path: frontend/apps/web_app/tests/personal-account-model-loading.spec.ts
-      line: 217
+      line: 228
       name: failed post-admission Project discovery reports the exact turn without
         starting a Mate
       surface: gui.web

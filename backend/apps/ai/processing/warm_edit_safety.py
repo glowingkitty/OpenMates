@@ -77,10 +77,31 @@ def remember(request_data: Any, model_override: str | None, arguments: dict[str,
     stored = copy.deepcopy(arguments)
     # Wellbeing is assessed per turn from the turn's own verdict, never carried over.
     stored.pop("wellbeing_scores", None)
+    previous = _sticky.get(key)
+    if (stored.get("relevant_related_work") is None and previous is not None
+            and previous.identity == identity):
+        # A warm decision has no Stage-one related-work pick; keep the one main made.
+        stored["relevant_related_work"] = previous.arguments.get("relevant_related_work")
     _sticky[key] = _StickyDecision(identity, stored, time.monotonic())
     _sticky.move_to_end(key)
     while len(_sticky) > _MAX_STICKY_DECISIONS:
         _sticky.popitem(last=False)
+
+
+def remember_related(request_data: Any, selected: list[dict[str, Any]]) -> None:
+    """Keep main's related-work pick (identity and revision only) for the next sticky turn.
+
+    Main revalidates each item against its current revision before use, so a
+    changed or removed source is dropped rather than reused.
+    """
+    key = (str(request_data.user_id), str(request_data.chat_id))
+    record = _sticky.get(key)
+    identity = _identity(request_data, None)
+    if record is None or identity is None or record.identity[:4] != identity[:4]:
+        return
+    record.arguments["relevant_related_work"] = [
+        {"id": row["id"], "kind": row["kind"], "revision": row["revision"]} for row in selected
+    ]
 
 
 def forget(request_data: Any) -> None:
