@@ -191,15 +191,20 @@ def requests_project_ocr(text: str | None) -> bool:
 
 
 def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
-    """`code-run` when a connected source of the focused Project may run commands.
+    """`code-run` for a focused Project whose chat is told to run its checks.
 
     Machine-folder Project chats are told to check a change before committing it;
     without this the preprocessor's shortlist often leaves the command tool out.
-    Each command still waits for approval on the machine.
+    Each command still waits for approval on the machine. A cloud Project (no
+    machine takes writes) is told to run installs and tests in its cloud
+    workspace, so it gets the command tool too (look proof 5 Dec: "this session
+    has no test runner").
     """
     for source in sources or []:
         if source.get("status") == "connected" and "run_command" in (source.get("capabilities") or []):
             return {"code-run"}
+    if default_operation_source_id(sources or [], "write_request") is None:
+        return {"code-run"}
     return set()
 
 
@@ -653,8 +658,8 @@ def _code_fence_project_prompt(instruction: str, sources: list[dict[str, Any]] |
         "blocks of every file a command needs before you call code-run, in that same response. A block you "
         "write only after your last command or in your final answer is never run or tested. To change an existing file, read it, then write a ```diff:<its Project path> block with a unified "
         "diff of the change (for example ```diff:web-app/src/App.tsx). Include only the changed hunks and their "
-        "context. Before your first diff, read every file you will change, all in one response (one read call per "
-        "file, side by side); copy context and removed lines exactly from what you read. A diff of a file you did "
+        "context. Before your first diff, read every file you will change in ONE project_read_text call that lists "
+        "them all in `paths`; copy context and removed lines exactly from what you read. A diff of a file you did "
         "not read in this turn does not match it and is not applied. Put each file in its own block, never repeat a file you already wrote, and never wrap "
         "several files in one block. New runnable web applications go in web-app/ unless Project creation named "
         "another subfolder; never emit an application_preview block, the code blocks are the application. "

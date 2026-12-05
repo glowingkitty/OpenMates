@@ -231,7 +231,7 @@ async function deleteOwnedData(page: Page): Promise<string[]> {
 			await deleted.catch(() => failures.push(`project ${ownedProjectId}`));
 		} else {
 			// The Project overview has no delete control: send the same request the header's button sends.
-			const response = await page.request.delete(`${API_BASE_URL}/v1/projects/${encodeURIComponent(ownedProjectId)}`)
+			const response = await page.request.delete(`${API_BASE_URL}/v1/projects/${encodeURIComponent(ownedProjectId)}?confirmation_project_id=${encodeURIComponent(ownedProjectId)}`)
 				.catch(() => null);
 			if (!response?.ok()) failures.push(`project ${ownedProjectId}`);
 		}

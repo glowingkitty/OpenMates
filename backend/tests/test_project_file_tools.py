@@ -130,4 +130,6 @@ def test_a_connected_machine_source_that_runs_commands_offers_code_run() -> None
     # Offline machines or sources without the command capability add nothing.
     assert project_command_skills([{**machine, "status": "offline"}]) == set()
     assert project_command_skills([{**machine, "capabilities": ["read", "write_request"]}]) == set()
-    assert project_command_skills(None) == set()
+    # A cloud Project (no machine takes its writes) runs its checks in the cloud workspace.
+    assert project_command_skills(None) == {"code-run"}
+    assert project_command_skills([]) == {"code-run"}
