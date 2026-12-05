@@ -927,6 +927,9 @@ jobs:
           OPENMATES_REAL_MISTRAL_AI_API_KEY: ${{ secrets.OPENMATES_REAL_MISTRAL_AI_API_KEY }}
           OPENMATES_REAL_BRAVE_API_KEY: ${{ secrets.OPENMATES_REAL_BRAVE_API_KEY }}
           OPENMATES_REAL_TYPESAFE_API_KEY: ${{ secrets.OPENMATES_REAL_TYPESAFE_API_KEY }}
+          OPENMATES_REAL_ANTHROPIC_API_KEY: ${{ secrets.OPENMATES_REAL_ANTHROPIC_API_KEY }}
+          OPENMATES_REAL_E2B_API_KEY: ${{ secrets.OPENMATES_REAL_E2B_API_KEY }}
+          OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE: ${{ secrets.OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE }}
         run: |
           python3 ../tooling/scripts/ci_environment.py start
           python3 ../tooling/scripts/ci_environment.py verify

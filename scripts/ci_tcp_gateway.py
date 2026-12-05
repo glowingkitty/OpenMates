@@ -9,6 +9,7 @@ See docs/architecture/isolated-github-tests.md.
 
 import os
 import ipaddress
+import re
 import select
 import socket
 import socketserver
@@ -26,7 +27,14 @@ REAL_INFERENCE_HOSTS: frozenset[str] = frozenset({
     "api.mistral.ai",
     "api.search.brave.com",
     "api.typesafe.ai",
+    "api.anthropic.com",
+    # E2B control plane; each Project sandbox is reached at <port>-<id>.e2b.app.
+    "api.e2b.app",
 })
+# A lane that may reach the E2B control plane may also reach the per-sandbox
+# hosts of the Project sandboxes it creates with its own key: exactly
+# "<port>-<sandbox id>.e2b.app", never another e2b.app name.
+E2B_SANDBOX_HOST = re.compile(r"[0-9]{2,5}-[a-z0-9]{8,40}\.e2b\.app")
 CODEX_REAL_INFERENCE_HOSTS: frozenset[str] = frozenset({
     "api.inceptionlabs.ai",
     "api.typesafe.ai",
@@ -57,7 +65,8 @@ def public_provider_target(line: bytes, allowed: frozenset[str] | None = None) -
     if len(parts) != 3 or parts[0] != "CONNECT" or parts[2] != "HTTP/1.1":
         raise ValueError("Only HTTPS CONNECT is supported")
     host, separator, port = parts[1].rpartition(":")
-    if separator != ":" or port != "443" or host not in allowed:
+    sandbox_host = "api.e2b.app" in allowed and E2B_SANDBOX_HOST.fullmatch(host) is not None
+    if separator != ":" or port != "443" or (host not in allowed and not sandbox_host):
         raise ValueError("Provider destination is not approved")
     return host
 

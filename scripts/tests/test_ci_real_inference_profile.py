@@ -199,6 +199,29 @@ def test_codex_start_fails_closed_without_both_narrow_keys_and_the_right_profile
         validate_real_inference_start(profile, source, TRUSTED_REAL_SPECS)
 
 
+def test_the_generic_lane_reaches_anthropic_and_only_its_own_e2b_sandboxes() -> None:
+    allowed = gateway.REAL_INFERENCE_HOSTS
+    for host in ("api.anthropic.com", "api.e2b.app", "8080-i3k2examplesandbox.e2b.app"):
+        assert gateway.public_provider_target(f"CONNECT {host}:443 HTTP/1.1\r\n".encode(), allowed) == host
+    for host in ("e2b.app", "docs.e2b.app", "8080-i3k2example.e2b.app.example.org",
+                 "x8080-i3k2examplesandbox.e2b.app", "8080-I3K2EXAMPLE.e2b.app"):
+        with pytest.raises(ValueError, match="destination is not approved"):
+            gateway.public_provider_target(f"CONNECT {host}:443 HTTP/1.1\r\n".encode(), allowed)
+    # Lanes without the E2B control plane never reach a sandbox host.
+    for lane in (gateway.CODEX_REAL_INFERENCE_HOSTS, gateway.CODEX_WEB_VOICE_HOSTS, gateway.PUBLIC_PROVIDER_HOSTS):
+        with pytest.raises(ValueError, match="destination is not approved"):
+            gateway.public_provider_target(b"CONNECT 8080-i3k2examplesandbox.e2b.app:443 HTTP/1.1\r\n", lane)
+
+
+def test_sandbox_services_get_the_template_by_name_never_a_value() -> None:
+    services = compose_profile("a" * 40, real_inference=True)["services"]
+    for name in ("api", "core-worker", "ai-worker"):
+        assert services[name]["environment"]["E2B_PROJECT_SANDBOX_TEMPLATE"] == (
+            "${OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE:-}"
+        )
+    assert {"anthropic", "e2b"} <= set(REAL_INFERENCE_PROVIDERS)
+
+
 def test_codex_gateway_denies_google_and_other_provider_authorities():
     allowed = gateway.provider_proxy_hosts({"OPENMATES_CI_REAL_INFERENCE_PROXY": "codex"})
     assert allowed == {"api.inceptionlabs.ai", "api.typesafe.ai"}

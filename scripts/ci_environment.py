@@ -278,7 +278,14 @@ REAL_INFERENCE_PROVIDERS = {
     "brave": ("api_key", "OPENMATES_REAL_BRAVE_API_KEY"),
     # Jev decides routing and the fail-closed answer-safety check of every reply.
     "typesafe": ("api_key", "OPENMATES_REAL_TYPESAFE_API_KEY"),
+    # Anthropic direct is the first choice for test inference (Haiku/Sonnet).
+    "anthropic": ("api_key", "OPENMATES_REAL_ANTHROPIC_API_KEY"),
+    # The hosted Project agent runs its files in an E2B Project sandbox.
+    "e2b": ("api_key", "OPENMATES_REAL_E2B_API_KEY"),
 }
+# Not a credential: the E2B template id of the Project sandbox. Passed by name
+# to the services that create sandboxes, from the protected environment.
+REAL_INFERENCE_SANDBOX_TEMPLATE = "OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE"
 CODEX_REAL_INFERENCE_SPECS = frozenset({
     "real-inference-tui-chat-processing.spec.ts",
     "real-inference-tui-artifact-steering.spec.ts",
@@ -1947,6 +1954,11 @@ def compose_profile(
         for service in provider_services:
             service["environment"]["HTTPS_PROXY"] = "http://runner-gateway:3128"
             service["environment"]["OPENMATES_CI_REAL_INFERENCE"] = "1"
+            if not (codex_real_inference or codex_web_voice):
+                # Resolved from the start step by name, like the provider keys.
+                service["environment"]["E2B_PROJECT_SANDBOX_TEMPLATE"] = (
+                    "${" + REAL_INFERENCE_SANDBOX_TEMPLATE + ":-}"
+                )
         vault_init = services["vault-init"]["environment"]
         if codex_real_inference or codex_web_voice:
             vault_init["CI_CODEX_VAULT_PRESEEDED"] = "1"
