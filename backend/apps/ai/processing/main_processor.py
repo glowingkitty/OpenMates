@@ -7605,6 +7605,9 @@ async def handle_main_processing(
             start_artifact_revision(completed, [])
             artifact_fallback = True
 
+    # From here on tool calls may write: every Focus check reads Directus fresh.
+    from backend.core.api.app.services.focus_read_memo import close_pre_model_focus_reads
+    close_pre_model_focus_reads()
     previous_project_model_end: float | None = None
     confirmed_single_edit: str | None = None
     for iteration in itertools.count(start_iteration):

@@ -2951,6 +2951,11 @@ async def _async_process_ai_skill_ask_task(
                 log_prefix=f"[Task ID: {task_id}] [pdf.gate]",
             )
 
+        # Project Focus checks before the first model call reuse this request's
+        # authorized rows; the main processor closes the scope before the model loop.
+        from backend.core.api.app.services.focus_read_memo import open_pre_model_focus_reads
+        open_pre_model_focus_reads()
+
         stage_one_snapshot = await _time_setup_stage("stage_one_load", task_id, load_stage_one(
             cache=cache_service_instance, encryption=encryption_service_instance,
             request=request_data, directus=directus_service_instance, task_id=task_id, fingerprint=routing_fingerprint,
