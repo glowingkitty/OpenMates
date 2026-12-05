@@ -41,6 +41,24 @@ function handleSelect(item: string) {
   isExpanded = false;
 }`;
 
+
+const diffFileLines = Array.from({ length: 30 }, (_, i) => `const row${i + 1} = ${i + 1};`);
+diffFileLines[17] = 'const total = rows.length + 1;';
+diffFileLines[18] = 'const label = `Total: ${total}`;';
+const diffPatch = [
+  '@@ -15,8 +15,8 @@',
+  ' const row15 = 15;',
+  ' const row16 = 16;',
+  ' const row17 = 17;',
+  '-const row18 = 18;',
+  '+const total = rows.length + 1;',
+  '-const row19 = 19;',
+  '+const label = `Total: ${total}`;',
+  ' const row20 = 20;',
+  ' const row21 = 21;',
+  ' const row22 = 22;',
+].join('\n');
+
 /** Default props — shows a fullscreen code view */
 const codeData = (code: string, language: string, filename: string, lineCount: number) => ({
 	decodedContent: { code, language, filename, line_count: lineCount },
@@ -128,6 +146,21 @@ export const variants = {
 		projectFileLink: null,
 		hasPreviousEmbed: false,
 		hasNextEmbed: false
+	},
+	/** Project file edit: the full file with added lines green and removed lines red. */
+	diffFullFile: {
+		...defaultProps,
+		data: codeData(diffPatch, 'diff', 'src/report.ts', 11),
+		embedId: 'preview-diff-full-file',
+		projectFileLink: { projectId: 'preview-project', path: 'src/report.ts' },
+		diffFileText: diffFileLines.join('\n') + '\n'
+	},
+	/** Project file edit whose file cannot be loaded: the hunks in the same file-view style. */
+	diffHunksOnly: {
+		...defaultProps,
+		data: codeData(diffPatch, 'diff', 'src/report.ts', 11),
+		embedId: 'preview-diff-hunks-only',
+		projectFileLink: { projectId: 'preview-project', path: 'src/report.ts' }
 	},
 	/** Chat embed with a Project path in a Project-focused chat: shows "Open in Project". */
 	chatProjectFile: {

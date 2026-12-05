@@ -53,6 +53,22 @@ describe("groupProjectFileEmbeds", () => {
 
   // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
 
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+  it("keeps a still streaming file inside the one group node so no card stacks below it", () => {
+    const doc = docOf(7);
+    const live = doc.content![7].content![0];
+    live.attrs = { ...live.attrs!, status: "processing" };
+    const grouped = groupProjectFileEmbeds(doc);
+    const embedNodes: TipTapNode[] = [];
+    const walk = (nodes: TipTapNode[] = []) => nodes.forEach((n) => { if (n.type === "embed") embedNodes.push(n); walk(n.content); });
+    walk(grouped.content);
+    expect(embedNodes).toHaveLength(1);
+    const items = embedNodes[0].attrs?.groupedItems ?? [];
+    expect(items).toHaveLength(7);
+    expect(items[6].status).toBe("processing");
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
   it("ignores ordinary code embeds", () => {
     const doc: TipTapDoc = {
       type: "doc",

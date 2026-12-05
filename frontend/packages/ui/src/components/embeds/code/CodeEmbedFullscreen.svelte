@@ -21,6 +21,9 @@
   import 'highlight.js/styles/github-dark.css';
   // Import shared highlighting utilities (includes all language support + Svelte)
   import { highlightToLines } from './codeHighlighting';
+  import DiffFileView from './DiffFileView.svelte';
+  import { diffFileLines, diffStats, fullFileWithChanges, languageFromPath } from './diffFileView';
+  import { loadProjectFileText } from './diffProjectFile';
   import UnifiedEmbedFullscreen from '../UnifiedEmbedFullscreen.svelte';
   import { text } from '@repo/ui';
   import { downloadCodeFile } from '../../../services/zipExportService';
@@ -152,6 +155,8 @@
      * Separate from `projectId`, which turns on Project-scope editing.
      */
     projectFileLink: { projectId: string; path: string } | null;
+    /** Full file text for a diff embed when the host already has it (example chats, fixtures). */
+    diffFileText?: string | null;
   }
 
   let {
@@ -173,7 +178,8 @@
     chatId,
     projectId,
     teamId,
-    projectFileLink = null
+    projectFileLink = null,
+    diffFileText = null
   }: Props = $props();
 
   // ── Extract fields from data.decodedContent (with attrs fallback) ───────────
@@ -426,6 +432,25 @@
    */
   let highlightedLines = $derived(highlightToLines(renderCodeContent, renderLanguage));
 
+  // A Project file edit (```diff:<path>```) shows as the real file with its changes marked, never as raw diff text.
+  let isDiffEmbed = $derived(renderLanguage === 'diff' && !!renderFilename);
+  let diffFullText = $state<string | null>(null);
+  let diffLanguage = $derived(languageFromPath(renderFilename));
+  let diffViewLines = $derived(
+    isDiffEmbed ? ((diffFullText ?? diffFileText) !== null ? fullFileWithChanges((diffFullText ?? diffFileText) as string, renderCodeContent) : null) ?? diffFileLines(renderCodeContent) : []
+  );
+  $effect(() => {
+    const path = renderFilename;
+    const owner = chatId ?? sourceChatId;
+    diffFullText = null;
+    if (!isDiffEmbed || !path || !owner || data.embedData?.status === 'processing' || isExampleChat(owner)) return;
+    let active = true;
+    loadProjectFileText(owner, path)
+      .then((text) => { if (active) diffFullText = text; })
+      .catch(() => console.warn('[CodeEmbedFullscreen] Project file unavailable for the diff view'));
+    return () => { active = false; };
+  });
+
   /**
    * The line range to highlight, sourced from the global codeLineHighlightStore.
    * Set when the user clicks an embed: link with a #L42 / #L10-L20 suffix.
@@ -494,6 +519,10 @@
       ? $text('embeds.code_line_singular')
       : $text('embeds.code_line_plural');
     
+    if (isDiffEmbed) {
+      const { added, removed } = diffStats(renderCodeContent);
+      return `+${added} −${removed}`;
+    }
     const languageToShow = displayLanguage;
     return languageToShow ? `${lineCount} ${lineCountText}, ${languageToShow}` : `${lineCount} ${lineCountText}`;
   });
@@ -591,7 +620,8 @@
     skippedArtifacts?: CodeRunSkippedArtifact[];
   }
 
-  let isRunnable = $derived.by(() => isCodeRunSupported(renderLanguage, renderFilename));
+  // An edit (diff) is not a program: run the file from the Project instead.
+  let isRunnable = $derived.by(() => !isDiffEmbed && isCodeRunSupported(renderLanguage, renderFilename));
 
   const TERMINAL_RUN_STATUSES = new Set(['finished', 'failed', 'timeout', 'cancelled']);
   const CLIENT_CONTENT_REQUIRED_CODE = 'client_content_required';
@@ -1797,6 +1827,9 @@
             class:code-panel-code-run-split={codeRunOverlayActive}
             data-testid="code-source-panel"
           >
+            {#if isDiffEmbed}
+              <DiffFileView lines={diffViewLines} language={diffLanguage} scrollToChange={true} testId="code-fullscreen-diff" />
+            {:else}
             <div class="code-lines-container" role="presentation" data-testid="code-fullscreen-code" bind:this={codeLinesContainer}>
               {#each highlightedLines as lineHtml, i}
                 {@const lineNum = i + 1}
@@ -1812,6 +1845,7 @@
                 </div>
               {/each}
             </div>
+            {/if}
           </div>
 
           <!-- Preview panel keeps the existing side-by-side rendering behavior. -->

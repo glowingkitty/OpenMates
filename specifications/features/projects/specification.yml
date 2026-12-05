@@ -883,8 +883,12 @@ assertions:
     creates appears as a normal code embed inside its reply, streaming live as it is written, exactly as when a user asks
     for code in a normal chat. When the file's code block closes it is saved, before any later command of the turn runs,
     into the Project for a cloud Project, and onto the machine through the same authorized, focus-bound file job for a
-    machine Project, whose files stay on the machine. An edit of an existing file appears as the normal diff embed showing
-    only the changed part, never the whole file again, and is saved as a new revision of that file. The assistant has no
+    machine Project, whose files stay on the machine. An edit of an existing file appears as a diff card that never shows raw
+    diff text; the card previews the real file around the first change, with a few context lines, real line numbers, added
+    lines green, removed lines red, no +, - or @@ markers and the file's syntax highlighting, headed by the file name and
+    "changed", also while the edit still streams. Its fullscreen shows the whole file with the changes marked and
+    scrolled to the first change (separate hunks with a gap marker when the file cannot be loaded). The edit is saved as
+    a new revision of that file. The assistant has no
     separate create-file or update-file tool for either location; reading, listing, searching, renaming, deleting and
     committing stay tools. The reply refers to those files with the normal inline embed references instead of listing
     folder or file names as plain text. No separate "File changed" or "Project file changed" entry is shown, neither in
@@ -895,8 +899,10 @@ assertions:
 - id: projects.agentic.folder-card
   type: behavior
   must: When one reply writes more than 5 files, the files that are finished collapse into the Project folder preview
-    card, each entry marked new or changed; the file still being written stays a live code card until it is finished.
-    With 5 files or fewer every file stays its own code or diff card.
+    card, each entry marked new or changed; the file still being written stays a live code card until it is finished,
+    shown in the same horizontal scrollable row right of the folder card, never stacked below it. With 5 files or fewer
+    every file stays its own code or diff card, side by side in one horizontal scrollable row. Raw code or diff text
+    never appears outside a card.
   depends_on:
   - examples.project_agentic_coding
 - id: projects.agentic.card-opens-project-file

@@ -3,7 +3,8 @@
   Folder card of a chat reply that wrote more than five Project files (Specification
   assertion projects.agentic.folder-card). Finished files appear as a folder tree in
   the look of the Project read-reference card; a file that is still streaming stays a
-  normal live code card below the tree until it finishes.
+  live code card in the SAME horizontal, scrollable row as the folder card (folder card first,
+  never stacked below it) until it finishes.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -59,7 +60,7 @@
   });
 </script>
 
-<div class="project-folder-card" data-testid="chat-project-folder-card-wrapper">
+<div class="project-folder-card" data-testid="chat-project-folder-card-wrapper" data-folder-card-row="true">
   {#if done.length > 0}
     <div class="folder-card" data-testid="chat-project-folder-card">
       <strong data-testid="chat-project-folder-card-title">{$text('embeds.projects.folder_card.files', { values: { count: done.length } })}</strong>
@@ -98,8 +99,8 @@
 </div>
 
 <style>
-  .project-folder-card { display: flex; width: 100%; max-width: 100%; flex-direction: column; align-items: flex-start; gap: var(--spacing-4); }
-  .folder-card { display: flex; width: 100%; max-width: 480px; min-width: 0; flex-direction: column; gap: var(--spacing-3);
+  .project-folder-card { display: flex; width: 100%; max-width: 100%; flex-direction: row; flex-wrap: nowrap; align-items: flex-start; gap: var(--spacing-4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding-bottom: var(--spacing-2); }
+  .folder-card { display: flex; flex: 0 0 auto; width: min(480px, 85%); max-width: 480px; min-width: 0; flex-direction: column; gap: var(--spacing-3);
     box-sizing: border-box; padding: var(--spacing-6); border-radius: var(--radius-5); background: var(--color-grey-20); }
   strong { color: var(--color-font-primary); font-size: var(--font-size-sm); font-weight: 600; }
   .tree { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
@@ -114,5 +115,5 @@
   .tree-icon.folder { -webkit-mask: var(--icon-url-files) center / contain no-repeat; mask: var(--icon-url-files) center / contain no-repeat; }
   .state { flex: 0 0 auto; padding: 0 var(--spacing-3); border-radius: var(--radius-8); background: var(--color-grey-30); color: var(--color-font-secondary); font-size: var(--font-size-xxs, 0.7rem); font-weight: 600; line-height: 1.5; box-shadow: none; text-shadow: none; }
   .state.changed { color: var(--color-font-primary); }
-  .live { width: 100%; }
+  .live { flex: 0 0 auto; width: 300px; max-width: 85%; }
 </style>

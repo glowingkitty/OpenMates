@@ -32,6 +32,12 @@ for (const width of [1280, 390]) {
     await expect(page.getByTestId('chat-project-folder-card-file')).toHaveCount(6);
     await expect(page.getByTestId('chat-project-folder-card-live')).toHaveCount(1);
     await expect(page.getByTestId('chat-project-folder-card-title')).toHaveText('6 files');
+    const folder = await page.getByTestId('chat-project-folder-card').boundingBox();
+    const liveBox = await page.getByTestId('chat-project-folder-card-live').boundingBox();
+    expect(folder && liveBox).toBeTruthy();
+    // One horizontal row: folder card on the left, live card to its right, never below it.
+    expect(liveBox!.x).toBeGreaterThanOrEqual(folder!.x + folder!.width - 1);
+    expect(Math.abs(liveBox!.y - folder!.y)).toBeLessThan(40);
     await testInfo.attach(`project-folder-card-streaming-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
   });
 }

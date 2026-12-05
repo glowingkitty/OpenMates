@@ -1226,6 +1226,7 @@
       "specs": [
         "components/result-entry-design.spec.ts",
         "components/chat-project-folder-card.spec.ts",
+        "components/code-diff-file-view.spec.ts",
         "components/social-date-pill.spec.ts",
         "components/result-web-news-design.spec.ts",
         "components/interactive-html-visuals.spec.ts",
