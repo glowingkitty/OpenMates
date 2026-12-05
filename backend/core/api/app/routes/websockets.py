@@ -363,27 +363,27 @@ async def _fresh_personal_snapshot_authority(
     # The durable ledger is the revocation/risk fence and follows refresh-token
     # rotation of this socket's own logical session; the cache link of the live
     # member selects the owner. Neither may be replaced by the opening result.
-    lineage = await get_session_lineage_state(
-        directus_service, cache_service, session_hash,
-        user_id=user_id, allow_risk=False,
-    )
-    if lineage is None:
-        return False
-    current_hash, state = lineage
-    link = await cache_service.get(f"session:{current_hash}")
-    if canonical_session_user_id(link) != user_id:
-        return False
-    current_pair_deadline, device_profile, token_map = await asyncio.gather(
-        get_pair_deadline_hash(directus_service, cache_service, current_hash),
-        directus_service.get_user_fields_direct(
-            user_id, ["id", "connected_devices"], no_cache=True,
-        ),
+    # The device and token reads do not depend on the lineage, so they run
+    # alongside it (one Directus round trip less per send); all still gate.
+    lineage, device_profile, token_map = await asyncio.gather(
+        get_session_lineage_state(directus_service, cache_service, session_hash,
+                                  user_id=user_id, allow_risk=False),
+        directus_service.get_user_fields_direct(user_id, ["id", "connected_devices"], no_cache=True),
         cache_service.get(f"user_tokens:{user_id}"),
         return_exceptions=True,
     )
-    for result in (current_pair_deadline, device_profile, token_map):
+    for result in (lineage, device_profile, token_map):
         if isinstance(result, BaseException):
             raise result
+    if lineage is None:
+        return False
+    current_hash, state = lineage
+    link, current_pair_deadline = await asyncio.gather(
+        cache_service.get(f"session:{current_hash}"),
+        get_pair_deadline_hash(directus_service, cache_service, current_hash),
+    )
+    if canonical_session_user_id(link) != user_id:
+        return False
     if state.get("user_id") != user_id:
         return False
     if current_pair_deadline is not None and current_pair_deadline <= time.time():

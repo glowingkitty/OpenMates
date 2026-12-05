@@ -85860,7 +85860,7 @@ assertions:
       surface: rest_api
     - &id10769
       path: backend/tests/test_ws_personal_memory_snapshot.py
-      line: 266
+      line: 267
       name: test_snapshot_authority_follows_rotation_to_live_member
       surface: rest_api
     - &id10770
@@ -87293,32 +87293,32 @@ assertions:
       surface: rest_api
     - &id10928
       path: backend/tests/test_ws_personal_memory_snapshot.py
-      line: 175
+      line: 176
       name: test_snapshot_fails_closed_when_ledger_unavailable
       surface: rest_api
     - &id10929
       path: backend/tests/test_ws_personal_memory_snapshot.py
-      line: 190
+      line: 191
       name: test_second_snapshot_request_on_one_socket_never_rechecks_or_reads
       surface: rest_api
     - &id10930
       path: backend/tests/test_ws_personal_memory_snapshot.py
-      line: 205
+      line: 206
       name: test_reconnects_share_session_budget_and_reject_before_database_reads
       surface: rest_api
     - &id10931
       path: backend/tests/test_ws_personal_memory_snapshot.py
-      line: 233
+      line: 234
       name: test_unavailable_shared_limiter_fails_closed_before_database_reads
       surface: rest_api
     - &id10932
       path: backend/tests/test_ws_personal_memory_snapshot.py
-      line: 256
+      line: 257
       name: test_user_budget_spans_distinct_session_hashes
       surface: rest_api
     - &id10933
       path: backend/tests/test_ws_personal_memory_snapshot.py
-      line: 266
+      line: 267
       name: test_snapshot_authority_follows_rotation_to_live_member
       surface: rest_api
     - &id10934
@@ -88208,7 +88208,7 @@ assertions:
       surface: rest_api
     - &id11059
       path: backend/tests/test_ws_personal_memory_snapshot.py
-      line: 159
+      line: 160
       name: test_snapshot_rejects_malformed_or_team_scoped_request_before_auth
       surface: rest_api
     - &id11060
