@@ -54,14 +54,14 @@ const { requireRealInference } = require('./helpers/real-inference-guard');
 const { baseUrl: BASE_URL, apiUrl: API_BASE_URL } = resolveProofTarget();
 const TURN_TIMEOUT = 900_000;
 /**
- * Model order (owner, 30 Nov): Gemini by default; Mercury 3 when Gemini is capped
- * (OPENMATES_PROOF_PROMO_MODEL_QUERY=mercury-3 OPENMATES_PROOF_PROMO_MODEL_NAME="Mercury 3"); then another
- * cheap model. Never a Claude model for this proof.
- * The OPENMATES_PROOF_ prefix is what the proof harness passes into the E2B sandbox.
+ * Model order (owner, 5 Dec, replaces the 30 Nov Gemini-only rule): Anthropic Haiku direct
+ * first, Gemini as lane-wide fallback, chosen by helpers/real-inference-model.ts.
+ * OPENMATES_PROOF_PROMO_MODEL_QUERY/_NAME still pin one model on purpose (e.g. Mercury 3).
  */
-const MODEL_QUERY = process.env.OPENMATES_PROOF_PROMO_MODEL_QUERY || 'gemini-3.8-flash';
-const MODEL_NAME = process.env.OPENMATES_PROOF_PROMO_MODEL_NAME || 'Gemini 3.8 Flash';
-if (/claude/i.test(`${MODEL_QUERY} ${MODEL_NAME}`)) throw new Error('Proofs never run on a Claude model (owner, 30 Nov)');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const LANE_MODEL = realInferenceModel();
+const MODEL_QUERY = process.env.OPENMATES_PROOF_PROMO_MODEL_QUERY || LANE_MODEL.query;
+const MODEL_NAME = process.env.OPENMATES_PROOF_PROMO_MODEL_NAME || LANE_MODEL.displayName;
 /** The models that answered, in order, written to promo-models.json for the storyboard. */
 const answeredBy: string[] = [];
 const SIZE = { width: 1920, height: 1080 };

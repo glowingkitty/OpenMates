@@ -41266,7 +41266,7 @@ assertions:
       surface: gui.apple
     - &id5232
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 452
+      line: 455
       name: 'laptop: a new chat in the Project writes a Specification with Checks
         and a Plan'
       surface: gui.web
@@ -41738,7 +41738,7 @@ assertions:
     direct_tests:
     - &id5242
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 298
+      line: 301
       name: 'laptop: recipe app, commands, recorded test, commit, preview and Project
         views'
       surface: gui.web
@@ -41827,7 +41827,7 @@ assertions:
       surface: cli
     - &id5282
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 298
+      line: 301
       name: 'laptop: recipe app, commands, recorded test, commit, preview and Project
         views'
       surface: gui.web
@@ -168626,18 +168626,18 @@ assertions:
       surface: gui.web
     - &id21336
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 298
+      line: 301
       name: 'laptop: recipe app, commands, recorded test, commit, preview and Project
         views'
       surface: gui.web
     - &id21337
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 435
+      line: 438
       name: 'phone: the Project files and Timeline'
       surface: gui.web
     - &id21338
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 452
+      line: 455
       name: 'laptop: a new chat in the Project writes a Specification with Checks
         and a Plan'
       surface: gui.web
@@ -170404,7 +170404,7 @@ assertions:
       surface: gui.web
     - &id21524
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 298
+      line: 301
       name: 'laptop: recipe app, commands, recorded test, commit, preview and Project
         views'
       surface: gui.web
@@ -173299,7 +173299,7 @@ assertions:
       surface: rest_api
     - &id21889
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 495
+      line: 498
       name: times a warm one-file edit through durable cloud acknowledgement
       surface: gui.web
     tests:
@@ -173517,7 +173517,7 @@ assertions:
       surface: gui.web
     - &id21913
       path: frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
-      line: 495
+      line: 498
       name: times a warm one-file edit through durable cloud acknowledgement
       surface: gui.web
     - &id21914

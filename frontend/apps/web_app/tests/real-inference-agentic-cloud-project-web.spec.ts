@@ -64,8 +64,11 @@ const { resolveProofTarget } = require('./helpers/proof-target');
 const { requireRealInference } = require('./helpers/real-inference-guard');
 const { baseUrl: BASE_URL, apiUrl: API_BASE_URL } = resolveProofTarget();
 const TURN_TIMEOUT = 840_000;
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+// Anthropic Haiku direct first, Gemini as lane-wide fallback (owner, 5 Dec): one helper decides.
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 
 // Same prompt texts as cli-native-agentic-app-real.spec.ts; the model mention is inserted as a real mention.
 // The first turn only writes the files: the install/build turn below must be the one whose commands
