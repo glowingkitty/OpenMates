@@ -60,3 +60,28 @@ fn create_diff_matches_npm_output() {
     );
     assert_eq!(create_diff("a", ""), "--- /dev/null\n+++ b/a\n");
 }
+
+#[test]
+fn moves_a_hunk_with_a_wrong_line_number_to_its_exact_match() {
+    let original = "# Habits\n\n## Run\n\nnpm test\n";
+    let diff = "--- a/README.md\n+++ b/README.md\n@@ -1,2 +1,2 @@\n \n-npm test\n+npm test -- --watch\n";
+    assert_eq!(
+        apply(original, diff, "README.md").expect("applies"),
+        "# Habits\n\n## Run\n\nnpm test -- --watch\n"
+    );
+}
+
+#[test]
+fn refuses_a_moved_hunk_that_fits_two_equally_near_places() {
+    let diff = "--- a/f\n+++ b/f\n@@ -3,1 +3,1 @@\n-x\n+y\n";
+    assert_eq!(
+        apply("a\nx\nb\nx\nc\n", diff, "f").unwrap_err().0,
+        "Patch context matches more than one place in the source"
+    );
+}
+
+#[test]
+fn moves_a_hunk_to_the_nearest_exact_match() {
+    let diff = "--- a/f\n+++ b/f\n@@ -4,1 +4,1 @@\n-x\n+y\n";
+    assert_eq!(apply("x\na\nb\nc\nx\n", diff, "f").expect("applies"), "x\na\nb\nc\ny\n");
+}

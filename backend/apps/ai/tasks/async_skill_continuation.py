@@ -440,6 +440,25 @@ async def cancel_async_recovery_handoff_source(
     return stopped
 
 
+def continuation_orchestration_id(original_request: AskSkillRequest) -> str | None:
+    """The orchestration a continuation belongs to: only a sub-chat's.
+
+    A root turn gets its orchestration id in memory once it may start sub-chats.
+    Copied onto the root's continuation (focus activation, async skill results),
+    it made that root turn look orchestrated: its output was capped at the
+    sub-chat allowance (reasoning included) and Project edits ran out of tokens
+    before writing a file. A root turn that starts sub-chats later derives the
+    same id again from its root chat and turn ids, which the continuation keeps.
+    """
+    is_descendant = (
+        original_request.is_sub_chat
+        or original_request.is_sub_chat_continuation
+        or original_request.parent_id
+        or (original_request.sub_chat_depth or 0) > 0
+    )
+    return original_request.orchestration_id if is_descendant else None
+
+
 async def cache_async_skill_continuation_context(
     *,
     cache_service: Any,
@@ -458,8 +477,13 @@ async def cache_async_skill_continuation_context(
     ttl_seconds: int = ASYNC_SKILL_CONTINUATION_TTL_SECONDS,
     source_delivery_task_id: str | None = None,
     directus_service: Any = None,
+    turn_assistant_text: str = "",
 ) -> None:
-    """Store the original ask context for a later async skill completion."""
+    """Store the original ask context for a later async skill completion.
+
+    turn_assistant_text is what this task already said in the turn (its Project file fences
+    included); the continuation sees it as the assistant's message before the tool result.
+    """
     if not cache_service or not async_task_id:
         return
 
@@ -505,6 +529,13 @@ async def cache_async_skill_continuation_context(
             )
         }
         request_snapshot["message_history"] = []
+    elif turn_assistant_text.strip():
+        # A continuation rebuilds its history from this request; without the text the files
+        # this task wrote as fences would be unknown to the next step, which then rewrites them.
+        request_snapshot["message_history"] = [
+            *(request_snapshot.get("message_history") or []),
+            {"role": "assistant", "content": turn_assistant_text, "created_at": int(time.time())},
+        ]
     context = {
         "request_data": request_snapshot,
         "skill_config_dict": skill_config_dict or {},
@@ -521,7 +552,11 @@ async def cache_async_skill_continuation_context(
         context["capacity_replay_marker"] = capacity_marker
     if inline_wait_deadline is not None:
         context["inline_wait_deadline"] = inline_wait_deadline
-    if (not same_turn_batch_id and app_id == "system" and requires_current_turn
+    # A machine command whose caller names its source delivery hands the turn over like a
+    # Project file step, so the follow-up may run its own Project file steps.
+    if (not same_turn_batch_id
+            and (app_id == "system" or ((app_id, skill_id) == ("code", "run") and source_delivery_task_id))
+            and requires_current_turn
             and defer_until_initial_response_complete and request_data.resolved_recovery_inference_task_id()):
         await _prepare_async_recovery_handoff(
             cache=cache_service, directus=directus_service, request=request_data,
@@ -586,6 +621,7 @@ async def dispatch_async_skill_continuation(
     project_focus_documents: Optional[list[dict[str, Any]]] = None,
     selected_specialist_focus_id: str | None = None,
     selected_specialist_title: str | None = None,
+    selected_specialist_catalog: list[dict[str, Any]] | None = None,
     project_routing_focus_id: str | None = None,
     selected_project_focus_candidates: Optional[list[dict[str, Any]]] = None,
 ) -> Optional[str]:
@@ -835,7 +871,7 @@ async def dispatch_async_skill_continuation(
         current_project=original_request.current_project,
         project_focus_candidates=selected_project_focus_candidates or original_request.project_focus_candidates,
         project_routing_focus_id=project_routing_focus_id,
-        project_focus_catalog=([{"id": project_focus_documents[0]["item_id"],
+        project_focus_catalog=(selected_specialist_catalog or [{"id": project_focus_documents[0]["item_id"],
                                 "title": selected_specialist_title or "Project specialist",
                                 "summary": "Selected with Project consent",
                                 "revision": project_focus_documents[0]["revision"]}]
@@ -901,7 +937,7 @@ async def dispatch_async_skill_continuation(
         is_sub_chat_continuation=original_request.is_sub_chat_continuation,
         parent_id=original_request.parent_id,
         is_sub_chat=original_request.is_sub_chat,
-        orchestration_id=original_request.orchestration_id,
+        orchestration_id=continuation_orchestration_id(original_request),
         root_chat_id=original_request.root_chat_id,
         root_turn_id=original_request.root_turn_id,
         sub_chat_depth=original_request.sub_chat_depth,
@@ -1000,6 +1036,17 @@ async def dispatch_async_skill_continuation(
         if not delivery_id:
             return None
     else:
+        send_options: dict[str, Any] = {}
+        if context.get("requires_current_turn"):
+            # A machine command continuation (e.g. after the user approved it) owns the chat like
+            # any turn, so its Project file writes pass the same ownership check. A newer turn
+            # that already holds the chat keeps it, and those writes stay refused.
+            send_options["task_id"] = str(uuid.uuid4())
+            claimed = await cache_service.try_claim_active_ai_task(
+                original_request.chat_id, send_options["task_id"],
+            )
+            logger.info("Async continuation %s %s the chat", send_options["task_id"],
+                        "claimed" if claimed else "could not claim")
         task_result = app.send_task(
             name="apps.ai.tasks.skill_ask",
             kwargs={
@@ -1007,6 +1054,7 @@ async def dispatch_async_skill_continuation(
                 "skill_config_dict": skill_config_payload,
             },
             queue="app_ai",
+            **send_options,
         )
         delivery_id = task_result.id
     await cache_service.delete(cache_key)

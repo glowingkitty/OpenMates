@@ -18,6 +18,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import yaml
+
 import audit_embed_structure
 import audit_app_provider_contracts
 import audit_apple_release_preflight
@@ -197,6 +199,52 @@ def _unsafe_compose_port_publish(line: str) -> str | None:
     if value.split(":", 1)[0] not in PUBLIC_COMPOSE_PORTS:
         return "host port is not allowlisted for public exposure"
     return None
+
+
+def _compose_port_mappings(source: str) -> dict[str, list]:
+    document = yaml.safe_load(source)
+    if document is None:
+        return {}
+    if not isinstance(document, dict) or not isinstance(document.get("services", {}), dict):
+        raise ValueError("Compose services must be a mapping")
+    mappings = {}
+    for service, config in document.get("services", {}).items():
+        if isinstance(config, dict) and (ports := config.get("ports")) is not None:
+            if not isinstance(ports, list):
+                raise ValueError(f"{service}: ports must be a list")
+            mappings[service] = ports
+    return mappings
+
+
+def _audit_compose_ports(path: str) -> list[str]:
+    """Check newly published ports after resolving YAML anchors and merges."""
+    previous = _git(["show", f"HEAD:{path}"], check=False)
+    try:
+        before = _compose_port_mappings(previous.stdout if previous.returncode == 0 else "")
+        after = _compose_port_mappings(_staged_file_text(path))
+    except (ValueError, yaml.YAMLError):
+        return [f"{path}: could not validate Docker Compose port publishes"]
+
+    issues = []
+    for service, ports in after.items():
+        for port in ports:
+            if port in before.get(service, []):
+                continue
+            if isinstance(port, dict):
+                reason = (
+                    None if port.get("host_ip") in ("127.0.0.1", "localhost", "::1")
+                    else _unsafe_compose_port_publish("published:")
+                )
+            elif isinstance(port, str) and ":" in port:
+                reason = _unsafe_compose_port_publish(f"- {port}")
+            else:
+                reason = "port publish must declare a host binding"
+            if reason:
+                issues.append(
+                    f"{path}: {service}: unsafe Docker Compose port publish ({reason}); "
+                    "bind to 127.0.0.1 or add an explicit reviewed exception"
+                )
+    return issues
 
 
 def _should_run_embed_structure_audit(staged_files: list[str]) -> bool:
@@ -492,17 +540,13 @@ def main() -> int:
     for issue in _audit_direct_chat_plaintext_writes(staged_files):
         blocks.append(f"chat plaintext directus guard: {issue}")
 
-    added_lines = [(path, line) for path, _line_no, line in added_lines_with_numbers]
     reviewed_compose_copies = _reviewed_compose_copies(staged_files)
-    for path, line in added_lines:
+    for path in staged_files:
+        if _is_compose_file(path) and path not in reviewed_compose_copies:
+            blocks.extend(_audit_compose_ports(path))
+
+    for path, _line_no, line in added_lines_with_numbers:
         if _is_compose_file(path):
-            if path in reviewed_compose_copies:
-                continue
-            reason = _unsafe_compose_port_publish(line)
-            if reason:
-                blocks.append(
-                    f"{path}: unsafe Docker Compose port publish ({reason}); bind to 127.0.0.1 or add an explicit reviewed exception: {line.strip()[:160]}"
-                )
             continue
         if Path(path).suffix not in SOURCE_EXTENSIONS or path in GENERATED_SOURCE_PATHS:
             continue

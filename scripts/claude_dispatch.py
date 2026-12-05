@@ -53,6 +53,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:  # imported as scripts.
 import claude_weekly_model  # noqa: E402 - sibling script, found through the path line above
 import codex_chats  # noqa: E402 - sibling script (Codex engine: registry, command, transcripts)
 import host_load_guard  # noqa: E402 - sibling script, found through the path line above
+import owner_usage  # noqa: E402 - sibling script, found through the path line above
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STATE_ROOT = Path(os.getenv("CLAUDE_DISPATCH_ROOT", REPO_ROOT / "logs" / "claude-dispatch"))
@@ -120,6 +121,10 @@ class DispatchError(RuntimeError):
     pass
 
 
+class HostStartBlocked(DispatchError):
+    """The host cannot start a chat until resource pressure subsides."""
+
+
 class ChatQueued(DispatchError):
     """The running-chat cap is full: the chat waits in PENDING_DIR and starts by itself later."""
 
@@ -172,12 +177,14 @@ def with_push_rule(prompt: str) -> str:
     return prompt if "agent_question.py done" in prompt else f"{prompt.rstrip()}\n\n{PUSH_RULE}"
 
 
-def _chat_command(*claude_args: str) -> list[str]:
+def _chat_command(*claude_args: str, usage_chat_id: str = "") -> list[str]:
     """Command for a zellij tab. Tabs inherit the zellij server's environment, and a
     server started from cron has only the system PATH, so the chat could not find
     user-installed tools (the `openmates` CLI). Put the user bin folders first."""
-    if claude_args[:1] == ("--resume",) and claude_weekly_model.reserve_active():
-        raise DispatchError("Claude usage is in reserve. This chat needs a Task handover to Codex before it can continue.")
+    if claude_args[:1] == ("--resume",):
+        cid = usage_chat_id or claude_args[1]
+        if why := claude_wait_reason(usage_chat_id=cid):
+            raise DispatchError(why)
     home = Path.home()
     user_bins = [str(home / ".npm-global/bin"), str(home / ".local/bin")]
     inherited = [part for part in os.environ.get("PATH", os.defpath).split(os.pathsep)
@@ -314,6 +321,9 @@ def _start_pending(limit: int, force: bool) -> list[dict[str, Any]]:
                 continue
             where = _open_codex_tab(entry["title"], entry["prompt"], model, explicit, entry.get("change_scope", ""), **media)
         else:
+            if unavailable := claude_wait_reason(reserve_exempt=True):
+                results.append({"file": path.name, "status": "still queued", "why": unavailable})
+                continue
             where = _open_chat_tab(entry["title"], entry["prompt"], model, entry["effort"],
                                    entry.get("change_scope", ""), explicit_model=explicit,
                                    live_voice=bool(entry.get("live_voice")), **media)
@@ -327,7 +337,7 @@ def _start_pending(limit: int, force: bool) -> list[dict[str, Any]]:
 def launch_claude_chat(
     title: str, prompt: str, model: str = CLAUDE_MODEL, effort: str = CLAUDE_EFFORT, explicit_model: bool = False,
     change_scope: str = "", force: bool = False, *, live_voice: bool = False, admitted: bool = False,
-    images: tuple[str, ...] = (), queue_if_unavailable: bool = True,
+    images: tuple[str, ...] = (), queue_if_unavailable: bool = True, usage_chat_id: str = "",
 ) -> str:
     """Open the chat as an interactive Remote Control session in its own tab of the
     persistent zellij session; returns `<session>/<tab title>`.
@@ -346,11 +356,12 @@ def launch_claude_chat(
     `force` (the owner's emergency start: connector run="now", scripts/force_chat.py) skips the
     slot check entirely; the launch log records it.
     """
-    engine, model = claude_weekly_model.route(model, explicit_model, f"{title}\n{prompt}", live_voice=live_voice)
+    engine, model = claude_weekly_model.route(model, explicit_model, f"{title}\n{prompt}", live_voice=live_voice,
+                                              usage_override=owner_usage.overridden(usage_chat_id))
     return _launch_routed_chat(
         title, prompt, engine, model, effort, explicit_model, change_scope,
         force=force, live_voice=live_voice, admitted=admitted, images=images,
-        queue_if_unavailable=queue_if_unavailable,
+        queue_if_unavailable=queue_if_unavailable, usage_chat_id=usage_chat_id,
     )
 
 
@@ -358,9 +369,12 @@ def _launch_routed_chat(title: str, prompt: str, engine: str, model: str, effort
                         explicit_model: bool = False, change_scope: str = "", *,
                         force: bool = False, live_voice: bool = False, admitted: bool = False,
                         images: tuple[str, ...] = (), queue_default: tuple[str, str] | None = None,
-                        queue_if_unavailable: bool = True) -> str:
+                        queue_if_unavailable: bool = True, usage_chat_id: str = "") -> str:
     """Apply the shared admission and durable queue after the caller selects a route."""
-    unavailable = codex_wait_reason(reserve_exempt=force) if engine == "codex" else ""
+    if engine == "codex":
+        unavailable = codex_wait_reason(reserve_exempt=force, usage_chat_id=usage_chat_id)
+    else:
+        unavailable = claude_wait_reason(usage_chat_id=usage_chat_id, reserve_exempt=True)
     if engine == "codex":
         model = codex_chats.check_model(model, explicit_model)
         effort = codex_chats.MAX_EFFORT
@@ -369,13 +383,14 @@ def _launch_routed_chat(title: str, prompt: str, engine: str, model: str, effort
         model = claude_weekly_model.new_chat_model(model, explicit_model)
         effort = cap_effort(effort)
     prompt = with_push_rule(prompt)
-    why = (host_load_guard.gate("starting a new chat") or unavailable
+    host_block = host_load_guard.gate("starting a new chat")
+    why = (host_block or unavailable
            or (None if force or admitted else admit_new_chat()))
     if force and not why:
         _record_launch({"kind": "forced", "title": title, "model": model, "why": "owner force: slot limit skipped"})
     if why:
         if not queue_if_unavailable:
-            raise DispatchError(why)
+            raise (HostStartBlocked if host_block else DispatchError)(why)
         media = {"images": images} if images else {}
         pending_model, pending_effort = queue_default or (model, effort)
         path = queue_launch(title, prompt, pending_model, pending_effort, explicit_model, why, change_scope, engine,
@@ -383,6 +398,8 @@ def _launch_routed_chat(title: str, prompt: str, engine: str, model: str, effort
         raise ChatQueued(f"queued, not started yet ({why}); it starts once its engine and a slot are available "
                          f"(queue entry {path.name})")
     media = {"images": images} if images else {}
+    if usage_chat_id:
+        media["usage_chat_id"] = usage_chat_id
     if engine == "codex":
         return _open_codex_tab(title, prompt, model, explicit_model, change_scope, **media)
     return _open_chat_tab(title, prompt, model, effort, change_scope,
@@ -432,7 +449,7 @@ def resume_chat(chat_id: str, prompt: str, claude_home: Path | None = None, titl
     if codex_chats.is_codex_chat(chat_id):
         options = {"force": True} if force else {}
         return resume_codex_chat(chat_id, prompt, title, admitted, **options)
-    if claude_weekly_model.reserve_active():
+    if claude_weekly_model.needs_handoff(chat_id):
         from chat_compaction_handoff import resume_on_codex
 
         options = {"force": True} if force else {}
@@ -479,9 +496,11 @@ def attachment_prompt(prompt: str, images: tuple[str, ...]) -> str:
 
 
 def _open_chat_tab(title: str, prompt: str, model: str, effort: str, change_scope: str = "",
-                   *, explicit_model: bool = False, live_voice: bool = False, images: tuple[str, ...] = ()) -> str:
+                   *, explicit_model: bool = False, live_voice: bool = False, images: tuple[str, ...] = (),
+                   usage_chat_id: str = "") -> str:
     effort = cap_effort(effort)  # queued entries written before the cap run at most medium too
     command = _chat_command(
+        *(("--session-id", usage_chat_id) if usage_chat_id else ()),
         "--remote-control", title, "--model", model, "--effort", effort, "--permission-mode", "auto",
         attachment_prompt(prompt, images),
     )
@@ -525,9 +544,46 @@ def codex_reserve_reason(reading: dict | None = None, now: datetime | None = Non
     return ""
 
 
-def codex_wait_reason(reserve_exempt: bool = False) -> str:
+def claude_wait_reason(*, usage_chat_id: str = "", reserve_exempt: bool = False,
+                       floor: float | None = None) -> str:
+    """Recheck Claude before holding a connector start or reopening a chat."""
+    floor = owner_usage.hard_floor(usage_chat_id) if floor is None else floor
+    exempt = reserve_exempt or owner_usage.overridden(usage_chat_id)
+
+    def refusal(reading: dict) -> str:
+        hard = owner_usage.hard_reason("claude", floor, reading)
+        if hard:
+            return hard
+        if not exempt and claude_weekly_model.reserve_active(record=reading):
+            return "Claude is in its weekly reserve. A Task handover can continue in Codex. " + owner_usage.OVERRIDE_HINT
+        return ""
+
+    reading = claude_weekly_model.current()
+    if reading and (why := refusal(reading)):
+        refreshed = claude_weekly_model.current(force=True)
+        return refusal(refreshed) if refreshed else why
+    return ""
+
+
+def codex_wait_reason(reserve_exempt: bool = False, *, usage_chat_id: str = "", check_ready: bool = True,
+                      floor: float | None = None) -> str:
     """Hold work when Codex is unavailable or in its weekly reserve; notify once per exhausted window."""
-    exhausted = codex_chats.exhausted_windows()
+    reading = codex_chats.usage()
+    exempt = reserve_exempt or owner_usage.overridden(usage_chat_id)
+    floor = owner_usage.hard_floor(usage_chat_id) if floor is None else floor
+
+    def refusal(data: dict) -> str:
+        return (owner_usage.hard_reason("codex", floor, data)
+                or ("" if exempt else codex_reserve_reason(data)))
+
+    if why := refusal(reading):
+        refreshed = codex_chats.usage(force=True)
+        if refreshed.get("known"):
+            reading = refreshed
+            why = refusal(reading)
+        if why and not codex_chats.exhausted_windows(reading):
+            return why + (" " + owner_usage.OVERRIDE_HINT if not exempt else "")
+    exhausted = codex_chats.exhausted_windows(reading)
     if exhausted:
         state = claude_weekly_model.state_path().with_name("codex-exhausted.json")
         state.parent.mkdir(parents=True, exist_ok=True)
@@ -541,7 +597,7 @@ def codex_wait_reason(reserve_exempt: bool = False) -> str:
                 if not claude_weekly_model.push("Codex has no usage left, so work is waiting for its limit to reset."):
                     state.write_text(json.dumps(exhausted))
         return "Codex has no usage left"
-    return ("" if reserve_exempt else codex_reserve_reason()) or codex_not_ready()
+    return codex_not_ready() if check_ready else ""
 
 
 def _codex_ready() -> None:
@@ -552,10 +608,12 @@ def _codex_ready() -> None:
 
 
 def _open_codex_tab(title: str, prompt: str, model: str, explicit_model: bool, change_scope: str = "",
-                    *, images: tuple[str, ...] = ()) -> str:
+                    *, images: tuple[str, ...] = (), usage_chat_id: str = "") -> str:
     """Start a Codex chat in its own tab of the zellij session; returns `<session>/<tab title>`."""
     _codex_ready()
     record = codex_chats.new_record(title, model, codex_chats.MAX_EFFORT, str(REPO_ROOT), explicit_model)
+    if usage_chat_id:
+        record["chat_id"] = usage_chat_id
     record["prompt"] = prompt[:4000]
     codex_chats.save(record)
     command = codex_chats.tab_command(record, prompt, images=images)
@@ -569,12 +627,16 @@ def _open_codex_tab(title: str, prompt: str, model: str, explicit_model: bool, c
 
 def resume_codex_chat(chat_id: str, prompt: str, title: str = "", admitted: bool = False,
                       *, images: tuple[str, ...] = (), force: bool = False) -> str:
-    """Reopen a stopped Codex chat with `prompt` as its next message ('ok' or why not)."""
-    if why := codex_wait_reason():
-        return why
-    record = codex_chats.load(chat_id) or {}
+    """Reopen a stopped Codex chat with `prompt` as its next message ('ok' or why not).
+
+    A chat that still runs is typed into before any usage check: the reserve holds new
+    starts, not a message to a running chat (on 2026-12-04 the finished wait of the running
+    chat 01a23eb8 was refused for hours with "Codex weekly usage is at 90%")."""
     if chat_id in codex_chats.live():
         return codex_chats.type_into(chat_id, prompt, images=images)
+    if why := codex_wait_reason(usage_chat_id=chat_id):
+        return why
+    record = codex_chats.load(chat_id) or {}
     thread = str(record.get("thread_id") or "")
     if not thread:
         return "its Codex thread is unknown (it never ran a turn)"

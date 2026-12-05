@@ -48,7 +48,7 @@ const proofContract = defineVideoProof({
   assertions: [
     { id: 'flow2.specification', checkpoint: 'flow2-specification', visual: 'A Specification card is in the chat.', devices: L },
     { id: 'flow2.commit', checkpoint: 'flow2-commit', visual: 'The last reply reports the commit on the machine.', devices: L },
-    { id: 'flow2.project_specs', checkpoint: 'flow2-project-specs', visual: 'The Specifications and Checks sections are visible in the Project.', devices: B },
+    { id: 'flow2.project_specs', checkpoint: 'flow2-project-specs', visual: 'Specifications appear in Files and Checks appear in Overview.', devices: B },
     { id: 'flow2.project_files', checkpoint: 'flow2-project-files', visual: 'The files panel of the Project is visible.', devices: B },
     { id: 'flow2.project_timeline', checkpoint: 'flow2-project-timeline', visual: 'The Timeline panel of the Project is visible.', devices: B },
   ],
@@ -172,33 +172,25 @@ function lastAssistant(page: Page): Locator {
   return page.getByTestId('message-assistant').last();
 }
 
-/** Overview (Specifications, Checks), files on the machine and the Timeline of the Project. */
+/** Overview (Checks), Files (including Specifications and the machine source) and the Timeline of the Project. */
 async function showProjectViews(page: Page, testInfo: any, label: string, proof: Proof): Promise<void> {
   await openProject(page);
   await shot(page, testInfo, `${label}-10-project-overview`);
-  const specs = page.getByTestId('project-specifications-section');
-  await proof.assert('flow2.project_specs', async () => {
-    await expect(specs).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId('project-checks-section')).toBeVisible({ timeout: 60_000 });
-  });
-  await specs.scrollIntoViewIfNeeded();
-  await proof.checkpoint('flow2-project-specs');
-  await shot(page, testInfo, `${label}-11-specifications`);
-  const specCard = specs.getByTestId('specification-embed-card').first();
-  if (await specCard.count() > 0) {
-    await specCard.click();
-    await expect(page.getByTestId('spec-requirement').first()).toBeVisible({ timeout: 60_000 });
-    await page.waitForTimeout(1_500);
-    await shot(page, testInfo, `${label}-12-specification-open`);
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(1_000);
-  }
   const checks = page.getByTestId('project-checks-section');
   await expect(checks).toBeVisible({ timeout: 60_000 });
   await checks.scrollIntoViewIfNeeded();
   await shot(page, testInfo, `${label}-13-checks`);
 
   await page.getByTestId('project-tab-folders').click();
+  const specCard = page.getByTestId('project-browser-list').getByTestId('specification-embed-card').first();
+  await proof.assert('flow2.project_specs', () => expect(specCard).toBeVisible({ timeout: 60_000 }));
+  await specCard.scrollIntoViewIfNeeded();
+  await proof.checkpoint('flow2-project-specs');
+  await shot(page, testInfo, `${label}-11-specifications`);
+  await specCard.click();
+  await expect(page.getByTestId('spec-requirement').first()).toBeVisible({ timeout: 60_000 });
+  await shot(page, testInfo, `${label}-12-specification-open`);
+  await page.keyboard.press('Escape');
   await proof.assert('flow2.project_files', () => expect(page.getByTestId('project-folders-panel')).toBeVisible({ timeout: 60_000 }));
   await page.waitForTimeout(3_000);
   await proof.checkpoint('flow2-project-files');

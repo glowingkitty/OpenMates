@@ -85,18 +85,27 @@ when a skill or this file points to it.
    Marco's confirmation of the exact text. His merge of a PR into `main` IS his go-ahead to
    deploy it to production (owner, 23 Nov): deploy and verify it, never ask again. Restarting or redeploying dev services needs no
    approval: do it without asking (owner, 21 Nov), via `sessions.py docker
-   restart --session <id> --service <name>` and `sessions.py deploy`. Ask only
-   for production or for anything that could lose data. Obvious production
-   fix-forwards a just-released feature needs (e.g. adding or correcting a Caddy
+   restart --session <id> --service <name>` and `sessions.py deploy`.
+   Obvious production fix-forwards a just-released feature needs (e.g. adding or correcting a Caddy
    route), done in the deploy path with a backup, validation and reload, are
-   pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask only
-   for real decisions: data loss risk, rollback vs a risky change, security-
-   sensitive exposure, cost.
-5. Low disk: deleting rebuildable data never needs a question (owner, 1 Dec),
-   also when a brief lists narrower folders: Docker images, Cargo `target/`,
-   DerivedData, old release work folders (`.runtime/testflight-build-*`,
-   `build/testflight-tmp`), toolchains and caches. Check nothing running uses
-   it, delete, report what was freed. Preserve documents, simulators, installed
+   pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask
+   Marco only for real product decisions or authorization for larger spend,
+   production changes or irreversible actions. Never ask about routine
+   housekeeping (owner, 4 Dec), just do it and name it in your done push:
+   killing crashed, hung or stale processes, test runners, simulators, build or
+   test sessions and dead terminal panes (dev server or build Mac); freeing
+   clearly dead test or check accounts on staging; the safe Mac cache cleanup;
+   "go"/"continue" after Marco already said yes. If the process is another
+   chat's active work, check that chat's state and agree with it instead.
+   `agent_question.py ask` refuses such a push with the coordinator's answer.
+5. Disk cleanup is always automatic and never a question for Marco (owner, 5 Dec):
+   one deterministic system with versioned policies (`config/disk-policy/`,
+   `docs/architecture/infrastructure/disk-cleanup-policy.md`). Low on disk (dev or
+   Mac): run `python3 scripts/disk_policy.py run --machine dev-host --apply` or
+   `--machine build-mac`, never `rm` by hand; a cause no rule covers gets a policy
+   rule, not an ad-hoc delete. Blocked by disk: `claude_chat_waiters.py add --kind
+   disk --on "<what>"` (woken when space is back); a Mac build that failed for space
+   is requeued automatically. Preserve documents, simulators in use, installed
    apps, archives being released and active/unfinished work. Worktrees of chats inactive
    for 24 hours are archived and removed by the nightly expiry (archives kept
    7 days; `sessions.py worktree restore-archive --session <id>`); never
@@ -122,8 +131,8 @@ when a skill or this file points to it.
   inputs. If direct attachment is unavailable, pass the original file path and
   open it with the chat's image viewer. Use the image itself to verify visual work.
 - Discover first: source, tests, Specifications, `docs/architecture/`, prior
-  decisions. Never ask what the repo can answer. When a material decision
-  remains, ask one question per message with `Recommendation:` (evidence-based,
+  decisions. Never ask what the repo can answer. When a decision requiring
+  Marco remains, ask one question per message with `Recommendation:` (evidence-based,
   else the safest reversible default) and `Examples:`. Clear requests: just do it.
   Put a blocking question first in the reply, not at the end of a report.
 - Discord: every chat sends exactly one push when it is done or blocked on the
@@ -197,7 +206,31 @@ when a skill or this file points to it.
   findings as Tasks (`/new-task`) instead of detouring.
 
 ## Verification (details: `.claude/rules/testing.md`)
+- Small test costs (a few dollars at most), including live model calls and
+  protected real-inference CI, are pre-approved (owner, 3 Dec). Choose the
+  safest in-scope option, run it without asking and report the choice and result.
+  For test inference, use Anthropic direct (Sonnet or Haiku) first while the
+  org has monthly credits, with OpenRouter fallback disabled. Log the actual
+  provider per call. Treat any Anthropic fallback or billing error as no
+  available credits. Use Gemini 3.8 Flash next, then Mercury 3.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
+- The dev server is not a test target (owner, 5 Dec, enforced by
+  `scripts/dev_server_test_guard.py`): all web, CLI, backend and Apple
+  simulator tests, proof recordings and benchmarks run on isolated GitHub CI
+  (E2B when CI is full) with their own backend stack and CI keys. Only
+  physical-device tests through the Mac queue use dev, against what is already
+  deployed. Any other dev test, or a deploy to dev only to test, needs Marco's
+  OK first (`agent_question.py ask`, then `OPENMATES_DEV_TEST_APPROVAL=<receipt>`).
+- An isolated CI/E2B run that needs a provider (Anthropic, E2B, Jev/Typesafe,
+  search, ...) gets the dev server's existing key as a CI secret
+  (`scripts/ci_provider_secret.py sync`, never printed, logged or committed),
+  then the provider is wired into the isolated stack (owner, 5 Dec). Never fall
+  back to the dev server and never ask Marco for it.
+- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted):
+  Anthropic direct (dev key, Haiku/Sonnet) first, Gemini as fallback; a
+  fallback or billing error counts as no credits and moves on to the next
+  provider. Small test costs are pre-approved. Never ask Marco about enabling
+  it, its cost, or running on dev instead.
 - Testing Projects: use clear natural-language Project names ("Kitchen
   renovation"), never timestamps or numbers (`naturalProjectName()` helper).
 - Builds, unit tests, `svelte-check` and benchmarks (cargo, vitest, vite build, …) run on the
@@ -206,8 +239,8 @@ when a skill or this file points to it.
   at 70% of our E2B limit, queueing there when full; the rest runs locally with a
   class-sized memory cap); the Bash guard blocks direct runs. Product E2E and full suites use isolated GitHub CI: `sessions.py
   ci-source` → `ci_coordinator.py submit --mode <rust-check|vitest|pytest|e2e|…>`
-  → `ci_coordinator.py wait <id> [<id> ...]` (one wait per set, one notification). Direct: lint, `tsc`, `cargo fmt`, light
-  script pytest.
+  → `ci_coordinator.py wait <id> [<id> ...]` (one wait per set, one notification). Direct: lint, `tsc`, and `cargo fmt`. Run script pytest
+  in E2B.
 - CI cost: for a UI-only or otherwise narrow change, first run only the
   cheapest proving check (component spec, lint, the one affected spec); submit
   the full E2E set once, after that is green. Wait in the background and act on
@@ -228,11 +261,10 @@ when a skill or this file points to it.
   repeating that attempt, write down what you learned and switch to a genuinely
   different approach (more diagnostics, another hypothesis, a smaller repro):
   `--new-approach "<learned; what differs>"`; an unchanged retry is refused.
-  Ask Marco only for a real decision (product choice, money, credentials,
-  something only he can do, a risk). Cost cap: after 10 failed attempts of one
-  target, stop and send ONE plain ❓ with the cause and options; only his
-  answer's receipt (`--after-owner-answer <receipt>`) reopens it. Ask before
-  unrelated infrastructure repair or material scope growth.
+  After 10 failed attempts of one target, stop retrying it and record the
+  blocker in the Task. Ask Marco only if the next step requires an owner
+  decision under the workflow above. Only his answer's receipt
+  (`--after-owner-answer <receipt>`) reopens that target.
 - Final reply shows proof for the exact deployed commit: per requested flow, the
   latest successful E2E video link plus 1-3 screenshots attached with
   `SendUserFile` (view them first and name visible defects). Never substitute

@@ -41,7 +41,8 @@ from backend.core.api.app.services.direct_chat_access import is_direct_chat
 from backend.core.api.app.utils.server_mode import is_payment_enabled
 from backend.core.api.app.routes.voice_call_terms import parse_terms
 from backend.shared.providers.voxtral_voice import (
-    STREAM_RECEIVE_TIMEOUT, STREAMING_DELAY_MS, VOXTRAL_VOICE_MODEL, VoxtralVoiceSession,
+    LOCAL_TRANSCRIPT_GRACE_SECONDS, STREAM_RECEIVE_TIMEOUT, STREAMING_DELAY_MS,
+    VOXTRAL_VOICE_MODEL, VoxtralVoiceSession,
 )
 from backend.shared.python_utils.voice_pause_decision import (
     PAUSE_WAIT_SECONDS, PauseDecision, as_pause_decision, classify_voice_pause,
@@ -90,7 +91,7 @@ COMPLETION_CHECK_DEADLINE_SECONDS = 0.6  # transport budget; the model call itse
 # A late delta only re-runs the check when this much budget is still left.
 COMPLETION_RECHECK_MIN_BUDGET_SECONDS = 0.15
 # Wait for streamed trailing words after the local VAD has sent its quiet tail.
-LOCAL_ENDPOINT_TRANSCRIPT_GRACE_SECONDS = 0.35
+LOCAL_ENDPOINT_TRANSCRIPT_GRACE_SECONDS = LOCAL_TRANSCRIPT_GRACE_SECONDS
 MESSAGE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 PROCESSING_ACK_FIELD = "voice_processing_ack_v3_at"
 PROCESSING_ACK_VERSION = 3

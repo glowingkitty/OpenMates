@@ -622,16 +622,17 @@ final class OfflineStore: ObservableObject {
         let receiptContext = ModelContext(container)
         receiptContext.autosaveEnabled = false
         let start = NativeSyncPerfLog.now()
-        var fetchSeconds = 0.0
+        // One fetch for the whole batch instead of one per chat.
+        let fetchStart = NativeSyncPerfLog.now()
+        let batchIDs = Array(Set(chats.map(\.id)))
+        let batchDescriptor = FetchDescriptor<PersistedChat>(predicate: #Predicate { batchIDs.contains($0.id) })
+        var rowsByID: [String: PersistedChat] = [:]
+        for row in (try? context.fetch(batchDescriptor)) ?? [] where rowsByID[row.id] == nil {
+            rowsByID[row.id] = row
+        }
+        let fetchSeconds = NativeSyncPerfLog.now() - fetchStart
         for chat in chats {
-            let targetId = chat.id
-            let descriptor = FetchDescriptor<PersistedChat>(
-                predicate: #Predicate { $0.id == targetId }
-            )
-            let fetchStart = NativeSyncPerfLog.now()
-            let existingChat = try? context.fetch(descriptor).first
-            fetchSeconds += NativeSyncPerfLog.now() - fetchStart
-            if let existing = existingChat {
+            if let existing = rowsByID[chat.id] {
                 if chat.messagesV != existing.messagesV
                     || OfflineRecentChatPolicy.recency(of: chat) > (existing.lastEditedOverallTimestamp ?? existing.createdAt) {
                     invalidateRecentContentReceipt(chatID: chat.id, context: receiptContext)
@@ -645,67 +646,70 @@ final class OfflineStore: ObservableObject {
                 let incomingTitleVersion = chat.titleV ?? 0
                 let storedTitleVersion = existing.titleV ?? 0
                 if incomingTitleVersion > storedTitleVersion {
-                    existing.title = chat.title
-                    existing.encryptedTitle = chat.encryptedTitle
+                    assignIfChanged(existing, \.title, chat.title)
+                    assignIfChanged(existing, \.encryptedTitle, chat.encryptedTitle)
                 } else if incomingTitleVersion == storedTitleVersion && storedTitleVersion > 0 {
                     // Persist same-revision plaintext hydration only when it is
                     // tied to the stored ciphertext (or the stored row is an
                     // incomplete snapshot with no ciphertext yet).
                     if existing.title == nil,
                        existing.encryptedTitle == nil || existing.encryptedTitle == chat.encryptedTitle {
-                        existing.title = chat.title
+                        assignIfChanged(existing, \.title, chat.title)
                     }
                     if existing.encryptedTitle == nil { existing.encryptedTitle = chat.encryptedTitle }
                 } else if storedTitleVersion == 0 {
-                    existing.title = nil
-                    existing.encryptedTitle = chat.encryptedTitle ?? existing.encryptedTitle
+                    assignIfChanged(existing, \.title, nil)
+                    assignIfChanged(existing, \.encryptedTitle, chat.encryptedTitle ?? existing.encryptedTitle)
                 }
-                existing.encryptedCategory = chat.encryptedCategory
-                existing.encryptedIcon = chat.encryptedIcon
+                assignIfChanged(existing, \.encryptedCategory, chat.encryptedCategory)
+                assignIfChanged(existing, \.encryptedIcon, chat.encryptedIcon)
                 if acceptsIncomingSummary {
-                    existing.encryptedChatSummary = chat.encryptedChatSummary ?? existing.encryptedChatSummary
-                    existing.chatSummary = chat.chatSummary ?? existing.chatSummary
+                    assignIfChanged(existing, \.encryptedChatSummary, chat.encryptedChatSummary ?? existing.encryptedChatSummary)
+                    assignIfChanged(existing, \.chatSummary, chat.chatSummary ?? existing.chatSummary)
                 }
                 if acceptsIncomingMetadata {
-                    existing.encryptedFollowUpRequestSuggestions = chat.encryptedFollowUpRequestSuggestions
-                        ?? existing.encryptedFollowUpRequestSuggestions
+                    assignIfChanged(existing, \.encryptedFollowUpRequestSuggestions, chat.encryptedFollowUpRequestSuggestions ?? existing.encryptedFollowUpRequestSuggestions)
                 }
-                existing.encryptedAutoSpeakResponse = chat.encryptedAutoSpeakResponse ?? existing.encryptedAutoSpeakResponse
-                existing.encryptedChatKey = chat.encryptedChatKey ?? existing.encryptedChatKey
-                existing.icon = chat.icon
-                existing.category = chat.category
-                existing.appId = chat.appId
-                existing.isPinned = chat.isPinned ?? false
-                existing.isArchived = chat.isArchived ?? false
-                existing.lastMessageAt = chat.lastMessageAt
-                existing.updatedAt = chat.updatedAt
-                existing.lastEditedOverallTimestamp = [existing.lastEditedOverallTimestamp, OfflineRecentChatPolicy.recency(of: chat)].compactMap { $0 }.max()
-                existing.lastVisibleMessageId = chat.lastVisibleMessageId
-                existing.messagesV = chat.messagesV
-                existing.titleV = max(storedTitleVersion, incomingTitleVersion)
-                existing.draftV = chat.draftV
-                existing.unreadCount = chat.unreadCount ?? existing.unreadCount
-                existing.clearedDraftV = chat.clearedDraftV
-                existing.metadataV = max(existing.metadataV ?? 0, chat.metadataV ?? 0)
-                existing.hasNonEmptyDraft = chat.hasNonEmptyDraft ?? (chat.draftV == 0 ? false : existing.hasNonEmptyDraft)
-                existing.parentId = chat.parentId
-                existing.isSubChat = chat.isSubChat
-                existing.subChatSettingsJSON = try? JSONEncoder().encode(chat.subChatSettings)
-                existing.budgetLimit = chat.budgetLimit
-                existing.budgetSpent = chat.budgetSpent
-                existing.encryptedFocusPhaseState = chat.encryptedFocusPhaseState
-                existing.encryptedActiveFocusId = chat.encryptedActiveFocusId
-                existing.activeFocusId = chat.activeFocusId
-                existing.teamId = chat.teamId ?? existing.teamId
-                existing.isSharedByOthers = chat.isSharedByOthers ?? existing.isSharedByOthers
-                existing.isPrivate = chat.isPrivate ?? existing.isPrivate
+                assignIfChanged(existing, \.encryptedAutoSpeakResponse, chat.encryptedAutoSpeakResponse ?? existing.encryptedAutoSpeakResponse)
+                assignIfChanged(existing, \.encryptedChatKey, chat.encryptedChatKey ?? existing.encryptedChatKey)
+                assignIfChanged(existing, \.icon, chat.icon)
+                assignIfChanged(existing, \.category, chat.category)
+                assignIfChanged(existing, \.appId, chat.appId)
+                assignIfChanged(existing, \.isPinned, chat.isPinned ?? false)
+                assignIfChanged(existing, \.isArchived, chat.isArchived ?? false)
+                assignIfChanged(existing, \.lastMessageAt, chat.lastMessageAt)
+                assignIfChanged(existing, \.updatedAt, chat.updatedAt)
+                assignIfChanged(existing, \.lastEditedOverallTimestamp, [existing.lastEditedOverallTimestamp, OfflineRecentChatPolicy.recency(of: chat)].compactMap { $0 }.max())
+                assignIfChanged(existing, \.lastVisibleMessageId, chat.lastVisibleMessageId)
+                assignIfChanged(existing, \.messagesV, chat.messagesV)
+                assignIfChanged(existing, \.titleV, max(storedTitleVersion, incomingTitleVersion))
+                assignIfChanged(existing, \.draftV, chat.draftV)
+                assignIfChanged(existing, \.unreadCount, chat.unreadCount ?? existing.unreadCount)
+                assignIfChanged(existing, \.clearedDraftV, chat.clearedDraftV)
+                assignIfChanged(existing, \.metadataV, max(existing.metadataV ?? 0, chat.metadataV ?? 0))
+                assignIfChanged(existing, \.hasNonEmptyDraft, chat.hasNonEmptyDraft ?? (chat.draftV == 0 ? false : existing.hasNonEmptyDraft))
+                assignIfChanged(existing, \.parentId, chat.parentId)
+                assignIfChanged(existing, \.isSubChat, chat.isSubChat)
+                assignIfChanged(existing, \.subChatSettingsJSON, try? JSONEncoder().encode(chat.subChatSettings))
+                assignIfChanged(existing, \.budgetLimit, chat.budgetLimit)
+                assignIfChanged(existing, \.budgetSpent, chat.budgetSpent)
+                assignIfChanged(existing, \.encryptedFocusPhaseState, chat.encryptedFocusPhaseState)
+                assignIfChanged(existing, \.encryptedActiveFocusId, chat.encryptedActiveFocusId)
+                assignIfChanged(existing, \.activeFocusId, chat.activeFocusId)
+                assignIfChanged(existing, \.teamId, chat.teamId ?? existing.teamId)
+                assignIfChanged(existing, \.isSharedByOthers, chat.isSharedByOthers ?? existing.isSharedByOthers)
+                assignIfChanged(existing, \.isPrivate, chat.isPrivate ?? existing.isPrivate)
             } else {
-                context.insert(PersistedChat(from: chat))
+                let inserted = PersistedChat(from: chat)
+                context.insert(inserted)
+                rowsByID[chat.id] = inserted
             }
         }
+        // Unchanged rows stay clean: a save of a no-op sync batch would still
+        // grow the WAL and its checkpoint stalled the main thread at launch.
         let saveStart = NativeSyncPerfLog.now()
-        try? receiptContext.save()
-        try? context.save()
+        if receiptContext.hasChanges { try? receiptContext.save() }
+        if context.hasChanges { try? context.save() }
         let saveMs = NativeSyncPerfLog.ms(since: saveStart)
         let elapsedMs = NativeSyncPerfLog.ms(since: start)
         if chats.count > 1 || elapsedMs >= 16 {
@@ -713,6 +717,14 @@ final class OfflineStore: ObservableObject {
                 "phase=offlinePersistChats chats=\(chats.count) fetchMs=\(Int(fetchSeconds * 1000)) saveMs=\(saveMs) elapsedMs=\(elapsedMs)"
             )
         }
+    }
+
+    /// Writes only real changes: assigning an equal value still dirties a
+    /// SwiftData row, and every dirty row is rewritten on save.
+    private func assignIfChanged<Value: Equatable>(
+        _ row: PersistedChat, _ field: ReferenceWritableKeyPath<PersistedChat, Value>, _ value: Value
+    ) {
+        if row[keyPath: field] != value { row[keyPath: field] = value }
     }
 
     func persistMessages(_ messages: [Message], chatId: String) {

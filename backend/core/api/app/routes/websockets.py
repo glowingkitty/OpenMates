@@ -36,9 +36,9 @@ from backend.shared.python_utils.independent_chat_reply import (
     PARALLEL_CHAT_TURNS_CAPABILITY, supports_parallel_chat_turns,
 )
 from backend.core.api.app.utils.encryption import EncryptionService
-# Import ConnectionManager from the new module
 from .connection_manager import (
     ConnectionManager,
+    manager,
     permits_canonical_embed_write,
     refresh_volatile_ai_live_session,
     register_volatile_ai_live_session,
@@ -215,8 +215,12 @@ from .handlers.websocket_handlers.chat_compression_checkpoint_handler import (
     handle_store_chat_compression_checkpoint,
 )
 from .handlers.websocket_handlers.chat_model_preference_handler import handle_chat_model_preference
+from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane
+from .handlers.websocket_handlers.chat_model_preference_lane import ChatModelPreferenceLane
 
 logger = logging.getLogger(__name__)
+# Frames that hold the serial receive loop at least this long are logged.
+SLOW_FRAME_LOG_MS = 150.0
 _workflow_metadata_warmup_tasks: set[asyncio.Task] = set()
 
 
@@ -235,7 +239,8 @@ async def _send_initial_server_capabilities(
             "chat_turn_admit_v1", "chat_turn_context_v1", "chat_turn_context_failure_v1",
             "chat_turn_context_selection_details_v2", "suggested_followup_message_v1",
             "personal_memory_snapshot_v1", "personal_send_context_snapshot_v1", "personal_send_context_snapshot_v2",
-            "personal_project_routing_directory_v1",
+            "personal_project_routing_directory_v1", "personal_privacy_only_snapshot_v1",
+            "chat_turn_project_activation_v1",
         ]}
         if supports_opened_startup and socket_uses_opened_startup(websocket, None):
             payload["capabilities"].append(STARTUP_OPENED_CAPABILITY)
@@ -268,8 +273,6 @@ router = APIRouter(
     prefix="/v1/ws",
     tags=["websockets"],
 )
-
-manager = ConnectionManager() # This is the correct manager instance for websockets
 
 _PERSONAL_SNAPSHOT_RATE_SCRIPT = """
 local session_count = redis.call('INCR', KEYS[1])
@@ -360,27 +363,27 @@ async def _fresh_personal_snapshot_authority(
     # The durable ledger is the revocation/risk fence and follows refresh-token
     # rotation of this socket's own logical session; the cache link of the live
     # member selects the owner. Neither may be replaced by the opening result.
-    lineage = await get_session_lineage_state(
-        directus_service, cache_service, session_hash,
-        user_id=user_id, allow_risk=False,
-    )
-    if lineage is None:
-        return False
-    current_hash, state = lineage
-    link = await cache_service.get(f"session:{current_hash}")
-    if canonical_session_user_id(link) != user_id:
-        return False
-    current_pair_deadline, device_profile, token_map = await asyncio.gather(
-        get_pair_deadline_hash(directus_service, cache_service, current_hash),
-        directus_service.get_user_fields_direct(
-            user_id, ["id", "connected_devices"], no_cache=True,
-        ),
+    # The device and token reads do not depend on the lineage, so they run
+    # alongside it (one Directus round trip less per send); all still gate.
+    lineage, device_profile, token_map = await asyncio.gather(
+        get_session_lineage_state(directus_service, cache_service, session_hash,
+                                  user_id=user_id, allow_risk=False),
+        directus_service.get_user_fields_direct(user_id, ["id", "connected_devices"], no_cache=True),
         cache_service.get(f"user_tokens:{user_id}"),
         return_exceptions=True,
     )
-    for result in (current_pair_deadline, device_profile, token_map):
+    for result in (lineage, device_profile, token_map):
         if isinstance(result, BaseException):
             raise result
+    if lineage is None:
+        return False
+    current_hash, state = lineage
+    link, current_pair_deadline = await asyncio.gather(
+        cache_service.get(f"session:{current_hash}"),
+        get_pair_deadline_hash(directus_service, cache_service, current_hash),
+    )
+    if canonical_session_user_id(link) != user_id:
+        return False
     if state.get("user_id") != user_id:
         return False
     if current_pair_deadline is not None and current_pair_deadline <= time.time():
@@ -480,10 +483,17 @@ async def handle_personal_send_context_snapshot_v2(
                     error_code = "unauthorized"
                 else:
                     started = time.perf_counter()
-                    privacy, candidates = await asyncio.gather(
-                        read_personal_privacy_snapshot(directus_service, auth_data["user_id"], request.get("known_generation")),
-                        fresh_personal_project_candidates(directus_service, auth_data["user_id"]),
-                    )
+                    user_id = auth_data["user_id"]
+                    known_generation = request.get("known_generation")
+                    if request.get("omit_project_directory") is True:
+                        # The typed browser retrieves routing candidates through its separate directory.
+                        candidates = []
+                        privacy = await read_personal_privacy_snapshot(directus_service, user_id, known_generation)
+                    else:
+                        privacy, candidates = await asyncio.gather(
+                            read_personal_privacy_snapshot(directus_service, user_id, known_generation),
+                            fresh_personal_project_candidates(directus_service, user_id),
+                        )
                     if privacy is None:
                         snapshot = await _load_fresh_personal_memories(directus_service, auth_data["user_id"], durable_snapshot=False)
                         privacy = {"privacy_generation": None, "unchanged": False,
@@ -499,9 +509,10 @@ async def handle_personal_send_context_snapshot_v2(
                     if not privacy["unchanged"]:
                         result["personal_memories"] = privacy["personal_memories"]
                     await websocket.send_json({"type": "personal_send_context_snapshot_result", "payload": result})
-                    logger.info("Personal privacy phases auth_ms=%.2f read_ms=%.2f serialization_ms=%.2f unchanged=%s source_phases=%s",
+                    logger.info("Personal privacy phases auth_ms=%.2f read_ms=%.2f serialization_ms=%.2f unchanged=%s directory_omitted=%s source_phases=%s",
                                 auth_ms, read_ms, (time.perf_counter()-serialize_started)*1000,
-                                privacy["unchanged"], privacy.get("phase_durations_ms", {}))
+                                privacy["unchanged"], request.get("omit_project_directory") is True,
+                                privacy.get("phase_durations_ms", {}))
                     return
             except PersonalPrivacyReceiptCapacityError:
                 error_code = "receipt_capacity"
@@ -903,6 +914,7 @@ async def _check_user_offline_and_send_email(
             response_preview=response_preview,
             message_id=message_id,
             chat_title=chat_title,
+            mate_category=category,
         )
     except Exception as e:
         logger.error(f"{log_prefix} Push notification attempt failed: {e}", exc_info=True)
@@ -916,6 +928,7 @@ async def _send_push_notification_if_enabled(
     response_preview: str,
     message_id: Optional[str] = None,
     chat_title: Optional[str] = None,
+    mate_category: Optional[str] = None,
 ) -> bool:
     """
     Look up user's push subscription from cache and dispatch push Celery task if enabled.
@@ -995,11 +1008,11 @@ async def _send_push_notification_if_enabled(
     from backend.core.api.app.services.push_notification_content import compose_push_content
     from backend.core.api.app.services.notification_email_preferences import push_preview_enabled
     language = str(cached_user.get("language") or "en")
-    # Title = chat title; body = answer excerpt; both sealed to the device
-    # (see push_notification_content).
+    # Compose the private chat title and named answer preview for device sealing.
     content = compose_push_content(
         preferences=push_prefs, chat_title=chat_title, hidden=hidden,
         preview_text=notification_preview_text(response_preview, lang=language) if push_preview_enabled(push_prefs) else "",
+        mate_category=mate_category, language=language,
     )
     push_url = f"/?chat={chat_id}"
     push_tag = f"ai-response-{chat_id}"
@@ -1380,6 +1393,15 @@ async def listen_for_cache_events(app: FastAPI):
                                                     and len(selected["title"]) <= 180):
                                                 pending_fields["selected_specialist"] = {
                                                     key: selected[key] for key in ("focus_id", "item_id", "revision", "title")}
+                                            if payload.get("selected_specialists") and isinstance(focus_id, str) and focus_id.startswith("project-"):
+                                                from backend.core.api.app.services.project_focus_request_service import (
+                                                    project_specialist_selection,
+                                                )
+                                                selected_group = project_specialist_selection(
+                                                    payload["selected_specialists"], focus_id.removeprefix("project-"),
+                                                )
+                                                if len(selected_group) > 1:
+                                                    pending_fields["selected_specialists"] = selected_group
                                         await manager.send_personal_message(
                                             {
                                                 "type": event_type,
@@ -3450,6 +3472,12 @@ async def _deliver_metadata_event(manager, user_id, event_name, payload, recover
 
 
 # Authentication logic is now in auth_ws.py
+def _turn_hash(payload: object) -> str:
+    """Content-free turn correlation used only in timing logs."""
+    turn_id = payload.get("turn_id") if isinstance(payload, dict) else None
+    return hashlib.sha256(str(turn_id).encode()).hexdigest()[:16]
+
+
 @router.websocket("")
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -3551,6 +3579,7 @@ async def websocket_endpoint(
         supports_chat_metadata_recovery=supports_chat_metadata_recovery,
         supports_project_file_jobs=supports_project_file_jobs,
         supports_project_create_requests=supports_project_create_requests,
+        supports_project_create_location_picker="project_create_location_picker" in connection_capabilities,
         supports_plan_create_requests=supports_plan_create_requests,
         supports_remote_command_jobs=supports_remote_command_jobs,
         supports_memory_write_jobs=supports_memory_write_jobs,
@@ -3771,8 +3800,24 @@ async def websocket_endpoint(
     personal_snapshot_used = False
     personal_privacy_socket_state = PersonalPrivacySocketState()
     active_context_lane: ContextAdmissionLane | None = None
+
+    async def close_after_metadata_failure(_error: BaseException) -> None:
+        if websocket.application_state == WebSocketState.CONNECTED:
+            await websocket.close(code=status.WS_1011_INTERNAL_ERROR, reason="Internal server error")
+
+    metadata_lane = BackgroundMetadataLane(close_after_metadata_failure)
+    # Encrypted model preference get/update run off the receive loop, in order.
+    preference_lane = ChatModelPreferenceLane()
+    # The previous frame's type and start, so a frame that held this serial
+    # receive loop is visible in the logs (send preparation queues behind it).
+    previous_frame: tuple[str | None, float] | None = None
     try:
         while True:
+            if previous_frame is not None:
+                held_ms = (time.perf_counter() - previous_frame[1]) * 1000
+                if held_ms >= SLOW_FRAME_LOG_MS:
+                    logger.info("Socket frame held receive loop type=%s ms=%.1f", previous_frame[0], held_ms)
+                previous_frame = None
             if active_context_lane is None:
                 data = await receive_json_or_disconnect(websocket)
             else:
@@ -3781,6 +3826,7 @@ async def websocket_endpoint(
                 )
                 if not still_admitting:
                     active_context_lane = None
+            frame_received_at = time.perf_counter()
             try:
                 volatile_session_live = await refresh_volatile_ai_live_session(
                     cache_service, volatile_session_nonce, user_id,
@@ -3801,6 +3847,27 @@ async def websocket_endpoint(
 
             message_type = data.get("type")
             payload = data.get("payload", {})
+            previous_frame = (message_type if isinstance(message_type, str) else None, frame_received_at)
+            await metadata_lane.before(message_type)
+            if message_type == "update_post_processing_metadata":
+                # Off the receive loop so this socket's next send preparation
+                # never queues behind the previous turn's durable write.
+                lane_payload = payload
+                metadata_lane.submit(lambda lane_payload=lane_payload: handle_post_processing_metadata(
+                    websocket=websocket,
+                    manager=manager,
+                    cache_service=cache_service,
+                    directus_service=directus_service,
+                    encryption_service=encryption_service,
+                    user_id=user_id,
+                    user_id_hash=user_id_hash,
+                    device_fingerprint_hash=device_fingerprint_hash,
+                    payload=lane_payload,
+                    user_otel_attrs=user_otel_attrs,
+                ))
+            elif message_type in {"chat_turn_admit", "chat_turn_context_ready"}:
+                logger.info("Chat turn frame stage=session_refresh type=%s ms=%.1f", message_type,
+                            (time.perf_counter() - frame_received_at) * 1000)
             if presence_legacy_apple and message_type != "native_client_lifecycle":
                 await refresh_legacy_apple_presence_on_message(
                     cache_service, user_id, presence_connection_id, presence_foreground,
@@ -3969,6 +4036,8 @@ async def websocket_endpoint(
                     schedule_context_dispatch=schedule_context_dispatch,
                     on_durable_admission=lambda: personal_privacy_socket_state.mark_admitted(payload),
                 )
+                logger.info("Chat turn frame stage=admit_handler_done ms=%.1f turn_hash=%s",
+                            (time.perf_counter() - frame_received_at) * 1000, _turn_hash(payload))
 
             elif message_type == "chat_turn_context_ready":
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_ready
@@ -3979,6 +4048,8 @@ async def websocket_endpoint(
                     user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
                     payload=payload,
                 )
+                logger.info("Chat turn frame stage=context_handler_done ms=%.1f turn_hash=%s",
+                            (time.perf_counter() - frame_received_at) * 1000, _turn_hash(payload))
 
             elif message_type == "chat_turn_context_failed":
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_failed
@@ -4040,12 +4111,22 @@ async def websocket_endpoint(
                         inventory_request_id=(inventory_request_id
                             if payload.get("inventory_request_id") == inventory_request_id else None),
                     )
+                elif message_type == "metadata_job_persist":
+                    # A durable chat metadata write: on the lane, after the
+                    # post-processing write before it, without holding reads.
+                    persist_payload = payload
+                    metadata_lane.submit(lambda persist_payload=persist_payload: handle_metadata_recovery(
+                        manager=manager, cache_service=cache_service, directus_service=directus_service,
+                        user_id=user_id, user_id_hash=user_id_hash,
+                        device_fingerprint_hash=device_fingerprint_hash, payload=persist_payload,
+                        persist=True,
+                    ))
                 else:
                     await handle_metadata_recovery(
                         manager=manager, cache_service=cache_service, directus_service=directus_service,
                         user_id=user_id, user_id_hash=user_id_hash,
                         device_fingerprint_hash=device_fingerprint_hash, payload=payload,
-                        persist=message_type == "metadata_job_persist",
+                        persist=False,
                     )
 
             elif message_type == "recovery_job_claim":
@@ -4998,8 +5079,13 @@ async def websocket_endpoint(
                     user_otel_attrs=user_otel_attrs,
                 )
 
-            elif message_type == "get_chat_model_preference":
-                await handle_chat_model_preference(
+            elif message_type in {"get_chat_model_preference", "update_chat_model_preference"}:
+                # Off the receive loop (about a second of scope check and write)
+                # so the send's privacy snapshot and admission do not queue
+                # behind a model chosen just before sending.
+                preference_payload = payload
+                preference_operation = "get" if message_type == "get_chat_model_preference" else "update"
+                preference_lane.submit(lambda preference_payload=preference_payload, preference_operation=preference_operation: handle_chat_model_preference(
                     websocket=websocket,
                     manager=manager,
                     cache_service=cache_service,
@@ -5007,40 +5093,10 @@ async def websocket_endpoint(
                     encryption_service=encryption_service,
                     user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
-                    operation="get",
+                    payload=preference_payload,
+                    operation=preference_operation,
                     user_otel_attrs=user_otel_attrs,
-                )
-
-            elif message_type == "update_chat_model_preference":
-                await handle_chat_model_preference(
-                    websocket=websocket,
-                    manager=manager,
-                    cache_service=cache_service,
-                    directus_service=directus_service,
-                    encryption_service=encryption_service,
-                    user_id=user_id,
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
-                    operation="update",
-                    user_otel_attrs=user_otel_attrs,
-                )
-
-            elif message_type == "update_post_processing_metadata":
-                # Handle client-encrypted post-processing metadata sync to Directus
-                # Client sends encrypted suggestions, summary, and tags after receiving plaintext
-                await handle_post_processing_metadata(
-                    websocket=websocket,
-                    manager=manager,
-                    cache_service=cache_service,
-                    directus_service=directus_service,
-                    encryption_service=encryption_service,
-                    user_id=user_id,
-                    user_id_hash=user_id_hash,
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
-                    user_otel_attrs=user_otel_attrs,
-                )
+                ))
 
             elif message_type == "encrypted_suggested_followup_message":
                 await handle_suggested_followup_metadata(
@@ -5689,6 +5745,8 @@ async def websocket_endpoint(
                     user_otel_attrs=user_otel_attrs,
                 )
 
+            elif message_type == "update_post_processing_metadata":
+                pass  # Submitted to the metadata lane above.
             else:
                 logger.warning(f"Received unknown message type from {user_id}/{device_fingerprint_hash}: {message_type}")
 

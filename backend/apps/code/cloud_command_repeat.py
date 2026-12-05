@@ -27,9 +27,13 @@ def normalized_cwd(cwd: str | None) -> str:
     return "" if cleaned in {"", "."} else cleaned
 
 
-def command_fingerprint(argv: list[str], cwd: str | None, files: list[tuple[str, str]]) -> str:
+def command_fingerprint(
+    argv: list[str], cwd: str | None, files: list[tuple[str, str]], *, read_only_analysis: bool = False,
+) -> str:
     """Hash of argv, cwd and the snapshot (path, content) pairs the command runs against."""
     digest = hashlib.sha256()
+    if read_only_analysis:
+        digest.update(b"read_only_analysis\0")
     digest.update(json.dumps([list(argv), normalized_cwd(cwd)], ensure_ascii=False).encode("utf-8"))
     for path, content in sorted(files):
         digest.update(b"\0")

@@ -93,6 +93,7 @@
     editLabel?: string;
     /** Opt-in: Report Issue is listed in More instead of the primary row. */
     reportInMore?: boolean;
+    showReportIssue?: boolean;
     identity?: import('svelte').Snippet;
     closeTestId?: string;
     onShare?: () => void;
@@ -147,6 +148,7 @@
     editTestId = 'embed-edit-button',
     editLabel,
     reportInMore = false,
+    showReportIssue = true,
     identity,
     closeTestId = 'embed-minimize',
     onShare,
@@ -227,12 +229,13 @@
   </div>
 {/snippet}
 
+{#snippet reportIssue()}
+  <WorkspaceReportIssueButton testId="embed-report-issue-button" onOpen={onReportIssue} />
+{/snippet}
+
 <div class="embed-top-bar" class:inline={!!identity} data-testid="embed-top-bar" use:headerOverlayControls>
   {@render identity?.()}
-  <HeaderActionMenu compactMoreOnly={!!identity} keepClose={!!identity} reportInMenu={reportInMore || !!identity} leadingAction={onEdit && editPlacement === 'share' ? editButton : undefined} hasShare={showShare} responsiveAction={onEnhance ? enhanceButton : undefined} hasPriorityAction={Boolean((showPIIToggle && onTogglePII) || headerPrimaryAction)} actionCount={secondaryActionCount} forceOverflow={!!onImport} menuTestId="embed-more-menu">
-    {#snippet report()}
-      <WorkspaceReportIssueButton testId="embed-report-issue-button" onOpen={onReportIssue} />
-    {/snippet}
+  <HeaderActionMenu compactMoreOnly={!!identity} keepClose={!!identity} report={showReportIssue ? reportIssue : undefined} reportInMenu={showReportIssue && (reportInMore || !!identity)} leadingAction={onEdit && editPlacement === 'share' ? editButton : undefined} hasShare={showShare} responsiveAction={onEnhance ? enhanceButton : undefined} hasPriorityAction={Boolean((showPIIToggle && onTogglePII) || headerPrimaryAction)} actionCount={secondaryActionCount} forceOverflow={!!onImport} menuTestId="embed-more-menu">
     {#snippet share()}
       <!-- Share -->
       {#if showShare}

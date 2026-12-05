@@ -1,7 +1,7 @@
 """One transient, incremental speech owner for a canonical assistant turn.
 
 Only released immutable prose enters its bounded in-memory queue. Dependencies
-are injected; provider work, safety and delivery never run on the text-yield path.
+are injected; provider work and delivery never run on the text-yield path.
 No text mailbox, generated audio file or asset is created by this module.
 """
 from __future__ import annotations
@@ -26,7 +26,6 @@ AUTHORITY_INTERVAL_SECONDS = 0.5
 PUBLISH_TIMEOUT_SECONDS = 1.0
 # Checks run ahead of their audio spans. Give the classifier time to return its
 # verdict under load while keeping unchecked or unavailable speech fail-closed.
-SAFETY_TIMEOUT_SECONDS = 5.0
 AUDIO_CHUNK_BYTES = 32 * 1024
 MAX_WORD_STARTS_PER_EVENT = 512
 # mp3_44100_128 is constant-bitrate: 16 bytes per millisecond.
@@ -86,7 +85,6 @@ class RealtimeSpeechTurn:
 
     def __init__(self, *, context: Mapping[str, object], provider_factory: Callable[[], Any],
                  prepare: Callable[[], Awaitable[int]], ensure_active: Callable[[], Awaitable[None]],
-                 safety_check: Callable[[str], Awaitable[bool]],
                  credit_check: Callable[[int], Awaitable[None]],
                  publish_event: Callable[[str, dict[str, object]], Awaitable[object]],
                  finalize: Callable[[bool, int], Awaitable[None]],
@@ -95,17 +93,13 @@ class RealtimeSpeechTurn:
         self.context = dict(context)
         self.track_id = str(context["segment_id"])
         self._provider_factory, self._prepare = provider_factory, prepare
-        self._ensure_active, self._safety_check, self._credit_check = ensure_active, safety_check, credit_check
+        self._ensure_active, self._credit_check = ensure_active, credit_check
         self._publish, self._finalize = publish_event, finalize
-        # Each span carries its already-running safety decision, so the semantic
-        # check overlaps earlier synthesis instead of serializing after it.
         self._queue: asyncio.Queue[tuple[str, bool, asyncio.Future[bool] | None] | None] = asyncio.Queue(MAX_PENDING_SPANS + 1)
         # The durable claim starts at the first handoff, concurrently with the
-        # first check and synthesis; the first audio waits for it (replay guard).
+        # first credit check and synthesis; the first audio waits for it (replay guard).
         self._prepare_task: asyncio.Task[int] | None = None
-        # Per span: (safety decision, cumulative credit headroom), both started
-        # at handoff. Span 1 text goes to TTS at once; later spans only after approval.
-        self._checks: list[tuple[asyncio.Task[bool], asyncio.Task[None]]] = []
+        self._credit_checks: list[asyncio.Task[None]] = []
         self._first_released = False
         self._first_audio_task: asyncio.Task[None] | None = None
         self._task: asyncio.Task[None] | None = None
@@ -182,27 +176,11 @@ class RealtimeSpeechTurn:
         except Exception:
             logger.warning("Realtime speech waiting-speech stop failed", exc_info=True)
 
-    async def _timed_safety(self, text: str) -> bool:
-        """One check per span; a slow check is a denial, never unchecked audio."""
-        try:
-            return await asyncio.wait_for(self._safety_check(text), SAFETY_TIMEOUT_SECONDS)
-        except TimeoutError:
-            logger.warning("Realtime speech safety check timed out after %.1fs; treating as not approved",
-                           SAFETY_TIMEOUT_SECONDS)
-            return False
-
-    async def _approve_span(self, index: int) -> None:
-        """Fail closed: a span needs its own safety approval and credit headroom."""
-        safety, credit = self._checks[index]
-        if not await safety:
-            raise RealtimeTurnUnavailable("Speech safeguard denied")
-        await credit
-
     async def _await_first_release(self) -> None:
-        """First audio needs span 1 approved AND the durable claim (no replayed speech)."""
+        """First audio requires credit headroom and the durable claim."""
         if self._first_released:
             return
-        await self._approve_span(0)
+        await self._credit_checks[0]
         assert self._prepare_task is not None
         self._execution_version = await self._prepare_task
         self._first_released = True
@@ -248,13 +226,9 @@ class RealtimeSpeechTurn:
         # Status lines (acknowledgements, recaps) are spoken but are not part of
         # the written answer, so they never advance its word highlighting.
         hidden = segment.get("kind") == "voice_status"
-        # The check starts at handoff, concurrently with synthesis; audio release
-        # (not text submission) waits for it.
-        safety = asyncio.create_task(self._timed_safety(submitted))
         credit = asyncio.create_task(self._credit_check(self._queued_characters))
-        for task in (safety, credit):
-            task.add_done_callback(lambda done: done.cancelled() or done.exception())
-        self._checks.append((safety, credit))
+        credit.add_done_callback(lambda done: done.cancelled() or done.exception())
+        self._credit_checks.append(credit)
         self._start_prepare()
         registered = asyncio.get_running_loop().create_future() if register is not None else None
         self._queue.put_nowait((submitted, hidden, registered))
@@ -316,9 +290,7 @@ class RealtimeSpeechTurn:
                     raise RealtimeTurnUnavailable("Speech clause registration unavailable")
             await self._ensure_recently_active()
             if index > 0:
-                # Later spans reach the provider only once approved, in order, so
-                # every released audio chunk belongs to an approved span.
-                await self._approve_span(index)
+                await self._credit_checks[index]
             index += 1
             await self._provider.append_text(text)
             offset = len(self._spoken_source)
@@ -465,7 +437,7 @@ class RealtimeSpeechTurn:
                     logger.warning("Realtime speech transport cleanup failed")
             while not self._queue.empty():
                 self._queue.get_nowait()
-            for pending_task in (*(t for pair in self._checks for t in pair), self._first_audio_task):
+            for pending_task in (*self._credit_checks, self._first_audio_task):
                 if pending_task is not None and not pending_task.done():
                     pending_task.cancel()
             prepared = False
@@ -612,21 +584,6 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
                 raise RealtimeTurnUnavailable("Speech track lease renewal unavailable")
             last_renewed = monotonic()
 
-    async def safety(text: str) -> bool:
-        if mock_audio is not None:
-            return True
-        from backend.apps.audio.skills.speak_skill import classify_audio_speech_safety
-        decision = await classify_audio_speech_safety(
-            text=text, voice=profile.key, accent="en_us", style="natural",
-            secrets_manager=secrets_manager, trusted_narration=True,
-        )
-        if not decision.approved:
-            # Category only (allowlisted shape); never the spoken text.
-            category = str(decision.category or "")
-            logger.warning("Realtime speech safety denied category=%s",
-                           category if category.replace("_", "").isalnum() and len(category) <= 48 else "other")
-        return bool(decision.approved)
-
     async def credits(characters: int) -> None:
         if mock_audio is not None:
             return
@@ -673,7 +630,7 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
 
     owner = RealtimeSpeechTurn(
         context=context, provider_factory=provider_factory, prepare=prepare, ensure_active=ensure_active,
-        safety_check=safety, credit_check=credits, publish_event=cache.publish_event, finalize=finalize,
+        credit_check=credits, publish_event=cache.publish_event, finalize=finalize,
         on_first_audio=on_first_audio,
     )
     owner.is_mock = mock_audio is not None

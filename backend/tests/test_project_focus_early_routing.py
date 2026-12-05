@@ -63,6 +63,31 @@ async def test_project_route_skips_detailed_decisions_and_only_discovers_present
         assert set(calls[1]["questions"]) == {"project_specialist"}
 
 
+# contract-test: supporting surface=gui.web assertions=projects.focus.inferred-consent,projects.focus.custom-catalog-privacy
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scores,expected", [([.96, .91, .03], [0, 1]), ([.9, .51, .05], []), ([.08, .1, .05], [])])
+async def test_second_jev_decision_selects_compatible_focuses_or_defaults(monkeypatch, scores, expected):
+    rows = [{"focus_id": f"project-focus:{PROJECT}:{index}", "item_id": str(index),
+             "revision": "a" * 64, "title": f"Focus option {index}",
+             "description": "Relevant metadata", "document": "private text"} for index in range(3)]
+
+    async def evaluate(**kwargs):
+        assert all(question["type"] == "noul" for question in kwargs["questions"].values())
+        assert "private text" not in repr(kwargs["state"])
+        return DecisionResponse.model_validate({"model": "jev", "usage": {}, "answers": {
+            f"project_specialist_{index}": {"type": "noul", "noul": score} for index, score in enumerate(scores)
+        }})
+
+    monkeypatch.setattr(jev_preprocessing, "_evaluate_preprocessing_questions", evaluate)
+    chosen = await jev_preprocessing._select_project_specialist_with_jev(
+        candidate={"project_id": PROJECT}, target=f"project-{PROJECT}", messages=[],
+        project_focus_catalog_loader=AsyncMock(return_value=rows), secrets_manager=None,
+        model_id="test/jev", telemetry_task_id=None,
+    )
+    assert [row["item_id"] for row in chosen] == [str(index) for index in expected]
+    assert all("document" not in row for row in chosen)
+
+
 # contract-test: supporting surface=gui.web assertions=projects.focus.inferred-consent,projects.focus.auto-selection-setting
 @pytest.mark.asyncio
 async def test_disabled_project_cannot_be_chosen_and_unrelated_request_skips_focus_discovery(monkeypatch):
@@ -430,7 +455,8 @@ async def test_project_mate_feedback_precedes_specialist_and_consent(monkeypatch
         request_data=request, base_instructions={"preprocess_request_tool": {}},
         skill_config=SimpleNamespace(default_llms=SimpleNamespace(decision_model="test/jev",
             main_processing_simple="test/main", main_processing_simple_name="Main")),
-        cache_service=SimpleNamespace(get_user_by_id=AsyncMock(return_value={})),
+        cache_service=SimpleNamespace(get_user_by_id=AsyncMock(return_value={}),
+                                      get_chat_list_item_data=AsyncMock(return_value=None)),
         secrets_manager=None, directus_service=None, encryption_service=None, discovered_apps_metadata={},
         on_early_routing=feedback,
     )

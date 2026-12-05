@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. This changes when Send prepares existing Project metadata.
 import { initialChatHistoryGate } from '../../../services/initialChatHistoryGate';
 import { noteChatMetadataTurn } from "../../../services/lateChatMetadataGuard";
 import { registerPersonalPrivacyExclusions } from "../../../services/preparedPrivacyForSend";
@@ -14,6 +15,7 @@ import { forgetPreparedChatForSend } from "../../../services/preparedChatForSend
 import { beginFreshProjectRoutingForSend, forgetFreshProjectRoutingForSend } from "../../../services/earlyProjectRoutingForSend";
 import { createSendClaimSet, createSendStepTrail, discardEmptyClaimedChatsAfterFailedSend } from "../../../services/drafts/draftSendClaims";
 import { incognitoMode } from "../../../stores/incognitoModeStore";
+import { registerPrewarmedScan, takePrewarmedScan } from "../../../services/sendPrivacyPrewarm";
 import { chatSyncService, recordSendPreparationPhase } from "../../../services/chatSyncService"; // Import chatSyncService
 import { failPersonalChatTurn, reservePersonalChatTurn, type PersonalChatTurn } from "../../../services/personalChatTurnBarrier";
 import type { Chat, Message, PIIMapping } from "../../../types/chat"; // Import Message type
@@ -53,7 +55,7 @@ import {
   type PIIMatch,
   type PersonalDataForDetection,
 } from "../services/piiDetectionService"; // PII anonymization
-import { createWebPIIScanContext, detectPIIForWeb, isWebPIIModelEnabled, isWebPIIModelSupported, resetWebPIIDetector, type WebPIIScanContext } from "../services/webPIIDetectionService";
+import { WEB_PII_MAX_ENHANCED_CHARS, createWebPIIScanContext, detectPIIForWeb, isWebPIIModelEnabled, isWebPIIModelSupported, resetWebPIIDetector, type WebPIIScanContext } from "../services/webPIIDetectionService";
 import { modelPIIMatchId } from "../services/webPIIMatches";
 import { rewriteKnownPIIPlaceholders } from "../services/placeholderRewriteService";
 import { getActivePIIMappingsForRewrite } from "../../../stores/embedPIIStore";
@@ -500,6 +502,9 @@ function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActiv
     options,
     mappings: mappingSnapshot,
     failureNotificationId: undefined as string | undefined,
+    /** Everything the scan result depends on besides the text (compared by Rust). */
+    policy: JSON.stringify([settingsFingerprint, [...options.excludedIds ?? []].sort(), mappingSnapshot,
+      enhanced, supported, enhancementReady, team.teamId, team.epoch, userId]),
     uniqueMatches(matches: PIIMatch[]): PIIMatch[] {
       return matches.map((match) => {
         let placeholder = match.placeholder;
@@ -543,7 +548,19 @@ function failEnhancedPrivacyScan(privacy: SendPrivacySnapshot): never {
   throw new PrivacyScanFailedError(notificationId);
 }
 
-async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot) {
+/** Scan the composer text while the user types, under the policy a click would capture. */
+export function prewarmEnhancedPrivacyScan(editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0], exclusions: ReadonlySet<string>): void {
+  if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return;
+  const markdown = tipTapToCanonicalMarkdown(editorJson).replace(/^\n+/, "");
+  if (!markdown || markdown.length > WEB_PII_MAX_ENHANCED_CHARS) return;
+  const snapshot = captureSendPrivacy(exclusions);
+  if (!snapshot.supported || !snapshot.enhanced || !snapshot.enabled) return;
+  const result = redactTextForSend(markdown, snapshot, false)
+    .then(value => ({ result: value }), error => ({ error }));
+  registerPrewarmedScan({ text: markdown, policy: snapshot.policy, result });
+}
+
+async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot, reportFailure = true) {
   privacy.assertCurrent();
   if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>() };
   try {
@@ -572,7 +589,7 @@ async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot)
     };
   } catch (error) {
     if (error instanceof PrivacySendContextChangedError) throw error;
-    if (privacy.enhanced) failEnhancedPrivacyScan(privacy);
+    if (privacy.enhanced && reportFailure) failEnhancedPrivacyScan(privacy);
     throw error;
   }
 }
@@ -804,7 +821,7 @@ export async function handleSend(
   isSendCancelled: (chatId: string) => boolean = () => false,
   e2eServerContentOverride?: E2ESendServerContentOverride,
   projectFocusDocumentAtSendRequest?: unknown,
-  options: { preserveDraft?: boolean; resolveModelSelection?: () => Promise<string>; firstTurnContextAtClick?: boolean; ignoredEmbedUrls?: ReadonlySet<string> } = {},
+  options: { preserveDraft?: boolean; resolveModelSelection?: () => Promise<string>; firstTurnContextAtClick?: boolean; focusedProjectChatAtClick?: string | null; ignoredEmbedUrls?: ReadonlySet<string> } = {},
 ) {
   const ignoredEmbedUrlsAtClick = new Set(options.ignoredEmbedUrls);
   // Direct callers must not start a second text inference for the chat owned by
@@ -813,7 +830,8 @@ export async function handleSend(
   if ((voiceCall.status === 'connecting' || voiceCall.status === 'live') &&
       voiceCall.chatId === currentChatId) return false;
   // An opened daily inspiration is an unsaved preview until its first message (TASK-3406).
-  await materializePendingInspirationChat(currentChatId);
+  const pendingInspiration = materializePendingInspirationChat(currentChatId);
+  if (pendingInspiration) await pendingInspiration;
   // Bind this click to its workspace before URL, PII, and draft work can yield.
   const sendContext = getActiveTeamContextSnapshot();
   const senderProfile = get(userProfile);
@@ -935,6 +953,7 @@ export async function handleSend(
   let clearedEditorDoc: typeof submittedEditorDoc | null = null;
   let optimisticMessageDispatched = false;
   let optimisticMessage: Message | null = null;
+  let originalMarkdownForEarlyScan: string | null = null;
   let dispatchedMessage: Message | null = null;
   let sendAccepted = false;
   let queuedDeferredSend = false;
@@ -982,14 +1001,19 @@ export async function handleSend(
   if (!earlyRowSkip) {
     try {
       const rawMarkdown = tipTapToCanonicalMarkdown(submittedEditorContent).replace(/^\n+/, "");
+      if (privacyAtClick.supported && privacyAtClick.enhanced && privacyAtClick.enabled
+          && submittedEmbeds.length === 0 && rawMarkdown.length <= WEB_PII_MAX_ENHANCED_CHARS) {
+        originalMarkdownForEarlyScan = rawMarkdown;
+      }
       optimisticMessage = createMessagePayload(rawMarkdown, chatIdAtClick, [], teamSenderName);
       // ActiveChat supplies first-turn context for an unsent shell or a persisted
       // draft-only chat. Both have no messages; the immutable draft ID must match.
       const firstTurnAtClick = !currentChatId || (options.firstTurnContextAtClick === true
         && currentChatId === draftChatIdAtClick);
-      // A fresh first turn may read the user's Projects for routing while local
-      // chat setup runs; the sender consumes only this exact chat/message read.
-      const projectReadSkip = !firstTurnAtClick ? 'not_first_turn'
+      const focusedSavedChat = !!currentChatId && options.focusedProjectChatAtClick === currentChatId;
+      // Start the existing read during local send preparation. The focus pill
+      // is only a scheduling hint. The sender still checks owner and freshness.
+      const projectReadSkip = !firstTurnAtClick && !focusedSavedChat ? 'not_first_turn'
         : sourceDemoIdAtClick ? 'public_source'
         : sendContext.teamId ? 'team'
         : optimisticMessage.status !== 'sending' ? 'not_sending'
@@ -1006,6 +1030,7 @@ export async function handleSend(
         beginFreshProjectRoutingForSend({
           chatId: chatIdAtClick, messageId: optimisticMessage.message_id,
           draftChatId: draftChatIdAtClick, recordPhase: recordSendPreparationPhase,
+          ...(focusedSavedChat ? { focused: true as const } : {}),
         });
       }
       const provisionalChat = !currentChatId || sourceDemoIdAtClick
@@ -1020,7 +1045,9 @@ export async function handleSend(
       if (firstTurnAtClick && !sendContext.teamId && !sourceDemoIdAtClick && !incognitoMode.get()) {
         initialChatHistoryGate.register(chatIdAtClick, optimisticMessage.message_id);
       }
+      recordSendPreparationPhase('optimistic_row_dispatch_begin');
       dispatch("sendMessage", { message: optimisticMessage, newChat: provisionalChat });
+      recordSendPreparationPhase('optimistic_row_dispatched');
       dispatchedMessage = optimisticMessage;
       optimisticMessageDispatched = true;
       clearSubmittedEditor();
@@ -1041,10 +1068,31 @@ export async function handleSend(
   // click before building any durable payload or inference request.
   let selectedChatModel = 'auto';
   if (options.resolveModelSelection) {
+    recordSendPreparationPhase('model_selection_begin');
     selectedChatModel = await guestDeadline.bound(options.resolveModelSelection(), "model_selection");
+    recordSendPreparationPhase('model_selection_ready');
     recordSendDebugStep("model_selection_resolved");
     if (!contextIsCurrent()) return false;
   }
+
+  const earlyScanInput = originalMarkdownForEarlyScan === null
+    ? null : applyChatModelSendRouting(originalMarkdownForEarlyScan, selectedChatModel);
+  const earlyScan = earlyScanInput === null ? null : (() => {
+    // Use a separate scan budget and placeholder allocator. Only reuse the
+    // result if the actual serialized/routed text is byte-for-byte identical.
+    privacyAtClick.assertCurrent();
+    const snapshot = captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set(), privacyAtClick.mappings);
+    recordSendPreparationPhase('message_privacy_early_begin');
+    const fresh = () => redactTextForSend(earlyScanInput, snapshot, false)
+      .then(result => ({ result }), error => ({ error }));
+    type EarlyScan = Awaited<ReturnType<typeof fresh>>;
+    return takePrewarmedScan<EarlyScan>(earlyScanInput, snapshot.policy)
+      .then(prewarmed => {
+        recordSendPreparationPhase(prewarmed ? 'privacy_scan_prewarm_reused' : 'privacy_scan_prewarm_missed');
+        return prewarmed ?? fresh();
+      })
+      .finally(() => recordSendPreparationPhase('message_privacy_early_settled'));
+  })();
 
   // This author marker stays in the local Message. The transport builds its own
   // encrypted envelope and the server assigns the authoritative author hash.
@@ -1405,7 +1453,9 @@ export async function handleSend(
     return true; // Durable deferred queue accepted the message; upload completion sends it.
   }
 
+  recordSendPreparationPhase('recording_privacy_begin');
   const recordingPIIMappings = await guestDeadline.bound(redactRecordingFieldsForSend(submittedEditorContent, privacyAtClick), "recording_privacy_scan");
+  recordSendPreparationPhase('recording_privacy_ready');
   privacyAtClick.assertCurrent();
 
   // OTel: embed registration span (image + audio embeds, includes dynamic imports)
@@ -1669,6 +1719,7 @@ export async function handleSend(
   // 1. Stored in EmbedStore for client-side access
   // 2. Sent with the message to the server
   // 3. Cached server-side for LLM inference (so LLM gets the URL metadata)
+  recordSendPreparationPhase('message_urls_begin');
   const urlSpan = tracer.startSpan('message.send.url_processing');
   recordSendDebugStep("url_processing_started", { currentChatId });
   try {
@@ -1691,11 +1742,13 @@ export async function handleSend(
     });
   } finally {
     urlSpan.end();
+    recordSendPreparationPhase('message_urls_settled');
   }
 
   privacyAtClick.assertCurrent();
 
   // OTel: PII detection span
+  recordSendPreparationPhase('message_privacy_begin');
   const piiSpan = tracer.startSpan('message.send.pii_detection');
   // PII ANONYMIZATION: Detect and replace sensitive data with placeholders
   // This protects user privacy by ensuring emails, API keys, credit cards, etc.
@@ -1713,7 +1766,16 @@ export async function handleSend(
   try {
     // Supported web hosts retain one immutable policy through the send.
     const scanPrivacy = privacyAtClick.supported ? privacyAtClick : captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set());
-    const redacted = await guestDeadline.bound(redactTextForSend(markdown, scanPrivacy), "privacy_scan");
+    const prepared = earlyScan && markdown === earlyScanInput
+      ? await guestDeadline.bound(earlyScan, "privacy_scan") : undefined;
+    scanPrivacy.assertCurrent();
+    if (prepared && 'error' in prepared) {
+      if (prepared.error instanceof PrivacySendContextChangedError) throw prepared.error;
+      failEnhancedPrivacyScan(scanPrivacy);
+    }
+    const redacted = prepared && 'result' in prepared
+      ? prepared.result : await guestDeadline.bound(redactTextForSend(markdown, scanPrivacy), "privacy_scan");
+    if (prepared) recordSendPreparationPhase('message_privacy_early_reused');
     markdown = redacted.markdown;
     piiMappingsForStorage = mergePIIMappingsForStorage(recordingPIIMappings, redacted.mappings);
     privacyExcludedOriginals = redacted.excludedOriginals;
@@ -1724,6 +1786,7 @@ export async function handleSend(
     recordSendDebugStep("pii_detection_failed", { currentChatId });
   } finally {
     piiSpan.end();
+    recordSendPreparationPhase('message_privacy_settled');
   }
   recordSendDebugStep("pii_detection_complete", {
     currentChatId,
@@ -2069,6 +2132,7 @@ export async function handleSend(
     });
 
     // OTel: IndexedDB write span (chat creation/update + message save)
+    recordSendPreparationPhase('message_local_store_begin');
     const idbSpan = tracer.startSpan('message.send.idb_write');
     // Check if incognito mode is enabled
     const isIncognitoEnabled = incognitoMode.get();
@@ -2384,6 +2448,7 @@ export async function handleSend(
     }
 
     idbSpan.end();
+    recordSendPreparationPhase('message_local_store_ready');
 
     // A context switch during IndexedDB work must not select the old chat in
     // the new workspace or send an active-chat update for it.

@@ -326,7 +326,9 @@ def test_anthropic_native_request_uses_only_automatic_moving_cache(monkeypatch) 
         "cache_control": {"type": "ephemeral"},
     }
     assert first["betas"] == second["betas"] == ["inline-tools-2026-09-15"]
-    assert "cache_control" not in repr(first["system"])
+    # One explicit marker on the immutable system prefix lets every later turn
+    # read tools plus system; message markers stay off.
+    assert first["system"] == [{"type": "text", "text": stable, "cache_control": {"type": "ephemeral"}}]
     assert "cache_control" not in repr(first["messages"])
 
 

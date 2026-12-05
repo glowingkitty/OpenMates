@@ -45,3 +45,21 @@ async fn answering_while_signed_out_is_refused() {
             .is_err()
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stored_memory_requests_are_refused_while_signed_out() {
+    let dir = private_dir();
+    let (keychain, events) = (Arc::new(Keychain::default()), Arc::new(Events::default()));
+    let core = core(dir.path(), "http://127.0.0.1:9", &keychain, &events);
+    core.start(None).await.unwrap();
+    assert!(
+        core.pending_memory_request(CHAT.into(), None)
+            .await
+            .is_err()
+    );
+    assert!(
+        core.answer_stored_memory_request(CHAT.into(), "request".into(), vec![], None)
+            .await
+            .is_err()
+    );
+}

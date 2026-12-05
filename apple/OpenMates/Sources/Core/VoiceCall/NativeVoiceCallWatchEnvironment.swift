@@ -7,13 +7,6 @@ import Foundation
 
 @MainActor
 enum NativeVoiceCallWatchEnvironment {
-    private struct Acknowledgment: Decodable {
-        let version: Int
-        let acknowledged: Bool
-        let acknowledgedAt: Int?
-    }
-    private struct Accept: Codable, Sendable { let version = 2 }
-
     static func make(auth: WatchAuthStore,
         context: @escaping @MainActor @Sendable (NativeVoiceCallScope) throws -> WatchChatRequestContext,
         consentDecision: @escaping @MainActor @Sendable () async -> Bool,
@@ -55,14 +48,11 @@ enum NativeVoiceCallWatchEnvironment {
         let response: Data
         do {
             response = try await APIClient.shared.requestForVerifiedWatchSession(.get,
-                path: "/v1/settings/voice-processing-ack", serverProfile: request.profile,
+                path: NativeVoiceCallConsentAcknowledgment.path, serverProfile: request.profile,
                 validate: { try request.check() })
         } catch { throw NativeVoiceCallError.consentUnavailable }
         try checkConsentOwner(auth: auth, request: request)
-        let decoder = JSONDecoder(); decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let ack = try? decoder.decode(Acknowledgment.self, from: response), ack.version == 2,
-              !ack.acknowledged || (ack.acknowledgedAt ?? 0) > 0 else { throw NativeVoiceCallError.consentUnavailable }
-        return ack.acknowledged
+        return try NativeVoiceCallConsentAcknowledgment.read(response).acknowledged
     }
     /// Shared saved-acknowledgement path for normal calls and the explicit
     /// development diagnostics consent action. This never activates audio.
@@ -75,13 +65,11 @@ enum NativeVoiceCallWatchEnvironment {
         let written: Data
         do {
             written = try await APIClient.shared.requestForVerifiedWatchSession(.post,
-                path: "/v1/settings/voice-processing-ack", serverProfile: request.profile,
-                body: Accept(), validate: { try request.check() })
+                path: NativeVoiceCallConsentAcknowledgment.path, serverProfile: request.profile,
+                body: NativeVoiceCallConsentAcknowledgment.Submission(), validate: { try request.check() })
         } catch { throw NativeVoiceCallError.consentUnavailable }
         try checkConsentOwner(auth: auth, request: request)
-        let decoder = JSONDecoder(); decoder.keyDecodingStrategy = .convertFromSnakeCase
-        guard let stored = try? decoder.decode(Acknowledgment.self, from: written),
-              stored.version == 2, stored.acknowledged, (stored.acknowledgedAt ?? 0) > 0
+        guard try NativeVoiceCallConsentAcknowledgment.read(written).acknowledged
         else { throw NativeVoiceCallError.consentUnavailable }
     }
     static func tokenNeedsRefresh(_ token: String?) -> Bool {

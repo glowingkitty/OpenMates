@@ -394,7 +394,7 @@ impl RestoreIo for ClientRestoreIo<'_> {
         let team = self.team_id.as_deref();
         let text = crate::work::version_text(
             self.client
-                .replay_stored_revision_history(team, embed_id, &rows, &key, version)
+                .replay_stored_revision_history(team, embed_id, &rows, &key, version, true)
                 .await?,
         );
         let framed_head = match team {

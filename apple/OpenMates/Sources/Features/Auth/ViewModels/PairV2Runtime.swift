@@ -80,6 +80,15 @@ enum PairVerifiedAccountStore {
         UserDefaults.standard.set(data, forKey: key)
     }
 
+    static func identity(for userID: String) throws -> (hashedEmail: String, emailSalt: String) {
+        guard let data = UserDefaults.standard.data(forKey: key) else {
+            throw AuthError.invalidCredentials
+        }
+        let record = try JSONDecoder().decode(Record.self, from: data)
+        guard record.userID == userID else { throw AuthError.invalidCredentials }
+        return (record.hashedEmail, record.emailSalt)
+    }
+
     static func clear() { UserDefaults.standard.removeObject(forKey: key) }
 }
 

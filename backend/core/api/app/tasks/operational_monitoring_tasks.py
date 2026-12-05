@@ -41,6 +41,11 @@ from backend.core.api.app.services.operational_monitoring import (
     snapshot_sha256,
     summarize_delivery_state,
 )
+from backend.core.api.app.services.provider_spend import ProviderSpendError
+from backend.core.api.app.services.provider_spend_alerts import (
+    collect_provider_spend_alerts,
+    deliver_provider_spend_alerts,
+)
 from backend.core.api.app.tasks.celery_config import app
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 
@@ -223,6 +228,17 @@ async def generate_and_deliver_operational_report(
                     channel="email", state="accepted" if accepted else "failed", attempt_count=attempts,
                     occurred_at=now, sanitized_failure_class=failure_class,
                 ))
+
+        if not test and os.getenv("INTERNAL_API_SHARED_TOKEN"):
+            try:
+                spend_alerts = await collect_provider_spend_alerts(now, secrets if secrets_ready else None)
+                if spend_alerts and "email" in selected_channels and admin_email and secrets_ready:
+                    await deliver_provider_spend_alerts(
+                        directus=directus, cache=cache, email=EmailTemplateService(secrets),
+                        recipient=admin_email, environment=selected_environment, alerts=spend_alerts,
+                    )
+            except ProviderSpendError:
+                logger.warning("Provider spend monitoring could not read the supplier ledger")
 
         if "discord" in selected_channels:
             discord_destination = _discord_destination(selected_environment)

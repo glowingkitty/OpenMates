@@ -1,15 +1,29 @@
 // Deterministic live-waveform tests for the native Apple voice recorder.
-// These tests use synthetic decibel values and never access microphone data.
+// These tests use synthetic decibel values and PCM buffers.
 // They lock the rendered web sampling, normalization, and rolling-buffer contract.
 // Cleanup assertions ensure stopped recordings retain no waveform state.
 // See RecordAudio.svelte for the cross-platform source of truth.
 
 import AVFoundation
+import Combine
 import XCTest
 @testable import OpenMates
 
 @MainActor
 final class VoiceRecorderTests: XCTestCase {
+    // contract-test: supporting surface=gui.apple assertions=message-input.audio.editable-transcript,message-input.send.ownership
+    func testExpiredDictationFinishesWithoutLeavingTypedTextBlocked() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data().write(to: url)
+        let editor = NativeComposerSession(canonicalMarkdown: "Keep these words")
+        editor.beginDictation()
+        let task = ComposerDictationCapture.finish(url: url, realtime: nil, editor: editor,
+            isCurrent: { false }, onCompletion: { _, _ in XCTFail("Expired capture must not submit") })
+        await task.value
+        XCTAssertFalse(editor.isDictating)
+        XCTAssertEqual(editor.canonicalMarkdown, "Keep these words")
+    }
+
     // contract-test: supporting surface=gui.apple assertions=message-input.recording.lifecycle
     func testWaveformContractMatchesRenderedWebConstants() {
         XCTAssertEqual(VoiceRecorder.waveformSampleCount, 64)
@@ -67,8 +81,14 @@ final class VoiceRecorderTests: XCTestCase {
         ))
         let writer = try AudioRecordingFileWriter(url: url, sourceFormat: format)
         let receivedPCM = expectation(description: "audio tap forwards PCM from the realtime queue")
+        let updatedMeter = expectation(description: "meter updates before transcription forwarding finishes")
+        let resumePCM = DispatchSemaphore(value: 0)
         let recorder = VoiceRecorder()
         recorder.isRecording = true
+        let observation = recorder.$waveformSamples.first(where: { ($0.last ?? 0) > 0 }).sink { _ in
+            updatedMeter.fulfill()
+        }
+        defer { observation.cancel() }
         let tap = VoiceRecorder.makePCMInputTapHandler(
             writer: writer,
             handler: { samples, sampleRate in
@@ -76,6 +96,7 @@ final class VoiceRecorderTests: XCTestCase {
                 XCTAssertEqual(samples.count, 512)
                 XCTAssertEqual(sampleRate, 44_100)
                 receivedPCM.fulfill()
+                _ = resumePCM.wait(timeout: .now() + 5)
             },
             recorder: recorder
         )
@@ -98,16 +119,16 @@ final class VoiceRecorderTests: XCTestCase {
                 return
             }
             for frame in 0..<Int(buffer.frameLength) {
-                channel[frame] = sin(Float(frame) * 2 * .pi * 440 / 44_100) * 0.2
+                channel[frame] = frame < 384 ? 0 : 0.02
             }
             tap(buffer, AVAudioTime())
         }
 
-        await fulfillment(of: [receivedPCM], timeout: 5)
-        for _ in 0..<20 where recorder.waveformSamples.last == 0 {
-            await Task.yield()
-        }
-        XCTAssertGreaterThan(recorder.waveformSamples.last ?? 0, 0)
+        await fulfillment(of: [receivedPCM, updatedMeter], timeout: 3)
+        resumePCM.signal()
+        let expectedPower: Float = 20 * log10(0.02)
+        let expected = VoiceRecorder.normalizedWaveformLevel(forAveragePower: expectedPower)
+        XCTAssertEqual(recorder.waveformSamples.last ?? 0, expected, accuracy: 0.000_1)
         XCTAssertNotNil(recorder.recordingWaveform(duration: 0.1))
         XCTAssertTrue(writer.finish())
     }

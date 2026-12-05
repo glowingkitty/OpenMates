@@ -187,6 +187,14 @@ impl<S: ByteStore + 'static> ShellSession<S> {
             if session_digest(durable)? != credential_digest(client)? {
                 return Err(Error::Cancelled);
             }
+            // The client's credentials are exactly the ones just loaded from
+            // the durable store, so this revision is already durable. Without
+            // the acknowledgement every cached chat open after a cold start
+            // was refused as unacknowledged until the first sync persisted
+            // again, and fell back to the slow full read.
+            if let Some(snapshot) = client.credential_snapshot() {
+                client.acknowledge_credentials(snapshot.revision)?;
+            }
             let owner = durable.hashed_email.clone();
             let key = cache_key(durable);
             let master = durable.master_key.clone();

@@ -1,10 +1,12 @@
 import type { ProjectFolderViewModel, ProjectItemViewModel, ProjectRemoteDirectoryEntry } from './projectService';
+import type { SpecificationListItem } from '../components/embeds/specifications/SpecificationRevision';
 import { projectBrowserItemName } from './projectBrowserTree';
 
 export type ProjectRemoteBrowserRow =
   | { kind: 'remote'; key: string; name: string; entry: ProjectRemoteDirectoryEntry }
   | { kind: 'chat'; key: string; name: string; item: ProjectItemViewModel }
-  | { kind: 'chat-folder'; key: string; name: string; path: string };
+  | { kind: 'chat-folder'; key: string; name: string; path: string }
+  | { kind: 'specification'; key: string; name: string; item: SpecificationListItem };
 
 /** Match the connected CLI's basename cursor ordering, including equal locale keys. */
 export function compareProjectNames(left: string, right: string): number {
@@ -46,7 +48,7 @@ export function projectChatFolderPath(
   return folderPath(parts.join('/'));
 }
 
-/** Merge direct chat links and their reachable ancestors with the live file prefix. */
+/** Merge Project metadata entries with the live file prefix in basename order. */
 export function projectRemoteBrowserRows(
   items: readonly ProjectItemViewModel[],
   folders: readonly ProjectFolderViewModel[],
@@ -54,6 +56,7 @@ export function projectRemoteBrowserRows(
   sourceId: string,
   path: string,
   entries: readonly ProjectRemoteDirectoryEntry[],
+  specifications: readonly SpecificationListItem[] = [],
 ): ProjectRemoteBrowserRow[] {
   const remotePaths = new Set(entries.filter((entry) => entry.kind === 'directory').map((entry) => entry.path));
   const childFolders = new Map<string, ProjectRemoteBrowserRow>();
@@ -72,6 +75,11 @@ export function projectRemoteBrowserRows(
     }
   }
   rows.push(...childFolders.values());
+  if (path === '.') {
+    for (const item of specifications) {
+      rows.push({ kind: 'specification', key: `specification:${item.id}`, name: item.title, item });
+    }
+  }
   return rows.sort((left, right) => compareProjectNames(left.name, right.name) || compareProjectNames(left.key, right.key));
 }
 

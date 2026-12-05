@@ -27,7 +27,9 @@ export function createSendPrepHandlers(binding: SendPrepBinding): UnitHandlers<S
 		offlineReceipt: (payload) => call(payload, (json) => binding.send_prep_offline_receipt(json)),
 		deferredDeleteReplay: (payload) => call(payload, (json) => binding.send_prep_deferred_delete(json)),
 		routingRestrictions: (payload) => call(payload, (json) => binding.send_prep_routing_restrictions(json)),
+		replySettled: (payload) => call(payload, (json) => binding.send_prep_reply_settled(json)),
 		turnOutcome: (payload) => call(payload, (json) => binding.send_prep_turn_outcome(json)),
+		privacyPrewarm: (payload) => call(payload, (json) => binding.send_prep_privacy_prewarm(json)),
 	};
 }
 

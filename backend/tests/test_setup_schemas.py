@@ -659,6 +659,7 @@ def test_ensure_backend_collection_permissions_creates_missing_crud(monkeypatch)
     assert actions_by_collection == {
         "account_export_jobs": {"create", "read", "update", "delete"},
         "account_export_parts": {"create", "read", "update", "delete"},
+        "apps_workspace_libraries": {"create", "read", "update", "delete"},
         "anonymous_free_usage_budget": {"create", "read", "update", "delete"},
         "anonymous_free_usage_identity_daily": {"create", "read", "update", "delete"},
         "anonymous_free_usage_reservations": {"create", "read", "update", "delete"},
@@ -1026,6 +1027,7 @@ def test_accountability_schema_matrix_is_exact_and_preserves_embed_history() -> 
         "chat_recovery_legacy_batch_claims",
         "chat_routing_proofs",
         "chat_compression_checkpoints",
+        "chat_call_cleanup_candidates",
         "storage_billing_periods", "storage_billing_owner_state", "storage_billing_warning_units",
         "team_storage_billing_periods", "team_storage_billing_owner_state", "team_storage_billing_warning_units",
     }
@@ -1120,3 +1122,19 @@ def test_team_grants_schema_loads_through_standard_collection_setup(monkeypatch)
     assert grant["fields"]["encrypted_account_secret_key"]["type"] == "text"
     assert grant["fields"]["revoked_at"]["nullable"] is True
     assert "team_id_hash" not in grant["fields"]
+
+
+def test_admin_token_logs_in_again_before_directus_expires_it(monkeypatch) -> None:
+    """A first install can run the schema pass longer than the 15-minute token TTL."""
+    module = load_setup_schemas_module()
+    issued = iter(["token-1", "token-2"])
+    monkeypatch.setattr(module, "login", lambda password=None: next(issued))
+    now = [1000.0]
+    token = module.AdminToken(clock=lambda: now[0])
+
+    now[0] += module.TOKEN_REFRESH_AFTER_SECONDS - 1
+    assert token.current() == "token-1"
+    now[0] += 1
+    assert token.current() == "token-2"
+    assert token.current() == "token-2"
+    assert module.TOKEN_REFRESH_AFTER_SECONDS < 15 * 60

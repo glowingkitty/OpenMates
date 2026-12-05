@@ -1,17 +1,24 @@
-/** A click-scoped fresh Project read for the first admitted personal text turn. */
+// figma-visual-proof: not-required. This service prepares Project metadata for transport.
+/** Click-scoped Project preparation for one admitted Personal turn. */
 import { get } from 'svelte/store';
 import { authStore } from '../stores/authStore';
 import { getActiveTeamContextSnapshot } from '../stores/teamStore';
 import { getWorkspaceCacheIdentity } from './workspaceQueryCache';
-import { listFreshProjectsForSend } from './projectService';
+import { listFreshProjectsForSend, preparePersonalProjectInventory, type PreparedPersonalProjectInventory } from './projectService';
+import { PROJECT_RUST_CORE } from './projectState/decide';
+import type { PrivacySendReceipt } from './preparedPrivacyForSend';
+import { claimPrewarmedReceipt } from './sendPrivacyPrewarm';
 
 type ProjectRows = Awaited<ReturnType<typeof listFreshProjectsForSend>>;
 type Scope = { workspace: string; teamEpoch: number };
 type Entry = Scope & {
   chatId: string;
   draftChatId: string | null;
-  promise: Promise<ProjectRows>;
-};
+} & (
+  { kind: 'routing'; promise: Promise<ProjectRows> }
+  | { kind: 'inventory'; prepared: PreparedPersonalProjectInventory | null;
+      privacy?: Promise<PrivacySendReceipt | null> }
+);
 const pending = new Map<string, Entry>();
 const MAX_PENDING_READS = 8;
 
@@ -27,6 +34,7 @@ export function beginFreshProjectRoutingForSend(input: {
   chatId: string;
   messageId: string;
   draftChatId: string | null;
+  focused?: true;
   recordPhase: (phase: string) => void;
 }): void {
   const scope = personalScope();
@@ -37,6 +45,27 @@ export function beginFreshProjectRoutingForSend(input: {
   }
   forgetFreshProjectRoutingForSend(input.messageId);
   if (pending.size >= MAX_PENDING_READS) pending.delete(pending.keys().next().value!);
+  if (input.focused && PROJECT_RUST_CORE) {
+    const entry: Entry & { kind: 'inventory' } = {
+      ...scope, kind: 'inventory', chatId: input.chatId, draftChatId: input.draftChatId, prepared: null,
+    };
+    pending.set(input.messageId, entry);
+    // The receipt requested while the user typed serves this send; the sender
+    // checks it like any early receipt and requests a fresh one when it is no
+    // longer valid. A second click-time request would only queue behind it on
+    // the same socket.
+    const prewarmed = claimPrewarmedReceipt();
+    input.recordPhase(prewarmed ? 'project_privacy_prepare_prewarmed' : 'project_privacy_prepare_begin');
+    entry.privacy = observeClickPrivacy(prewarmed ?? import('./preparedPrivacyForSend').then(
+      ({ beginPersonalPrivacyForFocusedSend }) => beginPersonalPrivacyForFocusedSend(),
+    ), input.recordPhase);
+    input.recordPhase('project_inventory_prepare_begin');
+    void preparePersonalProjectInventory(input.chatId).then((prepared) => {
+      entry.prepared = prepared;
+      input.recordPhase(prepared ? 'project_inventory_prepare_ready' : 'project_inventory_prepare_unavailable');
+    }, () => input.recordPhase('project_inventory_prepare_failed'));
+    return;
+  }
   input.recordPhase('project_read_begin');
   const promise = listFreshProjectsForSend().then((rows) => {
     input.recordPhase('project_read_ready');
@@ -48,14 +77,26 @@ export function beginFreshProjectRoutingForSend(input: {
   // The ACK may arrive after the read has failed. Preserve that rejection for
   // the admitted turn while observing it immediately to avoid an unhandled one.
   void promise.catch(() => undefined);
-  pending.set(input.messageId, { ...scope, chatId: input.chatId,
+  pending.set(input.messageId, { ...scope, kind: 'routing', chatId: input.chatId,
     draftChatId: input.draftChatId, promise });
 }
 
-/** Move ownership to the sender; open the result only after its exact ACK. */
-export function reserveFreshProjectRoutingForSend(chatId: string, messageId: string): (() => Promise<ProjectRows> | null) | null {
+function observeClickPrivacy(
+  receipt: Promise<PrivacySendReceipt | null>, recordPhase: (phase: string) => void,
+): Promise<PrivacySendReceipt | null> {
+  const privacy = receipt.then((ready) => {
+    recordPhase(ready ? 'project_privacy_prepare_ready' : 'project_privacy_prepare_unavailable');
+    return ready;
+  });
+  // The sender receives any refusal for this exact message if it still sends.
+  void privacy.catch(() => undefined);
+  return privacy;
+}
+
+function reserve<K extends Entry['kind']>(chatId: string, messageId: string, kind: K):
+  (() => Extract<Entry, { kind: K }> | null) | null {
   const entry = pending.get(messageId);
-  if (!entry) return null;
+  if (!entry || entry.kind !== kind) return null;
   pending.delete(messageId);
   if (entry.chatId !== chatId || (entry.draftChatId && entry.draftChatId !== chatId)) return null;
   let consumed = false;
@@ -64,7 +105,43 @@ export function reserveFreshProjectRoutingForSend(chatId: string, messageId: str
     consumed = true;
     const scope = personalScope();
     return scope && entry.workspace === scope.workspace && entry.teamEpoch === scope.teamEpoch
-      ? entry.promise : null;
+      ? entry as Extract<Entry, { kind: K }> : null;
+  };
+}
+
+/** Move ownership to the sender and open the result only after its exact ACK. */
+export function reserveFreshProjectRoutingForSend(chatId: string, messageId: string): (() => Promise<ProjectRows> | null) | null {
+  const take = reserve(chatId, messageId, 'routing');
+  return take ? () => take()?.promise ?? null : null;
+}
+
+/** The receipt and inventory are independently consumed by the same scoped send. */
+export function takeEarlyProjectPrivacy(chatId: string, messageId: string): Promise<PrivacySendReceipt | null> | undefined {
+  const entry = pending.get(messageId);
+  if (entry?.kind !== 'inventory' || entry.chatId !== chatId) return;
+  const privacy = entry.privacy;
+  delete entry.privacy;
+  const scope = personalScope();
+  if (scope && entry.workspace === scope.workspace && entry.teamEpoch === scope.teamEpoch) return privacy;
+}
+
+export interface PreparedProjectInventoryReservation {
+  readyRevision(): string | undefined;
+  take(): PreparedPersonalProjectInventory | null;
+}
+
+/** An unfinished read never delays a turn. Only its revision may be sent before the ACK. */
+export function reservePreparedProjectInventory(chatId: string, messageId: string): PreparedProjectInventoryReservation | null {
+  const entry = pending.get(messageId);
+  const take = reserve(chatId, messageId, 'inventory');
+  if (entry?.kind !== 'inventory' || !take) return null;
+  return {
+    readyRevision() {
+      const scope = personalScope();
+      return scope && entry.workspace === scope.workspace && entry.teamEpoch === scope.teamEpoch
+        ? entry.prepared?.revision : undefined;
+    },
+    take: () => take()?.prepared ?? null,
   };
 }
 

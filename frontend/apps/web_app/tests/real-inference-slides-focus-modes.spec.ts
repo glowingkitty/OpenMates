@@ -4,8 +4,8 @@ export {};
 
 /**
  * Slides focus modes (real inference): "Design a template" and
- * "Plan a presentation" run with Gemini 3.8 Flash and the real Jev phase gates. A third
- * case presents a real Gemini deck on a laptop and steers it from a phone remote (same
+ * "Plan a presentation" run with the real-inference model and the real Jev phase gates. A third
+ * case presents a real deck on a laptop and steers it from a phone remote (same
  * account, relayed encrypted presenter state).
  * Replies are scripted short answers sent in a bounded loop until the expected
  * element (template cards, deck embed) appears.
@@ -32,8 +32,10 @@ const { openChatAfterContextSync, waitForContextSyncComplete } = require('./help
 
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 const ANSWER_TIMEOUT = 420_000;
 const MAX_TURNS = 6;
 const FINISHED = '[data-testid="embed-preview"][data-app-id="slides"][data-status="finished"]';
@@ -63,10 +65,10 @@ const BUSY_STATUSES = ['sending', 'queued', 'processing', 'streaming', 'waiting_
 const SETTLED_FOR_MS = 6000;
 
 /**
- * Insert the Gemini 3.8 Flash mention through the dropdown, then send the text after it.
+ * Insert the real-inference model mention through the dropdown, then send the text after it.
  * Returns the user message count before the send, for waitForReply.
  */
-async function sendWithGemini(page: any, prompt: string, log: any, screenshot: any, label: string): Promise<number> {
+async function sendWithModel(page: any, prompt: string, log: any, screenshot: any, label: string): Promise<number> {
 	const before = await userCount(page);
 	const editor = page.getByTestId('message-field').last().getByTestId('message-editor');
 	await expect(editor).toBeVisible();
@@ -158,7 +160,7 @@ async function answerUntil(page: any, log: any, screenshot: any, phase: string, 
 		if (await done().catch(() => false)) return;
 		if (turn >= replies.length) break;
 		await screenshot(page, `${phase}-turn-${turn + 1}`);
-		await waitForReply(page, log, await sendWithGemini(page, replies[turn], log, screenshot, `${phase}-answer-${turn + 1}`));
+		await waitForReply(page, log, await sendWithModel(page, replies[turn], log, screenshot, `${phase}-answer-${turn + 1}`));
 	}
 	await screenshot(page, `${phase}-not-reached`);
 	throw new Error(`${phase}: expected element not shown after ${MAX_TURNS} scripted turns`);
@@ -209,7 +211,7 @@ test('template designer focus leads a beginner to a refined, saved template (rea
 	const { log, screenshot } = await begin(page, 'slides-focus-real-designer');
 	const { templateCards } = locators(page);
 	try {
-		const briefSent = await sendWithGemini(page, DESIGN_BRIEF, log, screenshot, 'brief');
+		const briefSent = await sendWithModel(page, DESIGN_BRIEF, log, screenshot, 'brief');
 		// The activated focus shows in the reply's activity summary (assistantActivitySummary.ts).
 		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated 'Design a template'" }).first())
 			.toBeVisible({ timeout: 60_000 });
@@ -232,7 +234,7 @@ test('template designer focus leads a beginner to a refined, saved template (rea
 		const cardStates = (): Promise<string[]> => allCards().evaluateAll((cards: Element[]) =>
 			cards.map((card) => `${card.getAttribute('data-embed-id')}|${card.innerHTML}`));
 		const beforeRefinement = new Set(await cardStates());
-		const refinementSent = await sendWithGemini(page, 'Make the headings bigger and the accent a bit warmer.', log, screenshot, 'refinement');
+		const refinementSent = await sendWithModel(page, 'Make the headings bigger and the accent a bit warmer.', log, screenshot, 'refinement');
 		await waitForReply(page, log, refinementSent);
 		let refinedIndex = -1;
 		await expect.poll(async () => {
@@ -260,7 +262,7 @@ test('presentation planner focus takes a beginner from idea to a deck with speak
 	const { log, screenshot } = await begin(page, 'slides-focus-real-planner');
 	const { last, templateCards, decks } = locators(page);
 	try {
-		const beginnerSent = await sendWithGemini(page, PLAN_BRIEF, log, screenshot, 'beginner');
+		const beginnerSent = await sendWithModel(page, PLAN_BRIEF, log, screenshot, 'beginner');
 		// The activated focus shows in the reply's activity summary (assistantActivitySummary.ts).
 		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated 'Plan a presentation'" }).first())
 			.toBeVisible({ timeout: 60_000 });
@@ -298,7 +300,7 @@ test('presentation planner focus takes a beginner from idea to a deck with speak
 		await expect(page.getByTestId('slides-editor')).toHaveCount(0, { timeout: 30_000 });
 		await closeFullscreen(page, overlay, { returnToChatUrl: chatUrl }).catch(() => undefined);
 
-		const reviewSent = await sendWithGemini(page, 'Yes, please review it.', log, screenshot, 'review');
+		const reviewSent = await sendWithModel(page, 'Yes, please review it.', log, screenshot, 'review');
 		await waitForReply(page, log, reviewSent);
 		await expect(last()).not.toBeEmpty();
 		await screenshot(page, 'planner-review-reply');
@@ -322,7 +324,7 @@ test('a phone remote steers the laptop presentation of a real deck (real inferen
 	attachConsoleListeners(phone);
 	const audience = () => page.getByTestId('slides-audience');
 	try {
-		await waitForReply(page, log, await sendWithGemini(page, REMOTE_PROMPT, log, screenshot, 'remote-deck'));
+		await waitForReply(page, log, await sendWithModel(page, REMOTE_PROMPT, log, screenshot, 'remote-deck'));
 		await expect(decks().first()).toBeVisible({ timeout: ANSWER_TIMEOUT });
 		const chatId = new URL(page.url()).hash.match(/chat-id=([a-zA-Z0-9-]+)/)?.[1]
 			?? new URL(page.url()).searchParams.get('chat-id');

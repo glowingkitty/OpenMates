@@ -117,3 +117,15 @@ def test_default_public_provider_allowlist_is_empty_and_rejects_before_dns(monke
     monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: pytest.fail("No provider DNS is allowed"))
     with pytest.raises(ValueError, match="not approved"):
         gateway.public_provider_target(b"CONNECT provider.example.test:443 HTTP/1.1\r\n")
+
+
+def test_e2b_hosts_follow_the_control_plane_allowlist():
+    import pytest
+    allowed = gateway.REAL_INFERENCE_HOSTS
+    for host in ("sandbox.e2b.app", "49983-i1a2b3c4d5e6f7g8h9j0.e2b.app"):
+        assert gateway.public_provider_target(f"CONNECT {host}:443 HTTP/1.1\r\n".encode(), allowed) == host
+        with pytest.raises(ValueError, match="not approved"):
+            gateway.public_provider_target(f"CONNECT {host}:443 HTTP/1.1\r\n".encode(), gateway.CODEX_REAL_INFERENCE_HOSTS)
+    for host in ("evil.e2b.app", "sandbox.e2b.app.example.test", "sandbox-x.e2b.app"):
+        with pytest.raises(ValueError, match="not approved"):
+            gateway.public_provider_target(f"CONNECT {host}:443 HTTP/1.1\r\n".encode(), allowed)

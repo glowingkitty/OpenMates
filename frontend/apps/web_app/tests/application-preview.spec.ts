@@ -5,7 +5,7 @@
  * Runs through the isolated GitHub CI coordinator with its provisioned preview
  * gateway and E2B executor. Do not run against the shared development stack.
  */
-export {};
+import { setTimeout as delay } from 'node:timers/promises';
 
 const { test, expect, attachConsoleListeners, attachNetworkListeners } = require('./console-monitor');
 const {
@@ -168,8 +168,11 @@ test('generated application embed starts explicit isolated live preview', async 
 	const previewResponse = await page.request.get(iframeSrc || '');
 	expect(previewResponse.ok(), `preview URL failed with ${previewResponse.status()}`).toBe(true);
 	const previewFrame = iframe.contentFrame();
+	const firstInteractionStartedAt = Date.now();
 	await assertRecipeAppIsInteractive(previewFrame);
 
+	// Reopen after the old 30-second E2B server deadline, without starting a new session.
+	await delay(Math.max(0, firstInteractionStartedAt + 35_000 - Date.now()));
 	await expect(fullscreenOverlay.getByTestId('application-open-preview-window')).toBeVisible({ timeout: 10_000 });
 	const popupPromise = page.waitForEvent('popup');
 	await dismissVisibleNotifications(page);
@@ -180,6 +183,7 @@ test('generated application embed starts explicit isolated live preview', async 
 	await previewPopup.waitForLoadState('domcontentloaded', { timeout: 60_000 });
 	await expect(previewPopup).toHaveURL(/openmatesusercontent\.org\/t\//, { timeout: 30_000 });
 	await assertRecipeAppIsInteractive(previewPopup);
+	expect(starts, 'opening the preview again must reuse the live server').toBe(1);
 	await previewPopup.close();
 
 	await expect(fullscreenOverlay.getByTestId('application-stop-preview')).toBeVisible({ timeout: 10_000 });

@@ -1,9 +1,66 @@
+import AVFoundation
 import Foundation
 import XCTest
 @testable import OpenMates
 
 @MainActor
 final class AudioRealtimeTranscriptionClientTests: XCTestCase {
+
+    // contract-test: supporting surface=gui.apple assertions=message-input.recording.lifecycle,message-input.privacy-context
+    func testLiveDevGuestTranscribesCommittedSpeechOverNativeSocket() async throws {
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("backend/tests/fixtures/realtime_transcription_speech.wav")
+        let file = try AVAudioFile(forReading: fixture)
+        let format = file.processingFormat
+        let capacity = AVAudioFrameCount(format.sampleRate / 10)
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity))
+        let terminal = expectation(description: "Dev realtime session terminated")
+        let recorder = AudioRealtimeEventRecorder()
+        let anonymousID = UUID().uuidString
+        let profile = ServerProfile.development
+        let client = AudioRealtimeTranscriptionClient(authenticationProvider: { _ in
+            .init(apiBaseURL: profile.apiBaseURL, webOrigin: profile.webBaseURL.absoluteString,
+                  sessionID: "", webSocketToken: "", anonymousID: anonymousID)
+        }, eventHandler: { event in
+            await recorder.record(event)
+            switch event {
+            case .status(.completed), .status(.failed): terminal.fulfill()
+            default: break
+            }
+        })
+
+        do {
+            try await client.start()
+            while file.framePosition < file.length {
+                try file.read(into: buffer, frameCount: capacity)
+                guard buffer.frameLength > 0 else { break }
+                let channel = try XCTUnwrap(buffer.floatChannelData?[0])
+                let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+                try await client.append(samples: samples, sourceSampleRate: format.sampleRate)
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            await client.finish()
+            await fulfillment(of: [terminal], timeout: 45)
+        } catch {
+            await client.cancel()
+            throw error
+        }
+        let events = await recorder.events()
+        await client.cancel()
+        let transcripts = events.compactMap { event -> String? in
+            guard case .transcriptionDone(let result) = event else { return nil }
+            return result.transcript
+        }
+        XCTAssertTrue(events.contains(.status(.listening)))
+        XCTAssertTrue(events.contains(.status(.completed)))
+        let transcript = try XCTUnwrap(transcripts.last)
+        let proof = XCTAttachment(string: transcript)
+        proof.name = "Transcript from the dev realtime service"
+        proof.lifetime = .keepAlways
+        add(proof)
+        XCTAssertTrue(transcript.localizedCaseInsensitiveContains("working correctly"))
+    }
 
     // contract-test: supporting surface=gui.apple assertions=message-input.recording.lifecycle,message-input.privacy-context
     func testInstalledLocalRouteNeverAuthenticatesOrConstructsAudioTransport() async throws {
@@ -207,6 +264,7 @@ final class AudioRealtimeTranscriptionClientTests: XCTestCase {
         let requestTokenMatches = components.queryItems?.first(where: { $0.name == "token" })?.value
             == authentication.webSocketToken
         XCTAssertTrue(requestTokenMatches, "WebSocket request must carry the supplied short-lived token")
+        XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://example.test")
         XCTAssertNotNil(request.value(forHTTPHeaderField: "X-OpenMates-Client"))
     }

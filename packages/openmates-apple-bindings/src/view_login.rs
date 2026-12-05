@@ -93,7 +93,7 @@ impl Shared {
         // the login and its hand-over (terminal app: same refusal).
         let mut host = self.host.lock().await;
         Self::refuse_signed_in(&host)?;
-        let mut client = Client::with_options(&self.api_url, None, self.options())?;
+        let mut client = self.new_client(None)?;
         let options = PasswordLoginOptions { stay_logged_in };
         let (password_migration, remaining_backup_codes) = match method {
             LoginMethod::Password {
@@ -177,7 +177,7 @@ impl Shared {
             // A new code replaces the old one; the core deletes it remotely.
             previous.client.cancel_pair().await?;
         }
-        let mut client = Client::with_options(&self.api_url, None, self.options())?;
+        let mut client = self.new_client(None)?;
         let challenge = client.begin_pair().await?;
         *pairing = Some(PendingPair {
             client,

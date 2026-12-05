@@ -912,11 +912,12 @@ private struct WatchChatThreadView: View {
             HStack(spacing: .spacing2) {
                 TextField(WatchStrings.messagePlaceholder, text: $draft)
                     .textFieldStyle(.plain).controlSize(.small)
-                    .font(.omXs).foregroundStyle(Color.fontButton)
+                    .font(.omXs).foregroundStyle(WatchChatPalette.foreground)
                     .tint(Color.buttonPrimary)
                     .focused($keyboardFocused)
                     .frame(height: 38).clipped().contentShape(Rectangle())
                     .disabled(!composerPolicy.canEdit)
+                    .accessibilityValue(draft)
                     .accessibilityIdentifier("watch-message-input")
                 if composerPolicy.canSend {
                     Button { sendDraft() } label: {
@@ -931,7 +932,7 @@ private struct WatchChatThreadView: View {
                 }
             }
             .padding(.horizontal, .spacing4)
-            .background(Color.grey90, in: Capsule())
+            .background(WatchChatPalette.surface, in: Capsule())
             WatchComposerActionBar(policy: composerPolicy, call: callActions.projection, tint: WatchChatPalette.blue,
                 onCall: { keyboardFocused = false; Task { await runtime.activateCallAction() } },
                 onKeyboard: { keyboardFocused = true },
@@ -949,6 +950,7 @@ private struct WatchChatThreadView: View {
                 })
         }
         .padding(.horizontal, .spacing4)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("watch-composer")
     }
 
@@ -1080,6 +1082,7 @@ struct WatchChatRow: View {
         }
         .padding(.vertical, .spacing2)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
     }
 }

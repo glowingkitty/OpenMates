@@ -43,6 +43,19 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
+def session_resume_path(last_opened: Optional[str]) -> Optional[str]:
+    """Where a signed-in client resumes after a page load.
+
+    The signup wizard ends when the account is created, but new accounts keep a
+    `/signup/...` resume path until a chat is opened. Login already treats that
+    path as stale; the session check must too, or a reload right after signup
+    reopens the finished wizard with nothing left to load.
+    """
+    if isinstance(last_opened, str) and last_opened.startswith(("/signup/", "#signup/")):
+        return "/chat/new"
+    return last_opened
+
+
 def _has_password_wrapper(encryption_keys: list[dict]) -> bool:
     return any(
         method == "password" or (
@@ -360,7 +373,7 @@ async def get_session(
                     profile_image_url=user_data.get("profile_image_url"),
                     tfa_app_name=user_data.get("tfa_app_name"),
                     tfa_enabled=True, # Explicitly true as we are triggering 2FA
-                    last_opened=user_data.get("last_opened"),
+                    last_opened=session_resume_path(user_data.get("last_opened")),
                     consent_privacy_and_apps_default_settings=bool(user_data.get("consent_privacy_and_apps_default_settings")),
                     consent_mates_default_settings=bool(user_data.get("consent_mates_default_settings")),
                     language=user_data.get("language", 'en'),
@@ -433,7 +446,7 @@ async def get_session(
                     profile_image_url=user_data.get("profile_image_url"),
                     tfa_app_name=user_data.get("tfa_app_name"),
                     tfa_enabled=False, # Passkey user may not have OTP 2FA
-                    last_opened=user_data.get("last_opened"),
+                    last_opened=session_resume_path(user_data.get("last_opened")),
                     consent_privacy_and_apps_default_settings=bool(user_data.get("consent_privacy_and_apps_default_settings")),
                     consent_mates_default_settings=bool(user_data.get("consent_mates_default_settings")),
                     language=user_data.get("language", 'en'),
@@ -654,7 +667,7 @@ async def get_session(
                 is_admin=user_data.get("is_admin", False),
                 credits=user_data.get("credits", 0),
                 profile_image_url=user_data.get("profile_image_url"),
-                last_opened=user_data.get("last_opened"),
+                last_opened=session_resume_path(user_data.get("last_opened")),
                 tfa_app_name=user_data.get("tfa_app_name"),
                 tfa_enabled=user_data.get("tfa_enabled", False),
                 consent_privacy_and_apps_default_settings=bool(user_data.get("consent_privacy_and_apps_default_settings")),

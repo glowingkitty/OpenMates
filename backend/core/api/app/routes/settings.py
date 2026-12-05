@@ -93,25 +93,25 @@ ISSUE_REPORT_TITLE_MAX_CHARS = 5_000
 LLM_PROVIDER_ENV_KEYS = (
     "SECRET__MISTRAL_AI__API_KEY",
     "SECRET__CEREBRAS__API_KEY",
-    "SECRET__GROQ__API_KEY",
     "SECRET__OPENAI__API_KEY",
     "SECRET__ANTHROPIC__API_KEY",
     "SECRET__GOOGLE_AI_STUDIO__API_KEY",
     "SECRET__OPENROUTER__API_KEY",
     "SECRET__TOGETHER__API_KEY",
     "SECRET__INCEPTION_LABS__API_KEY",
+    "SECRET__HETZNER__API_KEY",
 )
 
 LLM_PROVIDER_VAULT_PATHS = (
     "kv/data/providers/mistral_ai",
     "kv/data/providers/cerebras",
-    "kv/data/providers/groq",
     "kv/data/providers/openai",
     "kv/data/providers/anthropic",
     "kv/data/providers/google_ai_studio",
     "kv/data/providers/openrouter",
     "kv/data/providers/together",
     "kv/data/providers/inception_labs",
+    "kv/data/providers/hetzner",
 )
 
 LOCAL_LLM_SERVER_IDS = {"ollama", "lm_studio", "llama_cpp", "vllm", "custom_openai_compatible"}
@@ -2261,6 +2261,7 @@ async def get_chat_entries(
     request: Request,
     chat_id: str,
     limit: int = 100,
+    include_archived: bool = False,
     current_user: User = Depends(get_current_user_or_api_key),
     directus_service: DirectusService = Depends(get_directus_service),
     cache_service: CacheService = Depends(get_cache_service),
@@ -2298,15 +2299,47 @@ async def get_chat_entries(
             user_id_hash=user_id_hash,
             user_vault_key_id=user_vault_key_id,
             chat_id=chat_id,
-            limit=limit
+            limit=-1 if include_archived else limit,
+            strict=include_archived,
         )
         
+        if include_archived:
+            from backend.core.api.app.services.usage_archive_service import UsageArchiveService
+
+            archived_months = await directus_service.usage.get_archived_chat_months(user_id_hash, chat_id)
+            if archived_months:
+                s3_service = request.app.state.s3_service
+                if not s3_service:
+                    raise HTTPException(status_code=503, detail="Usage archive unavailable")
+                archive_service = UsageArchiveService(s3_service, encryption_service, directus_service)
+                entries_by_id = {entry["id"]: entry for entry in entries}
+                for month in archived_months:
+                    archived = await archive_service.retrieve_archived_usage(
+                        user_id_hash=user_id_hash,
+                        year_month=month,
+                        user_vault_key_id=user_vault_key_id,
+                    )
+                    matched = [
+                        entry for entry in archived
+                        if (entry.get("root_chat_id") or entry.get("chat_id")) == chat_id
+                    ]
+                    if not matched:
+                        raise HTTPException(status_code=503, detail="Chat usage archive is incomplete")
+                    for entry in matched:
+                        entries_by_id.setdefault(entry["id"], entry)
+                entries = sorted(
+                    entries_by_id.values(),
+                    key=lambda entry: (entry["created_at"], str(entry["id"])),
+                    reverse=True,
+                )
+
         logger.info(f"Returning {len(entries)} chat entries for user {current_user.id}, chat '{chat_id}'")
         
         return {
             "entries": entries,
             "chat_id": chat_id,
-            "count": len(entries)
+            "count": len(entries),
+            **({"total_credits": sum(entry.get("credits") or 0 for entry in entries)} if include_archived else {}),
         }
         
     except HTTPException as e:
@@ -6707,7 +6740,7 @@ async def import_chat(
     """
     Import one or more chats from a parsed YAML export file.
 
-    Each message is safety-scanned via gpt-oss-safeguard-20b on OpenRouter
+    Each message is safety-scanned by the typed decision service
     before being stored. Blocked messages are replaced with a visible
     placeholder. The user is charged for input tokens consumed by non-blocked
     chats only.

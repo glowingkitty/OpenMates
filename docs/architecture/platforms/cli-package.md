@@ -52,7 +52,7 @@ claims:
 
 # CLI Package
 
-> npm package openmates, 0.35.x artifact line for product line v0.35, providing both a CLI and a programmatic SDK for signup, pair-auth login, encrypted chat operations, app skill execution, settings management, model benchmarking, bank-transfer billing, and self-hosted server management.
+> npm package openmates, 0.36.x artifact line for product line v0.36, providing both a CLI and a programmatic SDK for signup, pair-auth login, encrypted chat operations, app skill execution, settings management, model benchmarking, bank-transfer billing, and self-hosted server management.
 
 ## Why This Exists
 
@@ -62,7 +62,7 @@ The REST API cannot decrypt/encrypt chats (zero-knowledge architecture). The CLI
 
 ### Authentication
 
-The SDK entrypoints are API-key only and never use this CLI login (since 0.35.0 the root `OpenMatesClient` export requires an explicit `apiKey`; first-party harnesses that need the CLI session import `dist/cli-internal-client.js`, which is not an SDK entrypoint). Pair-auth login via magic link + PIN remains the default CLI login path. `openmates signup` can create a password account from the terminal using hidden prompts and the same client-side encrypted signup crypto as the web app. Session data is stored in `~/.openmates` with strict `0o600` permissions.
+The SDK entrypoints are API-key only and never use this CLI login (since 0.36.0 the root `OpenMatesClient` export requires an explicit `apiKey`; first-party harnesses that need the CLI session import `dist/cli-internal-client.js`, which is not an SDK entrypoint). Pair-auth login via magic link + PIN remains the default CLI login path. `openmates signup` can create a password account from the terminal using hidden prompts and the same client-side encrypted signup crypto as the web app. Session data is stored in `~/.openmates` with strict `0o600` permissions.
 
 Pairing v2 keeps the PIN and PAKE private state on the two clients. The approving
 client hosts the ephemeral OPAQUE server role; the CLI hosts its client role.
@@ -185,6 +185,30 @@ Connect to dev server: `--api-url https://api.dev.openmates.org` or `OPENMATES_A
 - Keep runtime deps focused (actual deps: `@toon-format/toon`, `ahocorasick`, `qrcode-terminal`, `tweetnacl`, `ws`)
 - Manual argument parsing (no Commander/yargs)
 - Build: `tsup` (ESM + TypeScript declarations)
+
+## Self-host worker modes
+
+The native CLI selects a mode when you run `openmates server start`. It
+reports the selected mode and the memory available to Docker. Lite is the
+default below 16 GB. Standard is the default at 16 GB and above. Docker
+Desktop users can find the memory allocation in Docker's settings. Override
+the selection with `--worker-mode lite` or `--worker-mode standard`.
+
+Lite runs one always-on prefork worker for chat, AI routing and voice, and
+one memory-capped worker for all other queues. Standard runs four always-on
+prefork groups. General background tasks, user tasks and workflows, and
+heavy jobs each have their own group. Both modes reserve worker capacity for
+voice and keep the interactive speech queue separate from music generation.
+
+The four official deployment groups can scale independently. Set
+`INTERACTIVE_WORKER_REPLICAS`, `BACKGROUND_WORKER_REPLICAS`,
+`USER_WORK_WORKER_REPLICAS`, or `HEAVY_WORKER_REPLICAS` to change the number
+of containers in that group. During the migration, set `OPENMATES_INTERACTIVE_WORKERS`, `OPENMATES_BACKGROUND_WORKERS`,
+`OPENMATES_USER_WORKERS`, or `OPENMATES_HEAVY_WORKERS` to `legacy` or `grouped`
+in the installation environment and run `openmates server start` to apply
+the setting. The official deployment defaults to `grouped` for all four.
+Use `CELERY_INTERACTIVE_SPEECH=0` to roll back speech dispatch to the previous
+queue. Finish draining old workers before removing the legacy services.
 
 ## Remote Access Architecture
 

@@ -215,6 +215,19 @@ impl Drop for SocketReceiveOwner {
     fn drop(&mut self){self.resource.receiving.store(false,std::sync::atomic::Ordering::Release);}
 }
 impl Socket {
+    pub(super) fn advertised(&self, capability: &str) -> Result<bool> {
+        let pending = self.resource.pending.lock().map_err(|_| Error::Protocol)?;
+        Ok(pending.iter().any(|(kind, payload)| {
+            kind == "server_capabilities" && payload["capabilities"]
+                .as_array().is_some_and(|values| values.iter().any(|value| value == capability))
+        }))
+    }
+
+    pub(super) fn restore_received(&self, kind: &str, payload: Value) -> Result<()> {
+        self.resource.pending.lock().map_err(|_| Error::Protocol)?.push_front((kind.into(), payload));
+        Ok(())
+    }
+
     fn new(inner:crate::platform::socket::Stream,inventory_network:Option<std::sync::Arc<std::sync::atomic::AtomicU64>>)->Self{
         Self{resource:std::sync::Arc::new(SocketResource{inner:tokio::sync::Mutex::new(inner),pending:Default::default(),receiving:false.into()}),inventory_network}
     }

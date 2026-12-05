@@ -4,17 +4,17 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 132
-  enabled_on_prod: 118
-  enabled_on_dev: 121
+  features: 133
+  enabled_on_prod: 119
+  enabled_on_dev: 122
   status_by_surface:
     web:
       live: 4
       partial: 21
       failing: 54
-      not_run: 14
+      not_run: 16
       implemented: 19
-      not_planned: 20
+      not_planned: 19
     apple:
       tested: 13
       partial: 37
@@ -23,7 +23,7 @@ summary:
       implemented: 39
       in_progress: 7
       planned: 5
-      not_planned: 23
+      not_planned: 24
     watchos:
       tested: 7
       partial: 3
@@ -32,10 +32,11 @@ summary:
     cli:
       partial: 20
       failing: 8
-      not_run: 28
-      implemented: 39
+      not_run: 29
+      implemented: 38
       in_progress: 2
       planned: 2
+      unverified: 1
       not_planned: 33
     tui:
       live: 2
@@ -43,7 +44,7 @@ summary:
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 48
+      not_planned: 49
     rest_api:
       live: 5
       tested: 2
@@ -52,18 +53,19 @@ summary:
       not_run: 30
       implemented: 15
       planned: 1
+      unverified: 1
       not_planned: 29
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 59
+      not_planned: 60
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 60
+      not_planned: 61
 unmapped:
   specifications: []
   apps: []
@@ -167,7 +169,8 @@ features:
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_account_import_scan_endpoint.py
-      unit_test_files: 1
+      - backend/tests/test_account_import_fail_closed.py
+      unit_test_files: 2
     sdk_npm:
       status: implemented
       source: intent
@@ -214,7 +217,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 24
+  assertions: 25
   surfaces:
     web:
       status: failing
@@ -224,8 +227,8 @@ features:
         passing: 3
         failing: 8
         not_run: 4
-        missing: 9
-        counted: 24
+        missing: 10
+        counted: 25
       failing_tests:
       - frontend/apps/web_app/tests/ai-model-settings.spec.ts › AI settings overview, tier, provider, and model detail match
         the approved hierarchy
@@ -275,7 +278,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesProtocol.test.ts
       - backend/tests/test_ai_ask_model_metadata.py
       - backend/tests/test_client_context_continuation.py
-      unit_test_files: 23
+      unit_test_files: 24
     apple:
       status: partial
       source: tests
@@ -284,8 +287,8 @@ features:
         passing: 5
         failing: 0
         not_run: 2
-        missing: 17
-        counted: 24
+        missing: 18
+        counted: 25
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ModelFixtureUITests.swift
@@ -309,8 +312,8 @@ features:
         passing: 4
         failing: 0
         not_run: 7
-        missing: 13
-        counted: 24
+        missing: 14
+        counted: 25
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-privacy.spec.ts
@@ -343,11 +346,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 13
+        passing: 14
         failing: 4
-        not_run: 3
-        missing: 4
-        counted: 24
+        not_run: 2
+        missing: 5
+        counted: 25
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_proven_first_turn_fact_omits_interactive_protocol_in_provider_prompt
       - backend/tests/test_openai_compatible_api_contract.py › test_public_current_promotions_use_real_provider_yaml_and_live_config_resolver
@@ -361,7 +364,7 @@ features:
       - backend/tests/test_preprocessor_jev.py
       - backend/tests/test_preprocessor.py
       - backend/tests/test_main_factual_prompt.py
-      unit_test_files: 32
+      unit_test_files: 33
     sdk_npm:
       status: implemented
       source: intent
@@ -370,8 +373,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 24
-        counted: 24
+        missing: 25
+        counted: 25
       key_tests: []
       evidence: sdk.ts model option + default_ai_model_*; sdk.py ask(model=), AiModelDefaults
       e2e_tests: []
@@ -385,8 +388,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 24
-        counted: 24
+        missing: 25
+        counted: 25
       key_tests: []
       evidence: sdk.ts model option + default_ai_model_*; sdk.py ask(model=), AiModelDefaults
       e2e_tests: []
@@ -518,7 +521,8 @@ features:
 - id: app-memories
   name: Memories
   kind: core
-  description: Free-form memories (with when-to-use, start and expiry) that the assistant loads only when relevant.
+  description: Free-form memories with relevance-based automatic inclusion by default and per-memory approval or explicit
+    mention.
   specifications:
   - id: feature.app-memories
     status: draft
@@ -541,10 +545,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 19
+        passing: 20
         failing: 3
-        not_run: 5
-        missing: 6
+        not_run: 6
+        missing: 4
         counted: 33
       failing_tests:
       - frontend/apps/web_app/tests/ai-settings-breadcrumb.spec.ts › model and provider detail pages use banner shell and
@@ -566,6 +570,7 @@ features:
       - frontend/apps/web_app/tests/components/loaded-memory-pills.spec.ts
       - frontend/apps/web_app/tests/components/memory-card.spec.ts
       - frontend/apps/web_app/tests/components/memory-consent.spec.ts
+      - frontend/apps/web_app/tests/components/memory-inclusion-settings.spec.ts
       - frontend/apps/web_app/tests/components/memory-mention-dropdown.spec.ts
       - frontend/apps/web_app/tests/components/published-memories.spec.ts
       - frontend/apps/web_app/tests/components/result-preview-standard.spec.ts
@@ -587,7 +592,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersAppSettings.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/memoryMentionSearch.test.ts
       - frontend/packages/ui/src/services/__tests__/legacyTypedMemoryMigration.test.ts
-      unit_test_files: 31
+      unit_test_files: 32
     apple:
       status: partial
       source: tests
@@ -601,6 +606,7 @@ features:
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatCardsParityUITests.swift
+      - apple/OpenMatesUITests/ChatNavigationParityUITests.swift
       - apple/OpenMatesUITests/ProgressiveMessagePreviewUITests.swift
       - apple/OpenMatesUITests/SettingsMemoriesParityUITests.swift
       key_unit_tests:
@@ -608,8 +614,8 @@ features:
       - apple/OpenMatesTests/ChatRecommendationsContainerTests.swift
       - apple/OpenMatesTests/MemoryDraftDiffTests.swift
       - scripts/tests/test_apple_settings_parity_audit.py
-      - apple/OpenMatesTests/CoreChatActionsTests.swift
-      unit_test_files: 7
+      - apple/OpenMatesTests/ChatHistoryRenderDocumentTests.swift
+      unit_test_files: 8
       platforms:
       - ios
       - ipados
@@ -1213,7 +1219,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 30
+  assertions: 31
   surfaces:
     web:
       status: failing
@@ -1222,15 +1228,16 @@ features:
       assertions:
         passing: 11
         failing: 3
-        not_run: 7
+        not_run: 9
         missing: 9
-        counted: 30
+        counted: 32
       failing_tests:
       - frontend/apps/web_app/tests/component-message-input.spec.ts › moves from minimized to expanded interactive states
       - frontend/apps/web_app/tests/example-chat-speech.spec.ts › plays reviewed immutable fixtures while logged out
       - frontend/apps/web_app/tests/voice-first-preflight-order.spec.ts › voice-first chat preflights before persisting its
         speech preference
-      key_tests: []
+      key_tests:
+      - frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
       e2e_tests:
       - frontend/apps/web_app/tests/assistant-speech-availability.spec.ts
       - frontend/apps/web_app/tests/assistant-speech-player.spec.ts
@@ -1238,6 +1245,7 @@ features:
       - frontend/apps/web_app/tests/component-message-input.spec.ts
       - frontend/apps/web_app/tests/components/assistant-speech-action.spec.ts
       - frontend/apps/web_app/tests/example-chat-speech.spec.ts
+      - frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-first-preflight-order.spec.ts
       key_unit_tests:
@@ -1255,8 +1263,8 @@ features:
         passing: 4
         failing: 0
         not_run: 0
-        missing: 26
-        counted: 30
+        missing: 27
+        counted: 31
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AssistantSpeechBarParityUITests.swift
@@ -1280,8 +1288,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 27
-        counted: 30
+        missing: 28
+        counted: 31
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -1306,15 +1314,17 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 7
+        passing: 8
         failing: 1
-        not_run: 11
-        missing: 11
-        counted: 30
+        not_run: 12
+        missing: 12
+        counted: 33
       failing_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts › completed media helpers debit the real ledger once
         per output including speech
-      key_tests: []
+      key_tests:
+      - backend/tests/test_voice_realtime_turn.py
+      - backend/tests/test_assistant_speech_worker.py
       e2e_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts
       key_unit_tests:
@@ -1466,6 +1476,7 @@ features:
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/WatchPairPhoneReadinessUITests.swift
+      - apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/WatchAuthStoreTests.swift
       unit_test_files: 1
@@ -1529,7 +1540,7 @@ features:
       - backend/tests/test_auth_session_security_isolation.py
       - backend/tests/test_password_v2.py
       - backend/tests/test_session_refresh_coordination.py
-      unit_test_files: 38
+      unit_test_files: 39
     sdk_npm:
       status: not_run
       source: tests
@@ -1812,6 +1823,8 @@ features:
       - frontend/apps/web_app/tests/components/design-document.spec.ts
       - frontend/apps/web_app/tests/components/embed-fullscreen-header.spec.ts
       - frontend/apps/web_app/tests/embed-fullscreen-followup.spec.ts
+      - frontend/apps/web_app/tests/project-embed-follow-up.spec.ts
+      - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
       key_unit_tests: []
       unit_test_files: 0
     apple:
@@ -2732,8 +2745,9 @@ features:
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_chat_request_safety.py
+      - backend/tests/test_warm_edit_safety.py
       - backend/tests/test_llm_utils_preprocessing_retries.py
-      unit_test_files: 2
+      unit_test_files: 3
     sdk_npm:
       status: implemented
       source: intent
@@ -3505,7 +3519,7 @@ features:
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
       - apple/OpenMatesTests/StreamingClientFanoutTests.swift
       - apple/OpenMatesTests/ChatHistoryRenderDocumentTests.swift
-      unit_test_files: 70
+      unit_test_files: 71
       platforms:
       - ios
       - ipados
@@ -4872,6 +4886,7 @@ features:
         missing: 1
         counted: 16
       key_tests: []
+      evidence: Continue keeps established chats ordered by chat activity when they have an unsent draft.
       e2e_tests:
       - frontend/apps/web_app/tests/apple-parity-reference-screens.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
@@ -4886,6 +4901,7 @@ features:
       - frontend/apps/web_app/tests/landing-page-header-stories.spec.ts
       - frontend/apps/web_app/tests/landing-page-onboarding-refresh.spec.ts
       - frontend/apps/web_app/tests/provider-boundary.spec.ts
+      - frontend/apps/web_app/tests/recent-chats-with-drafts.spec.ts
       - frontend/apps/web_app/tests/session-503-inspiration-recovery.spec.ts
       - frontend/apps/web_app/tests/session-revoke-flow.spec.ts
       - frontend/apps/web_app/tests/start-screens-layout.spec.ts
@@ -5158,7 +5174,7 @@ features:
     display for all focus modes.
   specifications:
   - id: feature.focus-modes
-    status: approved
+    status: draft
     path: specifications/features/focus-modes
   apps: []
   product_features: []
@@ -5174,18 +5190,21 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 14
+        passing: 13
         failing: 1
-        not_run: 7
+        not_run: 8
         missing: 9
         counted: 31
       failing_tests:
       - frontend/apps/web_app/tests/focus-mode-settings.spec.ts › OpenMates app does not offer the retired Welcome focus mode
       key_tests: []
+      evidence: The Recommendations card keeps compact Project Focus previews and opens the Focus detail view for explicit
+        saves.
       e2e_tests:
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
       - frontend/apps/web_app/tests/components/assistant-activity-group.spec.ts
+      - frontend/apps/web_app/tests/components/chat-recommendations-components.spec.ts
       - frontend/apps/web_app/tests/components/focus-banner-placement.spec.ts
       - frontend/apps/web_app/tests/components/focus-mode-activation.spec.ts
       - frontend/apps/web_app/tests/components/focus-mode-instructions.spec.ts
@@ -5199,24 +5218,27 @@ features:
       - frontend/apps/web_app/tests/real-inference-spec-authoring-focus.spec.ts
       - frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts
       key_unit_tests:
-      - frontend/packages/ui/src/services/__tests__/agenticProjectContextService.test.ts
       - frontend/packages/ui/src/services/__tests__/projectAuthoringClientService.test.ts
+      - frontend/packages/ui/src/services/__tests__/agenticProjectContextService.test.ts
       - backend/tests/test_chat_turn_preflight_handler.py
       - backend/tests/test_project_focus_card_identity.py
       - frontend/packages/ui/src/components/settings/focusModeInstructions.test.ts
-      unit_test_files: 11
+      unit_test_files: 12
     apple:
       status: partial
       source: tests
       intent: implemented
       assertions:
-        passing: 8
+        passing: 9
         failing: 0
         not_run: 2
-        missing: 21
+        missing: 20
         counted: 31
       key_tests: []
+      evidence: The Recommendations card keeps compact Project Focus previews and opens the Focus detail view for explicit
+        saves.
       e2e_tests:
+      - apple/OpenMatesUITests/ChatCardsParityUITests.swift
       - apple/OpenMatesUITests/FocusPhaseNativeUITests.swift
       - apple/OpenMatesUITests/FocusPhaseRealAccountUITests.swift
       - apple/OpenMatesUITests/ProgressiveMessagePreviewUITests.swift
@@ -6028,6 +6050,7 @@ features:
       - frontend/apps/web_app/tests/language-auto-detect.spec.ts
       - frontend/apps/web_app/tests/language-settings-flow.spec.ts
       - frontend/apps/web_app/tests/language-switch-welcome-screen.spec.ts
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       - frontend/apps/web_app/tests/website-language.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/i18n/__tests__/languagePreference.test.ts
@@ -6285,8 +6308,8 @@ features:
       assertions:
         passing: 2
         failing: 0
-        not_run: 8
-        missing: 6
+        not_run: 9
+        missing: 5
         counted: 16
       key_tests: []
       e2e_tests:
@@ -6301,6 +6324,7 @@ features:
       - frontend/apps/web_app/tests/real-inference-live-assistant-code.spec.ts
       - frontend/apps/web_app/tests/real-inference-live-assistant-doc.spec.ts
       - frontend/apps/web_app/tests/real-inference-live-assistant-sheet.spec.ts
+      - frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/services/live/liveItemClient.test.ts
       - frontend/packages/ui/src/components/embeds/shared/__tests__/liveHeaderStatus.test.ts
@@ -6891,7 +6915,7 @@ features:
       - backend/tests/test_streaming_transcript_correction.py
       - frontend/packages/ui/src/services/__tests__/audioRealtimeTranscription.test.ts
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.test.ts
-      unit_test_files: 49
+      unit_test_files: 51
     apple:
       status: failing
       source: tests
@@ -6929,11 +6953,12 @@ features:
       - apple/OpenMatesUITests/SettingsModesParityUITests.swift
       - apple/OpenMatesUITests/TasksWorkspaceInteractionUITests.swift
       - apple/OpenMatesUITests/WorkflowsParityUITests.swift
+      - apple/OpenMatesUITests/WorkspaceContinuationLayoutUITests.swift
       key_unit_tests:
+      - apple/OpenMatesTests/NativeComposerSessionTests.swift
       - apple/OpenMatesTests/NativeComposerTextViewAdapterTests.swift
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
       - apple/OpenMatesTests/MessageComposerConfigurationTests.swift
-      - apple/OpenMatesTests/NativeComposerSessionTests.swift
       - apple/OpenMatesTests/AudioRealtimeTranscriptionClientTests.swift
       unit_test_files: 33
       platforms:
@@ -10513,12 +10538,13 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 30
+        passing: 31
         failing: 0
         not_run: 0
         missing: 23
-        counted: 53
-      key_tests: []
+        counted: 54
+      key_tests:
+      - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       e2e_tests:
       - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       - apple/OpenMatesUITests/VoiceCallEventNoticePreviewUITests.swift
@@ -11352,6 +11378,9 @@ features:
   - id: feature.app-skill.audio-speak
     status: approved
     path: specifications/features/app-skills/audio-speak
+  - id: feature.app-skill.audio-transcribe
+    status: draft
+    path: specifications/features/app-skills/audio-transcribe
   apps:
   - audio
   product_features:
@@ -11362,7 +11391,7 @@ features:
     - app:audio
     dev: enabled
     prod: enabled
-  assertions: 26
+  assertions: 31
   surfaces:
     web:
       status: failing
@@ -11412,20 +11441,25 @@ features:
       - ipados
       - macos
     cli:
-      status: implemented
-      source: intent
+      status: not_run
+      source: tests
       intent: implemented
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
+        not_run: 6
         missing: 26
-        counted: 26
-      key_tests: []
-      evidence: openmates apps audio generate|speak
-      e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+        counted: 32
+      key_tests:
+      - frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
+      evidence: openmates apps audio generate|speak|transcribe
+      e2e_tests:
+      - frontend/apps/web_app/tests/real-inference-cli-audio-transcribe.spec.ts
+      key_unit_tests:
+      - backend/tests/test_apps_metadata_availability.py
+      - backend/tests/test_audio_recording_embed_filter.py
+      - backend/tests/test_transcribe_skill.py
+      unit_test_files: 3
     tui:
       status: implemented
       source: intent
@@ -11448,23 +11482,24 @@ features:
       assertions:
         passing: 17
         failing: 1
-        not_run: 0
+        not_run: 1
         missing: 8
-        counted: 26
+        counted: 27
       failing_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts › completed media helpers debit the real ledger once
         per output including speech
-      key_tests: []
+      key_tests:
+      - backend/tests/test_safety_decisions.py
       e2e_tests:
       - frontend/apps/web_app/tests/billing-reservation-summary.spec.ts
       - frontend/apps/web_app/tests/skill-audio-generate-speak.spec.ts
       - frontend/apps/web_app/tests/skill-audio-speech-models.spec.ts
       key_unit_tests:
       - backend/tests/test_rest_api_audio.py
-      - backend/tests/test_groq_safeguard_structured_output.py
       - backend/tests/test_media_generation_safety.py
       - backend/tests/test_apps_api.py
       - backend/tests/test_main_processor_invalid_tool_calls.py
+      - backend/tests/test_safety_decisions.py
       unit_test_files: 5
     sdk_npm:
       status: not_run
@@ -12241,7 +12276,7 @@ features:
     - app:code
     dev: enabled
     prod: enabled
-  assertions: 39
+  assertions: 40
   surfaces:
     web:
       status: failing
@@ -12251,16 +12286,14 @@ features:
         passing: 7
         failing: 1
         not_run: 14
-        missing: 19
-        counted: 41
+        missing: 20
+        counted: 42
       failing_tests:
       - frontend/apps/web_app/tests/skill-code-docs.spec.ts
       key_tests:
       - frontend/apps/web_app/tests/skill-code-docs.spec.ts
       - frontend/apps/web_app/tests/skill-code-search-repos.spec.ts
       e2e_tests:
-      - frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts
-      - frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
       - frontend/apps/web_app/tests/application-preview.spec.ts
       - frontend/apps/web_app/tests/code-generation-multiturn.spec.ts
       - frontend/apps/web_app/tests/code-run-dependency-flow.spec.ts
@@ -12274,6 +12307,8 @@ features:
       - frontend/apps/web_app/tests/components/test-result-embed.spec.ts
       - frontend/apps/web_app/tests/e2b-upload-consent.spec.ts
       - frontend/apps/web_app/tests/file-attachment-code-flow.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-canonical-receipts.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-replay.spec.ts
       key_unit_tests:
@@ -12291,8 +12326,8 @@ features:
         passing: 9
         failing: 0
         not_run: 0
-        missing: 30
-        counted: 39
+        missing: 31
+        counted: 40
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AgenticCodingPreviewUITests.swift
@@ -12316,8 +12351,8 @@ features:
         passing: 9
         failing: 0
         not_run: 9
-        missing: 21
-        counted: 39
+        missing: 22
+        counted: 40
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -12351,11 +12386,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 17
+        passing: 18
         failing: 0
-        not_run: 7
-        missing: 15
-        counted: 39
+        not_run: 8
+        missing: 14
+        counted: 40
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -12373,8 +12408,8 @@ features:
         passing: 0
         failing: 0
         not_run: 2
-        missing: 37
-        counted: 39
+        missing: 38
+        counted: 40
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -12388,8 +12423,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 39
-        counted: 39
+        missing: 40
+        counted: 40
       key_tests: []
       evidence: generated/app_skills.py apps.code (generic skill call)
       e2e_tests: []
@@ -12427,18 +12462,18 @@ features:
     - app:design
     dev: enabled
     prod: enabled
-  assertions: 44
+  assertions: 45
   surfaces:
     web:
       status: partial
       source: tests
       intent: implemented
       assertions:
-        passing: 5
+        passing: 6
         failing: 0
         not_run: 23
         missing: 20
-        counted: 48
+        counted: 49
       key_tests:
       - frontend/apps/web_app/tests/components/design-editor.spec.ts
       - frontend/apps/web_app/tests/components/design-editor-performance.spec.ts
@@ -12470,8 +12505,8 @@ features:
         passing: 1
         failing: 0
         not_run: 6
-        missing: 17
-        counted: 24
+        missing: 18
+        counted: 25
       key_tests: []
       evidence: apple/OpenMates/Sources/Features/Embeds/Renderers/DesignEmbroideryEmbedRenderer.swift, app:design:search_icons
       e2e_tests:
@@ -12492,10 +12527,10 @@ features:
         passing: 1
         failing: 0
         not_run: 0
-        missing: 36
-        counted: 37
+        missing: 37
+        counted: 38
       key_tests: []
-      evidence: openmates apps design search_icons|export-icon
+      evidence: openmates apps design search_icons|export-icon|embroidery
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_focus_mode_routing.py
@@ -12520,11 +12555,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 23
+        passing: 24
         failing: 0
         not_run: 0
         missing: 7
-        counted: 30
+        counted: 31
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -12532,8 +12567,8 @@ features:
       - backend/tests/test_design_embroidery_skill.py
       - backend/tests/test_embroidery_geometry.py
       - backend/tests/test_figma_get_design_skill.py
-      - backend/tests/test_embroidery_sandbox_rules.py
-      unit_test_files: 11
+      - backend/tests/test_e2b_embroidery.py
+      unit_test_files: 12
     sdk_npm:
       status: implemented
       source: intent
@@ -12542,8 +12577,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 32
-        counted: 32
+        missing: 33
+        counted: 33
       key_tests: []
       evidence: sdk.design facade (npm)
       e2e_tests: []
@@ -12557,8 +12592,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 32
-        counted: 32
+        missing: 33
+        counted: 33
       key_tests: []
       evidence: sdk.design facade (py)
       e2e_tests: []
@@ -16350,9 +16385,9 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 7
+        passing: 8
         failing: 0
-        not_run: 9
+        not_run: 8
         missing: 1
         counted: 17
       key_tests: []
@@ -16363,7 +16398,7 @@ features:
       - backend/tests/test_pdf_safety.py
       - backend/tests/test_pdf_pages_route.py
       - backend/tests/test_base_app_dispatch_context.py
-      unit_test_files: 9
+      unit_test_files: 10
     sdk_npm:
       status: implemented
       source: intent
@@ -16940,18 +16975,18 @@ features:
     - platform:projects
     dev: enabled
     prod: enabled
-  assertions: 75
+  assertions: 85
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 21
+        passing: 24
         failing: 14
-        not_run: 13
-        missing: 27
-        counted: 75
+        not_run: 17
+        missing: 30
+        counted: 85
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_multiple_project_jobs_dispatch_only_first
@@ -16970,19 +17005,27 @@ features:
         binding is unavailable
       key_tests: []
       e2e_tests:
-      - frontend/apps/web_app/tests/agentic-cloud-project-web-real.spec.ts
-      - frontend/apps/web_app/tests/agentic-coding-promo-web-real.spec.ts
+      - frontend/apps/web_app/tests/agentic-coding-look-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
-      - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
+      - frontend/apps/web_app/tests/components/chat-project-folder-card.spec.ts
+      - frontend/apps/web_app/tests/components/code-diff-file-view.spec.ts
       - frontend/apps/web_app/tests/components/code-editor.spec.ts
+      - frontend/apps/web_app/tests/components/code-fullscreen-open-in-project.spec.ts
+      - frontend/apps/web_app/tests/components/code-live-editor-pair.spec.ts
+      - frontend/apps/web_app/tests/components/composer-embed-suggestions.spec.ts
+      - frontend/apps/web_app/tests/components/embed-fullscreen-followup.spec.ts
       - frontend/apps/web_app/tests/components/focus-activation-project-created.spec.ts
       - frontend/apps/web_app/tests/components/focus-mode-activation.spec.ts
       - frontend/apps/web_app/tests/components/project-chat-previews.spec.ts
+      - frontend/apps/web_app/tests/components/project-code-viewer-revision.spec.ts
       - frontend/apps/web_app/tests/components/project-file-approval.spec.ts
       - frontend/apps/web_app/tests/components/project-file-references.spec.ts
       - frontend/apps/web_app/tests/components/project-focus-policy.spec.ts
+      - frontend/apps/web_app/tests/components/project-mention-dropdown.spec.ts
+      - frontend/apps/web_app/tests/components/project-promo-previews.spec.ts
+      - frontend/apps/web_app/tests/components/project-quick-create.spec.ts
       - frontend/apps/web_app/tests/components/project-read-reference-card.spec.ts
       - frontend/apps/web_app/tests/components/project-readme-figma.spec.ts
       - frontend/apps/web_app/tests/components/project-timeline.spec.ts
@@ -16991,7 +17034,9 @@ features:
       - frontend/apps/web_app/tests/components/projects-remote-preview.spec.ts
       - frontend/apps/web_app/tests/components/projects-workspace-figma.spec.ts
       - frontend/apps/web_app/tests/components/remote-command-review.spec.ts
+      - frontend/apps/web_app/tests/project-embed-follow-up.spec.ts
       - frontend/apps/web_app/tests/project-plans-flow.spec.ts
+      - frontend/apps/web_app/tests/project-quick-create.spec.ts
       - frontend/apps/web_app/tests/project-task-sync.spec.ts
       - frontend/apps/web_app/tests/project-timeline-flow.spec.ts
       - frontend/apps/web_app/tests/projects-chat-file-executor.spec.ts
@@ -17000,7 +17045,15 @@ features:
       - frontend/apps/web_app/tests/projects-presentation-flow.spec.ts
       - frontend/apps/web_app/tests/projects-readme-focus.spec.ts
       - frontend/apps/web_app/tests/projects-remote-sources.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-cloud-project-web.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-coding-look-machine.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-coding-look.spec.ts
+      - frontend/apps/web_app/tests/real-inference-agentic-coding-promo-web.spec.ts
       - frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
+      - frontend/apps/web_app/tests/real-inference-project-embed-follow-up.spec.ts
+      - frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
+      - frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
       - frontend/apps/web_app/tests/unified-detail-pages.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       key_unit_tests:
@@ -17009,17 +17062,17 @@ features:
       - frontend/packages/ui/src/services/__tests__/projectReadme.test.ts
       - backend/tests/test_project_file_references.py
       - backend/tests/test_project_focus_early_routing.py
-      unit_test_files: 38
+      unit_test_files: 47
     apple:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 15
+        passing: 17
         failing: 2
-        not_run: 1
-        missing: 57
-        counted: 75
+        not_run: 3
+        missing: 63
+        counted: 85
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       key_tests: []
@@ -17037,9 +17090,9 @@ features:
       - apple/OpenMatesTests/ProjectsWorkspaceTests.swift
       - apple/OpenMatesTests/FocusPhaseTests.swift
       - apple/OpenMatesTests/APIClientUploadTransportTests.swift
+      - apple/OpenMatesTests/AppDeepLinkRoutingTests.swift
       - apple/OpenMatesTests/ProjectApplicationFolderTests.swift
-      - apple/OpenMatesTests/ProjectReadmeTests.swift
-      unit_test_files: 13
+      unit_test_files: 16
       platforms:
       - ios
       - ipados
@@ -17052,8 +17105,8 @@ features:
         passing: 21
         failing: 0
         not_run: 16
-        missing: 38
-        counted: 75
+        missing: 48
+        counted: 85
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -17098,11 +17151,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 28
+        passing: 34
         failing: 0
-        not_run: 17
-        missing: 30
-        counted: 75
+        not_run: 19
+        missing: 32
+        counted: 85
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
@@ -17111,8 +17164,8 @@ features:
       - backend/tests/test_project_remote_sources.py
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
-      - backend/tests/test_async_skill_continuation.py
-      unit_test_files: 51
+      - backend/tests/test_project_edit_prefetch.py
+      unit_test_files: 66
     sdk_npm:
       status: not_run
       source: tests
@@ -17121,8 +17174,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 69
-        counted: 75
+        missing: 79
+        counted: 85
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17138,8 +17191,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 70
-        counted: 75
+        missing: 80
+        counted: 85
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17211,10 +17264,10 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 4
+          passing: 5
           failing: 0
           not_run: 2
-          missing: 2
+          missing: 1
           counted: 8
       sdk_npm:
         status: not_run
@@ -17238,7 +17291,7 @@ features:
           counted: 8
   - id: file-reading-search
     name: Project files and search
-    description: Search scope/consistency, embed adoption, previews, items
+    description: Quick-create files, search and previews, embed adoption, and Project-focused follow-ups
     assertion_ids:
     - projects.files.adopt-embed
     - projects.files.application-single-source
@@ -17249,6 +17302,8 @@ features:
     - projects.files.search-result-lifecycle
     - projects.files.search-scoped
     - projects.items.create-documents
+    - projects.items.embed-follow-up
+    - projects.items.quick-create
     - projects.items.responsive-embeds
     surfaces:
       web:
@@ -17256,11 +17311,11 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 2
+          passing: 4
           failing: 5
           not_run: 1
           missing: 2
-          counted: 10
+          counted: 12
         failing_tests:
         - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
         - backend/tests/test_main_processor_invalid_tool_calls.py › test_project_file_dispatch_yields_without_waiting_only_model_call
@@ -17274,8 +17329,8 @@ features:
           passing: 5
           failing: 1
           not_run: 1
-          missing: 3
-          counted: 10
+          missing: 5
+          counted: 12
         failing_tests:
         - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       cli:
@@ -17286,8 +17341,8 @@ features:
           passing: 6
           failing: 0
           not_run: 1
-          missing: 3
-          counted: 10
+          missing: 5
+          counted: 12
       tui:
         status: unverified
         source: intent
@@ -17306,8 +17361,8 @@ features:
           passing: 3
           failing: 0
           not_run: 2
-          missing: 5
-          counted: 10
+          missing: 7
+          counted: 12
       sdk_npm:
         status: unverified
         source: intent
@@ -17316,8 +17371,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 10
-          counted: 10
+          missing: 12
+          counted: 12
       sdk_pypi:
         status: unverified
         source: intent
@@ -17326,8 +17381,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 10
-          counted: 10
+          missing: 12
+          counted: 12
   - id: file-editing
     name: Agent file edits
     description: Exact patch, rename/delete, expected base, commit replay, server-owned fields, user edits
@@ -17348,9 +17403,9 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 3
+          passing: 4
           failing: 2
-          not_run: 1
+          not_run: 0
           missing: 4
           counted: 10
         failing_tests:
@@ -17399,8 +17454,8 @@ features:
         assertions:
           passing: 6
           failing: 0
-          not_run: 1
-          missing: 3
+          not_run: 2
+          missing: 2
           counted: 10
       sdk_npm:
         status: not_run
@@ -17637,14 +17692,14 @@ features:
           missing: 0
           counted: 0
       rest_api:
-        status: unverified
-        source: intent
+        status: not_run
+        source: tests
         intent: unverified
         assertions:
           passing: 0
           failing: 0
-          not_run: 0
-          missing: 5
+          not_run: 1
+          missing: 4
           counted: 5
       sdk_npm:
         status: unverified
@@ -17677,6 +17732,7 @@ features:
     - projects.focus.inferred-consent
     - projects.focus.mention-activation
     - projects.focus.mention-history
+    - projects.focus.specialists-at-start
     surfaces:
       web:
         status: partial
@@ -17686,8 +17742,8 @@ features:
           passing: 5
           failing: 0
           not_run: 1
-          missing: 1
-          counted: 7
+          missing: 2
+          counted: 8
       apple:
         status: partial
         source: tests
@@ -17696,8 +17752,8 @@ features:
           passing: 1
           failing: 0
           not_run: 0
-          missing: 6
-          counted: 7
+          missing: 7
+          counted: 8
       cli:
         status: partial
         source: tests
@@ -17706,8 +17762,96 @@ features:
           passing: 1
           failing: 0
           not_run: 4
+          missing: 3
+          counted: 8
+      tui:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      rest_api:
+        status: partial
+        source: tests
+        intent: unverified
+        assertions:
+          passing: 5
+          failing: 0
+          not_run: 1
           missing: 2
-          counted: 7
+          counted: 8
+      sdk_npm:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 8
+          counted: 8
+      sdk_pypi:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 8
+          counted: 8
+  - id: agentic-runs
+    name: Agentic runs and checks
+    description: Long turns, test results, checks, workspace chain, remote access
+    assertion_ids:
+    - projects.agentic.card-opens-project-file
+    - projects.agentic.earlier-steps-stay
+    - projects.agentic.files-as-code-embeds
+    - projects.agentic.focus-visible-and-project-link
+    - projects.agentic.folder-card
+    - projects.agentic.long-turn-stays-online
+    - projects.agentic.test-result-in-reply
+    - projects.agentic.test-run-installs-dependencies
+    - projects.checks.lazy-materialization
+    - projects.history.native-commits
+    - projects.remote-access.task-sync
+    - projects.sources.chat-worktrees
+    - projects.workspace.contract-plan-task-check-chain
+    surfaces:
+      web:
+        status: partial
+        source: tests
+        intent: unverified
+        assertions:
+          passing: 3
+          failing: 0
+          not_run: 5
+          missing: 5
+          counted: 13
+      apple:
+        status: partial
+        source: tests
+        intent: unverified
+        assertions:
+          passing: 3
+          failing: 0
+          not_run: 2
+          missing: 8
+          counted: 13
+      cli:
+        status: partial
+        source: tests
+        intent: unverified
+        assertions:
+          passing: 1
+          failing: 0
+          not_run: 1
+          missing: 11
+          counted: 13
       tui:
         status: unverified
         source: intent
@@ -17725,94 +17869,9 @@ features:
         assertions:
           passing: 4
           failing: 0
-          not_run: 1
-          missing: 2
-          counted: 7
-      sdk_npm:
-        status: unverified
-        source: intent
-        intent: unverified
-        assertions:
-          passing: 0
-          failing: 0
-          not_run: 0
-          missing: 7
-          counted: 7
-      sdk_pypi:
-        status: unverified
-        source: intent
-        intent: unverified
-        assertions:
-          passing: 0
-          failing: 0
-          not_run: 0
-          missing: 7
-          counted: 7
-  - id: agentic-runs
-    name: Agentic runs and checks
-    description: Long turns, test results, checks, workspace chain, remote access
-    assertion_ids:
-    - projects.agentic.earlier-steps-stay
-    - projects.agentic.files-as-code-embeds
-    - projects.agentic.long-turn-stays-online
-    - projects.agentic.test-result-in-reply
-    - projects.agentic.test-run-installs-dependencies
-    - projects.checks.lazy-materialization
-    - projects.history.native-commits
-    - projects.remote-access.task-sync
-    - projects.sources.chat-worktrees
-    - projects.workspace.contract-plan-task-check-chain
-    surfaces:
-      web:
-        status: partial
-        source: tests
-        intent: unverified
-        assertions:
-          passing: 3
-          failing: 0
-          not_run: 2
-          missing: 5
-          counted: 10
-      apple:
-        status: partial
-        source: tests
-        intent: unverified
-        assertions:
-          passing: 1
-          failing: 0
-          not_run: 0
-          missing: 9
-          counted: 10
-      cli:
-        status: partial
-        source: tests
-        intent: unverified
-        assertions:
-          passing: 1
-          failing: 0
-          not_run: 1
-          missing: 8
-          counted: 10
-      tui:
-        status: unverified
-        source: intent
-        intent: unverified
-        assertions:
-          passing: 0
-          failing: 0
-          not_run: 0
-          missing: 0
-          counted: 0
-      rest_api:
-        status: partial
-        source: tests
-        intent: unverified
-        assertions:
-          passing: 3
-          failing: 0
           not_run: 4
-          missing: 3
-          counted: 10
+          missing: 5
+          counted: 13
       sdk_npm:
         status: unverified
         source: intent
@@ -17821,8 +17880,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 10
-          counted: 10
+          missing: 13
+          counted: 13
       sdk_pypi:
         status: unverified
         source: intent
@@ -17831,8 +17890,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 10
-          counted: 10
+          missing: 13
+          counted: 13
   - id: tile-presentation
     name: Project tile description, icon and category
     description: Encrypted one-line description, icon and category gradient on Project tiles; set at assistant creation and
@@ -18068,10 +18127,10 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 2
+          passing: 3
           failing: 0
           not_run: 0
-          missing: 2
+          missing: 1
           counted: 4
       sdk_npm:
         status: not_run
@@ -20111,7 +20170,7 @@ features:
     - app:web
     dev: enabled
     prod: enabled
-  assertions: 37
+  assertions: 38
   surfaces:
     web:
       status: failing
@@ -20120,9 +20179,9 @@ features:
       assertions:
         passing: 10
         failing: 3
-        not_run: 7
+        not_run: 8
         missing: 19
-        counted: 39
+        counted: 40
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_baseline_searches_reach_provider_without_preprocessing_selection
       - frontend/apps/web_app/tests/embed-preview-backfill-replay.spec.ts › legacy web search preview backfill replays with
@@ -20144,6 +20203,7 @@ features:
       - frontend/apps/web_app/tests/embed-preview-backfill-replay.spec.ts
       - frontend/apps/web_app/tests/example-chats-load.spec.ts
       - frontend/apps/web_app/tests/legacy-search-parent-previews.spec.ts
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       - frontend/apps/web_app/tests/skill-web-search.spec.ts
       - frontend/apps/web_app/tests/web-browse-form-real.spec.ts
       - frontend/apps/web_app/tests/web-browse-real.spec.ts
@@ -20163,8 +20223,8 @@ features:
         passing: 8
         failing: 0
         not_run: 0
-        missing: 6
-        counted: 14
+        missing: 7
+        counted: 15
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatFlowRealAccountUITests.swift
@@ -20188,8 +20248,8 @@ features:
         passing: 3
         failing: 0
         not_run: 9
-        missing: 25
-        counted: 37
+        missing: 26
+        counted: 38
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/skill-web-search.spec.ts
@@ -20220,11 +20280,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 28
+        passing: 29
         failing: 0
         not_run: 6
         missing: 3
-        counted: 37
+        counted: 38
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-browse-api.spec.ts
@@ -20244,8 +20304,8 @@ features:
         passing: 0
         failing: 0
         not_run: 11
-        missing: 26
-        counted: 37
+        missing: 27
+        counted: 38
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-read-public-page.spec.ts
@@ -20261,8 +20321,8 @@ features:
         passing: 0
         failing: 0
         not_run: 11
-        missing: 26
-        counted: 37
+        missing: 27
+        counted: 38
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/web-read-public-page.spec.ts
@@ -20298,9 +20358,9 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 33
+        passing: 32
         failing: 17
-        not_run: 18
+        not_run: 19
         missing: 24
         counted: 92
       failing_tests:
@@ -20332,7 +20392,6 @@ features:
         AI steps
       key_tests: []
       e2e_tests:
-      - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
       - frontend/apps/web_app/tests/components/chat-recommendations-components.spec.ts
       - frontend/apps/web_app/tests/components/settings-dropdown-rich.spec.ts
       - frontend/apps/web_app/tests/components/workflow-ai-pending-preview.spec.ts
@@ -21694,6 +21753,7 @@ features:
       - apple/OpenMatesWatchUITests/WatchChatShareUITests.swift
       - apple/OpenMatesWatchUITests/WatchFlowUITests.swift
       - apple/OpenMatesWatchUITests/WatchGuestWorkspaceUITests.swift
+      - apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift
       - apple/OpenMatesWatchUITests/WatchTasksUITests.swift
       - apple/OpenMatesWatchUITests/WatchVoiceCallConsentUITests.swift
       - apple/OpenMatesWatchUITests/WatchVoiceEvaluationUITests.swift
@@ -21776,6 +21836,8 @@ features:
       e2e_tests: []
       key_unit_tests: []
       unit_test_files: 0
+  notes: Native iPhone pairing coverage includes the manual exchange PIN. Watch draft coverage checks local restoration and
+    owner-scoped HTTPS reads for opened chats.
 - id: apple-workflow-widget
   name: Apple Workflow widget
   kind: apple
@@ -24038,6 +24100,7 @@ features:
       - frontend/apps/web_app/tests/draft-clear-cleanup.spec.ts
       - frontend/apps/web_app/tests/draft-embed-preview.spec.ts
       - frontend/apps/web_app/tests/offline-draft-replay.spec.ts
+      - frontend/apps/web_app/tests/recent-chats-with-drafts.spec.ts
       - frontend/apps/web_app/tests/stop-new-chat-draft.spec.ts
       - frontend/apps/web_app/tests/teams-settings-context.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-drafts.spec.ts
@@ -24300,20 +24363,22 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 10
+  assertions: 12
   surfaces:
     web:
-      status: not_planned
-      source: intent
+      status: not_run
+      source: tests
       intent: not_planned
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
+        not_run: 1
         missing: 0
-        counted: 0
+        counted: 1
+      conflict: marked not_planned, but tests on web exist
       key_tests: []
-      e2e_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       key_unit_tests: []
       unit_test_files: 0
     apple:
@@ -24342,12 +24407,13 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 4
-        counted: 10
+        missing: 6
+        counted: 12
       key_tests: []
-      evidence: .github/workflows/selfhost-smoke-rust.yml (image-mode update starts the AI routing worker)
+      evidence: .github/workflows/selfhost-smoke-rust.yml (image-mode Lite and Standard memory guards, layout switch and update)
       e2e_tests:
       - frontend/apps/web_app/tests/selfhost-smoke.spec.ts
+      - frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts
       key_unit_tests:
       - frontend/packages/openmates-cli/tests/server.test.ts
       - frontend/packages/openmates-cli/tests/serverCaddyUpdate.test.ts
@@ -25426,6 +25492,127 @@ features:
       e2e_tests: []
       key_unit_tests: []
       unit_test_files: 0
+- id: provider-spend
+  name: Provider Credits and Spend Guard
+  kind: internal
+  description: Track supplier credit pools and alert operators before they run out or expire.
+  specifications:
+  - id: architecture.provider-spend
+    status: draft
+    path: specifications/architecture/provider-spend
+  apps: []
+  product_features: []
+  release: unverified
+  flags:
+    ids: []
+    dev: no_flag
+    prod: no_flag
+  assertions: 5
+  surfaces:
+    web:
+      status: not_run
+      source: tests
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 1
+        missing: 0
+        counted: 1
+      conflict: marked not_planned, but tests on web exist
+      key_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/real-inference-provider-credits.spec.ts
+      key_unit_tests: []
+      unit_test_files: 0
+    apple:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+      platforms:
+      - ios
+      - ipados
+      - macos
+    cli:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 5
+        counted: 5
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 5
+        counted: 5
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
 - id: security-monitoring
   name: Automated Security Monitoring and Guarded Remediation
   kind: internal
@@ -25671,7 +25858,8 @@ features:
 - id: specifications
   name: Specifications
   kind: internal
-  description: Specifications are versioned, approval-bound definitions of durable product truth.
+  description: Specifications are versioned, approval-bound definitions of durable product truth and appear in Project Files
+    on web.
   specifications:
   - id: feature.specifications
     status: approved
@@ -25690,14 +25878,15 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 6
+        passing: 7
         failing: 0
         not_run: 0
-        missing: 12
+        missing: 11
         counted: 18
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/components/plan-skill-embeds.spec.ts
+      - frontend/apps/web_app/tests/components/project-promo-previews.spec.ts
       - frontend/apps/web_app/tests/components/spec-sub-chat-links.spec.ts
       - frontend/apps/web_app/tests/components/specification-embed.spec.ts
       - frontend/apps/web_app/tests/components/specification-fullscreen.spec.ts
@@ -25814,8 +26003,11 @@ features:
     status: draft
     path: specifications/architecture/test-orchestration
   - id: architecture.dev-run-routing
-    status: approved
+    status: draft
     path: specifications/architecture/dev-run-routing
+  - id: architecture.dev-server-test-boundary
+    status: draft
+    path: specifications/architecture/dev-server-test-boundary
   apps: []
   product_features: []
   release: unverified
@@ -25823,7 +26015,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 8
+  assertions: 13
   surfaces:
     web:
       status: not_planned
@@ -25864,15 +26056,17 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 8
+        not_run: 13
         missing: 0
-        counted: 8
+        counted: 13
       key_tests: []
       e2e_tests: []
       key_unit_tests:
       - scripts/tests/test_daily_test_recovery.py
+      - scripts/tests/test_dev_server_test_guard.py
+      - scripts/tests/test_ci_provider_secret.py
       - scripts/tests/test_heavy_remote_plan.py
-      unit_test_files: 2
+      unit_test_files: 4
     tui:
       status: not_planned
       source: intent
@@ -26069,7 +26263,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 18
+  assertions: 24
   surfaces:
     web:
       status: not_planned
@@ -26079,9 +26273,9 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 18
-        counted: 18
-      conflict: marked not_planned, but 18 required assertion(s) apply to web
+        missing: 24
+        counted: 24
+      conflict: marked not_planned, but 24 required assertion(s) apply to web
       key_tests: []
       e2e_tests: []
       key_unit_tests: []
@@ -26111,9 +26305,9 @@ features:
       assertions:
         passing: 0
         failing: 5
-        not_run: 5
+        not_run: 11
         missing: 8
-        counted: 18
+        counted: 24
       failing_tests:
       - frontend/apps/web_app/tests/cli-native-content.spec.ts › ideabucket, privacy, docs, wiki, mentions and inspirations
         match the npm CLI
@@ -26158,11 +26352,11 @@ features:
       - frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts
       key_unit_tests:
       - frontend/packages/openmates-cli/tests/workflows.test.ts
+      - frontend/packages/openmates-cli/tests/chatEmbedFiles.test.ts
+      - frontend/packages/openmates-cli/tests/cli.test.ts
       - frontend/packages/openmates-cli/tests/generatedFiles.test.ts
       - frontend/packages/openmates-cli/tests/teams-permissions.test.ts
-      - frontend/packages/openmates-cli/tests/cli.test.ts
-      - frontend/packages/openmates-cli/tests/storage.test.ts
-      unit_test_files: 29
+      unit_test_files: 32
     tui:
       status: failing
       source: tests
@@ -26214,8 +26408,8 @@ features:
         passing: 1
         failing: 0
         not_run: 1
-        missing: 16
-        counted: 18
+        missing: 22
+        counted: 24
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/storage-archive-lifecycle.spec.ts
@@ -26231,8 +26425,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 15
-        counted: 18
+        missing: 21
+        counted: 24
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -26250,8 +26444,8 @@ features:
         passing: 0
         failing: 0
         not_run: 2
-        missing: 16
-        counted: 18
+        missing: 22
+        counted: 24
       key_tests: []
       e2e_tests: []
       key_unit_tests:

@@ -13,7 +13,7 @@ scope:
   - Explicit @wiki query, language override, canonical title, and multi-reference syntax.
   - Wikipedia title autocomplete, first-result resolution, disambiguation handling, and no-result behavior.
   - Backend-proxied search, summary retrieval, preview thumbnails, caching, throttling, and retry behavior.
-  - ASCII-smuggling removal and Groq prompt-injection detection before Wikipedia prose enters AI context.
+  - ASCII-smuggling removal and typed prompt-injection detection before Wikipedia prose enters AI context.
   - CLI-first delivery, npm and pip SDK parity, and later web composer discovery and autocomplete.
   - Source-aware AI behavior for standalone and instruction-bearing Wikipedia references.
   - Assistant wiki labels match the canonical article name before links remain clickable.
@@ -182,7 +182,7 @@ assertions:
 - id: wikipedia-mentions.safety.fail-closed
   type: security
   must: Every selected Wikipedia description and lead extract passes deterministic ASCII-smuggling removal and the
-    configured Groq prompt-injection detector before AI inference; blocked content, unavailable Groq safety processing,
+    Jev prompt-injection detector with a typed decision fallback before AI inference; blocked content, unavailable safety processing,
     or safety errors fail the entire message visibly and no Wikipedia prose or model-knowledge fallback is submitted.
   depends_on:
   - models.WikipediaReferenceContext.safety_state

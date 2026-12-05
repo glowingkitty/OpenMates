@@ -14,13 +14,13 @@ Private data never lives in the repository. Everything is under ``DATA_DIR``
 (``~/.config/openmates/daily-focus``, override with ``OPENMATES_DAILY_FOCUS_DIR``):
   priorities.md        the owner's current focus, its order and why it matters (edited by hand
                        or by a chat when the owner changes priorities)
+  message-rules.md     tone and content rules of the messages (private, like the priorities)
   week-YYYY-Www.json   the five prepared messages of one ISO week plus which ones were sent
   paused-until         optional ISO date; ``send`` stays quiet up to and including that day
 
 ``refresh`` writes the five Monday-to-Friday messages of a week with one headless ``claude -p`` call
-(no tools, no project instructions) from priorities.md, the Today's focus / week goals part of the
-canonical ``FOCUS.md`` and the titles of recently finished agent work (``logs/agent-questions/
-pushes.jsonl``). ``send`` posts today's message once (a sent day is recorded, a second run is a
+(no tools, no project instructions) from priorities.md, message-rules.md and, as context only, the
+titles of recently finished agent work (``logs/agent-questions/pushes.jsonl``). ``send`` posts today's message once (a sent day is recorded, a second run is a
 no-op); when the current week has no prepared file it runs ``refresh --week this`` first. Delivery
 uses the daily meeting webhook lookup (``DISCORD_WEBHOOK_DAILY_FOCUS``, then the keys of
 scripts/agent_question.py) and the confirmed post is recorded in the push log.
@@ -51,17 +51,12 @@ WEBHOOK_KEYS = ("DISCORD_WEBHOOK_DAILY_FOCUS", *agent_question.WEBHOOK_KEYS)
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
 MIN_LINES, MAX_LINES, MAX_CHARS = 3, 6, 700
 MODEL, BUDGET_USD, TIMEOUT = "sonnet", "1.00", 300
-FOCUS_SECTIONS = ("## Current week's goals", "## Today's focus")
 SYSTEM_PROMPT = (
-    "You write short weekday Discord messages to a solo founder that remind him of his current focus and why it "
-    "matters. Tone: empowering, warm, direct, concrete. Never generic motivational fluff, no cliches, no hashtags, "
-    "no emoji walls (at most one emoji per message), no markdown headings. Each message has 3 to 6 short lines: "
-    "the focus of the day, why it matters now, and exactly one concrete action for today (a named person to "
-    "contact, a thing to publish, a session to submit). Vary the wording across the week and follow the order of "
-    "the priorities. When it fits, name his 'never ready' pattern gently (holding back releases or outreach to "
-    "avoid criticism, with bugs as the reason): good enough to show beats perfect. Use dated events from the "
-    "priorities on their day. Answer with JSON only: {\"messages\": [m1, m2, m3, m4, m5]} for Monday to Friday, "
-    "each message one string with \\n between lines."
+    "You write short weekday Discord messages that remind one person of their current priorities. The priorities "
+    "and the message rules in the input are the only source of truth for topics, tone and length. Be concrete, "
+    "never generic motivational fluff, no hashtags, no markdown headings, at most one emoji per message. "
+    "Answer with JSON only: {\"messages\": [m1, m2, m3, m4, m5]} for Monday to Friday, each message one string "
+    "with \\n between lines."
 )
 
 
@@ -98,20 +93,6 @@ def validate(messages: object) -> list[str]:
     return clean
 
 
-def focus_context(root: Path = ROOT) -> str:
-    """The week goals and today's focus sections of the canonical FOCUS.md (empty when missing)."""
-    path = root / "FOCUS.md"
-    if not path.is_file():
-        return ""
-    parts, keep = [], False
-    for line in path.read_text().splitlines():
-        if line.startswith("## "):
-            keep = line.startswith(FOCUS_SECTIONS)
-        if keep:
-            parts.append(line)
-    return "\n".join(parts)[:3000]
-
-
 def recent_work(root: Path = ROOT, now: float | None = None, days: int = 7, limit: int = 25) -> list[str]:
     """Short texts of finished agent work in the last ``days`` (the ✅ pushes), newest last."""
     path = root / agent_question.PUSH_LOG
@@ -129,23 +110,27 @@ def recent_work(root: Path = ROOT, now: float | None = None, days: int = 7, limi
     return items[-limit:]
 
 
-def build_prompt(monday: dt.date, priorities: str, focus: str, work: list[str]) -> str:
+def build_prompt(monday: dt.date, priorities: str, rules: str, work: list[str]) -> str:
     days = ", ".join(f"{name} {(monday + dt.timedelta(days=i)).strftime('%d %b %Y')}" for i, name in enumerate(WEEKDAYS))
     sections = [f"Week: {days}.", "Current priorities (source of truth):\n" + priorities.strip()]
-    if focus:
-        sections.append("Notes from the latest daily meeting (may be outdated; use only if it fits the priorities):\n" + focus)
+    if rules:
+        sections.append("Message rules:\n" + rules.strip())
     if work:
-        sections.append("Work finished by agents in the last 7 days (progress signal):\n- " + "\n- ".join(work))
-    else:
-        sections.append("No progress information is available; write from the priorities.")
+        sections.append("Context only: work that agent chats did on their own in the last 7 days. It does not set "
+                        "priorities.\n- " + "\n- ".join(work))
     return "\n\n".join(sections)
+
+
+def private_text(name: str) -> str:
+    path = DATA_DIR / name
+    return path.read_text() if path.is_file() else ""
 
 
 def generate(monday: dt.date, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> list[str]:
     priorities_path = DATA_DIR / "priorities.md"
     if not priorities_path.is_file():
         raise FocusError(f"missing {priorities_path}")
-    prompt = build_prompt(monday, priorities_path.read_text(), focus_context(), recent_work())
+    prompt = build_prompt(monday, priorities_path.read_text(), private_text("message-rules.md"), recent_work())
     command = ["claude", "-p", "--model", MODEL, "--no-session-persistence", "--tools", "", "--setting-sources", "",
                "--max-budget-usd", BUDGET_USD, "--system-prompt", SYSTEM_PROMPT]
     last_error = ""

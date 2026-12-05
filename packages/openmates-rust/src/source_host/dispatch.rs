@@ -685,7 +685,7 @@ async fn create_source_op(
     let created = tokio::task::spawn_blocking(move || create_source::create(&plan, &name))
         .await
         .map_err(|_| HostError::failed("Host operation was interrupted"))?;
-    let mut completion = creation_host::BackendCompletion(client);
+    let mut completion = creation_host::BackendCompletion(client, source.team_id.as_deref());
     let (result, served) =
         creation_host::finish_creation(&mut completion, source, created, &source.root.state_dir)
             .await?;

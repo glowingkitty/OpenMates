@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from pydantic import ValidationError
 from starlette.requests import Request
 
@@ -26,6 +26,7 @@ from backend.core.api.app.routes.projects import (  # noqa: E402
     ProjectItemMoveRequest,
     activate_project_focus,
     create_project,
+    get_current_project_focus,
     get_project_settings,
     serialize_project_settings,
     update_project_settings,
@@ -749,6 +750,7 @@ async def test_focus_activation_route_returns_no_plaintext_instruction() -> None
     directus = personal_directus(settings_ref)
     response = await activate_project_focus(
         request=make_request(MemoryCache()),
+        background_tasks=BackgroundTasks(),
         project_id="project-a",
         body=ProjectFocusActivateRequest(
             chat_id="chat-a",
@@ -889,3 +891,62 @@ async def test_project_create_rolls_back_when_settings_cannot_be_persisted() -> 
 
     assert exc_info.value.detail == "Failed to create Project settings"
     project_api.delete_project.assert_awaited_once_with("project-a", "user-1", team_id=None)
+
+
+# contract-test: supporting surface=rest_api assertions=projects.lifecycle.encrypted-crud,projects.memories.active-access
+@pytest.mark.asyncio
+async def test_prepared_personal_inventory_requires_live_scope_and_matching_ciphertext():
+    cache = MemoryCache()
+    directus = personal_directus({"value": project_settings()})
+    directus.project.get_project.return_value.update(encrypted_name="cipher-name", last_opened_at=1)
+    directus.project.list_folders = AsyncMock(return_value=[])
+    item = {"project_item_id": "item", "encrypted_metadata": "cipher-metadata"}
+    directus.project.list_items = AsyncMock(return_value=[item])
+    directus.project.list_project_key_wrappers = AsyncMock(return_value=[])
+    authorization = ProjectWriteAuthorizationService(directus, cache)
+    await authorization.activate_focus(
+        user_id="user-1", chat_id="chat-a", project_id="project-a", focus_id=FOCUS_ID,
+        instruction="Binding instruction must stay out of responses",
+    )
+    directus.project.get_project.reset_mock()
+    directus.project.get_project_settings.reset_mock()
+    arguments = dict(
+        request=make_request(cache, "GET"), chat_id="chat-a",
+        current_user=SimpleNamespace(id="user-1"), directus_service=directus,
+    )
+    prepared = await get_current_project_focus(**arguments, include_inventory=True)
+    assert prepared["inventory"]["project"]["encrypted_name"] == "cipher-name"
+    assert prepared["inventory"]["settings"]["encrypted_settings"] == "cipher-settings-v1"
+    assert prepared["inventory"]["items"] == [item]
+    assert "instruction" not in prepared["focus"]
+    assert prepared["focus"]["team_id"] is None
+    directus.project.get_project.assert_awaited_once_with("project-a", "user-1", team_id=None)
+    directus.project.get_project_settings.assert_awaited_once_with("project-a", "user-1", team_id=None)
+    directus.project.list_items.assert_awaited_once_with("project-a", "user-1", strict=True)
+    revision = prepared["inventory_revision"]
+    assert len(revision) == 64
+
+    directus.project.get_project.return_value["last_opened_at"] = 2
+    assert await get_current_project_focus(**arguments, inventory_revision=revision) == {
+        "focus": prepared["focus"], "inventory_revision": revision,
+    }
+    item["encrypted_metadata"] = "new-cipher-metadata"
+    assert await get_current_project_focus(**arguments, inventory_revision=revision) == {"focus": prepared["focus"]}
+
+    directus.project.list_items.reset_mock()
+    assert await get_current_project_focus(**arguments) == {"focus": prepared["focus"]}
+    await authorization.deactivate_focus(user_id="user-1", chat_id="chat-a")
+    assert await get_current_project_focus(**arguments, include_inventory=True) == {"focus": None}
+    directus.project.list_items.assert_not_awaited()
+
+
+# contract-test: supporting surface=rest_api assertions=projects.lifecycle.encrypted-crud
+@pytest.mark.asyncio
+async def test_unavailable_inventory_reads_cannot_validate_an_empty_snapshot():
+    directus = SimpleNamespace(get_items=AsyncMock(return_value=None))
+    projects = ProjectMethods(directus)
+    for read in (projects.list_items, projects.list_folders):
+        with pytest.raises(RuntimeError, match="unavailable"):
+            await read("project-a", "user-1", strict=True)
+        assert directus.get_items.await_args.kwargs["raise_on_error"] is True
+        assert await read("project-a", "user-1") == []

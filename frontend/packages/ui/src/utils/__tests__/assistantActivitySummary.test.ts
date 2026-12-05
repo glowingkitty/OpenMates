@@ -22,4 +22,12 @@ describe('assistant activity summary', () => {
   it('keeps the plain focus wording without a created Project', () => {
     expect(activitySummaryCandidates(base, translate)[0]).toContain('chat.response_activity.focus_activated|');
   });
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.focus-visible-and-project-link
+  it('keeps a single focus name when memories and apps shrink to counts', () => {
+    const state = { ...base, memories: ['JavaScript best practices'], apps: ['Code', 'Projects'] };
+    const compact = activitySummaryCandidates(state, translate)[1];
+    expect(compact).toContain('chat.response_activity.focus_activated|');
+    expect(compact).toContain('Work on Recipe Manager');
+    expect(compact).not.toContain('focus_activated_count');
+  });
 });

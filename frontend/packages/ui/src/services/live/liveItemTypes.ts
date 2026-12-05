@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — live editor event plumbing is covered by the component tests.
 /**
  * Types shared by the live-item facade, the live editors and the preview fake.
  * Mirrors docs/plans/live-collaboration-crdt/build-contract.md sections 1 and 5.
@@ -33,6 +34,12 @@ export interface LiveEvents {
 	liveStatus: { itemId: string; status: LiveStatus };
 	/** The core stored a version (session end, leaving the editor); `text` is its text form. */
 	liveVersion: { itemId: string; version: number; text: string };
+	liveProjectPreview: {
+		itemId: string;
+		operationId: string;
+		text: string | null;
+		status: 'saving' | 'cleared' | 'superseded' | 'failed' | 'unconfirmed';
+	};
 }
 export type LiveEventName = keyof LiveEvents;
 

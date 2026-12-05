@@ -50,6 +50,7 @@ SERVICE_GROUPS: list[tuple[str, list[tuple[str, list[str]]]]] = [
         ("Cerebras", ["cerebras"]),
         ("Together", ["together"]),
         ("Inception", ["inception"]),
+        ("Hetzner", ["hetzner"]),
         ("OpenRouter", ["openrouter"]),
         ("AWS Bedrock", ["aws_bedrock"]),
     ]),

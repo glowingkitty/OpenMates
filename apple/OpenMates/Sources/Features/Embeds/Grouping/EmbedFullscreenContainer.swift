@@ -80,7 +80,8 @@ struct EmbedFullscreenContainer: View {
     var loadVersionHistory: ((EmbedRecord) async -> EmbedVersionHistorySession?)? = nil
     /// Sends a follow-up question about the shown embed (web EmbedFollowupComposer).
     /// Hosts without a chat composer pass nil and show no follow-up input.
-    var onFollowup: ((String, EmbedRecord) -> Void)? = nil
+    var onFollowup: ((String, EmbedRecord) async -> Bool)? = nil
+    var canFollowUp: (EmbedRecord) -> Bool = { _ in true }
 
     @State private var quoteAnchor: SourceQuoteHighlightAnchor?
     @State private var quoteContentSize: CGSize = .zero
@@ -109,6 +110,8 @@ struct EmbedFullscreenContainer: View {
     @State private var selection = EmbedFullscreenSelection()
     @State private var isPresented = false
     @State private var codePreviewActive = false
+    /// Web `projectFileLink`: set for code embeds of a Project-focused chat.
+    @State private var openInProjectURL: URL?
     @State private var sheetDisplayedRows: [[String]]?
     @State private var lastSavedRunEventTimestamp: Double?
     @State private var isSavingRunOutput = false
@@ -293,6 +296,7 @@ struct EmbedFullscreenContainer: View {
             await openVersionEdits(for: embed)
         }
         .onDisappear { versionHistory.reset(); versionEdits.close() }
+        .task(id: "open-in-project:\(currentEmbed?.id ?? "")") { refreshOpenInProject() }
         .task(id: currentEmbed?.id) {
             guard let chatId, !chatId.isEmpty,
                   let embed = currentEmbed else { return }
@@ -476,6 +480,7 @@ struct EmbedFullscreenContainer: View {
                         downloadDisabled: originalFileActions?.isDownloading ?? (nativeActionController.isDownloading || imageDownloadController.isDownloading),
                         downloadIdentifier: originalFileActions == nil ? "embed-download-button" : "project-remote-download",
                         hostingActions: hostingHeaderActions(for: embed),
+                        onOpenInProject: openInProjectURL == nil ? nil : { openInProject() },
                         enhance: enhanceAction(for: embed)
                     )
                     .padding(.top, safeAreaInsets.top)
@@ -517,7 +522,11 @@ struct EmbedFullscreenContainer: View {
     }
 
     /// Web shows the follow-up input everywhere except the Apps catalog presentation.
-    private var showsFollowup: Bool { onFollowup != nil && headerPresentation == nil && !contentTextEditing }
+    private var showsFollowup: Bool {
+        guard onFollowup != nil, headerPresentation == nil, !contentTextEditing,
+              let currentEmbed else { return false }
+        return canFollowUp(currentEmbed)
+    }
 
     @ViewBuilder
     private func contentHeader(for embed: EmbedRecord, viewportWidth: CGFloat, topInset: CGFloat) -> some View {
@@ -536,9 +545,12 @@ struct EmbedFullscreenContainer: View {
     private func followupComposer(for embed: EmbedRecord, bottomInset: CGFloat) -> some View {
         if showsFollowup, let onFollowup {
             EmbedFollowupComposer(embedID: embed.id) { text in
-                onFollowup(text, embed)
-                closeWithAnimation()
+                guard currentEmbed?.id == embed.id, canFollowUp(embed),
+                      await onFollowup(text, embed) else { return false }
+                if currentEmbed?.id == embed.id { closeWithAnimation() }
+                return true
             }
+            .id(embed.id)
             .padding(.bottom, bottomInset)
             .background(Color.grey20)
         }
@@ -694,6 +706,21 @@ struct EmbedFullscreenContainer: View {
     private var hostingViewBinding: Binding<HostingDomainView> {
         let parentID = currentEmbed.flatMap { HostingEmbedKind.isDomain($0) ? $0.parentEmbedId : $0.id } ?? initialEmbedId
         return Binding(get: { hostingViews[parentID] ?? .selected }, set: { hostingViews[parentID] = $0 })
+    }
+
+    /// Reads the chat's active focus once per embed, never inside `body`.
+    private func refreshOpenInProject() {
+        guard isCodeEmbed, let embed = currentEmbed, let chatId, !chatId.isEmpty else { openInProjectURL = nil; return }
+        openInProjectURL = DeepLinkHandler.projectFileURL(
+            activeFocusID: OfflineStore.shared.loadChat(id: chatId)?.activeFocusId,
+            filename: AppleCodeEmbedContent(data: embed.rawData).filename,
+            selectedDomain: ServerConfiguration.current.selectedDomain)
+    }
+
+    private func openInProject() {
+        guard let openInProjectURL else { return }
+        closeWithAnimation()
+        NotificationCenter.default.post(name: .deepLinkReceived, object: nil, userInfo: ["url": openInProjectURL])
     }
 
     private func hostingHeaderActions(for embed: EmbedRecord) -> [HostingHeaderAction] {
@@ -1557,6 +1584,8 @@ private struct EmbedFullscreenTopBar: View {
     var downloadDisabled = false
     var downloadIdentifier = "embed-download-button"
     var hostingActions: [HostingHeaderAction] = []
+    /// Web `code-fullscreen-open-in-project` CTA; nil hides it.
+    var onOpenInProject: (() -> Void)? = nil
     /// Image Enhance (web `responsiveAction`): first action, under More when the bar has no room.
     var enhance: EmbedEnhanceHeaderAction? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1586,6 +1615,9 @@ private struct EmbedFullscreenTopBar: View {
         if showCalendar { values.append(.init(id: "calendar", icon: "calendar", label: AppStrings.embedAddToCalendar, perform: onCalendar)) }
         if showRun { values.append(.init(id: "run", icon: "play", label: AppStrings.codeRun, active: runActive, perform: onRun)) }
         if showPreview { values.append(.init(id: "preview", icon: "preview", label: AppStrings.preview, active: previewActive, perform: onTogglePreview)) }
+        if let onOpenInProject {
+            values.append(.init(id: "open-in-project", icon: "project", label: AppStrings.embedOpenInProject, perform: onOpenInProject))
+        }
         values += hostingActions.map { .init(id: $0.id, icon: "search", label: $0.label, active: $0.active, perform: $0.perform) }
         return values
     }
@@ -1681,7 +1713,8 @@ private struct EmbedFullscreenTopBar: View {
         }.focused($focusedActionID, equals: action.id)
             .disabled((action.id == "download" && downloadDisabled) || (action.id == "enhance" && enhance?.disabled == true) || (action.id == "edit" && edit?.isSaving == true))
             .modifier(EmbedEnhanceStateValue(state: action.id == "enhance" ? enhance?.state : nil))
-            .accessibilityIdentifier(action.id.hasPrefix("hosting-view-") ? action.id : action.id == "download" ? downloadIdentifier : "embed-\(action.id)-button")
+            .accessibilityIdentifier(action.id.hasPrefix("hosting-view-") ? action.id : action.id == "download" ? downloadIdentifier
+                : action.id == "open-in-project" ? "code-fullscreen-open-in-project" : "embed-\(action.id)-button")
     }
 }
 

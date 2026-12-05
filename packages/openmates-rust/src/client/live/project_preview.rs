@@ -1,0 +1,268 @@
+//! Transient preview of an authorized Personal Project commit. The editor's replica,
+//! pending writes, and version base only change through the durable commit path.
+
+use super::session::{LiveSession, Slot};
+use super::session_types::Event;
+use super::{LiveItemKind, stored_form::text_from_content};
+use crate::{client::toon, crypto::server_fields};
+use serde_json::Value;
+
+const MAX_CIPHERTEXT_CHARS: usize = 128 * 1024;
+const PREVIEW_TIMEOUT_MS: u64 = 12_000;
+
+pub(super) struct PendingPreview {
+    operation_id: String,
+    base_revision: i64,
+    expires_at: u64,
+}
+
+fn emit(item_id: &str, operation_id: &str, text: Option<String>, status: &'static str) -> Event {
+    Event::ProjectPreview {
+        item_id: item_id.to_owned(),
+        operation_id: operation_id.to_owned(),
+        text,
+        status,
+    }
+}
+
+/// Why a pending-save preview frame did or did not produce a preview. Content-free: it
+/// only names the gate, so one live run can show which condition dropped the preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewGate {
+    /// The frame carried no item or operation id.
+    BadFrame,
+    /// The frame's item is not open in this session.
+    NoSlot,
+    /// The item is not open inside the frame's Project (set by the driver).
+    NoOpenProject,
+    /// The item is open in another Project than the frame claims (set by the driver).
+    ProjectMismatch,
+    /// `base_revision` was missing or not positive.
+    BadRevision,
+    /// The socket is not connected.
+    NotConnected,
+    /// A preview is pending or this operation was already previewed.
+    Duplicate,
+    /// The item is not a code editor.
+    NotCode,
+    /// The editor has not subscribed to the item.
+    NotSubscribed,
+    /// The editor cannot edit the item.
+    ReadOnly,
+    /// The editor base version differs from the frame's base revision.
+    BaseMismatch,
+    /// The editor has unsaved local edits.
+    Dirty,
+    /// A checkpoint write is in flight.
+    CheckpointInflight,
+    /// The editor outbox holds unsent operations.
+    OutboxPending,
+    /// `proposed_revision` is not `base_revision + 1`.
+    WrongRevision,
+    /// The ciphertext is missing or too large.
+    BadCiphertext,
+    /// The editor holds no content key.
+    NoKey,
+    /// The ciphertext did not decrypt or decode.
+    DecryptFailed,
+    /// The decrypted content carries another version number.
+    VersionMismatch,
+    /// The decrypted content has no code text.
+    BadContent,
+    /// The preview was shown.
+    Accepted,
+}
+
+impl PreviewGate {
+    /// Stable lowercase name for diagnostics.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::BadFrame => "bad_frame",
+            Self::NoSlot => "no_slot",
+            Self::NoOpenProject => "no_open_project",
+            Self::ProjectMismatch => "project_mismatch",
+            Self::BadRevision => "bad_revision",
+            Self::NotConnected => "not_connected",
+            Self::Duplicate => "duplicate",
+            Self::NotCode => "not_code",
+            Self::NotSubscribed => "not_subscribed",
+            Self::ReadOnly => "read_only",
+            Self::BaseMismatch => "base_mismatch",
+            Self::Dirty => "dirty",
+            Self::CheckpointInflight => "checkpoint_inflight",
+            Self::OutboxPending => "outbox_pending",
+            Self::WrongRevision => "wrong_revision",
+            Self::BadCiphertext => "bad_ciphertext",
+            Self::NoKey => "no_key",
+            Self::DecryptFailed => "decrypt_failed",
+            Self::VersionMismatch => "version_mismatch",
+            Self::BadContent => "bad_content",
+            Self::Accepted => "accepted",
+        }
+    }
+}
+
+fn editor_gate(slot: &Slot, revision: i64) -> Option<PreviewGate> {
+    if slot.kind != LiveItemKind::Code {
+        Some(PreviewGate::NotCode)
+    } else if !slot.subscribed {
+        Some(PreviewGate::NotSubscribed)
+    } else if slot.can_edit != Some(true) {
+        Some(PreviewGate::ReadOnly)
+    } else if slot.base_version != Some(revision) {
+        Some(PreviewGate::BaseMismatch)
+    } else if slot.dirty_since.is_some() {
+        Some(PreviewGate::Dirty)
+    } else if slot.checkpoint_inflight {
+        Some(PreviewGate::CheckpointInflight)
+    } else if slot
+        .item
+        .as_ref()
+        .is_some_and(|item| !item.outbox().is_empty())
+    {
+        Some(PreviewGate::OutboxPending)
+    } else if slot.item.is_none() {
+        Some(PreviewGate::OutboxPending)
+    } else {
+        None
+    }
+}
+
+fn clean_editor(slot: &Slot, revision: i64) -> bool {
+    editor_gate(slot, revision).is_none()
+}
+
+impl LiveSession {
+    pub(super) fn on_project_preview(
+        &mut self,
+        opening: bool,
+        payload: &Value,
+        now_ms: u64,
+    ) -> Vec<Event> {
+        self.project_preview_outcome(opening, payload, now_ms).0
+    }
+
+    /// As [`Self::on_project_preview`], also naming the gate that decided the outcome.
+    pub(super) fn project_preview_outcome(
+        &mut self,
+        opening: bool,
+        payload: &Value,
+        now_ms: u64,
+    ) -> (Vec<Event>, PreviewGate) {
+        match self.project_preview_inner(opening, payload, now_ms) {
+            Ok(events) => (events, PreviewGate::Accepted),
+            Err(gate) => (Vec::new(), gate),
+        }
+    }
+
+    fn project_preview_inner(
+        &mut self,
+        opening: bool,
+        payload: &Value,
+        now_ms: u64,
+    ) -> Result<Vec<Event>, PreviewGate> {
+        let Some((item_id, operation_id)) = payload["embed_id"].as_str().zip(
+            payload["operation_id"]
+                .as_str()
+                .filter(|id| !id.is_empty() && id.len() <= 128),
+        ) else {
+            return Err(PreviewGate::BadFrame);
+        };
+        let connected = self.connected;
+        let Some(slot) = self.slots.get_mut(item_id) else {
+            return Err(PreviewGate::NoSlot);
+        };
+        if !opening {
+            let status = match payload["status"].as_str() {
+                Some("superseded") => "superseded",
+                Some("failed") => "failed",
+                Some("unconfirmed") => "unconfirmed",
+                _ => return Ok(Vec::new()),
+            };
+            if slot
+                .project_preview
+                .as_ref()
+                .is_some_and(|preview| preview.operation_id == operation_id)
+            {
+                slot.project_preview = None;
+                return Ok(vec![emit(item_id, operation_id, None, status)]);
+            }
+            return Ok(Vec::new());
+        }
+        let Some(revision) = payload["base_revision"]
+            .as_i64()
+            .filter(|revision| *revision > 0)
+        else {
+            return Err(PreviewGate::BadRevision);
+        };
+        let Some(proposed_revision) = revision.checked_add(1) else {
+            return Err(PreviewGate::BadRevision);
+        };
+        if !connected {
+            return Err(PreviewGate::NotConnected);
+        }
+        if slot.project_preview.is_some()
+            || slot.last_project_preview.as_deref() == Some(operation_id)
+        {
+            return Err(PreviewGate::Duplicate);
+        }
+        if let Some(gate) = editor_gate(slot, revision) {
+            return Err(gate);
+        }
+        if Some(proposed_revision) != payload["proposed_revision"].as_i64() {
+            return Err(PreviewGate::WrongRevision);
+        }
+        let Some(sealed) = payload["encrypted_content"]
+            .as_str()
+            .filter(|value| value.len() <= MAX_CIPHERTEXT_CHARS)
+        else {
+            return Err(PreviewGate::BadCiphertext);
+        };
+        let Some(key) = slot.key.as_ref() else {
+            return Err(PreviewGate::NoKey);
+        };
+        let Ok(plaintext) = server_fields::decrypt_bytes(sealed, key, &[]) else {
+            return Err(PreviewGate::DecryptFailed);
+        };
+        let Ok(plaintext) = std::str::from_utf8(&plaintext) else {
+            return Err(PreviewGate::DecryptFailed);
+        };
+        let Ok(content) = toon::decode(plaintext) else {
+            return Err(PreviewGate::DecryptFailed);
+        };
+        if content["version_number"].as_i64() != Some(proposed_revision) {
+            return Err(PreviewGate::VersionMismatch);
+        }
+        let Ok(text) = text_from_content(slot.kind, &content) else {
+            return Err(PreviewGate::BadContent);
+        };
+        slot.last_project_preview = Some(operation_id.to_owned());
+        slot.project_preview = Some(PendingPreview {
+            operation_id: operation_id.to_owned(),
+            base_revision: revision,
+            expires_at: now_ms.saturating_add(PREVIEW_TIMEOUT_MS),
+        });
+        Ok(vec![emit(item_id, operation_id, Some(text), "saving")])
+    }
+
+    pub(super) fn expire_project_previews(
+        &mut self,
+        now_ms: u64,
+        visible_changes: &[Event],
+    ) -> Vec<Event> {
+        let connected = self.connected;
+        self.slots.iter_mut().filter_map(|(id, slot)| {
+            let preview = slot.project_preview.as_ref()?;
+            let expired = now_ms >= preview.expires_at;
+            let replica_changed = visible_changes.iter().any(|event| matches!(event,
+                Event::RemoteUpdate { item_id, .. } | Event::VersionWritten { item_id, .. } if item_id == id
+            ));
+            if !expired && connected && clean_editor(slot, preview.base_revision) && !replica_changed {
+                return None;
+            }
+            let event = emit(id, &preview.operation_id, None, if expired { "unconfirmed" } else { "cleared" });
+            slot.project_preview = None;
+            Some(event)
+        }).collect()
+    }
+}

@@ -678,41 +678,6 @@ async def lifespan(app: FastAPI):
             else:
                 logger.warning("Failed to load mates directory during startup. Will fallback to disk loading on first request.")
             
-            # Load content sanitization model from AI app.yml and cache it
-            logger.info("Loading content sanitization model from AI app.yml...")
-            try:
-                from backend.apps.ai.processing.content_sanitization import _load_content_sanitization_model
-                content_sanitization_model = _load_content_sanitization_model()
-                if content_sanitization_model:
-                    try:
-                        await app.state.cache_service.set_content_sanitization_model(content_sanitization_model)
-                        logger.info(f"Successfully preloaded and cached content_sanitization_model: {content_sanitization_model}")
-                    except Exception as e_model:
-                        logger.error(f"Failed to cache content_sanitization_model during startup: {e_model}", exc_info=True)
-                        # Don't fail startup - will fallback to disk loading on first request
-                else:
-                    logger.warning("Failed to load content_sanitization_model from AI app.yml during startup. Will fallback to disk loading on first request.")
-            except Exception as e_model_load:
-                logger.error(f"Error loading content_sanitization_model during startup: {e_model_load}", exc_info=True)
-                # Don't fail startup - will fallback to disk loading on first request
-            
-            # Load prompt injection detection config from YAML and cache it
-            logger.info("Loading prompt_injection_detection.yml from disk...")
-            try:
-                from backend.apps.ai.processing.content_sanitization import _load_prompt_injection_detection_config
-                prompt_injection_config = _load_prompt_injection_detection_config()
-                if prompt_injection_config:
-                    try:
-                        await app.state.cache_service.set_prompt_injection_detection_config(prompt_injection_config)
-                        logger.info("Successfully preloaded and cached prompt_injection_detection_config.")
-                    except Exception as e_config:
-                        logger.error(f"Failed to cache prompt_injection_detection_config during startup: {e_config}", exc_info=True)
-                        # Don't fail startup - will fallback to disk loading on first request
-                else:
-                    logger.warning("Failed to load prompt_injection_detection.yml during startup. Will fallback to disk loading on first request.")
-            except Exception as e_config_load:
-                logger.error(f"Error loading prompt_injection_detection_config during startup: {e_config_load}", exc_info=True)
-                # Don't fail startup - will fallback to disk loading on first request
         except Exception as e_preload:
             logger.error(f"Error during AI configuration preloading: {e_preload}", exc_info=True)
             # Don't fail startup - will fallback to disk loading on first request
@@ -1039,9 +1004,22 @@ async def lifespan(app: FastAPI):
     recovery_cutover_task = asyncio.create_task(run_auto_cutover(
         app.state.cache_service, app.state.directus_service, websockets.manager,
     ))
+    # Development only: name code that holds the single event loop.
+    from backend.core.api.app.utils.event_loop_watchdog import start_dev_event_loop_watchdog
+    loop_watchdog = start_dev_event_loop_watchdog()
+    # Tokenizer tables load (and on first use download) synchronously; load them
+    # in a thread now instead of on the loop during the first budgeted request.
+    from backend.shared.providers.typesafe.budget import warm_encodings
+    tokenizer_warmup = asyncio.create_task(asyncio.to_thread(warm_encodings))
+    tokenizer_warmup.add_done_callback(
+        lambda done: done.cancelled() or done.exception() is None
+        or logger.warning("Tokenizer warmup failed: %s", done.exception())
+    )
     try:
         yield  # This is where FastAPI serves requests
     finally:
+        if loop_watchdog is not None:
+            await loop_watchdog.stop()
         for startup_task in (compatibility_task, recovery_cutover_task):
             startup_task.cancel()
             try:

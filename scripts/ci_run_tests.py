@@ -45,6 +45,7 @@ from ci_web_performance import (
     collect as collect_web_performance,
     performance_environment,
 )
+from ci_worker_benchmark import BENCHMARK_CASES
 from ci_web_search_diagnostics import capture_scope as web_search_capture_scope
 
 from ci_environment import (
@@ -124,6 +125,7 @@ APPROVED_RECOVERY_CASES = frozenset(
         ("cli-recovery-discovery.spec.ts", RECOVERY_FAILURE_CASE_TITLE),
         ("storage-recovery-replay.spec.ts", COMPOSITE_RECOVERY_CASE_TITLE),
         ("voice-call.spec.ts", VOICE_CLEANUP_CASE_TITLE),
+        *BENCHMARK_CASES,
         (
             "startup-sync-contract.spec.ts",
             "authenticated startup observes HTTP-cache cold fill and two same-route warm reloads",

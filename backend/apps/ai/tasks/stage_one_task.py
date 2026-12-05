@@ -91,6 +91,9 @@ async def _routing_authority_is_current(cache: Any, directus: Any,
 
 def eligible_for_routing_lane(request: dict) -> bool:
     """Restrict the lane to admitted ordinary first-party turns."""
+    from backend.apps.ai.processing.project_edit_prefetch import warm_project_edit_path
+    if warm_project_edit_path(request) is not None:
+        return False
     texts = [request.get("current_user_content") or ""] + [
         row.get("content", "") for row in request.get("message_history", [])
         if isinstance(row, dict) and row.get("role") == "user"

@@ -2,10 +2,10 @@
 //! checkpoint with a 409 retry, and non-live frames left alone.
 
 use super::driver::{LiveDriver, LiveIo};
-use super::engine::SealedUpdate;
+use super::engine::{LocalOp, SealedUpdate};
 use super::session_types::{CheckpointRequest, CheckpointResult, Event, Status};
 use super::support::{ID, KEY};
-use super::{LiveError, LiveItemKind};
+use super::{LiveError, LiveItemKind, SheetOp};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -109,6 +109,24 @@ async fn due_checkpoint_retries_on_conflict_and_non_live_frames_are_ignored() {
         .on_frame("live_item_update_ack", &ack, 20)
         .await
         .unwrap();
+    // The seed is the stored version's text, so only a real edit makes a version due.
+    let (rows, cols) = driver.session().slots[ID]
+        .item
+        .as_ref()
+        .expect("seeded")
+        .sheet_ids()
+        .expect("sheet ids");
+    let op = LocalOp::Sheet(SheetOp::SetCell {
+        row_id: rows[0].clone(),
+        col_id: cols[0].clone(),
+        value: "9".to_string(),
+    });
+    driver.apply_local_op(ID, op, 30).await.unwrap();
+    let ack = json!({"item_id": ID, "client_msg_id": driver.io_mut().stored[ID][0].client_msg_id, "seq": 2});
+    driver
+        .on_frame("live_item_update_ack", &ack, 40)
+        .await
+        .unwrap();
     let events = driver.tick(10 * 60_000).await.unwrap();
     // Only the written version is reported (the conflict is retried first).
     let written: Vec<_> = events
@@ -127,7 +145,7 @@ async fn due_checkpoint_retries_on_conflict_and_non_live_frames_are_ignored() {
     assert_eq!(io.checkpoints[1].base_version, Some(7));
     assert!(
         driver
-            .on_frame("chat_message_added", &json!({}), 30)
+            .on_frame("chat_message_added", &json!({}), 50)
             .await
             .unwrap()
             .is_none()

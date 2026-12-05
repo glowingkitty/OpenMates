@@ -127,7 +127,17 @@ assertions:
     depends_on: [models.ApplePushPayload, examples.payload_privacy]
   - id: apple-notifications.preview.readable
     type: behavior
-    must: A device-encrypted chat notification shows the chat title as its title and the first lines of the answer, as plain text with its line breaks kept, as its body; markdown, code blocks, tables and embed protocol are removed, inline embeds use human markers such as [3 Images], never raw JSON or internal identifiers, and app skill labels stand in only when the answer has no readable prose. The chat title and the answer excerpt are on by default and each can be turned off (includeChatTitle shows "OpenMates" instead, includeAnswerText shows the localized generic text instead); a chat without a title also shows "OpenMates"; hidden or unknown chats stay generic. The excerpt is as long as the complete APNs UTF-8 JSON payload, including ciphertext and base64 overhead, allows within 4096 bytes; as many whole leading lines as fit, the last partly fitting line cut at a word boundary with an ellipsis.
+    must: >-
+      A device-encrypted chat notification shows the chat title as its title. Its body shows the assistant's
+      localized display name when known, followed by the first lines of the answer in plain text with line
+      breaks preserved. Markdown, code blocks, tables and the embed protocol are removed. Inline embeds use
+      human markers such as [3 Images]. The preview contains no raw JSON or internal identifiers, and app skill
+      labels stand in only when the answer has no readable prose. The chat title and the answer preview are on by
+      default and each can be turned off. Disabling includeChatTitle or receiving a chat with no title shows
+      "OpenMates". Disabling includeAnswerText replaces the body with the localized generic text. Hidden or
+      unknown chats stay generic. The excerpt fits the complete APNs UTF-8 JSON payload within 4096 bytes,
+      including ciphertext and base64 overhead. It keeps as many whole leading lines as fit and cuts the
+      last partly fitting line at a word boundary with an ellipsis.
     depends_on: [models.ApplePushPayload, examples.payload_privacy]
   - id: apple-notifications.action.routing-coherent
     type: behavior

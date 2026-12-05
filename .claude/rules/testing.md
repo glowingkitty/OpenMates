@@ -51,8 +51,8 @@ paths:
 
 ## Where checks run
 - Locally in the worktree: lint, `tsc`, `cargo
-  fmt/metadata/tree`, and pytest of `scripts/` tooling (light; still refused
-  while the host is overloaded).
+  fmt/metadata/tree`. Pytest runs in E2B or isolated GitHub CI. Use
+  the E2B repository runner for `scripts/` tooling tests.
 - Builds, unit tests and benchmarks (`cargo build/test/check/clippy/run/bench`,
   `rustc`, `wasm-pack`, vitest, `svelte-check` (several GB per run),
   `vite`/`svelte-kit`/`pnpm build`, local
@@ -78,17 +78,15 @@ paths:
     [--revision REV] [--timeout S] -- CMD` runs CMD on one committed revision of any
     local git repository in the same template, slot and budget and exits with
     its status (no GitHub Actions, no host fallback).
-    Remote-eligible runs never wait for host memory; real-inference browser
-    proofs against the dev stack (`design_embroidery_web_real_test.py` and the
-    real tests built on it) run there too, with the lease and draft guard on
-    the host (`OPENMATES_HEAVY_REMOTE_ENV`/`_DIRS` pass extra env and /tmp
+    Remote-eligible runs never wait for host memory
+    (`OPENMATES_HEAVY_REMOTE_ENV`/`_DIRS` pass extra env and /tmp
     inputs). If E2B is unavailable or the budget is used up it says so and runs
     locally, logged as `heavy_remote_fallback`; `--local` forces a local run.
     What must stay on the host, and why: `heavy_slot.py` docstring. Refresh the template with
     `heavy_slot.py remote-template` when it reports a stale baseline.
   - Local runs wait for a healthy host and size by class: heavy (builds,
     other Rust, docker; 6 GB, 4 CPUs, max 2 at once), browser (3 GB) and light
-    (translation build, pytest, tsc, eslint; 2 GB), each started only when its
+    (translation build, tsc, eslint; 2 GB), each started only when its
     cap fits in free memory, in a systemd scope at low priority.
   Prefer isolated GitHub CI (`ci_coordinator.py submit --mode
   rust-check|rust-wasm|rust-native-dev|vitest|pytest`) for full suites.
@@ -118,35 +116,78 @@ paths:
   `real-inference-*.spec.ts` spec in the `real_inference` group of
   `scripts/ci_coverage_manifest.json` and submit it like any e2e spec (one per
   job). The job gets its own stack, the protected `real-inference` environment's
-  dev-only keys (Google AI Studio, Mistral, Brave, Typesafe) and egress only to those
-  providers; never add a provider whose key is shared with production. Guard
+  configured dev-only keys and egress limited to configured providers. Never
+  add a provider whose key is shared with production. Guard
   the spec with `requireRealInference()` (`tests/helpers/real-inference-guard.ts`).
   A real-inference spec stays outside the group only while it needs what the
-  job lacks (another key, E2B, outside sites, a dev-only fixture). There is
-  no dev test lock: deploys and dev restarts never wait for a test. The dev-host
-  `*_real_test.py` runners remain for manual checks against dev. Either way: use
-  disposable Projects and isolated CLI state, select `@Gemini-3.8-Flash` (unless
-  the user names another model) and fail if the persisted assistant model
-  differs. Model order for tests and fallbacks (owner, 30 Nov): 1) Gemini,
-  2) Mercury 3 (plenty of free usage) when Gemini is capped, 3) another cheap
-  model if both fail. Never a Claude model for these runs. Record revision + results. Dev-host runs:
-  Account: the personal dev test account (`OPENMATES_PERSONAL_TEST_ACOUNT_*`,
-  lease `playwright-account:personal-dev`); when that lease is busy,
-  `scripts/dev_test_account.py` creates a throwaway account for the test, backs
-  up its chats to `~/.openmates/test-chat-backups` (kept 7 days) and deletes it.
-  Credits: a dev test account that is low or out of credits is topped up with
-  the existing operator script (`backend/scripts/top_up_test_account_credits.py`;
-  `python3 scripts/dev_test_account.py top-up-personal`). `acquire_real_test_account`
-  does this automatically before every personal-account run. Never ask the owner
-  for credits and never use a throwaway account for a final proof because of credits.
-  Numbered `OPENMATES_TEST_ACCOUNT_<n>_*` slots are CI accounts and may not exist
-  on dev. If a login fails, stop and report; never sign up or repair accounts by
-  hand. Details: `docs/contributing/guides/testing.md`.
+  job lacks (another key, outside sites); it then runs as an E2B-runner job
+  (`--runner e2b`), never against dev. There is no dev test lock: deploys and
+  dev restarts never wait for a test. Use disposable Projects and isolated CLI
+  state. Fail if the persisted assistant
+  model differs from the selected model. Log the actual provider per call.
+  Follow this order unless the test explicitly targets a specific model or
+  the user names one (owner, 3 Dec):
+  1. Anthropic direct (Sonnet or Haiku) while the org has monthly credits and
+     the environment supports direct calls with dev-only credentials. Disable
+     OpenRouter fallback for Anthropic test calls. Treat any Anthropic
+     fallback or billing error as no credits.
+  2. Gemini 3.8 Flash (`@Gemini-3.8-Flash`) when direct Anthropic is unavailable
+     or has no credits.
+  3. Mercury 3 when Gemini is capped or unavailable.
+
+  Small test costs (a few dollars at most), including live calls and protected
+  real-inference CI, are pre-approved. Choose the safest in-scope option and
+  proceed without asking. Report the choice, revision and results.
+
+  Dev-host runs (`*_real_test.py`, the personal dev test account,
+  `scripts/dev_test_account.py`) are only for the physical-device lane or an
+  owner-approved exception, see "Dev server is not a test target" below.
+  Personal account details: `docs/contributing/guides/testing.md`.
 - Choose checks for the changed behavior and affected clients; a web-only fix
   does not trigger Apple verification.
 - Client-core capability work (`.claude/rules/client-core.md`): core contract tests
   plus `sdk-conformance`; web Playwright with the core flag on; Apple
   `apple-unit`/`apple-core`/`apple-ui` on GitHub `macos-26`. Parity vectors never gate.
+
+## Dev server is not a test target (owner, 5 Dec 2026, enforced)
+- All unit and end-to-end tests of the web app, CLI and backend, including
+  proof recordings and benchmarks, run on isolated GitHub CI (E2B runner when
+  CI has no free slot) with their own backend stack and the CI/E2B keys.
+- Apple simulator unit and UI suites run on GitHub CI (`apple-unit`,
+  `apple-core`, `apple-ui`) against a CI backend, never the dev server.
+- Only physical-device tests (Marco's cable-connected iPad,
+  `scripts/mac_testflight_queue.py enqueue-device`) use the dev server: real
+  personal dev test account, real domain, real pushes. One at a time through
+  the Mac queue, and only against what is already properly deployed to dev.
+  Never deploy a half-finished backend to dev for a device test.
+- Any other dev-server test, and any deploy to dev made only to test, needs
+  Marco's permission first: `agent_question.py ask` with one sentence why.
+  Then prefix the command with `OPENMATES_DEV_TEST_APPROVAL=<receipt>` of his
+  verified dev-connector answer; uses are logged in
+  `logs/dev-test-guard/approvals.jsonl`.
+- A run that needs a provider the isolated stack lacks (Anthropic/Haiku, E2B
+  for cloud Project VMs, Jev/Typesafe, search, ...) is never a reason to use
+  dev or to ask Marco (owner, 5 Dec): copy the dev server's existing key into
+  the protected CI environment with `python3 scripts/ci_provider_secret.py sync
+  --provider <vault name> --name OPENMATES_REAL_<NAME>_API_KEY` (Vault to
+  `gh secret set` on stdin, never printed, logged or committed), then add it to
+  `REAL_INFERENCE_PROVIDERS` (`ci_environment.py`), its hosts to
+  `REAL_INFERENCE_HOSTS` (`ci_tcp_gateway.py`) and the secret to the "Start
+  isolated backend" step of `isolated-tests.yml`.
+- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted):
+  Anthropic direct (dev key, Haiku/Sonnet) first, Gemini as fallback; a
+  fallback or billing error counts as no credits and moves on to the next
+  provider. Small test costs are pre-approved. Never ask Marco about enabling
+  it, its cost, or running on dev instead.
+- `scripts/dev_server_test_guard.py` (run by `.claude/hooks/bash-guard.sh`)
+  refuses test, proof and benchmark commands that point at
+  `*.dev.openmates.org`, the dev-host harnesses (`*_real_test.py`,
+  `benchmark_chat_latency_*`, `chat_latency_benchmark.py`,
+  `personal_devtest_terminal.py`, `dev_test_account.py`), the flags
+  `--personal-dev-test-account`/`--allow-paid-dev-inference`,
+  `OPENMATES_PROOF_REAL_DEV`, the `ci_coordinator.py` Personal DevTest
+  evidence options, and deploys whose title or message says they exist only
+  to test.
 
 ## Report every failure, then rerun only the failures
 - Run the whole selected set and report ALL failures in one result: never
@@ -187,15 +228,16 @@ For coordinated CI, `wait` reports the brake and `submit` refuses even with
 different now>"`; an approach already tried for that target is refused. For
 proofs outside the coordinator, compare the failure diagnostics yourself and
 apply the same rule. `agent_question.py ask` refuses "keep going?" questions
-whose recommendation is yes: ask Marco only for a real decision (product
-choice, money, credentials, something only he can do, or a risk). Cost cap:
-after 10 failed attempts of one target since its last success (new approaches
-do not reset it), `submit` stops; send Marco ONE plain ❓ push with the cause
-and the options (`agent_question.py ask`) and end the turn; resubmit only with
+whose recommendation is yes. After 10 failed attempts of one target since its
+last success, `submit` stops accepting retries for that target. New approaches
+do not reset the cap. Record the cause and options in the Task. Ask Marco only
+for a real product decision or authorization for larger spend, production
+changes or irreversible actions. If one of those decisions is needed, send one
+❓ with the cause and options (`agent_question.py ask`). Resubmit only with
 `--after-owner-answer <receipt>` of his dev-connector answer, which
 `owner_message.py` must verify for this chat. The existing E2B and spend guards
-stay as they are. Ask before unrelated infrastructure repair, uncertain expected
-behavior or material scope growth; keep the patch and evidence.
+stay as they are. Keep unrelated repair and scope expansion out of the fix
+and preserve the patch and evidence.
 
 ## E2E recording delivery (web, component, CLI)
 1. `ci_coordinator.py wait <id>` downloads artifacts on success; for failed or

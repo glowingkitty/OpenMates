@@ -134,6 +134,14 @@ The upload VM serves both dev and production. Changes to this processing path
 require a scoped shared-service rollout; refreshing the dev core stack alone
 does not update the upload processor.
 
+Project Files use `/v1/upload/project-file` on the same host. The path scans and
+encrypts the original using the selected environment's existing backend and S3
+configuration. Project PDFs defer OCR until the user asks for it. A browser
+that reaches an older upload build receives an unavailable route, keeping the
+file out of the chat attachment pipeline. Set `PROD_PROJECT_UPLOADS_ENABLED=true`
+when releasing production Project uploads. Dev can run and verify the route
+before that switch is enabled.
+
 ### Security Architecture
 
 ```

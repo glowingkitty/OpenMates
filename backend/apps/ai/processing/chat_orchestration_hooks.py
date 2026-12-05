@@ -47,7 +47,7 @@ SPAWNED_CHATS_INSTRUCTION = (
 
 
 async def orchestration_skill_additions(
-    *, cache_service: Any, encryption_service: Any, request_data: Any
+    *, cache_service: Any, encryption_service: Any, request_data: Any, directus_service: Any = None,
 ) -> Tuple[Set[str], Optional[str]]:
     """Return (skills to add to the preselected set, extra prompt instruction)."""
     if getattr(request_data, "is_incognito", False) or getattr(request_data, "is_anonymous", False):
@@ -65,6 +65,8 @@ async def orchestration_skill_additions(
             encryption_service=encryption_service,
             user_id=user_id,
             creator_chat_id=chat_id,
+            # The turn's own client: a fresh one per turn costs a Directus login.
+            directus_service=directus_service,
         )
         if spawned:
             skills.update(SPAWNED_CHAT_SKILLS)

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from celery import Celery  # For Celery type hinting
 
 from backend.apps.base_skill import BaseSkill
-from backend.shared.providers.brave.brave_search import search_web
+from backend.shared.providers.brave.brave_search import BraveSearchKeyMissing, search_web
 from backend.shared.python_utils.domain_filter import load_tabloid_blocklist, filter_results_by_domain
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.shared.python_utils.internal_llm_policy import InternalLlmPolicy, policy_from_skill_kwargs
@@ -56,6 +56,14 @@ MAX_SEARCH_QUERY_LENGTH = 400
 MIN_SEARCH_RESULT_COUNT = 1
 MAX_SEARCH_RESULT_COUNT = 20
 SAFE_PROVIDER_ERROR = "Search provider request failed. Please try again."
+# A setup state, not a transient failure: retrying cannot help, so the model must
+# say plainly that search is not configured on this server.
+NO_SEARCH_KEY_ERROR = (
+    "Web search is not set up on this server: no search provider key is configured. "
+    "Do not retry. Tell the user that web search needs a Brave Search API key, which the "
+    "server admin adds as SECRET__BRAVE__API_KEY in the .env file before running "
+    "'openmates server start' again."
+)
 
 # When tabloid filtering is active, request more results from the API to compensate
 # for results that will be filtered out. This ensures users still get their requested count.
@@ -833,8 +841,11 @@ class SearchSkill(BaseSkill):
             logger.info(f"Search (id: {request_id}) completed: {len(previews)} results for '{search_query}'")
             return (request_id, previews, None)
             
+        except BraveSearchKeyMissing:
+            logger.warning("Web search %s skipped: no search provider configured on this server", request_id)
+            return (request_id, [], NO_SEARCH_KEY_ERROR)
         except Exception as e:
-            logger.error("Search request id %s failed unexpectedly: %s", request_id, e, exc_info=True)
+            logger.error("Web search %s failed unexpectedly: %s", request_id, e, exc_info=True)
             return (request_id, [], SAFE_PROVIDER_ERROR)
     
     async def execute(

@@ -171,4 +171,4 @@ jobs:
           name: personal-devtest-encrypted-evidence
           path: ${{ runner.temp }}/personal-devtest-evidence.cms
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 1

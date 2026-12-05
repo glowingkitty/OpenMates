@@ -28,6 +28,11 @@ import sys
 import time
 import signal
 
+try:
+    from scripts import ci_worker_benchmark as benchmark
+except ModuleNotFoundError:
+    import ci_worker_benchmark as benchmark
+
 MIB = 1024**2
 GIB = 1024**3
 TARGET_SLOTS = 500
@@ -273,7 +278,14 @@ REAL_INFERENCE_PROVIDERS = {
     "brave": ("api_key", "OPENMATES_REAL_BRAVE_API_KEY"),
     # Jev decides routing and the fail-closed answer-safety check of every reply.
     "typesafe": ("api_key", "OPENMATES_REAL_TYPESAFE_API_KEY"),
+    # Anthropic direct is the first choice for test inference (Haiku/Sonnet).
+    "anthropic": ("api_key", "OPENMATES_REAL_ANTHROPIC_API_KEY"),
+    # The hosted Project agent runs its files in an E2B Project sandbox.
+    "e2b": ("api_key", "OPENMATES_REAL_E2B_API_KEY"),
 }
+# Not a credential: the E2B template id of the Project sandbox. Passed by name
+# to the services that create sandboxes, from the protected environment.
+REAL_INFERENCE_SANDBOX_TEMPLATE = "OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE"
 CODEX_REAL_INFERENCE_SPECS = frozenset({
     "real-inference-tui-chat-processing.spec.ts",
     "real-inference-tui-artifact-steering.spec.ts",
@@ -341,7 +353,8 @@ PROVIDER_KEY_ALIASES = frozenset(
 )
 REAL_INFERENCE_SPEC_PREFIX = "real-inference-"
 REAL_INFERENCE_AI_QUEUES = "app_ai,app_ai_routing"
-REAL_INFERENCE_IMAGE_QUEUES = "app_images"
+# Image skills and Code Run sandbox jobs: both are awaited by a paused AI turn.
+REAL_INFERENCE_IMAGE_QUEUES = "app_images,app_code"
 STACK_START_RETRY_DELAYS = (5, 15)
 
 
@@ -373,9 +386,39 @@ def selects_codex_web_voice(selected: list[str], real_specs: set[str], environ) 
     return True
 
 
-def verify_web_voice_services(services: dict) -> bool:
-    """Only API transcription and the dedicated speech worker may use the WSS opt-in."""
-    required = {"api", "speech-worker"}
+def selected_worker_benchmark(environ) -> str | None:
+    title = environ.get("CI_CASE_TITLE", "")
+    mode = benchmark.CASES.get(title) or benchmark.TEXT_CASES.get(title)
+    if mode and (
+        environ.get("CI_CODEX_WEB_VOICE") != "1"
+        or environ.get("RUNNER_ENVIRONMENT") != "self-hosted"
+        or not environ.get("RUNNER_NAME", "").startswith("openmates-e2b-")
+    ):
+        raise RuntimeError("Worker benchmarks require the protected voice lane on E2B")
+    return mode
+
+
+def verify_web_voice_services(services: dict, mode: str | None = None) -> bool:
+    """Limit the WSS opt-in to the API and workers that synthesize live speech."""
+    speech = benchmark.speech_worker(mode)
+    required = {"api", speech}
+    if mode == "baseline":
+        required.add("ai-worker")
+    if mode:
+        split = "0" if mode == "baseline" else "1"
+        if services["api"]["environment"].get("CELERY_INTERACTIVE_SPEECH") != split:
+            return False
+        for name, (queues, slots, limit) in benchmark.layout(mode).items():
+            service = services.get(name, {})
+            environment = service.get("environment", {})
+            command = service.get("command", [])
+            if (
+                environment.get("CELERY_QUEUES") != queues
+                or environment.get("CELERY_INTERACTIVE_SPEECH") != split
+                or service.get("mem_limit") != limit * MIB
+                or not {"--pool=prefork", f"--queues={queues}", f"--concurrency={slots}"}.issubset(command)
+            ):
+                return False
     observed = {name for name, service in services.items()
                 if service.get("environment", {}).get("OPENMATES_CI_REAL_WEB_VOICE") == "1"}
     return required == observed and all(
@@ -385,7 +428,10 @@ def verify_web_voice_services(services: dict) -> bool:
         and services[name]["environment"].get("OPENMATES_CI_REAL_INFERENCE") == "1"
         and services[name]["environment"].get("OPENMATES_CI_AI_FIXTURES") != "1"
         for name in required
-    ) and services["speech-worker"]["environment"].get("CELERY_QUEUES") == "app_music"
+    ) and (
+        mode in {"lite", "standard"}
+        or services[speech]["environment"].get("CELERY_QUEUES") == "app_music"
+    )
 
 
 def scoped_codex_run() -> bool:
@@ -399,6 +445,7 @@ def validate_real_inference_start(
     selected = json.loads(environ.get("CI_SPECS_JSON", "[]"))
     codex = selects_codex_real_inference(selected, real_specs, environ)
     web_voice = selects_codex_web_voice(selected, real_specs, environ)
+    worker_benchmark = selected_worker_benchmark(environ)
     services = profile["services"]
     proxy = services.get("runner-gateway", {}).get("environment", {})
     vault = services.get("vault-init", {}).get("environment", {})
@@ -414,7 +461,7 @@ def validate_real_inference_start(
             not real or profile.get("name") != "openmates-ci"
             or set(profile) != {"name", "networks", "services", "volumes"}
             or proxy.get("OPENMATES_CI_REAL_INFERENCE_PROXY") != policy
-            or (web_voice and not verify_web_voice_services(services))
+            or (web_voice and not verify_web_voice_services(services, worker_benchmark))
             or proxy.get("OPENMATES_CI_PUBLIC_PROVIDER_PROXY") == "1"
             or profile["networks"] != {"default": {"internal": True}, "ingress": {}}
             or any(service.get("network_mode") or set(service.get("networks", ["default"])) != {"default"}
@@ -1207,8 +1254,11 @@ def compose_profile(
     real_inference: bool = False,
     codex_real_inference: bool = False,
     codex_web_voice: bool = False,
+    worker_benchmark: str | None = None,
 ) -> dict:
     """Return an independent profile; never interpolate the operator environment."""
+    if worker_benchmark and not codex_web_voice:
+        raise ValueError("Worker benchmarks require the isolated web voice profile")
     if (codex_real_inference or codex_web_voice) and not real_inference:
         raise ValueError("Codex real inference requires an isolated real-inference profile")
     if codex_real_inference and codex_web_voice:
@@ -1860,7 +1910,19 @@ def compose_profile(
         ai_worker["mem_limit"] = 1536 * MIB
         services["ai-worker"] = ai_worker
         provider_services = [api, worker, ai_worker]
-        if codex_web_voice:
+        if worker_benchmark:
+            benchmark.configure_workers(services, worker, worker_benchmark, MIB)
+            speech = services[benchmark.speech_worker(worker_benchmark)]
+            provider_services = [api, services["ai-worker"], services["core-worker"]]
+            if worker_benchmark == "baseline":
+                provider_services.extend((speech, services["routing-worker"]))
+            # Realtime voice calls synthesize inside the inference task. The
+            # baseline also needs the separate consumer for queued speech.
+            for service in (api, services["ai-worker"], speech):
+                service["environment"].update(
+                    CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
+                )
+        elif codex_web_voice:
             speech_worker = deepcopy(ai_worker)
             speech_worker["environment"]["CELERY_QUEUES"] = "app_music"
             speech_worker["command"] = [
@@ -1874,8 +1936,9 @@ def compose_profile(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
                 )
         elif not codex_real_inference:
-            # Image skills run on a separate queue so the AI worker can wait
-            # for their same-turn outcome. Terminal text tests do not use it.
+            # Image skills and Code Run jobs (a Project turn's test run) run on
+            # a separate worker so the AI worker can wait for their same-turn
+            # outcome. Terminal text tests do not use it.
             images_worker = deepcopy(ai_worker)
             images_worker["environment"]["CELERY_QUEUES"] = REAL_INFERENCE_IMAGE_QUEUES
             images_worker["command"] = [
@@ -1893,6 +1956,11 @@ def compose_profile(
         for service in provider_services:
             service["environment"]["HTTPS_PROXY"] = "http://runner-gateway:3128"
             service["environment"]["OPENMATES_CI_REAL_INFERENCE"] = "1"
+            if not (codex_real_inference or codex_web_voice):
+                # Resolved from the start step by name, like the provider keys.
+                service["environment"]["E2B_PROJECT_SANDBOX_TEMPLATE"] = (
+                    "${" + REAL_INFERENCE_SANDBOX_TEMPLATE + ":-}"
+                )
         vault_init = services["vault-init"]["environment"]
         if codex_real_inference or codex_web_voice:
             vault_init["CI_CODEX_VAULT_PRESEEDED"] = "1"
@@ -2449,7 +2517,7 @@ def _bounded_scoped_receipt(receipt: Path) -> dict:
     return values
 
 
-def verify_scoped_timing(receipt: Path, source_commit: str) -> None:
+def verify_scoped_timing(receipt: Path, source_commit: str, mode: str | None = None) -> None:
     """Accept only the speech proof's numeric timing schema and exact source."""
     required = {
         "sourceCommit", "lastVoicedToCueMs", "lastVoicedToSubstantiveMs",
@@ -2460,6 +2528,8 @@ def verify_scoped_timing(receipt: Path, source_commit: str) -> None:
         "lastVoicedToAdmissionAckMs", "lastVoicedToProseStartMs",
         "lastVoicedToMatchingAudioBytesMs", "lastVoicedToPlaybackMs",
     }
+    if mode:
+        required |= {"workerProfile", "concurrentTextFirstTokenMs", "followUpFirstTokenMs", "requests", "errors"}
     values = _bounded_scoped_receipt(receipt)
     if (
         not required <= values.keys() <= required | milestones
@@ -2471,6 +2541,17 @@ def verify_scoped_timing(receipt: Path, source_commit: str) -> None:
 
     def elapsed(value):
         return type(value) in (int, float) and 0 <= value <= 45000
+
+    if mode and (
+        values["workerProfile"] != mode
+        or type(values["requests"]) is not int or values["requests"] != 3
+        or type(values["errors"]) is not int or values["errors"] not in (0, 1)
+        or not elapsed(values["followUpFirstTokenMs"])
+        or (values["concurrentTextFirstTokenMs"] is None and values["errors"] != 1)
+        or (values["concurrentTextFirstTokenMs"] is not None
+            and (values["errors"] != 0 or not elapsed(values["concurrentTextFirstTokenMs"])))
+    ):
+        raise ValueError("Scoped worker benchmark receipt has invalid measurements")
 
     substantive = values["lastVoicedToSubstantiveMs"]
     cue = values["lastVoicedToCueMs"]
@@ -2522,10 +2603,14 @@ def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path
     cases = _scoped_playwright_cases(source)
     paths = []
     case_dirs = set()
-    for name in SCOPED_PROOF_FILES[spec]:
+    text_mode = benchmark.TEXT_CASES.get(os.environ.get("CI_CASE_TITLE", ""))
+    proof_files = ("worker-text.webm", "worker-text-timing.json") if text_mode else SCOPED_PROOF_FILES[spec]
+    for name in proof_files:
         case, path = _scoped_proof_file(cases, name)
-        if path.suffix == ".json":
-            verify_scoped_timing(path, source_commit)
+        if name == "worker-text-timing.json":
+            benchmark.verify_text_measurements(_bounded_scoped_receipt(path), source_commit, text_mode)
+        elif path.suffix == ".json":
+            verify_scoped_timing(path, source_commit, selected_worker_benchmark(os.environ))
         paths.append(path.relative_to(source))
         case_dirs.add(case)
     if len(case_dirs) != 1:
@@ -2758,6 +2843,7 @@ def run_action(action: str):
             real_inference=needs_real_inference,
             codex_real_inference=codex_real_inference,
             codex_web_voice=codex_web_voice,
+            worker_benchmark=selected_worker_benchmark(os.environ),
             workflows=needs_workflows,
             workflow_runtime=needs_workflow_core,
             account_emails=account_emails,
@@ -2938,6 +3024,11 @@ def run_action(action: str):
                 "Voice camera fixture requires independent AI and speech workers"
             )
         required = ["api", "core-worker", "cms", "cms-database", "cache", "vault"]
+        worker_benchmark = selected_worker_benchmark(os.environ)
+        benchmark_workers = benchmark.layout(worker_benchmark) if worker_benchmark else {}
+        if worker_benchmark:
+            evidence["worker_benchmark_profile"] = worker_benchmark
+            required.extend(benchmark_workers)
         if "formula-worker" in profile["services"]:
             required.append("formula-worker")
             formula = profile["services"]["formula-worker"]
@@ -3050,7 +3141,7 @@ def run_action(action: str):
                              CODEX_REAL_INFERENCE_PROVIDERS if codex else REAL_INFERENCE_PROVIDERS)
                 evidence["real_inference_providers"] = sorted(providers)
                 if codex or web_voice:
-                    if web_voice and not verify_web_voice_services(profile["services"]):
+                    if web_voice and not verify_web_voice_services(profile["services"], worker_benchmark):
                         raise RuntimeError("The real web voice speech services are unverified")
                     verify_scoped_vault_provider_namespace(providers)
                     verify_codex_provider_egress(web_voice=web_voice)
@@ -3112,7 +3203,7 @@ def run_action(action: str):
             "storage-capacity-calibration.spec.ts"
         ]
         observed_worker_slots = 0
-        for service in required:
+        for service in dict.fromkeys(required):
             container = compose("ps", "-q", service, capture=True).stdout.strip()
             if not container:
                 raise RuntimeError("Required private service is missing: " + service)
@@ -3179,9 +3270,19 @@ def run_action(action: str):
             }
             if not info["State"]["Running"]:
                 raise RuntimeError("Private service exited: " + service)
-            if service == "speech-worker":
+            if service in benchmark_workers:
+                queues, slots, limit = benchmark_workers[service]
+                actual = inspect_ai_worker_queues(container, voice_camera=False)
+                if (
+                    actual != sorted(queues.split(","))
+                    or info["HostConfig"]["Memory"] != limit * MIB
+                    or not {"--pool=prefork", f"--concurrency={slots}"}.issubset(info["Config"]["Cmd"])
+                ):
+                    raise RuntimeError("Running benchmark worker differs from the admitted layout")
+                identities[service]["queues"] = actual
+            elif service == "speech-worker":
                 identities[service]["queues"] = inspect_speech_worker_queues(container)
-            if service == "ai-worker" or service.startswith("ai-worker-"):
+            elif service == "ai-worker" or service.startswith("ai-worker-"):
                 identities[service]["queues"] = inspect_ai_worker_queues(
                     container, voice_camera=voice_camera
                 )
@@ -3218,7 +3319,7 @@ def run_action(action: str):
                 "speech-worker",
                 "uploads",
                 "workflow-scheduler",
-            ) or service.startswith("ai-worker"):
+            ) or service.startswith("ai-worker") or service in benchmark_workers:
                 mounts = [
                     mount
                     for mount in info["Mounts"]
@@ -3471,7 +3572,7 @@ def run_action(action: str):
             # same bound covers the whole spec instead of its last minute.
             # The AI worker gets it too: real-inference specs fail on a model
             # round minutes before the end, which a 150-line tail drops.
-            for service in ("api", "cms", "ai-worker"):
+            for service in ("api", "cms", "ai-worker", "runner-gateway"):
                 if service in profile["services"]:
                     longer = compose("logs", "--no-color", service, capture=True)
                     kept = [line for line in longer.stdout.splitlines()

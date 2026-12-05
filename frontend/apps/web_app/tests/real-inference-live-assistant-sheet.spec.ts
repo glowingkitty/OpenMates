@@ -4,10 +4,10 @@ export {};
 
 /**
  * Real-inference live assistant edit (sheet variant) (real_inference CI group, isolated stack
- * with real Gemini, `live_collaboration` flag on).
+ * with the real-inference model, `live_collaboration` flag on).
  *
  * One user has a Project file open in live edit mode in one tab and asks
- * @Gemini-3.8-Flash in a Project chat (second tab) to change part of it while
+ * the real-inference model in a Project chat (second tab) to change part of it while
  * the user keeps typing in another part. The assistant change lands in place
  * ("<mate> is editing here" shows while it works), the user's own text is
  * intact, and one undo removes only the assistant change. Sheet and code
@@ -63,7 +63,9 @@ test('the assistant fills a sheet column and a cell the user edited becomes a su
 });
 
 const baseUrl = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
-const geminiFlash = /Gemini 3\.8 Flash/i;
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+const modelName = MODEL.generatedBy;
 const prompt = [
   'Create an editable spreadsheet called July budget with exactly two columns and two data rows.',
   'Merge the first row across both columns, with July budget as its text.',
@@ -86,9 +88,9 @@ test('the assistant creates a formatted spreadsheet from a natural-language requ
   try {
     await waitForChatReady(page);
     await focusMessageEditor(page.getByTestId('message-editor'));
-    await page.keyboard.insertText('@Gemini-3.8-Flash');
+    await page.keyboard.insertText(`@${MODEL.query}`);
     const dropdown = page.getByTestId('mention-dropdown');
-    await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: geminiFlash }).first()).toBeVisible();
+    await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: modelName }).first()).toBeVisible();
     await page.keyboard.press('Tab');
     await sendMessage(page, ` ${prompt}`, log, undefined, 'formatted-sheet-creation', { preserveExistingContent: true });
     const answer = page.getByTestId('message-assistant').last();
@@ -105,7 +107,7 @@ test('the assistant creates a formatted spreadsheet from a natural-language requ
     await expect(sheet.getByRole('cell', { name: '$1,250.50', exact: true })).toBeVisible();
     await expect(sheet.getByRole('cell', { name: '$480.00', exact: true })).toBeVisible();
     await expect(answer).not.toContainText('openmates_sheet');
-    await expect(answer.getByTestId('generated-by')).toContainText(geminiFlash);
+    await expect(answer.getByTestId('generated-by')).toContainText(modelName);
     await sheet.scrollIntoViewIfNeeded();
     await test.info().attach('assistant-sheet-creation-result', {
       body: await sheet.screenshot({ animations: 'disabled' }), contentType: 'image/png',
@@ -146,7 +148,7 @@ test('the assistant formats a cell in an open sheet while the user edits a diffe
     await expect(cell('r1:c1')).toHaveCSS('font-weight', '700');
     await expect(cell('r1:c1').getByRole('button')).toHaveText('Tomatoes');
     await expect(cell('r2:c2').getByRole('button')).toHaveText('Four crates');
-    await expect(chat.getByTestId('message-assistant').last().getByTestId('generated-by')).toContainText(geminiFlash, { timeout: TURN_TIMEOUT });
+    await expect(chat.getByTestId('message-assistant').last().getByTestId('generated-by')).toContainText(modelName, { timeout: TURN_TIMEOUT });
     await live.shot(page, 'assistant-style-and-user-value-visible-together');
   } catch (error) {
     await live.shot(chat, 'assistant-formatting-project-reply').catch(() => undefined);

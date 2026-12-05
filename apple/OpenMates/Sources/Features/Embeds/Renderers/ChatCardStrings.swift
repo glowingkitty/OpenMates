@@ -54,7 +54,11 @@ extension AppStrings {
 
     /// `HEADING_KEYS[kind][action]` in RecommendationsCard.svelte.
     static func recommendationsHeading(kind: String, action: String) -> String {
-        let kindKey = kind == "workflow" ? "workflow" : "memory"
+        let kindKey: String
+        switch kind {
+        case "workflow", "focus": kindKey = kind
+        default: kindKey = "memory"
+        }
         let actionKey = action == "update" ? "update" : "create"
         return localized("recommendations.heading_\(kindKey)_\(actionKey)")
     }
@@ -88,4 +92,14 @@ extension AppStrings {
     static func helplinesEmergency(number: String) -> String {
         LocalizationManager.shared.text("helplines.emergency", replacements: ["emergency_number": number])
     }
+}
+
+// MARK: - Project folder card (web: embeds.yml projects.folder_card.*)
+
+extension AppStrings {
+    static func projectFolderCardFiles(count: Int) -> String {
+        LocalizationManager.shared.text("projects.folder_card.files", replacements: ["count": "\(count)"])
+    }
+    static var projectFolderCardStateNew: String { localized("projects.folder_card.state_new") }
+    static var projectFolderCardStateChanged: String { localized("projects.folder_card.state_changed") }
 }

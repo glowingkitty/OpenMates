@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (link routing: Project links open in the same tab; they reuse the existing internal-link badge)
 // Markdown Extensions for TipTap
 import { Extension } from '@tiptap/core';
 import { Table } from '@tiptap/extension-table';
@@ -66,6 +67,8 @@ export function isMarkdownInternalHashLink(href: string): boolean {
     normalizedHref.startsWith('#chat-id=') ||
     normalizedHref.startsWith('#message=') ||
     normalizedHref.startsWith('#settings') ||
+    // A reply's "Open Project" link opens the Project in this tab, like a Project mention.
+    normalizedHref.startsWith('#project-id=') ||
     normalizedHref.includes('#chat-id=') ||
     normalizedHref.includes('#message=') ||
     normalizedHref.includes('#settings/')

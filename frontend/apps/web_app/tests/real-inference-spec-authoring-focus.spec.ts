@@ -52,9 +52,11 @@ const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openma
 const TURN_TIMEOUT = 420_000;
 const MAX_TURNS = 10;
 const FOCUS_ID = 'code-write_specification';
-// Real-inference proofs pin Gemini 3.8 Flash and fail when another model answered.
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+// Real-inference proofs pin the real-inference model (Claude Haiku 5.5, or Gemini 3.8 Flash on the fallback lane) and fail when another model answered.
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 
 const OPENING = "Hi! I run a small sourdough bakery in Leipzig. I'd like customers to order bread online before "
   + "they come in. Can you help me write a proper specification for that before anyone builds it?";
@@ -66,7 +68,7 @@ const FACTS = "Here is everything at once. Customers are locals and regulars ord
 const CONFIRM = 'Yes, that is right. Please go on to the next step.';
 const APPROVE = 'Yes, I approve the Specification and its Checks as drafted. Please create the Plan and the Tasks.';
 
-/** Inserts the Gemini 3.8 Flash mention through the dropdown at the caret. */
+/** Inserts the real-inference model mention through the dropdown at the caret. */
 async function insertModelMention(page: Page): Promise<void> {
   await page.keyboard.insertText(`@${MODEL_QUERY}`);
   const dropdown = page.getByTestId('mention-dropdown');

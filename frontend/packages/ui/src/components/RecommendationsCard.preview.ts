@@ -1,6 +1,7 @@
 // Preview states for the chat Recommendations card:
 // /dev/preview/RecommendationsCard?chrome=0 (3 items), &variant=single (1), &variant=six (6),
 // &variant=busy, &variant=up_to_date, &variant=no_category (primary color); any item list via &props={"items":[...]}.
+import type { ProjectAuthoringJob } from '../services/projectAuthoringClientService';
 import type { RecommendationCardItem } from '../types/recommendations';
 
 const catalogue: RecommendationCardItem[] = [
@@ -18,11 +19,43 @@ const projectFocus: RecommendationCardItem[] = [
   { id: 'project-focus-preview-2', kind: 'focus', action: 'update', target_id: 'preview-focus', title: 'Kitchen renovation planning', summary: 'Add what this chat established to the Project focus, so later chats follow it.' },
 ];
 
+const triageUpdate: RecommendationCardItem = {
+  ...projectFocus[1], title: 'Incident triage', summary: 'Add a time-window check to the existing incident triage process.',
+};
+
+function focusReview(item: RecommendationCardItem): ProjectAuthoringJob {
+  return {
+    job_id: item.id, recommendation_id: item.id, chat_id: 'preview-chat', project_id: 'preview-project',
+    kind: 'focus', action: item.action, status: 'needs_save', target_id: item.target_id, expected_revision: null,
+    draft: {
+      markdown: '---\nname: Incident triage\npreprocessor_hint: Do not render YAML\n---\nStart with the latest errors.',
+      document: {
+        name: 'Incident triage',
+        description: 'Investigate service incidents.',
+        when_to_use: 'Use during incident triage.',
+        instructions: 'Start with the latest errors and group them by component. Tell me the time window you checked.',
+        phases: item.action === 'update' ? [
+          { id: 'check-errors', name: 'Check the latest errors', instructions: 'Group errors by affected component.' },
+          { id: 'summarize', name: 'Report the time window', instructions: 'State the start and end times in UTC.' },
+        ] : [],
+      },
+      collision_check: item.action === 'update' ? 'checked' : 'not_checked',
+      collisions: item.action === 'update' ? [{ topic: 'Changing service settings', winner: 'project', touches_project_constraint: true }] : [],
+    },
+  };
+}
+
 const props = {
   items: catalogue.slice(0, 3),
   category: 'software_development' as string | null,
   busyId: null as string | null,
   statusText: null as string | null,
+  focusJobs: {},
+  saveErrorId: null,
+  onFocusSave: (_item: RecommendationCardItem, jobId: string) => {
+    document.body.dataset.focusSaves = String(Number(document.body.dataset.focusSaves ?? 0) + 1);
+    document.body.dataset.focusSaved = jobId;
+  },
   // Records the last opened recommendation so the component spec can prove that the
   // embed preview and the Create/Update button trigger the same action.
   onAction: (item: RecommendationCardItem) => {
@@ -37,5 +70,7 @@ export const variants = {
   busy: { ...props, busyId: 'preview-rec-1' },
   no_category: { ...props, category: null },
   project_focus: { ...props, items: [projectFocus[0], catalogue[0], projectFocus[1]] },
+  focus_create_review: { ...props, items: [projectFocus[0], catalogue[0]], focusJobs: { [projectFocus[0].id]: focusReview(projectFocus[0]) } },
+  focus_update_review: { ...props, items: [triageUpdate, catalogue[0]], focusJobs: { [triageUpdate.id]: focusReview(triageUpdate) } },
   up_to_date: { ...props, items: [catalogue[2]], statusText: 'This memory is already up to date.' },
 };

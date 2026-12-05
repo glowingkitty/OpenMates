@@ -315,7 +315,7 @@ jobs:
             test-results/selfhost-user-data-backup.tar.gz
             frontend/apps/web_app/test-results/
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
       - name: Uninstall self-hosted edition
         if: always()

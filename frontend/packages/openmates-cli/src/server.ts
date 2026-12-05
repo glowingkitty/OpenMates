@@ -124,6 +124,16 @@ import {
 import { resolveStableImageTag } from "./releaseChannel.js";
 import { ensureRuntimeMetricsDirectory } from "./serverRuntimePaths.js";
 import { editServerEnvFile, writeServerEnvFile } from "./serverEnvFile.js";
+import {
+  layoutProfileArgs,
+  missingChatServices,
+  recordWorkerLayoutStart,
+  resolveWorkerLayout,
+  retiredServices,
+  selectLayoutServices,
+  tracingEnvValue,
+  type WorkerLayout,
+} from "./serverWorkerLayout.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -287,13 +297,13 @@ const MODEL_CREATOR_OPTIONS = [
 const MINIMAL_ENV_TEMPLATE = `# OpenMates self-host image-mode environment
 SECRET__MISTRAL_AI__API_KEY=
 SECRET__CEREBRAS__API_KEY=
-SECRET__GROQ__API_KEY=
 SECRET__OPENAI__API_KEY=
 SECRET__ANTHROPIC__API_KEY=
 SECRET__GOOGLE_AI_STUDIO__API_KEY=
 SECRET__TYPESAFE__API_KEY=
 SECRET__OPENROUTER__API_KEY=
 SECRET__TOGETHER__API_KEY=
+SECRET__HETZNER__API_KEY=
 SECRET__BRAVE__API_KEY=
 SECRET__CONTEXT7__API_KEY=
 DATABASE_ADMIN_EMAIL=admin@example.com
@@ -364,12 +374,12 @@ log_level = "info"
 const LLM_PROVIDER_ENV_KEYS = new Set([
   "SECRET__MISTRAL_AI__API_KEY",
   "SECRET__CEREBRAS__API_KEY",
-  "SECRET__GROQ__API_KEY",
   "SECRET__OPENAI__API_KEY",
   "SECRET__ANTHROPIC__API_KEY",
   "SECRET__GOOGLE_AI_STUDIO__API_KEY",
   "SECRET__OPENROUTER__API_KEY",
   "SECRET__TOGETHER__API_KEY",
+  "SECRET__HETZNER__API_KEY",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -507,6 +517,72 @@ function getOpenMatesCloudOverlayPath(flags: Record<string, string | boolean>, c
   if (explicit === true) throw new Error("Provide an OpenMatesCloud path: --openmatescloud-path <dir>.");
   if (typeof explicit === "string") return resolve(explicit);
   return config?.openMatesCloudOverlayPath;
+}
+
+type InstallWorkerLayout = { layout: WorkerLayout; defaults: string[]; compose: string[]; dropMonitoring: boolean };
+
+function composeServiceNames(installPath: string, compose: string[], allProfiles: boolean): string[] {
+  const result = spawnSync("docker", [...compose, ...layoutProfileArgs(allProfiles), "config", "--services"], { cwd: installPath, encoding: "utf8", timeout: 30_000 });
+  return result.status === 0 ? result.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : [];
+}
+
+/** True when the installed Compose files define the grouped Lite workers (new enough for worker modes). */
+function workerLayoutAvailable(installPath: string, compose: string[], role: ServerRole): boolean {
+  return role === "core" && composeServiceNames(installPath, compose, true).includes("lite-interactive-worker");
+}
+
+/**
+ * Resolve the Lite or Standard worker layout like the native CLI. `starting` selects (and later
+ * stores) a mode on a full start; other commands reuse the stored one. Null for old Compose files.
+ */
+function resolveInstallWorkerLayout(
+  installPath: string,
+  withOverrides: boolean,
+  installMode: "image" | "source",
+  role: ServerRole,
+  flags: Record<string, string | boolean>,
+  deploymentMode: string,
+  starting: boolean,
+): InstallWorkerLayout | null {
+  const requested = typeof flags["worker-mode"] === "string" ? flags["worker-mode"] : undefined;
+  if (role !== "core") {
+    if (requested !== undefined) throw new Error("--worker-mode applies to core self-host installations.");
+    return null;
+  }
+  const compose = composeArgs(installPath, withOverrides, installMode, role);
+  const defined = new Set(composeServiceNames(installPath, compose, true));
+  const env = readEnvContent(installPath);
+  const layout = resolveWorkerLayout({
+    role,
+    installPath,
+    officialCloud: deploymentMode === "official_cloud",
+    definedServices: defined,
+    env: (key) => getEnvVar(env, key),
+    requested,
+    starting,
+    dockerMemoryBytes: () => {
+      const bytes = Number(execFileSync("docker", ["info", "--format", "{{.MemTotal}}"], { encoding: "utf8", timeout: 10_000 }).trim());
+      if (!Number.isFinite(bytes) || bytes <= 0) throw new Error("Docker did not report available memory.");
+      return bytes;
+    },
+  });
+  if (!layout) return null;
+  return { layout, compose, defaults: composeServiceNames(installPath, compose, false), dropMonitoring: flags.profile === undefined };
+}
+
+/** Full service list for a layout: unprofiled defaults without the inactive workers, plus the active ones. */
+function layoutServices(resolved: InstallWorkerLayout): string[] {
+  return selectLayoutServices(resolved.layout, resolved.defaults, resolved.dropMonitoring);
+}
+
+/** Stop workers of the other layout that are still running, only after the new layout's images are ready. */
+function stopRetiredWorkers(installPath: string, resolved: InstallWorkerLayout): void {
+  const retired = new Set(retiredServices(resolved.layout, resolved.dropMonitoring));
+  const running = spawnSync("docker", [...resolved.compose, ...layoutProfileArgs(true), "ps", "--services", "--status", "running"], { cwd: installPath, encoding: "utf8", timeout: 30_000 });
+  const stale = running.status === 0 ? running.stdout.split("\n").map((line) => line.trim()).filter((name) => retired.has(name)) : [];
+  if (stale.length) {
+    execFileSync("docker", [...resolved.compose, ...layoutProfileArgs(true), "stop", ...stale], { cwd: installPath, stdio: "inherit" });
+  }
 }
 
 function hasServiceFilter(flags: Record<string, string | boolean>): boolean {
@@ -935,6 +1011,12 @@ function setEnvVar(content: string, name: string, value: string): string {
   }
   const separator = content.endsWith("\n") ? "" : "\n";
   return `${content}${separator}${line}\n`;
+}
+
+/** Without OpenObserve (minimal profile) the api and workers would log failed trace exports every few seconds. */
+function writeTracingEnv(installPath: string, services: readonly string[]): void {
+  const envPath = join(installPath, ".env");
+  writeServerEnvFile(envPath, setEnvVar(readFileSync(envPath, "utf-8"), "OTEL_TRACING_ENABLED", tracingEnvValue(services)));
 }
 
 function setEnvIfEmpty(content: string, name: string, value: string): string {
@@ -2212,7 +2294,8 @@ async function serverStatus(flags: Record<string, string | boolean>): Promise<vo
   const config = loadConfigForInstallPath(installPath);
   const role = getServerRole(flags, config);
   const withOverrides = config?.composeProfile === "full";
-  const args = [...composeArgs(installPath, withOverrides, getInstallMode(installPath, config), role), "ps"];
+  const statusCompose = composeArgs(installPath, withOverrides, getInstallMode(installPath, config), role);
+  const args = [...statusCompose, ...layoutProfileArgs(workerLayoutAvailable(installPath, statusCompose, role)), "ps"];
   const selection = lifecycleServiceSelection(role, flags, config);
 
   if (flags.json === true) {
@@ -2306,7 +2389,12 @@ async function serverStart(flags: Record<string, string | boolean>): Promise<voi
   const role = getServerRole(flags, config);
   const installMode = getInstallMode(installPath, config);
   const deploymentMode = getInstallDeploymentMode(installPath, config);
-  const selection = lifecycleServiceSelection(role, flags, config);
+  let selection = lifecycleServiceSelection(role, flags, config);
+  if (selection.requested && typeof flags["worker-mode"] === "string") {
+    throw new Error("Select a worker mode on a full server start.");
+  }
+  const workerLayout = selection.requested ? null : resolveInstallWorkerLayout(installPath, withOverrides, installMode, role, flags, deploymentMode, true);
+  if (workerLayout) selection = { services: layoutServices(workerLayout), requested: true };
   const pullArgs = [...composeArgs(installPath, withOverrides, installMode, role), "pull"];
   ensureSourceBindDirectories(installPath, installMode, role);
   const args = [...composeArgs(installPath, withOverrides, installMode, role), "up", "-d"];
@@ -2355,8 +2443,10 @@ async function serverStart(flags: Record<string, string | boolean>): Promise<voi
       log: (message) => console.error(message),
     });
   }
+  if (workerLayout) stopRetiredWorkers(installPath, workerLayout);
   code = await runInteractive("docker", args, installPath);
   if (code !== 0) process.exit(code);
+  if (workerLayout) recordWorkerLayoutStart(installPath, workerLayout.layout, (message) => console.error(message));
 
   if (flags.json === true) {
     printJson({ command: "start", status: "success", path: installPath });
@@ -2384,9 +2474,11 @@ async function serverStop(flags: Record<string, string | boolean>): Promise<void
   const role = getServerRole(flags, config);
   const withOverrides = config?.composeProfile === "full";
   const selection = lifecycleServiceSelection(role, flags, config);
+  const stopCompose = composeArgs(installPath, withOverrides, getInstallMode(installPath, config), role);
+  const stopProfiles = layoutProfileArgs(!selection.requested && workerLayoutAvailable(installPath, stopCompose, role));
   const args = selection.requested
-    ? [...composeArgs(installPath, withOverrides, getInstallMode(installPath, config), role), "stop", ...selection.services]
-    : [...composeArgs(installPath, withOverrides, getInstallMode(installPath, config), role), "down"];
+    ? [...stopCompose, "stop", ...selection.services]
+    : [...stopCompose, ...stopProfiles, "down"];
 
   console.error("Stopping OpenMates server...");
   const code = await runInteractive("docker", args, installPath);
@@ -2424,7 +2516,10 @@ async function serverRestart(flags: Record<string, string | boolean>): Promise<v
         }
         // Full rebuild: down → optional cache reset → selected build → selected up
         console.error("Rebuilding OpenMates server (this may take a few minutes)...");
-        const downArgs = [...composeArgs(installPath, withOverrides, installMode, role), "down"];
+        const rebuildLayout = selection.requested ? null : resolveInstallWorkerLayout(installPath, withOverrides, installMode, role, flags, getInstallDeploymentMode(installPath, loadConfigForInstallPath(installPath)), false);
+        const rebuildServices = rebuildLayout ? layoutServices(rebuildLayout) : selection.services;
+        const rebuildFiltered = selection.requested || rebuildLayout !== null;
+        const downArgs = [...composeArgs(installPath, withOverrides, installMode, role), ...layoutProfileArgs(rebuildLayout !== null), "down"];
         let code = await runInteractive("docker", downArgs, installPath);
         if (code !== 0) throw new Error(`Docker Compose down failed with exit code ${code}.`);
 
@@ -2438,23 +2533,24 @@ async function serverRestart(flags: Record<string, string | boolean>): Promise<v
 
         const buildArgs = appendSelectedServices(
           [...composeArgs(installPath, withOverrides, installMode, role), "build"],
-          selection.services,
-          selection.requested,
+          rebuildServices,
+          rebuildFiltered,
         );
         code = await runInteractive("docker", buildArgs, installPath);
         if (code !== 0) throw new Error(`Docker Compose build failed with exit code ${code}.`);
 
         const upArgs = appendSelectedServices(
           [...composeArgs(installPath, withOverrides, installMode, role), "up", "-d"],
-          selection.services,
-          selection.requested,
+          rebuildServices,
+          rebuildFiltered,
         );
         code = await runInteractive("docker", upArgs, installPath);
         if (code !== 0) throw new Error(`Docker Compose up failed with exit code ${code}.`);
       } else {
         // Graceful restart (no rebuild)
         console.error("Restarting OpenMates server...");
-        const args = [...composeArgs(installPath, withOverrides, installMode, role), "restart"];
+        const restartCompose = composeArgs(installPath, withOverrides, installMode, role);
+        const args = [...restartCompose, ...layoutProfileArgs(!selection.requested && workerLayoutAvailable(installPath, restartCompose, role)), "restart"];
         if (selection.requested) args.push(...selection.services);
         const code = await runInteractive("docker", args, installPath);
         if (code !== 0) throw new Error(`Docker Compose restart failed with exit code ${code}.`);
@@ -2721,7 +2817,20 @@ function collectReadyCheck(installPath: string, flags: Record<string, string | b
     imagesRequired: imagesPresent === null ? null : imagesRequired,
     openRouterKeySet: getEnvVar(content, OPENROUTER_KEY_ENV).trim().length > 0,
     inviteCode: getEnvVar(content, "SELF_HOST_FIRST_INVITE_CODE") || undefined,
+    missingChatWorkers: missingChatAnswerWorkers(installPath),
   });
+}
+
+/** Chat-answering workers the installed core Compose files do not define (empty when unknown). */
+function missingChatAnswerWorkers(installPath: string): string[] {
+  const config = loadServerConfig();
+  if (!config || resolve(config.installPath) !== resolve(installPath) || (config.serverRole ?? "core") !== "core") return [];
+  const texts = (config.composeFiles ?? [])
+    .map((file) => join(config.installPath, file))
+    .filter((file) => existsSync(file))
+    .map((file) => readFileSync(file, "utf-8"));
+  if (!texts.length) return [];
+  return missingChatServices(composeDefinedServices(texts));
 }
 
 function printReadyCheck(installPath: string, flags: Record<string, string | boolean>): boolean {
@@ -2847,6 +2956,7 @@ async function serverInstall(flags: Record<string, string | boolean>): Promise<v
     console.error(`Preparing OpenMates image-mode install at ${installPath}...`);
     await writeImageModeRuntimeFiles(installPath, imageTag, role);
     const overlay = writeDeploymentModeEnv(installPath, deploymentMode, requestedOverlayPath);
+    writeTracingEnv(installPath, runtimePlan.defaultServices);
     const cliUrls = deriveSelfHostCliUrls(readFileSync(join(installPath, ".env"), "utf-8"));
     try {
       exec("docker network create openmates", installPath);
@@ -2961,6 +3071,7 @@ async function serverInstall(flags: Record<string, string | boolean>): Promise<v
   // Save config
   const envPath = join(installPath, ".env");
   const overlay = writeDeploymentModeEnv(installPath, deploymentMode, requestedOverlayPath);
+  if (existsSync(envPath)) writeTracingEnv(installPath, runtimePlan.defaultServices);
   const cliUrls = deriveSelfHostCliUrls(existsSync(envPath) ? readFileSync(envPath, "utf-8") : "");
   saveServerConfig({
     installPath,
@@ -3700,7 +3811,10 @@ async function serverUpdate(client: OpenMatesClient, rest: string[], flags: Reco
     }
 
     const compose = composeArgs(installPath, withOverrides, installMode, role);
-    const upArgs = imageUpdateUpArgs(compose, coreSetupPlan.startServices, filterRequested, reuseCompletedSetup);
+    const updateLayout = filterRequested ? null : resolveInstallWorkerLayout(installPath, withOverrides, installMode, role, flags, deploymentMode, false);
+    const upArgs = updateLayout
+      ? [...compose, "up", "-d", ...layoutServices(updateLayout)]
+      : imageUpdateUpArgs(compose, coreSetupPlan.startServices, filterRequested, reuseCompletedSetup);
     if (coreSetupPlan.required) {
       let updateStep = "stop-email-consumers";
       try {
@@ -3950,7 +4064,10 @@ async function serverUpdate(client: OpenMatesClient, rest: string[], flags: Reco
 
   ensureSourceBindDirectories(installPath, installMode, role);
   const compose = composeArgs(installPath, withOverrides, installMode, role);
-  const upArgs = appendSelectedServices([...compose, "up", "-d"], coreSetupPlan.startServices, filterRequested);
+  const updateLayout = filterRequested ? null : resolveInstallWorkerLayout(installPath, withOverrides, installMode, role, flags, deploymentMode, false);
+  const upArgs = updateLayout
+    ? [...compose, "up", "-d", ...layoutServices(updateLayout)]
+    : appendSelectedServices([...compose, "up", "-d"], coreSetupPlan.startServices, filterRequested);
   if (coreSetupPlan.required) {
     let updateStep = "stop-email-consumers";
     try {

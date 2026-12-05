@@ -18,10 +18,12 @@
     hoop: EmbroideryHoop;
     fabric: EmbroideryFabric;
     borderMm: number;
+    /** An appliqué keeps its satin edge; the border choice is not offered then. */
+    applique: boolean;
     submitting: boolean;
     onApply: (settings: EmbroiderySettings) => void;
   }
-  let { widthMm, hoop, fabric, borderMm, submitting, onApply }: Props = $props();
+  let { widthMm, hoop, fabric, borderMm, applique, submitting, onApply }: Props = $props();
 
   // The form starts from the opened result and then belongs to the user.
   let width = $state(untrack(() => Math.round(widthMm)));
@@ -77,6 +79,7 @@
         {/each}
       </select>
     </label>
+    {#if !applique}
     <label for={`${uid}-border`}>
       <span>{$text('embeds.design.embroidery.border')}</span>
       <select id={`${uid}-border`} bind:value={selectedBorder} data-testid="design-embroidery-border">
@@ -85,6 +88,7 @@
         {/each}
       </select>
     </label>
+    {/if}
   </div>
   {#if !widthValid}
     <p class="invalid" role="alert">
@@ -117,6 +121,10 @@
   .invalid { margin: 0; font-size: var(--font-size-xxs); color: var(--color-error); }
   .apply {
     align-self: flex-start;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    filter: none;
     min-height: 44px;
     padding: 0 var(--spacing-10);
     border: 0;

@@ -4,7 +4,7 @@
 //! while the reply streams. Same protocol, fences and outcome as
 //! `Client::send` (`send.rs`, `send_turn_runtime.rs::receive_turn`); native
 //! only. Plan `apple-client-core-migration`; spec `client-core`.
-use super::prepared_transport::PreparedTurnTransport;
+use super::prepared_transport::{PreparedTurnMaterial, PreparedTurnTransport};
 use super::prepared_turn::PreparedTurnContext;
 use super::turn_runtime::{BorrowedTurnPhases, SavedTurnClientPhases, TurnPhaseFuture};
 use super::*;
@@ -91,20 +91,22 @@ impl Client {
         }
         self.validate_saved_send_request(chat_id, text_input, &options, &cancel)?;
         let prepared = self
-            .prepare_saved_turn_transport(chat_id, text_input, &options, &cancel)
+            .prepare_saved_turn_transport(chat_id, &options, &cancel)
             .await?;
         let PreparedTurnTransport {
-            generation,
-            id,
-            turn,
-            message,
-            chat,
-            new_chat,
-            key,
-            wrapped,
-            baseline,
-            existing,
-            team_preparation,
+            material: PreparedTurnMaterial {
+                generation,
+                id,
+                turn,
+                message,
+                chat,
+                new_chat,
+                key,
+                wrapped,
+                baseline,
+                existing,
+                team_preparation,
+            },
             ws,
             release_scope,
         } = prepared;

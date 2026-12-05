@@ -275,7 +275,7 @@ while retaining safety, supported citations and the already-published answer.
 Only a failed retry advances to the next permitted model in order; provider
 diversity cannot reorder this list. Two answer-only attempts bound recovery.
 
-Foreground decision processing has a separate availability boundary: Jev runs primarily through TypeSafeAI, with OpenRouter as a transport fallback, while Gemini preprocessing remains an independently hosted fallback. Request safety similarly falls back to Gemini 3.8 Flash, and ambiguous prompt-injection decisions fall back to GPT-OSS Safeguard for exact-span redaction.
+Foreground routing and safety decisions use Jev first. Text decisions can fall back to Jev 1.13, and image safety decisions can fall back to Gemini Decision 1. OpenRouter can carry eligible Jev text requests. Prompt-injection redaction uses typed decisions on source fragments, with the original text offsets retained by OpenMates.
 
 #### Typed decisions per purpose (Gemini Decision 1 or Jev)
 
@@ -290,7 +290,7 @@ skipped when the caller pins a Jev provider, endpoint or version, or when the us
 Gemini Decision 1 or its server (`decision_client_for_policy` sets `allow_gemini=False`). Each decision logs
 `Decision decided: purpose=… model=… provider=…`, and a fallback logs `Decision fallback to Jev: purpose=… reason=…`.
 
-No purpose starts with Gemini today: every typed decision is answered by Jev. The comparison script in
+No purpose starts with Gemini today. Jev is the primary model for typed decisions. The comparison script in
 `backend/scripts/` (suites in `backend/scripts/decision_bench/`, TASK-1809, re-run 2026-11-20 as TASK-4784) runs
 both models on every decision task. The re-run found the launch-week latency (1.5 s median, 6 s p95) gone: Gemini's
 valid answers took 0.21-0.39 s median and 0.32-1.15 s p95, against 0.16-0.20 s and 0.18-0.24 s for Jev, so it is

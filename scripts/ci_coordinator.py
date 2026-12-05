@@ -29,6 +29,11 @@ try:
 except ImportError:
     import host_load_guard
 
+try:
+    from scripts.ci_worker_benchmark import BENCHMARK_CASES
+except ModuleNotFoundError:
+    from ci_worker_benchmark import BENCHMARK_CASES
+
 POLL_SECONDS = 30
 MAX_ACTIVE = 20  # Confirmed GitHub Free hosted-job entitlement.
 MAX_SELFHOSTED = 1
@@ -74,6 +79,7 @@ APPROVED_RECOVERY_CASES = frozenset(
         ("cli-recovery-discovery.spec.ts", RECOVERY_FAILURE_CASE_TITLE),
         ("storage-recovery-replay.spec.ts", COMPOSITE_RECOVERY_CASE_TITLE),
         ("voice-call.spec.ts", VOICE_CLEANUP_CASE_TITLE),
+        *BENCHMARK_CASES,
         (
             "startup-sync-contract.spec.ts",
             "authenticated startup observes HTTP-cache cold fill and two same-route warm reloads",
@@ -120,17 +126,19 @@ def runner_class(job: dict) -> str:
 
 
 APPLE_STARTUP_PROFILE_PREFIX = "apple-startup:"
+APPLE_DEV_VOICE_PROFILE_PREFIX = "apple-dev-voice:"
+APPLE_DEV_WATCH_PROFILE_PREFIX = "apple-dev-watch:"
 APPLE_STARTUP_CERTIFICATE = re.compile(
     rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?"
 )
 
 
-def apple_startup_profile(recipient: Path) -> str:
+def apple_startup_profile(recipient: Path, prefix: str = APPLE_STARTUP_PROFILE_PREFIX) -> str:
     """Encode only a public PEM certificate, never a private evidence key."""
     with recipient.open("rb") as source:
         certificate = source.read(8193)
     if len(certificate) > 8192 or not APPLE_STARTUP_CERTIFICATE.fullmatch(certificate):
-        raise ValueError("Apple startup evidence requires a single public PEM certificate")
+        raise ValueError("Private Apple evidence requires a single public PEM certificate")
     valid = subprocess.run(
         ["openssl", "x509", "-checkend", "0", "-noout"],
         input=certificate,
@@ -139,25 +147,60 @@ def apple_startup_profile(recipient: Path) -> str:
         check=False,
     )
     if valid.returncode != 0:
-        raise ValueError("Apple startup evidence recipient is invalid or expired")
-    return APPLE_STARTUP_PROFILE_PREFIX + base64.b64encode(certificate).decode("ascii")
+        raise ValueError("Private Apple evidence recipient is invalid or expired")
+    return prefix + base64.b64encode(certificate).decode("ascii")
+
+
+def valid_apple_evidence_profile(profile: str, mode: str, prefix: str) -> bool:
+    if mode != "apple-ui" or not profile.startswith(prefix) or len(profile) > 11000:
+        return False
+    try:
+        certificate = base64.b64decode(profile.removeprefix(prefix), validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    return APPLE_STARTUP_CERTIFICATE.fullmatch(certificate) is not None
 
 
 def valid_apple_startup_profile(profile: str, mode: str, specs: list[str]) -> bool:
-    if mode != "apple-ui" or len(profile) > 11000:
-        return False
-    try:
-        certificate = base64.b64decode(profile.removeprefix(APPLE_STARTUP_PROFILE_PREFIX), validate=True)
-    except (binascii.Error, ValueError):
-        return False
     try:
         from scripts.ci_apple import startup_benchmark_platform
     except ModuleNotFoundError:
         from ci_apple import startup_benchmark_platform
     return (
-        APPLE_STARTUP_CERTIFICATE.fullmatch(certificate) is not None
+        valid_apple_evidence_profile(profile, mode, APPLE_STARTUP_PROFILE_PREFIX)
         and startup_benchmark_platform(specs) is not None
     )
+
+
+def valid_apple_dev_voice_profile(profile: str, mode: str, specs: list[str]) -> bool:
+    try:
+        from scripts.ci_apple import LIVE_DEV_VOICE_SPEC
+    except ModuleNotFoundError:
+        from ci_apple import LIVE_DEV_VOICE_SPEC
+    return specs == [LIVE_DEV_VOICE_SPEC] and valid_apple_evidence_profile(profile, mode, APPLE_DEV_VOICE_PROFILE_PREFIX)
+
+
+def require_owner_receipt(receipt: str) -> None:
+    """Refuse a Personal DevTest Apple profile (dev backend, personal account) without the owner's receipt."""
+    import owner_message
+
+    if not receipt:
+        raise SystemExit("Personal DevTest Apple profiles use dev and the personal account: pass --owner-receipt")
+    chat = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    try:
+        verified, text = owner_message.check(owner_message.ask_broker(receipt), chat)
+    except (OSError, ValueError) as err:
+        raise SystemExit(f"owner receipt not verified: {err}")
+    if not verified:
+        raise SystemExit(text)
+
+
+def valid_apple_dev_watch_profile(profile: str, mode: str, specs: list[str]) -> bool:
+    try:
+        from scripts.ci_apple import LIVE_DEV_WATCH_SPEC
+    except ModuleNotFoundError:
+        from ci_apple import LIVE_DEV_WATCH_SPEC
+    return specs == [LIVE_DEV_WATCH_SPEC] and valid_apple_evidence_profile(profile, mode, APPLE_DEV_WATCH_PROFILE_PREFIX)
 
 
 def canonical_root(root: Path) -> Path:
@@ -801,6 +844,12 @@ class Queue:
         if proof_profile.startswith(APPLE_STARTUP_PROFILE_PREFIX):
             if not valid_apple_startup_profile(proof_profile, mode, specs):
                 raise ValueError("Private Apple startup requires the exact tests and a public evidence certificate")
+        elif proof_profile.startswith(APPLE_DEV_VOICE_PROFILE_PREFIX):
+            if candidate or not valid_apple_dev_voice_profile(proof_profile, mode, specs):
+                raise ValueError("Private Apple dev voice requires a published source, its exact test and a public evidence certificate")
+        elif proof_profile.startswith(APPLE_DEV_WATCH_PROFILE_PREFIX):
+            if candidate or not valid_apple_dev_watch_profile(proof_profile, mode, specs):
+                raise ValueError("Private Apple dev Watch pairing requires a published source, its exact test and a public evidence certificate")
         elif proof_profile not in ("", "web-phone", "web-laptop") or (
             proof_profile and mode not in ("component", "e2e", "artifact")
         ):
@@ -2300,6 +2349,11 @@ def main():
         help="dev-connector receipt of the owner's answer, required at the cost cap (10 failed attempts of a target)",
     )
     submit.add_argument(
+        "--owner-receipt",
+        default="",
+        help="dev-connector receipt of the owner's approval; required by the Apple evidence-recipient profiles, which use dev and the personal account",
+    )
+    submit.add_argument(
         "--new-approach",
         default="",
         help="what you learned and the genuinely different approach, required after 3 identical failures in a row",
@@ -2362,7 +2416,17 @@ def main():
     evidence_profile.add_argument(
         "--apple-startup-evidence-recipient",
         type=Path,
-        help="Public PEM certificate for the private Personal DevTest startup benchmark",
+        help="Public PEM certificate for the private Personal DevTest startup benchmark (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
+    )
+    evidence_profile.add_argument(
+        "--apple-dev-voice-evidence-recipient",
+        type=Path,
+        help="Public PEM certificate for the signed-in iPhone voice call test on dev (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
+    )
+    evidence_profile.add_argument(
+        "--apple-dev-watch-evidence-recipient",
+        type=Path,
+        help="Public PEM certificate for native iPhone and Watch pairing on dev (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
     )
     submit.add_argument(
         "--web-rust-core",
@@ -2513,8 +2577,14 @@ def main():
                 timeout_seconds=args.capacity_timeout_seconds,
             )
         proof_profile = args.proof_video_profile
+        if any(getattr(args, f"apple_{n}_evidence_recipient") is not None for n in ("startup", "dev_voice", "dev_watch")):
+            require_owner_receipt(args.owner_receipt)
         if args.apple_startup_evidence_recipient is not None:
             proof_profile = apple_startup_profile(args.apple_startup_evidence_recipient)
+        if args.apple_dev_voice_evidence_recipient is not None:
+            proof_profile = apple_startup_profile(args.apple_dev_voice_evidence_recipient, APPLE_DEV_VOICE_PROFILE_PREFIX)
+        if args.apple_dev_watch_evidence_recipient is not None:
+            proof_profile = apple_startup_profile(args.apple_dev_watch_evidence_recipient, APPLE_DEV_WATCH_PROFILE_PREFIX)
         receipts = enqueue_submission(
             queue,
             args.session,

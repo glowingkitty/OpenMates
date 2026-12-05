@@ -21,10 +21,13 @@ version the release Mac builds with), never on the shared dev host.
                OpenMatesTests unit target (XCUITest targets are never selected).
   apple-ui     targets `OpenMatesUITests/<Class>[/<test>]` (one or more, never `all`): the same
                generated inputs and build step, then exactly those XCUITests in the
-               iOS simulator, serially. The app under test is the Debug build, so tests
-               that talk to a server reach the dev backend; the lane passes no secrets,
-               so real-account tests skip themselves. The private startup evidence profile
-               also admits the exact two read-only selectors in OpenMatesMacUITests.
+               iOS simulator, serially. Ordinary lanes never talk to the dev backend (owner
+               rule): a Debug build defaults to dev, so a server-talking spec (LIVE_GUEST_SEND_SPEC)
+               is skipped with a reason unless CI_APPLE_BACKEND_DOMAIN names an isolated CI
+               backend host (the app reads OPENMATES_SERVER_DOMAIN in Debug builds). The lane
+               passes no secrets. Private Personal DevTest profiles (startup, dev voice, dev
+               Watch pairing) sign in to dev with the personal account and need OWNER approval
+               (an owner receipt); they are not part of ordinary CI.
                A focused run (at most
                MAX_RECORDED_UI_SPECS targets) runs from a patched copy of the built
                .xctestrun that keeps the screen recording of every test,
@@ -45,6 +48,7 @@ Every step records a result row through ci_rust_checks so the coordinator and
 
 from __future__ import annotations
 
+from contextlib import ExitStack, contextmanager
 import functools
 import json
 import os
@@ -58,6 +62,9 @@ from pathlib import Path
 ALL = "all"
 RUST_TOOLCHAIN = "1.98.1"
 SIMULATOR = "iPhone 17"
+IPAD_SIMULATOR = "iPad Pro 13-inch (M5)"
+# Hosted simulator data migration can occupy more than three minutes before XCUITest starts.
+PINNED_SIMULATOR_BOOT_TIMEOUT = 360
 UNIT_TARGET = "OpenMatesTests"
 UNIT_SPEC = re.compile(r"OpenMatesTests(?:/[A-Za-z_][A-Za-z0-9_]*){0,2}")
 UI_SPEC = re.compile(r"OpenMatesUITests(?:/[A-Za-z_][A-Za-z0-9_]*){1,2}")
@@ -72,6 +79,24 @@ MAX_UI_SPECS = 40
 MAX_RECORDED_UI_SPECS = 12
 KEEP_RECORDINGS_STEP = "keep screen recordings of passing tests"
 SIGN_MAC_STARTUP_STEP = "sign the private macOS startup test app"
+LIVE_GUEST_SEND_SPEC = (
+    "OpenMatesUITests/ChatFlowRealAccountUITests/"
+    "testSignedOutAnonymousWelcomePromptCreatesChatAndReceivesAssistantResponse"
+)
+IPAD_TYPED_SEND_SPEC = (
+    "OpenMatesUITests/MessageInputAudioRecordingUITests/testTypedTextEnablesSendAndAppearsOnceOnIPad"
+)
+LIVE_DEV_VOICE_SPEC = (
+    "OpenMatesUITests/NativeVoiceCallControlsUITests/"
+    "testSignedInWelcomeCallReachesProviderReadyAndHangsUp"
+)
+LIVE_DEV_WATCH_SPEC = (
+    "OpenMatesWatchUITests/WatchLiveNotificationUITests/testPairsWithNativePhoneApprovalOnDev"
+)
+LIVE_DEV_WATCH_PHONE_SPEC = (
+    "OpenMatesUITests/WatchPairPhoneReadinessUITests/testNativeApprovalOfPairedSimulatorOnDev"
+)
+KEYCHAIN_SHARING_SPEC = "OpenMatesTests/KeychainSharingTests"
 RECORDED_XCTESTRUN = "OpenMates_recorded.xctestrun"
 # Attachment lifetimes in an .xctestrun: system attachments and, separately, the automatic
 # UI-test screen capture ("On, and keep all" in a test plan).
@@ -84,10 +109,14 @@ MAC_STARTUP_BENCHMARK_SPECS = {
     spec.replace("OpenMatesUITests/", "OpenMatesMacUITests/", 1)
     for spec in STARTUP_BENCHMARK_SPECS
 }
+REALISTIC_CHAT_OPEN_BENCHMARK = "OpenMatesUITests/RealisticChatOpenBenchUITests"
 PERSONAL_CREDENTIAL_KEYS = tuple(
     f"OPENMATES_PERSONAL_TEST_ACOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
 )
-# Release optimisation for the private startup benchmark (the Release defaults).
+DEV_CREDENTIAL_KEYS = tuple(
+    f"OPENMATES_TEST_ACCOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
+)
+# Release optimisation for the Apple performance benchmarks (the Release defaults).
 OPTIMIZED_BENCHMARK_SETTINGS = (
     "SWIFT_OPTIMIZATION_LEVEL=-O",
     "SWIFT_COMPILATION_MODE=wholemodule",
@@ -139,23 +168,24 @@ def startup_benchmark_platform(specs: list[str]) -> str | None:
     return None
 
 
-def pick_watch_simulator(devices: dict) -> str | None:
-    """UDID of the `WATCH_SIMULATOR` on the newest watchOS runtime in `simctl list -j` output.
-
-    Runners carry several simulators with that name (one per runtime, some paired with an
-    iPhone), and xcodebuild refuses a name that matches more than one device.
-    """
+def pick_simulator(devices: dict, platform: str, name: str) -> str | None:
+    """UDID of the named available simulator on the newest matching runtime."""
     def version(runtime: str) -> tuple[int, ...]:
-        tail = runtime.rsplit("watchOS-", 1)[-1]
+        tail = runtime.rsplit(f"{platform}-", 1)[-1]
         return tuple(int(part) for part in tail.split("-") if part.isdigit())
 
     candidates = [
         (version(runtime), device["udid"])
-        for runtime, listed in devices.get("devices", {}).items() if "watchOS" in runtime
+        for runtime, listed in devices.get("devices", {}).items() if f"{platform}-" in runtime
         for device in listed
-        if device.get("name") == WATCH_SIMULATOR and device.get("isAvailable", True)
+        if device.get("name") == name and device.get("isAvailable", True)
     ]
     return max(candidates)[1] if candidates else None
+
+
+def pick_watch_simulator(devices: dict) -> str | None:
+    """UDID of the supported Watch on the newest available runtime."""
+    return pick_simulator(devices, "watchOS", WATCH_SIMULATOR)
 
 
 @functools.lru_cache(maxsize=1)
@@ -169,6 +199,48 @@ def watch_destination() -> str:
             if udid:
                 return f"platform=watchOS Simulator,id={udid}"
     return f"platform=watchOS Simulator,name={WATCH_SIMULATOR}"
+
+
+def paired_watch_devices() -> tuple[str, str]:
+    """Choose matching hosted simulators and activate their companion link."""
+    inventory = json.loads(subprocess.check_output(
+        ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
+    ))
+    pairs = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "pairs", "-j"], text=True))["pairs"]
+    watches = paired_device_preferences(inventory, "watchOS", "Apple Watch", WATCH_SIMULATOR)
+    phones = paired_device_preferences(inventory, "iOS", "iPhone", SIMULATOR)
+    existing = [
+        (watches[watch], phones[phone], pair_id, phone, watch)
+        for pair_id, pair in pairs.items()
+        if (watch := pair["watch"]["udid"]) in watches and (phone := pair["phone"]["udid"]) in phones
+    ]
+    if existing:
+        _, _, pair_id, phone, watch = max(existing)
+        state = str(pairs[pair_id].get("state", "")).partition(",")[0].strip(" ()").lower()
+        if state != "active":
+            subprocess.run(["xcrun", "simctl", "pair_activate", pair_id], check=True)
+        return phone, watch
+    occupied = {pair[device]["udid"] for pair in pairs.values() for device in ("watch", "phone")}
+    watch = max(watches.keys() - occupied, key=watches.__getitem__, default=None)
+    phone = max(phones.keys() - occupied, key=phones.__getitem__, default=None)
+    if not watch or not phone:
+        raise ValueError("No compatible existing pair or free iPhone and Watch simulators")
+    subprocess.run(["xcrun", "simctl", "pair", watch, phone], check=True)
+    return phone, watch
+
+
+def paired_device_preferences(inventory: dict, platform: str, prefix: str,
+                              preferred: str) -> dict[str, tuple[bool, tuple[int, ...]]]:
+    """Rank supported device families without excluding the runner's default pairs."""
+    devices = {}
+    for runtime, listed in inventory["devices"].items():
+        if f"{platform}-" not in runtime:
+            continue
+        version = tuple(int(part) for part in runtime.rsplit(f"{platform}-", 1)[-1].split("-") if part.isdigit())
+        for device in listed:
+            if device.get("name", "").startswith(prefix) and device.get("isAvailable", True):
+                devices[device["udid"]] = (device["name"] == preferred, version)
+    return devices
 
 
 def is_watch_ui(specs: list[str]) -> bool:
@@ -200,6 +272,8 @@ def validate_specs(mode: str, specs: list[str]) -> list[str]:
     if mode == "apple-ui":
         if startup_benchmark_platform(specs) == "macOS":
             return list(specs)
+        if IPAD_TYPED_SEND_SPEC in specs and specs != [IPAD_TYPED_SEND_SPEC]:
+            raise ValueError("The iPad typed Send test requires its own simulator lane")
         pattern = WATCH_UI_SPEC if is_watch_ui(specs) else UI_SPEC
         if (
             not specs
@@ -271,6 +345,7 @@ def core_plan(root: Path, results: Path) -> list[Step]:
 
 def xcode_plan(
     mode: str, results: Path, specs: list[str], *, benchmark: bool = False, xctestrun: Path | None = None,
+    destination_override: str | None = None,
 ) -> list[Step]:
     """Ordered steps for the Xcode lanes: generated inputs, then the build or the selected tests.
 
@@ -280,13 +355,18 @@ def xcode_plan(
     build_only = mode == "apple-build"
     only = [] if build_only else [UNIT_TARGET] if specs == [ALL] else specs
     startup_platform = startup_benchmark_platform(specs) if benchmark and mode == "apple-ui" else None
+    realistic_chat_open = mode == "apple-ui" and any(
+        spec == REALISTIC_CHAT_OPEN_BENCHMARK or spec.startswith(f"{REALISTIC_CHAT_OPEN_BENCHMARK}/")
+        for spec in only
+    )
     mac_startup = startup_platform == "macOS"
     allowance = STARTUP_TEST_ALLOWANCE_SECONDS if startup_platform else TEST_ALLOWANCE_SECONDS
     watch = mode == "apple-ui" and is_watch_ui(specs)
     scheme = "OpenMates_macOS" if mac_startup else WATCH_SCHEME if watch else "OpenMates_iOS"
-    destination = (
+    destination = destination_override or (
         "platform=macOS" if mac_startup
         else watch_destination() if watch
+        else f"platform=iOS Simulator,name={IPAD_SIMULATOR}" if specs == [IPAD_TYPED_SEND_SPEC]
         else f"platform=iOS Simulator,name={SIMULATOR}"
     )
     shared = [
@@ -301,9 +381,17 @@ def xcode_plan(
         shared += ["-configuration", "Debug"]
     # The script phases (OpenMatesCore, LocalModelBridge) run cargo and read repository
     # files, which Xcode's script sandbox denies; the TestFlight build passes the same override.
-    signing = ["CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"] if benchmark else [
-        "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=",
-    ]
+    # These simulator cases must exercise the app's normal Keychain group.
+    # Ad-hoc signing supplies simulator entitlements without a distribution identity.
+    signed_ui = {LIVE_GUEST_SEND_SPEC, LIVE_DEV_VOICE_SPEC, LIVE_DEV_WATCH_SPEC, LIVE_DEV_WATCH_PHONE_SPEC}
+    keychain_test = not signed_ui.isdisjoint(specs) or any(
+        spec == KEYCHAIN_SHARING_SPEC or spec.startswith(f"{KEYCHAIN_SHARING_SPEC}/") for spec in specs
+    )
+    signing = (
+        ["CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"]
+        if benchmark or keychain_test
+        else ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY="]
+    )
     settings = [*signing, "ENABLE_USER_SCRIPT_SANDBOXING=NO"]
     # The runner and its simulators are arm64. Without this the embedded Watch app is also
     # built for the x86_64 simulator, whose Rust core is a tier-3 build-std build (about
@@ -315,7 +403,7 @@ def xcode_plan(
     # fixtures seed the core's cached chat list). They are always set together; a Release build
     # with the condition fails to compile. The core and TestFlight lanes never set either.
     settings += [TEST_SUPPORT_SETTING, TEST_SUPPORT_SWIFT_FLAGS]
-    if startup_platform:
+    if startup_platform or realistic_chat_open:
         # Timings must reflect shipped code: the Release optimizer on the Debug
         # configuration that still compiles the benchmark's timing probes.
         settings += list(OPTIMIZED_BENCHMARK_SETTINGS)
@@ -516,21 +604,166 @@ def swift_errors(lines: list[str], root: Path) -> list[str]:
     return list(seen)[:MAX_SWIFT_ERRORS]
 
 
-def run_private_benchmark(root: Path, command: list[str], output: Path, credentials: dict[str, str]) -> int:
+@contextmanager
+def capture_private_voice_log(command: list[str], samples: Path):
+    """Boot the exact Xcode destination and retain its logs even if XCTest shuts it down."""
+    destination = command[command.index("-destination") + 1]
+    prefix = "platform=iOS Simulator,id="
+    if not destination.startswith(prefix):
+        raise ValueError("Private voice testing requires a pinned simulator")
+    simulator = destination.removeprefix(prefix)
+    subprocess.run(["xcrun", "simctl", "bootstatus", simulator, "-b"],
+                   check=True, timeout=PINNED_SIMULATOR_BOOT_TIMEOUT)
+    with capture_simulator_app_log(simulator, "voice_call", samples / "voice-call.log"):
+        yield
+
+
+@contextmanager
+def capture_simulator_app_log(simulator: str, category: str, path: Path):
+    """Keep the selected Apple unified logs inside private proof only."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    command = [
+        "xcrun", "simctl", "spawn", simulator, "log", "stream", "--level", "info",
+        "--predicate", f'subsystem == "org.openmates.app" AND eventMessage CONTAINS "[{category}]"',
+    ]
+    with path.open("w") as log, subprocess.Popen(
+        command, stdout=log, stderr=subprocess.STDOUT
+    ) as stream:
+        try:
+            yield
+        finally:
+            if stream.poll() is None:
+                stream.terminate()
+                try:
+                    stream.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    stream.kill()
+
+
+def paired_test_app(command: list[str], bundle_id: str) -> Path:
+    """Read the exact app Xcode intends to test on the selected companion."""
+    import plistlib
+
+    run_file = Path(command[command.index("-xctestrun") + 1])
+    products = run_file.parent.resolve()
+    contents = plistlib.loads(run_file.read_bytes())
+    if "TestConfigurations" in contents:
+        targets = [target for config in contents["TestConfigurations"] for target in config.get("TestTargets", [])]
+    else:
+        targets = [target for target in contents.values() if isinstance(target, dict)]
+    apps = set()
+    for target in targets:
+        relative = target.get("UITargetAppPath")
+        if not target.get("IsUITestBundle") or not relative:
+            continue
+        path = Path(relative.replace("__TESTROOT__", str(products))).resolve()
+        info = path / "Info.plist"
+        if path.is_relative_to(products) and info.is_file():
+            if plistlib.loads(info.read_bytes()).get("CFBundleIdentifier") == bundle_id:
+                apps.add(path)
+    if len(apps) != 1:
+        raise ValueError(f"Expected exactly one paired simulator bundle for {bundle_id}")
+    return apps.pop()
+
+
+def run_private_apple_test(
+    root: Path, command: list[str], output: Path, credentials: dict[str, str],
+    *, watch_command: list[str] | None = None, capture_voice_diagnostics: bool = False,
+) -> int:
     """Never stream real-account XCTest output to the public Actions log."""
     import subprocess
 
     credential_file = root / "apple/.openmates-live-test-account.env"
+    if watch_command is not None:
+        ready_file = output / "phone-ready"
+        credentials = {**credentials, "OPENMATES_WATCH_PAIRED_PHONE_READY": str(ready_file)}
     if any("\n" in value or "\r" in value for value in credentials.values()):
-        raise ValueError("Invalid personal benchmark credential format")
-    with os.fdopen(os.open(credential_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
-        handle.writelines(f"{key}={value}\n" for key, value in credentials.items())
-    try:
-        with (output / "private-xcode.log").open("w") as log:
-            return subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, check=False).returncode
-    finally:
-        collect_app_samples(output / "private-samples")
-        credential_file.unlink()
+        raise ValueError("Invalid private Apple test credential format")
+    samples = output / "private-samples"
+    with ExitStack() as logs:
+        if capture_voice_diagnostics:
+            logs.enter_context(capture_private_voice_log(command, samples))
+        if watch_command is not None:
+            for test_command, file in ((command, "phone-pair.log"), (watch_command, "watch-pair.log")):
+                destination = test_command[test_command.index("-destination") + 1]
+                simulator = destination.split(",id=", 1)[1]
+                logs.enter_context(capture_simulator_app_log(simulator, "watch_pair_login", samples / file))
+        with os.fdopen(os.open(credential_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
+            handle.writelines(f"{key}={value}\n" for key, value in credentials.items())
+        try:
+            with (output / "private-xcode.log").open("w") as log:
+                if watch_command is not None:
+                    return run_paired_watch_tests(root, command, watch_command, output, ready_file, log)
+                return subprocess.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT, check=False).returncode
+        finally:
+            credential_file.unlink()
+            collect_app_samples(samples)
+
+
+def run_paired_watch_tests(root: Path, phone_command: list[str], watch_command: list[str],
+                           output: Path, ready_file: Path, phone_log) -> int:
+    """Keep the phone approval test active while starting the Watch receiver."""
+    print("Paired Watch proof: starting iPhone sign-in and sync", flush=True)
+    with subprocess.Popen(phone_command, cwd=root, stdout=phone_log, stderr=subprocess.STDOUT) as phone:
+        try:
+            # This clock starts before XCTest launches. Hosted runners can spend
+            # over a minute on launch and then another two on sign-in and sync.
+            deadline = time.monotonic() + 330
+            while not ready_file.is_file():
+                phone_status = phone.poll()
+                if phone_status is not None:
+                    print(f"Paired Watch proof: iPhone exited before sync (status {phone_status})", flush=True)
+                    phone_log.write("\nPhone did not reach authenticated dev sync before Watch launch.\n")
+                    return 1
+                if time.monotonic() >= deadline:
+                    print("Paired Watch proof: timed out waiting for iPhone sync", flush=True)
+                    phone_log.write("\nPhone did not reach authenticated dev sync before Watch launch.\n")
+                    return 1
+                time.sleep(1)
+            print("Paired Watch proof: iPhone synced, starting Watch test", flush=True)
+            with (output / "watch" / "private-xcode.log").open("w") as watch_log:
+                watch = subprocess.run(watch_command, cwd=root, stdout=watch_log, stderr=subprocess.STDOUT,
+                                       timeout=420, check=False)
+            print(f"Paired Watch proof: Watch XCTest exited with status {watch.returncode}", flush=True)
+            phone_status = phone.wait(timeout=150)
+            print(f"Paired Watch proof: iPhone XCTest exited with status {phone_status}", flush=True)
+            return phone_status or watch.returncode
+        finally:
+            if phone.poll() is None:
+                phone.terminate()
+                try:
+                    phone.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    phone.kill()
+
+
+def run_private_paired_apple_lane(root: Path, out: Path, results: list[dict], credentials: dict[str, str]) -> None:
+    phone, watch = paired_watch_devices()
+    phone_plan = xcode_plan("apple-ui", out, [LIVE_DEV_WATCH_PHONE_SPEC],
+                            destination_override=f"platform=iOS Simulator,id={phone}")
+    watch_out = out / "watch"
+    watch_plan = xcode_plan("apple-ui", watch_out, [LIVE_DEV_WATCH_SPEC],
+                            destination_override=f"platform=watchOS Simulator,id={watch}")
+    for destination in (phone, watch):
+        subprocess.run(["xcrun", "simctl", "bootstatus", destination, "-b"],
+                       check=True, timeout=PINNED_SIMULATOR_BOOT_TIMEOUT)
+    if execute(root, out, results, "apple-ui", [LIVE_DEV_WATCH_PHONE_SPEC], phone_plan[:-1], False, {}):
+        return
+    # The phone build already generated the shared design tokens and link inputs.
+    if execute(root, out, results, "apple-ui", [LIVE_DEV_WATCH_SPEC], watch_plan[2:-1], False, {}):
+        return
+    for device, plan, bundle in (
+        (phone, phone_plan, "org.openmates.app"), (watch, watch_plan, "org.openmates.app.watch"),
+    ):
+        app = paired_test_app(plan[-1][1], bundle)
+        subprocess.run(["xcrun", "simctl", "install", device, str(app)], check=True, timeout=120)
+    started = time.monotonic()
+    code = run_private_apple_test(root, phone_plan[-1][1], out, credentials, watch_command=watch_plan[-1][1])
+    results.append({
+        "suite": "apple-ui:private paired simulators", "target": LIVE_DEV_WATCH_SPEC,
+        "command": "xcodebuild test-without-building", "exit_code": code,
+        "seconds": round(time.monotonic() - started, 1), "diagnostics": 0, "failures": [],
+    })
 
 
 def collect_app_samples(folder: Path, home: Path | None = None, temp_glob: str = APP_SAMPLE_TEMP_GLOB) -> None:
@@ -621,28 +854,70 @@ def restore_shared_products(root: Path, out: Path, mode: str, specs: list[str], 
     return built[0], f"tests the products built for {manifest['source_commit']} by the round's first job"
 
 
+SERVER_TALKING_SPECS = (LIVE_GUEST_SEND_SPEC,)
+NO_CI_BACKEND_SKIP = "needs an isolated CI backend (CI_APPLE_BACKEND_DOMAIN); ordinary Apple lanes never use dev"
+
+
+def split_server_specs(specs: list[str], private: bool, backend: str) -> tuple[list[str], list[str]]:
+    """Specs to run and specs skipped because no isolated CI backend is configured."""
+    if private or backend:
+        return specs, []
+    return ([s for s in specs if s not in SERVER_TALKING_SPECS],
+            [s for s in specs if s in SERVER_TALKING_SPECS])
+
+
 def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     specs = validate_specs(mode, specs)
     benchmark = os.environ.get("CI_APPLE_PRIVATE_STARTUP") == "1"
-    credentials = {key: os.environ.pop(key, "") for key in PERSONAL_CREDENTIAL_KEYS}
+    live_dev = os.environ.get("CI_APPLE_PRIVATE_DEV_VOICE") == "1"
+    paired = os.environ.get("CI_APPLE_PRIVATE_DEV_WATCH") == "1"
+    personal = {key: os.environ.pop(key, "") for key in PERSONAL_CREDENTIAL_KEYS}
+    dev = {key: os.environ.pop(key, "") for key in DEV_CREDENTIAL_KEYS}
+    if live_dev and (benchmark or paired or mode != "apple-ui" or specs != [LIVE_DEV_VOICE_SPEC]):
+        raise ValueError("Private Apple dev voice requires its exact iPhone selector")
+    if LIVE_DEV_VOICE_SPEC in specs and not live_dev:
+        raise ValueError("The signed-in voice selector requires private dev evidence")
+    if paired and (benchmark or mode != "apple-ui" or specs != [LIVE_DEV_WATCH_SPEC]):
+        raise ValueError("Private Apple dev Watch pairing requires its exact Watch selector")
+    if not {LIVE_DEV_WATCH_PHONE_SPEC, LIVE_DEV_WATCH_SPEC}.isdisjoint(specs) and not paired:
+        raise ValueError("Live pairing requires private paired-simulator evidence")
+    credentials = personal if benchmark else dev if live_dev or paired else {}
     benchmark_platform = startup_benchmark_platform(specs)
     if benchmark and (mode != "apple-ui" or benchmark_platform is None):
         raise ValueError("Private Apple startup runs require both exact benchmark selectors for one platform")
     if benchmark_platform == "macOS" and not benchmark:
         raise ValueError("The macOS startup benchmark requires private evidence")
-    if benchmark and not all(credentials.values()):
-        raise ValueError("The private Apple startup lane requires repository test credentials")
+    private = benchmark or live_dev or paired
+    if private and not all(credentials.values()):
+        raise ValueError("The private Apple lane requires repository test credentials")
 
+    backend = os.environ.get("CI_APPLE_BACKEND_DOMAIN", "")
+    if backend:
+        os.environ["TEST_RUNNER_OPENMATES_SERVER_DOMAIN"] = backend
+    specs, skipped_specs = split_server_specs(specs, private, backend)
     out = root / "test-results" / mode
     out.mkdir(parents=True, exist_ok=True)
+    for spec in skipped_specs:
+        print(f"::notice title=skipped::{spec}: {NO_CI_BACKEND_SKIP}", flush=True)
+        results.append({
+            "suite": f"{mode}:server-talking spec", "target": spec, "command": "skipped",
+            "exit_code": 0, "seconds": 0, "skipped": NO_CI_BACKEND_SKIP, "diagnostics": 0, "failures": [],
+        })
+    if not specs:
+        return
     os.environ["RUST_CI_RESULTS"] = str(out / "rows")
     phase = os.environ.get("CI_APPLE_PHASE", "")
     shared_in = os.environ.get("CI_APPLE_PRODUCTS_IN", "")
     shared_out = os.environ.get("CI_APPLE_PRODUCTS_OUT", "")
     if phase not in ("", "build", "test") or (phase and mode not in XCODE_MODES):
         raise ValueError("CI_APPLE_PHASE must be build or test, and only for an Xcode lane")
-    if (shared_in or shared_out) and (benchmark or mode == "apple-core" or (shared_in and mode not in SHARE_MODES)):
+    if (shared_in or shared_out) and (private or mode == "apple-core" or (shared_in and mode not in SHARE_MODES)):
         raise ValueError("Shared build products are only for ordinary Xcode lanes")
+    if paired:
+        if phase:
+            raise ValueError("Private paired simulators must build and test in one job")
+        run_private_paired_apple_lane(root, out, results, credentials)
+        return
     xctestrun = None
     if shared_in and phase != "test":
         started = time.monotonic()
@@ -656,18 +931,26 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     if mode == "apple-core":
         plan = core_plan(root, out)
     else:
-        plan = xcode_plan(mode, out, specs, benchmark=benchmark, xctestrun=xctestrun)
+        destination = None
+        if live_dev:
+            inventory = json.loads(subprocess.check_output(
+                ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
+            ))
+            phone = pick_simulator(inventory, "iOS", SIMULATOR)
+            if phone is None:
+                raise ValueError(f"No supported iPhone simulator ({SIMULATOR})")
+            destination = f"platform=iOS Simulator,id={phone}"
+        plan = xcode_plan(mode, out, specs, benchmark=benchmark, xctestrun=xctestrun,
+                          destination_override=destination)
     if phase:
         # The producer's two phases: the build (generated inputs and the build step), and
         # after the workflow uploaded the products, the rest of the same plan.
         cut = next(i for i, step in enumerate(plan) if step[0] == BUILD_STEP) + 1
         state = out / PHASE_STATE
         if phase == "build":
-            stopped = execute(root, out, results, mode, specs, plan[:cut], benchmark, credentials)
+            stopped = execute(root, out, results, mode, specs, plan[:cut], private, credentials)
             state.write_text(json.dumps({"results": results, "stopped": stopped}))
             if not stopped and results and results[-1]["exit_code"] == 0 and shared_out:
-                import subprocess
-
                 try:
                     pack_shared_products(root, out, mode, specs, Path(shared_out))
                 except (OSError, subprocess.CalledProcessError) as exc:
@@ -680,14 +963,14 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
         if saved.get("error"):
             raise ValueError(saved["error"])
         if not saved["stopped"]:
-            execute(root, out, results, mode, specs, plan[cut:], benchmark, credentials)
+            execute(root, out, results, mode, specs, plan[cut:], private, credentials)
         return
-    execute(root, out, results, mode, specs, plan, benchmark, credentials)
+    execute(root, out, results, mode, specs, plan, private, credentials)
 
 
 def execute(
     root: Path, out: Path, results: list[dict], mode: str, specs: list[str],
-    plan: list[Step], benchmark: bool, credentials: dict[str, str],
+    plan: list[Step], private: bool, credentials: dict[str, str],
 ) -> bool:
     """Run the steps in order, appending result rows; True when a failure ended the lane."""
     import ci_rust_checks as checks
@@ -703,11 +986,13 @@ def execute(
                 }
             )
             continue
-        if benchmark and command[:2] == ["xcodebuild", "test-without-building"]:
+        if private and command[:2] == ["xcodebuild", "test-without-building"]:
             started = time.monotonic()
-            code = run_private_benchmark(root, command, out, credentials)
+            code = run_private_apple_test(
+                root, command, out, credentials, capture_voice_diagnostics=specs == [LIVE_DEV_VOICE_SPEC],
+            )
             results.append({
-                "suite": f"{mode}:private startup", "target": specs[0],
+                "suite": f"{mode}:private Apple test", "target": specs[0],
                 "command": "xcodebuild test-without-building", "exit_code": code,
                 "seconds": round(time.monotonic() - started, 1), "diagnostics": 0, "failures": [],
             })
@@ -780,7 +1065,7 @@ def main() -> None:
         "coverage_scope": "full-spec",
         "artifact_shared_dev_rejected": False,
         "proof_dimensions": None,
-        "proof_profile": "",
+        "proof_profile": os.environ.get("CI_APPLE_PROOF_PROFILE", ""),
         "results": results,
         "error": error,
         "success": bool(results)

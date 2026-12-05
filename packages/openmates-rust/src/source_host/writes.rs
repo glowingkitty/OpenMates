@@ -412,7 +412,8 @@ fn write_temp(
         &parent.fd,
         name,
         OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::from_raw_mode(mode),
+        // Darwin uses a narrower mode_t. Only permission bits reach this call.
+        Mode::from_raw_mode(mode as rustix::fs::RawMode),
     )
     .map_err(|e| HostError::failed(format!("Temporary write failed: {e}")))?;
     let mut file = std::fs::File::from(fd);

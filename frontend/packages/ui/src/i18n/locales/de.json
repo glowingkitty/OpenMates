@@ -7825,6 +7825,18 @@
     },
     "live_private_copy_download": {
       "text": "Private Kopie herunterladen"
+    },
+    "project_preview_pending": {
+      "text": "Projektänderung wird gespeichert…"
+    },
+    "project_preview_superseded": {
+      "text": "Die Datei hat sich während der Bearbeitung geändert. Prüfe die aktuelle Version und versuche es erneut."
+    },
+    "project_preview_failed": {
+      "text": "Die Projektänderung konnte nicht gespeichert werden. Versuche die Bearbeitung erneut."
+    },
+    "project_preview_unconfirmed": {
+      "text": "Das Speichern konnte nicht bestätigt werden. Prüfe den Dateiverlauf, bevor du es erneut versuchst."
     }
   },
   "embeds": {
@@ -8313,6 +8325,9 @@
     },
     "code_snippet": {
       "text": "Code-Ausschnitt"
+    },
+    "open_in_project": {
+      "text": "Im Projekt öffnen"
     },
     "code_line_singular": {
       "text": "Zeile"
@@ -9791,6 +9806,21 @@
         "empty": {
           "text": "Keine Dateiverweise gefunden"
         },
+        "no_matches": {
+          "text": "0 Treffer"
+        },
+        "reconnect_and_retry": {
+          "text": "Verbinde den Projektcomputer erneut und versuche es noch einmal."
+        },
+        "verify_path": {
+          "text": "Prüfe den Dateipfad unter Dateien und versuche es noch einmal."
+        },
+        "retry_revision": {
+          "text": "Öffne die aktuelle Version und versuche es noch einmal."
+        },
+        "load_media": {
+          "text": "Bitte darum, diese Datei zu laden, und versuche es erneut."
+        },
         "opening": {
           "text": "Originaldatei wird geöffnet…"
         },
@@ -9812,8 +9842,29 @@
         "query_only": {
           "text": "„{query}“"
         },
+        "match_one": {
+          "text": "1 Treffer"
+        },
+        "matches": {
+          "text": "{count} Treffer"
+        },
+        "matches_at_least": {
+          "text": "Mindestens {count} Treffer"
+        },
         "files_fallback": {
           "text": "Dateien"
+        },
+        "location_page": {
+          "text": "Seite {value}"
+        },
+        "location_paragraph": {
+          "text": "Absatz {value}"
+        },
+        "location_slide": {
+          "text": "Folie {value}"
+        },
+        "location_cell": {
+          "text": "Zelle {value}"
         }
       },
       "progress": {
@@ -9846,6 +9897,17 @@
         },
         "conflict": {
           "text": "Projektdatei geändert; wird erneut geprüft…"
+        }
+      },
+      "folder_card": {
+        "files": {
+          "text": "{count} Dateien"
+        },
+        "state_new": {
+          "text": "neu"
+        },
+        "state_changed": {
+          "text": "geändert"
         }
       }
     },
@@ -10743,6 +10805,15 @@
           "border_added": {
             "text": "Rand von {mm} mm zum Aufnähen hinzugefügt"
           },
+          "applique_added": {
+            "text": "Applikation: eine Fixierlinie, ein Halt, dann {mm} mm Satinkante. Innerhalb der Kontur wird nichts gestickt"
+          },
+          "applique_trim": {
+            "text": "Beim Halt Rahmen abnehmen, den Stoff höchstens {mm} mm außerhalb des Fixierstichs abschneiden und den Rahmen wieder einspannen"
+          },
+          "applique_prepare": {
+            "text": "Vor dem Sticken den Stoff flach über die ganze Kontur auf das Stickvlies legen und mit Klebeband oder Sprühkleber fixieren"
+          },
           "sized_to_hoop": {
             "text": "Größe an den Rahmen angepasst"
           },
@@ -10776,6 +10847,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Enthält noch mehr als 12 Garnfarben; das Ergebnis lässt sich dort evtl. nicht sauber sticken"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Fixierstich"
+          },
+          "satin_edge": {
+            "text": "Satinkante"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Behalte es als Applikation mit {width} mm Satinkante."
         }
       }
     },
@@ -15151,7 +15233,7 @@
               "text": "TypeSafe Jev (USA)"
             },
             "description": {
-              "text": "OpenMates sendet begrenzte Entscheidungsanfragen überwiegend direkt an TypeSafe Jev auf in den USA betriebenen Diensten. Jev erhält begrenzte Ausschnitte des jüngsten Chatverlaufs und Metadaten zu möglichen Optionen, um interne Entscheidungen zu Routing, Modellstufe, Skills, Fokusmodi, Sprache und Sicherheit zu treffen. Außerdem prüft Jev externe Texte auf Prompt-Injection. Beim Diktieren im Texteingabefeld prüft TypeSafe kurze Transkriptabschnitte auf Korrekturbedarf. TypeSafe erhält den Rohtext, der personenbezogene Daten enthalten kann, und die erkannte Sprache, sofern verfügbar. Die Audiodaten und OpenMates-Nutzerkennungen werden dabei nicht übermittelt. Diese Prüfung läuft direkt über TypeSafe. Für die optionale Relevanzsortierung öffentlicher Suchergebnisse erhält es die angegebenen Relevanzkriterien, Suchparameter und minimierte Daten möglicher Treffer. Für den optionalen visuellen Produktvergleich erhält TypeSafe nur dann Bilder, wenn Referenzbilder angegeben werden: bis zu drei autorisierte, von Nutzern hochgeladene oder vom Assistenten erzeugte Referenzbilder sowie eine begrenzte Auswahl öffentlicher Produktfotos. Die Bilder werden auf höchstens 336 Pixel in der längsten Abmessung verkleinert und ohne Metadaten in JPEG umgewandelt; sichtbare Bildinhalte können weiterhin personenbezogene Daten enthalten. Diese internen Entscheidungsanfragen enthalten keine OpenMates-Nutzerkennungen. Jev gibt typisierte Entscheidungen statt erzeugter Chattexte zurück. Wenn du ai.decide aufrufst, erhält TypeSafe den von dir übergebenen Zustand, die Anweisungen, Kriterien und gegebenenfalls direkt mitgesendete PNG-/JPEG-Bildinhalte; übergib nur die für die Entscheidung nötigen Angaben. Rohe API-Eingaben und Bildbytes werden nicht durch die Platzhalterersetzung getippter Nachrichten geschützt. OpenMates legt für diese direkten Entscheidungen keinen gespeicherten Chat, kein Embed und keinen gespeicherten Upload an. Die vorübergehende Verarbeitung durch OpenMates garantiert jedoch keine speicherfreie Verarbeitung bei TypeSafe. OpenRouter wird nur für reine Textanfragen als Ausweichanbieter verwendet, wenn direkte Zugangsdaten fehlen oder Authentifizierungs-, Transport- oder vorübergehende Dienstfehler auftreten; es erhält dieselben minimierten Entscheidungseingaben und leitet sie an TypeSafe Jev weiter. Bildanfragen verwenden ausschließlich die direkte TypeSafe-Verbindung und werden niemals ersatzweise über OpenRouter geleitet."
+              "text": "OpenMates sendet begrenzte Entscheidungsanfragen überwiegend direkt an TypeSafe Jev auf in den USA betriebenen Diensten. Jev erhält begrenzte Ausschnitte des jüngsten Chatverlaufs und Metadaten zu möglichen Optionen, um interne Entscheidungen zu Routing, Modellstufe, Skills, Fokusmodi, Sprache und Sicherheit zu treffen. Außerdem prüft Jev externe Texte und ausgewählte importierte Chatnachrichten auf Prompt-Injection. Für Sicherheitsprüfungen kann Jev angeforderte Sprechtexte und Stimmeinstellungen, Texte zu Bild- oder Videoanfragen mit namentlich genannten Personen, vorbereitete Referenzbilder oder erzeugte Bilder mit den zugehörigen Eingaben sowie Quellenlinks und zugehörigen Antworttext erhalten. Beim Diktieren im Texteingabefeld prüft TypeSafe kurze Transkriptabschnitte auf Korrekturbedarf. TypeSafe erhält den Rohtext, der personenbezogene Daten enthalten kann, und die erkannte Sprache, sofern verfügbar. Die Audiodaten und OpenMates-Nutzerkennungen werden dabei nicht übermittelt. Diese Prüfung läuft direkt über TypeSafe. Für die optionale Relevanzsortierung öffentlicher Suchergebnisse erhält es die angegebenen Relevanzkriterien, Suchparameter und minimierte Daten möglicher Treffer. Für den optionalen visuellen Produktvergleich erhält TypeSafe nur dann Bilder, wenn Referenzbilder angegeben werden: bis zu drei autorisierte, von Nutzern hochgeladene oder vom Assistenten erzeugte Referenzbilder sowie eine begrenzte Auswahl öffentlicher Produktfotos. Die Bilder werden auf höchstens 336 Pixel in der längsten Abmessung verkleinert und ohne Metadaten in JPEG umgewandelt; sichtbare Bildinhalte können weiterhin personenbezogene Daten enthalten. Diese internen Entscheidungsanfragen enthalten keine OpenMates-Nutzerkennungen. Jev gibt typisierte Entscheidungen statt erzeugter Chattexte zurück. Wenn du ai.decide aufrufst, erhält TypeSafe den von dir übergebenen Zustand, die Anweisungen, Kriterien und gegebenenfalls direkt mitgesendete PNG-/JPEG-Bildinhalte; übergib nur die für die Entscheidung nötigen Angaben. Rohe API-Eingaben und Bildbytes werden nicht durch die Platzhalterersetzung getippter Nachrichten geschützt. OpenMates legt für diese direkten Entscheidungen keinen gespeicherten Chat, kein Embed und keinen gespeicherten Upload an. Die vorübergehende Verarbeitung durch OpenMates garantiert jedoch keine speicherfreie Verarbeitung bei TypeSafe. OpenRouter wird nur für reine Textanfragen als Ausweichanbieter verwendet, wenn direkte Zugangsdaten fehlen oder Authentifizierungs-, Transport- oder vorübergehende Dienstfehler auftreten; es erhält dieselben minimierten Entscheidungseingaben und leitet sie an TypeSafe Jev weiter. Bildanfragen verwenden ausschließlich die direkte TypeSafe-Verbindung und werden niemals ersatzweise über OpenRouter geleitet."
             },
             "data_handling": {
               "text": "TypeSafe erklärt, eingereichte Inhalte nicht zum Training oder zur Feinabstimmung von Modellen zu verwenden. Die [Verarbeitungsbedingungen]({data_processing_url}) richten die Aufbewahrung nach dem Verarbeitungszweck und geltendem Recht aus, ohne eine feste maximale Aufbewahrungsfrist zu nennen. [Zero Data Retention]({legal_url}) wird Unternehmenskunden gesondert angeboten; OpenMates garantiert auf dem regulären TypeSafe-Weg keine Verarbeitung ohne anschließende Aufbewahrung. Ein Ausschluss des Modelltrainings bedeutet nicht, dass die Daten sofort gelöscht werden."
@@ -15191,10 +15273,10 @@
           },
           "groq": {
             "heading": {
-              "text": "Groq (USA, Inhaltsbereinigung)"
+              "text": "Groq (USA)"
             },
             "description": {
-              "text": "Groq wird serverseitig verwendet, um externe Inhalte (Suchergebnisse und gescrapte Webseiten) zu bereinigen, bevor sie in KI-Antworten aufgenommen werden. Groq sieht die externen Inhalte, die wir in deinem Namen abgerufen haben, nicht deine Chat-Nachrichten, und erfährt nie, welcher Nutzer welchen Inhalt angefordert hat."
+              "text": "Wenn der primäre Anbieter nicht verfügbar ist, kann Groq Lernfragen und verwandte Themen für die Wikipedia-Ansicht erstellen. Groq erhält den ausgewählten öffentlichen Artikeltext, die Sprache und den Titel ohne OpenMates-Benutzerkennungen."
             }
           },
           "alibaba": {
@@ -15254,6 +15336,14 @@
             },
             "description": {
               "text": "Die Gemini-API von Google verarbeitet geeignete Chatnachrichten, wenn die normale KI-Auswahl ein Gemini-Modell bestimmt, einschließlich gewöhnlicher Textbeiträge aus Sprachanrufen. Auf dem Gemini-Korrekturweg für Audioaufnahmen korrigiert Gemini Mistral-Rohtranskripte und erstellt Titel. Gemini kann außerdem Prompts, Referenzbilder, Screenshots oder erzeugten Code für die Bilderzeugung oder -bearbeitung, die Gemini-Omni-Videoerzeugung und die Umwandlung von Screenshots in HTML verarbeiten. Rohtranskripte von Aufnahmen erhalten nicht die Platzhalterersetzung für eingetippte Nachrichten. Laut den Bedingungen für die kostenpflichtige Gemini-API von Google werden Prompts und Ausgaben nicht zur Verbesserung seiner Produkte verwendet; die aktuelle Dokumentation zur Missbrauchsüberwachung gibt jedoch an, dass protokollierte Prompts, Kontext und Ausgaben 55 Tage aufbewahrt werden können."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Nur wenn du ein Hetzner-EU-Modell wählst, erhält die Hetzner Online GmbH (Deutschland) den für die Antwort nötigen Chatkontext sowie Werkzeugdefinitionen und -ergebnisse. Laut Hetzner laufen die Modelle auf eigener Infrastruktur, die Verarbeitung findet ausschließlich in der EU statt, und Anfrage- und Antwortinhalte werden weder gespeichert noch zum Training verwendet. Technische Metadaten wie IP-Adresse, Modell und Tokenzahlen werden gespeichert. Andere Verarbeitungsschritte wie Anfragesteuerung und Sicherheitsprüfungen nutzen weiterhin die in dieser Erklärung genannten Anbieter."
             }
           },
           "inception": {
@@ -15817,10 +15907,10 @@
       },
       "groq": {
         "heading": {
-          "text": "3.12 Groq (Externe Datenverarbeitung)"
+          "text": "3.12 Groq"
         },
         "description": {
-          "text": "Wir verwenden Groq (US-Unternehmen) für die Verarbeitung von LLM-Anfragen, wenn Sie Funktionen verwenden, die externe Daten abrufen, wie z. B. Suchergebnisse von Brave oder Website-Inhalte von ExampleReader. Groq sieht und verarbeitet den tatsächlichen Inhalt von Suchergebnissen und gescrapten Webseiten, um sie zu bereinigen, bevor sie in Ihre Chat-Antworten aufgenommen werden. Alle Daten werden ohne Benutzerkennungen geteilt - Groq weiß nicht, welcher spezifische Benutzer die Verarbeitung jedes Inhaltsstücks angefordert hat. Diese Datenweitergabe erfolgt nur, wenn Sie Funktionen verwenden, die externe Daten abrufen und dieser Inhalt verarbeitet werden muss."
+          "text": "Wenn der primäre Anbieter nicht verfügbar ist, kann Groq Lernfragen und verwandte Themen für die Wikipedia-Ansicht erstellen. Groq erhält den ausgewählten öffentlichen Artikeltext, die Sprache und den Titel ohne OpenMates-Benutzerkennungen."
         },
         "privacy_policy_link": {
           "text": "Groq Datenschutzerklärung"
@@ -17247,7 +17337,7 @@
       "text": "Von der App bereitgestellt"
     },
     "sources_help": {
-      "text": "Öffentliche Erinnerungen werden von Apps bereitgestellt und bei Bedarf automatisch geladen. Private Erinnerungen sind verschlüsselt. Persönliche Erinnerungen teilst du mit deiner Zustimmung oder durch eine ausdrückliche Erwähnung; Projekt-Erinnerungen werden mit aktivem Projektzugriff geladen."
+      "text": "Öffentliche Erinnerungen werden von Apps bereitgestellt und bei Bedarf automatisch geladen. Private Erinnerungen sind verschlüsselt. Persönliche Erinnerungen werden standardmäßig bei Bedarf automatisch einbezogen. Das kannst du für jede Erinnerung ändern. Projekt-Erinnerungen werden mit aktivem Projektzugriff geladen."
     },
     "visibility_public": {
       "text": "Öffentlich"
@@ -17379,22 +17469,22 @@
       "text": "Öffentlich · Von der App bereitgestellt · Schreibgeschützt · Wird bei Bedarf automatisch geladen"
     },
     "load_mode": {
-      "text": "Lademodus"
+      "text": "Wann diese Erinnerung einbezogen wird"
     },
     "load_mode_auto_include": {
       "text": "Automatisch einbeziehen"
     },
     "load_mode_ask_first": {
-      "text": "Erst fragen"
+      "text": "Immer fragen"
     },
     "load_mode_mention_only": {
-      "text": "Nur bei Erwähnung"
+      "text": "Nur wenn ich sie erwähne"
     },
     "when_to_use_optional": {
       "text": "Wann anwenden (optional)"
     },
     "when_to_use_hint": {
-      "text": "Leer lassen, damit diese Erinnerung immer berücksichtigt wird. Titel und Anwendungsbereich sind für KI-Verarbeitungsstufen bei den Modi Automatisch einbeziehen und Erst fragen sichtbar."
+      "text": "Leer lassen, damit diese Erinnerung immer berücksichtigt wird. Bei „Automatisch einbeziehen“ und „Immer fragen“ sieht die KI den Titel und den Anwendungsbereich. Bei „Nur wenn ich sie erwähne“ bleibt die Erinnerung bis zu deiner Erwähnung verborgen."
     },
     "valid_from": {
       "text": "Startdatum (optional)"
@@ -18078,6 +18168,30 @@
     "workspace_entry_range": {
       "text": "{start}–{end} von {total} Einträgen"
     },
+    "location_cloud": {
+      "text": "Cloud"
+    },
+    "location_machine": {
+      "text": "Auf deinem Computer"
+    },
+    "creating_in_cloud": {
+      "text": "Wird in der Cloud erstellt"
+    },
+    "choose_creation_location": {
+      "text": "Wo soll {name} erstellt werden?"
+    },
+    "create_at_location_now": {
+      "text": "Jetzt erstellen"
+    },
+    "creation_location_countdown": {
+      "text": "Wird in {seconds} s erstellt"
+    },
+    "creating_on_machine": {
+      "text": "Wird auf {machine} erstellt"
+    },
+    "created_in_cloud": {
+      "text": "Projekt in der Cloud erstellt"
+    },
     "home": {
       "suggestion_1": {
         "text": "Küchenrenovierung"
@@ -18111,6 +18225,15 @@
     },
     "heading_focus_update": {
       "text": "Aktualisierung eines Projekt-Fokus empfohlen"
+    },
+    "review_focus": {
+      "text": "Fokusmodus prüfen"
+    },
+    "save_focus": {
+      "text": "Fokusmodus speichern"
+    },
+    "save_focus_update": {
+      "text": "Fokusmodus aktualisieren"
     },
     "focus_create_title": {
       "text": "Neuer Fokus für dieses Projekt"
@@ -26544,7 +26667,7 @@
       "text": "Kostenlos testen"
     },
     "version_title": {
-      "text": "v0.35"
+      "text": "v0.36"
     },
     "domain_not_allowed": {
       "text": "E-Mail-Domain nicht erlaubt."

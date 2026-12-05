@@ -75,15 +75,11 @@ def upload(path: Path, key: str, container: str = media.DEFAULT_CONTAINER, conte
         raise RuntimeError(f"video too large ({len(content)} bytes)")
     request = {
         "bucket": BUCKET, "dev_bucket": BUCKET, "key": key,
-        "container_path": media.container_path_for(path, key),
         "content_type": content_type, "media_kind": media.media_kind(content_type),
-        "sha256": hashlib.sha256(content).hexdigest(),
+        "sha256": hashlib.sha256(content).hexdigest(), "size": len(content),
         "lifecycle_days": LIFECYCLE_DAYS, "expires_in": LINK_SECONDS,
     }
-    try:
-        return media.upload_via_api_container(source=path, container=container, request=request)
-    finally:
-        media.run_command(["docker", "exec", container, "rm", "-f", str(request["container_path"])])
+    return media.upload_via_api_container(source=path, container=container, request=request)
 
 
 def moment(url: str, seconds: object) -> str:

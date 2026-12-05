@@ -153,10 +153,12 @@ def _run_docker_cleanup(tmp_path, used_percent, free_gib=100):
     binaries.mkdir()
     calls = tmp_path / "docker-calls.jsonl"
     stubs = {
-        "python3": "import sys\nraise SystemExit(3 if 'configured-check' in sys.argv else 0)\n",
+        "python3": ("import sys\n"
+                    "if any('CLEANUP_TARGET_FREE' in arg for arg in sys.argv): print(45 * 1024**3)\n"
+                    "raise SystemExit(3 if 'configured-check' in sys.argv else 0)\n"),
         "docker": f"import sys,json\nwith open({str(calls)!r},'a') as f: f.write(json.dumps(sys.argv[1:])+'\\n')\n",
         "df": ("import sys\n"
-               f"available = {free_gib} if '-B1G' in sys.argv else {100 - used_percent}\n"
+               f"available = {int(free_gib * 1024**3)} if '-B1' in sys.argv else {100 - used_percent}\n"
                "print('Filesystem 1024-blocks Used Available Capacity Mounted on')\n"
                f"print('fixture 100 {used_percent}', available, '{used_percent}% /')\n"),
     }
@@ -184,11 +186,14 @@ def test_pressure_cleanup_reclaims_aged_dangling_and_unused_images(tmp_path):
 
 
 def test_below_cleanup_target_all_unused_build_cache_goes(tmp_path):
-    """Under 40 GiB free the image budget no longer shields build cache (TASK-5181)."""
-    commands = _run_docker_cleanup(tmp_path, 96, free_gib=12)
+    """Emergency behavior starts below the shared 45 GiB cleanup target."""
+    commands = _run_docker_cleanup(tmp_path, 84, free_gib=44.5)
     builder = [command for command in commands if command[:2] == ["builder", "prune"]]
     assert builder == [["builder", "prune", "-a", "-f", "--keep-storage", "0MB"]]
-    assert ["image", "prune", "-a", "-f", "--filter", "until=24h"] in commands
+    assert ["image", "prune", "-f", "--filter", "until=10m"] in commands
+    # Unused images only keep 2 h below the target: each dev deploy adds ~5.7 GB (TASK-6543).
+    assert ["image", "prune", "-a", "-f", "--filter", "until=2h"] in commands
+    assert ["image", "prune", "-a", "-f", "--filter", "until=24h"] not in commands
     assert not any(command[0] in {"volume", "container", "network"} for command in commands)
 
 

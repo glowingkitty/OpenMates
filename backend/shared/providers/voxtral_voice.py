@@ -19,7 +19,9 @@ from backend.shared.providers.voice_websocket_proxy import isolated_voice_websoc
 
 VOXTRAL_VOICE_URL = "wss://api.mistral.ai/v1/audio/transcriptions/realtime"
 VOXTRAL_VOICE_MODEL = "voxtral-mini-transcribe-realtime-3-0"
-STREAMING_DELAY_MS = 240
+STREAMING_DELAY_MS = 480
+# Allow trailing words after local silence, with time for the provider response.
+LOCAL_TRANSCRIPT_GRACE_SECONDS = STREAMING_DELAY_MS / 1000 + 0.11
 # A new speech window can begin while the previous stream drains its last words.
 MAX_CONCURRENT_WINDOWS = 3
 STREAM_ACK_TIMEOUT = 4.0

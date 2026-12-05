@@ -1,5 +1,6 @@
 """Hosted Project sandbox service, key relay and reaper against a fake E2B and a fake daemon."""
 import asyncio
+import hashlib
 import json
 import logging
 import time
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from dataclasses import replace
 
 from backend.core.api.app.routes.handlers.websocket_handlers import project_sandbox_key_grant_handler as handler
 from backend.core.api.app.services import project_sandbox_service as svc
@@ -40,6 +42,10 @@ class FakePubSub:
 class FakeRedis:
     def __init__(self, store, device_answer=None):
         self.store, self.subscribers, self.published, self.device_answer = store, [], [], device_answer
+        self.startup_locks = {}
+
+    def lock(self, name, **kwargs):
+        return self.startup_locks.setdefault(name, asyncio.Lock())
 
     def pubsub(self):
         return FakePubSub(self)
@@ -84,27 +90,43 @@ class FakeCache:
 
 class FakeProject:
     async def list_items(self, project_id, user_id, team_id=None):
-        return [{"project_item_id": "i1"}]
+        return [{"project_item_id": f"i{index}", "item_type": "embed",
+                 "target_id_hash": hashlib.sha256(f"e{index}".encode()).hexdigest()} for index in (1, 2)]
 
 
 @pytest.fixture
 def world(monkeypatch):
-    state = SimpleNamespace(created=0, killed=[], calls=[], has_key=False, running={}, charges=[])
+    state = SimpleNamespace(created=0, killed=[], calls=[], has_key=False, hydrated=None, scoped=False,
+                            running={}, charges=[], checkpoint_format=None)
 
     def daemon(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = json.loads(request.content) if request.content else None
         state.calls.append((path, body))
         if path == "/v1/hello":
-            return httpx.Response(200, json={"sandbox_public_key": "pk", "has_key": state.has_key})
+            return httpx.Response(200, json={"sandbox_public_key": "pk", "has_key": state.has_key, "hydrated": state.hydrated})
+        if path == "/v1/checkpoint":
+            return httpx.Response(200, json={"ciphertext": "YWFh" * 22})
+        if path == "/v1/restore-manifest":
+            return httpx.Response(200, json={"embed_ids": ["e1", "e2"], "loaded_versions": {"e1": 1, "e2": 1}})
+        if path in {"/v1/restore", "/v1/restore-heads"}:
+            return httpx.Response(200, json={"ok": True})
         if path == "/v1/key":
             state.has_key = True
             return httpx.Response(200, json={"ok": True})
         if path == "/v1/file-ids":
+            if state.scoped:
+                if body.get("target_path"):
+                    return httpx.Response(200, json={"embed_ids": ["e1"], "scoped": True})
+                return httpx.Response(200, json={"embed_ids": ["e2"], "scoped": False})
             return httpx.Response(200, json={"embed_ids": ["e1", "e2"]})
         if path == "/v1/sync-in":
+            if state.scoped:
+                return httpx.Response(200, json={"written": len(body["heads"]), "failed": []})
             return httpx.Response(200, json={"written": len(body["heads"]), "failed": [
                 {"embed_id": "e2", "reason": "unknown_embed"}]})
+        if path == "/v1/baseline":
+            state.hydrated = True
         return httpx.Response(200, json={"files": 2})
 
     async def create(**kwargs):
@@ -112,7 +134,10 @@ def world(monkeypatch):
         sandbox_id = f"sb{state.created}"
         state.running[sandbox_id] = time.time() - 3600
         conn = provider.ProjectSandboxConnection(sandbox_id, "host.example.org", "traffic", "bearer")
-        return conn, {"sandbox_public_key": "pk", "has_key": False}
+        state.has_key = False
+        if state.created > 1:
+            state.hydrated = False
+        return conn, {"sandbox_public_key": "pk", "has_key": False, "checkpoint_format": state.checkpoint_format}
 
     async def kill(sandbox_id, secrets_manager=None):
         state.killed.append(sandbox_id)
@@ -132,13 +157,9 @@ def world(monkeypatch):
     monkeypatch.setattr(provider, "kill_project_sandbox", kill)
     monkeypatch.setattr(provider, "list_project_sandbox_ids", listing)
 
-    async def connect(sandbox_id, secrets_manager=None):
-        return object()
-
-    async def extend(sandbox):
+    async def extend(sandbox_id, *, secrets_manager=None):
         return None
 
-    monkeypatch.setattr(provider, "connect_project_sandbox", connect)
     monkeypatch.setattr(provider, "extend_idle", extend)
     state.head = head
     monkeypatch.setattr("backend.shared.python_utils.metered_author_billing.post_skill_charge", charge)
@@ -171,6 +192,168 @@ async def test_ensure_ready_creates_requests_key_relays_syncs_and_baselines(worl
     again = await service.ensure_ready(**KWARGS)
     assert again.sandbox_id == "sb1" and world.created == 1
 
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.keys.sandbox-sealed-handover
+@pytest.mark.asyncio
+async def test_focus_prewarm_defers_keys_and_hydration_until_a_named_operation(world, monkeypatch):
+    monkeypatch.setenv(provider.PROJECT_SANDBOX_TEMPLATE_ENV, "test-template")
+    service, cache = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    await asyncio.gather(service.prewarm(**KWARGS), service.prewarm(**KWARGS))
+    assert world.created == 1
+    assert not world.calls and not cache.redis.published
+
+    world.scoped = True
+    handle = await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    assert handle.sandbox_id == "sb1"
+    assert world.created == 1
+    assert dict(world.calls)["/v1/file-ids"]["target_path"] == "notes/header.txt"
+    assert [path for path, _ in world.calls].count("/v1/key") == 1
+    assert "/v1/baseline" not in dict(world.calls)
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_prepared_hello_reuses_only_an_unchanged_warm_sandbox(world):
+    service, cache = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    original = await service.ensure_ready(**KWARGS)
+    world.calls.clear()
+    attach_scope = {key: value for key, value in KWARGS.items() if key != "team_id"}
+
+    prepared = await service.prepare_warm_attach(**attach_scope)
+    assert prepared is not None
+    assert [path for path, _ in world.calls] == ["/v1/hello"]
+    reused = await service.ensure_ready(**KWARGS, prepared_attach=prepared)
+    assert reused.sandbox_id == original.sandbox_id
+    assert [path for path, _ in world.calls] == ["/v1/hello"]
+
+    # A different operation touched the sandbox. Its old hello is unusable.
+    world.calls.clear()
+    record_key = svc.sandbox_record_key(KWARGS["user_id"], KWARGS["chat_id"], KWARGS["project_id"])
+    current = await cache.get(record_key)
+    current["last_active_at"] += 0.001
+    await cache.set(record_key, current)
+    await service.ensure_ready(**KWARGS, prepared_attach=prepared)
+    assert [path for path, _ in world.calls] == ["/v1/hello"]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_named_update_skips_the_manifest_only_for_the_warm_reads_exact_load(world):
+    world.scoped = True
+    world.hydrated = False
+    service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    attach_scope = {key: value for key, value in KWARGS.items() if key != "team_id"}
+    stamp = svc.item_manifest_stamp(await FakeProject().list_items("p1", "u1"))
+
+    async def update(path: str, loaded_stamp: str) -> tuple[list[str], bool]:
+        prepared = await service.prepare_warm_attach(**attach_scope)
+        loaded = replace(prepared, loaded_path="notes/header.txt", loaded_manifest_stamp=loaded_stamp)
+        world.calls.clear()
+        handle = await service.ensure_ready(**KWARGS, target_path=path, prepared_attach=loaded)
+        return [call for call, _ in world.calls], handle.has_deferred_files
+
+    # Same VM, same path, same item rows: no second manifest or file load.
+    assert await update("notes/header.txt", stamp) == ([], True)
+    # Another file, or item rows that changed since the warm read, sync as before.
+    assert (await update("notes/other.txt", stamp))[0] == ["/v1/file-ids", "/v1/sync-in"]
+    assert (await update("notes/header.txt", "changed-rows"))[0] == ["/v1/file-ids", "/v1/sync-in"]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_early_warm_client_never_starts_or_regrants_an_unusable_sandbox(world):
+    service, cache = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    scope = {key: value for key, value in KWARGS.items() if key != "team_id"}
+    await service.ensure_ready(**KWARGS)
+    attach = await service.prepare_warm_attach(**scope)
+    assert attach is not None
+    world.calls.clear()
+    assert await service.warm_only_client(**scope, prepared=attach) is not None
+
+    key = svc.sandbox_record_key(KWARGS["user_id"], KWARGS["chat_id"], KWARGS["project_id"])
+    record = await cache.get(key)
+    for change in ({"job_id": "superseded"}, {"startup_pending": True}, {"last_active_at": 1.0}):
+        await cache.set(key, {**record, **change})
+        assert await service.warm_only_client(**scope, prepared=attach) is None
+    await cache.delete(key)
+    assert await service.warm_only_client(**scope, prepared=attach) is None
+    assert world.created == 1
+    assert not world.calls
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+@pytest.mark.asyncio
+async def test_live_sandbox_does_not_renew_provider_lease_for_each_file_call(world, monkeypatch):
+    service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    await service.ensure_ready(**KWARGS)
+    clock = time.time()
+    renewals = []
+
+    async def extend(sandbox_id, *, secrets_manager=None):
+        renewals.append(sandbox_id)
+
+    monkeypatch.setattr(provider, "extend_idle", extend)
+    await service.ensure_ready(**KWARGS)
+    scope = {name: KWARGS[name] for name in ("user_id", "chat_id", "project_id")}
+    await service.touch(**scope)
+    assert renewals == []
+
+    monkeypatch.setattr(time, "time", lambda: clock + svc.LEASE_RENEWAL_INTERVAL_SECONDS + 1)
+    await service.touch(**scope)
+    await service.touch(**scope)
+    assert renewals == ["sb1"]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_named_target_returns_before_full_sync(world):
+    world.scoped = True
+    world.hydrated = False
+    service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    handle = await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    assert handle.has_deferred_files is True
+    assert [path for path, _ in world.calls][-3:] == ["/v1/key", "/v1/file-ids", "/v1/sync-in"]
+    synced = [body for path, body in world.calls if path == "/v1/sync-in"]
+    assert [head["embed"]["embed_id"] for head in synced[0]["heads"]] == ["e1"]
+    await service.ensure_ready(**KWARGS)
+    assert [path for path, _ in world.calls][-3:] == ["/v1/file-ids", "/v1/sync-in", "/v1/baseline"]
+    synced = [body for path, body in world.calls if path == "/v1/sync-in"]
+    assert [head["embed"]["embed_id"] for head in synced[1]["heads"]] == ["e2"]
+    assert world.created == 1
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_background_sync_hydrates_only_current_sandbox_and_activation(world, monkeypatch):
+    from backend.apps.ai.processing import project_sandbox_gate as gate
+    from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+
+    world.scoped = True
+    world.hydrated = False
+    service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    handle = await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    focus = {"project_id": KWARGS["project_id"], "activation_id": "current"}
+
+    async def active(*args, **kwargs):
+        return focus
+
+    async def allowed(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr(ProjectWriteAuthorizationService, "get_active_focus", active)
+    monkeypatch.setattr(gate, "sandbox_applies_to_project", allowed)
+    scope = {key: value for key, value in KWARGS.items() if key != "team_id"}
+    await service.hydrate_remaining(**scope, sandbox_id=handle.sandbox_id, activation_id="stale")
+    await service.hydrate_remaining(**scope, sandbox_id="old-vm", activation_id="current")
+    assert len([body for path, body in world.calls if path == "/v1/sync-in"]) == 1
+
+    await service.hydrate_remaining(**scope, sandbox_id=handle.sandbox_id, activation_id="current")
+    [first, remaining] = [body for path, body in world.calls if path == "/v1/sync-in"]
+    assert [head["embed"]["embed_id"] for head in first["heads"]] == ["e1"]
+    assert [head["embed"]["embed_id"] for head in remaining["heads"]] == ["e2"]
+    assert remaining["keep_loaded"] is True
+    assert world.hydrated and world.created == 1
 
 # contract-test: direct surface=rest_api assertions=projects.sandbox.device-fallback
 @pytest.mark.asyncio
@@ -211,6 +394,39 @@ async def test_client_raises_daemon_error_code():
     assert err.value.code == "binding_mismatch"
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+@pytest.mark.asyncio
+async def test_daemon_connections_reuse_only_the_same_scope_and_keep_per_call_timeout(monkeypatch):
+    make_client = httpx.AsyncClient
+    clients = []
+    observed = []
+
+    def respond(request):
+        observed.append((request.headers["Authorization"], request.extensions["timeout"]["read"]))
+        return httpx.Response(200, json={"status": "ok"})
+
+    def new_client():
+        client = make_client(transport=httpx.MockTransport(respond))
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(provider.httpx, "AsyncClient", new_client)
+    first = provider.ProjectSandboxClient("https://sandbox.example.org", "proxy", "first")
+    same = provider.ProjectSandboxClient("https://sandbox.example.org", "proxy", "first")
+    other = provider.ProjectSandboxClient("https://sandbox.example.org", "proxy", "other")
+    async with provider.project_daemon_connection_scope():
+        await first.call("/v1/hello", timeout=10)
+        await same.call("/v1/op", {"operation": "read_text"}, timeout=30)
+        await other.call("/v1/hello", timeout=11)
+        assert len(clients) == 2
+        assert all(not client.is_closed for client in clients)
+    assert all(client.is_closed for client in clients)
+    assert observed == [("Bearer first", 10), ("Bearer first", 30), ("Bearer other", 11)]
+    async with provider.project_daemon_connection_scope():
+        await same.call("/v1/hello")
+        assert len(clients) == 3
+
+
 # contract-test: direct surface=rest_api assertions=projects.sandbox.lifetime
 @pytest.mark.asyncio
 async def test_reaper_kills_expired_and_orphaned_and_bills(world):
@@ -223,6 +439,73 @@ async def test_reaper_kills_expired_and_orphaned_and_bills(world):
     assert "sb1" in world.killed and "orphan" in world.killed and "fresh" not in world.killed
     assert world.charges and world.charges[0]["credits"] >= 1
     assert not [k for k in cache.store if k.startswith(svc.SANDBOX_RECORD_PREFIX)]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.lifetime,projects.keys.sandbox-sealed-handover
+@pytest.mark.asyncio
+async def test_idle_checkpoint_restores_only_changed_heads_after_fresh_grant(world):
+    world.checkpoint_format = 1
+    world.scoped = True
+    service, cache = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    stored = {}
+    storage_read_started = asyncio.Event()
+
+    async def put(**kwargs):
+        assert kwargs["content_type"] == "application/json"
+        stored[kwargs["file_key"]] = kwargs["content"]
+
+    async def get(**kwargs):
+        storage_read_started.set()
+        return stored.get(kwargs["object_key"])
+
+    async def delete(bucket, key):
+        assert bucket == "workspace_history_archives"
+        del stored[key]
+
+    async def current_head_rows(collection, **kwargs):
+        assert collection == "embeds"
+        assert kwargs["params"]["fields"] == "embed_id,version_number,encryption_mode"
+        return [{"embed_id": "e1", "version_number": 1, "encryption_mode": "client"},
+                {"embed_id": "e2", "version_number": 2, "encryption_mode": "client"}]
+
+    service._s3_service = SimpleNamespace(environment="development", upload_file=put, get_file=get, delete_file=delete)
+    service.directus.get_items = current_head_rows
+    original = await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    assert original.sandbox_id == "sb1"
+    assert not stored
+
+    idle_args = {key: value for key, value in KWARGS.items() if key != "team_id"}
+    now = time.time() + svc.CHECKPOINT_IDLE_SECONDS + 1
+    assert await service.checkpoint_idle(**idle_args, now=now)
+    assert world.killed == ["sb1"]
+    assert [json.loads(body) for body in stored.values()] == [{"ciphertext": "YWFh" * 22}]
+    assert not [key for key in cache.store if key.startswith(svc.SANDBOX_RECORD_PREFIX)]
+
+    create = service._create
+
+    async def create_while_fetching(*args):
+        await asyncio.wait_for(storage_read_started.wait(), 1)
+        return await create(*args)
+
+    service._create = create_while_fetching
+    world.calls.clear()
+    fresh = await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    assert fresh.sandbox_id == "sb2"
+    assert [path for path, _ in world.calls] == [
+        "/v1/key", "/v1/restore", "/v1/restore-manifest", "/v1/sync-in", "/v1/restore-heads", "/v1/baseline",
+    ]
+    assert [head["embed"]["embed_id"] for head in dict(world.calls)["/v1/sync-in"]["heads"]] == ["e2"]
+    grants = [json.loads(body)["payload"] for channel, body in cache.redis.published if channel.startswith("user_cache_events:")]
+    assert len(grants) == 2 and grants[0]["request_id"] != grants[1]["request_id"]
+    assert [grant["sandbox_id"] for grant in grants] == ["sb1", "sb2"]
+
+    # The archive has immutable object keys. A new bundle must replace only the pointer.
+    scope = svc.checkpoint_scope(**idle_args)
+    store = await service._checkpoint_store()
+    old_key, = stored.keys()
+    await store.put(scope, "YmJi" * 22)
+    assert old_key not in stored and len(stored) == 1
+    assert await store.get(scope) == "YmJi" * 22
 
 
 # contract-test: direct surface=rest_api assertions=projects.keys.sandbox-sealed-handover

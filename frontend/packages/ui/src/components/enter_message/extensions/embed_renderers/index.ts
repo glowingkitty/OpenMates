@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — the folder card has no Figma frame; verified in the chat-project-folder-card component preview screenshots.
 // Embed renderer registry - handles all embed types including groups
 //
 // Auto-populated from the generated EMBED_RENDERER_MAP (sourced from app.yml embed_types).
@@ -17,6 +18,7 @@ import { EmbedsMapViewRenderer } from "./EmbedsMapViewRenderer";
 import { SubChatBatchRenderer } from "./SubChatBatchRenderer";
 import { MapLocationRenderer } from "./MapLocationRenderer";
 import { MathPlotRenderer } from "./MathPlotRenderer";
+import { ProjectFilesGroupRenderer } from "./ProjectFilesGroupRenderer";
 import type { EmbedRenderer, EmbedRendererRegistry } from "./types";
 import { EMBED_RENDERER_MAP } from "../../../../data/embedRegistry.generated";
 
@@ -36,6 +38,7 @@ const rendererInstances: Record<string, EmbedRenderer> = {
   RecordingRenderer: new RecordingRenderer(),
   MapLocationRenderer: new MapLocationRenderer(),
   MathPlotRenderer: new MathPlotRenderer(),
+  ProjectFilesGroupRenderer: new ProjectFilesGroupRenderer(),
 };
 
 /**
@@ -61,6 +64,7 @@ export const embedRenderers: EmbedRendererRegistry = Object.fromEntries(
 // because they do not represent persisted backend embed types.
 embedRenderers["embeds-map-view"] = rendererInstances.EmbedsMapViewRenderer;
 embedRenderers["sub-chat-batch"] = rendererInstances.SubChatBatchRenderer;
+embedRenderers["project-files-group"] = rendererInstances.ProjectFilesGroupRenderer;
 
 /**
  * Get renderer for a specific embed type

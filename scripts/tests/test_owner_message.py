@@ -73,3 +73,11 @@ def test_unknown_receipt_or_missing_broker_is_refused(broker, capsys, monkeypatc
 def test_unknown_chat_id_is_refused():
     verified, text = om.check(VALID, "")
     assert not verified and "unknown" in text
+
+
+def test_verifies_entire_multiline_instruction_as_text():
+    instruction = "  First line\nchat: another chat\ntext: another field\r\n" + "é" * 21000 + "\n"
+    answer = VALID.split("\ntext: ")[0] + "\ntext: " + instruction
+    verified, result = om.check(answer, CHAT)
+    assert verified
+    assert result.split("text matches exactly:\n", 1)[1] == instruction

@@ -73,6 +73,8 @@ export interface ReadyCheckInput {
   imagesRequired: number | null;
   openRouterKeySet: boolean;
   inviteCode?: string;
+  /** Chat-answering workers the installed release does not define; non-empty means chats stay silent. */
+  missingChatWorkers?: string[];
 }
 
 export interface ReadyCheckResult {
@@ -97,8 +99,15 @@ export function renderReadyCheck(input: ReadyCheckInput): ReadyCheckResult {
       ? "  ✓ OpenRouter key saved"
       : "  - OpenRouter key skipped (add later: openmates server ai key openrouter)",
   );
+  const chatWorkersOk = !input.missingChatWorkers?.length;
+  if (!chatWorkersOk) {
+    lines.push(
+      `  ✗ Chat worker missing: ${input.missingChatWorkers!.join(", ")}. Chats would never be answered` +
+        " (run: openmates server update)",
+    );
+  }
   if (input.inviteCode) lines.push(`  ✓ Invite code: ${input.inviteCode}`);
-  const ready = input.dockerRunning && imagesOk;
+  const ready = input.dockerRunning && imagesOk && chatWorkersOk;
   lines.push("");
   lines.push(
     ready

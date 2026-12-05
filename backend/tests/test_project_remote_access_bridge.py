@@ -10,6 +10,7 @@ Spec: docs/specs/cli-remote-access-live-bridge/spec.yml
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import time
 from types import SimpleNamespace
@@ -136,6 +137,36 @@ def binding(project_id: str = "project-1", source_id: str = "source-1") -> dict[
         "capabilities": ["read", "search", "import"],
         "key_epoch": 1,
     }
+
+
+# contract-test: supporting surface=rest_api assertions=projects.creation.machine-folder
+@pytest.mark.anyio
+async def test_creation_presence_uses_live_sessions_and_recency_without_a_source_binding(monkeypatch) -> None:
+    cache = MemoryCache()
+    wire = MemoryWebSocket()
+    service = ProjectRemoteAccessService(cache)
+    encrypted_name = base64.b64encode(b"e" * 50).decode("ascii")
+    monkeypatch.setattr(time, "time", lambda: 1000)
+    for device in ("a", "b"):
+        await handle_project_remote_access_register(
+            websocket=wire, cache_service=cache, directus_service=DirectusAccessStub(),
+            user_id="host", device_fingerprint_hash=device * 64, stable_device_fingerprint_hash=device * 64,
+            payload={"source_session_id": device, "bindings": [],
+                     "encrypted_creation_machine_name": encrypted_name},
+        )
+        assert wire.messages[-1]["type"] == "project_remote_access_registered"
+    await service.record_creation_machine_use(user_id="host", device_hash="b" * 64, now=1010)
+    await service.heartbeat_session(user_id="host", source_session_id="a", now=1015)
+    machines = await service.creation_machines(user_id="host", now=1020)
+    assert machines == [
+        {"host_device_hash": "b" * 64, "encrypted_name": encrypted_name, "last_used_at": 1010},
+        {"host_device_hash": "a" * 64, "encrypted_name": encrypted_name, "last_used_at": 0},
+    ]
+    assert await service.creation_machines(user_id="another-user", now=1020) == []
+    assert await service.creation_machines(user_id="host", team_id="team", now=1020) == []
+    assert [row["host_device_hash"] for row in await service.creation_machines(user_id="host", now=1045)] == ["a" * 64]
+    assert await service.disconnect_session(user_id="host", source_session_id="a", now=1050)
+    assert await service.creation_machines(user_id="host", now=1050) == []
 
 
 @pytest.mark.anyio

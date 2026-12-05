@@ -115,7 +115,7 @@ The `providers.protonmail` status should be `healthy`. If it shows `unhealthy`, 
 ## Security Notes
 
 - **Single account only.** The Bridge password grants access to one Proton mailbox. No other users can connect their own accounts.
-- **Prompt injection hardening.** All email fields (subject, from, body, snippets) are scanned by the GPT OSS safeguard model before being passed to the LLM.
+- **Prompt injection hardening.** All email fields (subject, from, body, snippets) are reviewed for prompt injection by Jev, with a typed decision model fallback, before they reach the chat model.
 - **No write access.** The skill is read-only — it can only search and display emails.
 - **Access gating is fail-closed.** If `ALLOWED_OPENMATES_EMAIL` is not set or doesn't match the requesting user, the skill is hidden and execution is denied even if called directly.
 - **Images proxied.** Email HTML images are rewritten to route through the OpenMates preview server — no tracking pixels or external image requests leave the browser directly.

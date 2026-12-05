@@ -92,6 +92,39 @@ final class AgenticCodingPreviewUITests: XCTestCase {
         attachScreenshot(name: "Projects workspace|application card ahead of files")
     }
 
+    // contract-test: supporting surface=gui.apple assertions=projects.files.connected-embed-previews
+    func testProjectFilesFolderCardGroupsSixFilesAndOpensFullscreen() {
+        let app = launchCards("project-files-folder")
+        let card = element("chat-project-folder-card", in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "chat-project-folder-card-file").count, 6)
+        XCTAssertTrue(element("chat-project-folder-card-file-state", in: app).exists)
+        XCTAssertTrue(element("chat-project-folder-card-live", in: app).exists)
+        attachScreenshot(name: "Project folder card|6 files and live card")
+        app.descendants(matching: .any).matching(identifier: "chat-project-folder-card-file").element(boundBy: 1).tap()
+        XCTAssertTrue(element("dev-project-file-fullscreen", in: app).waitForExistence(timeout: 8))
+        attachScreenshot(name: "Project folder card|file fullscreen")
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=projects.agentic.files-as-code-embeds
+    func testProjectFileDiffRendersAsDiffCardInPreviewAndFullscreen() {
+        for surface in ["preview", "fullscreen"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--dev-preview", "embeds", "--dev-preview-app", "code",
+                "--embed-registry-key", "code-code", "--embed-surface", surface,
+                "--embed-variant", "diff-project-file", "--dev-preview-theme", "dark",
+                "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            app.launch()
+            // The diff rows are the proof: SwiftUI may fold the diff view's own
+            // container into the surrounding preview or source panel.
+            XCTAssertTrue(element("code-diff-line-added", in: app).waitForExistence(timeout: 12), "\(surface) diff card missing")
+            XCTAssertTrue(element("code-diff-line-removed", in: app).exists)
+            XCTAssertTrue(element("code-diff-line-hunk", in: app).exists)
+            attachScreenshot(name: "Code diff \(surface)|added and removed lines")
+            app.terminate()
+        }
+    }
+
     private func launchCards(_ fixture: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["--dev-preview", "embeds", "--dev-chat-cards-fixture", fixture,

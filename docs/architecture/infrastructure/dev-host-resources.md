@@ -205,6 +205,13 @@ minutes. These pushes (and `scripts/e2b_credits.py`'s, which calls its
 `record_push`) are appended to `logs/agent-questions/pushes.jsonl` (time, kind
 `done`/`ask`/empty for other alerts, chat id and title, text, what it asks), so
 the connector can match a push to its chat and label it ✅ done or ❓ needs input.
+Discord chat updates show the chat title and short ID, the linked Task, one
+line of recent work, and the owner's action. The watchdog records inferred
+completions with a missing push in its local daily list. An inferred completion
+does not wake a chat or generate a push. Owner-parked worktrees suppress
+watchdog recovery and lifecycle waiter wakes while their hold is current.
+The watchdog records successful alerts by chat and incident, so a watchdog
+wake or a change in cached Task metadata cannot reissue the same alert.
 Fallback model comparison (2026-11-20, four long summaries to 110 characters): Haiku kept
 4/4 within the limit (about 5-45 s per call depending on host load), Sonnet 1/4 (about 4 s);
 Haiku is the cheaper model and the one that obeyed the limit. A Gemini key is not
@@ -223,7 +230,8 @@ usage-checked, at the reset + 5 minutes, moved to 17:00 when that falls in
 marketing time and the build gate would hold it). Its Task is created at once.
 The connector starts it when the timer fires without any Discord push (a start is
 not a ✅ event; ✅ is only for a finished or parked chat); after three failed
-attempts it sends one ❓. `run="now"`, `run_at` and the connector tools
+attempts the watchdog sends one actionable alert with the queue ID and Task.
+`run="now"`, `run_at` and the connector tools
 `list_scheduled_chats`, `cancel_scheduled_chat` and `run_queued_chat` control it;
 the briefing lists the queue under "Scheduled chats". Push text is scrubbed before
 sending (`agent_question.scrub`): webhook URLs, emails, private keys, JWTs,
@@ -271,9 +279,11 @@ never asked for proof; the wording of the push plays no part.
    growers of the last 24 h and every category over its budget, from the hourly
    size log (section 5). Cleanup belongs to the disk coordinator; the tick
    checks that `openmates-disk-coordinator.service` runs.
-4. A memory or disk problem that lasts 20 min despite self-healing sends one
-   "feedback needed" Discord push per incident (`agent_question.py`).
-   `resources_recovered` is logged when it ends.
+4. The percentage and memory alerts send one "feedback needed" Discord push
+   per incident after 20 min (`agent_question.py`). A separate disk alert fires
+   on the first sample below 25 GiB available to give PostgreSQL time before
+   writes fail, and re-arms when at least 30 GiB is available.
+   `resources_recovered` is logged when an incident ends.
 5. zellij: each zellij server (the `claude` session holds every pane chat) is
    checked for more than 2 GiB RSS or more than 200% CPU since the previous
    tick (`zellij_over_limit` event). Self-healing runs on that tick: the
@@ -420,7 +430,8 @@ Only rebuildable data is a unit; worktrees themselves, WIP refs, recovery
 archives and source are never removed (worktrees still leave only through the
 24 h expiry). Docker images and BuildKit cache share one 20 GB budget in
 `scripts/docker-cleanup.sh`: the build cache keeps what the budget leaves after
-the images (80% of it from 75% on), never a full prune. The 2026-11-17 dry run
+the images (80% of it from 75% on). Below 45 GiB free, the coordinator prunes
+unused build cache and dangling images older than ten minutes. The 2026-11-17 dry run
 at 79% used would have freed 26.8 GB (rust 38 to 17 GB, 852 old CI runs 4 GB).
 
 The setup script also runs the cleanup once and sets Docker's default log

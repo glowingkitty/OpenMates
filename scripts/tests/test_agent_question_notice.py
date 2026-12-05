@@ -31,7 +31,9 @@ def test_details_go_below_the_short_line_and_do_not_count_toward_the_limit(root)
                         details=details), root, "chat-1", 1000.0, post=lambda **_: pytest.fail("posted"))
     first, _, rest = text.partition("\n")
     assert first.startswith("❓") and "smoke accounts" in first and "Options" not in first
-    assert rest.startswith("Options:\n1. Yes, create them (recommended)")
+    context, _, details = rest.partition("\n")
+    assert context == "Task TASK-1 · Last work — No chat message recorded · Reply in this chat."
+    assert details.startswith("Options:\n1. Yes, create them (recommended)")
 
 
 def test_notice_posts_plain_info_and_sets_no_chat_marker(root, monkeypatch):
@@ -40,6 +42,7 @@ def test_notice_posts_plain_info_and_sets_no_chat_marker(root, monkeypatch):
     message = aq.send_notice(root, "Auto-answered 1 low-risk question: smoke accounts -> Yes.", 5.0,
                              post=lambda **kw: sent.append(kw) or {"id": "1"}, sleep=lambda _: None)
     assert message.startswith(aq.NOTICE) and sent[0]["payload"]["content"] == message
+    assert message.endswith("Nothing to do.")
     logged = [json.loads(line) for line in (root / aq.PUSH_LOG).read_text().splitlines()]
     assert logged[-1]["kind"] == "notice" and logged[-1]["chat_id"] == ""
 

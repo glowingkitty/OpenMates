@@ -54,6 +54,10 @@ pub use browser::{
 #[doc(hidden)]
 pub use browser::{OriginalHintRefreshAdmission,OriginalHintRefreshBatch,OriginalHintRowSeed,OriginalHintRowMetadataAdmission,OriginalHintRowMetadataPublication,OriginalHintMetadataApplied,OriginalHintDraftInventoryPrerequisite,OriginalHintDraftInventoryTicket,UntrustedDraftInventoryPageData,UntrustedDraftInventoryRereadData,OwnedOriginalHintWindowPreparation,OwnedOriginalHintWindowCompletion,OriginalHintWindowBatch,OwnedBrowserReadDriver,OwnedBrowserReadStep,OwnedBrowserReadPhase,OwnedBrowserReadIO,OwnedBrowserReadPublication,OwnedBrowserMetadataContinuation,OwnedBrowserReadControl,OwnedBrowserMetadataPublication,OriginalHintRecoveryHandoff,OwnedBrowserReadTerminalObserver,OwnedBrowserReadTerminal,BrowserOriginalHintRecoveryDriver,BrowserOriginalHintRecoveryStep,BrowserOriginalHintRecoveryApply,BrowserOriginalHintRecoveryIo,BrowserOriginalHintRecoveryResume,BrowserOriginalHintRecoveryControl,BrowserOriginalHintRecoveryAdoption,BrowserOriginalHintRecoveryProgress,BrowserOriginalHintRecoveryPendingPersistence,BrowserOriginalHintRecoveryDeferred,BrowserOriginalHintRecoveryCheckpointPreparation,BrowserOriginalHintRecoveryCheckpointCrypto,BrowserOriginalHintRecoveryCheckpointWrite,BrowserOriginalHintRecoveryPersistenceFailure};
 mod consent;
+mod consent_stored;
+mod stored_memory_request;
+pub use consent_stored::PendingMemoryRequest;
+pub use stored_memory_request::{HistoryRow, STORED_MEMORY_REQUEST_TTL_SECS, StoredMemoryRequest, pending_memory_request};
 mod code_run_status;
 mod e2b_consent;
 mod e2b_consent_steps;
@@ -83,7 +87,14 @@ mod draft_cached;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use draft_cached::DraftFingerprint;
 mod embed;
+pub mod chat_selector;
 pub mod chat_files;
+/// Encrypted embed file listing and download (`chats files --download`).
+pub mod chat_file_download;
+/// Whole-chat export for `chats download` (yml, md, code, transcripts, files).
+pub mod chat_export;
+/// Shared rules of `apps design embroidery` (settings, prompt, results).
+pub mod design_embroidery;
 pub mod assistant_speech;
 pub mod embed_version;
 pub mod embed_write;
@@ -199,6 +210,8 @@ pub(crate) use send::refusal_trace::note_caller as note_protocol_caller;
 pub(crate) use send::finished_turn::finished_assistant_id as finished_turn_assistant_id;
 // Composer attachments and caller PII mappings of a turn (native shells).
 mod send_attachments;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod file_attachment;
 mod send_observations;
 mod send_options;
 mod voice_turn_public;
@@ -271,6 +284,8 @@ pub mod voice_call_media;
 mod toon;
 pub(crate) mod transport;
 #[cfg(not(target_arch = "wasm32"))] pub mod upload;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod media_transcription;
 #[cfg(target_arch = "wasm32")]
 #[path = "client/upload_wasm.rs"]
 pub mod upload;
@@ -297,6 +312,11 @@ pub use send_options::{
 };
 /// Ids a shell reserves for its next turn (`SendOptions::reserved_ids`).
 pub use send_reserved_ids::ReservedTurnIds;
+/// Receipt from the first-party HTTPS admission phase.
+pub use send::personal_http::PersonalHttpTurnAdmission;
+/// Platform HTTPS executor and wire records for a native shell.
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::platform::http::{NativeHttpExecutor, NativeHttpRequest, NativeHttpResponse};
 /// The split saved turn (admission on the actor, stream beside it).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use send::split::{AdmittedTurn, ClientLease, LeasedClient};
@@ -783,6 +803,22 @@ impl Client {
     pub fn new(api_url: &str, session: Option<Session>) -> Result<Self> {
         Self::with_options(api_url, session, ClientOptions::default())
     }
+    /// Use the app's HTTPS stack for this client's configured API origin.
+    /// The caller must install the port before exposing the client to the app.
+    ///
+    /// # Errors
+    /// Refuses a non-HTTPS API origin.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_native_http_executor(
+        mut self,
+        executor: std::sync::Arc<dyn NativeHttpExecutor>,
+    ) -> Result<Self> {
+        if self.base.scheme() != "https" {
+            return Err(Error::Forbidden);
+        }
+        self.http.set_port(self.base.origin(), executor);
+        Ok(self)
+    }
     pub fn with_options(
         api_url: &str,
         session: Option<Session>,
@@ -908,6 +944,8 @@ impl Client {
     }
     pub fn reset(&mut self, api: &str, session: Option<Session>) -> Result<()> {
         let mut next = Self::with_options(api, session, self.options.clone())?;
+        #[cfg(not(target_arch = "wasm32"))]
+        next.http.restore_port(&self.http, next.base.origin())?;
         next.credential_revision = self.credential_revision;
         next.startup_opened_policy_enabled = self.startup_opened_policy_enabled;
         next.credential_updates = self.credential_updates.take();
@@ -1075,6 +1113,12 @@ impl Client {
             revision: self.credential_revision,
             session,
         })
+    }
+    /// Whether the current credential revision is durably acknowledged, the
+    /// admission every cached publication (list, chat open) checks first.
+    #[cfg(test)]
+    pub(crate) fn credentials_acknowledged(&self) -> bool {
+        self.credential_ack != 0 && self.credential_ack == self.credential_revision
     }
     /// Call only after the exact snapshot has been persisted successfully.
     pub fn acknowledge_credentials(&mut self, revision: u64) -> Result<()> {

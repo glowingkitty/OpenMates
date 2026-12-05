@@ -1,0 +1,17 @@
+schema_version: 1
+specification: feature.app-skill.audio-transcribe@1
+verbatim:
+  - id: transcribe-an-hour
+    given: A 66-minute M4A recording contains speech at the start and end.
+    when: Run openmates apps audio transcribe --file recording.m4a --output transcript.txt.
+    then: The file contains the speech recognition text through the end, including retakes present in the recognition result. Help discloses 3 credits per started minute.
+video:
+  - id: extract-video-audio
+    given: A local MOV file contains both video and speech.
+    when: Run openmates apps audio transcribe --file clip.mov --json.
+    then: The CLI uploads only the locally extracted audio and returns the transcript in JSON.
+chat:
+  - id: attached-audio
+    given: A new chat includes an audio file containing deliberate retakes.
+    when: Ask for a verbatim transcript, then inspect the chat usage in the CLI.
+    then: The transcript preserves the retakes, and the usage history and total include the transcription charge.

@@ -13,7 +13,10 @@
 <script lang="ts">
   import { text } from '../i18n/translations';
   import { getCategoryGradientColors } from '../utils/categoryUtils';
+  import StandaloneEmbedFullscreen from './embeds/StandaloneEmbedFullscreen.svelte';
+  import UnifiedEmbedFullscreen from './embeds/UnifiedEmbedFullscreen.svelte';
   import RecommendationEmbedPreview from './RecommendationEmbedPreview.svelte';
+  import type { ProjectAuthoringJob } from '../services/projectAuthoringClientService';
   import type { RecommendationCardItem } from '../types/recommendations';
 
   interface Props {
@@ -25,18 +28,27 @@
     /** Optional status line for the visible recommendation (e.g. "already up to date"). */
     statusText: string | null;
     onAction: (item: RecommendationCardItem) => void;
+    focusJobs: Readonly<Record<string, ProjectAuthoringJob>>;
+    saveErrorId: string | null;
+    onFocusSave: (item: RecommendationCardItem, jobId: string) => void;
   }
-  let { items, category, busyId, statusText, onAction }: Props = $props();
+  let { items, category, busyId, statusText, onAction, focusJobs, saveErrorId, onFocusSave }: Props = $props();
 
   const HEADING_KEYS = {
     memory: { create: 'recommendations.heading_memory_create', update: 'recommendations.heading_memory_update' },
     focus: { create: 'recommendations.heading_focus_create', update: 'recommendations.heading_focus_update' },
   } as const;
 
-  let index = $state(0);
-  // Keep the position valid when items are saved or replaced by a newer turn.
-  let current = $derived(items.length > 0 ? Math.min(index, items.length - 1) : 0);
+  let selectedId = $state<string | null>(null);
+  let reviewId = $state<string | null>(null);
+  // Keep the selected suggestion visible when Memory recommendations arrive or change.
+  let current = $derived(Math.max(0, items.findIndex((entry) => entry.id === selectedId)));
   let item = $derived(items[current] ?? null);
+  let focusJob = $derived(item?.kind === 'focus' ? focusJobs[item.id] : undefined);
+  let reviewItem = $derived(items.find((entry) => entry.id === reviewId));
+  let reviewJob = $derived(reviewItem ? focusJobs[reviewItem.id] : undefined);
+  let canReview = $derived(focusJob?.status === 'needs_save' && !!focusJob.draft?.document);
+  const focusJobStatuses = new Set(['running', 'queued', 'needs_input', 'pending_file', 'partial', 'conflict', 'ready', 'failed', 'saved', 'cancelled']);
   let multiple = $derived(items.length > 1);
   let gradientStyle = $derived.by(() => {
     const colors = category ? getCategoryGradientColors(category) : null;
@@ -47,31 +59,46 @@
 
   function show(next: number): void {
     if (items.length === 0) return;
-    index = (next + items.length) % items.length;
+    reviewId = null;
+    selectedId = items[(next + items.length) % items.length].id;
   }
 
   function open(target: RecommendationCardItem): void {
     if (busyId !== null) return;
-    onAction(target);
+    const job = target.kind === 'focus' ? focusJobs[target.id] : undefined;
+    if (job && (job.status !== 'needs_save' || !job.draft?.document)) return;
+    selectedId = target.id;
+    if (target.kind === 'focus') reviewId = target.id;
+    if (!job) onAction(target);
   }
 </script>
 
 {#if item}
   <section class="recommendations-card" data-testid="recommendations-card" data-count={items.length}
     data-index={current} aria-label={$text('recommendations.card_title')} style={gradientStyle}>
-    <h3 class="heading" data-testid="recommendation-heading">{$text(HEADING_KEYS[item.kind][item.action])}</h3>
+    <h3 class="heading" data-testid="recommendation-heading">
+      {$text(HEADING_KEYS[item.kind][item.action])}
+    </h3>
 
     <div class="recommendation" data-testid="recommendation-item" data-recommendation-id={item.id}
-      data-kind={item.kind} data-action={item.action}>
+      data-kind={item.kind} data-action={item.action} data-focus-job-status={focusJob?.status}>
       {#key item.id}
         <RecommendationEmbedPreview {item} onOpen={() => open(item)} />
       {/key}
-      <button type="button" class="action" data-testid="recommendation-action" disabled={busyId !== null}
-        onclick={() => open(item)}>
-        {item.action === 'update' ? $text('recommendations.update') : $text('recommendations.create')}
+      <button type="button" class="action" data-testid="recommendation-action"
+        disabled={busyId !== null || (!!focusJob && !canReview)} onclick={() => open(item)}>
+        {$text(canReview ? 'common.continue' : item.action === 'update' ? 'recommendations.update' : 'recommendations.create')}
       </button>
       {#if busyId === item.id}
         <p class="status" role="status" data-testid="recommendation-status">{$text('recommendations.preparing')}</p>
+      {:else if focusJob && !canReview}
+        <p class="status" role="status" data-testid="recommendation-status">
+          {$text(focusJob.status === 'needs_save' ? 'rules.authoring_failed' :
+            `rules.job_${focusJobStatuses.has(focusJob.status) ? focusJob.status : 'waiting'}`)}
+        </p>
+        {#if focusJob.status === 'needs_input' && focusJob.draft?.question}
+          <p class="status" data-testid="project-authoring-question">{focusJob.draft.question}</p>
+        {/if}
       {:else if statusText}
         <p class="status" role="status" data-testid="recommendation-status">{statusText}</p>
       {/if}
@@ -100,6 +127,68 @@
       {/if}
     </div>
   </section>
+{/if}
+
+{#if reviewItem && reviewJob?.status === 'needs_save' && reviewJob.draft?.document}
+  {@const itemToReview = reviewItem}
+  {@const jobToReview = reviewJob}
+  {@const document = reviewJob.draft.document}
+  {@const closeReview = () => { reviewId = null; }}
+  <StandaloneEmbedFullscreen onClose={closeReview}>
+    {#snippet children(close)}
+      <UnifiedEmbedFullscreen appId="projects" skillIconName="projects" headerKind="content"
+        embedHeaderTitle={document.name} embedHeaderTitleTestId="authored-focus-name"
+        showShare={false} showEmbedUtilities={false}
+        testId="project-focus-details" closeTestId="project-focus-close" onClose={close}>
+        {#snippet content()}
+          <section class="focus-details" data-testid="project-authoring-draft">
+            <p class="focus-instructions" data-testid="authored-focus-instructions">{document.instructions}</p>
+            {#if document.phases.length}
+              <ol class="focus-steps" data-testid="authored-focus-steps">
+                {#each document.phases as step (step.id)}
+                  <li>
+                    <strong>{'title' in step ? step.title : step.name}</strong>
+                    <p class="focus-instructions">{step.instructions}</p>
+                    {#if 'requirements' in step && step.requirements.length}
+                      <ul>
+                        {#each step.requirements as requirement (requirement.id)}
+                          <li>{requirement.text}</li>
+                        {/each}
+                      </ul>
+                    {/if}
+                  </li>
+                {/each}
+              </ol>
+            {/if}
+            {#if reviewJob.draft.collision_check === 'checked' && reviewJob.draft.collisions?.length}
+              <h5>{$text('rules.collisions_heading')}</h5>
+              <ul data-testid="project-authoring-collisions">
+                {#each reviewJob.draft.collisions as collision}
+                  <li data-testid="project-authoring-collision" data-touches-constraint={collision.touches_project_constraint}>
+                    {collision.touches_project_constraint ? '⚠ ' : ''}{collision.topic}: {$text(collision.winner === 'project' ? 'rules.collision_winner_project' : 'rules.collision_winner_focus')}
+                  </li>
+                {/each}
+              </ul>
+            {:else if reviewJob.draft.collision_check !== 'checked'}
+              <p data-testid="project-authoring-collisions-unchecked">{$text('rules.collisions_not_checked')}</p>
+            {/if}
+          </section>
+        {/snippet}
+        {#snippet fixedBottom()}
+          <div class="focus-save">
+            {#if saveErrorId === reviewItem.id}
+              <p role="alert">{$text('rules.authoring_save_failed')}</p>
+            {/if}
+            <button type="button" disabled={busyId !== null}
+              onclick={() => onFocusSave(itemToReview, jobToReview.job_id)} data-testid="project-authoring-save">
+              {$text(busyId === reviewItem.id ? 'common.loading' :
+                reviewItem.action === 'update' ? 'recommendations.save_focus_update' : 'recommendations.save_focus')}
+            </button>
+          </div>
+        {/snippet}
+      </UnifiedEmbedFullscreen>
+    {/snippet}
+  </StandaloneEmbedFullscreen>
 {/if}
 
 <style>
@@ -139,6 +228,20 @@
     text-align: center;
   }
   .recommendation { display: flex; flex-direction: column; align-items: center; gap: var(--spacing-4); max-width: 100%; }
+  .focus-details {
+    box-sizing: border-box;
+    width: min(100%, 46rem);
+    margin-inline: auto;
+    padding: calc(44px + var(--spacing-6)) var(--spacing-8) var(--spacing-8);
+    color: var(--color-font-primary);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+  }
+  .focus-details h5 { margin-block-end: 0; }
+  .focus-instructions { white-space: pre-wrap; }
+  .focus-steps { padding-inline-start: var(--spacing-8); }
+  .focus-save { display: flex; flex-wrap: wrap; gap: var(--spacing-4); align-items: center; justify-content: flex-end; }
+  .focus-save p { color: var(--color-error); }
   .action {
     min-width: 0;
     height: auto;

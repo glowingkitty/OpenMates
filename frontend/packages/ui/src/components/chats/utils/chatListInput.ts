@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Continue card ordering uses the existing layout).
 /**
  * Page-side normalisation of chats into the small records the shared chat-list
  * policy decides on. Pure and dependency-free: it reads chat fields (so a caller
@@ -7,6 +8,7 @@
  * packages/openmates-rust/src/web_chat_state.
  */
 import type { Chat as ChatType } from '../../../types/chat';
+import { isPersistedDraftOnlyChat } from '../../../utils/chatDraftState';
 
 export type CalendarDay = [year: number, month: number, day: number];
 
@@ -35,12 +37,20 @@ export function localCalendarDay(timestamp: number | null | undefined): Calendar
 	return [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 }
 
-export function buildSortInput(chats: readonly ChatType[], serverOrder: readonly string[]): SortChatsInput {
+export type DraftSortPriority = 'all-drafts' | 'draft-only-chats';
+
+export function buildSortInput(
+	chats: readonly ChatType[],
+	serverOrder: readonly string[],
+	draftPriority: DraftSortPriority = 'all-drafts',
+): SortChatsInput {
 	return {
 		chats: chats.map((chat) => ({
 			id: chat.chat_id,
 			pinned: !!chat.pinned,
-			draft: !!(chat.encrypted_draft_md && chat.encrypted_draft_md.length > 0),
+			draft: draftPriority === 'draft-only-chats'
+				? isPersistedDraftOnlyChat(chat)
+				: Boolean(chat.encrypted_draft_md),
 			timestamp: stamp(chat.last_edited_overall_timestamp),
 			updated: stamp(chat.updated_at),
 		})),

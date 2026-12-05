@@ -23,7 +23,9 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Mapping, Optional
 
-from backend.apps.ai.processing.jev_decisions import evaluate_jev_decisions, score_value
+from backend.apps.ai.processing.jev_decisions import score_value
+from backend.shared.providers.typesafe.client import DecisionResponseInvalid
+from backend.shared.python_utils.safety_decisions import evaluate_safety_decision
 
 logger = logging.getLogger(__name__)
 
@@ -116,15 +118,17 @@ async def check_answer_safety(
     telemetry_purpose: str = "answer_safety_decision",
 ) -> Optional[Withdrawal]:
     """Minimal decision call with only the safety questions (one extra call)."""
-    response = await evaluate_jev_decisions(
+    def decode(response: Any) -> Optional[Withdrawal]:
+        try:
+            return decide_withdrawal(extract_answer_safety_scores(response))
+        except ValueError as exc:
+            raise DecisionResponseInvalid("Invalid answer safety scores") from exc
+
+    return await evaluate_safety_decision(
         state={"user_message": user_message, "assistant_response": assistant_response},
-        questions=ANSWER_SAFETY_QUESTIONS,
-        secrets_manager=secrets_manager,
-        model_id=model_id,
-        telemetry_task_id=telemetry_task_id,
-        telemetry_purpose=telemetry_purpose,
+        questions=ANSWER_SAFETY_QUESTIONS, secrets_manager=secrets_manager,
+        purpose=telemetry_purpose, task_id=telemetry_task_id, decode=decode,
     )
-    return decide_withdrawal(extract_answer_safety_scores(response))
 
 
 def is_risky_chat(

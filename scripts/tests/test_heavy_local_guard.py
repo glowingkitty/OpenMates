@@ -72,7 +72,8 @@ def fake_host_env(tmp_path: Path, *, overloaded: bool) -> dict:
         "timeout 900 node_modules/.bin/svelte-check --threshold error",
         "node scripts/web_rust_bench/bench.cjs",
         "python3 -m scripts.rust_bench",
-        "node scripts/benchmark_chat_latency_web.cjs",
+        # benchmark_chat_latency_web.cjs targets the dev server: the earlier dev-server
+        # test guard refuses it (test_dev_server_test_guard.py BLOCKED list).
         "chromium --headless=new about:blank",
     ],
 )
@@ -101,7 +102,6 @@ def test_heavy_command_through_slot_wrapper_is_allowed(tmp_path: Path) -> None:
         "rustfmt src/lib.rs",
         "cargo --version",
         "pnpm install",
-        "python3 -m pytest scripts/tests/test_host_load_guard.py",
         "python3 scripts/ci_coordinator.py submit --mode rust-check",
         "git status",
     ],
@@ -123,7 +123,27 @@ def test_real_inference_override_is_logged_and_still_load_gated(tmp_path: Path) 
     assert "overloaded" in json.loads(result.stderr)["reason"]
 
 
-def test_pytest_is_refused_only_while_overloaded(tmp_path: Path) -> None:
-    result = run_bash_guard("python3 -m pytest scripts/tests", fake_host_env(tmp_path, overloaded=True))
+@pytest.mark.parametrize("command", [
+    "pytest backend/tests/test_mock_replay.py",
+    "python3 scripts/heavy_slot.py run -- python3 -m pytest scripts/tests",
+    "python3 scripts/heavy_slot.py run --local -- bash -lc 'python3 -m pytest scripts/tests'",
+    "python3 -m pytest scripts/tests",
+    "/home/superdev/.venv/bin/python3.12 -I -m pytest backend/tests/test_mock_replay.py",
+    "OPENMATES_ALLOW_LOCAL_HEAVY=real-inference python -m pytest backend/tests",
+])
+def test_pytest_always_points_to_isolated_ci(tmp_path: Path, command: str) -> None:
+    result = run_bash_guard(command, fake_host_env(tmp_path, overloaded=False))
     assert result.returncode == 2
-    assert "host_load_guard.py wait" in json.loads(result.stderr)["reason"]
+    assert "Pytest runs on isolated CI" in json.loads(result.stderr)["reason"]
+
+
+@pytest.mark.parametrize("command", [
+    ["pytest", "backend/tests"],
+    ["python3", "-m", "pytest", "scripts/tests"],
+    ["bash", "-lc", "python3 -m pytest backend/tests"],
+])
+def test_heavy_slot_never_falls_back_to_local_pytest(monkeypatch, command) -> None:
+    import heavy_slot
+
+    monkeypatch.setattr(heavy_slot, "try_remote", lambda *args: pytest.fail("pytest used the host wrapper"))
+    assert heavy_slot.run(command, timeout=1) == heavy_slot.EXIT_UNAVAILABLE

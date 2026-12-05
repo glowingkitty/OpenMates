@@ -26,6 +26,17 @@ if echo "$COMMAND" | grep -qE '\bgh[[:space:]]+(pr|issue|release|api)\b|\bgit\b.
 fi
 
 # --- Allow sessions.py deploy (the approved commit/push workflow) ---
+# Tests, proofs and benchmarks never target the shared dev server (owner, 5 Dec 2026):
+# isolated GitHub CI / E2B only; physical-device lane or a verified owner receipt excepted.
+# Runs before the deploy shortcut so a deploy made only to test is refused too.
+if echo "$COMMAND" | grep -qiE 'dev\.openmates\.org|_real_test\.py|benchmark|bench|personal.dev|devtest|PROOF_REAL_DEV|ACCOUNT_TIMINGS|E2E_DEV_TEST|_live\.py|dev_test_account|evidence-recipient|sessions\.py[[:space:]]+deploy'; then
+  HOOK_CHAT=$(jq -r '.session_id // empty' <<<"$INPUT")
+  if ! DEV_TEST_GUARD_OUTPUT=$(python3 "$PROJECT_ROOT/scripts/dev_server_test_guard.py" "$COMMAND" --chat "${HOOK_CHAT:-${CLAUDE_CODE_SESSION_ID:-}}" 2>&1); then
+    printf '%s\n' "$DEV_TEST_GUARD_OUTPUT" >&2
+    exit 2
+  fi
+fi
+
 if echo "$COMMAND" | grep -qE 'sessions\.py\s+deploy'; then
   exit 0
 fi

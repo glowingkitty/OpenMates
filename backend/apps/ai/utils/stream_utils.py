@@ -23,6 +23,34 @@ def _fence_language(fence_line: str) -> str:
     return re.split(r"[:\s]", fence_line.strip()[3:].strip(), maxsplit=1)[0].lower()
 
 
+def _scan_code_block_close(buffer: str, pos: int, depth: int) -> tuple[int | None, int, int]:
+    """Find where an open code block ends, scanning complete lines from ``pos``.
+
+    A model writing a Markdown file (a README) as a code block puts its own
+    examples inside it: an inner ```lang line opens a nested level and a bare
+    ``` line closes the innermost one. The block ends at the bare fence line
+    that closes level zero. Returns (index just past that fence, or None, the
+    next line start to scan, the nesting depth there).
+    """
+    while True:
+        line_end = buffer.find("\n", pos)
+        if line_end == -1:
+            return None, pos, depth
+        stripped = buffer[pos:line_end].strip()
+        if stripped.startswith("```"):
+            info = stripped.lstrip("`").strip()
+            if not info:
+                if depth == 0:
+                    return buffer.index("```", pos) + len(stripped), pos, 0
+                depth -= 1
+            elif not stripped.startswith("````"):
+                depth += 1
+        elif depth == 0 and stripped.endswith("```"):
+            # A closing fence glued to the last code line (`}```), as models sometimes write it.
+            return buffer.rindex("```", pos, line_end) + 3, pos, 0
+        pos = line_end + 1
+
+
 async def aggregate_paragraphs(
     raw_chunk_stream: AsyncIterator,
     *,
@@ -77,6 +105,9 @@ async def aggregate_paragraphs(
     # longer starts with the opening fence, so a leading fence is the closing one.
     opening_fence_buffered = False
     last_code_release = 0.0
+    # Line scan of the open code block: next line start and nested fence depth.
+    fence_scan_pos = 0
+    fence_depth = 0
 
     def held_marker_suffix(value: str) -> int:
         """Keep only suffixes that may complete a special opening token."""
@@ -134,20 +165,20 @@ async def aggregate_paragraphs(
                     # Scan the whole buffer for closing delimiter as code blocks can be long
                     # When the buffered block still starts with its opening fence, skip
                     # that delimiter so it cannot be mistaken for the closing fence.
-                    delimiter_search_start = (
-                        len(code_block_delimiter)
-                        if opening_fence_buffered and buffer.startswith(code_block_delimiter)
-                        else 0
-                    )
-                    end_code_block_idx = buffer.find(
-                        code_block_delimiter,
-                        delimiter_search_start,
-                    )
-                    if end_code_block_idx != -1:
+                    if opening_fence_buffered and buffer.startswith(code_block_delimiter) and fence_scan_pos == 0:
+                        opener_end = buffer.find("\n")
+                        fence_scan_pos = opener_end + 1 if opener_end != -1 else 0
+                    end_code_block_idx = None
+                    if fence_scan_pos or not (opening_fence_buffered and buffer.startswith(code_block_delimiter)):
+                        end_code_block_idx, fence_scan_pos, fence_depth = _scan_code_block_close(
+                            buffer, fence_scan_pos, fence_depth,
+                        )
+                    if end_code_block_idx is not None:
                         # Code block ends. Yield the whole block including delimiters.
-                        code_block_content = buffer[:end_code_block_idx + len(code_block_delimiter)]
-                        yield code_block_content
-                        buffer = buffer[end_code_block_idx + len(code_block_delimiter):]
+                        yield buffer[:end_code_block_idx]
+                        buffer = buffer[end_code_block_idx:]
+                        fence_scan_pos = 0
+                        fence_depth = 0
                         in_code_block = False
                         code_lines_progressive = None
                         processed_in_outer_loop = True
@@ -167,6 +198,7 @@ async def aggregate_paragraphs(
                         if release_end and now - last_code_release >= progressive_code_interval:
                             yield buffer[:release_end]
                             buffer = buffer[release_end:]
+                            fence_scan_pos = max(fence_scan_pos - release_end, 0)
                             last_code_release = now
                             opening_fence_buffered = False
                         break
@@ -175,12 +207,10 @@ async def aggregate_paragraphs(
                         # Try to break on a newline for cleaner output
                         forced_yield_len = MAX_BUFFER_SIZE - len(code_block_delimiter) # Leave space for potential delimiter later
                         last_newline = buffer.rfind('\n', 0, forced_yield_len)
-                        if last_newline != -1 and last_newline > 0 : # Ensure it's not the very start
-                            yield buffer[:last_newline + 1]
-                            buffer = buffer[last_newline + 1:]
-                        else: # No newline found, or it's at the start, yield fixed size
-                            yield buffer[:forced_yield_len]
-                            buffer = buffer[forced_yield_len:]
+                        released = last_newline + 1 if last_newline > 0 else forced_yield_len
+                        yield buffer[:released]
+                        buffer = buffer[released:]
+                        fence_scan_pos = max(fence_scan_pos - released, 0)
                         opening_fence_buffered = False
                         logger.warning(f"Forced yield from within a long code block. Current buffer size: {len(buffer)}")
                         processed_in_outer_loop = True # Buffer was modified
@@ -223,6 +253,8 @@ async def aggregate_paragraphs(
                         buffer = buffer[code_block_start_idx:] # Buffer now starts with ```
                         in_code_block = True # Enter code block state
                         opening_fence_buffered = True
+                        fence_scan_pos = 0
+                        fence_depth = 0
                         processed_in_outer_loop = True
                     else:
                         # No separators found in the scan_area
@@ -270,7 +302,7 @@ async def aggregate_paragraphs(
         if in_tool_call:
             yield SuppressedToolCallMarkup((tool_call_text + buffer)[:max_tool_call_text])
         elif buffer:
-            if in_code_block:
+            if in_code_block and not buffer.rstrip().endswith(code_block_delimiter):
                 logger.warning(f"Stream ended with an unterminated code block. Yielding remaining buffer. Size: {len(buffer)}")
             yield buffer
             

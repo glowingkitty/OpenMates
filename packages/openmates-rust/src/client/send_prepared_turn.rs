@@ -54,10 +54,16 @@ impl Client {
             &ctx, id, input, existing, options, cancel, generation, turn_scope,
         )?;
         let (wait_ai, created) = (stage.wait_ai, stage.created);
-        // An explicit Project (`--project`) is bound before context collection,
-        // so a new chat's first turn already carries that Project's context.
+        let project_admission = match &options.project_id {
+            Some(project) if wait_ai && ws.advertised("chat_turn_project_activation_v1")? => {
+                Some(self.prepare_project_turn_admission(project).await?)
+            }
+            _ => None,
+        };
+        turn_scope.check_chat(self, id)?;
+        // Older servers still bind the default Focus using their existing path.
         let bound_project = match &options.project_id {
-            Some(project) if wait_ai => {
+            Some(project) if wait_ai && project_admission.is_none() => {
                 self.bind_project_for_send(
                     ws,
                     id,
@@ -90,6 +96,7 @@ impl Client {
                 generation,
                 options,
                 bound_project,
+                project_admission.as_deref(),
                 turn_scope,
             )
             .await?;
@@ -154,6 +161,12 @@ impl Client {
             observation.lock().map_err(|_| Error::Cancelled)?.attempted = true;
         }
         transport::send_plaintext(ws, "chat_turn_admit", payload.into_inner()).await?;
+        if let Some(admission) = project_admission {
+            self.deliver_admitted_project_context(
+                ws, id, turn, message, &prepared_turn.prepared.text,
+                team.as_deref(), &admission, turn_scope, cancel,
+            ).await?;
+        }
         Ok(prepared_turn)
     }
 }

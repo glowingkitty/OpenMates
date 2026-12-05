@@ -1028,6 +1028,25 @@ final class ChatHistoryRenderDocumentTests: XCTestCase {
         }
     }
 
+    // contract-test: supporting surface=gui.apple assertions=app-memories.load-modes
+    func testMemoryResponseUsesTheTranscriptReceiptAndOmitsPlaceholderMappings() throws {
+        let response = """
+        {"type":"app_settings_memories_response","action":"included","categories":[
+          {"appId":"memory","itemType":"personal:profile","entryCount":1}],
+          "pii_mappings":[{"original":"jane.doe@example.org"}]}
+        """
+        let row = ChatMessageRenderPresentation(
+            message: presentationMessage(content: response, role: .system),
+            streamingContent: nil, piiMappings: [], isPIIRevealed: false,
+            embeds: [], allEmbedRecords: [:])
+        let notice = try XCTUnwrap(row.includedMemoryNotice)
+        XCTAssertEqual(notice.count, 1)
+        XCTAssertFalse(notice.label.contains("jane.doe@example.org"))
+        XCTAssertNil(IncludedMemoryNotice.parse("""
+        {"type":"app_settings_memories_response","action":"rejected"}
+        """))
+    }
+
     // contract-test: supporting surface=gui.apple assertions=pii.surface.semantic-parity,chats.streaming.progressive-presentation
     func testMessagePresentationRestoresBothVisibleAndRawProgressiveContentWithoutMutatingMessage() {
         let mapping = PIIMapping(placeholder: "[PERSON_NAME_1]", original: "Synthetic Name", type: "person_name")

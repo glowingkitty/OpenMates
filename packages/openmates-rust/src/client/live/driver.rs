@@ -7,6 +7,7 @@
 use super::LiveError;
 use super::LiveItemKind;
 use super::engine::SealedUpdate;
+use super::project_preview::PreviewGate;
 use super::session::LiveSession;
 use super::session_types::{Action, CheckpointRequest, CheckpointResult, Event, Status};
 use serde_json::Value;
@@ -100,6 +101,20 @@ pub trait LiveIo {
         embed_id: &str,
         version: i64,
     ) -> Result<String, LiveError>;
+
+    /// Reads the two exact versions needed to adopt a durable Project edit.
+    ///
+    /// # Errors
+    /// The authorized Project head or either encrypted revision is unavailable.
+    async fn read_project_commit_text(
+        &mut self,
+        item_id: &str,
+        revision: i64,
+    ) -> Result<(String, String), LiveError> {
+        let base = self.read_version_text(item_id, revision - 1).await?;
+        let edited = self.read_version_text(item_id, revision).await?;
+        Ok((base, edited))
+    }
 
     /// `POST /v1/embeds/{embed_id}/assistant-change-outcome` with `body`.
     ///
@@ -260,6 +275,8 @@ impl<I: LiveIo> LiveDriver<I> {
                 }
             }
         }
+        let preview_settlements = self.session.expire_project_previews(now_ms, &events);
+        events.extend(preview_settlements);
         Ok(events)
     }
 
@@ -420,6 +437,39 @@ impl<I: LiveIo> LiveDriver<I> {
         {
             return Ok(None);
         }
+        if matches!(
+            message_type,
+            "embed_assistant_project_preview" | "embed_assistant_project_preview_resolved"
+        ) {
+            let opening = message_type == "embed_assistant_project_preview";
+            let item = payload["embed_id"].as_str();
+            let project = payload["project_id"]
+                .as_str()
+                .filter(|value| !value.is_empty());
+            let opened = item.and_then(|id| self.io.opened_project(id));
+            let gate = match (opened, project) {
+                (None, _) => Some(PreviewGate::NoOpenProject),
+                (Some(opened), Some(claimed)) if opened == claimed => None,
+                _ => Some(PreviewGate::ProjectMismatch),
+            };
+            let (mut events, gate) = match gate {
+                Some(gate) => (Vec::new(), gate),
+                None => self
+                    .session
+                    .project_preview_outcome(opening, payload, now_ms),
+            };
+            if opening && gate != PreviewGate::Accepted {
+                events.push(Event::ProjectPreviewGate {
+                    item_id: item.unwrap_or_default().to_owned(),
+                    operation_id: payload["operation_id"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                    reason: gate.as_str(),
+                });
+            }
+            return Ok(Some(events));
+        }
         if message_type == "embed_assistant_project_commit" {
             let Some((item, project, operation, revision)) = payload["embed_id"]
                 .as_str()
@@ -437,8 +487,7 @@ impl<I: LiveIo> LiveDriver<I> {
             {
                 return Ok(Some(Vec::new()));
             }
-            let base = self.io.read_version_text(item, revision - 1).await?;
-            let committed = self.io.read_version_text(item, revision).await?;
+            let (base, committed) = self.io.read_project_commit_text(item, revision).await?;
             let actions = self
                 .session
                 .adopt_project_commit(item, operation, revision, &base, &committed, now_ms)?;

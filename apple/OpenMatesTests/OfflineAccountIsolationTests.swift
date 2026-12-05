@@ -13,6 +13,34 @@ final class OfflineAccountIsolationTests: XCTestCase {
     private let development = URL(string: "https://dev.fixture.invalid")!
     private let production = URL(string: "https://fixture.invalid")!
 
+    // contract-test: supporting surface=gui.apple assertions=sync.surface.semantic-parity
+    func testRepeatedUnchangedChatBatchKeepsRowsAndStillAppliesRealUpdates() throws {
+        try withTemporaryDirectory { directory in
+            let store = try OfflineStore(directory: directory, userId: "account-a", apiBaseURL: development)
+            defer { store.deactivate() }
+            func chat(_ index: Int, titleVersion: Int, title: String) -> Chat {
+                Chat(id: "unchanged-\(index)", title: title, lastMessageAt: nil,
+                     createdAt: "2026-12-05T10:00:00Z", updatedAt: "2026-12-05T10:00:00Z",
+                     isArchived: false, isPinned: index == 0, appId: nil,
+                     encryptedTitle: "cipher-\(index)-\(titleVersion)", encryptedChatKey: nil,
+                     titleV: titleVersion)
+            }
+            let batch = (0..<300).map { chat($0, titleVersion: 1, title: "Trip plan \($0)") }
+            store.persistChats(batch)
+            let start = Date()
+            for _ in 0..<5 { store.persistChats(batch) }
+            XCTAssertLessThan(Date().timeIntervalSince(start), 5, "Unchanged sync batches must not rewrite every row")
+            XCTAssertEqual(store.loadChats().count, 300)
+            XCTAssertEqual(store.loadChat(id: "unchanged-0")?.isPinned, true)
+            store.persistChats([chat(7, titleVersion: 2, title: "Kitchen renovation")])
+            XCTAssertEqual(store.loadChat(id: "unchanged-7")?.title, "Kitchen renovation")
+            XCTAssertEqual(store.loadChat(id: "unchanged-7")?.encryptedTitle, "cipher-7-2")
+            store.persistChats([chat(400, titleVersion: 1, title: "Garden"), chat(400, titleVersion: 2, title: "Garden shed")])
+            XCTAssertEqual(store.loadChats().filter { $0.id == "unchanged-400" }.count, 1, "A repeated id in one batch updates one row")
+            XCTAssertEqual(store.loadChat(id: "unchanged-400")?.title, "Garden shed")
+        }
+    }
+
     // contract-test: direct surface=gui.apple assertions=sync.surface.semantic-parity
     func testDifferentAccountCannotReadPreviousAccountsChatsOrPendingActions() throws {
         try withTemporaryDirectory { directory in

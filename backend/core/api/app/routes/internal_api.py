@@ -2692,7 +2692,7 @@ async def trigger_pdf_processing(
     Dispatches a Celery task on the app_pdf queue to run:
       - Mistral OCR
       - Page screenshot rendering (pymupdf)
-      - TOC and legend detection (Groq)
+      - Typed TOC and legend detection with structured extraction
       - S3 artefact upload
       - Embed TOON content delivery to client
 

@@ -52,8 +52,15 @@ impl CachedChatFilePublication {
 impl CachedChatFileReader {
     /// Whether the original owner's admission is still usable for local display.
     pub fn is_owner_current(&self) -> bool {
-        !self.lifetime.is_cancelled()
-            && self.generation.is_current()
+        !self.lifetime.is_cancelled() && self.is_owner_admission_current()
+    }
+
+    /// The owner fences alone (generation, owner, master key, denials,
+    /// privacy), without this reader's own lifetime. Closing a reader ends its
+    /// cached display, never the account admission it was opened under; a shell
+    /// fencing an authentication publication uses this check.
+    pub fn is_owner_admission_current(&self) -> bool {
+        self.generation.is_current()
             && cached_owner_valid(&self.fence)
             && self.master.ensure_current().is_ok()
             && self.fence.owner.cached_denial_revision() == Ok(self.denial_revision)

@@ -19,7 +19,7 @@ import os
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
 
-from fastapi import WebSocket
+from fastapi import Request, WebSocket
 
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus.directus import DirectusService # Keep if directus_service is used by Celery tasks or future direct calls
@@ -53,9 +53,10 @@ from backend.core.api.app.services.team_realtime_service import broadcast_team_e
 from backend.core.api.app.services.team_member_mention_service import TeamMemberMentionNotificationSink, notify_team_member_mentions
 from backend.shared.python_utils.team_log_correlation import team_correlation_fields
 from backend.shared.python_utils.native_cache_history import (
-    add_history_with_optional_native_context, canonical_content_sha256, canonical_history_content,
+    canonical_content_sha256,
+    replace_ai_history_with_optional_native_context,
     canonical_history_content_sha256,
-    history_message_id, history_sender_name, retained_native_cache_contexts,
+    history_message_id, history_sender_name, prepare_client_history_replacement,
 )
 
 # Import comprehensive ASCII smuggling sanitization
@@ -285,7 +286,8 @@ def _sanitize_benchmark_metadata(value: Any) -> dict[str, str] | None:
 def _sanitize_client_capabilities(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
-    allowed = {"task_update_jobs", "project_file_jobs", "project_create_requests", "remote_command_jobs", "memory_write_jobs"}
+    allowed = {"task_update_jobs", "project_file_jobs", "project_create_requests", "project_create_location_picker",
+               "remote_command_jobs", "memory_write_jobs"}
     return sorted({item for item in value if isinstance(item, str) and item in allowed})
 
 
@@ -700,7 +702,7 @@ async def _settle_failed_first_claim(
 
 
 async def handle_message_received( # Renamed from handle_new_message, logic moved here
-    websocket: WebSocket,
+    websocket: WebSocket | Request,
     manager: ConnectionManager,
     cache_service: CacheService,
     directus_service: DirectusService, # Passed but might only be used by Celery task
@@ -713,7 +715,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     client_context_binding_ref: str | None = None,
     client_context_turn_id: str | None = None,
     first_personal_admission: dict[str, Any] | None = None,
-):
+) -> str | None:
     """
     Handles a new message sent from the client (now via "chat_message_added" type).
     1. Validates payload.
@@ -734,6 +736,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     # ws_span_helper extracts W3C traceparent from payload automatically.
     _otel_span, _otel_token = None, None
     preference_read_task: asyncio.Task | None = None
+    dispatched_task_id: str | None = None
     try:
         from backend.shared.python_utils.tracing.ws_span_helper import start_ws_handler_span
         _otel_span, _otel_token = start_ws_handler_span("message_received", user_id, payload, user_otel_attrs)
@@ -2052,51 +2055,20 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             if client_provided_history and isinstance(client_provided_history, list):
                 # Client provided full history - use it directly and re-cache
                 logger.info(f"Client provided {len(client_provided_history)} messages for chat {chat_id}. Using client history and re-caching.")
-                retained_native_contexts: Dict[str, str] = {}
-                if not (is_incognito or is_duplication):
-                    try:
-                        previous_ai_rows = await cache_service.get_ai_messages_history(user_id, chat_id)
-                    except Exception:
-                        previous_ai_rows = []
-                    retained_native_contexts = await retained_native_cache_contexts(
-                        client_provided_history, previous_ai_rows,
-                        current_message_id=message_id, chat_id=chat_id,
-                        encryption_service=encryption_service, user_vault_key_id=user_vault_key_id,
-                    )
-                
-                # The current turn was already admitted to the AI cache above.
-                # Preserve that exact ID and Vault ciphertext when replacing the
-                # earlier history supplied by the client.
-                recache_step = "prior_rows_encrypt"
+                # Keep the admitted current row's exact ID and ciphertext. All
+                # preparation must succeed before removing or replacing any rows.
+                recache_step = "prior_rows_prepare"
                 try:
-                    # Prepare one user-scoped Vault batch before replacing the cache.
-                    # The admitted current row keeps its original ciphertext; empty
-                    # content keeps encrypt_with_user_key's ("", "") behavior.
-                    prior_rows = [
-                        (hist_msg, canonical_history_content(hist_msg))
-                        for hist_msg in client_provided_history
-                        if history_message_id(hist_msg) != message_id
-                    ]
-                    nonempty_contents = [content for _, content in prior_rows if content]
-                    encrypted_rows = (
-                        await encryption_service.encrypt_many_with_user_key(
-                            nonempty_contents, user_vault_key_id,
-                        ) if nonempty_contents else []
+                    prior_rows, encrypted_rows, retained_native_contexts = await prepare_client_history_replacement(
+                        client_provided_history, cache_service=cache_service, encryption_service=encryption_service,
+                        user_id=user_id, chat_id=chat_id, current_message_id=message_id,
+                        user_vault_key_id=user_vault_key_id, retain_native=not (is_incognito or is_duplication),
                     )
-                    if len(encrypted_rows) != len(nonempty_contents):
-                        raise RuntimeError("ai_history_encryption_batch_incomplete")
-                    if any(
-                        not isinstance(item, (tuple, list)) or len(item) != 2
-                        or not isinstance(item[0], str) or not item[0].startswith("vault:v")
-                        for item in encrypted_rows
-                    ):
-                        raise RuntimeError("ai_history_encryption_batch_invalid")
                     encrypted_rows_iter = iter(encrypted_rows)
 
-                    recache_step = "delete"
-                    deleted = await cache_service.delete_ai_messages_history(user_id, chat_id)
-                    if not deleted and not is_incognito:
-                        raise RuntimeError("ai_history_delete_failed")
+                    cache_replace_started = time.monotonic()
+                    cache_write_seconds = 0.0
+                    replacement_rows: list[MessageInCache] = []
 
                     for hist_msg, hist_content in prior_rows:
                         recache_step = "prior_row_prepare"
@@ -2157,21 +2129,20 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                             status="delivered"
                         )
                         
-                        recache_step = "prior_row_append"
-                        cached = await add_history_with_optional_native_context(
-                            cache_service, user_id, chat_id, cached_msg,
-                            message_history_for_ai[-1],
-                        )
-                        if not cached:
-                            raise RuntimeError("ai_history_write_failed")
+                        replacement_rows.append(cached_msg)
 
-                    if not is_incognito:
-                        recache_step = "current_row_append"
-                        cached = await cache_service.add_message_to_chat_history(
-                            user_id, chat_id, message_for_cache.model_dump_json(),
-                        )
-                        if not cached:
-                            raise RuntimeError("ai_history_write_failed")
+                    # One locked, atomic replace instead of a delete plus one
+                    # admission round trip per row (about 70 ms each).
+                    recache_step = "replace"
+                    cache_write_started = time.monotonic()
+                    cached = await replace_ai_history_with_optional_native_context(
+                        cache_service, user_id, chat_id, replacement_rows,
+                        message_history_for_ai[-len(replacement_rows):] if replacement_rows else [],
+                        current_row_json=None if is_incognito else message_for_cache.model_dump_json(),
+                    )
+                    cache_write_seconds += time.monotonic() - cache_write_started
+                    if not cached:
+                        raise RuntimeError("ai_history_write_failed")
                 except Exception as e_recache:
                     logger.warning(
                         "Failed to replace AI history for chat %s: %s; operation=%s",
@@ -2187,6 +2158,8 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         logger.warning("Could not deliver AI history cache error for chat %s", chat_id)
                     return
                 
+                logger.info("[PERF] AI history ordered replacement took %.3fs (cache writes %.3fs), chat_id=%s",
+                            time.monotonic() - cache_replace_started, cache_write_seconds, chat_id)
                 logger.info(f"Re-cached client history for chat {chat_id} with current vault key")
                 
             else:
@@ -2742,7 +2715,11 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         else:
             learning_mode_context = {"enabled": False}
         
-        mentioned_settings_memories_cleartext = message_payload_from_client.get("mentioned_settings_memories_cleartext")
+        # Current clients send explicit Memory context as a turn-level field.
+        mentioned_settings_memories_cleartext = payload.get(
+            "mentioned_settings_memories_cleartext",
+            message_payload_from_client.get("mentioned_settings_memories_cleartext"),
+        ) if not is_incognito else None
         if mentioned_settings_memories_cleartext is not None and not isinstance(mentioned_settings_memories_cleartext, dict):
             mentioned_settings_memories_cleartext = None
             logger.warning("mentioned_settings_memories_cleartext is not a dict, ignoring")
@@ -2753,6 +2730,23 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             user_id=user_id,
             chat_id=chat_id,
         )
+        requested_activation = payload.get("explicit_project_activation")
+        if requested_activation is not None and (
+            not isinstance(requested_activation, dict)
+            or not active_project_focus
+            or active_project_focus.get("activation_turn_id") != payload.get("turn_id")
+            or active_project_focus.get("project_id") != requested_activation.get("project_id")
+            or active_project_focus.get("focus_id") != requested_activation.get("focus_id")
+        ):
+            await manager.send_personal_message(
+                {"type": "error", "payload": {
+                    "code": "project_focus_admission_unavailable",
+                    "turn_id": payload.get("turn_id"),
+                    "message": "Project focus changed before this turn started. Reopen the Project and retry.",
+                }},
+                user_id, device_fingerprint_hash,
+            )
+            return
 
         # OPE-265: Pass the current chat title (decrypted by client) to post-processing
         # so the LLM can decide if the title needs updating when the conversation drifts.
@@ -3449,9 +3443,19 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 finally:
                     active_authenticated_volatile_ai.reset(volatile_token)
             else:
+                from backend.apps.ai.tasks.warm_project_turn import bind_released_warm_project_turn
                 from backend.shared.python_utils.active_input_authority import authorize_active_input_dispatch
 
-                with authorize_active_input_dispatch(user_id, chat_id, message_id):
+                released_outbox = recovery_enqueue_result or {}
+                with (
+                    authorize_active_input_dispatch(user_id, chat_id, message_id),
+                    bind_released_warm_project_turn(
+                        released_outbox.get("inference_task_id"),
+                        released_outbox.get("outbox_id"),
+                        ai_request_payload.recovery_turn_id,
+                        cache_service,
+                    ),
+                ):
                     broker_invoked = True
                     response_data = await get_global_registry().dispatch_skill(
                         "ai", "ask", request_payload,
@@ -3529,6 +3533,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         ),
                     )
                 logger.debug(f"Sent 'ai_task_initiated' ack to client for task {ai_task_id}")
+                dispatched_task_id = ai_task_id
             else:
                 raise RuntimeError(f"AI dispatcher returned no task_id. Response: {response_data}")
 
@@ -3607,6 +3612,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 _otel_span.set_attribute("ws.result_status", "ok")
             except Exception:
                 pass
+        return dispatched_task_id
 
     except Exception as e: # This is the outer try-except for the whole handler
         handler_total_time = time.time() - handler_start_time

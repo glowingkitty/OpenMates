@@ -20,14 +20,16 @@ registration_lifecycle:
 
 payload_privacy:
   - id: chat-title-and-answer-excerpt
-    given: {language: en, chat_title: Garden planning notes, answer: "## Raised beds\n**Good news:** a 1.2 m wide bed works well. (long markdown answer with a code block and a table)", preferences: {}}
-    expect: {device_title: Garden planning notes, device_body_starts_with: "Raised beds\nGood news: a 1.2 m wide bed works well.", line_breaks_kept: true, excerpt_ends_with_word_and_ellipsis: true, code_visible: false, markdown_markers_visible: false, maximum_apns_payload_bytes: 4096, apns_alert: {title: OpenMates, body: New message received}}
+    given: George finishes a long answer about raised beds in the Garden planning notes chat.
+    when: An English-language iPhone receives the notification with both preview options enabled.
+    then: The encrypted preview shows Garden planning notes as the title and George above the first lines of the answer. Markdown and code do not appear. APNs receives only the generic OpenMates alert and ciphertext, and the complete payload fits within 4096 bytes.
   - id: skill-labels-only-without-prose
     given: {first_app: web, first_skill: search, first_query: GPT6.1 Astra, additional_skill_uses: 3, answer_prose: null}
     expect: {device_body_starts_with: "Web | Search: 'GPT6.1 Astra' & 3 other app skills", raw_json_visible: false, internal_ids_visible: false}
   - id: answer-excerpt-turned-off
-    given: {preferences: {includeAnswerText: false}, chat_title: Garden planning notes, language: de}
-    expect: {device_title: Garden planning notes, device_body: Neue Nachricht erhalten}
+    given: A German-language iPhone has answer previews disabled and chat titles enabled.
+    when: A Mate answers in the Garden planning notes chat.
+    then: The notification title is Garden planning notes and its body reads Neue Nachricht erhalten.
   - id: watch-without-service-extension-keeps-generic-alert
     given: {platform: watchos, chat_title: Private chat, message_preview: Private response, service_extension_available: false}
     expect: {alert_contains_chat_title: false, alert_contains_message_preview: false, encrypted_preview_in_payload: false, generic_localized_text: true}

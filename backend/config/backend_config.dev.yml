@@ -22,9 +22,17 @@ logging:
   format: "json"
 
 feature_flags:
+  # Machine-folder Project chats write files as streaming reply code fences (TASK-8904).
+  project_machine_code_fences: true
   new_dashboard_feature: true
   experimental_analytics: false
   live_collaboration: true
+  project_warm_sessions: true
+  project_pending_save_preview: true
+
+project_warm_sessions:
+  # Shared by all app_ai consumers on the single official dev host.
+  host_id: "644b0538-83cf-45e8-970c-038ce1bdd58a"
 
 # Keep in sync with backend_config.yml; see the pricing comment there.
 pricing:

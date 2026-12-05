@@ -3,10 +3,10 @@
 /**
  * Background chat notice shows the summary headline (real-inference proof, TASK-390 follow-up).
  *
- * Runs in the `real_inference` CI group (isolated per-run stack with real Gemini, Mistral, Brave
+ * Runs in the `real_inference` CI group (isolated per-run stack with the real-inference model, Mistral, Brave
  * and Jev keys) and still manually against dev through
  * scripts/chat_notice_headline_web_real_test.py. A code-heavy request in a new chat,
- * answered by @Gemini-3.8-Flash while another new chat is open, used to produce a notice
+ * answered by the real-inference model while another new chat is open, used to produce a notice
  * reading only "New AI response ready" with no mate image. Now:
  *   1. The in-app notice of the background chat appears for that chat.
  *   2. Its body becomes the summary headline: starts with ✅, ❓ or ℹ️, never the generic text.
@@ -24,6 +24,8 @@ const {
 	startNewChat
 } = require('./helpers/chat-test-helpers');
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const { createSignupLogger, createStepScreenshotter, getE2EDebugUrl, getTestAccount } = require('./signup-flow-helpers');
 
@@ -53,9 +55,9 @@ test('a background chat notice shows the summary headline, the chat title and th
 	try {
 		const editor = page.getByTestId('message-editor');
 		await focusMessageEditor(editor);
-		await page.keyboard.insertText('@Gemini-3.8-Flash');
+		await page.keyboard.insertText(`@${MODEL.query}`);
 		const dropdown = page.getByTestId('mention-dropdown');
-		await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({ timeout: 10_000 });
+		await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({ timeout: 10_000 });
 		await page.keyboard.press('Tab');
 		await expect(dropdown).toBeHidden({ timeout: 5_000 });
 		await page.keyboard.insertText(` ${PROMPT}`);

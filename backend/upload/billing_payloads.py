@@ -22,6 +22,7 @@ def build_pdf_billing_payload(
     filename: str,
     deduplicated: bool = False,
     ocr_pages: int | None = None,
+    chat_id: str | None = None,
 ) -> dict[str, Any]:
     usage_details: dict[str, Any] = {
         "page_count": page_count,
@@ -29,6 +30,8 @@ def build_pdf_billing_payload(
         "filename": filename,
         "embed_id": embed_id,
     }
+    if chat_id:
+        usage_details["chat_id"] = chat_id
     if ocr_pages is not None:
         usage_details["ocr_pages"] = ocr_pages
     if deduplicated:

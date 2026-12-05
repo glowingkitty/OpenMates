@@ -13,6 +13,7 @@ from backend.apps.ai.skills.ask_skill import AskSkillRequest
 
 PREPROCESSING_RESUME_TTL_SECONDS = 24 * 60 * 60
 _KEY_PREFIX = "ai_preprocessing_resume"
+USER_OVERRIDE_REASON_PREFIX = "User override: "
 _DECISION_FIELDS = frozenset({
     "can_proceed", "enable_subchats", "ai_model_topics", "harmful_or_illegal_score",
     "category", "topic_area", "topic_shift", "llm_response_temp", "complexity",
@@ -64,6 +65,42 @@ def _focus_scope(request: AskSkillRequest) -> tuple[str | None, str | None, str 
     )
 
 
+def _turn_model_key(request: AskSkillRequest) -> str:
+    return f"ai_turn_model_override:{request.user_id}:{request.chat_id}:{_turn_id(request)}"
+
+
+def _is_continuation(request: AskSkillRequest) -> bool:
+    return bool(request.is_async_skill_continuation or request.is_focus_mode_continuation
+                or request.is_app_settings_memories_continuation
+                or request.is_connected_account_permission_continuation
+                or request.is_sub_chat_continuation)
+
+
+async def store_turn_model_override(
+    cache_service: Any, request: AskSkillRequest, model_id: str | None, model_provider: str | None,
+) -> bool:
+    """Remember the model the user explicitly chose (@mention) for this turn, bound to user, chat and turn.
+
+    Continuations of the turn no longer carry the @mention, and a Project consent turn ends with a
+    routing-only decision that names no model; this key alone keeps the user's choice. The
+    preprocessor still validates it like any explicit override.
+    """
+    if not (cache_service and isinstance(model_id, str) and model_id):
+        return False
+    reference = model_id if "/" in model_id or not model_provider else f"{model_provider}/{model_id}"
+    if len(reference) > 200:
+        return False
+    return bool(await cache_service.set(_turn_model_key(request), reference, ttl=PREPROCESSING_RESUME_TTL_SECONDS))
+
+
+async def load_turn_model_override(cache_service: Any, request: AskSkillRequest) -> str | None:
+    """The user's explicit model for this turn, for internal continuations only."""
+    if not (cache_service and _is_continuation(request)):
+        return None
+    value = await cache_service.get(_turn_model_key(request))
+    return value if isinstance(value, str) and value and len(value) <= 200 else None
+
+
 async def store_preprocessing_resume(
     cache_service: Any, request: AskSkillRequest, result: PreprocessingResult,
 ) -> str | None:
@@ -77,6 +114,13 @@ async def store_preprocessing_resume(
     ref = secrets.token_urlsafe(32)
     focus_id, project_id, project_activation_id = _focus_scope(request)
     decisions = result.model_dump(mode="json", include=_DECISION_FIELDS)
+    # The @mention is stripped from continuation history, so keep the model the
+    # user explicitly chose; a rerouting continuation re-applies it.
+    reason = result.model_selection_reason or ""
+    model_override_id = (
+        result.selected_main_llm_model_id
+        if reason.startswith(USER_OVERRIDE_REASON_PREFIX.rstrip(": ")) else None
+    )
     selected_apps = getattr(result, "selected_app_ids", None)
     record = {
         "version": 1,
@@ -93,6 +137,7 @@ async def store_preprocessing_resume(
         "project_id": project_id,
         "project_activation_id": project_activation_id,
         "decisions": decisions,
+        "model_override_id": model_override_id,
         "selected_app_ids": (
             [app for app in selected_apps[:64]
              if isinstance(app, str) and 0 < len(app) <= 100]
@@ -189,6 +234,9 @@ async def load_preprocessing_resume(
     if not result.can_proceed or not result.selected_main_llm_model_id:
         return None
     result.selected_app_ids = list(selected_apps) if selected_apps is not None else None
+    model_override_id = record.get("model_override_id")
+    if isinstance(model_override_id, str) and "/" in model_override_id and len(model_override_id) <= 200:
+        result.model_selection_reason = f"{USER_OVERRIDE_REASON_PREFIX}{model_override_id}"
     diagram_types = record.get("selected_diagram_types")
     if isinstance(diagram_types, list) and len(diagram_types) <= 3 and all(
             isinstance(value, str) and value.startswith("type-") and len(value) <= 100 for value in diagram_types):

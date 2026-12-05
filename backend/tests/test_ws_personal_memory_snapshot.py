@@ -148,7 +148,8 @@ def test_snapshot_returns_only_fresh_owner_ciphertext_on_same_socket(monkeypatch
     ledger_read.assert_awaited_once_with(directus, cache, SESSION_HASH, user_id="owner", allow_risk=False)
     pair_read.assert_awaited_once_with(directus, cache, SESSION_HASH)
     snapshot.assert_awaited_once_with(directus, "owner")
-    assert cache.reads == [f"session:{SESSION_HASH}", "user_tokens:owner"]
+    # The token map is read alongside the session lineage; both must be read fresh.
+    assert sorted(cache.reads) == sorted([f"session:{SESSION_HASH}", "user_tokens:owner"])
     assert directus.device_reads == 1
 
 

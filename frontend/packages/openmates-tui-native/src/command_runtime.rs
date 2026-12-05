@@ -888,7 +888,10 @@ async fn run_server(
         if !context.json_output
             && let Some(text) = server::human_text(&action, &value)
         {
-            return Ok(CliOutput::text(text));
+            // Human text keeps the JSON path's exit code (failed check -> 1).
+            let mut output = CliOutput::text(text);
+            output.exit_code = server_output(&value, false)?.exit_code;
+            return Ok(output);
         }
         return server_output(&value, context.json_output);
     }

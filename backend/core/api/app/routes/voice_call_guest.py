@@ -55,7 +55,7 @@ from backend.core.api.app.services.session_security_state import get_session_sta
 from backend.core.api.app.services.guest_transcription_meter import (
     GuestTranscriptionDenied, GuestTranscriptionMeter,
 )
-from backend.shared.providers.voxtral_voice import VoxtralVoiceSession
+from backend.shared.providers.voxtral_voice import LOCAL_TRANSCRIPT_GRACE_SECONDS, VoxtralVoiceSession
 from backend.shared.providers.transcript_correction_accounting import CorrectionAccountingError, correction_accountant
 from backend.shared.python_utils.voice_call_intent import is_prerecorded_clip_echo
 from backend.shared.python_utils.voice_pause_decision import (
@@ -77,7 +77,7 @@ MAX_TURN_CHARS = 8_000
 PCM_BYTES_PER_SECOND = 32_000
 AUDIO_JITTER_SECONDS = 12
 GUEST_TURN_SILENCE_SECONDS = 1.2
-GUEST_LOCAL_ENDPOINT_GRACE_SECONDS = 0.35
+GUEST_LOCAL_ENDPOINT_GRACE_SECONDS = LOCAL_TRANSCRIPT_GRACE_SECONDS
 LOCK_RENEW_SECONDS = 60
 LOCK_LEASE_SECONDS = 180
 _RENEW_SCRIPT = (

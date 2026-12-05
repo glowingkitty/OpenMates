@@ -244,8 +244,8 @@ impl Client {
     }
 
     /// Project context, encrypted user message, inference request and payload
-    /// of a turn. `bound_project` is true when the socket path already bound
-    /// an explicit Project. Returns the `chat_turn_admit` payload.
+    /// of a turn. `bound_project` describes the compatibility path. An admitted
+    /// Project's private context is loaded only after durable Focus activation.
     #[allow(clippy::too_many_arguments)] // mirrors the turn inputs of the single original function
     pub(in crate::client) async fn finish_turn_admission(
         &mut self,
@@ -263,6 +263,7 @@ impl Client {
         generation: u64,
         options: &SendOptions,
         bound_project: bool,
+        project_admission: Option<&Value>,
         turn_scope: &AsyncCryptoScope,
     ) -> Result<(Plain<Value>, PreparedTurnContext)> {
         let TurnSnapshotContext {
@@ -282,7 +283,7 @@ impl Client {
         } = stage;
         let master = self.master_capability()?;
         let has_title = self.turn_chat_has_title(id, new_chat);
-        let mut project_context = Plain::new(if (new_chat && !bound_project) || !wait_ai {
+        let mut project_context = Plain::new(if project_admission.is_some() || (new_chat && !bound_project) || !wait_ai {
             json!({})
         } else {
             self.active_project_context(id, &prepared.text).await?
@@ -309,6 +310,12 @@ impl Client {
         let mut inference = Plain::new(
             json!({"chat_id":id,"client_capabilities":[],"is_incognito":false,"message":{"message_id":message,"chat_id":id,"role":"user","sender_name":"User","status":"sent","content":prepared.text,"created_at":created,"chat_has_title":has_title},"turn_id":turn,"recovery_public_key":recovery.public_key,"chat_key_version":1,"custom_memory_documents":[],"app_settings_memories_metadata":memory_metadata,"project_focus_candidates":projects.as_slice()}),
         );
+        if let Some(admission) = project_admission {
+            inference["explicit_project_activation"] = admission["activation"].clone();
+            inference["client_context_pending"] = json!(true);
+            inference["client_context_request_id"] = admission["request_id"].clone();
+            inference.as_object_mut().ok_or(Error::Protocol)?.remove("project_focus_candidates");
+        }
         if let Some(call) = &options.voice_call {
             for (name, value) in call.message_fields() {
                 inference["message"][name] = value;

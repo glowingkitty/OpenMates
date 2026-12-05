@@ -3,7 +3,7 @@
  * Real-inference proof, in an isolated per-run CI stack, that an approved Specification hands its work to
  * sub-chats: one per open assumption and one per Task, all inheriting the Project focus, while the main
  * chat itself runs no research or code tools after the approval. Replies are fixed (no persona model).
- * Uses @Gemini-3.8-Flash and fails when another model answered.
+ * Uses the real-inference model mention and fails when another model answered.
  */
 export {};
 
@@ -52,8 +52,10 @@ const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openma
 const TURN_TIMEOUT = 420_000;
 const STAGE_TIMEOUT = 600_000;
 const MAX_TURNS = 10;
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 
 const FEATURE_REQUEST = 'I want to add a software feature to this garden planner. Help me write a Specification and its Checks for watering reminders for each garden bed before we implement it.';
 const FACTS = 'Move fast: use your recommendations for everything and treat this as my answer to all open questions. '

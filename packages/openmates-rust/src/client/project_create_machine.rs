@@ -30,6 +30,8 @@ pub enum MachineProjectDecision {
     /// The shell cannot ask (non-interactive); reported as a failure so the
     /// assistant tells the user nothing was created.
     Unavailable,
+    /// The selected machine left the server presence list before creation.
+    Offline,
 }
 
 /// The two machine-side steps; a seam so tests can run them without a relay.
@@ -204,6 +206,9 @@ pub(super) async fn decide<M: MachineSteps>(
             return Ok(Some(
                 json!({"chat_id": chat, "request_id": id, "status": "declined"}),
             ));
+        }
+        MachineProjectDecision::Offline => {
+            return Ok(Some(failed(chat, id, entry, "source_offline")));
         }
         MachineProjectDecision::Unavailable => {
             return Ok(Some(failed(chat, id, entry, "confirmation_unavailable")));

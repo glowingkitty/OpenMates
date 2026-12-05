@@ -311,9 +311,6 @@ async def test_optional_effort_survives_staged_routing_without_extra_calls(monke
     assert result["reasoning_level"] == expected
     assert result["complexity"] == "low"
     assert len(calls) == (2 if detailed else 1)
-    assert await preprocessor._recover_jev_preprocessing(
-        preprocessor.LLMPreprocessingCallResult(arguments=result), task_id="valid-optional-effort",
-    ) is not None
 
 
 # contract-test: supporting surface=rest_api assertions=ai-model-routing.reasoning.preprocessor-recommendation
@@ -814,6 +811,10 @@ async def test_project_consent_refresh_keeps_readme_request_as_stage_two_intent(
     assert "Access granted" not in repr(calls[0]["state"])
     assert result["relevant_app_skills"] == []
     assert result["relevant_focus_modes"] == ["project-focus:p1:readme"]
+    question = calls[0]["questions"]["project_focus_0"]["instructions"]
+    assert question["candidate_id"] == "project-focus:p1:readme"
+    assert "reply using only information in the chat" in question["question"]
+    assert "grants no file, tool or write access" in question["question"]
     assert result["relevant_rules"] == [{"id": "project-readme-rule", "revision": "v1", "source": "project", "load_mode": "auto_include"}]
 
 
@@ -940,83 +941,29 @@ async def test_reserved_stage_one_stops_before_project_specialist_and_reuses_sna
     assert "pending_project_focus_id" not in revoked
 
 
+# contract-test: supporting surface=rest_api assertions=ai-model-routing.preprocessing.missing-output-recovery
 @pytest.mark.asyncio
-async def test_healthy_jev_result_skips_all_generative_recovery(monkeypatch):
-    result = preprocessor.LLMPreprocessingCallResult(arguments={"complexity": "medium", "task_area": "general"})
-    forbidden = AsyncMock(side_effect=AssertionError("Healthy Jev must not start inference"))
-    monkeypatch.setattr(preprocessor, "call_preprocessing_llm", forbidden)
-    assert await preprocessor._recover_jev_preprocessing(result, task_id="healthy-jev") is result
-    forbidden.assert_not_awaited()
+async def test_preprocessing_recovery_uses_only_typed_decisions(monkeypatch):
+    from backend.apps.ai.processing.jev_decisions import evaluate_jev_decisions
+    from backend.shared.providers.typesafe.client import DEFAULT_JEV_MODEL, DecisionProviderUnavailable
+    from backend.shared.providers.typesafe.models import DecisionResponse, NoulAnswer
+    from backend.shared.python_utils.safety_decisions import FALLBACK_SAFETY_MODEL, JevDecisionClient
 
+    seen = []
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("mercury_failure", ["outage", "missing_tool", "timeout"])
-async def test_jev_generative_recovery_uses_only_mercury_then_configured_lite(monkeypatch, mercury_failure):
-    import asyncio
-    from backend.apps.ai.utils import llm_utils
-    from backend.apps.ai.llm_providers.openai_shared import ParsedOpenAIToolCall, UnifiedOpenAIResponse
-    calls = []
-    class NoHealthCache:
-        @property
-        async def client(self):
-            return None
-    monkeypatch.setattr(llm_utils, "CacheService", NoHealthCache)
-    monkeypatch.setattr(llm_utils, "PREPROCESSING_TIMEOUT_SECONDS", .025)
-    monkeypatch.setattr(llm_utils, "PREPROCESSING_TOTAL_TIMEOUT_SECONDS", .1)
-    monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config", lambda model:
-        ("inception", "inception/mercury-3") if model == "inception/mercury-3"
-        else ("google_ai_studio", "google_ai_studio/gemini-3.5-flash-lite"))
-    monkeypatch.setattr(llm_utils, "resolve_fallback_servers_from_provider_config", lambda _: [])
-    async def mercury(**arguments):
-        calls.append(("inception", arguments))
-        assert arguments["reasoning_effort"] == "low"
-        assert arguments["tool_choice"] == "required"
-        if mercury_failure == "timeout":
-            await asyncio.sleep(1)
-        return UnifiedOpenAIResponse(task_id="recovery", model_id="mercury-3",
-            success=mercury_failure == "missing_tool",
-            error_message="503 Service Unavailable" if mercury_failure == "outage" else None)
-    async def lite(**arguments):
-        calls.append(("google_ai_studio", arguments))
-        assert "reasoning_effort" not in arguments
-        return UnifiedOpenAIResponse(task_id="recovery", model_id="gemini-3.5-flash-lite", success=True,
-            tool_calls_made=[ParsedOpenAIToolCall(tool_call_id="decision", function_name="analyze_request_properties",
-                function_arguments_raw='{"complexity":"medium"}', function_arguments_parsed={"complexity": "medium"})])
-    monkeypatch.setattr(llm_utils, "_get_provider_client", lambda prefix: {"inception": mercury, "google_ai_studio": lite}[prefix])
-    # Registry membership must not make a logical Google fallback bypass its configured host.
-    monkeypatch.setitem(llm_utils.PROVIDER_CLIENT_REGISTRY, "google", lite)
-    result = await preprocessor._recover_jev_preprocessing(None, task_id="recovery",
-        message_history=[{"role": "user", "content": "Classify this request"}],
-        tool_definition={"type": "function", "function": {"name": "analyze_request_properties", "description": "Classify",
-            "parameters": {"type": "object", "properties": {"complexity": {"type": "string"}}}}})
-    assert result.arguments == {"complexity": "medium"} and result.error_message is None
-    assert [provider for provider, _ in calls] == ["inception", "google_ai_studio"]
-    assert [arguments["model_id"] for _, arguments in calls] == ["mercury-3", "gemini-3.5-flash-lite"]
+    async def evaluate(self, *, state, questions):
+        seen.append(self._model)
+        if self._model == DEFAULT_JEV_MODEL:
+            raise DecisionProviderUnavailable("primary temporarily unavailable")
+        return DecisionResponse(model=self._model, answers={"ok": NoulAnswer(type="noul", noul=0.1)})
 
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("allow_retries", [True, False])
-async def test_exhausted_jev_generative_recovery_never_fabricates_routing(monkeypatch, allow_retries):
-    from backend.apps.ai.utils import llm_utils
-    from backend.apps.ai.llm_providers.openai_shared import UnifiedOpenAIResponse
-    calls = []
-    class NoHealthCache:
-        @property
-        async def client(self):
-            return None
-    monkeypatch.setattr(llm_utils, "CacheService", NoHealthCache)
-    monkeypatch.setattr(llm_utils, "resolve_default_server_from_provider_config", lambda model:
-        ("inception", "inception/mercury-3") if model == "inception/mercury-3"
-        else ("google_ai_studio", "google_ai_studio/gemini-3.5-flash-lite"))
-    async def missing_tool(**arguments):
-        calls.append(arguments["model_id"])
-        return UnifiedOpenAIResponse(task_id="recovery", model_id=arguments["model_id"], success=True)
-    monkeypatch.setattr(llm_utils, "_get_provider_client", lambda _: missing_tool)
-    result = await preprocessor._recover_jev_preprocessing(None, task_id="recovery", allow_retries=allow_retries,
-        message_history=[{"role": "user", "content": "Classify"}],
-        tool_definition={"type": "function", "function": {"name": "analyze_request_properties", "description": "Classify", "parameters": {"type": "object", "properties": {}}}})
-    assert calls == (["mercury-3", "gemini-3.5-flash-lite"] if allow_retries else ["mercury-3"])
-    assert result.arguments is None and result.error_message
+    monkeypatch.setattr(JevDecisionClient, "evaluate", evaluate)
+    response = await evaluate_jev_decisions(
+        state={}, questions={"ok": {"type": "noul"}},
+        secrets_manager=None, model_id=DEFAULT_JEV_MODEL, telemetry_purpose="preprocess_decision",
+    )
+    assert response.model == FALLBACK_SAFETY_MODEL
+    assert seen == [DEFAULT_JEV_MODEL, FALLBACK_SAFETY_MODEL]
 
 
 def _register_demo_case(monkeypatch):

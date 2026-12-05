@@ -24,7 +24,7 @@ class SelfhostContractTests(unittest.TestCase):
                     "private_account_files_removed": True, "errors": []}, "steps": [{"id": row["id"], "phase": "completed", "exit_code": 0,
                     "run_id": "123", "source_commit": "a" * 40}
                     for row in contract.recipe_steps(self.steps(), target)],
-                "stats": {"expected": 4, "unexpected": 0, "flaky": 0, "skipped": 0}}
+                "stats": {"expected": 7, "unexpected": 0, "flaky": 0, "skipped": 0}}
 
     def test_closed_dependency_map(self):
         for target in contract.TARGETS:
@@ -63,7 +63,7 @@ class SelfhostContractTests(unittest.TestCase):
             mutate(candidate[0])
             self.assertFalse(contract.aggregate_acceptance(candidate))
         for stats in ({"expected": 3, "unexpected": 0, "flaky": 0, "skipped": 1},
-                      {"expected": 4, "unexpected": 0, "flaky": 1, "skipped": 0}):
+                      {"expected": 7, "unexpected": 0, "flaky": 1, "skipped": 0}):
             candidate = copy.deepcopy(receipts)
             candidate[1]["stats"] = stats
             self.assertFalse(contract.aggregate_acceptance(candidate))

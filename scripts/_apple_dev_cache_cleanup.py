@@ -2,8 +2,9 @@
 
 Owner policy (30 Nov 2026): well-known Apple/Xcode development caches and build
 directories may always be cleared automatically; everything else on the Mac stays
-protected and needs the owner's explicit command. This module is the only place that
-list lives. It runs on the Mac inside the fixed TestFlight release helper
+protected and needs the owner's explicit command. The list itself lives in the
+versioned policy file config/disk-policy/build-mac.json (TASK-6543); this module only
+applies it and refuses a policy it cannot apply exactly. It runs on the Mac inside the fixed TestFlight release helper
 (_apple_release_remote.py), embedded by apple_no_delete_guard.release_command(), and
 only when free space on the home volume is below FREE_SPACE_THRESHOLD_BYTES.
 
@@ -16,6 +17,13 @@ Rules:
   and must stay inside their resolved root.
 - Simulator devices (CoreSimulator/Devices), the home folder itself, documents and
   original media are never candidates; `refuse_reason` names why a path is refused.
+- Simulators (owner, 5 Dec 2026): still below the threshold after the file rules,
+  runtime images no installed SDK needs (and older duplicate images of a needed
+  runtime) are removed with `xcrun simctl runtime delete`, then devices left without a
+  runtime with `xcrun simctl delete unavailable`. Device folders are never deleted by path.
+- Temp rules: direct children of the per-user temp folder (getconf DARWIN_USER_TEMP_DIR)
+  whose name starts with the rule's prefix and that are older than its age, skipped
+  while a matching process runs (Xcode export staging, TASK-6543).
 - The run prints a dry-run plan (each item, size, rule) first, then deletes, then
   reports free space before and after.
 
@@ -24,6 +32,7 @@ See docs/architecture/apple-no-delete-safety.md.
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -31,69 +40,122 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
-FREE_SPACE_THRESHOLD_BYTES = 20 * 1000 ** 3
-KEEP_NEWEST_ARCHIVES = 2
-KEEP_NEWEST_DEVICE_SUPPORT = 2
-OPENMATES_BUNDLE_PREFIX = 'org.openmates.'
-
-# (rule name, root relative to the home folder, selection, one-line reason)
-# Selections: 'children' = every direct child; 'versions' = children except the newest
-# KEEP_NEWEST_DEVICE_SUPPORT by OS version; 'openmates_archives' = OpenMates .xcarchive
-# bundles (two levels down) except the newest KEEP_NEWEST_ARCHIVES.
-HOME_RULES = (
-    ('derived-data', 'Library/Developer/Xcode/DerivedData', 'children',
-     'Xcode build intermediates; Xcode and xcodebuild recreate them on the next build.'),
-    ('xcode-archives', 'Library/Developer/Xcode/Archives', 'openmates_archives',
-     'Old OpenMates (org.openmates.*) archives; the newest two stay, other apps\' archives are never touched.'),
-    ('ios-device-support', 'Library/Developer/Xcode/iOS DeviceSupport', 'versions',
-     'Symbol copies of old iOS versions; Xcode re-copies them from a connected device; newest two stay.'),
-    ('watchos-device-support', 'Library/Developer/Xcode/watchOS DeviceSupport', 'versions',
-     'Symbol copies of old watchOS versions; Xcode re-copies them from a paired watch; newest two stay.'),
-    ('xcode-caches', 'Library/Caches/com.apple.dt.Xcode', 'children',
-     'Xcode\'s own download and index caches; recreated on demand.'),
-    ('swiftpm-caches', 'Library/Caches/org.swift.swiftpm', 'children',
-     'SwiftPM package checkout and manifest caches; re-fetched on the next resolve.'),
-    ('swiftpm-library-cache', 'Library/org.swift.swiftpm/cache', 'children',
-     'SwiftPM cache only; its configuration, security fingerprints and collections stay.'),
-    ('simulator-caches', 'Library/Developer/CoreSimulator/Caches', 'children',
-     'Simulator dyld and runtime caches; simulator devices (CoreSimulator/Devices) are never touched.'),
-    ('npm-cache', '.npm/_cacache', 'children',
-     'npm download cache; npm re-downloads on install.'),
-    ('pnpm-cache', 'Library/Caches/pnpm', 'children',
-     'pnpm metadata cache; re-downloaded on install.'),
-    ('pnpm-store', 'Library/pnpm/store', 'children',
-     'pnpm content store; the release helper reinstalls the UI dependencies from the lockfile right after.'),
-    # Owner, 1 Dec 2026: rebuildable data is always cleared on low disk. These filled the Mac
-    # mid-release (14 GB free -> 2.9 GB) while the earlier rules found only 0.3 GB.
-    ('media-analysis-cache', 'Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches', 'children',
-     'macOS media-analysis cache; macOS rebuilds it in the background.'),
-    ('codex-runtimes', '.cache/codex-runtimes', 'children',
-     'Codex runtime downloads; Codex re-downloads them (skipped while a Codex process runs).'),
-    ('codex-caches', 'Library/Caches/Codex', 'children',
-     'Codex app cache; recreated on demand (skipped while a Codex process runs).'),
-    ('playwright-browsers', 'Library/Caches/ms-playwright', 'children',
-     'Playwright browser downloads; re-downloaded by the next Playwright install.'),
-    ('homebrew-cache', 'Library/Caches/Homebrew', 'children',
-     'Homebrew download cache; installed formulae stay, brew re-downloads on demand.'),
-)
-
-# Rules skipped entirely while a matching process runs (`pgrep -i <pattern>`).
-SKIP_WHILE_RUNNING = {'codex-runtimes': 'codex', 'codex-caches': 'codex'}
-
-# Inside the verified OpenMates checkout only (root from policy.verify_checkout).
-CARGO_TARGET_DEPTH = 3
-RELEASE_TMP = 'build/testflight-tmp'
-RELEASE_TMP_PREFIXES = ('openmates-testflight-', 'openmates-release-preflight-')
-CHECKOUT_REASONS = {
-    'cargo-target': 'Cargo build output (target/ with CACHEDIR.TAG next to a Cargo.toml); cargo rebuilds it.',
-    'release-tmp': 'Old archive/export folders our TestFlight scripts create; the newest two stay.',
-}
-NEVER = ('Library/Developer/CoreSimulator/Devices',)
+# Every number and rule below comes from the versioned policy file
+# config/disk-policy/build-mac.json (owner, 5 Dec 2026, TASK-6543: one deterministic,
+# written policy per machine). apple_no_delete_guard.release_command() embeds that file
+# here as MAC_POLICY_JSON, because the helper runs on the Mac from a string.
+MAC_POLICY_JSON = None
+SELECTIONS = ('children', 'versions', 'archives')
 
 
 class CleanupRefused(ValueError):
     pass
+
+
+def load_policy(text=None):
+    """The build-Mac policy as a dict; refuses a policy this code cannot apply exactly."""
+    if text is None:
+        text = MAC_POLICY_JSON
+    if text is None:
+        text = (Path(__file__).resolve().parents[1] / 'config' / 'disk-policy' / 'build-mac.json').read_text()
+    policy = json.loads(text)
+    if policy.get('schema') != 'openmates.disk-policy/1' or policy.get('machine') != 'build-mac':
+        raise CleanupRefused('not a build-mac disk policy (schema openmates.disk-policy/1)')
+    for rule in policy['rules']:
+        if not rule['root'].startswith('~/') or '..' in rule['root'].split('/'):
+            raise CleanupRefused(f"rule {rule['id']}: root must be below the home folder")
+        _selection(rule)
+    return policy
+
+
+def _selection(rule):
+    select = rule['select']
+    if select['kind'] == 'children':
+        return 'children'
+    if select['kind'] == 'keep_newest' and select.get('order') == 'os_version':
+        return 'versions'
+    if select['kind'] == 'keep_newest' and select.get('group_by') == ['bundle_id', 'platform']:
+        return 'archives'
+    raise CleanupRefused(f"rule {rule['id']}: unsupported selection {select}")
+
+
+POLICY = load_policy()
+POLICY_VERSION = POLICY['version']
+GIB = 1024 ** 3
+# Keep about target_free_gib free on the shared Mac: the cleanup runs whenever less is
+# free (before each release platform and on the scheduled Mac maintenance).
+FREE_SPACE_THRESHOLD_BYTES = POLICY['thresholds']['target_free_gib'] * GIB
+# A release needs this much; below it after cleanup the maintenance reports an alert.
+MINIMUM_FREE_BYTES = POLICY['thresholds']['minimum_free_gib'] * GIB
+# (rule id, root relative to the home folder, selection, one-line reason)
+HOME_RULES = tuple((rule['id'], rule['root'][2:], _selection(rule), rule['reason']) for rule in POLICY['rules'])
+_KEEP = {rule['id']: rule['select'].get('keep', 0) for rule in POLICY['rules']}
+KEEP_NEWEST_DEVICE_SUPPORT = max([_KEEP[r[0]] for r in HOME_RULES if r[2] == 'versions'] or [0])
+KEEP_NEWEST_PER_APP_PLATFORM = max([_KEEP[r[0]] for r in HOME_RULES if r[2] == 'archives'] or [1])
+# Rules skipped entirely while a matching process runs (`pgrep -i <pattern>`).
+SKIP_WHILE_RUNNING = {rule['id']: rule['skip_while_running'] for rule in POLICY['rules']
+                      if rule.get('skip_while_running')}
+
+# Inside the verified OpenMates checkout only (root from policy.verify_checkout).
+_CHECKOUT = {rule['id']: rule for rule in POLICY['checkout_rules']}
+CARGO_TARGET_DEPTH = _CHECKOUT['cargo-target']['select']['max_depth']
+# keep_newest folders: (rule, path below the checkout, name prefixes or regex, keep).
+KEEP_NEWEST_FOLDERS = tuple(
+    (rule['id'], rule['root'][len('<checkout>/'):], tuple(rule['select'].get('prefixes', ())),
+     rule['select'].get('name_regex', ''), rule['select']['keep'])
+    for rule in POLICY['checkout_rules'] if rule['select']['kind'] == 'keep_newest')
+CHECKOUT_REASONS = {rule_id: rule['reason'] for rule_id, rule in _CHECKOUT.items()}
+# Rules whose items keep their debug symbols: every .dSYM inside moves to DSYM_STORE first.
+PRESERVE_DSYMS = frozenset(rule['id'] for rule in [*POLICY['rules'], *POLICY['checkout_rules']]
+                           if rule.get('preserve_dsyms'))
+DSYM_STORE = _CHECKOUT['kept-dsyms']['root'][len('<checkout>/'):]
+NEVER = tuple(path[2:] for path in POLICY['never_touch'] if path.startswith('~/'))
+# Folders in the per-user temp folder (getconf DARWIN_USER_TEMP_DIR), by name prefix and age.
+TEMP_RULES = tuple(POLICY.get('temp_rules', ()))
+for _rule in TEMP_RULES:
+    if _rule['root'] != '$DARWIN_USER_TEMP_DIR' or not _rule['name_prefix'] or '/' in _rule['name_prefix']:
+        raise CleanupRefused(f"temp rule {_rule['id']}: only name prefixes inside the user temp folder")
+
+
+def user_temp_dir():
+    """The per-user temp folder ($TMPDIR, /var/folders/.../T), or None when unknown."""
+    try:
+        value = subprocess.run(['getconf', 'DARWIN_USER_TEMP_DIR'], capture_output=True, text=True,
+                               timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        value = ''
+    value = value or os.environ.get('TMPDIR', '')
+    return Path(value).resolve() if value and Path(value).is_dir() else None
+
+
+def _temp_candidates(temp_dir, now, running):
+    """(rule, path, reason) for temp folders older than their rule's age, oldest first."""
+    found, refused = [], []
+    if temp_dir is None:
+        return found, refused
+    for rule in TEMP_RULES:
+        pattern = rule.get('skip_while_running')
+        if pattern:
+            if pattern not in running:
+                running[pattern] = process_running(pattern)
+            if running[pattern]:
+                refused.append((rule['id'], temp_dir, f'a {pattern} process is running'))
+                continue
+        limit = now - rule['max_age_minutes'] * 60
+        matches = []
+        for child in _children(temp_dir):
+            if not child.name.startswith(rule['name_prefix']):
+                continue
+            if child.is_symlink() or child.resolve().parent != temp_dir:
+                refused.append((rule['id'], child, 'symlink refused'))
+                continue
+            mtime = child.stat().st_mtime
+            if mtime < limit:
+                matches.append((mtime, child))
+        found += [(rule['id'], child, rule['reason']) for _mtime, child in sorted(matches)]
+    return found, refused
 
 
 def _real_dir(path: Path, home: Path) -> Path:
@@ -131,9 +193,9 @@ def refuse_reason(path, home=None) -> str:
             root = _real_dir(home / rel, home)
         except CleanupRefused:
             continue
-        if _selection == 'openmates_archives':
+        if _selection == 'archives':
             if (resolved.parent.parent == root and resolved.suffix == '.xcarchive'
-                    and _bundle_id(resolved).startswith(OPENMATES_BUNDLE_PREFIX)):
+                    and _bundle_id(resolved)):
                 return ''
         elif resolved.parent == root:
             return ''
@@ -168,6 +230,28 @@ def _bundle_id(archive: Path) -> str:
     return value if isinstance(value, str) else ''
 
 
+def _archive_platform(archive: Path) -> str:
+    """'macos', the app's DTPlatformName, or '' when the archive does not say."""
+    try:
+        with (archive / 'Info.plist').open('rb') as handle:
+            data = plistlib.load(handle)
+    except (plistlib.InvalidFileException, OSError, ValueError):
+        return ''
+    props = data.get('ApplicationProperties') if isinstance(data, dict) else None
+    app_path = props.get('ApplicationPath', '') if isinstance(props, dict) else ''
+    if not isinstance(app_path, str) or not app_path or '..' in Path(app_path).parts:
+        return ''
+    app = archive / 'Products' / app_path
+    if (app / 'Contents').is_dir():
+        return 'macos'
+    try:
+        with (app / 'Info.plist').open('rb') as handle:
+            value = plistlib.load(handle).get('DTPlatformName', '')
+    except (plistlib.InvalidFileException, OSError, ValueError, AttributeError):
+        return ''
+    return value if isinstance(value, str) else ''
+
+
 def _children(root: Path):
     return sorted((child for child in root.iterdir()), key=lambda p: p.name)
 
@@ -180,17 +264,20 @@ def _select(root: Path, selection: str):
         ordered = sorted((c for c in children if c.is_dir() and not c.is_symlink()),
                          key=lambda p: (_version_key(p.name), p.name))
         return ordered[:-KEEP_NEWEST_DEVICE_SUPPORT] if len(ordered) > KEEP_NEWEST_DEVICE_SUPPORT else []
-    if selection == 'openmates_archives':
-        archives = []
+    if selection == 'archives':
+        groups = {}
         for day in children:
             if day.is_symlink() or not day.is_dir():
                 continue
             for item in day.iterdir():
-                if (item.suffix == '.xcarchive' and not item.is_symlink() and item.is_dir()
-                        and _bundle_id(item).startswith(OPENMATES_BUNDLE_PREFIX)):
-                    archives.append(item)
-        archives.sort(key=lambda p: (p.stat().st_mtime, p.name))
-        return archives[:-KEEP_NEWEST_ARCHIVES] if len(archives) > KEEP_NEWEST_ARCHIVES else []
+                bundle = _bundle_id(item) if item.suffix == '.xcarchive' else ''
+                if bundle and not item.is_symlink() and item.is_dir():
+                    groups.setdefault((bundle, _archive_platform(item)), []).append(item)
+        old = []
+        for archives in groups.values():
+            archives.sort(key=lambda p: (p.stat().st_mtime, p.name))
+            old += archives[:-KEEP_NEWEST_PER_APP_PLATFORM]
+        return sorted(old)
     raise CleanupRefused(f'unknown selection {selection!r}')
 
 
@@ -210,16 +297,18 @@ def _checkout_candidates(checkout: Path):
             if (child.is_dir() and not child.is_symlink()
                     and child.name not in {'.git', 'node_modules', 'target', 'build', 'DerivedData'}):
                 stack.append((child, depth + 1))
-    tmp = checkout / RELEASE_TMP
-    if tmp.is_dir() and not tmp.is_symlink():
-        runs = sorted((c for c in tmp.iterdir() if c.is_dir() and not c.is_symlink()
-                       and c.name.startswith(RELEASE_TMP_PREFIXES)),
+    for rule_id, rel, prefixes, name_regex, keep in KEEP_NEWEST_FOLDERS:
+        folder = checkout / rel
+        if not folder.is_dir() or folder.is_symlink():
+            continue
+        runs = sorted((c for c in folder.iterdir() if c.is_dir() and not c.is_symlink()
+                       and (c.name.startswith(prefixes) if prefixes else re.fullmatch(name_regex, c.name))),
                       key=lambda p: (p.stat().st_mtime, p.name))
-        found += [('release-tmp', run) for run in runs[:-KEEP_NEWEST_ARCHIVES]]
+        found += [(rule_id, run) for run in runs[:-keep]]
     return sorted(found, key=lambda pair: str(pair[1]))
 
 
-def plan(home=None, checkout=None):
+def plan(home=None, checkout=None, temp_dir=None, now=None):
     """Dry run: list of (rule, path, reason). Refused entries are reported, never returned."""
     home = Path(home or Path.home())
     items, refused = [], []
@@ -250,6 +339,11 @@ def plan(home=None, checkout=None):
                 refused.append((name, candidate, why))
                 continue
             items.append((name, candidate, reason))
+    if TEMP_RULES:
+        temp_dir = user_temp_dir() if temp_dir is None else Path(temp_dir).resolve()
+        found, skipped = _temp_candidates(temp_dir, time.time() if now is None else now, running)
+        items += found
+        refused += skipped
     if checkout is not None:
         real_checkout = Path(checkout).resolve(strict=True)
         for name, candidate in _checkout_candidates(real_checkout):
@@ -281,7 +375,169 @@ def free_bytes(home=None) -> int:
     return shutil.disk_usage(Path(home or Path.home())).free
 
 
-def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout) -> int:
+XCODE_DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer'
+
+
+def _command(argv, timeout=900):
+    """(exit code, stdout) of a fixed argv; a missing tool or timeout counts as failure."""
+    env = dict(os.environ)
+    if 'DEVELOPER_DIR' not in env and os.path.isdir(XCODE_DEVELOPER_DIR):
+        # 5 Dec 2026: over SSH xcode-select pointed at the Command Line Tools, so `xcrun simctl`
+        # exited 72 and no simulator rule ever ran. Use the same Xcode as the release build.
+        env['DEVELOPER_DIR'] = XCODE_DEVELOPER_DIR
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ''
+    return result.returncode, result.stdout
+
+
+def _major_minor(version) -> str:
+    parts = str(version or '').split('.')
+    return '.'.join(parts[:2]) if len(parts) >= 2 else (parts[0] if parts and parts[0] else '')
+
+
+def simulator_sdks(run_command=_command):
+    """{(simulator platform, 'major.minor')} of the selected Xcode's simulator SDKs."""
+    code, output = run_command(['xcrun', 'xcodebuild', '-showsdks', '-json'])
+    if code:
+        return set()
+    try:
+        sdks = json.loads(output)
+    except ValueError:
+        return set()
+    return {(sdk.get('platform'), _major_minor(sdk.get('sdkVersion')))
+            for sdk in sdks if isinstance(sdk, dict) and str(sdk.get('platform', '')).endswith('simulator')}
+
+
+def simulator_plan(run_command=_command):
+    """[(image key, label, bytes)] of simulator runtime images no build target needs.
+
+    Owner, 5 Dec 2026 (TASK-6543): runtimes no installed SDK needs go, and of several
+    images of one runtime only the most recently used stays. Only images simctl marks
+    deletable are listed; when the SDK list or the runtime list cannot be read nothing is.
+    """
+    sdks = simulator_sdks(run_command)
+    code, output = run_command(['xcrun', 'simctl', 'runtime', 'list', '-j'])
+    if not sdks or code:
+        return []
+    try:
+        images = json.loads(output)
+    except ValueError:
+        return []
+    if not isinstance(images, dict):
+        return []
+    newest = {}
+    for key, info in images.items():
+        if isinstance(info, dict) and isinstance(info.get('runtimeIdentifier'), str):
+            current = newest.get(info['runtimeIdentifier'])
+            if current is None or str(info.get('lastUsedAt') or '') > str(images[current].get('lastUsedAt') or ''):
+                newest[info['runtimeIdentifier']] = key
+    plan_items = []
+    for key, info in sorted(images.items()):
+        if not isinstance(info, dict) or info.get('deletable') is not True or info.get('state') == 'Deleting':
+            continue
+        platform = str(info.get('platformIdentifier', '')).rsplit('.', 1)[-1]
+        needed = (platform, _major_minor(info.get('version'))) in sdks
+        if needed and newest.get(info.get('runtimeIdentifier')) == key:
+            continue
+        why = 'older duplicate image' if needed else 'no installed SDK needs it'
+        label = f"{platform} {info.get('version', '?')} ({why})"
+        plan_items.append((key, label, int(info.get('sizeBytes') or 0)))
+    return plan_items
+
+
+def prune_simulators(*, dry_run=False, out=sys.stdout, run_command=_command) -> None:
+    """Delete unneeded runtime images, then simulator devices left without a runtime.
+
+    Devices are only removed through `simctl delete unavailable` (devices whose runtime is
+    gone, so no target can use them); their folders are never deleted by path.
+    """
+    for key, label, size in simulator_plan(run_command):
+        verb = 'dev_cache_cleanup_dry_run' if dry_run else 'dev_cache_cleanup_runtime'
+        print(f'{verb} rule=simulator-runtime size={_gb(size)} image={key} runtime={label}', file=out, flush=True)
+        if not dry_run:
+            code, _ = run_command(['xcrun', 'simctl', 'runtime', 'delete', key])
+            print(f'dev_cache_cleanup_runtime_result image={key} exit={code}', file=out, flush=True)
+    if dry_run:
+        print('dev_cache_cleanup_dry_run rule=unavailable-simulators (xcrun simctl delete unavailable)', file=out)
+        return
+    code, _ = run_command(['xcrun', 'simctl', 'delete', 'unavailable'])
+    print(f'dev_cache_cleanup_unavailable_simulators exit={code}', file=out, flush=True)
+
+
+# Measured by `usage_report`, relative to the home folder (TASK-6543: what grows on the Mac).
+USAGE_PATHS = (
+    ('derived-data', 'Library/Developer/Xcode/DerivedData'),
+    ('archives', 'Library/Developer/Xcode/Archives'),
+    ('simulator-devices', 'Library/Developer/CoreSimulator/Devices'),
+    ('simulator-caches', 'Library/Developer/CoreSimulator/Caches'),
+    ('ios-device-support', 'Library/Developer/Xcode/iOS DeviceSupport'),
+    ('watchos-device-support', 'Library/Developer/Xcode/watchOS DeviceSupport'),
+    ('library-caches', 'Library/Caches'),
+    ('swiftpm', 'Library/org.swift.swiftpm'),
+    ('pnpm-store', 'Library/pnpm'),
+    ('npm-cache', '.npm'),
+    ('cargo', '.cargo'),
+    ('rustup', '.rustup'),
+)
+
+
+def usage_report(home=None, checkout=None, *, run_command=_command) -> dict:
+    """Sizes in bytes per category, plus the home folder's largest top-level entries."""
+    home = Path(home or Path.home())
+    def du(path):
+        code, output = run_command(['du', '-skx', str(path)])
+        try:
+            return int(output.split()[0]) * 1024 if not code and output.strip() else 0
+        except ValueError:
+            return 0
+    report = {name: du(home / rel) for name, rel in USAGE_PATHS if (home / rel).is_dir()}
+    if checkout is not None:
+        report['openmates-checkout'] = du(checkout)
+        # Largest folders inside the checkout (read-only), so an uncovered cause is visible.
+        code, output = run_command(['du', '-kx', '-d', '3', str(checkout)])
+        rows = []
+        for line in (output.splitlines() if not code or output else []):
+            size, _, path = line.partition('\t')
+            if path and path != str(checkout) and size.strip().isdigit():
+                rows.append((int(size) * 1024, os.path.relpath(path, str(checkout))))
+        report['checkout_top'] = {path: size for size, path in sorted(rows, reverse=True)[:15]}
+    code, output = run_command(['xcrun', 'simctl', 'runtime', 'list', '-j'])
+    try:
+        images = json.loads(output) if not code else {}
+        report['simulator-runtimes'] = sum(int(i.get('sizeBytes') or 0) for i in images.values()
+                                           if isinstance(i, dict))
+    except (ValueError, AttributeError):
+        pass
+    top = []
+    for child in home.iterdir():
+        if not child.is_symlink() and child.is_dir():
+            top.append((du(child), child.name))
+    report['home_top'] = {name: size for size, name in sorted(top, reverse=True)[:10]}
+    return report
+
+
+def keep_dsyms(path: Path, checkout, out) -> None:
+    """Move the .dSYM bundles of a release folder or archive into the kept store before removal."""
+    if checkout is None or not path.is_dir():
+        return
+    target = Path(checkout).resolve() / DSYM_STORE / path.name.replace('/', '_')
+    for dsym in sorted(path.rglob('*.dSYM')):
+        if dsym.is_symlink() or not dsym.is_dir() or any(p.suffix == '.dSYM' for p in dsym.parents):
+            continue
+        destination = target / dsym.relative_to(path)
+        if destination.exists():
+            continue
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(dsym, destination)
+        print(f'dev_cache_cleanup_kept_dsym path={destination}', file=out)
+    if target.is_dir():
+        os.utime(target)  # its age is the removal time, so keep-newest keeps the latest releases
+
+
+def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout, run_command=_command,
+        temp_dir=None) -> int:
     """Clean allowlisted caches when free space is low. Returns bytes freed (0 on skip/dry run)."""
     home = Path(home or Path.home())
     before = free_bytes(home)
@@ -289,7 +545,7 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout)
     if before >= FREE_SPACE_THRESHOLD_BYTES and not force:
         print(f'dev_cache_cleanup=skipped (free space at least {_gb(FREE_SPACE_THRESHOLD_BYTES)})', file=out)
         return 0
-    items, refused = plan(home, checkout)
+    items, refused = plan(home, checkout, temp_dir)
     for name, path, why in refused:
         print(f'dev_cache_cleanup_refused rule={name} path={path} reason={why}', file=out)
     planned = 0
@@ -299,13 +555,19 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout)
         print(f'dev_cache_cleanup_dry_run rule={name} size={_gb(size)} path={path} reason={reason}', file=out)
     print(f'dev_cache_cleanup_planned={_gb(planned)} items={len(items)}', file=out, flush=True)
     if dry_run:
+        prune_simulators(dry_run=True, out=out, run_command=run_command)
         return 0
+    sizes = {}
     for name, path, _reason in items:
+        sizes[path] = size_bytes(path)
         # Re-check right before deleting: the tree may have changed since the plan.
         if path.is_symlink():
             print(f'dev_cache_cleanup_refused rule={name} path={path} reason=symlink refused', file=out)
             continue
         try:
+            if name in PRESERVE_DSYMS:
+                keep_dsyms(path, checkout, out)
+                sizes[path] = size_bytes(path)  # the log counts only what is really removed
             if path.is_dir():
                 shutil.rmtree(path)
             elif path.exists():
@@ -315,7 +577,9 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout)
             # the release continues and the archive pre-flight decides whether space suffices.
             print(f'dev_cache_cleanup_failed rule={name} path={path} error={type(exc).__name__}', file=out)
             continue
-        print(f'dev_cache_cleanup_removed rule={name} path={path}', file=out)
+        print(f'dev_cache_cleanup_removed rule={name} bytes={sizes[path]} path={path}', file=out)
+    if free_bytes(home) < FREE_SPACE_THRESHOLD_BYTES:
+        prune_simulators(out=out, run_command=run_command)
     after = free_bytes(home)
     print(f'dev_cache_cleanup_free_after={_gb(after)} freed={_gb(max(after - before, 0))}', file=out, flush=True)
     return max(after - before, 0)

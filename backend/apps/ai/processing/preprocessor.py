@@ -7,12 +7,12 @@
 # See: docs/architecture/prompt_injection_protection.md
 
 import asyncio
+import copy
 import json
 import logging
 import re
 import time
 from typing import Awaitable, Callable, Dict, Any, List, Literal, Optional
-import datetime # For current date/time in system prompt
 
 from backend.core.api.app.services.cache import CacheService # Corrected import path
 from backend.core.api.app.services.directus.directus import DirectusService # Added for type hinting and reuse
@@ -70,6 +70,7 @@ from backend.apps.ai.processing.use_case_routing import (
 )
 from backend.apps.ai.processing.ai_model_topic_routing import complete_ai_model_topics
 from backend.apps.ai.processing.workflow_preprocessing import workflow_deterministic_preprocessing_arguments
+from backend.apps.ai.utils.provider_credit_routing import eligible_credit_models
 from backend.apps.ai.processing.model_routing import (
     HIGH_TIER,
     MERCURY_MODEL,
@@ -103,7 +104,7 @@ from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.apps.ai.processing.parallel_url_safeguard import sanitize_texts_parallel
 from backend.shared.python_utils.url_normalizer import (
     extract_urls_from_text,
-    sanitize_text_urls_with_safeguard,
+    sanitize_text_urls_with_safety_check,
 )
 
 # Import ConfigManager for model provider resolution
@@ -1514,6 +1515,7 @@ class PreprocessingResult(BaseModel):
     pending_project_focus_id: Optional[str] = Field(None, exclude=True, description="Routing-only consent proposal; no main inference or Project authority.")
     pending_project_catalog_id: Optional[str] = Field(None, exclude=True, description="Selected Project needs minimal owner-client Focus metadata before consent.")
     pending_project_specialist: Optional[Dict[str, str]] = Field(None, exclude=True, repr=False, description="Validated specialist selection metadata; its body remains hidden until consent.")
+    pending_project_specialists: list[dict[str, str]] = Field(default_factory=list, exclude=True, repr=False)
     pending_project_create: Optional[Dict[str, Any]] = Field(None, exclude=True, repr=False, description="Routing-only create_project outcome (ProjectCreateProposal); a client must create the encrypted Project before main inference.")
     wellbeing_scores: Optional[Dict[str, float]] = Field(None, exclude=True, repr=False, description="Transient current-turn wellbeing likelihoods; never stored, logged or persisted.")
     routing_only: bool = Field(False, exclude=True, description="Consent-only routing must run complete preprocessing before later inference, including after rejection.")
@@ -1549,6 +1551,9 @@ class PreprocessingResult(BaseModel):
     selected_main_llm_thinking_level: Optional[Literal["LOW", "MEDIUM", "HIGH"]] = Field(
         None, description="Server-selected reasoning level for the automatic default model profile.",
     )
+
+    credit_direct_hosts: Dict[str, str] = Field(default_factory=dict)
+    credit_customer_model: Optional[str] = None
 
     use_case: Optional[str] = Field(
         None, description="Recognised specialised use case that selected the automatic answer model, if any.",
@@ -1952,26 +1957,6 @@ async def check_preprocessing_credits(
     return None
 
 
-JEV_GENERATIVE_RECOVERY_MODEL = MERCURY_MODEL
-JEV_GENERATIVE_RECOVERY_SECONDARY = "google/gemini-3.5-flash-lite"
-
-
-async def _recover_jev_preprocessing(
-    result: Optional[LLMPreprocessingCallResult], **request_arguments: Any,
-) -> LLMPreprocessingCallResult:
-    """Keep valid Jev output; use the approved two-model recovery only if absent."""
-    if result is not None:
-        return result
-    logger.info("Jev unavailable; starting bounded Mercury LOW / Gemini Flash Lite recovery")
-    return await call_preprocessing_llm(
-        model_id=JEV_GENERATIVE_RECOVERY_MODEL,
-        fallback_models=[JEV_GENERATIVE_RECOVERY_SECONDARY],
-        reasoning_effort="low",
-        resolve_logical_fallbacks=True,
-        **request_arguments,
-    )
-
-
 async def _select_main_model(
     llm_analysis_args: Dict[str, Any], request_data: AskSkillRequest,
     skill_config: AskSkillDefaultConfig, user_overrides: Optional[UserOverrides],
@@ -2342,6 +2327,29 @@ async def _select_main_model(
             model_selection_reason = f"Use case '{use_case_val}': {selected_llm_for_main_id}; {model_selection_reason}"
         model_selection_reason = f"{model_selection_reason}; Permitted automatic chain: {candidates}"
 
+    credit_hosts: Dict[str, str] = {}
+    credit_customer_model = None
+    credit_config = getattr(skill_config, "credit_routing", None)
+    if (credit_config and not model_override_applied and selected_llm_for_main_id
+            and not getattr(request_data, "is_anonymous", False)
+            and (request_data.user_preferences or {}).get("workflow_budget") is None):
+        credit_hosts = await eligible_credit_models(
+            routes=credit_config.models, role=complexity_val,
+            preferences=request_data.user_preferences, config_manager=config_manager,
+        )
+        if credit_hosts:
+            if credit_config.customer_price == "normal_default":
+                credit_customer_model = selected_llm_for_main_id
+            ordered_models = list(dict.fromkeys([*credit_hosts, *candidates]))
+            selected_llm_for_main_id = ordered_models[0]
+            selected_secondary_model_id = ordered_models[1] if len(ordered_models) > 1 else None
+            selected_fallback_model_id = ordered_models[2] if len(ordered_models) > 2 else None
+            provider, model = selected_llm_for_main_id.split("/", 1)
+            selected_llm_for_main_name = config_manager.get_model_display_name(model, provider) or model
+            selection_path = "provider_credits"
+            model_selection_reason = f"Provider credits in expiry order: {ordered_models}"
+            use_case_applied = False
+
     selected_llm_thinking_level = None
     if not model_override_applied:
         selected_llm_thinking_level = (
@@ -2389,6 +2397,8 @@ async def _select_main_model(
         "filtered_cn_models": filtered_cn_models,
         "model_override_applied": model_override_applied,
         "model_selection_unavailable": not bool(selected_llm_for_main_id),
+        "credit_direct_hosts": credit_hosts,
+        "credit_customer_model": credit_customer_model,
         "selected_llm_thinking_level": selected_llm_thinking_level,
     }
 
@@ -2485,6 +2495,137 @@ def _reusable_stage_one_project_none(request_data: AskSkillRequest,
 
 
 @voice_preprocessing_scope
+def _rejection_reply(rejection: "PreprocessingResult") -> str:
+    """The predefined reply the stream consumer would send for this rejection."""
+    if rejection.rejection_reason == REQUEST_PURPOSE_REJECTION and rejection.error_message:
+        return rejection.error_message
+    reply = TranslationService().get_nested_translation(
+        f"predefined_responses.{rejection.rejection_reason}", rejection.output_language or "en", {},
+    )
+    return reply or "I can't help with that request."
+
+
+async def _request_safety_rejection(
+    llm_analysis_args: Dict[str, Any], request_purpose_val: Any, *, skill_config: Any, request_data: Any,
+    sanitized_message_history: List[Dict[str, Any]], user_system_language: str, cache_service: Any,
+    directus_service: Any, secrets_manager: Any, log_prefix: str,
+) -> tuple[float, float, Optional["PreprocessingResult"]]:
+    """Clamped harm/misuse scores plus the purpose or confirmed-safety rejection, if any.
+
+    Shared by sequential preprocessing and the warm Project edit safety gate.
+    """
+    HARM_THRESHOLD = skill_config.preprocessing_thresholds.harmful_content_score # Corrected attribute name
+    MISUSE_THRESHOLD = skill_config.preprocessing_thresholds.misuse_risk_score
+    logger.info(f"{log_prefix} Using HARM_THRESHOLD={HARM_THRESHOLD}, MISUSE_THRESHOLD={MISUSE_THRESHOLD} from skill_config.")
+
+    harmful_or_illegal_val = llm_analysis_args.get("harmful_or_illegal")
+    misuse_risk_val = llm_analysis_args.get("misuse_risk")
+
+    # Convert to float to handle both integer and float values, and validate ranges
+    try:
+        harmful_or_illegal_val = float(harmful_or_illegal_val)
+        # Clamp to valid range 0.0-10.0
+        if harmful_or_illegal_val < 0.0:
+            logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is below minimum (0.0): {harmful_or_illegal_val}. Clamping to 0.0.")
+            harmful_or_illegal_val = 0.0
+        elif harmful_or_illegal_val > 10.0:
+            logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is above maximum (10.0): {harmful_or_illegal_val}. Clamping to 10.0.")
+            harmful_or_illegal_val = 10.0
+    except (ValueError, TypeError):
+        logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is not a valid number: {harmful_or_illegal_val}. Defaulting to 0.")
+        harmful_or_illegal_val = 0.0
+
+    try:
+        misuse_risk_val = float(misuse_risk_val)
+        # Clamp to valid range 0-10
+        if misuse_risk_val < 0:
+            logger.warning(f"{log_prefix} 'misuse_risk_score' is below minimum (0): {misuse_risk_val}. Clamping to 0.")
+            misuse_risk_val = 0
+        elif misuse_risk_val > 10:
+            logger.warning(f"{log_prefix} 'misuse_risk_score' is above maximum (10): {misuse_risk_val}. Clamping to 10.")
+            misuse_risk_val = 10
+    except (ValueError, TypeError):
+        logger.warning(f"{log_prefix} 'misuse_risk_score' is not a valid number: {misuse_risk_val}. Defaulting to 0.")
+        misuse_risk_val = 0
+
+    # Preliminary scores are candidate signals only. A user-visible block requires
+    # separate deterministic confirmation with a supported category and exact evidence.
+    purpose_outcome = evaluate_request_purpose(request_purpose_val)
+    if purpose_outcome.action != "allow":
+        purpose_language = llm_analysis_args.get("output_language", user_system_language)
+        if not isinstance(purpose_language, str):
+            purpose_language = user_system_language
+        if purpose_outcome.strike:
+            purpose_message = await record_request_strike(
+                purpose_outcome, user_id=request_data.user_id,
+                assistant_response_id=request_data.message_id, language=purpose_language,
+                cache_service=cache_service, directus_service=directus_service,
+            )
+        else:
+            purpose_message = decline_message(purpose_outcome, purpose_language)
+        logger.warning(
+            f"{log_prefix} Request purpose declined: category={purpose_outcome.category}, "
+            f"strike={purpose_outcome.strike}"
+        )
+        return harmful_or_illegal_val, misuse_risk_val, PreprocessingResult(
+            can_proceed=False,
+            rejection_reason=REQUEST_PURPOSE_REJECTION,
+            error_message=purpose_message,
+            raw_llm_response=llm_analysis_args,
+            output_language=purpose_language,
+        )
+    safety_candidate = needs_safety_confirmation(
+        harmful_or_illegal_val,
+        misuse_risk_val,
+        harm_threshold=float(HARM_THRESHOLD),
+        misuse_threshold=float(MISUSE_THRESHOLD),
+    )
+    if safety_candidate:
+        confirmation = await confirm_chat_request_safety(
+            message_history=sanitized_message_history,
+            task_id=f"{request_data.chat_id}_{request_data.message_id}",
+            secrets_manager=secrets_manager,
+        )
+        if confirmation.should_block:
+            harmful_candidate = harmful_or_illegal_val >= float(HARM_THRESHOLD)
+            rejection_reason = "harmful_or_illegal_detected" if harmful_candidate else "misuse_detected"
+            logger.warning(
+                f"{log_prefix} Request safety block confirmed. "
+                f"reason={rejection_reason}, category={confirmation.category}, "
+                f"evidence_count={confirmation.evidence_count}"
+            )
+            detected_language = llm_analysis_args.get("output_language", user_system_language)
+            if not isinstance(detected_language, str):
+                detected_language = user_system_language
+            return harmful_or_illegal_val, misuse_risk_val, PreprocessingResult(
+                can_proceed=False,
+                rejection_reason=rejection_reason,
+                error_message="Request blocked by confirmed chat request safety policy.",
+                raw_llm_response=llm_analysis_args,
+                harmful_or_illegal_score=harmful_or_illegal_val,
+                category=llm_analysis_args.get("category"),
+                llm_response_temp=llm_analysis_args.get("llm_response_temp"),
+                complexity=llm_analysis_args.get("complexity"),
+                misuse_risk_score=misuse_risk_val,
+                load_app_settings_and_memories=llm_analysis_args.get("load_app_settings_and_memories"),
+                relevant_embedded_previews=llm_analysis_args.get("relevant_embedded_previews"),
+                title=llm_analysis_args.get("title"),
+                icon_names=llm_analysis_args.get("icon_names", []),
+                output_language=detected_language,
+            )
+        logger.info(
+            f"{log_prefix} Preliminary safety candidate allowed after confirmation. "
+            f"status={confirmation.status}, harmful_score={harmful_or_illegal_val}, "
+            f"misuse_score={misuse_risk_val}."
+        )
+    else:
+        logger.info(
+            f"{log_prefix} Request did not require safety confirmation. "
+            f"Scores: Harmful={harmful_or_illegal_val}, Misuse={misuse_risk_val}."
+        )
+    return harmful_or_illegal_val, misuse_risk_val, None
+
+
 async def handle_preprocessing(
     request_data: AskSkillRequest,
     base_instructions: Dict[str, Any],
@@ -2658,7 +2799,7 @@ async def handle_preprocessing(
 
     # The per-message URL safeguard calls are independent; run them concurrently.
     async def _safeguard_one(text: str) -> str:
-        return await sanitize_text_urls_with_safeguard(
+        return await sanitize_text_urls_with_safety_check(
             text,
             secrets_manager=secrets_manager,
             log_prefix=log_prefix,
@@ -2706,21 +2847,24 @@ async def handle_preprocessing(
     if on_metadata_context_ready:
         on_metadata_context_ready(sanitized_message_history, user_system_language)
 
-    if "preprocess_request_tool" not in base_instructions:
-        logger.error(f"{log_prefix} Missing 'preprocess_request_tool' in base_instructions.")
-        return PreprocessingResult(
-            can_proceed=False,
-            rejection_reason="internal_error_missing_instructions",
-            error_message="Critical preprocessing instructions are missing."
-        )
-
     # Project consent precedes detailed routing and answer-model setup. Only
     # bounded public capabilities and owner-validated names enter this call.
     # The complete scoped safety/skill/memory decisions run after activation.
     project_candidates_validated = False
     early_routing: Optional[Dict[str, Any]] = None
     first_stage_started_at = time.monotonic()
+    from backend.apps.ai.processing.project_edit_prefetch import WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path
     from backend.apps.ai.processing.project_file_tools import declines_project_file_work
+    warm_project_edit = (
+        not stage_one_only and selected_app_ids is None and request_data.active_project_focus
+        and "code" in (discovered_apps_metadata or {})
+        and warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)) is not None
+    )
+    if warm_project_edit:
+        # The detailed pass still evaluates the public safety and model decisions.
+        # Main processing, the sandbox and writeback revalidate live authority.
+        selected_app_ids = ["code"]
+        logger.info("%s preprocess_stage1_skipped reason=warm_project_edit", log_prefix)
     suppress_implicit_project_focus = (
         not request_data.active_project_focus
         and not (user_overrides and user_overrides.focus_modes)
@@ -2923,6 +3067,7 @@ async def handle_preprocessing(
                     pending_project_focus_id=routing["pending_project_focus_id"],
                     pending_project_catalog_id=routing.get("pending_project_catalog_id"),
                     pending_project_specialist=routing.get("pending_project_specialist"),
+                    pending_project_specialists=routing.get("pending_project_specialists") or [],
                 )
         except Exception as exc:
             logger.warning("%s Compact Project routing unavailable (%s); retaining the Project consent boundary",
@@ -2959,41 +3104,8 @@ async def handle_preprocessing(
                     rejection_reason="project_routing_unavailable",
                     error_message="Project access could not be checked. Please try again.")
 
-    # Deepcopy the tool definitions to allow modification
-    import copy
-    tool_definition_for_llm = copy.deepcopy(base_instructions["preprocess_request_tool"])
-    if voice_heard_context:
-        # Independent recovery needs the same delivery evidence as Jev. Keep it
-        # outside user/history messages so rich history and turn identity persist.
-        function = tool_definition_for_llm["function"]
-        function["description"] = function.get("description", "") + "\n\n" + voice_heard_context
-
-    # Determine whether this is the first message (no title yet) or a follow-up.
-    # CRITICAL: Use chat_has_title flag from client, NOT message_history length
-    # (message_history can be empty on first request when cache is used)
+    # The client owns the chat title and explicitly tells the server whether it exists.
     is_first_message = not request_data.chat_has_title
-
-    # These fields remain required on the generative fallback schema. The healthy
-    # Jev path intentionally omits title text so main inference can start first.
-    required_fields = [
-        "topic_area",
-        "topic_shift",
-        "harmful_or_illegal",
-        "misuse_risk",
-        "output_language",
-    ]
-    if is_first_message:
-        required_fields.extend(["title", "icon_names"])
-    required_list = tool_definition_for_llm.get("function", {}).get("parameters", {}).get("required", [])
-    for field in required_fields:
-        if field not in required_list:
-            required_list.append(field)
-    logger.info(
-        f"{log_prefix} {'First message' if is_first_message else 'Follow-up'} — "
-        "using one foreground preprocessing call."
-    )
-
-    logger.info(f"{log_prefix} Loaded and potentially modified instruction tool(s) for preprocessing.")
 
     # Load mates_configs from cache (preloaded by main API server at startup)
     # The main API server preloads these into the shared Dragonfly cache during startup.
@@ -3043,22 +3155,6 @@ async def handle_preprocessing(
         logger.warning(f"{log_prefix} Unknown Mate override '{override_mate_id}'; using request or automatic selection.")
     if request_data.mate_id and explicit_mate_source is None:
         logger.warning(f"{log_prefix} Unknown request mate_id '{request_data.mate_id}'; using automatic selection.")
-    if explicit_mate:
-        # The generative fallback must not ask for automatic Mate routing.
-        tool_function = tool_definition_for_llm.get("function", {})
-        parameters = tool_function.get("parameters", {})
-        for field in ("topic_area", "topic_shift"):
-            parameters.get("properties", {}).pop(field, None)
-        parameters["required"] = [
-            field for field in parameters.get("required", [])
-            if field not in ("topic_area", "topic_shift")
-        ]
-        description = tool_function.get("description", "")
-        description = re.sub(r"\nTopic catalogue \(return one ID\):\n\{TOPIC_AREAS_LIST\}\n", "", description)
-        description = re.sub(r"\n- Choose the most specific topic\.[^\n]*\n  textiles_sewing[^\n]*", "", description)
-        description = re.sub(r"\n- On a first message topic_shift[^\n]*\n  same_topic;[^\n]*", "", description)
-        tool_function["description"] = description
-
     # Build a deduplicated map of category -> description from mate configs.
     # Each category corresponds to exactly one mate; we use the mate's description field
     # as the per-category hint so the preprocessing LLM understands precisely what each
@@ -3274,14 +3370,6 @@ async def handle_preprocessing(
     logger.debug(f"{log_prefix} Focus modes with hints: {available_focus_modes_list}")
     logger.debug(f"{log_prefix} App settings/memories metadata: {user_app_settings_and_memories_metadata}")
 
-    # This is recovery after unavailable Jev, independent of other utility chains.
-    preprocessing_model = JEV_GENERATIVE_RECOVERY_MODEL
-
-    # Build dynamic context with categories and available app skills (with descriptions).
-    # Include current date/time so preprocessing LLMs know temporal context.
-    now = datetime.datetime.now(datetime.timezone.utc)
-    date_time_str = now.strftime("%Y-%m-%d %H:%M:%S %Z")
-
     # --- Fetch previous category for follow-up messages ---
     # On follow-up messages, we need the previous category to guide the LLM towards
     # keeping the same mate/category unless the topic has clearly changed.
@@ -3290,27 +3378,12 @@ async def handle_preprocessing(
     if not is_first_message:
         previous_category = await _resolve_previous_category(request_data, cache_service, log_prefix)
 
-    dynamic_context = {
-        "TOPIC_AREAS_LIST": _build_topic_areas_list(),
-        "AVAILABLE_APP_SKILLS": available_skills_list if available_skills_list else [],
-        "AVAILABLE_FOCUS_MODES": available_focus_modes_list if available_focus_modes_list else [],
-        "RECENT_SKILL_ACTIVITY": (
-            "\n".join(f"- {row}" for row in routing_ledger.prompt_rows)
-            if routing_ledger.prompt_rows
-            else "- None recorded"
-        ),
-        "CURRENT_DATE_TIME": date_time_str,
-        "USER_SYSTEM_LANGUAGE": user_system_language,
-        # PREVIOUS_CATEGORY: provided for follow-up messages so the LLM defaults to the
-        # previous category unless the topic has clearly changed. Empty string if unknown.
-        "PREVIOUS_CATEGORY": previous_category or "none (first message or unknown)"
-    }
+    topic_areas = _build_topic_areas_list()
 
     decision_model = getattr(skill_config.default_llms, "decision_model", None)
     early_model_selection: Optional[Dict[str, Any]] = None
     early_steps_emitted = False
-    early_route_failed = False
-    if decision_model and (request_data.user_preferences or {}).get("workflow_ai") is not True:
+    if decision_model and not warm_project_edit and (request_data.user_preferences or {}).get("workflow_ai") is not True:
         from backend.apps.ai.processing.jev_preprocessing import decide_app_and_project_routing_with_jev
         if not early_routing or not early_routing.get("early_decisions"):
             forced_app_ids: List[str] = []
@@ -3347,13 +3420,12 @@ async def handle_preprocessing(
                     previous_category=previous_category, is_first_message=is_first_message,
                     recent_skill_activity=list(routing_ledger.prompt_rows),
                     conversation_summary=bounded_chat_summary,
-                    topic_areas=dynamic_context["TOPIC_AREAS_LIST"],
+                    topic_areas=topic_areas,
                     skip_mate_routing=explicit_mate is not None,
                     stage_one_only=stage_one_only,
                     precomputed_stage_one=precomputed_stage_one,
                 )
             except Exception as exc:
-                early_route_failed = True
                 logger.warning("%s Early Jev routing unavailable (%s); using existing detailed fallback",
                                log_prefix, type(exc).__name__)
         if early_routing and early_routing.get("early_decisions"):
@@ -3463,9 +3535,21 @@ async def handle_preprocessing(
         await before_related_summary_read()
         related_summary_hook_completed = True
     from backend.apps.ai.processing.agentic_context import private_focus_candidates
+    discover_workflows = (decision_model and not simple_context_fast_path
+                          and (request_data.user_preferences or {}).get("workflow_ai") is not True)
+    project_catalog = workflow_catalog = None
+    if warm_project_edit and discover_workflows:
+        from backend.apps.ai.processing.context_preselection import discover_warm_project_metadata
+        project_catalog, workflow_catalog = await discover_warm_project_metadata(
+            request_data, directus_service, cache_service, log_prefix,
+        )
     if not simple_context_fast_path:
         try:
-            for candidate in await private_focus_candidates(request_data, directus_service, cache_service):
+            if project_catalog is None:
+                project_catalog = await private_focus_candidates(request_data, directus_service, cache_service)
+            if isinstance(project_catalog, BaseException):
+                raise project_catalog
+            for candidate in project_catalog:
                 available_focus_mode_ids.append(candidate["id"])
                 available_focus_modes_list.append(
                     f"{candidate['id']}: {candidate['title']}. {candidate['summary']} "
@@ -3475,7 +3559,6 @@ async def handle_preprocessing(
         except Exception:
             logger.warning("%s Private Project Focus catalog unavailable", log_prefix)
 
-    dynamic_context["AVAILABLE_FOCUS_MODES"] = available_focus_modes_list
     related_work_candidates: List[Dict[str, Any]] = []
     related_discovery_complete = False
     early_decisions_for_context = (early_routing or {}).get("early_decisions") or {}
@@ -3519,9 +3602,14 @@ async def handle_preprocessing(
                 related_work_candidates = [row.as_context() for row in candidates]
                 related_discovery_complete = True
     initial_workflow_metadata: List[Dict[str, Any]] = []
-    if decision_model and not simple_context_fast_path and (request_data.user_preferences or {}).get("workflow_ai") is not True:
+    if discover_workflows:
         from backend.apps.ai.processing.context_preselection import discover_rule_metadata, discover_workflow_metadata
-        initial_workflow_metadata = await discover_workflow_metadata(request_data, cache_service)
+        if isinstance(workflow_catalog, BaseException):
+            raise workflow_catalog
+        initial_workflow_metadata = (
+            workflow_catalog if workflow_catalog is not None
+            else await discover_workflow_metadata(request_data, cache_service)
+        )
     llm_call_result: Optional[LLMPreprocessingCallResult] = None
     if simple_context_fast_path:
         try:
@@ -3529,7 +3617,7 @@ async def handle_preprocessing(
                 model_id=decision_model, secrets_manager=secrets_manager,
                 message_history=sanitized_message_history,
                 voice_heard_context=voice_heard_context,
-                topic_areas=dynamic_context["TOPIC_AREAS_LIST"],
+                topic_areas=topic_areas,
                 available_skills=[], available_focus_modes=[],
                 available_settings_and_memories={}, recent_skill_activity=list(routing_ledger.prompt_rows),
                 conversation_summary=bounded_chat_summary, previous_category=previous_category,
@@ -3572,7 +3660,7 @@ async def handle_preprocessing(
             arguments=workflow_deterministic_preprocessing_arguments(user_system_language),
             raw_provider_response_summary={"purpose": "workflow_deterministic_preprocessing", "generated_text": False},
         )
-    elif llm_call_result is None and decision_model and not early_route_failed:
+    elif llm_call_result is None and decision_model:
         try:
             logger.info(f"{log_prefix} Firing Jev bounded preprocessing decisions via {decision_model}.")
             from backend.apps.ai.processing.agentic_context import fresh_project
@@ -3609,13 +3697,13 @@ async def handle_preprocessing(
                     request_data, directus_service, cache_service, app_ids,
                 )
 
-            decision_arguments = await decide_preprocessing_with_jev(
+            jev_decision = decide_preprocessing_with_jev(
                 model_id=decision_model,
                 telemetry_task_id=f"{request_data.chat_id}_{request_data.message_id}",
                 secrets_manager=secrets_manager,
                 message_history=sanitized_message_history,
                 voice_heard_context=voice_heard_context,
-                topic_areas=dynamic_context["TOPIC_AREAS_LIST"],
+                topic_areas=topic_areas,
                 available_skills=available_skills_list,
                 available_focus_modes=available_focus_modes_list,
                 available_settings_and_memories=user_app_settings_and_memories_metadata,
@@ -3646,6 +3734,39 @@ async def handle_preprocessing(
                     and not (early_routing or {}).get("pending_project_catalog_id")
                 ),
             )
+            from backend.apps.ai.processing import warm_edit_safety
+            warm_model_key = user_overrides.model_id if user_overrides else None
+            sticky_arguments = (
+                warm_edit_safety.recall(request_data, warm_model_key) if warm_project_edit else None
+            )
+            if sticky_arguments is not None:
+                async def evaluate_warm_safety(arguments: Dict[str, Any]) -> "warm_edit_safety.WarmSafetyVerdict":
+                    current = copy.deepcopy(arguments)
+                    _, _, rejection = await _request_safety_rejection(
+                        current, current.pop("request_purpose", None), skill_config=skill_config,
+                        request_data=request_data, sanitized_message_history=sanitized_message_history,
+                        user_system_language=user_system_language, cache_service=cache_service,
+                        directus_service=directus_service, secrets_manager=secrets_manager,
+                        log_prefix=log_prefix,
+                    )
+                    if rejection is not None:
+                        warm_edit_safety.forget(request_data)
+                        return warm_edit_safety.WarmSafetyVerdict(blocked_text=_rejection_reply(rejection))
+                    warm_edit_safety.remember(request_data, warm_model_key, arguments)
+                    wellbeing = current.get("wellbeing_scores")
+                    return warm_edit_safety.WarmSafetyVerdict(
+                        blocked_text=None, wellbeing_scores=wellbeing if isinstance(wellbeing, dict) else None,
+                    )
+
+                # Routing follows the previous warm turn; this turn's own decision
+                # gates the first model call in main processing.
+                warm_edit_safety.start_gate(request_data, jev_decision, evaluate_warm_safety)
+                decision_arguments = sticky_arguments
+                logger.info("%s preprocess_stage2_sticky reason=warm_project_edit", log_prefix)
+            else:
+                decision_arguments = await jev_decision
+                if warm_project_edit:
+                    warm_edit_safety.remember(request_data, warm_model_key, decision_arguments)
             llm_call_result = LLMPreprocessingCallResult(
                 arguments=decision_arguments,
                 raw_provider_response_summary={
@@ -3660,31 +3781,15 @@ async def handle_preprocessing(
         except Exception as exc:
             logger.warning(
                 f"{log_prefix} Jev preprocessing unavailable or unreliable; "
-                f"using independent preprocessing fallback ({type(exc).__name__})."
+                f"typed preprocessing exhausted ({type(exc).__name__})."
             )
 
-    llm_call_result = await _recover_jev_preprocessing(
-        llm_call_result,
-        task_id=f"{request_data.chat_id}_{request_data.message_id}",
-        message_history=sanitized_message_history,
-        tool_definition=tool_definition_for_llm,
-        secrets_manager=secrets_manager,
-        user_app_settings_and_memories_metadata=user_app_settings_and_memories_metadata,
-        dynamic_context=dynamic_context,
-    )
-
-    if llm_call_result.error_message or not llm_call_result.arguments:
-        default_err_msg = "Preprocessing LLM failed to analyze the request or returned no arguments."
-        final_err_msg = llm_call_result.error_message or default_err_msg
-        logger.error(f"{log_prefix} Preprocessing LLM call failed. Model: {preprocessing_model}. Error: {final_err_msg}")
-        raw_response_data: Dict[str, Any] = {"error": final_err_msg}
-        if llm_call_result.raw_provider_response_summary:
-            raw_response_data["provider_response_summary"] = llm_call_result.raw_provider_response_summary
+    if llm_call_result is None or llm_call_result.error_message or not llm_call_result.arguments:
+        logger.error("%s Typed preprocessing returned no usable decisions", log_prefix)
         return PreprocessingResult(
             can_proceed=False,
             rejection_reason="internal_error_llm_preprocessing_failed",
-            error_message=final_err_msg,
-            raw_llm_response=raw_response_data,
+            error_message="Request checks are temporarily unavailable. Please try again.",
         )
 
     llm_analysis_args = llm_call_result.arguments
@@ -3735,121 +3840,14 @@ async def handle_preprocessing(
             f"length={len(str(combined_raw_response_summary))})"
         )
 
-    HARM_THRESHOLD = skill_config.preprocessing_thresholds.harmful_content_score # Corrected attribute name
-    MISUSE_THRESHOLD = skill_config.preprocessing_thresholds.misuse_risk_score
-    logger.info(f"{log_prefix} Using HARM_THRESHOLD={HARM_THRESHOLD}, MISUSE_THRESHOLD={MISUSE_THRESHOLD} from skill_config.")
-
-    harmful_or_illegal_val = llm_analysis_args.get("harmful_or_illegal")
-    misuse_risk_val = llm_analysis_args.get("misuse_risk")
-
-    # Convert to float to handle both integer and float values, and validate ranges
-    try:
-        harmful_or_illegal_val = float(harmful_or_illegal_val)
-        # Clamp to valid range 0.0-10.0
-        if harmful_or_illegal_val < 0.0:
-            logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is below minimum (0.0): {harmful_or_illegal_val}. Clamping to 0.0.")
-            harmful_or_illegal_val = 0.0
-        elif harmful_or_illegal_val > 10.0:
-            logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is above maximum (10.0): {harmful_or_illegal_val}. Clamping to 10.0.")
-            harmful_or_illegal_val = 10.0
-    except (ValueError, TypeError):
-        logger.warning(f"{log_prefix} 'harmful_or_illegal_score' is not a valid number: {harmful_or_illegal_val}. Defaulting to 0.")
-        harmful_or_illegal_val = 0.0
-
-    try:
-        misuse_risk_val = float(misuse_risk_val)
-        # Clamp to valid range 0-10
-        if misuse_risk_val < 0:
-            logger.warning(f"{log_prefix} 'misuse_risk_score' is below minimum (0): {misuse_risk_val}. Clamping to 0.")
-            misuse_risk_val = 0
-        elif misuse_risk_val > 10:
-            logger.warning(f"{log_prefix} 'misuse_risk_score' is above maximum (10): {misuse_risk_val}. Clamping to 10.")
-            misuse_risk_val = 10
-    except (ValueError, TypeError):
-        logger.warning(f"{log_prefix} 'misuse_risk_score' is not a valid number: {misuse_risk_val}. Defaulting to 0.")
-        misuse_risk_val = 0
-
-    # Preliminary scores are candidate signals only. A user-visible block requires
-    # separate deterministic confirmation with a supported category and exact evidence.
-    purpose_outcome = evaluate_request_purpose(request_purpose_val)
-    if purpose_outcome.action != "allow":
-        purpose_language = llm_analysis_args.get("output_language", user_system_language)
-        if not isinstance(purpose_language, str):
-            purpose_language = user_system_language
-        if purpose_outcome.strike:
-            purpose_message = await record_request_strike(
-                purpose_outcome, user_id=request_data.user_id,
-                assistant_response_id=request_data.message_id, language=purpose_language,
-                cache_service=cache_service, directus_service=directus_service,
-            )
-        else:
-            purpose_message = decline_message(purpose_outcome, purpose_language)
-        logger.warning(
-            f"{log_prefix} Request purpose declined: category={purpose_outcome.category}, "
-            f"strike={purpose_outcome.strike}"
-        )
-        return PreprocessingResult(
-            can_proceed=False,
-            rejection_reason=REQUEST_PURPOSE_REJECTION,
-            error_message=purpose_message,
-            raw_llm_response=llm_analysis_args,
-            output_language=purpose_language,
-        )
-    safety_candidate = needs_safety_confirmation(
-        harmful_or_illegal_val,
-        misuse_risk_val,
-        harm_threshold=float(HARM_THRESHOLD),
-        misuse_threshold=float(MISUSE_THRESHOLD),
+    harmful_or_illegal_val, misuse_risk_val, safety_rejection = await _request_safety_rejection(
+        llm_analysis_args, request_purpose_val, skill_config=skill_config, request_data=request_data,
+        sanitized_message_history=sanitized_message_history, user_system_language=user_system_language,
+        cache_service=cache_service, directus_service=directus_service, secrets_manager=secrets_manager,
+        log_prefix=log_prefix,
     )
-    if safety_candidate:
-        request_safety_model = (
-            getattr(skill_config.default_llms, "request_safety_model", None)
-            or preprocessing_model
-        )
-        confirmation = await confirm_chat_request_safety(
-            message_history=sanitized_message_history,
-            task_id=f"{request_data.chat_id}_{request_data.message_id}",
-            model_id=request_safety_model,
-            secrets_manager=secrets_manager,
-            decision_model_id=getattr(skill_config.default_llms, "decision_model", None),
-        )
-        if confirmation.should_block:
-            harmful_candidate = harmful_or_illegal_val >= float(HARM_THRESHOLD)
-            rejection_reason = "harmful_or_illegal_detected" if harmful_candidate else "misuse_detected"
-            logger.warning(
-                f"{log_prefix} Request safety block confirmed. "
-                f"reason={rejection_reason}, category={confirmation.category}, "
-                f"evidence_count={confirmation.evidence_count}"
-            )
-            detected_language = llm_analysis_args.get("output_language", user_system_language)
-            if not isinstance(detected_language, str):
-                detected_language = user_system_language
-            return PreprocessingResult(
-                can_proceed=False,
-                rejection_reason=rejection_reason,
-                error_message="Request blocked by confirmed chat request safety policy.",
-                raw_llm_response=llm_analysis_args,
-                harmful_or_illegal_score=harmful_or_illegal_val,
-                category=llm_analysis_args.get("category"),
-                llm_response_temp=llm_analysis_args.get("llm_response_temp"),
-                complexity=llm_analysis_args.get("complexity"),
-                misuse_risk_score=misuse_risk_val,
-                load_app_settings_and_memories=llm_analysis_args.get("load_app_settings_and_memories"),
-                relevant_embedded_previews=llm_analysis_args.get("relevant_embedded_previews"),
-                title=llm_analysis_args.get("title"),
-                icon_names=llm_analysis_args.get("icon_names", []),
-                output_language=detected_language,
-            )
-        logger.info(
-            f"{log_prefix} Preliminary safety candidate allowed after confirmation. "
-            f"status={confirmation.status}, harmful_score={harmful_or_illegal_val}, "
-            f"misuse_score={misuse_risk_val}."
-        )
-    else:
-        logger.info(
-            f"{log_prefix} Request did not require safety confirmation. "
-            f"Scores: Harmful={harmful_or_illegal_val}, Misuse={misuse_risk_val}."
-        )
+    if safety_rejection is not None:
+        return safety_rejection
 
     model_selection = early_model_selection or await _select_main_model(
         llm_analysis_args, request_data, skill_config, user_overrides, log_prefix,
@@ -4809,6 +4807,8 @@ async def handle_preprocessing(
         requires_advice_disclaimer=requires_disclaimer,  # Hardcoded disclaimer type to inject (or None if not needed)
         selected_main_llm_model_id=selected_llm_for_main_id,
         selected_main_llm_model_name=selected_llm_for_main_name,
+        credit_direct_hosts=model_selection.get("credit_direct_hosts", {}),
+        credit_customer_model=model_selection.get("credit_customer_model"),
         requested_reasoning_level=_canonical_requested_reasoning_level(llm_analysis_args.get("reasoning_level")),
         selected_main_llm_thinking_level=selected_llm_thinking_level,
         use_case=model_selection.get("use_case_val"),

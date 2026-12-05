@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import re
 import time
 import uuid
@@ -144,8 +145,9 @@ class ProjectWriteAuthorizationService:
         instruction: str,
         team_id: str | None = None,
         activation_request_id: str | None = None,
+        admitted_turn: tuple[str, int] | None = None,
     ) -> dict[str, Any]:
-        await self._require_chat_access(user_id, chat_id, team_id)
+        chat = await self._require_chat_access(user_id, chat_id, team_id)
         project, _ = await self._require_project_access(user_id, project_id, team_id, write=False)
         settings = await self.directus_service.project.get_project_settings(project_id, user_id, team_id=team_id)
         expected_focus_hash = settings.get("default_focus_id_hash") if settings else None
@@ -164,7 +166,37 @@ class ProjectWriteAuthorizationService:
             "activation_id": str(uuid.uuid4()),
             "activated_at": int(time.time()),
         }
-        if activation_request_id:
+        if admitted_turn is not None:
+            turn_id, messages_version = admitted_turn
+            if project.get("archived") or chat.get("messages_v") != messages_version:
+                raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_STALE", status_code=409)
+            binding["activation_turn_id"] = turn_id
+            focus_key = self._focus_key(user_id, chat_id)
+            redis = await self.cache_service.client
+            if redis is None:
+                raise ProjectWriteAuthorizationError("PROJECT_FOCUS_CACHE_UNAVAILABLE", status_code=503)
+            raw_binding = await redis.eval(
+                """-- Bind only the newest committed explicit turn.
+                local previous = tonumber(redis.call('GET', KEYS[2]) or '0')
+                local version = tonumber(ARGV[1])
+                if previous >= version then
+                    local raw = redis.call('GET', KEYS[1])
+                    if previous == version and raw and cjson.decode(raw).activation_turn_id == ARGV[2] then
+                        return raw
+                    end
+                    return false
+                end
+                redis.call('SET', KEYS[1], ARGV[3], 'EX', ARGV[4])
+                redis.call('SET', KEYS[2], ARGV[1], 'EX', ARGV[4])
+                return ARGV[3]
+                """,
+                2, focus_key, focus_key + ":admitted-version", messages_version, turn_id,
+                json.dumps(binding), PROJECT_FOCUS_TTL_SECONDS,
+            )
+            if not raw_binding:
+                raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUEST_STALE", status_code=409)
+            binding = json.loads(raw_binding)
+        elif activation_request_id:
             from backend.core.api.app.services.project_focus_request_service import ProjectFocusRequestService, project_focus_activation_policy
             service = ProjectFocusRequestService(self.cache_service, self.directus_service)
             pending = await self.cache_service.get(service.key(user_id, chat_id) + ":" + activation_request_id)
@@ -190,6 +222,13 @@ class ProjectWriteAuthorizationService:
         return binding
 
     async def get_active_focus(self, *, user_id: str, chat_id: str) -> dict[str, Any] | None:
+        authorized = await self.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
+        return authorized[0] if authorized else None
+
+    async def get_active_focus_with_project(
+        self, *, user_id: str, chat_id: str,
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]] | None:
+        """Return the active binding and the Project and settings used to authorize it."""
         binding = await self.cache_service.get(self._focus_key(user_id, chat_id))
         # This cache entry is the authority, not a projection of durable state.
         # A miss means inactive: falling back to encrypted chat history would
@@ -200,22 +239,35 @@ class ProjectWriteAuthorizationService:
         project_id = binding.get("project_id")
         if not isinstance(project_id, str):
             return None
-        try:
-            # Each Directus read enforces the same owner/Team scope independently.
-            # Collect all results before checking them in the original order so a
-            # chat/Project denial still takes precedence over a settings failure.
-            access_results = await asyncio.gather(
-                self._require_chat_access(user_id, chat_id, team_id),
-                self._require_project_access(user_id, project_id, team_id, write=False),
-                self.directus_service.project.get_project_settings(project_id, user_id, team_id=team_id),
-                return_exceptions=True,
-            )
-            for result in access_results:
-                if isinstance(result, BaseException):
-                    raise result
-            settings = access_results[2]
-        except ProjectWriteAuthorizationError:
-            return None
+        from backend.core.api.app.services.focus_read_memo import current_focus_read_memo, focus_read_key
+
+        # Before the first model call a turn repeats this check; reuse the rows an
+        # earlier check of this same request authorized for this exact binding.
+        memo = current_focus_read_memo()
+        memo_key = focus_read_key(user_id, chat_id, binding) if memo is not None else ""
+        remembered = memo.get(memo_key) if memo is not None else None
+        if remembered is not None:
+            project, settings = remembered
+        else:
+            try:
+                # Each Directus read enforces the same owner/Team scope independently.
+                # Collect all results before checking them in the original order so a
+                # chat/Project denial still takes precedence over a settings failure.
+                access_results = await asyncio.gather(
+                    self._require_chat_access(user_id, chat_id, team_id),
+                    self._require_project_access(user_id, project_id, team_id, write=False),
+                    self.directus_service.project.get_project_settings(project_id, user_id, team_id=team_id),
+                    return_exceptions=True,
+                )
+                for result in access_results:
+                    if isinstance(result, BaseException):
+                        raise result
+                project, _ = access_results[1]
+                settings = access_results[2]
+            except ProjectWriteAuthorizationError:
+                return None
+            if memo is not None and isinstance(project, dict) and isinstance(settings, dict):
+                memo.put(memo_key, project, settings)
         if not settings or settings.get("default_focus_id_hash") != binding.get("focus_id_hash"):
             return None
         if binding.get("instruction_revision") != _focus_instruction_revision(settings):
@@ -230,7 +282,13 @@ class ProjectWriteAuthorizationService:
             user_id=user_id, chat_id=chat_id, binding=binding,
         ):
             return None
-        return {**binding, "specialist_focus_id": specialist_id}
+        related = specialist.get("additional_focus_ids") if specialist_id and isinstance(specialist, dict) else None
+        active = {
+            **binding, "specialist_focus_id": specialist_id,
+            **({"specialist_focus_ids": [specialist_id, *related]}
+               if isinstance(related, list) and related else {}),
+        }
+        return active, project, settings
 
     async def inherit_focus_for_sub_chat(
         self,
@@ -351,7 +409,9 @@ class ProjectWriteAuthorizationService:
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUIRED")
         if require_accepted:
             specialist = await self.cache_service.get(self._specialist_key(user_id, chat_id))
-            if (not isinstance(specialist, dict) or specialist.get("focus_id") != focus_id
+            related = specialist.get("additional_focus_ids") if isinstance(specialist, dict) else None
+            if (not isinstance(specialist, dict)
+                    or (specialist.get("focus_id") != focus_id and not (isinstance(related, list) and focus_id in related))
                     or specialist.get("base_activation_id") != binding.get("activation_id")
                     or not binding.get("activation_id")):
                 raise ProjectWriteAuthorizationError("PROJECT_SPECIALIST_FOCUS_NOT_ACCEPTED")
@@ -390,12 +450,22 @@ class ProjectWriteAuthorizationService:
         return {"focus_id": focus_id, "project_id": project_id, "item_id": item_id,
                 "item_revision": revision, "instruction": instruction}
 
-    async def accept_specialist_focus(self, *, user_id: str, chat_id: str, focus_id: str, request_id: str | None = None) -> None:
+    async def accept_specialist_focus(
+        self, *, user_id: str, chat_id: str, focus_id: str, request_id: str | None = None,
+        additional_focus_ids: list[str] | None = None,
+    ) -> None:
         """Record only a shared authoritative accepted transition, retaining its base."""
         binding = await self.get_active_focus(user_id=user_id, chat_id=chat_id)
         if binding:
             value = {"focus_id": focus_id, "project_id": binding["project_id"],
                      "base_activation_id": binding.get("activation_id"), "request_id": request_id}
+            if additional_focus_ids:
+                scope_prefix = f"project-focus:{binding['project_id']}:"
+                if (not request_id or len(additional_focus_ids) > 2
+                        or len({focus_id, *additional_focus_ids}) != len(additional_focus_ids) + 1
+                        or any(not item.startswith(scope_prefix) for item in [focus_id, *additional_focus_ids])):
+                    raise ProjectWriteAuthorizationError("INVALID_PROJECT_FOCUS_ID", status_code=422)
+                value["additional_focus_ids"] = additional_focus_ids
             if not await self.cache_service.set(self._specialist_key(user_id, chat_id), value, ttl=PROJECT_FOCUS_TTL_SECONDS):
                 raise ProjectWriteAuthorizationError("PROJECT_FOCUS_CACHE_UNAVAILABLE", status_code=503)
         else:

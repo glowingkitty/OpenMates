@@ -7,9 +7,9 @@ use crate::{
     crypto::{self, Key},
     error::{Error, Result},
 };
-use argon2::{Algorithm, Argon2, Params, Version};
+use opaque_ke::argon2::{self, Algorithm, Argon2, Params, Version};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
-use generic_array::{ArrayLength, GenericArray};
+use opaque_ke::hybrid_array::{Array, ArraySize};
 use opaque_ke::{ClientLogin, ClientLoginFinishParameters, CredentialResponse, Identifiers};
 use opaque_ke::{ciphersuite::CipherSuite, errors::InternalError, ksf::Ksf};
 pub use opaque_roles::{
@@ -18,7 +18,8 @@ pub use opaque_roles::{
     derive_password_v2, finish_client_login, finish_client_registration, finish_server_login,
     start_client_login, start_client_registration, start_server_login,
 };
-use rand::rngs::OsRng;
+use rand_010::rngs::SysRng;
+use rand_010::rand_core::UnwrapErr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -29,7 +30,7 @@ const PIN_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRTUVWXY3468";
 struct PairSuite;
 impl CipherSuite for PairSuite {
     type OprfCs = opaque_ke::Ristretto255;
-    type KeyExchange = opaque_ke::TripleDh<opaque_ke::Ristretto255, sha2::Sha512>;
+    type KeyExchange = opaque_ke::TripleDh<opaque_ke::Ristretto255, sha2_011::Sha512>;
     type Ksf = PairKsf;
 }
 struct PairKsf(Argon2<'static>);
@@ -43,12 +44,12 @@ impl Default for PairKsf {
     }
 }
 impl Ksf for PairKsf {
-    fn hash<L: ArrayLength<u8>>(
+    fn hash<L: ArraySize>(
         &self,
-        input: GenericArray<u8, L>,
-    ) -> std::result::Result<GenericArray<u8, L>, InternalError> {
+        input: Array<u8, L>,
+    ) -> std::result::Result<Array<u8, L>, InternalError> {
         let input = Zeroizing::new(input);
-        let mut output = GenericArray::default();
+        let mut output = Array::default();
         let mut blocks = Zeroizing::new(vec![
             argon2::Block::default();
             self.0.params().block_count()
@@ -198,7 +199,7 @@ impl PairReceiver {
         if pin.len() != 6 || !pin.bytes().all(|c| PIN_ALPHABET.contains(&c)) {
             return Err(Error::Crypto);
         }
-        let started = ClientLogin::<PairSuite>::start(&mut OsRng, pin.as_bytes())
+        let started = ClientLogin::<PairSuite>::start(&mut UnwrapErr(SysRng), pin.as_bytes())
             .map_err(|_| Error::Crypto)?;
         Ok(Self {
             context: context.to_owned(),
@@ -232,7 +233,7 @@ impl PairReceiver {
         let ksf = PairKsf::default();
         let mut finished = state
             .finish(
-                &mut OsRng,
+                &mut UnwrapErr(SysRng),
                 password.as_bytes(),
                 response,
                 ClientLoginFinishParameters::new(

@@ -128,6 +128,8 @@
     editTestId?: string;
     editLabel?: string;
     reportInMore?: boolean;
+    /** Hide issue reporting and debug actions for transient content without a saved embed. */
+    showEmbedUtilities?: boolean;
     /** Optional artboard surround color for embeds with their own page background. */
     contentBackgroundColor?: string;
     /** Chat embeds close on chat selection; independent workspace details do not. */
@@ -425,6 +427,7 @@
     editTestId = 'embed-edit-button',
     editLabel,
     reportInMore = false,
+    showEmbedUtilities = true,
     contentBackgroundColor,
     closeOnChatSelection = fullscreenLifetime?.closeOnChatSelection ?? true,
     owningChatId,
@@ -1142,7 +1145,7 @@
     const debugActive = $chatDebugStore.rawTextMode;
     const isAdmin = $userProfile.is_admin === true;
 
-    if (!debugActive || !isAdmin) {
+    if (!showEmbedUtilities || !debugActive || !isAdmin) {
       lastDebugEmbedInspectionId = null;
       return;
     }
@@ -1531,12 +1534,13 @@
       {isImporting}
       onCalendar={handleCalendar}
       onRun={handleRun}
+      showReportIssue={showEmbedUtilities}
       onReportIssue={handleReportIssue}
       onShowChat={handleShowChatClick}
       {onTogglePII}
       {onIncludeOriginalPII}
       {onTogglePreview}
-      showDebug={isAdminUser}
+      showDebug={showEmbedUtilities && isAdminUser}
       debugActive={$chatDebugStore.rawTextMode}
       onToggleDebug={handleToggleEmbedDebug}
     />
@@ -1547,7 +1551,7 @@
     <div class="content-area" class:app-home-content={contentLayout === 'app-home'} bind:this={contentAreaElement}
       data-testid="embed-scrollport">
 
-      {#if $chatDebugStore.rawTextMode && $userProfile.is_admin}
+      {#if showEmbedUtilities && $chatDebugStore.rawTextMode && $userProfile.is_admin}
         <div class="embed-debug-output selectable">
           <div class="embed-debug-header-row">
             <div class="embed-debug-title">window.debug.embed</div>

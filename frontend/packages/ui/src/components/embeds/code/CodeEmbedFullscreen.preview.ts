@@ -4,6 +4,7 @@ import { interactiveHtmlFixture } from './interactiveHtmlPreviewFixture';
 
 /**
  * Preview mock data for CodeEmbedFullscreen.
+ * figma-visual-proof: not-required. Fixtures exercise revision events on the existing viewer.
  *
  * This file provides sample props and named variants for the component preview system.
  * Access at: /dev/preview/embeds/code/CodeEmbedFullscreen
@@ -40,6 +41,24 @@ function handleSelect(item: string) {
   isExpanded = false;
 }`;
 
+
+const diffFileLines = Array.from({ length: 30 }, (_, i) => `const row${i + 1} = ${i + 1};`);
+diffFileLines[17] = 'const total = rows.length + 1;';
+diffFileLines[18] = 'const label = `Total: ${total}`;';
+const diffPatch = [
+  '@@ -15,8 +15,8 @@',
+  ' const row15 = 15;',
+  ' const row16 = 16;',
+  ' const row17 = 17;',
+  '-const row18 = 18;',
+  '+const total = rows.length + 1;',
+  '-const row19 = 19;',
+  '+const label = `Total: ${total}`;',
+  ' const row20 = 20;',
+  ' const row21 = 21;',
+  ' const row22 = 22;',
+].join('\n');
+
 /** Default props — shows a fullscreen code view */
 const codeData = (code: string, language: string, filename: string, lineCount: number) => ({
 	decodedContent: { code, language, filename, line_count: lineCount },
@@ -50,10 +69,20 @@ const defaultProps = {
 	data: codeData(sampleCode, 'typescript', 'SearchableList.svelte', 32),
 	embedId: 'preview-code-fullscreen-1',
 	onClose: () => {},
+	projectFileLink: null,
 	hasPreviousEmbed: true,
 	hasNextEmbed: true,
 	onNavigatePrevious: () => {},
 	onNavigateNext: () => {}
+};
+
+const projectCodeProps = {
+  ...defaultProps,
+  data: codeData('def greet(name):\n    return f"Hello, {name}!"\n', 'python', 'greet.py', 2),
+  embedId: 'preview-project-code',
+  projectId: 'preview-project',
+  hasPreviousEmbed: false,
+  hasNextEmbed: false,
 };
 
 export default defaultProps;
@@ -78,14 +107,8 @@ export const variants = {
     hasNextEmbed: false,
   },
 	/** A Project code file opened from its Project: the header shows the round Edit button. */
-	editableInProject: {
-		...defaultProps,
-		data: codeData('def greet(name):\n    return f"Hello, {name}!"\n', 'python', 'greet.py', 2),
-		embedId: 'preview-project-code',
-		projectId: 'preview-project',
-		hasPreviousEmbed: false,
-		hasNextEmbed: false
-	},
+	editableInProject: projectCodeProps,
+  revisionInProject: projectCodeProps,
 	/** Single embed — no navigation arrows */
 	singleEmbed: {
 		...defaultProps,
@@ -120,17 +143,50 @@ export const variants = {
 		},
 		embedId: 'remote:studio-mac:SearchableList.svelte',
 		onClose: () => {},
+		projectFileLink: null,
+		hasPreviousEmbed: false,
+		hasNextEmbed: false
+	},
+	/** Project file edit: the full file with added lines green and removed lines red. */
+	diffFullFile: {
+		...defaultProps,
+		data: codeData(diffPatch, 'diff', 'src/report.ts', 11),
+		embedId: 'preview-diff-full-file',
+		projectFileLink: { projectId: 'preview-project', path: 'src/report.ts' },
+		diffFileText: diffFileLines.join('\n') + '\n'
+	},
+	/** Project file edit whose file cannot be loaded: the hunks in the same file-view style. */
+	diffHunksOnly: {
+		...defaultProps,
+		data: codeData(diffPatch, 'diff', 'src/report.ts', 11),
+		embedId: 'preview-diff-hunks-only',
+		projectFileLink: { projectId: 'preview-project', path: 'src/report.ts' }
+	},
+	/** Chat embed with a Project path in a Project-focused chat: shows "Open in Project". */
+	chatProjectFile: {
+		...defaultProps,
+		data: codeData(sampleCode, 'tsx', 'web-app/src/App.tsx', 32),
+		embedId: 'preview-chat-project-file',
+		projectFileLink: { projectId: 'preview-project', path: 'web-app/src/App.tsx' },
 		hasPreviousEmbed: false,
 		hasNextEmbed: false
 	}
 };
 
-// Only the URL-selected dependency scenario needs an authenticated local UI state.
-// HTTP prepare/start are intercepted by its focused test; no real account is used.
+// The dependency and revision tests intercept their own HTTP requests.
 export const ready = (() => {
-  if (typeof window === 'undefined' || new URLSearchParams(window.location.search).get('variant') !== 'pythonDependencies') return;
+  if (typeof window === 'undefined') return;
+  const variant = new URLSearchParams(window.location.search).get('variant');
+  if (variant !== 'pythonDependencies' && variant !== 'revisionInProject') return;
   const connect = webSocketService.connect;
   webSocketService.connect = () => Promise.resolve();
-  window.addEventListener('pagehide', () => { webSocketService.connect = connect; }, { once: true });
+  const receiveFrame = (event: Event) => {
+    webSocketService.dispatchEvent(new CustomEvent('message', { detail: (event as CustomEvent).detail }));
+  };
+  if (variant === 'revisionInProject') window.addEventListener('preview-project-file-frame', receiveFrame);
+  window.addEventListener('pagehide', () => {
+    webSocketService.connect = connect;
+    window.removeEventListener('preview-project-file-frame', receiveFrame);
+  }, { once: true });
   authStore.set({ isAuthenticated: true, isInitialized: true });
 })();

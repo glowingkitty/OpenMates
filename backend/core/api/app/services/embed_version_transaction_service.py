@@ -200,7 +200,7 @@ class EmbedVersionTransactionService:
         if not isinstance(data, Mapping):
             raise TypeError("Embed revision transaction data must be a mapping")
         body = dict(data)
-        if "origin" in body:
+        if "origin" in body or "sandbox_media" in body:
             # Only commit_sandbox_revision may mark a sandbox origin; a client
             # payload relayed by the WebSocket handler can never carry it.
             raise EmbedVersionTransactionError(400, "invalid_origin")

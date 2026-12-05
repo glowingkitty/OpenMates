@@ -23,6 +23,12 @@ rewrite instruction (exit 1); after two rejections one cheap model call shortens
 word boundary with "…". --option values go to the push log only. Every text is scrubbed (secrets,
 personal data) before it is sent, logged or given to the model.
 
+Use ask only when Marco needs to make a real product decision or authorize
+larger spend, a production change or an irreversible action. Small test costs
+(a few dollars at most), including live inference calls and protected
+real-inference CI, are pre-approved. Choose the safest in-scope option and
+report the result with done.
+
 Proof (scripts/push_proof.py): ``--attach`` puts screenshots, videos and output files (machine
 files, ZIP, PDF) into the push as real Discord files (compressed, or a 7-day private storage link
 when over Discord's limit); ``--link``
@@ -75,12 +81,15 @@ WEBHOOK_KEYS = ("DISCORD_WEBHOOK_AGENT_QUESTIONS", "DISCORD_WEBHOOK_DAILY_MEETIN
 RATE_LIMIT_SECONDS = 20 * 60
 QUEUE = Path("logs") / "agent-questions" / "queue.jsonl"
 QUEUE_RETRY_SECONDS = 5 * 60
-URGENT_WORDS = re.compile(r"\b(?:production|prod|outage|outages|down|release|releases|hotfix)\b", re.I)
+URGENT_WORDS = re.compile(r"\b(?:production|prod|outages?|incidents?|emergency|urgent|down|releases?|hotfix)\b", re.I)
 PUSH_LOG = Path("logs") / "agent-questions" / "pushes.jsonl"
 RETRY_DELAYS = (2.0, 5.0)
 MAX_CHARS = 1900  # per Discord message (limit 2000); longer pushes go out as several parts
 MAX_PARTS = 4
 DONE, ASK = "✅", "❓"
+SCHEDULER_CHAT_ID = "dev-connector-scheduler"
+COORDINATOR_ESCALATION = "OPENMATES_COORDINATOR_ESCALATION"  # set by the dev connector for its own escalations
+TASK_REFERENCE = re.compile(r"\b(?:check|see|open|read|review|look at) (?:the|its) task\b", re.I)
 NOTICE = "🗒️"  # informational only: neither done nor a question
 DETAILS_MAX = 3600  # at most two Discord messages
 SHORTEN_MODEL = "haiku"  # fallback shortener: cheapest Claude model; benchmark in dev-host-resources.md
@@ -258,6 +267,80 @@ def build_message(kind: str, title: str, body: str) -> str:
     """One compact push with exactly one icon: '✅ title: result.' or '❓ title: decision. Recommendation: …'."""
     return f"{kind} {short_title(title)}: {body}"
 
+def push_line(value: str, limit: int = 180) -> str:
+    """Bound and scrub metadata copied from chat transcripts or task records."""
+    line = next((line.strip() for line in str(value or "").splitlines() if line.strip()), "")
+    clean = scrub(_URL.sub("", line)).strip()
+    clean = re.sub(r"@(?=everyone\b|here\b|[!&]?\d+>)", "＠", clean)
+    return clean[:limit].rstrip() + "…" if len(clean) > limit else clean
+
+
+def chat_label(chat_id: str, title: str) -> str:
+    return f"{push_line(title, 115) or 'Untitled chat'} ({chat_id[:8] if chat_id else 'chat not started'})"
+
+
+def push_context(task: str, task_title: str, work: str) -> str:
+    identity = push_line(task, 48)
+    name = push_line(task_title, 125)
+    label = f"{identity} {name}".strip() if identity else f"unlinked ({name})" if name else "unlinked"
+    return f"Task {label} · Last work — {push_line(work) or 'No chat message recorded'}"
+
+
+def read_explicit_task(task_id: str) -> dict:
+    """Resolve an explicitly named Task when the hourly Tasks cache has not caught up."""
+    if not (_UUID.fullmatch(task_id) or re.fullmatch(r"[A-Za-z]+-\d+", task_id)):
+        return {}
+    try:
+        result = subprocess.run(["openmates", "tasks", "show", task_id, "--json"],
+                                capture_output=True, text=True, timeout=5, check=False)
+        task = json.loads(result.stdout).get("task") if result.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {}
+    return task if isinstance(task, dict) else {}
+
+
+def chat_push_context(root: Path, chat_id: str, title: str, task_id: str) -> dict:
+    from chat_coordinator_observe import evidence, last_human_message, transcript
+    from claude_idle_chats import TASKS_CACHE
+    from codex_chats import UUID_RE, load
+
+    record = load(chat_id) if UUID_RE.fullmatch(chat_id) else None
+    _, local_task = session_info(root, chat_id)
+    try:
+        tasks = (json.loads(TASKS_CACHE.read_text()).get("data") or {}).get("tasks") or []
+    except (OSError, ValueError):
+        tasks = []
+    matches = [task for task in tasks if (
+        task_id in (task.get("task_id"), task.get("short_id")) if task_id else
+        chat_id and (task.get("external_chat") or {}).get("id") in {chat_id, (record or {}).get("thread_id") or chat_id}
+    )]
+    if len(matches) > 1:
+        bound = [task for task in matches if (task.get("external_chat") or {}).get("id") == chat_id]
+        if len(bound) == 1:
+            matches = bound
+    linked = matches[0] if len(matches) == 1 else read_explicit_task(task_id) if task_id else {}
+    rows = transcript(chat_id, {}, {chat_id: record} if record else {}) if chat_id else []
+    reply, owner, _, _ = evidence(rows)
+    return {
+        "title": title or (record or {}).get("title") or local_task,
+        "task": linked.get("short_id") or linked.get("task_id") or task_id,
+        "task_id": task_id or linked.get("task_id") or "",
+        "task_title": linked.get("title") or discord_summary.clean_title_text(local_task),
+        "work": push_line(reply or owner or last_human_message(rows)[1] or local_task),
+    }
+
+
+def render_chat_push(kind: str, chat_id: str, body: str, context: dict, paused: bool) -> str:
+    if not context.get("task") and TASK_REFERENCE.search(body):
+        raise QuestionError("Name the linked Task in the push, or say what Marco should do in the chat.")
+    icon = DONE if kind == "done" else ASK
+    state = "Waiting on Marco" if kind == "ask" else "Parked" if paused else "Done"
+    action = "Reply in this chat." if kind == "ask" else "Nothing to do."
+    return (f"{icon} {chat_label(chat_id, context.get('title', ''))} · {state} — {body}\n"
+            f"{push_context(context.get('task', ''), context.get('task_title', ''), context.get('work', ''))}"
+            f" · {action}")
+
+
 def rejection_path(root: Path, chat_id: str) -> Path:
     return root / REJECTION_LOG / f"{chat_id}.json"
 
@@ -333,19 +416,35 @@ def _write_queue(root: Path, entries: list[dict]) -> None:
     tmp.replace(path)
 
 
+def _queue_lock(root: Path, purpose: str):
+    lock = (root / QUEUE).with_suffix(f".{purpose}.lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    return lock.open("a")
+
+
 def enqueue(root: Path, entry: dict) -> None:
     """Hold one push for `flush` (rate-limited or undelivered); it is sent at entry['due']."""
-    _write_queue(root, [*_queue_lines(root), entry])
+    with _queue_lock(root, "queue") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _write_queue(root, [*_queue_lines(root), entry])
 
 
 def flush(root: Path, now: float, post: Callable[..., dict | None] = discord_webhook.post_message,
           sleep: Callable[[float], None] = time.sleep,
           post_files: Callable[..., dict | None] = discord_webhook.post_files) -> list[str]:
     """Send every queued push that is due; returns what was sent. Unconfirmed ones stay queued."""
+    with _queue_lock(root, "flush") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _flush(root, now, post, sleep, post_files)
+
+
+def _flush(root, now, post, sleep, post_files) -> list[str]:
     entries, kept, sent = _queue_lines(root), [], []
     for entry in entries:
         if float(entry.get("due", 0)) > now:
             kept.append(entry)
+            continue
+        if entry.get("chat_id") == SCHEDULER_CHAT_ID and entry.get("kind") == "done":
             continue
         message = entry["message"]
         try:
@@ -356,8 +455,14 @@ def flush(root: Path, now: float, post: Callable[..., dict | None] = discord_web
                 raise QuestionError("The queued icon or title does not match its push type.")
             validate_push(root, entry["chat_id"], now, entry["kind"], entry.get("asks", ""),
                           entry.get("recommendation", ""), entry.get("options") or [],
-                          entry.get("task", ""), entry.get("title", ""))
-            validate_rendered(entry["kind"], first.removeprefix(prefix))
+                          entry.get("task", ""), entry.get("title", ""), urgent=bool(entry.get("urgent")))
+            body = first.removeprefix(prefix)
+            validate_rendered(entry["kind"], body)
+            context = entry.get("context") or chat_push_context(
+                root, entry["chat_id"], entry.get("title", ""), entry.get("task", ""))
+            rendered = render_chat_push(entry["kind"], entry["chat_id"], body, context,
+                                        entry.get("paused", " Paused until " in body))
+            message = rendered + message[len(first):]
         except (QuestionError, IndexError) as error:
             print(f"agent_question: skipped an invalid or answered queued push: {error}", file=sys.stderr)
             marker = marker_path(root, entry["chat_id"])
@@ -385,10 +490,13 @@ def flush(root: Path, now: float, post: Callable[..., dict | None] = discord_web
             continue
         record_push(root, message, now, chat_id=entry["chat_id"], title=entry.get("title", ""),
                     asks=entry.get("asks", ""), recommendation=entry.get("recommendation", ""),
-                    options=entry.get("options") or [], task_id=entry.get("task", ""), kind=entry.get("kind", ""),
+                    options=entry.get("options") or [], task_id=context.get("task_id") or context["task"], kind=entry.get("kind", ""),
                     source="agent_question_queue")
         sent.append(message.splitlines()[0][:120])
-    _write_queue(root, kept)
+    with _queue_lock(root, "queue") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        # Another process may have queued an urgent retry while Discord was in flight.
+        _write_queue(root, [*kept, *_queue_lines(root)[len(entries):]])
     return sent
 
 
@@ -436,7 +544,7 @@ def record_push(root: Path, message: str, now: float, *, chat_id: str = "", titl
 
 
 def validate_push(root: Path, chat_id: str, now: float, kind: str, text: str, recommendation: str,
-                  options: list[str], task: str, title: str = "") -> None:
+                  options: list[str], task: str, title: str = "", *, urgent: bool = False) -> None:
     """Validate original intent before preparing proof, posting or recording a wait."""
     if kind == "done":
         if done_asks_user(text):
@@ -450,7 +558,7 @@ def validate_push(root: Path, chat_id: str, now: float, kind: str, text: str, re
         [option for raw in options if (option := discord_summary.clean_text(scrub(raw)))],
     ):
         raise QuestionError(problem)
-    if chat_id and push_decision_guard.already_answered(root, chat_id, text, task, now, PUSH_LOG):
+    if chat_id and not urgent and push_decision_guard.already_answered(root, chat_id, text, task, now, PUSH_LOG):
         raise QuestionError("Marco already answered or authorized this work. Use the existing decision.")
 
 
@@ -474,15 +582,27 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
          post_files: Callable[..., dict | None] = discord_webhook.post_files,
          uploader: Callable[[Path, str], str] | None = None) -> str:
     """Send (or, with --dry-run, build) a done or ask push; returns the message text."""
+    if args.command == "done" and chat_id == SCHEDULER_CHAT_ID:
+        # The connector records an exhausted scheduled start in registered.json.
+        # The watchdog owns its notification because it has the persisted queue and Task context.
+        return "Scheduled start status is reported by the chat watchdog."
     kind = DONE if args.command == "done" else ASK
     text = args.summary if kind == DONE else args.question
     recommendation = getattr(args, "recommendation", None) or ""
-    _, task_text = session_info(root, chat_id)
-    title = os.environ.get("CLAUDE_CHAT_TITLE") or task_text
+    context = chat_push_context(root, chat_id, os.environ.get("CLAUDE_CHAT_TITLE", ""), args.task or "")
+    title = context["title"]
     limit = discord_summary.SUMMARY_MAX if kind == DONE else discord_summary.ASK_MAX
     options = getattr(args, "option", None) or []
-    validate_push(root, chat_id, now, args.command, text, recommendation, options, args.task or "", title)
-    body = build_body(kind, text, recommendation, getattr(args, "paused_until", None) or "", title, options)
+    urgent = is_urgent(args, text, recommendation)
+    validate_push(root, chat_id, now, args.command, text, recommendation, options, args.task or "", title,
+                  urgent=urgent)
+    # Routine housekeeping questions never reach Marco (owner, 4 Dec); the coordinator's own
+    # escalations (COORDINATOR_ESCALATION) were already checked against the same policy.
+    if kind == ASK and not urgent and not os.environ.get(COORDINATOR_ESCALATION):
+        if reply := push_decision_guard.coordinator_answer(root, text, recommendation, title, chat_id,
+                                                           log=not args.dry_run):
+            raise QuestionError(push_decision_guard.ROUTINE_REFUSAL.format(reply=reply))
+    body =build_body(kind, text, recommendation, getattr(args, "paused_until", None) or "", title, options)
     rejections = rejection_count(root, chat_id, kind) if chat_id else discord_summary.MAX_REJECTIONS
     try:
         body = discord_summary.fit(
@@ -494,7 +614,10 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
             write_rejections(root, chat_id, kind, rejections + 1)
         raise
     validate_rendered(args.command, body)
-    message = build_message(kind, title, body)
+    queued_message = build_message(kind, title, body)
+    paused = bool(getattr(args, "paused_until", None))
+    rendered = render_chat_push(args.command, chat_id, body, context, paused)
+    message = rendered
     if details := (getattr(args, "details", None) or "").strip():
         # The lock screen shows the short line; the full question sits below it (owner, 29 Nov).
         message += "\n" + "\n".join(scrub(line) for line in details.splitlines())[:DETAILS_MAX]
@@ -517,10 +640,12 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
         return message + "".join(f"\n[attached: {Path(raw).name}]" for raw in attach)
     if not chat_id:
         raise QuestionError("CLAUDE_CODE_SESSION_ID is not set; cannot identify this chat")
-    held = dict(message=message, chat_id=chat_id, kind=args.command, title=title, asks=text,
+    # Keep the original validated first line for queued entries across a rolling deploy.
+    held = dict(message=queued_message + message[len(rendered):],
+                context=context, paused=paused, chat_id=chat_id, kind=args.command, title=title, asks=text,
                 recommendation=recommendation, options=getattr(args, "option", None) or [], task=args.task or "",
-                links=links, queued_at=now)
-    if not args.force and not is_urgent(args, text, recommendation) and recently_sent(root, chat_id, now, kind):
+                links=links, queued_at=now, urgent=urgent)
+    if not args.force and not urgent and recently_sent(root, chat_id, now, kind):
         # Never dropped (owner, 23 Nov): held until the 20 minutes are over, then flush sends it.
         last = json.loads(marker_path(root, chat_id).read_text(encoding="utf-8"))
         due = float(last.get("ts", now)) + RATE_LIMIT_SECONDS
@@ -561,7 +686,7 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     if no_proof and prepared.empty:
         proof = {"no_proof": scrub(no_proof)}
     record_push(root, message, now, chat_id=chat_id, title=title, asks=text, recommendation=recommendation,
-                options=getattr(args, "option", None) or [], task_id=args.task or "", kind=args.command,
+                options=getattr(args, "option", None) or [], task_id=context["task_id"], kind=args.command,
                 proof=proof if (proof.get("files") or proof.get("links") or proof.get("no_proof")) else None)
     _write_marker(root, chat_id, args, text, kind, now)
     write_rejections(root, chat_id, kind, 0)
@@ -592,6 +717,8 @@ def send_with_loop_brake(args: argparse.Namespace, root: Path, chat_id: str) -> 
     """Send at most one question for an active cost cap (ci_triage_gate), including queued delivery."""
     import ci_triage_gate
 
+    if is_urgent(args, getattr(args, "question", ""), getattr(args, "recommendation", "") or ""):
+        return send(args, root, chat_id, time.time())
     brake = ci_triage_gate.active_brake(root, chat_id)
     if args.dry_run or args.command != "ask" or not brake:
         return send(args, root, chat_id, time.time())
@@ -612,7 +739,7 @@ def send_notice(root: Path, text: str, now: float, post: Callable[..., dict | No
         raise QuestionError("A notice needs text.")
     if body.startswith((DONE, ASK)) or done_asks_user(body.splitlines()[0]):
         raise QuestionError("A notice informs only; send questions with ask and results with done.")
-    message = f"{NOTICE} {body[:DETAILS_MAX]}"
+    message = f"{NOTICE} {body[:DETAILS_MAX]}\nNothing to do."
     deliver(webhook(root), message, post, sleep)
     record_push(root, message, now, source="agent_question_notice", kind="notice")
     return message
@@ -626,8 +753,16 @@ def main(argv: list[str] | None = None) -> int:
                                  "follow-ups in its Task first: a done chat is archived when its turn ends")
     done_parser.add_argument("--summary", required=True, help="one short sentence, under 110 characters: the result, no ids or markdown")
     done_parser.add_argument("--paused-until", help="parked or paused: the date it resumes")
-    ask_parser = sub.add_parser("ask", help="❓ the chat is blocked on a decision of the user")
-    ask_parser.add_argument("--question", required=True, help="the decision as one short question; question plus recommendation under 120 characters")
+    ask_parser = sub.add_parser(
+        "ask",
+        help="❓ a product decision, larger spend, production change or irreversible action needs Marco",
+        description="Ask Marco only about real product decisions, larger spend, production changes or irreversible "
+                    "actions. Small test costs (a few dollars at most) are pre-approved. Choose the safest in-scope "
+                    "option and report the result with done.",
+    )
+    ask_parser.add_argument(
+        "--question", required=True, help="one short question with the recommendation under 120 characters total"
+    )
     ask_parser.add_argument("--recommendation")
     ask_parser.add_argument("--option", action="append", help="logged for the connector; not sent")
     ask_parser.add_argument("--details", help="the full question below the short line: options, what is "

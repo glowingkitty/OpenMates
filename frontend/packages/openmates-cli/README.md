@@ -150,6 +150,29 @@ and binding requirements. It excludes run history and account-specific bindings.
 Import creates a disabled workflow so you can review its bindings before enabling
 it. The optional `--project` and `--folder` flags add an encrypted Project link.
 
+### Transcribe a local recording
+
+```bash
+openmates apps audio transcribe --file ./recording.m4a
+openmates apps audio transcribe --file ./meeting.mov --output transcript.txt
+openmates apps audio transcribe --file ./recording.mp4 --json
+openmates apps skill-info audio transcribe
+```
+
+Sign in with `openmates login` and install FFmpeg on the device running the
+CLI. It prepares the first audio track locally and uploads only the audio.
+Standard output contains the original speech recognition text. `--output`
+writes the text to a new file, and `--json` includes the transcript, model,
+processed duration and minute rate.
+
+Batch transcription costs 3 credits per started minute. The extracted audio
+must fit within the 100 MiB upload limit. Transcribing a recording around an
+hour long can take several minutes.
+
+Run `openmates chats usage <chat-id> [--json]` for attributed charges and a
+total, including chat-triggered skills and paid attachment processing. Older
+attachment charges stored without a chat ID remain in account usage.
+
 ### Account settings and data
 
 ```bash
@@ -387,7 +410,7 @@ in to the CLI. Create an API key in Settings → Developers. Each key carries it
 own wrapped copy of your account key, so the SDK decrypts your chats locally,
 in memory, with only that key.
 
-Since 0.35.0 the root `OpenMatesClient` is the API-key client and requires
+Since 0.36.0 the root `OpenMatesClient` is the API-key client and requires
 `apiKey`; constructing it without one throws `OpenMatesApiKeyRequiredError`
 (code `OPENMATES_SDK_API_KEY_REQUIRED`). The former `session` and
 `loadStoredSession` options are rejected.
@@ -418,12 +441,12 @@ artifacts are not yet published; from a source checkout run
 
 ## Versioning
 
-OpenMates shows the short product line, for example `v0.35`, in the web app.
+OpenMates shows the short product line, for example `v0.36`, in the web app.
 The npm package uses exact artifact versions:
 
-- `0.35.0-alpha.N` is a prerelease from the `dev` branch published under the
+- `0.36.0-alpha.N` is a prerelease from the `dev` branch published under the
   `alpha` npm tag.
-- `0.35.0` is a stable release from `main` published under the `latest` npm tag.
+- `0.36.0` is a stable release from `main` published under the `latest` npm tag.
 
 Install stable releases with `npm install -g openmates`. Install prereleases with
 `npm install -g openmates@alpha`.

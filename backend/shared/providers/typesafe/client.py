@@ -13,16 +13,18 @@ import json
 import logging
 import math
 import os
-from typing import Any, Literal, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Literal, Mapping, Optional
 
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
-from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.shared.providers.typesafe.models import DecisionResponse
 from backend.shared.providers.typesafe.budget import MAX_ESTIMATED_INPUT_TOKENS, estimate_request_tokens
 from backend.shared.providers.typesafe.assets import DecisionAssets, validate_asset_references
 
+
+if TYPE_CHECKING:
+    from backend.core.api.app.utils.secrets_manager import SecretsManager
 
 logger = logging.getLogger(__name__)
 
@@ -112,9 +114,11 @@ class JevDecisionClient:
         telemetry_purpose: Optional[str] = None,
         accounting: Optional[list[dict[str, Any]]] = None,
         allow_gemini: bool = True,
+        enable_test_fixtures: bool = True,
     ) -> None:
         self._secrets_manager = secrets_manager
         self._allow_gemini = allow_gemini
+        self._enable_test_fixtures = enable_test_fixtures
         self._model = model
         self._http_client = http_client
         self._timeout_seconds = timeout_seconds
@@ -249,42 +253,43 @@ class JevDecisionClient:
             providers = ("typesafe",)
             validated_assets = {key: asset.model_dump() for key, asset in parsed_assets.items()}
         estimated_tokens = self._validate_request(state, questions)
-        from backend.apps.ai.testing.mercury_routing_fixture import active as mercury_fixture_active
+        if self._enable_test_fixtures:
+            from backend.apps.ai.testing.mercury_routing_fixture import active as mercury_fixture_active
 
-        if mercury_fixture_active():
-            from backend.apps.ai.testing.mercury_routing_fixture import jev_response
-            from backend.shared.testing.mock_context import record_blocked_provider_call, record_cache_hit
+            if mercury_fixture_active():
+                from backend.apps.ai.testing.mercury_routing_fixture import jev_response
+                from backend.shared.testing.mock_context import record_blocked_provider_call, record_cache_hit
 
-            fixture = jev_response(state, questions, self._model)
-            if fixture is None:
-                record_blocked_provider_call()
-                raise DecisionProviderUnavailable("Mercury routing replay has no decision fixture for this request")
-            record_cache_hit()
-            return fixture
-        from backend.apps.ai.testing.slides_focus_fixture import active as slides_focus_fixture_active
+                fixture = jev_response(state, questions, self._model)
+                if fixture is None:
+                    record_blocked_provider_call()
+                    raise DecisionProviderUnavailable("Mercury routing replay has no decision fixture for this request")
+                record_cache_hit()
+                return fixture
+            from backend.apps.ai.testing.slides_focus_fixture import active as slides_focus_fixture_active
 
-        if slides_focus_fixture_active():
-            from backend.apps.ai.testing.slides_focus_fixture import jev_response as slides_focus_jev_response
-            from backend.shared.testing.mock_context import record_blocked_provider_call, record_cache_hit
+            if slides_focus_fixture_active():
+                from backend.apps.ai.testing.slides_focus_fixture import jev_response as slides_focus_jev_response
+                from backend.shared.testing.mock_context import record_blocked_provider_call, record_cache_hit
 
-            fixture = slides_focus_jev_response(state, questions, self._model)
-            if fixture is None:
-                record_blocked_provider_call()
-                raise DecisionProviderUnavailable("Slides focus replay has no decision fixture for this request")
-            record_cache_hit()
-            return fixture
-        from backend.apps.ai.testing.diagram_html_fixture import active as diagram_fixture_active
+                fixture = slides_focus_jev_response(state, questions, self._model)
+                if fixture is None:
+                    record_blocked_provider_call()
+                    raise DecisionProviderUnavailable("Slides focus replay has no decision fixture for this request")
+                record_cache_hit()
+                return fixture
+            from backend.apps.ai.testing.diagram_html_fixture import active as diagram_fixture_active
 
-        if diagram_fixture_active():
-            from backend.apps.ai.testing.diagram_html_fixture import jev_response
-            from backend.shared.testing.mock_context import record_blocked_provider_call, record_cache_hit
+            if diagram_fixture_active():
+                from backend.apps.ai.testing.diagram_html_fixture import jev_response
+                from backend.shared.testing.mock_context import record_blocked_provider_call, record_cache_hit
 
-            fixture = jev_response(state, questions, self._model)
-            if fixture is None:
-                record_blocked_provider_call()
-                raise DecisionProviderUnavailable("Diagram replay has no decision fixture for this request")
-            record_cache_hit()
-            return fixture
+                fixture = jev_response(state, questions, self._model)
+                if fixture is None:
+                    record_blocked_provider_call()
+                    raise DecisionProviderUnavailable("Diagram replay has no decision fixture for this request")
+                record_cache_hit()
+                return fixture
         owns_client = self._http_client is None
         client = self._http_client or httpx.AsyncClient(timeout=self._timeout_seconds)
         try:

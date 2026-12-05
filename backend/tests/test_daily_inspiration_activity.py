@@ -27,7 +27,7 @@ def task_functions(monkeypatch):
     names = {
         "_is_first_run_done", "_load_inspiration_user_profile",
         "_should_skip_e2e_inspiration_user", "trigger_first_run_inspirations",
-        "_generate_daily_inspirations_async",
+        "_generate_daily_inspirations_async", "_first_run_inspirations_async",
     }
     nodes = [node for node in ast.parse(source.read_text()).body
              if isinstance(node, ast.AsyncFunctionDef) and node.name in names]
@@ -128,3 +128,25 @@ async def test_first_run_activity_cache_failure_skips_generation(task_functions)
     cache.get_inspiration_paid_request_data.side_effect = ConnectionError("Cache unavailable")
     await task_functions["trigger_first_run_inspirations"](USER_ID, cache, object())
     task_functions["generate_and_deliver_inspirations_for_user"].assert_not_awaited()
+
+
+# contract-test: supporting surface=rest_api assertions=daily-inspiration.personalized-priority
+@pytest.mark.asyncio
+async def test_queued_first_run_task_runs_the_same_activity_gated_trigger(task_functions):
+    cache = CacheDouble({"last_paid_request_timestamp": NOW - 10}, views=0)
+    task = SimpleNamespace(initialize_services=AsyncMock(), _cache_service=cache,
+                           _secrets_manager=object(), _directus_service=None)
+    await task_functions["_first_run_inspirations_async"](task, USER_ID, "de", "t1")
+    generate = task_functions["generate_and_deliver_inspirations_for_user"]
+    generate.assert_awaited_once()
+    assert generate.await_args.kwargs["language"] == "de"
+
+
+# contract-test: supporting surface=rest_api assertions=daily-inspiration.personalized-priority
+def test_chat_task_enqueues_first_run_instead_of_awaiting_it():
+    """A reply's worker slot must not wait on inspiration video search."""
+    ask_source = (ROOT / "backend/apps/ai/tasks/ask_skill_task.py").read_text()
+    assert "await trigger_first_run_inspirations(" not in ask_source
+    assert 'name="daily_inspiration.first_run"' in ask_source
+    routes = (ROOT / "backend/core/api/app/tasks/celery_config.py").read_text()
+    assert '"daily_inspiration.first_run": "persistence"' in routes

@@ -199,6 +199,35 @@ test.describe('embroidery fullscreen on a phone', () => {
     }
     await cdp.detach();
   });
+
+  // contract-test: direct surface=gui.web assertions=design-embroidery.result.fullscreen-mobile
+  test('the format buttons and the view switch never overlap each other or leave the column', async ({ page }, testInfo) => {
+    await page.goto(`${FULLSCREEN}&theme=light&width=390&variant=finished`);
+    await waitForComponentPreview(page);
+    const downloads = page.getByTestId('design-embroidery-downloads');
+    await downloads.scrollIntoViewIfNeeded();
+    const column = (await downloads.boundingBox())!;
+    const boxes = [];
+    for (const format of FORMATS) {
+      const box = (await page.getByTestId(`design-embroidery-download-${format}`).boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(column.x - 0.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(column.x + column.width + 0.5);
+      boxes.push(box);
+    }
+    const all = (await page.getByTestId('design-embroidery-download-all').boundingBox())!;
+    expect(all.x + all.width).toBeLessThanOrEqual(column.x + column.width + 0.5);
+    for (const [i, a] of boxes.entries()) {
+      for (const b of boxes.slice(i + 1)) {
+        const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(overlapX > 0.5 && overlapY > 0.5, 'two format buttons share an area').toBe(false);
+      }
+    }
+    await testInfo.attach('embroidery-format-buttons', { body: await downloads.screenshot(), contentType: 'image/png' });
+    const stitches = (await page.getByTestId('design-embroidery-view-stitches').boundingBox())!;
+    const graphic = (await page.getByTestId('design-embroidery-view-graphic').boundingBox())!;
+    expect(stitches.x + stitches.width).toBeLessThanOrEqual(graphic.x + 0.5);
+  });
 });
 
 // contract-test: supporting surface=gui.web assertions=design-embroidery.result.view-and-download
@@ -236,8 +265,8 @@ for (const width of [390, 1280]) {
     await waitForComponentPreview(page);
 
     const topBar = page.getByTestId('embed-download-button');
-    // A narrow top bar lists its actions under More, like every other result.
-    if (width < 600) await page.getByRole('button', { name: 'More', exact: true }).click();
+    // A header with the embed identity lists its actions under More at every width, like every other result.
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await expect(topBar).toBeVisible();
     const topDownload = page.waitForEvent('download');
     await topBar.click();
@@ -378,6 +407,43 @@ test('choosing a border in the settings and applying names the border width in t
   await page.getByTestId('design-embroidery-apply').click();
   const request = (await pending).postDataJSON();
   expect(request.text).toBe('Convert this embroidery design again: width 90 mm, hoop 130 × 180 mm, fabric normal. Add a 4 mm border for sewing on.');
+});
+
+// contract-test: supporting surface=gui.web assertions=design-embroidery.prepare.applique
+for (const width of [390, 1280]) {
+  test(`an appliqué lists its two stages by name, with the manual-step notes, at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${FULLSCREEN}&variant=applique`);
+    await waitForComponentPreview(page);
+    const threads = page.getByTestId('design-embroidery-thread');
+    await expect(threads).toHaveCount(2);
+    await expect(threads.nth(0)).toContainText('Tack-down');
+    await expect(threads.nth(1)).toContainText('Satin edge');
+    await expect(page.getByTestId('design-embroidery-thread-changes')).toContainText('1');
+    await expect(page.getByTestId('design-embroidery-applique-info')).toContainText('3 mm');
+    await expect(page.getByTestId('design-embroidery-note').filter({ hasText: 'At the stop' })).toHaveCount(1);
+    await expect(page.getByTestId('design-embroidery-note').filter({ hasText: 'Before sewing' })).toHaveCount(1);
+    await expect(page.getByTestId('design-embroidery-border')).toHaveCount(0);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await page.getByTestId('design-embroidery-threads').scrollIntoViewIfNeeded();
+    await testInfo.attach(`embroidery-applique-threads-${width}`, { body: await page.getByTestId('design-embroidery-threads').screenshot(), contentType: 'image/png' });
+    const notes = page.getByTestId('design-embroidery-note').first();
+    await notes.scrollIntoViewIfNeeded();
+    await testInfo.attach(`embroidery-applique-notes-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
+  });
+}
+
+// contract-test: supporting surface=gui.web assertions=design-embroidery.prepare.applique
+test('changing the settings of an appliqué asks for an appliqué again', async ({ page }) => {
+  await page.route('**/v1/apps/workspace/interpret', route => route.fulfill({ status: 503, json: { detail: 'isolated component request' } }));
+  await page.goto(`${FULLSCREEN}&variant=applique`);
+  await waitForComponentPreview(page);
+  const pending = page.waitForRequest('**/v1/apps/workspace/interpret');
+  await page.getByTestId('design-embroidery-apply').scrollIntoViewIfNeeded();
+  await page.getByTestId('design-embroidery-apply').click();
+  const request = (await pending).postDataJSON();
+  expect(request.text).toBe('Convert this embroidery design again: width 90 mm, hoop 130 × 180 mm, fabric normal. Keep it an appliqué with a 3 mm satin edge.');
 });
 
 // contract-test: supporting surface=gui.web assertions=design-embroidery.result.view-and-download

@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. This file prepares Project Focus context for the transport.
 import {
   activateProjectFocus,
   confirmProjectFocusCountdown,
@@ -29,6 +30,18 @@ const PROJECT_FOCUS_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89a
 
 export function isProjectFocusId(focusId: string | null | undefined): focusId is string {
   return typeof focusId === "string" && PROJECT_FOCUS_ID_PATTERN.test(focusId);
+}
+
+/** Scheduling hint only. The server still confirms the exact activation and inventory revision. */
+export function projectFocusChatForSendPreparation(input: {
+  chatId?: string | null;
+  focusId?: string | null;
+  projectName?: string | null;
+  deactivating: boolean;
+}): string | null {
+  if (!input.chatId || input.deactivating) return null;
+  const hasProjectFocus = input.focusId?.startsWith("project-focus:") || isProjectFocusId(input.focusId);
+  return input.projectName || hasProjectFocus ? input.chatId : null;
 }
 
 interface ProjectFocusSendDependencies {
@@ -96,6 +109,17 @@ async function readDefaultFocus(settings: ProjectSettingsViewModel): Promise<Pro
 
 function readDefaultFocusSync(settings: ProjectSettingsViewModel): ProjectDefaultFocus {
   return defaultFocusAnswer(projectRule("projectDefaultFocusRead", { settings: settings.settings }));
+}
+
+/** Collect the core-validated default Focus for the one-frame admission. */
+export async function prepareProjectFocusForAdmission(intent: ProjectFocusSendIntent) {
+  const project = await getProject(intent.projectId, { teamId: null });
+  const settings = await getProjectSettings(project, { teamId: null });
+  const focus = await readDefaultFocus(settings);
+  return {
+    activation: { project_id: project.project_id, focus_id: focus.focus_id, instruction: focus.instructions },
+    name: project.name,
+  };
 }
 
 /**

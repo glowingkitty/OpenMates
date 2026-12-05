@@ -27,11 +27,13 @@ Commands:
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import subprocess
 import sys
 import time
+import tempfile
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -39,6 +41,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import claude_weekly_model
+import owner_usage
 from agent_peers import repository_root, transcripts
 
 THRESHOLD_PERCENT = 90.0
@@ -71,7 +74,6 @@ READING_NAME = "usage-reading.json"
 STATUSLINE_NAME = "statusline-usage.json"  # written by claude_usage_statusline.py from every chat's statusline
 SHARED_READ_SECONDS = 240  # an endpoint reading (or failure) this fresh is reused instead of calling again
 STATUSLINE_FRESH_SECONDS = 300  # a statusline reading this fresh replaces the endpoint call entirely
-FALLBACK_MAX_AGE_SECONDS = 30 * 60  # older readings are not trusted: the check fails and counts as blind
 BLIND_ALERT_SECONDS = 30 * 60  # unreadable this long: one plain alert to the owner per blind spell
 RELAY_MODEL = "claude-haiku-5-5"
 RELAY_TIMEOUT_SECONDS = 120
@@ -120,9 +122,15 @@ def _read_json(path: Path) -> dict:
 
 def _write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    temporary.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
-    temporary.replace(path)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            json.dump(data, handle, sort_keys=True)
+            handle.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
 
 
 def _reading(row: dict, now: float, max_age: float) -> tuple[float, datetime] | None:
@@ -132,44 +140,51 @@ def _reading(row: dict, now: float, max_age: float) -> tuple[float, datetime] | 
         resets = parse_ts(row["resets_at"])
     except (KeyError, TypeError, ValueError, UsageUnavailable):
         return None
-    if now - at > max_age or resets.timestamp() <= now:
+    if not 0 <= now - at <= max_age or resets.timestamp() <= now:
         return None
     return used, resets
 
 
-def fetch_weekly_usage(now: float | None = None) -> tuple[float, datetime]:
-    """(used percent, reset time) of the weekly window, from the freshest trusted source.
-
-    1. a statusline reading under 5 minutes old (no network call),
-    2. the shared endpoint reading under 4 minutes old,
-    3. the endpoint itself, unless it failed under 4 minutes ago (no hammering while it rate-limits),
-    4. the newest statusline or endpoint reading under 30 minutes old.
-    Otherwise ``UsageUnavailable``."""
+def fetch_usage_reading(now: float | None = None, *, force: bool = False) -> dict:
+    """Return a timestamped Claude reading from the endpoint or provider statusline."""
     now = time.time() if now is None else now
     directory = state_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / "usage-reading.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _fetch_usage_reading(directory, now, force)
+
+
+def _fetch_usage_reading(directory: Path, now: float, force: bool) -> dict:
     statusline = _read_json(directory / STATUSLINE_NAME)
     shared = _read_json(directory / READING_NAME)
-    if reading := _reading(statusline, now, STATUSLINE_FRESH_SECONDS):
-        return reading
-    if reading := _reading(shared, now, SHARED_READ_SECONDS):
-        return reading
-    error: UsageUnavailable | None = None
-    if now - float(shared.get("failed_at") or 0) < SHARED_READ_SECONDS:
+    fresh = [row for row, ttl in ((statusline, STATUSLINE_FRESH_SECONDS), (shared, SHARED_READ_SECONDS))
+             if _reading(row, now, ttl)]
+    if _reading(shared, now, SHARED_READ_SECONDS) and not force:
+        return max(fresh, key=lambda row: float(row["at"]))
+    error: UsageUnavailable
+    if not force and now - float(shared.get("failed_at") or 0) < SHARED_READ_SECONDS:
         error = UsageUnavailable(f"endpoint backing off after: {shared.get('error', 'an error')}")
     else:
         try:
             used, resets = _endpoint_usage()
+            if resets.timestamp() <= now:
+                raise UsageUnavailable("endpoint returned an expired usage window")
         except UsageUnavailable as failure:
             error = failure
             _write_json(directory / READING_NAME, {**shared, "failed_at": now, "error": str(failure)[:200]})
         else:
-            _write_json(directory / READING_NAME, {"used": used, "resets_at": resets.isoformat(), "at": now,
-                                                   "source": "endpoint"})
-            return used, resets
-    fallbacks = [row for row in (statusline, shared) if _reading(row, now, FALLBACK_MAX_AGE_SECONDS)]
-    if fallbacks:
-        return _reading(max(fallbacks, key=lambda row: float(row["at"])), now, FALLBACK_MAX_AGE_SECONDS)
+            reading = {"used": used, "resets_at": resets.isoformat(), "at": now, "source": "endpoint"}
+            _write_json(directory / READING_NAME, reading)
+            return reading
+    if fresh:
+        return max(fresh, key=lambda row: float(row["at"]))
     raise error
+
+
+def fetch_weekly_usage(now: float | None = None, *, force: bool = False) -> tuple[float, datetime]:
+    reading = fetch_usage_reading(now, force=force)
+    return float(reading["used"]), parse_ts(reading["resets_at"])
 
 
 def _endpoint_usage() -> tuple[float, datetime]:
@@ -178,7 +193,7 @@ def _endpoint_usage() -> tuple[float, datetime]:
         token = json.loads((Path.home() / ".claude/.credentials.json").read_text())["claudeAiOauth"]["accessToken"]
         request = urllib.request.Request(USAGE_URL, headers={
             "Authorization": f"Bearer {token}", "anthropic-beta": "oauth-2025-04-20"})
-        data = json.loads(urllib.request.urlopen(request, timeout=30).read())
+        data = json.loads(urllib.request.urlopen(request, timeout=8).read())
         week = data["seven_day"]
         return float(week["utilization"]), parse_ts(week["resets_at"])
     except (OSError, KeyError, TypeError, ValueError) as error:
@@ -475,6 +490,7 @@ def run_check(dry_run: bool, threshold: float, min_hours: float, active_minutes:
     root = repository_root(Path.cwd())
     targets = active_targets(list_background_agents(), root, time.time(), active_minutes,
                              os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+    targets = [target for target in targets if not owner_usage.overridden(target["sessionId"])]
     notified = list(record.get("notified", [])) if pace and record else []
     if pace:
         targets = [t for t in targets if t["sessionId"] not in notified]
@@ -535,7 +551,9 @@ def run_codex_check(dry_run: bool, threshold: float, min_hours: float, directory
         import codex_chats as codex
     directory = directory or state_dir()
     now = now or datetime.now(timezone.utc)
-    weekly = codex_weekly(codex.usage())
+    reading = codex.usage()
+    _codex_hard_stop(codex, reading, directory, dry_run)
+    weekly = codex_weekly(reading)
     if weekly is None:
         return "unknown"
     used, resets = weekly
@@ -552,7 +570,7 @@ def run_codex_check(dry_run: bool, threshold: float, min_hours: float, directory
     record = load_record(directory, CODEX_TIER)
     if not same_window(record, resets):
         record = {"window": window_key(resets), "notified": [], "failed": {}}
-    targets = [chat for chat in codex.live() if chat not in record["notified"]]
+    targets = [chat for chat in codex.live() if chat not in record["notified"] and not owner_usage.overridden(chat)]
     message = wrapup_message(used, resets, hours, engine="Codex")
     if dry_run or not targets:
         log(f"[{CODEX_TIER}] {'dry run: would tell' if dry_run else 'no new Codex chats to tell'}: {targets}")
@@ -567,6 +585,60 @@ def run_codex_check(dry_run: bool, threshold: float, min_hours: float, directory
     save_record(directory, record, CODEX_TIER)
     log(f"[{CODEX_TIER}] told {len(record['notified'])} Codex chats; not yet: {record['failed']}")
     return action
+
+
+def _hard_stop_message(reason: str) -> str:
+    return (f"{reason} Stop at the next safe point. Record unfinished work and verification on the Task. "
+            "Resume only when a fresh provider reading shows capacity.")
+
+
+def _claude_hard_stop(used: float, resets: datetime, dry_run: bool) -> None:
+    floors = owner_usage.configured_floors()
+    if not any(100 - used <= floor for floor in floors.values()):
+        return
+    directory = state_dir()
+    tier = "owner-hard-claude"
+    record = load_record(directory, tier) or {}
+    notified = set(record.get("notified", [])) if same_window(record, resets) else set()
+    rows = list_background_agents()
+    targets = active_targets(rows, repository_root(Path.cwd()), time.time(), ACTIVE_MINUTES)
+    for target in targets:
+        cid = target["sessionId"]
+        if cid not in floors:
+            continue
+        reason = owner_usage.hard_reason("claude", floors[cid], {"used": used})
+        if not reason or cid in notified:
+            continue
+        log(f"{'dry run: ' if dry_run else ''}hard stop for {target['name']}: {reason}")
+        if dry_run:
+            continue
+        try:
+            deliver([target], _hard_stop_message(reason), repository_root(Path.cwd()), sender_mode([target])[0])
+        except DeliveryFailed as error:
+            log(str(error))
+            continue
+        notified.add(cid)
+        save_record(directory, {"window": window_key(resets), "notified": sorted(notified)}, tier)
+
+
+def _codex_hard_stop(codex, reading: dict, directory: Path, dry_run: bool) -> None:
+    windows = {key: reading[key]["resets_at"] for key in ("weekly", "five_hour") if key in reading}
+    if not windows:
+        return
+    tier = "owner-hard-codex"
+    record = load_record(directory, tier) or {}
+    notified = set(record.get("notified", [])) if record.get("windows") == windows else set()
+    floors = owner_usage.configured_floors()
+    if not floors:
+        return
+    for cid in codex.live().keys() & floors.keys():
+        reason = owner_usage.hard_reason("codex", floors[cid], reading)
+        if not reason or cid in notified:
+            continue
+        log(f"{'dry run: ' if dry_run else ''}hard stop for {cid}: {reason}")
+        if not dry_run and codex.type_into(cid, _hard_stop_message(reason), preserve_input=True) == "ok":
+            notified.add(cid)
+            save_record(directory, {"windows": windows, "notified": sorted(notified)}, tier)
 
 
 class BlindWatch:
@@ -684,9 +756,11 @@ def main(argv: list[str] | None = None) -> int:
         rules[PACE_TIER] = (0.0, 0.0)  # pace threshold is computed from the time left, see run_check
 
     def check_all() -> None:
+        run_codex_check(args.dry_run, args.threshold, args.min_hours)
+        used, resets = fetch_weekly_usage()
+        _claude_hard_stop(used, resets, args.dry_run)
         if not args.dry_run:
-            # Record the same reading the dispatch and handoff hooks use.
-            change = claude_weekly_model.update(*fetch_weekly_usage())
+            change = claude_weekly_model.update(used, resets)
             if change:
                 log(f"weekly model switch {change}")
         # No early return in the reserve (> 90%): its handover note reaches a chat only at its next
@@ -696,7 +770,6 @@ def main(argv: list[str] | None = None) -> int:
         for tier in (RESERVE_TIER, PACE_TIER, WRAPUP_TIER):
             if tier in rules:
                 run_check(args.dry_run, *rules[tier], args.active_minutes, tier=tier)
-        run_codex_check(args.dry_run, args.threshold, args.min_hours)
 
     if args.command == "message":
         for tier, (threshold, min_hours) in rules.items():

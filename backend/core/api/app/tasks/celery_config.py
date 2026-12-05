@@ -11,15 +11,16 @@ import time
 from typing import Optional, TYPE_CHECKING
 from urllib.parse import quote
 import asyncio
+from contextvars import ContextVar
 from datetime import timedelta
 from celery.schedules import crontab
+from backend.core.api.app.tasks.assistant_speech_routing import SPEECH_SEGMENT_QUEUE
 from backend.core.api.app.tasks import celery_pool_startup as _pool_startup
 
 from backend.core.api.app.utils.log_filters import SensitiveDataFilter
 from pythonjsonlogger import jsonlogger  # Import the JSON formatter
 from backend.core.api.app.utils.config_manager import ConfigManager
 from backend.core.api.app.utils.request_context import set_request_id
-from backend.core.api.app.services.pdf.invoice import InvoiceTemplateService
 from backend.core.api.app.services.translations import TranslationService
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.core.api.app.services.cache import CacheService as _CacheService
@@ -35,6 +36,7 @@ from backend.shared.python_utils.chat_failure_notifications import (
 
 if TYPE_CHECKING:
     from backend.core.api.app.services.invoiceninja.invoiceninja import InvoiceNinjaService
+    from backend.core.api.app.services.pdf.invoice import InvoiceTemplateService
 
 # Set up logging with a direct approach for Celery
 logger = logging.getLogger(__name__)
@@ -147,6 +149,10 @@ invoice_template_service: Optional[InvoiceTemplateService] = None
 _worker_cache_service: Optional[_CacheService] = None
 _worker_cache_service_loop: Optional[asyncio.AbstractEventLoop] = None
 
+# A direct Project listener runs on a separate event loop in the same process.
+# Its Redis pool must never replace a broker task's worker-loop singleton.
+warm_worker_cache: ContextVar[Optional[_CacheService]] = ContextVar("warm_worker_cache", default=None)
+
 
 async def get_worker_cache_service() -> _CacheService:
     """
@@ -161,6 +167,9 @@ async def get_worker_cache_service() -> _CacheService:
         CacheService: The worker-level cache service instance
     """
     global _worker_cache_service, _worker_cache_service_loop
+
+    if (retained := warm_worker_cache.get()) is not None:
+        return retained
 
     current_loop = asyncio.get_running_loop()
 
@@ -197,8 +206,12 @@ TASK_CONFIG = [
     {'name': 'persistence', 'module': 'backend.core.api.app.tasks.persistence_tasks'},
     {'name': 'persistence', 'module': 'backend.core.api.app.tasks.team_auto_topup_task'},
     {'name': 'persistence', 'module': 'backend.core.api.app.tasks.safety_review_tasks'},
-    {'name': 'app_ai',      'module': 'backend.apps.ai.tasks'},
+    {'name': 'app_ai', 'module': 'backend.apps.ai.tasks.ask_skill_task'},
+    {'name': 'app_ai', 'module': 'backend.apps.ai.tasks.chat_orchestration_interpretation_task'},
+    {'name': 'app_ai', 'module': 'backend.apps.ai.tasks.runtime_health_probe_task'},
+    {'name': 'app_ai', 'module': 'backend.apps.ai.tasks.focus_mode_auto_confirm_task'},
     {'name': 'app_ai_routing', 'module': 'backend.apps.ai.tasks.stage_one_task'},
+    {'name': 'app_ai_routing', 'module': 'backend.apps.ai.tasks.focus_mode_auto_confirm_task'},
     {'name': 'app_code',    'module': 'backend.apps.web.tasks'},  # Browse shares the existing E2B execution worker
     {'name': 'health_check', 'module': 'backend.core.api.app.tasks.email_delivery_feedback_tasks'},
     {'name': 'health_check', 'module': 'backend.core.api.app.tasks.health_check_tasks'},  # Health check tasks
@@ -207,8 +220,10 @@ TASK_CONFIG = [
     {'name': 'app_images',  'module': 'backend.apps.models3d.tasks'},  # 3D generation tasks share media worker resources
     {'name': 'app_images',  'module': 'backend.apps.design.tasks'},  # design.embroidery shares media worker resources
     {'name': 'app_music',   'module': 'backend.apps.music.tasks'},  # Music generation tasks
-    {'name': 'app_music',   'module': 'backend.apps.audio.tasks'},  # Audio generate/speak tasks share music worker resources
-    {'name': 'app_music',   'module': 'backend.apps.audio.assistant_speech.segment_task'},
+    {'name': 'app_music',   'module': 'backend.apps.audio.tasks.generate_task', 'app_id': 'audio'},
+    {'name': 'app_music',   'module': 'backend.apps.audio.tasks.speak_task', 'app_id': 'audio'},
+    {'name': 'app_music', 'module': 'backend.apps.audio.assistant_speech.segment_task'},
+    {'name': 'app_speech', 'module': 'backend.apps.audio.assistant_speech.segment_task'},
     {'name': 'app_music',   'module': 'backend.apps.audio.assistant_speech.billing_task'},
     {'name': 'app_music',   'module': 'backend.apps.audio.assistant_speech.delete_task'},
     {'name': 'app_videos',  'module': 'backend.apps.videos.tasks'},  # Video generation tasks
@@ -375,7 +390,9 @@ def _task_modules_for_worker_queues(worker_queues_env: str) -> list[str]:
 
 worker_queues_env = os.getenv('CELERY_QUEUES', '')
 active_task_config = _task_configs_for_worker_queues(worker_queues_env)
-include_modules = _task_modules_for_worker_queues(worker_queues_env)
+# Beat publishes fully routed task names and never executes task bodies.
+beat_only = os.getenv("CELERY_BEAT_ONLY") == "1" and not worker_queues_env
+include_modules = [] if beat_only else _task_modules_for_worker_queues(worker_queues_env)
 if worker_queues_env:
     # Worker mode: Only include designated queues
     task_queues = tuple(
@@ -581,6 +598,8 @@ async def initialize_services():
             logger.info("InvoiceNinjaService already initialized for this worker process.")
 
         if invoice_template_service is None:
+            from backend.core.api.app.services.pdf.invoice import InvoiceTemplateService
+
             logger.info("Initializing InvoiceTemplateService for worker process...")
             try:
                 invoice_template_service = await InvoiceTemplateService.create(secrets_manager)
@@ -1189,11 +1208,23 @@ def init_worker_process(*args, **kwargs):
     # PERFORMANCE OPTIMIZATION: Pre-warm AI provider clients for app-ai-worker
     # This eliminates the cold-start delay on the first AI request after restart
     asyncio.run(prewarm_ai_services())
+    if os.getenv("SERVER_ENVIRONMENT") in {"dev", "development"} and "app_ai" in _get_worker_queues():
+        from backend.apps.ai.tasks.warm_project_runtime import start_warm_project_runtime
+
+        start_warm_project_runtime()
 
     logger.info("Worker process initialized with JSON logging and sensitive data filtering")
     _pool_startup.report_child_init_duration(
         time.monotonic() - init_started_at, _POOL_PROC_ALIVE_TIMEOUT_SECONDS,
     )
+
+@signals.worker_process_shutdown.connect
+def shutdown_warm_project_runtime(**kwargs) -> None:
+    if os.getenv("SERVER_ENVIRONMENT") in {"dev", "development"} and "app_ai" in _get_worker_queues():
+        from backend.apps.ai.tasks.warm_project_runtime import stop_warm_project_runtime
+
+        stop_warm_project_runtime()
+
 
 # Dynamically generate task routes from TASK_CONFIG
 # Note: Task names can be explicitly set (e.g., "apps.ai.tasks.skill_ask") which may not match module path patterns
@@ -1205,6 +1236,7 @@ task_routes = {
     # These must come first to ensure they take precedence over pattern-based routing
     "apps.ai.tasks.skill_ask": {'queue': 'app_ai'},
     "apps.ai.tasks.stage_one": {'queue': 'app_ai_routing'},
+    "apps.audio.tasks.assistant_speech_segment": {'queue': SPEECH_SEGMENT_QUEUE},
     "runtime_health.worker_probe": {'queue': 'app_ai'},
     "runtime_health.chat_plumbing_probe": {'queue': 'app_ai'},
     "runtime_health.scheduler_heartbeat": {'queue': 'health_check'},
@@ -1271,6 +1303,7 @@ _EXPLICIT_TASK_ROUTES = {
     # AI App tasks
     "apps.ai.tasks.skill_ask": "app_ai",
     "apps.ai.tasks.stage_one": "app_ai_routing",
+    "apps.audio.tasks.assistant_speech_segment": SPEECH_SEGMENT_QUEUE,
     "apps.ai.tasks.rate_limit_followup": "app_ai",
     "apps.ai.tasks.focus_mode_auto_confirm": "app_ai_routing",
     "apps.ai.tasks.expire_focus_authority": "app_ai_routing",
@@ -1358,6 +1391,7 @@ _EXPLICIT_TASK_ROUTES = {
 
     # Daily Inspiration tasks
     "daily_inspiration.generate_daily": "persistence",
+    "daily_inspiration.first_run": "persistence",
 
     # Daily defaults selection from pool (replaces old admin-curated pipeline)
     "daily_inspiration.select_defaults": "persistence",
@@ -1904,11 +1938,11 @@ app.conf.beat_schedule['compact-embed-session-versions'] = {
     'schedule': timedelta(hours=6),
     'options': {'queue': 'persistence', 'expires': 5400},
 }
-# Hosted Project sandboxes: kill those past their hard maximum or without a cache record.
+# Hosted Project sandboxes: checkpoint idle workspaces and reap expired instances.
 app.conf.beat_schedule['reap-project-sandboxes'] = {
     'task': 'project_sandbox.reap',
-    'schedule': timedelta(minutes=5),
-    'options': {'queue': 'persistence', 'expires': 240},
+    'schedule': timedelta(minutes=2),
+    'options': {'queue': 'persistence', 'expires': 110},
 }
 app.conf.timezone = 'UTC'
 

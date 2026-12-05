@@ -2,7 +2,9 @@
 //! terminal writes so an interrupted submitted turn never becomes a blind retry.
 #[cfg(test)]
 mod ephemeral_tests;
+mod files;
 mod questions;
+pub(crate) use files::send_with_files;
 use super::{CliError, CliOutput, Invocation, terminal_text};
 use crate::{client::Client, error::Error, model::StreamUpdate};
 use openmates_sdk::client::{SendConsentPolicy, SendOptions, SendOutcome, SendStatus};
@@ -582,7 +584,14 @@ async fn observe_with_writers_mode(
                 message,
             });
         }
-        Zeroizing::new(resolved.processed_message)
+        let processed = files::attach(
+            client,
+            &resolved.file_paths,
+            &resolved.processed_message,
+            &mut options,
+        )
+        .await?;
+        Zeroizing::new(processed)
     };
     let chat_id = if invocation.path.get(1).is_some_and(|s| s == "new") {
         None

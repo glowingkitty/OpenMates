@@ -571,8 +571,7 @@ mod tests {
             b"fixture-registration"
         );
     }
-    #[test]
-    fn successful_uninstall_removes_registration_only_after_verified_tree_cleanup() {
+    fn verify_uninstall_removes_registration(grouped: bool) {
         let root = fixture();
         let install = root.path().join("install");
         fs::directory(&install, true).unwrap();
@@ -581,7 +580,18 @@ mod tests {
         let mut c = super::super::tests::c();
         c.install_path = install.clone();
         save_config(&state, &c).unwrap();
+        if grouped {
+            fs::write(
+                &install.join(marker(&c.server_role, &c.install_mode)),
+                b"services:\n  lite-interactive-worker: {}\n",
+                0o600,
+            )
+            .unwrap();
+        }
         let mut args = compose(&c);
+        if grouped {
+            args.extend(["--profile".into(), "*".into()]);
+        }
         args.extend([
             "down".into(),
             "--rmi".into(),
@@ -607,6 +617,14 @@ mod tests {
         assert_eq!(output["status"], "success");
         assert!(!install.exists());
         assert!(!state.join(CONFIG).exists());
+    }
+    #[test]
+    fn successful_uninstall_removes_registration_only_after_verified_tree_cleanup() {
+        verify_uninstall_removes_registration(false);
+    }
+    #[test]
+    fn grouped_uninstall_removes_containers_from_every_worker_profile() {
+        verify_uninstall_removes_registration(true);
     }
     #[test]
     fn owner_only_directory_write_preparation_preserves_regular_file_modes() {

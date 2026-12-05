@@ -5,11 +5,11 @@
  *
  * Runs in the `real_inference` CI group (isolated per-run stack, fresh CI account) and
  * still manually against dev through scripts/image_upload_svg_web_real_test.py, on a
- * phone viewport, without mocks. The model is @Gemini-3.8-Flash. Before the fix
+ * phone viewport, without mocks. The model is the real-inference model. Before the fix
  * the turn ended with an AI error: images.view put the photo bytes into the turn
  * transcript, the generate pause could not store it ("too large to suspend"),
  * and the generate card kept spinning because its error state was never sealed.
- *   1. @Gemini-3.8-Flash gets an uploaded photo and "Create an SVG file based on this image".
+ *   1. the real-inference model gets an uploaded photo and "Create an SVG file based on this image".
  *   2. The turn completes: no card stays on "processing", no message error banner.
  *   3. The View card shows the uploaded image; cards are in call order (View, then Generate).
  *   4. The Generate card uses the AI sparkle as its skill icon and ends finished.
@@ -30,6 +30,8 @@ const {
 const { createSignupLogger, createStepScreenshotter, getE2EDebugUrl, getTestAccount } = require('./signup-flow-helpers');
 
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
 
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const IMAGE_FIXTURE = path.join(__dirname, 'fixtures', 'golden_gate_bridge.jpg');
@@ -55,12 +57,12 @@ async function attachImage(page: Page, log: any): Promise<void> {
 }
 
 /** Pick the model first: a mention typed after an attachment lands in front of the embed. */
-async function mentionGemini(page: Page): Promise<void> {
+async function mentionModel(page: Page): Promise<void> {
 	const editor = page.getByTestId('message-editor');
 	await focusMessageEditor(editor);
-	await page.keyboard.insertText('@Gemini-3.8-Flash');
+	await page.keyboard.insertText(`@${MODEL.query}`);
 	const dropdown = page.getByTestId('mention-dropdown');
-	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({ timeout: 10_000 });
+	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({ timeout: 10_000 });
 	await page.keyboard.press('Tab');
 	await expect(dropdown).toBeHidden({ timeout: 5_000 });
 }
@@ -89,7 +91,7 @@ async function askForSvg(page: Page, log: any): Promise<void> {
 	const sent = page.getByTestId('message-user').last();
 	await expect(sent.locator('[data-testid="embed-preview"][data-app-id="images"][data-skill-id="view"]').first()).toBeVisible({ timeout: 30_000 });
 	await expect(sent).not.toContainText('"embed_id"');
-	log('Asked @Gemini-3.8-Flash for an SVG based on the photo.');
+	log('Asked the real-inference model for an SVG based on the photo.');
 }
 
 /** The turn is over when the stop button and typing indicator stay hidden for 5 s. */
@@ -120,7 +122,7 @@ test('an uploaded photo plus "make an SVG of it" completes on a phone with View 
 	await startNewChat(page, log);
 
 	try {
-		await mentionGemini(page);
+		await mentionModel(page);
 		await attachImage(page, log);
 		await askForSvg(page, log);
 

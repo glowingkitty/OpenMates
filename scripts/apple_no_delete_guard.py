@@ -61,6 +61,13 @@ def native_command():
     return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
 
 
+def physical_device_command():
+    helper = Path(__file__).with_name('_apple_physical_device.py').read_text()
+    policy = Path(__file__).with_name('_apple_repository_policy.py').read_text()
+    helper = helper.replace('POLICY_CODE = None', 'POLICY_CODE = ' + repr(policy))
+    return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
+
+
 def reminders_command():
     """Fixed Apple Reminders helper; it has no delete action and touches no files."""
     helper = Path(__file__).with_name('_apple_reminders_remote.py').read_text()
@@ -77,6 +84,9 @@ def release_command():
     # Owner policy (30 Nov 2026): the release helper may clear the allowlisted Apple/Xcode
     # developer caches in this file before archiving; every other path stays protected.
     cleanup = Path(__file__).with_name('_apple_dev_cache_cleanup.py').read_text()
+    # The versioned Mac disk policy (config/disk-policy/build-mac.json) travels with it.
+    mac_policy = (Path(__file__).resolve().parents[1] / 'config' / 'disk-policy' / 'build-mac.json').read_text()
+    cleanup = cleanup.replace('MAC_POLICY_JSON = None', 'MAC_POLICY_JSON = ' + repr(mac_policy), 1)
     helper = helper.replace('CLEANUP_CODE = None', 'CLEANUP_CODE = ' + repr(cleanup))
     helper = helper.replace('SCRIPTS = None', 'SCRIPTS = ' + repr(apple_remote.release_scripts()))
     return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
@@ -221,6 +231,8 @@ def require_safe_command(command: str):
     if (command in SAFE_COMMANDS or command == remotion_command() or command == native_command()
             or command == reminders_command() or command == release_command()):
         return
+    if command == physical_device_command() and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
+        return
     if explicit_deletion(command):
         block('Explicit remote file removal is prohibited.', command)
     raise UnsupportedRemoteOperation('Command has no audited deletion-free implementation; no command was dispatched.')
@@ -236,6 +248,12 @@ def require_safe_operation(operation: str):
     if operation == 'deploy-latest-testflight' and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
         # Admitted only as release_command(): it verifies the OpenMates checkout root before
         # any deletion and exits 77 (latched by the caller) when verification fails.
+        return
+    if operation == 'physical-device-op' and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
+        return
+    if operation == 'mac-maintenance' and os.environ.get('MAC_TESTFLIGHT_QUEUE_WORKER') == '1':
+        # Same fixed release_command() helper in its maintenance mode: verified checkout,
+        # then only the allowlisted cleanup (owner, 5 Dec 2026, TASK-6543); never Git.
         return
     if operation in {'xcode-cache-clean', 'sync-repo'}:
         block(f'Apple helper {operation!r} includes file deletion.')

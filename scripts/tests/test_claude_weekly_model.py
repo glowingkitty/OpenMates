@@ -13,6 +13,7 @@ RESETS = NOW + timedelta(days=2)
 @pytest.fixture(autouse=True)
 def state(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path))
+    monkeypatch.setattr(weekly, "current", lambda **_: weekly.load())
     monkeypatch.setattr(weekly, "codex_used_up", lambda now=None: "")  # never the host's own Codex reading
     return tmp_path
 

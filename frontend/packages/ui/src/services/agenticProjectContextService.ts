@@ -1,4 +1,5 @@
 /** Fresh active-Project catalogs; private bodies are resolved only for selected IDs. */
+// figma-visual-proof: not-required. This service supplies context documents.
 import { get } from 'svelte/store';
 import { parseDocument, isAlias, visit } from 'yaml';
 import { projectFocusDocumentFromMetadata, type ProjectFocusDocument } from '../../../projectFocusDocument';
@@ -12,6 +13,7 @@ import {
   type ActiveProjectFocus, type ProjectItemViewModel, type ProjectViewModel,
 } from './projectService';
 import { readActiveProjectMarkdownDocuments } from './ruleDocumentService';
+import type { ProjectSendInventory } from './projectSendInventory';
 import { WorkspaceQueryCache } from './workspaceQueryCache';
 import { PROJECTS_CHANGED_EVENT } from './projectBrowserEvents';
 
@@ -70,17 +72,26 @@ export async function projectItemRevision(item: ProjectItemViewModel): Promise<s
 
 type InitialFocusRead = () => Promise<ActiveProjectFocus | null>;
 
-async function activeWorkspace(chatId: string, projectId?: string | null, initialFocus?: InitialFocusRead) {
+async function activeWorkspace(
+  chatId: string, projectId?: string | null, initialFocus?: InitialFocusRead, inventory?: ProjectSendInventory,
+) {
   const owner = get(userProfile).user_id;
   if (!get(authStore).isAuthenticated || !owner) return null;
   const focus = await (initialFocus ? initialFocus() : getActiveProjectFocus(chatId));
   if (!focus || projectId && focus.project_id !== projectId) return null;
   const context = { teamId: focus.team_id };
-  const project = await getProject(focus.project_id, context);
-  const contents = await getProjectContents(project, context);
-  const fresh = await getActiveProjectFocus(chatId);
-  if (!get(authStore).isAuthenticated || get(userProfile).user_id !== owner
-    || fresh?.project_id !== focus.project_id || fresh?.team_id !== focus.team_id) return null;
+  const shared = inventory?.read(chatId, focus);
+  if (inventory?.isStale()) return null;
+  const projectRead = shared?.project ?? getProject(focus.project_id, context);
+  const [project, contents] = await Promise.all([
+    projectRead,
+    shared?.contents ?? projectRead.then(value => getProjectContents(value, context)),
+  ]);
+  const fresh = await (shared && inventory ? inventory.readInitialFreshFocus() : getActiveProjectFocus(chatId));
+  inventory?.observe(fresh);
+  if (inventory?.isStale() || !get(authStore).isAuthenticated || get(userProfile).user_id !== owner
+    || fresh?.project_id !== focus.project_id || fresh?.team_id !== focus.team_id
+    || fresh?.activation_id !== focus.activation_id) return null;
   return { owner, focus, project, contents, context };
 }
 
@@ -158,7 +169,16 @@ export async function collectSelectedProjectFocusRoutingCatalog(
 }
 
 export async function collectProjectFocusCatalog(input: { chatId: string; projectId?: string | null; initialFocus?: InitialFocusRead }): Promise<ProjectFocusCatalogEntry[]> {
-  const workspace = await activeWorkspace(input.chatId, input.projectId, input.initialFocus);
+  return focusCatalog(await activeWorkspace(input.chatId, input.projectId, input.initialFocus));
+}
+
+type ProjectGuidanceInput = {
+  chatId: string; projectId?: string | null; text: string;
+  initialFocus?: InitialFocusRead; inventory?: ProjectSendInventory;
+};
+type ActiveWorkspace = Awaited<ReturnType<typeof activeWorkspace>>;
+
+async function focusCatalog(workspace: ActiveWorkspace): Promise<ProjectFocusCatalogEntry[]> {
   if (!workspace) {
     console.info('[ProjectFocusContext] workspace=none');
     return [];
@@ -212,7 +232,7 @@ export async function loadSelectedProjectFocusDocuments(
     result.push({ id: item.project_item_id, revision: await projectItemRevision(item), document: parseProjectFocusDocument(markdown), markdown });
   }
   const fresh = await activeWorkspace(chatId, projectId);
-  if (!fresh || fresh.owner !== workspace.owner) return [];
+  if (!fresh || fresh.owner !== workspace.owner || fresh.focus.activation_id !== workspace.focus.activation_id) return [];
   const retained = [];
   for (const entry of result) {
     const current = fresh.contents.items.find((item) => item.project_item_id === entry.id);
@@ -230,17 +250,25 @@ export async function loadAcceptedProjectSpecialistFocusDocument(
   return current ? { item_id: current.id, revision: current.revision, document: current.markdown } : null;
 }
 
-export async function collectPrivateFocusForRequest(input: {
-  chatId: string; projectId?: string | null; text: string; initialFocus?: InitialFocusRead;
-}): Promise<Array<{ item_id: string; revision: string; document: string }>> {
-  const catalog = await collectProjectFocusCatalog(input);
+export async function collectPrivateFocusForRequest(input: ProjectGuidanceInput) {
+  const workspace = await activeWorkspace(input.chatId, input.projectId, input.initialFocus);
+  return collectPrivateFocus(input, workspace, await focusCatalog(workspace));
+}
+
+async function collectPrivateFocus(
+  input: ProjectGuidanceInput, workspace: ActiveWorkspace, catalog: ProjectFocusCatalogEntry[],
+): Promise<Array<{ item_id: string; revision: string; document: string }>> {
+  if (!workspace) return [];
   if (!catalog.length) {
     console.info('[ProjectFocusContext] catalog=0');
     return [];
   }
   const focus = await getActiveProjectFocus(input.chatId);
-  if (!focus || input.projectId && focus.project_id !== input.projectId) {
-    console.info(`[ProjectFocusContext] catalog=${catalog.length} active_project=none`);
+  input.inventory?.observe(focus);
+  if (input.inventory?.isStale() || !focus || focus.project_id !== workspace.focus.project_id || focus.team_id !== workspace.focus.team_id
+      || focus.activation_id !== workspace.focus.activation_id
+      || !get(authStore).isAuthenticated || get(userProfile).user_id !== workspace.owner) {
+    console.info(`[ProjectFocusContext] catalog=${catalog.length} active_project=changed`);
     return [];
   }
   const response = await fetch(getApiEndpoint(`/v1/projects/${encodeURIComponent(focus.project_id)}/context/select${focus.team_id ? `?team_id=${encodeURIComponent(focus.team_id)}` : ''}`), {
@@ -256,15 +284,15 @@ export async function collectPrivateFocusForRequest(input: {
   const selected = offered
     .filter((item) => item.kind === 'focus' && typeof item.id === 'string' && typeof item.revision === 'string'
       && catalog.some((candidate) => candidate.id === item.id && candidate.revision === item.revision)).slice(0, 4);
-  const activeSpecialist = catalog.find((item) => item.id === specialistItemId(focus.project_id, focus.specialist_focus_id));
-  if (activeSpecialist && !selected.some((item) => item.id === activeSpecialist.id)) {
-    selected.push({ kind: 'focus', id: activeSpecialist.id, revision: activeSpecialist.revision });
-  }
-  const documents = await loadSelectedProjectFocusDocuments(input.chatId, focus.project_id, selected.map((item) => String(item.id)));
-  const bodies = documents.filter((item) => selected.some((candidate) => candidate.id === item.id && candidate.revision === item.revision))
+  const activeIds = (focus.specialist_focus_ids ?? [focus.specialist_focus_id])
+    .map((id) => specialistItemId(focus.project_id, id));
+  const accepted = catalog.filter((item) => activeIds.includes(item.id));
+  const eligible = [...accepted, ...selected.filter((item) => !activeIds.includes(String(item.id)))].slice(0, 5);
+  const documents = await loadSelectedProjectFocusDocuments(input.chatId, focus.project_id, eligible.map((item) => String(item.id)));
+  const bodies = documents.filter((item) => eligible.some((candidate) => candidate.id === item.id && candidate.revision === item.revision))
     .map((item) => ({ item_id: item.id, revision: item.revision, document: item.markdown }));
   // Counts and status only: shows where a stored Focus drops out before the turn is sent.
-  console.info(`[ProjectFocusContext] catalog=${catalog.length} select_status=${response.status} selected=${selected.length} bodies=${bodies.length}`);
+  console.info(`[ProjectFocusContext] catalog=${catalog.length} select_status=${response.status} selected=${eligible.length} bodies=${bodies.length}`);
   return bodies;
 }
 
@@ -277,10 +305,24 @@ export interface ProjectReferenceDocument {
   revision: string;
 }
 
-export async function collectProjectReferenceDocuments(input: {
-  chatId: string; projectId?: string | null; text: string; initialFocus?: InitialFocusRead;
-}): Promise<ProjectReferenceDocument[]> {
-  const workspace = await activeWorkspace(input.chatId, input.projectId, input.initialFocus);
+export async function collectProjectReferenceDocuments(input: ProjectGuidanceInput): Promise<ProjectReferenceDocument[]> {
+  return collectProjectReferences(input, await activeWorkspace(input.chatId, input.projectId, input.initialFocus));
+}
+
+/** Read one inventory for both collectors. Selected files still require fresh authorization and revision checks. */
+export async function collectProjectGuidanceForRequest(input: ProjectGuidanceInput) {
+  const workspace = await activeWorkspace(input.chatId, input.projectId, input.initialFocus, input.inventory);
+  const catalog = focusCatalog(workspace);
+  return Promise.all([
+    catalog,
+    catalog.then((entries) => collectPrivateFocus(input, workspace, entries)),
+    collectProjectReferences(input, workspace),
+  ]);
+}
+
+async function collectProjectReferences(
+  input: ProjectGuidanceInput, workspace: ActiveWorkspace,
+): Promise<ProjectReferenceDocument[]> {
   if (!workspace) return [];
   const catalog: Array<{ kind: ProjectReferenceDocument['kind']; id: string; title: string; description: string; revision: string; path?: string; document?: string }> = [];
   for (const item of workspace.contents.items) {
@@ -316,7 +358,8 @@ export async function collectProjectReferenceDocuments(input: {
     requests: selected.filter((item) => item.path).map((item) => ({ itemId: item.id, path: item.path! })),
   }) : [];
   const fresh = await activeWorkspace(input.chatId, workspace.project.project_id);
-  if (!fresh || fresh.owner !== workspace.owner) return [];
+  input.inventory?.observe(fresh?.focus ?? null);
+  if (!fresh || fresh.owner !== workspace.owner || fresh.focus.activation_id !== workspace.focus.activation_id) return [];
   const result: ProjectReferenceDocument[] = [];
   for (const entry of selected) {
     const source = entry.kind === 'folder'

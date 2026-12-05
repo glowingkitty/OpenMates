@@ -1,10 +1,12 @@
+// figma-visual-proof: not-required. Project Focus uses the existing renderer and styles.
 import { collectDesignSource, withoutDesignReference } from "./designSourceForTurn";
 import { noteLocalSend } from "./eventSounds";
 import { prepareSavedPersonalAdmissionHistory, selectPersonalPhasedAdmission } from './savedPersonalAdmissionHistory';
 import { withoutPresentationOnlyEvents } from './contextEntryEvents';
 import { initialChatHistoryGate } from './initialChatHistoryGate';
-import { freshPersonalPrivacyForSend, filterWithFreshPersonalPrivacy, attachFreshPrivacyReceipt, personalPrivacyMetadataKeys, type PrivacySendReceipt } from "./preparedPrivacyForSend";
+import { freshPersonalPrivacyForSend, canReuseEarlyPersonalPrivacyReceipt, filterWithFreshPersonalPrivacy, attachFreshPrivacyReceipt, personalPrivacyMetadataKeys, type PrivacySendReceipt } from "./preparedPrivacyForSend";
 import { createVoiceCallSendDiagnostics } from "./voiceCallTurns";
+import { collectMemoryCatalogForSend, collectProjectSendContextDetails, observeSelectionDetailsStage, preparedProjectInventoryForDetails } from "./projectSendContextDetails";
 /**
  * sendersChatMessages.ts — Message sending and encrypted storage operations
  *
@@ -17,7 +19,8 @@ import { createVoiceCallSendDiagnostics } from "./voiceCallTurns";
  * See docs/architecture/ for the dual-phase encryption architecture.
  */
 import { recordSendPreparationPhase, type ChatSynchronizationService } from "./chatSyncService";
-import { reserveFreshProjectRoutingForSend } from "./earlyProjectRoutingForSend";
+import { takePrewarmedReceipt } from "./sendPrivacyPrewarm";
+import { reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from "./earlyProjectRoutingForSend";
 import { getAssistantSpeechPreference, hasAssistantSpeechPreferenceIntent, setAssistantSpeechPreference } from "./assistantSpeechPreference";
 import { chatDB } from "./db";
 import { webSocketService } from "./websocketService";
@@ -25,7 +28,7 @@ import { recordMessageDispatchFailure } from "./sendersChatMessagesDispatchFailu
 import { FastAdmissionJournalGate, isRetainedFastAdmissionSnapshot } from "./fastAdmissionJournal";
 import { PendingAdmissionCompatibilityError } from "./serverCapabilityGate";
 import { retainOrReuseContextPhaseFrameWithSeal, type AdmissionContextPhase, type AdmissionContextIdentity } from "./fastAdmissionPhaseJournal";
-import { isSelectionDetailsV2Routing, publishSelectionDetailsPhases, publishContextPreparationFailure, retainFreshRoutingPhase } from "./postAdmissionContextPhases";
+import { isSelectionDetailsV2Routing, publishSelectionDetailsPhases, publishContextPreparationFailure, retainFreshRoutingPhase, projectFocusCatalogMetadata } from "./postAdmissionContextPhases";
 import { notificationStore } from "../stores/notificationStore";
 import { normalizeToUnixSeconds } from "./timestampUtils";
 import { chatKeyManager } from "./encryption/ChatKeyManager";
@@ -61,6 +64,7 @@ import { getApiEndpoint } from "../config/api";
 import { addProjectFocusContextAfterActivation } from "./projectContextAfterActivation";
 import {
 	activateProjectFocusForSend,
+	prepareProjectFocusForAdmission,
 	isProjectFocusId,
 	type ProjectFocusSendIntent,
 } from "./projectFocusSendPreflight";
@@ -74,7 +78,7 @@ import { getWorkspaceCacheIdentity } from "./workspaceQueryCache";
 import { getActiveTeamContextSnapshot } from "../stores/teamStore";
 import { activeChatStore } from "../stores/activeChatStore";
 import { ordinaryTeamPreflightStorageKey, retainOrReuseOrdinaryTeamPreflight } from "./ordinaryTeamPreflightRetry";
-import { PreflightRejectionError, isPreflightAcknowledgementTimeout, waitForPreflightAcknowledgement, recoverTimedOutAdmission } from "./preflightAcknowledgement";
+import { PreflightRejectionError, isPreflightAcknowledgementTimeout, waitForPreflightAcknowledgement, recoverTimedOutAdmission, type AdmittedProjectFocus } from "./preflightAcknowledgement";
 import { observePersonalChatCanonicalVersion, awaitPersonalChatPredecessor, bindPersonalChatTurn, failPersonalChatTurn, reservePersonalChatTurn, admitPersonalChatTurn, hasRecoveryBoundPersonalChatMessage, markPersonalChatTurnLegacy, type PersonalChatTurn } from "./personalChatTurnBarrier";
 import { isDraftContextDispatchActive, reserveDraftContextDispatch } from "./draftContextDispatchBarrier";
 /** Build-time opt-in to the shared Rust core `sendPrep` unit (default off). */
@@ -109,19 +113,6 @@ async function addProjectContextAfterActivation(
 	if (documents.length) payload.custom_memory_documents = documents as unknown as Array<Record<string, unknown>>;
 	const catalog = await collectMemoryCatalogForSend(documents);
 	if (catalog.length) payload.memory_catalog = catalog;
-}
-
-/** Metadata-only Memory catalog; a catalog failure must not block sending the message. */
-async function collectMemoryCatalogForSend(
-	projectDocuments: ReadonlyArray<import("../utils/ruleDocuments").CustomRuleDocument>,
-): Promise<Array<Record<string, unknown>>> {
-	try {
-		const { collectMemoryCatalog } = await import("./ruleDocumentService");
-		return (await collectMemoryCatalog(projectDocuments)) as unknown as Array<Record<string, unknown>>;
-	} catch (error) {
-		console.warn("[ChatSyncService:Senders] Memory catalog unavailable", error);
-		return [];
-	}
 }
 
 function isReceiptConnectionMismatch(error: unknown): boolean {
@@ -1089,6 +1080,9 @@ async function publishPostAdmissionContext(input: {
 	admission: Record<string, unknown>;
 	postAdmissionConnectedAccounts?: Promise<PreparedConnectedAccountSendContext | undefined>;
 	consumeEarlyProjects?: (() => Promise<Awaited<ReturnType<typeof listFreshProjectsForSend>>> | null) | null;
+	consumePreparedInventory?: ReturnType<typeof reservePreparedProjectInventory>;
+	admittedProjectFocus?: AdmittedProjectFocus | null;
+	skipProjectDiscovery: boolean;
 	supportsSelectionDetailsV2Now: () => boolean;
 	contextRejected?: () => boolean;
 }): Promise<void> {
@@ -1127,8 +1121,6 @@ async function publishPostAdmissionContext(input: {
 		// into a falsely confirmed empty catalog.
 		const collectSelectionDetails = () => Promise.all([
 			collectRelatedTaskSnapshots(null, message.chat_id),
-			import("./agenticProjectContextService").then((context) =>
-				context.collectProjectFocusCatalog({ chatId: message.chat_id })),
 			collectAcceptedPlanContext({ chatId: message.chat_id, teamId: null }),
 			accounts,
 		]);
@@ -1138,11 +1130,19 @@ async function publishPostAdmissionContext(input: {
 		// cached list whose background refresh failed.
 		// This exact optimistic message may already have a fresh, owner-scoped read
 		// from click time. A missing handoff still starts a new request now.
-		const projects = routingFrame ? null : (
+		const projects = routingFrame || input.skipProjectDiscovery ? null : (
 			input.consumeEarlyProjects?.()
 			?? listFreshProjectsForSend()
 		);
 		void projects?.catch(() => undefined);
+		const preparedInventory = preparedProjectInventoryForDetails(
+			message.chat_id, input.admittedProjectFocus, input.consumePreparedInventory, recordSendPreparationPhase,
+		);
+		const collectProjectDetails = () => collectProjectSendContextDetails(
+			message.chat_id, message.content ?? "", isV2Current, preparedInventory, recordSendPreparationPhase,
+		);
+		let projectDetails = !routingFrame && input.admittedProjectFocus ? collectProjectDetails() : null;
+		void projectDetails?.catch(() => undefined);
 		let routingMutationVersion: number | null = null;
 		let routingSealedByThisAttempt: string | null = null;
 		let routingDispatchAttempted = false;
@@ -1167,10 +1167,13 @@ async function publishPostAdmissionContext(input: {
 			isCurrent: isV2Current,
 			routing: async () => {
 				if (routingFrame) return routingFrame;
-				const { projects: rows, mutationVersion } = await projects!;
+				const discovery = projects ? await projects : null;
+				const mutationVersion = discovery?.mutationVersion ?? getProjectsMutationVersion();
 				if (!isV2Current() || getProjectsMutationVersion() !== mutationVersion)
 					throw new Error("Post-admission Project routing scope changed.");
-				const candidates = await collectProjectFocusRoutingCandidates(rows, null, message.content ?? "");
+				const candidates = discovery
+					? await collectProjectFocusRoutingCandidates(discovery.projects, null, message.content ?? "")
+					: [];
 				if (!isV2Current() || getProjectsMutationVersion() !== mutationVersion)
 					throw new Error("Post-admission Project routing scope changed.");
 				routingMutationVersion = mutationVersion;
@@ -1190,39 +1193,32 @@ async function publishPostAdmissionContext(input: {
 				return routingFrame;
 			},
 			details: async () => {
+				recordSendPreparationPhase('selection_details_begin');
 				let detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details");
+				recordSendPreparationPhase('selection_details_replay_checked');
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
 				if (detailsFrame) return detailsFrame;
 				selectionDetails ??= collectSelectionDetails();
 				void selectionDetails.catch(() => undefined);
-				const context = await import("./agenticProjectContextService");
-				const { collectCustomRuleDocuments } = await import("./ruleDocumentService");
-				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
-				const sharedFocus = getActiveProjectFocus(message.chat_id);
-				void sharedFocus.catch(() => undefined);
-				const initialFocus = async () => isV2Current() ? await sharedFocus : null;
-				const [[tasks, focusCatalog, plan, routedAccounts], [memoryDocs, focusDocs, projectDocs, designSource]] = await Promise.all([
-					selectionDetails,
-					Promise.all([
-						collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus }),
-						context.collectPrivateFocusForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
-						context.collectProjectReferenceDocuments({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
-						collectDesignSource(message.content ?? "", message.chat_id),
-					]),
+				const [[tasks, plan, routedAccounts], projectContext] = await Promise.all([
+					observeSelectionDetailsStage(recordSendPreparationPhase, 'routing_metadata', selectionDetails),
+					projectDetails ??= collectProjectDetails(),
 				]);
-				const memoryCatalog = await collectMemoryCatalogForSend(memoryDocs);
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
+				const { memoryDocs, memoryCatalog, focusCatalog, focusDocs, projectDocs, designSource, inventory } = projectContext;
+				const projectContextCurrent = !inventory.isStale();
+				recordSendPreparationPhase('selection_details_retention_begin');
 				detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details", {
 					...identity, phase: "details",
 					context: {
 						related_task_candidates: tasks.slice(0, 60),
-						project_focus_catalog: focusCatalog.slice(0, 20),
+						project_focus_catalog: projectContextCurrent ? projectFocusCatalogMetadata(focusCatalog) : [],
 						...(plan ? { accepted_plan_context: plan } : {}),
 						connected_account_directory: routedAccounts?.directory ?? [],
-						custom_memory_documents: memoryDocs.slice(0, 24),
-						memory_catalog: memoryCatalog,
-						project_focus_documents: focusDocs.slice(0, 8),
-						project_context_documents: projectDocs.slice(0, 20),
+						custom_memory_documents: (projectContextCurrent ? memoryDocs : memoryDocs.filter(item => item.source === "personal")).slice(0, 24),
+						memory_catalog: projectContextCurrent ? memoryCatalog : memoryCatalog.filter(item => item.source === "personal"),
+						project_focus_documents: projectContextCurrent ? focusDocs.slice(0, 8) : [],
+						project_context_documents: projectContextCurrent ? projectDocs.slice(0, 20) : [],
 						connected_account_token_refs: routedAccounts?.tokenRefs ?? [],
 						...(designSource ? { design_source: designSource } : {}),
 					},
@@ -1262,7 +1258,7 @@ async function publishPostAdmissionContext(input: {
 			context: {
 				project_focus_candidates: projects.slice(0, 40),
 				related_task_candidates: tasks.slice(0, 60),
-				project_focus_catalog: focusCatalog.slice(0, 20),
+				project_focus_catalog: projectFocusCatalogMetadata(focusCatalog),
 				...(plan ? { accepted_plan_context: plan } : {}),
 				connected_account_directory: routedAccounts?.directory ?? [],
 			},
@@ -1276,14 +1272,15 @@ async function publishPostAdmissionContext(input: {
 		const { collectCustomRuleDocuments } = await import("./ruleDocumentService");
 		const sharedFocus = getActiveProjectFocus(message.chat_id);
 		const initialFocus = async () => isCurrent() ? await sharedFocus : null;
-		const [memoryDocs, focusDocs, projectDocs, detailedAccounts, designSource] = await Promise.all([
-			collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus }),
+		const memoryDocuments = collectCustomRuleDocuments({ chatId: message.chat_id, initialFocus });
+		const [memoryDocs, memoryCatalog, focusDocs, projectDocs, detailedAccounts, designSource] = await Promise.all([
+			memoryDocuments,
+			collectMemoryCatalogForSend(memoryDocuments),
 			context.collectPrivateFocusForRequest({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
 			context.collectProjectReferenceDocuments({ chatId: message.chat_id, text: message.content ?? "", initialFocus }),
 			accounts,
 			collectDesignSource(message.content ?? "", message.chat_id),
 		]);
-		const memoryCatalog = await collectMemoryCatalogForSend(memoryDocs);
 		if (!isCurrent()) return;
 		detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details", {
 			...identity, phase: "details",
@@ -1355,6 +1352,7 @@ async function dispatchFastPersonalTurn(input: {
 	onUserFrameDispatched?: () => void;
 	postAdmissionConnectedAccounts?: Promise<PreparedConnectedAccountSendContext | undefined>;
 	retainedFastAdmission?: boolean;
+	projectFocusIntent?: ProjectFocusSendIntent;
 	holdAdmissionUntil?: (completion: Promise<void>) => void;
 	supportsAdmissionNow: () => boolean;
 	supportsSelectionDetailsV2Now: () => boolean;
@@ -1371,25 +1369,31 @@ async function dispatchFastPersonalTurn(input: {
 		}
 	};
 	assertCurrentAdmissionScope();
-	const encryptedChatKey = await chatDB.getEncryptedChatKey(message.chat_id);
-	const chatKey = chatKeyManager.getKeySync(message.chat_id) || await chatKeyManager.getKey(message.chat_id);
+	recordSendPreparationPhase('admission_credentials_begin');
+	const [encryptedChatKey, chatKey, profile] = await Promise.all([
+		chatDB.getEncryptedChatKey(message.chat_id),
+		chatKeyManager.getKeySync(message.chat_id) || chatKeyManager.getKey(message.chat_id),
+		import("./userDB").then(({ userDB }) => userDB.getUserProfile()),
+	]);
 	if (!encryptedChatKey || !chatKey ||
 		!(await ensureChatKeySafeForWrite(message.chat_id, chatKey, "chat turn admission"))) {
 		throw new Error(`Saved chat ${message.chat_id} has no safe durable chat key.`);
 	}
-	const { userDB } = await import("./userDB");
-	const accountId = (await userDB.getUserProfile())?.user_id;
+	const accountId = profile?.user_id;
 	if (!accountId || !get(authStore).isAuthenticated) {
 		throw new Error("Durable turn admission requires an authenticated account.");
 	}
+	assertCurrentAdmissionScope();
+	recordSendPreparationPhase('admission_credentials_ready');
 	const turnId = privacyReceipt.turnId;
 	const clientContextRequestId = generateUUID();
-	const recoveryKeypair = await deriveChatCompletionRecoveryKeypair(
-		encodeBase64Url(chatKey), message.chat_id, CHAT_RECOVERY_KEY_VERSION,
-	);
-	const encryptedFields = await chatDB.getEncryptedFields(message, message.chat_id);
+	const [{ userProfile: routingProfileStore }, recoveryKeypair, encryptedFields] = await Promise.all([
+		import("../stores/userProfile"),
+		deriveChatCompletionRecoveryKeypair(encodeBase64Url(chatKey), message.chat_id, CHAT_RECOVERY_KEY_VERSION),
+		chatDB.getEncryptedFields(message, message.chat_id),
+	]);
 	if (!encryptedFields.encrypted_content) throw new Error("Durable turn admission requires encrypted user content.");
-	const { userProfile: routingProfileStore } = await import("../stores/userProfile");
+	recordSendPreparationPhase('admission_crypto_ready');
 	const inferenceRequest: Record<string, unknown> = {
 		model_routing_restrictions: RUST_SEND_PREP_BUILD
 			? await (await import("./rustCore/send/rustRoutingRestrictions")).rustModelRoutingRestrictionsForTurn(get(routingProfileStore))
@@ -1418,6 +1422,9 @@ async function dispatchFastPersonalTurn(input: {
 			...(message.orchestration_job_id ? { orchestration_job_id: message.orchestration_job_id } : {}),
 		},
 	};
+	const project = input.projectFocusIntent && !retainedFastAdmission
+		? await prepareProjectFocusForAdmission(input.projectFocusIntent) : null;
+	if (project) inferenceRequest.explicit_project_activation = project.activation;
 	const expectedMessagesVersion = predecessorVersion ?? preflightExpectedMessagesVersion(chat.messages_v);
 	if (expectedMessagesVersion > 0 && !retainedFastAdmission) {
 		recordSendPreparationPhase('saved_admission_history_begin');
@@ -1584,6 +1591,7 @@ async function dispatchFastPersonalTurn(input: {
 		throw new PendingAdmissionCompatibilityError();
 	}
 	const consumeEarlyProjects = reserveFreshProjectRoutingForSend(message.chat_id, message.message_id);
+	const consumePreparedInventory = reservePreparedProjectInventory(message.chat_id, message.message_id);
 	const started = performance.now();
 	const releaseDraftCleanup = reserveDraftContextDispatch(
 		message.chat_id, admission.turn_id as string, reportContextFailure, message.message_id,
@@ -1595,13 +1603,18 @@ async function dispatchFastPersonalTurn(input: {
 	void admissionAck.catch(() => undefined);
 	try {
 		assertCurrentAdmissionScope();
+		if (retainedRequest.explicit_project_activation && !serviceInstance.supportsProjectTurnAdmission()) {
+			throw new PendingAdmissionCompatibilityError();
+		}
 		if (!(await ensureChatKeySafeForWrite(message.chat_id, chatKey, 'phased admission dispatch'))) {
 			throw new Error('Personal phased admission chat key changed before dispatch.');
 		}
 		const privacyTransport = await attachFreshPrivacyReceipt(admission, privacyReceipt, message);
 		assertCurrentAdmissionScope();
-		if (privacyTransport) await webSocketService.sendMessage("chat_turn_admit", admission, privacyTransport);
-		else await webSocketService.sendMessage("chat_turn_admit", admission);
+		const inventoryRevision = project || retainedFastAdmission ? undefined : consumePreparedInventory?.readyRevision();
+		const frame = inventoryRevision ? { ...admission, prepared_project_inventory_revision: inventoryRevision } : admission;
+		if (privacyTransport) await webSocketService.sendMessage("chat_turn_admit", frame, privacyTransport);
+		else await webSocketService.sendMessage("chat_turn_admit", frame);
 		recordPreflightDebugStep("admission_frame_dispatched", {
 			turnId: admission.turn_id, elapsedMs: performance.now() - started,
 		});
@@ -1617,8 +1630,15 @@ async function dispatchFastPersonalTurn(input: {
 			else admitPersonalChatTurn(personalTurn, Number(admission.expected_messages_v) + 1);
 			recordSendPreparationPhase('admission_ack');
 			initialChatHistoryGate.acknowledge(message.chat_id, message.message_id, admission.turn_id as string, contextWorkspace);
+			if (project && ack.project_focus?.project_id === project.activation.project_id
+				&& ack.project_focus.focus_id === project.activation.focus_id) {
+				void serviceInstance.applyConfirmedFocusActivation(message.chat_id, ack.project_focus.focus_id, project.name)
+					.catch(() => console.warn("[ChatSyncService:Senders] Project Focus display unavailable"));
+			}
 			await publishPostAdmissionContext({
 				message, chat, admission, postAdmissionConnectedAccounts, consumeEarlyProjects, supportsSelectionDetailsV2Now,
+				consumePreparedInventory, admittedProjectFocus: project ? null : ack.project_focus,
+				skipProjectDiscovery: !project && Boolean(ack.project_focus),
 				contextRejected: () => contextRejected || !isContextAttemptCurrent()
 					|| !isDraftContextDispatchActive(message.chat_id, admission.turn_id as string),
 			});
@@ -1803,21 +1823,33 @@ export async function sendNewMessageImpl(
 		try {
 			voiceDiagnostics.enter('predecessor');
 			voiceDiagnostics.enter('predecessor_wait');
+			recordSendPreparationPhase('personal_predecessor_begin');
 			predecessorVersion = await awaitPersonalChatPredecessor(personalTurn);
+			recordSendPreparationPhase('personal_predecessor_ready');
 			voiceDiagnostics.enter('journal_read');
 			retainedJournal = !!(await readPendingMessageJournal(
 				message.chat_id, message.message_id, MESSAGE_TURN_PREFLIGHT_FIELD,
 			));
-			if (!retainedJournal && personalTurn.predecessor === null && (chat?.messages_v ?? 0) > 1) {
+			const mayRecoverReplies = !retainedJournal && personalTurn.predecessor === null && (chat?.messages_v ?? 0) > 1;
+			// The Rust core proves from its reply-settled marker that no completed reply
+			// can be missing locally; only then the discovery round trip is skipped.
+			const replyRecoverySkipped = mayRecoverReplies && sendWorkspaceIdentity !== null
+				&& await (await import('./rustCore/send/rustReplySettled')).maySkipReplyRecovery(
+					message.chat_id, sendWorkspaceIdentity, chat?.messages_v ?? 0);
+			if (replyRecoverySkipped) recordSendPreparationPhase('personal_reply_recovery_skipped');
+			if (mayRecoverReplies && !replyRecoverySkipped) {
 				voiceDiagnostics.enter('reply_discovery');
+				recordSendPreparationPhase('personal_reply_recovery_begin');
 				const { recoverCompletedRepliesBeforeSend } = await import('./chatSyncServiceHandlersRecovery');
 				predecessorVersion = await recoverCompletedRepliesBeforeSend(serviceInstance, message.chat_id);
 				chat = await chatDB.getChat(message.chat_id) ?? chat;
+				recordSendPreparationPhase('personal_reply_recovery_ready');
 			}
 			// A retained frame binds created_at in its encrypted intent MAC. A retry
 			// after a long disconnect must preserve that exact timestamp and identity.
 			if (!retainedJournal) {
 				voiceDiagnostics.enter('optimistic_timestamp');
+				recordSendPreparationPhase('personal_timestamp_begin');
 				const committedMessages = await chatDB.getMessagesForChat(message.chat_id);
 				const createdAt = nextPersonalUserCreatedAt(
 					Math.floor(Date.now() / 1000), message.created_at, committedMessages, message.message_id,
@@ -1826,6 +1858,7 @@ export async function sendNewMessageImpl(
 					message.chat_id, message.message_id, message.created_at, createdAt,
 				);
 				message.created_at = createdAt;
+				recordSendPreparationPhase('personal_timestamp_ready');
 			}
 		} catch (error) {
 			await updateMessageStatusForSendRetry(serviceInstance, message, "failed");
@@ -1835,6 +1868,7 @@ export async function sendNewMessageImpl(
 
 	// Personal and incognito turns always invoke AI; preserve their early gate.
 	voiceDiagnostics.enter('model_admission');
+	recordSendPreparationPhase('personal_model_gate_begin');
 	if ((!chat?.team_id || isIncognitoChat) && await blockSendWithoutConfiguredAiModels(serviceInstance, message)) {
 		failPersonalChatTurn(personalTurn, new Error('AI model admission blocked this chat turn.'));
 		return;
@@ -1843,14 +1877,27 @@ export async function sendNewMessageImpl(
 	// Fresh Personal authority gates text on every path, including retries. The
 	// key and recovery work below remains independent of focus preparation.
 	let privacyReceipt: PrivacySendReceipt | null = null;
+	recordSendPreparationPhase('personal_model_gate_ready');
 	let privacyContentChanged = false;
 	if (!chat?.team_id && !isIncognitoChat && get(authStore).isAuthenticated) {
 		voiceDiagnostics.enter('personal_privacy');
+		recordSendPreparationPhase('personal_privacy_authority_begin');
+		const readCurrentPrivacy = async () => {
+			const early = await takeEarlyProjectPrivacy(message.chat_id, message.message_id);
+			if (early && canReuseEarlyPersonalPrivacyReceipt(early)) {
+				recordSendPreparationPhase('project_privacy_prepare_reused');
+				return early;
+			}
+			const prewarmed = await takePrewarmedReceipt(recordSendPreparationPhase);
+			if (prewarmed) return prewarmed;
+			return freshPersonalPrivacyForSend(generateUUID());
+		};
 		[privacyReceipt] = await Promise.all([
-			freshPersonalPrivacyForSend(generateUUID()),
+			readCurrentPrivacy(),
 			chatKeyManager.getKey(message.chat_id),
 		]);
 		const filtered = filterWithFreshPersonalPrivacy(message.content ?? "", privacyReceipt, message);
+		recordSendPreparationPhase('personal_privacy_authority_ready');
 		privacyContentChanged = message.content !== filtered.content;
 		message.content = filtered.content;
 		if (filtered.mappings.length) message.pii_mappings = [...(message.pii_mappings ?? []), ...filtered.mappings];
@@ -1881,7 +1928,7 @@ export async function sendNewMessageImpl(
 		&& (retainedFastAdmission ||
 			(predecessorVersion ?? preflightExpectedMessagesVersion(chat?.messages_v)) > 0
 			|| includePreflightChatMetadata)
-		&& !projectFocusIntent
+		&& (!projectFocusIntent || serviceInstance.supportsProjectTurnAdmission())
 		&& message.preserve_draft !== true
 		&& !((message as unknown as { broadcast?: boolean }).broadcast)
 		&& !encryptedSuggestionToDelete && (!connectedAccountContext || retainedFastAdmission)
@@ -1896,7 +1943,7 @@ export async function sendNewMessageImpl(
 			serviceInstance, message, chat, personalTurn, predecessorVersion,
 			includePreflightChatMetadata, workspaceIdentity: sendWorkspaceIdentity,
 			privacyReceipt: privacyReceipt!, privacyContentChanged, onUserFrameDispatched,
-			retainedFastAdmission, supportsAdmissionNow, supportsSelectionDetailsV2Now, supportsContextFailureNow,
+			retainedFastAdmission, projectFocusIntent, supportsAdmissionNow, supportsSelectionDetailsV2Now, supportsContextFailureNow,
 			holdAdmissionUntil,
 			postAdmissionConnectedAccounts: postAdmissionConnectedAccounts
 				?? (connectedAccountContext ? Promise.resolve(connectedAccountContext)

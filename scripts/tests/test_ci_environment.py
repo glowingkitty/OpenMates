@@ -1225,7 +1225,7 @@ def test_voice_fixture_queue_imports_register_the_real_shared_speech_tasks():
                 and isinstance(keyword.value, ast.Constant) and keyword.value.value == task_name
                 for keyword in decorator.keywords) for decorator in node.decorator_list)]
         exec(compile(ast.Module(body=task_functions, type_ignores=[]), str(module), "exec"),
-             {"app": app, "BaseServiceTask": Task, "Any": Any})
+             {"app": app, "BaseServiceTask": Task, "Any": Any, "SPEECH_SEGMENT_QUEUE": "app_music"})
         assert task_name in app.tasks
         assert app.tasks[task_name]._get_exec_options()["queue"] == "app_music"
     app.close()

@@ -49,7 +49,7 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
     private let profile: ServerProfile
     private var consent: (@MainActor @Sendable () async -> Bool)?
     private var downstream: (@MainActor @Sendable (NativeVoiceCallEvent) async -> Void)?
-    private var binding: (scope: NativeVoiceCallScope, team: TeamWorkspaceSnapshot, keyGeneration: UUID)?
+    private var binding: (scope: NativeVoiceCallScope, team: TeamWorkspaceSnapshot, keyFence: KeyRevocationFence)?
     private var prepared: (chat: Chat, needsConfirmation: Bool)?
     private var metadata: NativeVoiceCallFrame = [:]
     private var pump: Task<Void, Never>?
@@ -74,13 +74,22 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         builtAudio?.levelSink = sink
     }
     private func check(_ scope: NativeVoiceCallScope) throws {
-        guard !Task.isCancelled, let binding, binding.scope == scope,
-              auth.state == .authenticated, auth.currentUser?.id == scope.accountID,
-              profile == ServerProfile.current(), scope.profileID == profile.id,
-              scope.workspaceGeneration == OfflineStore.shared.scopeGeneration,
-              binding.keyGeneration == ChatKeyManager.shared.cacheGeneration,
-              binding.team.teamID == nil, TeamWorkspaceContext.shared.isCurrent(binding.team)
-        else { throw NativeVoiceCallError.scopeChanged }
+        guard !Task.isCancelled, let binding, binding.scope == scope else { throw NativeVoiceCallError.scopeChanged }
+        let keys = ChatKeyManager.shared
+        let accountCurrent = auth.state == .authenticated && auth.currentUser?.id == scope.accountID
+        let profileCurrent = profile == ServerProfile.current() && scope.profileID == profile.id
+        let workspaceCurrent = scope.workspaceGeneration == OfflineStore.shared.scopeGeneration
+        let keyCurrent = keys.isCurrent(binding.keyFence, for: scope.chatID)
+        let teamCurrent = binding.team.teamID == nil && TeamWorkspaceContext.shared.isCurrent(binding.team)
+        let wrapperCurrent = prepared.map { keys.encryptedKey(for: scope.chatID) == $0.chat.encryptedChatKey } ?? true
+        guard accountCurrent, profileCurrent, workspaceCurrent, keyCurrent, teamCurrent, wrapperCurrent else {
+            NativeDiagnostics.event("native_call_scope_check_failed", category: "voice_call", flags: [
+                "account_current": accountCurrent, "profile_current": profileCurrent,
+                "workspace_current": workspaceCurrent, "key_current": keyCurrent,
+                "team_current": teamCurrent, "wrapper_current": wrapperCurrent
+            ])
+            throw NativeVoiceCallError.scopeChanged
+        }
     }
     private func current(_ scope: NativeVoiceCallScope) -> Bool { (try? check(scope)) != nil }
     private lazy var crypto = NativeVoiceCallChatCryptography(key: { @MainActor [weak self] scope in
@@ -154,7 +163,6 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
               profile == ServerProfile.current(), TeamWorkspaceContext.shared.snapshot.teamID == nil
         else { throw NativeVoiceCallError.callUnavailable }
         let generation = OfflineStore.shared.scopeGeneration
-        let keyGeneration = ChatKeyManager.shared.cacheGeneration
         let team = TeamWorkspaceContext.shared.snapshot
         let chat: Chat
         let fresh: Bool
@@ -188,11 +196,13 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         }
         let scope = NativeVoiceCallScope(accountID: owner, profileID: profile.id,
             workspaceGeneration: generation, chatID: chat.id, mateCategory: selectedMate)
+        let keys = ChatKeyManager.shared
+        let keyFence = keys.fence(for: scope.chatID)
         let previousPump = pump; previousPump?.cancel(); await previousPump?.value
         pump = nil; pumpDirty = false
         // A typed answer still streaming in this chat keeps running: starting a call never
         // waits for or cancels it (feature.video-call, same as web).
-        binding = (scope, team, keyGeneration); prepared = nil; metadata = [:]
+        binding = (scope, team, keyFence); prepared = nil; metadata = [:]
         do {
             try check(scope)
             guard let master = try await CryptoManager.shared.loadMasterKey(for: owner)
@@ -202,16 +212,16 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
             if let existing = chat.encryptedChatKey {
                 let key = try await CryptoManager.shared.unwrapChatKey(encryptedChatKeyBase64: existing, masterKey: master)
                 try check(scope)
-                guard ChatKeyManager.shared.installValidatedKey(key, encryptedKey: existing, for: chat.id,
-                    expectedGeneration: keyGeneration) == existing else { throw NativeVoiceCallError.scopeChanged }
+                guard keys.installValidatedKey(key, encryptedKey: existing, for: chat.id,
+                    expectedGeneration: keys.cacheGeneration) == existing else { throw NativeVoiceCallError.scopeChanged }
                 wrapper = existing
             } else {
-                let key = await ChatKeyManager.shared.createKeyForNewChat(chat.id)
+                let key = await keys.createKeyForNewChat(chat.id)
                 try check(scope)
                 let proposed = try await CryptoManager.shared.wrapChatKey(key, masterKey: master)
                 try check(scope)
-                guard let stored = ChatKeyManager.shared.rememberNewEncryptedKeyIfAbsent(proposed, for: chat.id,
-                    matching: key, expectedGeneration: keyGeneration) else { throw NativeVoiceCallError.scopeChanged }
+                guard let stored = keys.rememberNewEncryptedKeyIfAbsent(proposed, for: chat.id, matching: key)
+                else { throw NativeVoiceCallError.scopeChanged }
                 wrapper = stored
             }
             var preparedChat = chat
@@ -249,10 +259,17 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
                     "metadata_v": .number(0), "last_edited_overall_timestamp": .number(now)])], response: "encrypted_metadata_stored")
             let proof = NativeVoiceCallChatAdmissionProof(readAuthoritative: { [weak self] in
                 guard let self else { throw NativeVoiceCallError.scopeChanged }
-                let data = try await self.get(scope, path: "/v1/chats?limit=100&offset=0")
+                let data: Data
+                do {
+                    data = try await self.read(scope, method: .post, path: "/v1/chats/metadata/batch",
+                        body: ["chat_ids": [scope.chatID]])
+                } catch APIError.httpError(status: 404, message: _) {
+                    // The queued write may still be invisible to the owner-scoped read.
+                    return []
+                }
                 guard data.count <= 2 * 1_024 * 1_024,
                       let frame = try? JSONDecoder().decode(NativeVoiceCallFrame.self, from: data),
-                      case .array(let rows)? = frame["chats"], rows.count <= 100,
+                      case .array(let rows)? = frame["chats"], rows.count <= 1,
                       rows.allSatisfy({ $0.object != nil }) else { throw NativeVoiceCallError.persistenceFailed }
                 return rows.compactMap(\.object)
             }, checkCurrent: { [weak self] in
@@ -291,9 +308,14 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         try check(scope); metadata = selected; return selected
     }
     private func get(_ scope: NativeVoiceCallScope, path: String) async throws -> Data {
+        try await read(scope, method: .get, path: path)
+    }
+
+    private func read(_ scope: NativeVoiceCallScope, method: HTTPMethod, path: String,
+                      body: (any Encodable & Sendable)? = nil) async throws -> Data {
         try check(scope)
         guard let binding else { throw NativeVoiceCallError.scopeChanged }
-        let data = try await APIClient.shared.request(.get, path: path, serverProfile: profile,
+        let data = try await APIClient.shared.request(method, path: path, serverProfile: profile, body: body,
             headers: ["Cache-Control": "no-cache", "Pragma": "no-cache"], expectedAccountID: scope.accountID,
             expectedScope: scope.workspaceGeneration,
             expectedTeamContext: .init(epoch: binding.team.epoch, teamID: nil))
@@ -348,10 +370,16 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
         let requestID = frame["request_id"]?.string
         let messageID = frame["message_id"]?.string ?? frame["message"]?.object?["message_id"]?.string
         let checkpointID = frame["checkpoint_id"]?.string
+        let isLifecycleReceipt = response == "system_message_confirmed"
         let timeout: Duration = response == "chat_compression_checkpoint_stored" ? .seconds(30)
             : response == "call_message_confirmed" || response == "system_message_confirmed" ? .seconds(15) : .seconds(5)
         let answer = try await socket.sendAndWait(WSOutboundMessage(type: type, payload: payload),
             responseType: response, timeout: timeout, matching: { fields in
+                if isLifecycleReceipt {
+                    NativeDiagnostics.event("native_call_notice_socket_match", category: "voice_call",
+                        flags: ["chat_matches": fields["chat_id"] as? String == scope.chatID,
+                                "message_matches": fields["message_id"] as? String == messageID])
+                }
                 if let id = fields["chat_id"] as? String, id != scope.chatID { return false }
                 if response != "phase_2_last_20_chats_ready", fields["chat_id"] as? String != scope.chatID { return false }
                 if let requestID, fields["request_id"] as? String != requestID { return false }
@@ -363,6 +391,10 @@ final class NativeVoiceCallAppFactory: NativeVoiceCallAppDriving {
                 guard let self else { throw NativeVoiceCallError.scopeChanged }; try check(scope)
                 guard socket.transportGeneration == generation else { throw NativeVoiceCallError.connectionLost }
             })
+        if isLifecycleReceipt {
+            NativeDiagnostics.event("native_call_notice_socket_answer", category: "voice_call",
+                flags: ["same_transport": socket.transportGeneration == generation])
+        }
         try check(scope)
         guard socket.transportGeneration == generation else { throw NativeVoiceCallError.connectionLost }
         Self.advanceMessagesVersion(store, chatID: scope.chatID, receipt: response, fields: answer.fields)

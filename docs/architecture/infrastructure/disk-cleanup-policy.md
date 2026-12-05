@@ -1,0 +1,62 @@
+# Disk cleanup policy (dev host and build Mac)
+
+Owner decision, 5 Dec 2026 (TASK-6543): disk space never blocks work, cleanup is
+automatic and deterministic, and it is never a question for Marco. Chats do not delete
+build data by hand: they call the one system below.
+
+## The system
+
+| Piece | Where |
+|---|---|
+| Policy, dev host | `config/disk-policy/dev-host.json` |
+| Policy, build Mac | `config/disk-policy/build-mac.json` (embedded into the Mac helper) |
+| Policy, one project | optional `<repo>/.disk-policy.json` in a sibling project: `budget_gib`, `rebuildable_names`, `never_touch`, `state_worktrees` (keep-newest globs), `state_files` (max age) |
+| Entry point | `python3 scripts/disk_policy.py show / validate / run --machine dev-host [--apply] / run --machine build-mac / log` |
+| Dev engines | `host_disk_cleanup.py` (age rules), `host_disk_budgets.py` (budgets, oldest first), `host_disk_projects.py` (sibling projects and sub-agent worktrees), `docker-cleanup.sh` (images and build cache), all run by `disk_coordinator.py` |
+| Mac engine | `_apple_dev_cache_cleanup.py` inside the fixed release helper; scheduled maintenance through the Mac queue (`mac_testflight_queue.py enqueue-maintenance`, `scripts/mac-maintenance-setup.sh`) |
+| Run log | `logs/disk-policy/<machine>.jsonl`: one line per run with policy version, mode, reason, free space before and after, and every path with its rule, size and why |
+| Wake-ups | a build that failed for space is held (`disk_blocked`), the maintenance runs, the build is requeued and its chat told to continue; chats register `claude_chat_waiters.py add --kind disk` and are woken at 20 GiB free |
+
+Deterministic means: every engine reads its numbers from the policy (the policy test
+fails if `docker-cleanup.sh` or `resource_budget.py` drift from it), candidates are
+ordered by (last use, path), so the same state gives the same plan, and a dry run
+(`disk_policy.py run --machine dev-host`, `host_disk_cleanup.py` without `--apply`,
+`host_disk_projects.py`) lists exactly what an apply would remove.
+
+## Triggers
+
+- Dev host: the coordinator schedule (hourly, every 30 min from 75% used, every few
+  minutes below the 45 GiB target), before every disk-reserving step (CI sources,
+  deploys, builds) through the coordinator ledger, and on demand.
+- Build Mac: every 4 h (systemd timer queues a maintenance in the shared Mac queue),
+  before each release platform when less than 40 GiB is free, and after a build failed
+  for disk space. Each Mac-queue project with a `maintenance` script runs it too.
+- Alerts: one Discord push only when cleanup cannot reach the target, naming the
+  largest users of the space. Never a request to delete things.
+
+## Incidents behind the rules (5 Nov to 5 Dec 2026)
+
+| # | Date | Machine | What filled up / blocked | Intervention | Rule now |
+|---|---|---|---|---|---|
+| 1 | 11-10 | dev | 185 worktrees, 98 GB | coordinator fix (5a78c1f55b) | `openmates-agent-worktrees` (24 h expiry, archive) |
+| 2 | 11-12 | dev | worktrees 61 GB, own Rust targets; CI sources parked | chats deleted targets by hand | `rust-budget`, `rust-idle` |
+| 3 | 11-15 to 17 | dev | Rust 38 GB, 1,540 CI runs; three chats waited, one reaped | b825a846 | `rust-budget`, `ci-artifacts-budget`, disk waiters |
+| 4 | 11-23 to 27 | dev | 97% used, worktree evidence, sibling targets | Codex chat, d944bde6 | `worktree-rebuildables-budget`, `project-worktrees` |
+| 5 | 11-28 | dev | 4.6 GB free, coordinator ledger full | ea2af50c25 | target 45 GiB, ledger reserve |
+| 6 | 11-30 | dev | 5.8 GiB free; 21 GB Rust in idle sibling projects | d944bde6 by hand | `project-worktrees` (sibling targets are rebuildables) |
+| 7 | 12-02 to 03 | dev | 3.3 GiB free; worktree creation refused | Codex chats by hand | separate Docker worker, `docker-images-cache` |
+| 8 | 12-04 | dev | 4.8 GiB free; idle checkouts never archived; alerts rejected | cff3c25b by hand | `openmates-agent-worktrees`, alert text fixed |
+| 9 | 12-05 | dev | 28 GiB free; dev-runtime images +6 GB/day, sibling projects 49 GB, 109 idle worktrees | this work | `docker-images-cache` (2 h unused-image age below target), `project-worktrees` |
+| M1 | 11-27 | Mac | 7.8 GiB free before upload | recovered | 40 GiB target, 4 h maintenance |
+| M2 | 11-27 | Mac | `ld` errno 28, 4 GB free | another project's chat by hand | `derived-data`, checkout `cargo-target` |
+| M3 | 11-28 to 30 | Mac | old release run folders, 2.9 GB free | automatic, partial | `release-tmp` (keep 2), project maintenance step |
+| M4 | 11-30 | Mac | ENOSPC in an OpenMates archive | Marco by hand on the Mac | allowlisted cache rules (c60955efb4) |
+| M5 | 11-30 to 12-01 | Mac | 9 failed OpenMates builds; caches not allowlisted | chat retried | media-analysis, Codex, Playwright, Homebrew caches; requeue after maintenance |
+| M6 | 12-03 | Mac | back-to-back releases | automatic | 4 h maintenance keeps 40 GiB |
+| M7 | 12-04 | Mac | duplicate 7.9 GB simulator runtime | chats removed it by hand | `simulator-runtimes`, `unavailable-simulators` |
+| M8 | 12-05 | Mac | 153 Xcode export temp folders (15 GB), 121 MB free; OpenMates build at 5.1 GB between platforms | a chat by hand | `xcode-export-temp`, `xcode-archives` (newest per app and platform) |
+| M9 | 12-05 | Mac | 4 per-commit device-lane builds (23 GB), 11 GiB free; maintenance also blocked by a missing guard identity, `simctl` without Xcode over SSH and a dead queue worker | this work | `physical-device-builds` (newest 2 stay), maintenance identity, `DEVELOPER_DIR`, orphaned queue entries recovered |
+
+Still outside any rule: about 66 GB of root-only space on the dev host ("other",
+measured only once `scripts/host-disk-root-setup.sh` is installed with sudo) and the
+journal cap, which needs the same root setup.

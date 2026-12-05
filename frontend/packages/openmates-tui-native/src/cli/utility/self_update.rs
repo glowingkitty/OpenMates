@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 const PACKAGE: &str = "openmates";
-const REGISTRY: &str = "https://crates.io/api/v1/crates/openmates";
+pub(super) const REGISTRY: &str = "https://crates.io/api/v1/crates/openmates";
 const LOGO: &str = " ██████  ██████  ███████ ███    ██ ███    ███  █████  ████████ ███████ ███████\n██    ██ ██   ██ ██      ████   ██ ████  ████ ██   ██    ██    ██      ██     \n██    ██ ██████  █████   ██ ██  ██ ██ ████ ██ ███████    ██    █████   ███████\n██    ██ ██      ██      ██  ██ ██ ██  ██  ██ ██   ██    ██    ██           ██\n ██████  ██      ███████ ██   ████ ██      ██ ██   ██    ██    ███████ ███████\nOPENMATES";
 
 pub(super) fn supported(i: &Invocation) -> bool {
@@ -42,7 +42,7 @@ pub(super) fn parse_channel(value: &str) -> Result<Channel, CliError> {
         )),
     }
 }
-fn update_dir() -> Result<PathBuf, CliError> {
+pub(super) fn update_dir() -> Result<PathBuf, CliError> {
     if let Some(dir) = std::env::var_os("OPENMATES_UPDATE_DIR").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(dir));
     }
@@ -52,7 +52,7 @@ fn update_dir() -> Result<PathBuf, CliError> {
         .join(".openmates"))
 }
 /// The release channel file is shared with the npm CLI (`updates.json`).
-fn saved_channel(current: &str) -> Result<Channel, CliError> {
+pub(super) fn saved_channel(current: &str) -> Result<Channel, CliError> {
     let path = update_dir()?.join("updates.json");
     match std::fs::read_to_string(&path) {
         Ok(raw) => {

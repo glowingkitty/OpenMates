@@ -245,6 +245,9 @@ class SkillMetadata(BaseModel):
     name: str
     description: str
     providers: List[ProviderPricing] = []  # List of all providers with their pricing
+    cli_usage: Optional[str] = Field(default=None, exclude_if=lambda value: value is None)
+    cli_parameters: Optional[List[Dict[str, Any]]] = Field(default=None, exclude_if=lambda value: value is None)
+    credits_per_started_minute: Optional[int] = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class FocusModeMetadata(BaseModel):
@@ -635,6 +638,7 @@ async def check_provider_api_key_available(provider_id: str, secrets_manager: Se
         True if API key is available (or provider needs no key), False otherwise
     """
     # If the provider YAML declares no_api_key: true, it never needs a key — always available.
+    provider_config = None
     if config_manager is not None:
         provider_config = config_manager.get_provider_config(provider_id) if hasattr(config_manager, "get_provider_config") else None
         if provider_config is None and hasattr(config_manager, "get_provider_configs"):
@@ -645,8 +649,10 @@ async def check_provider_api_key_available(provider_id: str, secrets_manager: Se
 
     # Get the Vault path and key name for this provider
     # Standard pattern: kv/data/providers/{provider_id}
-    vault_path = f"kv/data/providers/{provider_id}"
     vault_key = "api_key"
+    configured_key = next((key for key in (provider_config or {}).get("required_keys") or []
+                           if isinstance(key, dict) and key.get("vault_key") == vault_key and key.get("vault_path")), None)
+    vault_path = configured_key["vault_path"] if configured_key else f"kv/data/providers/{provider_id}"
     
     # First, try to get from Vault
     try:
@@ -2835,11 +2841,25 @@ def register_app_and_skill_routes(app: FastAPI, discovered_apps: Dict[str, AppYA
                         # Get all providers with their pricing, name, and description
                         providers = await get_skill_providers_with_pricing(captured_skill, captured_app_id, config_mgr)
                         
+                        cli_metadata = {}
+                        if captured_app_id == "audio" and captured_skill.id == "transcribe":
+                            from backend.apps.audio.pricing import BATCH_TRANSCRIPTION_CREDITS_PER_STARTED_MINUTE
+
+                            cli_metadata = {
+                                "cli_usage": "openmates apps audio transcribe --file <path> [--output <path>] [--json]",
+                                "cli_parameters": [
+                                    {"name": "--file", "required": True, "description": "Local audio or video file. FFmpeg extracts and uploads only the audio."},
+                                    {"name": "--output", "required": False, "description": "Write plain transcript text to a new file."},
+                                    {"name": "--json", "required": False, "description": "Return transcript and metadata as JSON."},
+                                ],
+                                "credits_per_started_minute": BATCH_TRANSCRIPTION_CREDITS_PER_STARTED_MINUTE,
+                            }
                         return SkillMetadata(
                             id=captured_skill.id,
                             name=resolved_name,
                             description=resolved_description,
-                            providers=providers
+                            providers=providers,
+                            **cli_metadata,
                         )
                         
                     except Exception as e:

@@ -1,7 +1,7 @@
 # backend/apps/audio/tasks/speak_task.py
 #
 # Celery task for audio.speak text-to-speech generation.
-# The worker runs deterministic/Groq speech safety before ElevenLabs, then writes
+# The worker runs deterministic and Jev speech safety before ElevenLabs, then writes
 # successful MP3 output as encrypted generated media and charges credits only for
 # completed audio.
 

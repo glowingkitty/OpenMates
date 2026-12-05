@@ -1,0 +1,11 @@
+schema_version: 2
+profile: concise
+status: implementing
+id: dev-docker-images
+title: Build dev Docker images in CI
+goal: "The dev host never compiles images itself."
+verification:
+  - Publish ARM64 images for exact dev commits through GitHub Actions with a registry build cache.
+  - Pull images before coordinated runtime changes. Keep an explicit emergency build flag and the existing worker rollout order.
+  - Use the existing E2B runner lane for queued image jobs. Preserve the self-host release and pull path.
+  - Compare host CPU, time, and build cache reuse without restarting shared workers for the benchmark.

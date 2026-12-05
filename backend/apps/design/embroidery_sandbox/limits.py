@@ -61,6 +61,9 @@ class Options:
     border_mm: float | None = None
     border_colour: str = DEFAULT_BORDER_COLOUR
     fit_hoop: bool = False
+    # Appliqué (design-embroidery.prepare.applique): placement, tack-down and a satin edge of
+    # border_mm (3 mm when not given), in border_colour, instead of the design's own stitches.
+    applique: bool = False
 
     @classmethod
     def from_dict(cls, raw: dict[str, object]) -> "Options":
@@ -90,8 +93,11 @@ class Options:
             raise ValueError("fit_hoop must be true or false")
         if fit and hoop == "none":
             raise ValueError("fit_hoop needs a hoop")
+        applique = raw.get("applique", False)
+        if not isinstance(applique, bool):
+            raise ValueError("applique must be true or false")
         return cls(width_mm=float(width), hoop=hoop, fabric=fabric, border_mm=border, border_colour=colour,
-                   fit_hoop=fit)
+                   fit_hoop=fit, applique=applique)
 
 
 def check_source_size(svg_text: str) -> None:

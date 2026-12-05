@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 
 import pytest
 
@@ -11,8 +10,9 @@ from backend.apps.calendar.skills.get_events_skill import GetEventsSkill
 from backend.apps.mail.skills.gmail_search import search_gmail
 from backend.apps.mail.skills.read_thread_skill import ReadThreadSkill
 from backend.shared.providers.google_calendar.models import CalendarEvent
-from backend.shared.providers.typesafe.models import DecisionResponse, NoulAnswer
+from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse, NoulAnswer
 from backend.shared.python_utils import structured_content_sanitization as scanner
+from backend.shared.python_utils.safety_decisions import JevDecisionClient
 from backend.shared.python_utils.app_skill_output_safety import (
     APP_SKILL_SURFACE_ASSISTANT,
     APP_SKILL_SURFACE_REST,
@@ -50,27 +50,19 @@ async def test_private_connected_results_screen_short_and_nested_fields(monkeypa
     units_seen = []
 
     async def evaluate(self, *, state, questions):
-        units_seen.extend(state["units"])
-        return DecisionResponse(
-            model="jev", answers={"prompt_injection": NoulAnswer(type="noul", noul=0.95)},
-        )
+        if "units" in state:
+            units_seen.extend(state["units"])
+            return DecisionResponse(
+                model="jev", answers={"prompt_injection": NoulAnswer(type="noul", noul=0.95)},
+            )
+        answers = {}
+        for fragment in state["fragments"]:
+            verdict = "injection" if any(canary in fragment["text"] for canary in (CANARY, DECODED_CANARY)) else "safe"
+            answers[fragment["id"]] = ChoiceAnswer(type="choice", choice=verdict,
+                                                   confidence=1.0, probabilities={verdict: 1.0})
+        return DecisionResponse(model="jev", answers=answers)
 
-    async def fallback(**kwargs):
-        assert kwargs["model_id"] == "openai/gpt-oss-safeguard-20b"
-        units = json.loads(kwargs["message_history"][1]["content"])["units"]
-        assert units == units_seen
-        decisions = []
-        for unit in units:
-            matches = [canary for canary in (CANARY, DECODED_CANARY) if canary in unit["text"]]
-            decisions.append({
-                "id": unit["id"],
-                "verdict": "injection" if matches else "safe",
-                "quotes": matches,
-            })
-        return SimpleNamespace(error_message=None, arguments={"decisions": decisions})
-
-    monkeypatch.setattr(scanner.JevDecisionClient, "evaluate", evaluate)
-    monkeypatch.setattr(scanner, "call_preprocessing_llm", fallback)
+    monkeypatch.setattr(JevDecisionClient, "evaluate", evaluate)
 
     class Calendar:
         async def list_events(self, **_):
@@ -195,21 +187,19 @@ async def test_saved_mail_result_is_screened_when_resolved_into_history(monkeypa
 
 @pytest.mark.asyncio
 # contract-test: supporting surface=rest_api assertions=mail-gmail.read.untrusted-content
-async def test_private_result_withheld_when_safeguard_disagrees_with_jev(monkeypatch):
+async def test_private_result_withheld_when_fragment_review_disagrees_with_jev(monkeypatch):
     """A fallback verdict of safe does not clear a Jev warning on private results."""
     async def evaluate(self, *, state, questions):
-        return DecisionResponse(
-            model="jev", answers={"prompt_injection": NoulAnswer(type="noul", noul=0.95)},
-        )
+        if "units" in state:
+            return DecisionResponse(
+                model="jev", answers={"prompt_injection": NoulAnswer(type="noul", noul=0.95)},
+            )
+        return DecisionResponse(model="jev", answers={
+            key: ChoiceAnswer(type="choice", choice="safe", confidence=1, probabilities={"safe": 1})
+            for key in questions
+        })
 
-    async def fallback(**kwargs):
-        units = json.loads(kwargs["message_history"][1]["content"])["units"]
-        return SimpleNamespace(error_message=None, arguments={"decisions": [
-            {"id": unit["id"], "verdict": "safe", "quotes": []} for unit in units
-        ]})
-
-    monkeypatch.setattr(scanner.JevDecisionClient, "evaluate", evaluate)
-    monkeypatch.setattr(scanner, "call_preprocessing_llm", fallback)
+    monkeypatch.setattr(JevDecisionClient, "evaluate", evaluate)
     with pytest.raises(RuntimeError, match=r"^OUTPUT_SAFETY_UNAVAILABLE$"):
         await sanitize_app_skill_output(
             {"subject": CANARY},

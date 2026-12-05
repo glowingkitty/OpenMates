@@ -48,6 +48,14 @@ LIVE_MOCK_ZERO_RESULTS_QUERY_TOKEN = "xyznonexistentproduct123456"
 BraveKeyCandidate = Tuple[str, str]
 
 
+class BraveSearchKeyMissing(ValueError):
+    """No Brave Search API key is configured (Vault or SECRET__BRAVE__API_KEY).
+
+    A setup state, not a transient provider failure: callers tell the user that
+    search is not configured instead of asking them to try again.
+    """
+
+
 def _live_mock_forces_zero_web_results(query: str) -> bool:
     """Return True for the dedicated E2E zero-result search mock only."""
     return (
@@ -528,7 +536,7 @@ async def search_web(
 
     api_key_candidates = await _get_brave_api_key_candidates(secrets_manager)
     if not api_key_candidates:
-        raise ValueError("Brave Search API key not available. Please configure it in Vault or set SECRET__BRAVE__API_KEY environment variable.")
+        raise BraveSearchKeyMissing("Brave Search API key not available. Please configure it in Vault or set SECRET__BRAVE__API_KEY environment variable.")
     active_key_label, api_key = api_key_candidates[0]
     
     # Build query parameters
@@ -724,7 +732,7 @@ async def search_videos(
     """
     api_key_candidates = await _get_brave_api_key_candidates(secrets_manager)
     if not api_key_candidates:
-        raise ValueError("Brave Search API key not available. Please configure it in Vault or set SECRET__BRAVE__API_KEY environment variable.")
+        raise BraveSearchKeyMissing("Brave Search API key not available. Please configure it in Vault or set SECRET__BRAVE__API_KEY environment variable.")
     active_key_label, api_key = api_key_candidates[0]
     
     # Build query parameters
@@ -893,7 +901,7 @@ async def search_news(
     """
     api_key_candidates = await _get_brave_api_key_candidates(secrets_manager)
     if not api_key_candidates:
-        raise ValueError("Brave Search API key not available. Please configure it in Vault or set SECRET__BRAVE__API_KEY environment variable.")
+        raise BraveSearchKeyMissing("Brave Search API key not available. Please configure it in Vault or set SECRET__BRAVE__API_KEY environment variable.")
     active_key_label, api_key = api_key_candidates[0]
     
     # Build query parameters
@@ -1062,7 +1070,7 @@ async def search_images(
     """
     api_key_candidates = await _get_brave_api_key_candidates(secrets_manager)
     if not api_key_candidates:
-        raise ValueError(
+        raise BraveSearchKeyMissing(
             "Brave Search API key not available. "
             "Please configure it in Vault or set SECRET__BRAVE__API_KEY."
         )

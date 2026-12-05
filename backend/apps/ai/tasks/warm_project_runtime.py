@@ -1,0 +1,202 @@
+"""Run one optional persistent Project listener in an existing AI worker."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+from threading import Thread
+from uuid import UUID, uuid4
+
+from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+from backend.apps.ai.tasks.warm_project_execution import execute_warm_project_turn
+from backend.apps.ai.tasks.warm_project_turn import warm_project_transport_enabled
+from backend.core.api.app.services.cache import CacheService
+from backend.core.api.app.services.directus import DirectusService
+from backend.core.api.app.services.project_sandbox_service import ProjectSandboxService
+from backend.core.api.app.services.project_warm_session_directory import (
+    WarmProjectScope,
+    WarmProjectSessionDirectory,
+    WarmWorkerAddress,
+)
+from backend.core.api.app.services.project_warm_turn_dispatch import WarmProjectTurnDispatch
+from backend.core.api.app.services.project_warm_turn_envelope import WarmProjectTurnEnvelope
+from backend.core.api.app.services.project_warm_worker import WarmProjectWorker
+from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
+from backend.core.api.app.utils.encryption import EncryptionService
+from backend.core.api.app.utils.secrets_manager import SecretsManager
+from backend.shared.providers.e2b_project_sandbox import ProjectDaemonConnections
+
+logger = logging.getLogger(__name__)
+
+
+class WarmProjectRuntime:
+    """Own transports in a loop that survives individual broker tasks."""
+
+    def __init__(self, address: WarmWorkerAddress) -> None:
+        self.address = address
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._stop: asyncio.Event | None = None
+        self._worker: WarmProjectWorker | None = None
+        self._cache: CacheService | None = None
+        self._directus: DirectusService | None = None
+        self._sandbox: ProjectSandboxService | None = None
+        self._background: set[asyncio.Task[None]] = set()
+        self._thread = Thread(target=self._run, name="warm-project-listener", daemon=True)
+
+    def start(self) -> None:
+        """Start the worker-local listener without delaying broker process startup."""
+        self._thread.start()
+
+    def stop(self) -> None:
+        """Stop the inbox and close loop-local handles during process shutdown."""
+        loop, stop = self._loop, self._stop
+        if loop is not None and stop is not None:
+            try:
+                loop.call_soon_threadsafe(stop.set)
+            except RuntimeError:
+                return
+            self._thread.join(timeout=2)
+
+    def offer(self, scope: WarmProjectScope) -> None:
+        """Try to retain an already-keyed sandbox after an ordinary Project turn."""
+        loop = self._loop
+        if loop is None:
+            return
+        try:
+            loop.call_soon_threadsafe(self._start_offer, scope)
+        except RuntimeError:
+            return
+
+    def _start_offer(self, scope: WarmProjectScope) -> None:
+        if self._stop is None or self._stop.is_set() or self._background:
+            return
+        task = asyncio.create_task(self._offer(scope))
+        self._background.add(task)
+        task.add_done_callback(self._finish_offer)
+
+    def _finish_offer(self, task: asyncio.Task[None]) -> None:
+        self._background.discard(task)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            logger.info("Warm Project retention unavailable (%s)", type(error).__name__)
+
+    async def _offer(self, scope: WarmProjectScope) -> None:
+        if self._worker is None or self._cache is None or self._directus is None or self._sandbox is None:
+            return
+        if await self._worker.directory.locate(scope) is not None:
+            return
+        user, chat, project = str(scope.owner_id), str(scope.chat_id), str(scope.project_id)
+        focus = await ProjectWriteAuthorizationService(self._directus, self._cache).get_active_focus(
+            user_id=user, chat_id=chat,
+        )
+        if (not focus or focus.get("project_id") != project
+                or focus.get("activation_id") != str(scope.activation_id)
+                or any(focus.get(key) for key in ("team_id", "source_id", "specialist_focus_id", "specialist_focus_ids"))):
+            return
+        allowed, sources = await asyncio.gather(
+            sandbox_applies_to_project(user_id=user, focus=focus, directus_service=self._directus),
+            self._directus.project.list_sources(project, user, team_id=None),
+        )
+        if not allowed or any(source.get("status") != "revoked" for source in sources):
+            return
+        resources = ProjectDaemonConnections()
+        retained = False
+        try:
+            async with resources.activate():
+                attached = await self._sandbox.prepare_warm_attach(
+                    user_id=user, chat_id=chat, project_id=project, trace_id=str(scope.activation_id),
+                )
+            if attached:
+                retained = await self._worker.retain(scope, resources)
+        finally:
+            if not retained:
+                await resources.aclose()
+
+    def _run(self) -> None:
+        try:
+            asyncio.run(self._serve())
+        except Exception as exc:
+            # This is an optional worker boundary. Broker execution continues
+            # if the listener unexpectedly stops.
+            logger.warning("Warm Project listener stopped (%s)", type(exc).__name__)
+
+    async def _serve(self) -> None:
+        from backend.core.api.app.tasks.celery_config import warm_worker_cache
+
+        cache = CacheService()
+        encryption = EncryptionService(cache_service=cache)
+        directus = DirectusService(cache_service=cache, encryption_service=encryption)
+        token = warm_worker_cache.set(cache)
+        try:
+            redis = await cache.client
+            secrets = SecretsManager()
+            sandbox = ProjectSandboxService(cache, directus, secrets_manager=secrets)
+            directory = WarmProjectSessionDirectory(redis)
+            dispatch = WarmProjectTurnDispatch(directory, WarmProjectTurnEnvelope(redis, encryption))
+
+            async def run_turn(session, turn) -> bool:
+                return await execute_warm_project_turn(session, turn, dispatch, cache, directus)
+
+            async def decline_turn(session, turn) -> None:
+                await dispatch.decline(turn, session.scope, session.lease)
+
+            self._cache, self._directus, self._sandbox = cache, directus, sandbox
+            self._stop = asyncio.Event()
+            self._worker = WarmProjectWorker(directory, self.address, run_turn, decline_turn)
+            self._loop = asyncio.get_running_loop()
+            listener = asyncio.create_task(self._worker.serve())
+            stopping = asyncio.create_task(self._stop.wait())
+            try:
+                finished, _ = await asyncio.wait((listener, stopping), return_when=asyncio.FIRST_COMPLETED)
+                if listener in finished:
+                    await listener
+            finally:
+                self._loop = None
+                self._stop.set()
+                pending = (listener, stopping, *self._background)
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
+                await self._worker.aclose()
+        finally:
+            self._worker = None
+            self._cache = self._directus = self._sandbox = None
+            warm_worker_cache.reset(token)
+            try:
+                await directus.close()
+            finally:
+                await cache.close()
+
+
+_runtime: WarmProjectRuntime | None = None
+
+
+def start_warm_project_runtime() -> None:
+    """Enable only configured dev AI processes with a stable shared host identity."""
+    global _runtime
+    if not warm_project_transport_enabled() or _runtime is not None:
+        return
+    from backend.core.api.app.utils.config_manager import ConfigManager
+
+    config = ConfigManager().get_backend_config().get("project_warm_sessions") or {}
+    try:
+        host = UUID(os.getenv("OPENMATES_DEV_WARM_PROJECT_HOST_ID") or config.get("host_id") or "")
+    except ValueError:
+        logger.info("Warm Project listener requires a configured dev host identity")
+        return
+    _runtime = WarmProjectRuntime(WarmWorkerAddress(host, uuid4()))
+    _runtime.start()
+
+
+def stop_warm_project_runtime() -> None:
+    """Shut down this process's listener and release its retained resources."""
+    global _runtime
+    if _runtime is not None:
+        _runtime.stop()
+        _runtime = None
+
+
+def retain_project_scope(scope: WarmProjectScope) -> None:
+    """Offer an eligible Project without waiting on the worker listener."""
+    if _runtime is not None:
+        _runtime.offer(scope)

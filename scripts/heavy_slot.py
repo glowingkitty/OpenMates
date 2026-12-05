@@ -85,6 +85,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import e2b_dev_capacity  # noqa: E402 - sibling module, standard library only
 import host_load_guard  # noqa: E402 - sibling module; path set up above for direct-file loading
+import heavy_local_guard  # noqa: E402 - sibling module
 import heavy_remote_plan  # noqa: E402 - sibling module, standard library only
 
 MAX_SLOTS = 2
@@ -418,6 +419,9 @@ def run(command: list[str], timeout: float, local: bool = False, run_timeout: fl
     if not command:
         say("missing command after --")
         return 2
+    if heavy_local_guard.pytest_command(command):
+        say(heavy_local_guard.PYTEST_CI_HINT)
+        return EXIT_UNAVAILABLE
     cls = command_class(command)
     if cls == "browser" and (reason := host_load_guard.gate("starting a CI browser")):
         say(reason)

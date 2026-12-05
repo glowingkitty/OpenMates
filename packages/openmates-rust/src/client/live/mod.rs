@@ -20,6 +20,7 @@ pub mod ops_json;
 pub mod packet;
 pub mod presence;
 mod restore;
+mod project_preview;
 pub mod session;
 mod session_frames;
 #[cfg(test)]

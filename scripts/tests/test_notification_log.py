@@ -160,13 +160,17 @@ def test_failed_webhook_does_not_create_a_delivered_question(store):
 
 def test_queue_flush_keeps_original_chat_and_does_not_record_an_unsent_push(store):
     now = time.time()
-    aq.enqueue(store, {"message": "❓ Queued phone preview?", "chat_id": "abc12345",
-                       "title": "Phone preview", "kind": "ask", "due": now + 2})
+    aq.enqueue(store, {"message": "❓ Phone preview: Use the queued preview? Recommendation: Yes",
+                       "chat_id": "abc12345", "title": "Phone preview", "kind": "ask", "due": now + 2,
+                       "asks": "Use the queued preview?", "recommendation": "Yes"})
     assert aq.flush(store, now, post=via_hook) == []
     assert notification_log.list_notifications() == []
     assert aq.flush(store, now + 2, post=via_hook)
     [entry] = notification_log.list_notifications()
     assert (entry["chat_id"], entry["title"]) == ("abc12345", "Phone preview")
+    text = notification_log.read_notification(entry["id"])["text"]
+    assert text.startswith("❓ Phone preview (abc12345) · Waiting on Marco")
+    assert "Reply in this chat." in text
 
 
 def test_backfill_is_idempotent_and_open_questions_use_the_asking_chat(store):
@@ -200,3 +204,25 @@ def test_every_script_that_posts_to_discord_records_it():
         if posts and not any(name in source for name in covered) and path.name not in allowed_elsewhere:
             offenders.append(path.name)
     assert not offenders, f"Discord posters without notification_log: {offenders}"
+
+
+def test_pushes_only_in_the_shared_push_log_are_imported_once(tmp_path):
+    """2026-12-04: another project's push script logged its question only in the push log, so searching
+    the notifications for "spaces" found nothing."""
+    root = tmp_path / "store"
+    now = time.time()
+    own = notification_log.record("agent_question", "✅ Fix: done here", chat_id="c1", root=root, now=now - 60)
+    push_log = tmp_path / "pushes.jsonl"
+    rows = [{"ts": now - 58, "source": "agent_question", "kind": "done", "chat_id": "c1", "text": "✅ Fix: done here"},
+            {"ts": now - 30, "source": "discord_notify", "kind": "ask", "chat_id": "c2", "title": "Example project",
+             "text": "❓ Example project: Which account should publish 19 spaces and 12 events?",
+             "proof": {"files": ["card.png"]}},
+            {"ts": now - 40 * 86400, "source": "discord_notify", "kind": "done", "chat_id": "c3", "text": "✅ old"}]
+    push_log.write_text("".join(json.dumps(r) + "\n" for r in rows) + '{"ts": 1, "half')
+    imported = notification_log.sync_push_logs(root, [push_log], now=now)
+    assert len(imported) == 1
+    found = notification_log.list_notifications(root=root, text="spaces")
+    assert [(f["source"], f["chat_id"], f["kind"], f["attachments"]) for f in found] == [
+        ("discord_notify", "c2", "ask", ["card.png"])]
+    assert notification_log.sync_push_logs(root, [push_log], now=now) == []
+    assert {e["id"] for e in notification_log.list_notifications(root=root)} == {own, imported[0]}

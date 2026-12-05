@@ -3,13 +3,19 @@
 """Tests for the global Mac TestFlight queue and the Mac test-verb refusal."""
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import mac_testflight_queue as q  # noqa: E402
+
+physical = import_module("_apple_physical_device")
+guard = import_module("apple_no_delete_guard")
 
 
 @pytest.fixture(autouse=True)
@@ -67,12 +73,170 @@ def test_work_runs_clean_step_before_build_and_stops_on_failure():
 
 def test_test_verbs_refused_builds_allowed():
     for verb in ("test-ios", "test-macos", "test-watch", "verify-ios-startup"):
-        with pytest.raises(q.QueueError, match="skipped"):
+        with pytest.raises(q.QueueError, match="refused"):
             q.refuse_mac_test(verb)
     with pytest.raises(q.QueueError):
         q.refuse_mac_test("run", "xcodebuild -scheme X test")
     q.refuse_mac_test("build-ios")
     q.refuse_mac_test("run", "xcodebuild -scheme X build")
+
+
+def test_physical_operations_share_fifo_with_upload_and_cannot_be_impersonated(monkeypatch):
+    status = q.enqueue_device("a" * 40, "owner-chat", "status", "ipad")
+    upload = add("openmates", "b" * 40)
+    install = q.enqueue_device("a" * 40, "owner-chat", "install", "ipad")
+    monkeypatch.setattr(guard, "require_unlatched", lambda: None)
+    with pytest.raises(guard.UnsupportedRemoteOperation):
+        guard.require_safe_operation("physical-device-op")
+    assert q.pick_next()["id"] == status["id"]
+    monkeypatch.setenv(q.WORKER_ENV, "1")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "owner-chat")
+    guard.require_safe_operation("physical-device-op")
+    q.require_physical_entry(status["id"], "status", "ipad", "a" * 40, "")
+    with pytest.raises(q.QueueError, match="No matching"):
+        q.require_physical_entry(status["id"], "install", "ipad", "a" * 40, "")
+    assert q.pick_next() is None
+    q.finish(status["id"], 0, lambda *args: None)
+    assert q.pick_next()["id"] == upload["id"]
+    q.finish(upload["id"], 0, lambda *args: None)
+    assert q.pick_next()["id"] == install["id"]
+
+
+def test_physical_request_rejects_simulators_and_remote_shell_selectors():
+    with pytest.raises(ValueError, match="target family"):
+        q.enqueue_device("a" * 40, "c", "test", "simulator", "OpenMatesUITests/Foo/testBar")
+    with pytest.raises(ValueError, match="exact OpenMates XCTest"):
+        q.enqueue_device("a" * 40, "c", "test", "ipad", "OpenMatesUITests/Foo/testBar; echo no")
+    assert not q._load()
+    wireless = {"connectionProperties": {"transportType": "localNetwork"},
+                "hardwareProperties": {"productType": "iPad16,3"}}
+    wired = {"connectionProperties": {"transportType": "wired"},
+             "hardwareProperties": {"productType": "iPad16,3"}}
+    with pytest.raises(ValueError, match="found 0"):
+        physical.wired_device([wireless], "ipad")
+    with pytest.raises(ValueError, match="found 2"):
+        physical.wired_device([wired, wired], "ipad")
+    assert physical.wired_device([wireless, wired], "ipad") == wired
+
+
+def test_physical_diagnostic_export_excludes_unrelated_files(tmp_path, capsys):
+    (tmp_path / "OpenMates-2026.ips.ca.synced").write_text("OpenMates watchdog")
+    (tmp_path / "UIKit-hang.ips").write_text('{"bundleID":"org.openmates.app"}')
+    (tmp_path / "UIKit-unrelated.ips").write_text('{"bundleID":"org.openmates.app.other"}')
+    (tmp_path / "UIKit-runloop-OpenMates-2026.ips").write_text("Extended Launch Runloop Hang")
+    (tmp_path / "hang-2026.ips").write_text("Command:          OpenMates\nEvent: hang")
+    (tmp_path / "OpenMates-linked.ips").symlink_to(tmp_path / "UIKit-unrelated.ips")
+    physical.export_app_diagnostics(tmp_path, airdrop=True)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 5
+    assert any("OpenMates-2026.ips.ca.synced" in line for line in lines)
+    assert any("UIKit-hang.ips" in line for line in lines)
+    assert any("UIKit-runloop-OpenMates-2026.ips" in line for line in lines)
+    assert any("hang-2026.ips" in line for line in lines)
+    assert lines[-1] == '{"app_diagnostics_found": 4}'
+
+
+def test_cable_diagnostic_pull_keeps_large_hang_reports_and_lists_inventory(tmp_path, capsys):
+    (tmp_path / "Retired").mkdir()
+    (tmp_path / "Retired" / "OpenMates-2026-12-05-104400.ips").write_bytes(b"OpenMates hang" + b"x" * (5 * 1024 * 1024))
+    (tmp_path / "ExcUserFault_OpenMates-2026.ips").write_text("fault")
+    (tmp_path / "OtherApp-2026.ips").write_text('{"bundleID":"com.example.other"}')
+    (tmp_path / "Analytics-2026.ips.ca.synced").write_text("not an app report")
+    physical.export_app_diagnostics(tmp_path)
+    lines = capsys.readouterr().out.splitlines()
+    exported = [json.loads(line)["app_diagnostic_name"] for line in lines if line.startswith('{"app_diagnostic_name"')]
+    assert sorted(exported) == ["ExcUserFault_OpenMates-2026.ips", "OpenMates-2026-12-05-104400.ips"]
+    evidence = json.loads(lines[-1])
+    assert evidence["app_diagnostics_found"] == 2
+    assert evidence["device_diagnostics_copied"] == 4
+    assert {item["name"] for item in evidence["device_diagnostics_inventory"]} == {
+        "OpenMates-2026-12-05-104400.ips", "ExcUserFault_OpenMates-2026.ips",
+        "OtherApp-2026.ips", "Analytics-2026.ips.ca.synced",
+    }
+
+
+def test_symbolicate_accepts_only_a_uuid_and_offsets():
+    base = {"repo": "/r", "commit": "a" * 40, "action": "symbolicate", "device": "ipad", "job": "1234abcd"}
+    uuid = "F9086DD7-B1E2-382E-AEBB-6116EBE26CEE"
+    assert physical.validate_request({**base, "selector": f"{uuid}:39814160,14027748"})
+    for bad in ("", uuid, f"{uuid}:12;rm", f"{uuid.lower()}:1", f"{uuid}:" + ",".join(["1"] * 81)):
+        with pytest.raises(ValueError):
+            physical.validate_request({**base, "selector": bad})
+
+
+def test_symbolicate_resolves_offsets_only_against_the_matching_build(tmp_path, monkeypatch, capsys):
+    other, match = tmp_path / "other.dylib", tmp_path / "OpenMates.debug.dylib"
+    other.write_text("x")
+    match.write_text("x")
+    calls = []
+
+    def fake_run(argv, **_):
+        calls.append(argv[1])
+        if argv[1] == "dwarfdump":
+            uuid = "F9086DD7-B1E2-382E-AEBB-6116EBE26CEE" if argv[-1] == str(match) else "00000000-0000-0000-0000-000000000000"
+            return subprocess.CompletedProcess(argv, 0, stdout=f"UUID: {uuid} (arm64) {argv[-1]}\n")
+        if argv[1] == "otool":
+            return subprocess.CompletedProcess(argv, 0, stdout="segname __TEXT\n   vmaddr 0x0000000000000000\n")
+        assert argv[1] == "atos" and argv[-2:] == ["0x25f8410", "0xd60be4"]
+        return subprocess.CompletedProcess(argv, 0, stdout="OfflineStore.persistChats(_:)\nChatListRow.body.getter\n")
+
+    monkeypatch.setattr(physical, "symbol_candidates", lambda *_: [other, match])
+    monkeypatch.setattr(physical.subprocess, "run", fake_run)
+    physical.symbolicate(tmp_path, tmp_path, "F9086DD7-B1E2-382E-AEBB-6116EBE26CEE:39814160,14027748")
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert lines[0] == {"symbol_offset": 39814160, "symbol": "OfflineStore.persistChats(_:)"}
+    assert lines[1]["symbol"] == "ChatListRow.body.getter"
+    assert lines[-1]["symbolicated"] == 2
+    assert calls == ["dwarfdump", "dwarfdump", "otool", "atos"]
+
+
+def test_physical_profile_attaches_only_to_openmates_on_the_wired_device(tmp_path, monkeypatch):
+    device = {
+        "identifier": "0123456789abcdef",
+        "connectionProperties": {"transportType": "wired", "pairingState": "paired"},
+        "hardwareProperties": {"productType": "iPad16,3", "udid": "fedcba9876543210"},
+        "deviceProperties": {"developerModeStatus": "enabled"},
+    }
+
+    def discover(argv, *_):
+        assert argv[1:4] == ["devicectl", "list", "devices"]
+        Path(argv[-1]).write_text(json.dumps({"result": {"devices": [device]}}))
+        return subprocess.CompletedProcess(argv, 0)
+
+    operations = []
+    monkeypatch.setattr(physical, "command", discover)
+    monkeypatch.setattr(physical, "run_checked", lambda argv, *_: operations.append(argv))
+    physical.run(tmp_path, {"device": "ipad", "action": "profile", "job": "12345678"})
+    assert operations[0][1:-1] == [
+        "xctrace", "record", "--device", device["hardwareProperties"]["udid"],
+        "--template", "Time Profiler", "--attach", "OpenMates", "--time-limit", "30s", "--output",
+    ]
+    assert Path(operations[0][-1]).parent == tmp_path / "build" / "physical-device" / "12345678"
+    assert operations[1][1:-1] == ["xctrace", "export", "--input", operations[0][-1], "--toc", "--output"]
+
+
+def test_physical_build_report_requires_a_completed_build_from_the_same_chat():
+    install = q.enqueue_device("a" * 40, "owner-chat", "install", "ipad")
+    with pytest.raises(q.QueueError, match="completed build"):
+        q.enqueue_device("a" * 40, "owner-chat", "build-report", "ipad", install["id"])
+    assert q.pick_next()["id"] == install["id"]
+    q.finish(install["id"], 65, lambda *args: None)
+    with pytest.raises(q.QueueError, match="completed build"):
+        q.enqueue_device("a" * 40, "other-chat", "build-report", "ipad", install["id"])
+    report = q.enqueue_device("a" * 40, "owner-chat", "build-report", "ipad", install["id"])
+    assert q.pick_next()["id"] == report["id"]
+
+
+def test_physical_signing_accepts_only_the_mac_signing_key_locations(tmp_path, monkeypatch):
+    monkeypatch.setattr(physical.Path, "home", lambda: tmp_path)
+    values = {"api_key_path": str(tmp_path / ".appstoreconnect/private_keys/AuthKey_fixture.p8"),
+              "api_key_id": "KEY123", "api_issuer_id": "ISSUER123"}
+    assert physical.signing_flags(values) == [
+        "-authenticationKeyPath", values["api_key_path"], "-authenticationKeyID", "KEY123",
+        "-authenticationKeyIssuerID", "ISSUER123",
+    ]
+    with pytest.raises(ValueError, match="configured Mac key directory"):
+        physical.signing_flags({**values, "api_key_path": str(tmp_path / "Documents/another-key.p8")})
 
 
 def test_upload_verbs_only_from_worker(monkeypatch):
@@ -114,3 +278,143 @@ def test_run_entry_env_binds_the_entry_chat_not_the_worker_spawner(monkeypatch):
     assert env[q.WORKER_ENV] == "1"
     assert env["CLAUDE_SESSION_ID"] == env["CLAUDE_CODE_SESSION_ID"] == "chat-b"
     assert "CODEX_THREAD_ID" not in env and "CODEX_SESSION_ID" not in env
+
+
+# --- Disk maintenance (owner, 5 Dec 2026, TASK-6543) -------------------------------------------
+
+def _log(entry_id, text):
+    (q.state_dir() / f"{entry_id}.log").write_text(text)
+
+
+def _summary(status, free_after):
+    return json.dumps({"status": status, "mode": "maintenance", "free_before": 5 * 1024 ** 3,
+                       "free_after": free_after, "target": 40 * 1024 ** 3,
+                       "usage": {"derived-data": 30 * 1024 ** 3, "home_top": {"Movies": 90 * 1024 ** 3}}},
+                      sort_keys=True)
+
+
+def test_maintenance_is_deduplicated_and_runs_before_waiting_builds():
+    build = add("openmates", "a" * 40)
+    first = q.enqueue_maintenance("scheduled")
+    assert q.enqueue_maintenance("again")["id"] == first["id"]
+    assert q.pick_next(lambda *a: None)["id"] == first["id"]
+    assert build["status"] == "waiting"
+
+
+def test_maintenance_runs_every_project_cleanup_even_when_one_fails(tmp_path, monkeypatch):
+    apps = tmp_path / "apps.json"
+    apps.write_text('{"other-app": {"repo": "/srv/other", "release": "r.sh", "maintenance": "m.sh"}}')
+    monkeypatch.setenv("MAC_TESTFLIGHT_APPS", str(apps))
+    entry = q.enqueue_maintenance()
+    seen = []
+    code = q.run_entry(entry, lambda argv, env, out: seen.append(argv) or (1 if "m.sh" in argv[0] else 0))
+    assert [seen[0][2], seen[1][0]] == ["mac-maintenance", "/srv/other/m.sh"]
+    assert seen[0][-2:] == ["--target-gib", "40"] and seen[1][1:] == ["--target-gb", "40"]
+    assert code == 1
+
+
+def test_scheduled_maintenance_carries_its_own_guard_identity(tmp_path, monkeypatch):
+    """5 Dec 2026: a chat-less maintenance had no task identity, so the no-delete guard refused it."""
+    monkeypatch.setenv("MAC_TESTFLIGHT_APPS", str(tmp_path / "none.json"))
+    monkeypatch.setenv("CLAUDE_SESSION_ID", "spawning-chat")
+    entry = q.enqueue_maintenance()
+    envs = []
+    q.run_entry(entry, lambda argv, env, out: envs.append(env) or 0)
+    assert {env["CLAUDE_SESSION_ID"] for env in envs} == {q.MAINTENANCE_IDENTITY}
+    assert all(env["CLAUDE_CODE_SESSION_ID"] == q.MAINTENANCE_IDENTITY for env in envs)
+
+
+def test_build_stopped_for_disk_space_is_requeued_after_maintenance():
+    build = add("openmates", "a" * 40, "chat-1")
+    assert q.pick_next(lambda *a: None)["id"] == build["id"]
+    _log(build["id"], "error: unable to open output file: 'No space left on device'\n")
+    told, alerts = [], []
+    q.finish(build["id"], 65, lambda chat, key, msg: told.append((chat, msg)), alerts.append)
+    entries = {e["id"]: e for e in q._load()}
+    assert entries[build["id"]]["status"] == "disk_blocked"
+    maintenance = q.pick_next(lambda *a: None)
+    assert maintenance["app"] == q.MAINTENANCE_APP
+    assert "do not ask anyone to free space" in told[-1][1]
+    _log(maintenance["id"], "noise\n" + _summary("ok", 45 * 1024 ** 3) + "\n")
+    q.finish(maintenance["id"], 0, lambda chat, key, msg: told.append((chat, msg)), alerts.append)
+    retry = [e for e in q._load() if e.get("requeue_of") == build["id"]]
+    assert len(retry) == 1 and retry[0]["status"] == "waiting" and retry[0]["commit"] == "a" * 40
+    assert retry[0]["whats_new_file"] == build["whats_new_file"]
+    assert told[-1][0] == "chat-1" and "continue where you stopped" in told[-1][1]
+    assert alerts == []
+
+
+def test_ordinary_build_failure_is_not_requeued():
+    build = add("openmates", "a" * 40)
+    q.pick_next(lambda *a: None)
+    _log(build["id"], "error: signing certificate expired\n")
+    q.finish(build["id"], 65, lambda *a: None, lambda text: True)
+    assert {e["status"] for e in q._load()} == {"failed"}
+
+
+def test_disk_requeues_are_bounded():
+    build = add("openmates", "a" * 40)
+    q.pick_next(lambda *a: None)
+    entries = q._load()
+    entries[0]["disk_requeues"] = q.MAX_DISK_REQUEUES
+    q._save(entries)
+    _log(build["id"], "No space left on device\n")
+    q.finish(build["id"], 65, lambda *a: None, lambda text: True)
+    assert [e["status"] for e in q._load()] == ["failed"]
+
+
+def test_missed_target_alerts_once_with_the_largest_users_and_still_requeues():
+    build = add("openmates", "a" * 40)
+    q.pick_next(lambda *a: None)
+    _log(build["id"], "FAILED: only 9 GiB free after automatic cleanup, need 10 GiB.\n")
+    alerts = []
+    q.finish(build["id"], 1, lambda *a: None, alerts.append)
+    for _ in range(2):
+        maintenance = q.pick_next(lambda *a: None) or q.enqueue_maintenance() and q.pick_next(lambda *a: None)
+        _log(maintenance["id"], _summary("below_target", 22 * 1024 ** 3) + "\n")
+        q.finish(maintenance["id"], 0, lambda *a: None, lambda text: alerts.append(text) or True)
+    assert len(alerts) == 1
+    assert "22 GiB free of the 40 GiB target" in alerts[0] and "~/Movies 90 GiB" in alerts[0]
+    assert any(e.get("requeue_of") == build["id"] for e in q._load())
+
+
+def test_below_minimum_does_not_requeue():
+    build = add("openmates", "a" * 40)
+    q.pick_next(lambda *a: None)
+    _log(build["id"], "No space left on device\n")
+    q.finish(build["id"], 1, lambda *a: None, lambda text: True)
+    maintenance = q.pick_next(lambda *a: None)
+    _log(maintenance["id"], _summary("below_minimum", 3 * 1024 ** 3) + "\n")
+    q.finish(maintenance["id"], 3, lambda *a: None, lambda text: True)
+    assert not any(e.get("requeue_of") for e in q._load())
+    assert [e["status"] for e in q._load() if e["id"] == build["id"]] == ["disk_blocked"]
+
+
+def test_maintenance_admitted_only_for_the_queue_worker(monkeypatch):
+    monkeypatch.setattr(guard, "require_unlatched", lambda: None)
+    monkeypatch.delenv(q.WORKER_ENV, raising=False)
+    with pytest.raises(guard.UnsupportedRemoteOperation):
+        guard.require_safe_operation("mac-maintenance")
+    monkeypatch.setenv(q.WORKER_ENV, "1")
+    guard.require_safe_operation("mac-maintenance")
+
+
+def test_a_worker_that_died_does_not_block_the_queue_forever():
+    """5 Dec 2026: maintenance a55e2113 stayed running without a worker and held every build."""
+    add("openmates", "b" * 40)  # a build waiting behind the maintenance
+    maintenance = q.enqueue_maintenance("scheduled")
+    assert q.pick_next(lambda *a: None)["id"] == maintenance["id"]  # then the worker dies
+    assert q.pick_next(lambda *a: None) is None  # everything waits behind the orphan
+    told = []
+    assert q.recover_orphans(lambda *a: told.append(a)) == [maintenance["id"]]
+    assert told == []  # a maintenance is simply requeued
+    assert q.pick_next(lambda *a: None)["id"] == maintenance["id"]
+
+
+def test_an_interrupted_build_fails_and_its_chat_is_told_instead_of_a_silent_rerun():
+    build = add("openmates", "c" * 40, "chat-x")
+    assert q.pick_next(lambda *a: None)["id"] == build["id"]
+    told = []
+    q.recover_orphans(lambda *a: told.append(a))
+    assert {e["id"]: e["status"] for e in q._load()}[build["id"]] == "failed"
+    assert told[0][0] == "chat-x" and "interrupted" in told[0][2]

@@ -11,6 +11,8 @@
 /** Raw embed data passed to every fullscreen component via the `data` prop */
 export interface EmbedFullscreenRawData {
 	embedType?: string;
+	/** A newly created file opens with its editor active. */
+	openInEditMode?: boolean;
 	decodedContent: Record<string, unknown>;
 	attrs?: Record<string, unknown>;
 	embedData?: Record<string, unknown>;
@@ -54,6 +56,12 @@ export interface EmbedSourceChatContext {
 	readonly lookupChatId?: string | null;
 	/** Explicit host policy. Private interaction requires this to be false. */
 	readonly isReadOnly?: boolean;
+	/** Standalone host’s authenticated permission to hand off to a new chat. Omit for chat and Apps contexts. */
+	readonly canStartFollowup?: boolean;
+	readonly followupEmbedId?: string | null;
+	readonly followupEmbedType?: string | null;
+	readonly followupProject?: { projectId: string; projectName: string };
+
 	/** Read-only public lookup scope; never a follow-up destination. */
 	readonly exampleChatId?: string | null;
 }

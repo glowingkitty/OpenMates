@@ -170,6 +170,13 @@ final class WatchAuthStore: ObservableObject {
         guard eraseGeneration == WatchChatAccountLifecycle.generation,
               revokedProfile == ServerProfile.current() else { return }
         WatchPushNotificationManager.shared.invalidate()
+        do {
+            try WatchPersonalHTTPSChat.removeRevokedWorkspace(
+                accountID: userId, profile: revokedProfile, sessionID: WatchCompatibleSession.nativeSessionId)
+        } catch {
+            NativeDiagnostics.failure("personal_chat_cleanup_failed", category: Self.diagnosticsCategory,
+                level: .warning, error: error)
+        }
         try? await CryptoManager.shared.deleteMasterKey(for: userId)
         guard eraseGeneration == WatchChatAccountLifecycle.generation,
               revokedProfile == ServerProfile.current() else { return }

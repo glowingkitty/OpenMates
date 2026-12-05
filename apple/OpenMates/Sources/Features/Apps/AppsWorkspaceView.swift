@@ -47,7 +47,16 @@ struct AppsWorkspaceView: View {
                         EmbedFullscreenContainer(embeds: [result], initialEmbedId: result.id,
                             allEmbedRecords: store.records, chatId: nil,
                             onOpenEmbed: { child, _ in store.selectedResult = child },
-                            onClose: { store.selectedResult = nil })
+                            onClose: { store.selectedResult = nil },
+                            onReportEmbedIssue: { _ in onReportIssue() },
+                            onFollowup: { text, embed in
+                                guard let chatID = await store.submitEmbedFollowup(embed, text: text) else { return false }
+                                onOpenExampleChat(chatID)
+                                return true
+                            },
+                            canFollowUp: { embed in
+                                store.canFollowUpOnResult && embed.fullscreenFollowupReference != nil
+                            })
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("apps-result-fullscreen")

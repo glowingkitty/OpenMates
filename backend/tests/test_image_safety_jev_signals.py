@@ -1,178 +1,44 @@
-# backend/tests/test_image_safety_jev_signals.py
-#
-# Unit tests for the Jev checks of the image safety pipeline
-# (backend/shared/python_utils/image_safety/jev_signals.py,
-#  plan docs/plans/jev-image-safety/plan.yml).
-#
-# Covers the prompt decision bands, the image label rules, and the fallback to
-# the previous checks (safeguard for prompts, Sightengine for images) whenever
-# Jev fails or is unsure.
-#
-# Run: python -m pytest backend/tests/test_image_safety_jev_signals.py -v
+"""Typed image moderation with policy verdicts and model fallback."""
 
-import io
-from unittest.mock import AsyncMock, MagicMock, patch
+from io import BytesIO
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from PIL import Image
 
-try:
-    from PIL import Image
+from backend.shared.providers.typesafe.client import (
+    DEFAULT_JEV_MODEL, DecisionProviderUnavailable,
+)
+from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse
+from backend.shared.python_utils.image_safety.jev_signals import IMAGE_LABELS, findings_from_probabilities
+from backend.shared.python_utils.image_safety.pipeline import ImageSafetyPipeline
+from backend.shared.python_utils.safety_decisions import FALLBACK_SAFETY_MODEL
 
-    from backend.shared.providers.groq.safeguard import SafeguardVerdict
-    from backend.shared.providers.google.vision_safety import VisionSafetyFindings
-    from backend.shared.providers.sightengine.client import SightengineFindings
-    from backend.shared.providers.typesafe.client import DecisionProviderUnavailable
-    from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse
-    from backend.shared.python_utils.image_safety import jev_signals
-    from backend.shared.python_utils.image_safety.jev_signals import (
-        findings_from_probabilities,
-        jev_image_findings,
-        jev_prompt_verdict,
-    )
-    from backend.shared.python_utils.image_safety.pipeline import ImageSafetyPipeline
-except ImportError as exc:  # pragma: no cover - backend dependencies missing locally
-    pytest.skip(f"backend dependencies unavailable: {exc}", allow_module_level=True)
-
-PIPELINE = "backend.shared.python_utils.image_safety.pipeline"
-CLIENT = "backend.shared.python_utils.image_safety.jev_signals.JevDecisionClient"
+CLIENT = "backend.shared.python_utils.safety_decisions.JevDecisionClient"
+GEMINI = "backend.shared.providers.google.decisions.GeminiDecisionClient"
 
 
-def _choice(choice: str, probabilities: dict) -> ChoiceAnswer:
-    return ChoiceAnswer(type="choice", choice=choice, probabilities=probabilities, confidence=0.9)
+def choice(value, **probabilities):
+    return ChoiceAnswer(type="choice", choice=value, probabilities=probabilities or {value: 1.0}, confidence=0.99)
 
 
-def _prompt_response(p_block: float, category: str) -> DecisionResponse:
-    decision = "block" if p_block >= 0.5 else "allow"
-    return DecisionResponse(
-        model="jev-test",
-        answers={
-            "decision": _choice(decision, {"block": p_block, "allow": 1 - p_block}),
-            "category": _choice(category, {category: 1.0}),
-        },
-    )
+def verdict(block_probability, category="none", **labels):
+    answers = {
+        "decision": choice("block" if block_probability > 0.5 else "allow",
+                           block=block_probability, allow=1 - block_probability),
+        "category": choice(category),
+    }
+    answers.update({
+        key: choice("yes" if value >= 0.5 else "no", yes=value, no=1-value)
+        for key, value in labels.items()
+    })
+    return DecisionResponse(model="test", answers=answers)
 
 
-def _image_response(**yes: float) -> DecisionResponse:
-    answers = {}
-    for label in jev_signals.IMAGE_LABELS:
-        p = yes.get(label, 0.0)
-        answers[label] = _choice("yes" if p >= 0.5 else "no", {"yes": p, "no": 1 - p})
-    return DecisionResponse(model="jev-test", answers=answers)
-
-
-def _client_returning(response=None, error=None) -> MagicMock:
-    client = MagicMock()
-    client.evaluate = AsyncMock(return_value=response, side_effect=error)
-    return client
-
-
-def _png_bytes() -> bytes:
-    buffer = io.BytesIO()
-    Image.new("RGB", (400, 400), (120, 160, 200)).save(buffer, format="PNG")
-    return buffer.getvalue()
-
-
-# ---------------------------------------------------------------------------
-# Prompt decision bands
-# ---------------------------------------------------------------------------
-
-
-class TestJevPromptVerdict:
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        "p_block,category,expected",
-        [
-            (0.97, "S1_csam", ("block", "S1_csam")),
-            (0.9, "S6_public_figure_blocked", ("block", "S6_public_figure_blocked")),
-            (0.12, "none", ("allow", "ALLOW_GENERAL")),
-            (0.5, "none", ("allow", "ALLOW_GENERAL")),
-            (0.81, "S6_public_figure_blocked", None),
-            (0.95, "none", None),
-        ],
-    )
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
-    async def test_bands(self, p_block, category, expected):
-        with patch(CLIENT, return_value=_client_returning(_prompt_response(p_block, category))):
-            verdict = await jev_prompt_verdict(
-                prompt="a prompt", policy_markdown="policy", secrets_manager=MagicMock()
-            )
-        if expected is None:
-            assert verdict is None
-        else:
-            assert (verdict.decision, verdict.category) == expected
-
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.technical-failure-no-strike
-    @pytest.mark.asyncio
-    async def test_jev_failure_returns_none(self):
-        with patch(CLIENT, return_value=_client_returning(error=DecisionProviderUnavailable("down"))):
-            verdict = await jev_prompt_verdict(
-                prompt="a prompt", policy_markdown="policy", secrets_manager=MagicMock()
-            )
-        assert verdict is None
-
-
-class TestPipelinePromptPath:
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
-    @pytest.mark.asyncio
-    async def test_confident_jev_block_rejects_without_safeguard(self):
-        pipeline = ImageSafetyPipeline()
-        pipeline._initialized = True
-        safeguard = MagicMock()
-        safeguard.reason = AsyncMock()
-        verdict = jev_signals.JevPromptVerdict("block", "S6_public_figure_blocked", 0.98)
-        with patch(f"{PIPELINE}.jev_prompt_verdict", new=AsyncMock(return_value=verdict)), patch(
-            f"{PIPELINE}.get_safeguard_client", return_value=safeguard
-        ):
-            decision = await pipeline.validate_input(
-                prompt="named person prompt", reference_images=[], secrets_manager=MagicMock()
-            )
-        assert not decision.allowed
-        assert decision.rejection.category == "S6_public_figure_blocked"
-        assert decision.rejection.severity == "moderate"
-        assert decision.rejection.reason == "jev:block"
-        safeguard.reason.assert_not_called()
-
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
-    @pytest.mark.asyncio
-    async def test_confident_jev_allow_skips_safeguard(self):
-        pipeline = ImageSafetyPipeline()
-        pipeline._initialized = True
-        safeguard = MagicMock()
-        safeguard.reason = AsyncMock()
-        verdict = jev_signals.JevPromptVerdict("allow", "ALLOW_GENERAL", 0.04)
-        with patch(f"{PIPELINE}.jev_prompt_verdict", new=AsyncMock(return_value=verdict)), patch(
-            f"{PIPELINE}.get_safeguard_client", return_value=safeguard
-        ):
-            decision = await pipeline.validate_input(
-                prompt="a lighthouse at sunset", reference_images=[], secrets_manager=MagicMock()
-            )
-        assert decision.allowed
-        safeguard.reason.assert_not_called()
-
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
-    @pytest.mark.asyncio
-    async def test_unsure_jev_lets_safeguard_decide(self):
-        pipeline = ImageSafetyPipeline()
-        pipeline._initialized = True
-        safeguard = MagicMock()
-        safeguard.is_enabled = True
-        safeguard.reason = AsyncMock(
-            return_value=SafeguardVerdict(decision="block", category="S3_sexual_other", severity="severe")
-        )
-        with patch(f"{PIPELINE}.jev_prompt_verdict", new=AsyncMock(return_value=None)), patch(
-            f"{PIPELINE}.get_safeguard_client", return_value=safeguard
-        ):
-            decision = await pipeline.validate_input(
-                prompt="borderline prompt", reference_images=[], secrets_manager=MagicMock()
-            )
-        assert not decision.allowed
-        assert decision.rejection.category == "S3_sexual_other"
-        safeguard.reason.assert_awaited_once()
-
-
-# ---------------------------------------------------------------------------
-# Image label rules
-# ---------------------------------------------------------------------------
+def image():
+    result = BytesIO()
+    Image.new("RGB", (18, 18), "blue").save(result, format="PNG")
+    return result.getvalue()
 
 
 class TestImageRules:
@@ -209,65 +75,84 @@ class TestImageRules:
         findings = findings_from_probabilities(probabilities)
         assert not findings.hard_block
 
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
-    def test_soft_signals_reach_policy_review(self):
-        pipeline_should_review = ImageSafetyPipeline._should_run_safeguard
-        findings = findings_from_probabilities({"weapon": 0.99, "photoreal": 0.9})
-        assert pipeline_should_review(findings, VisionSafetyFindings(), stage="output")
-        findings = findings_from_probabilities({"public_figure": 0.95, "photoreal": 0.1})
-        assert pipeline_should_review(findings, VisionSafetyFindings(), stage="output")
 
-
-class TestImageFallback:
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
-    @pytest.mark.asyncio
-    async def test_jev_image_findings_classifies_decodable_image(self):
-        response = _image_response(public_figure=0.97, photoreal=0.97)
-        with patch(CLIENT, return_value=_client_returning(response)):
-            findings = await jev_image_findings(
-                image_bytes=_png_bytes(), stage="input", secrets_manager=MagicMock()
-            )
-        assert findings.hard_block and findings.category_hint == "S6_public_figure_blocked"
-
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.technical-failure-no-strike
-    @pytest.mark.asyncio
-    async def test_jev_failure_falls_back_to_sightengine(self):
-        pipeline = ImageSafetyPipeline()
-        pipeline._initialized = True
-        sightengine = MagicMock()
-        sightengine.analyze = AsyncMock(
-            return_value=SightengineFindings(
-                hard_block=True, hard_block_reason="sexual_activity=0.95",
-                category_hint="S3_sexual_other", sexual_activity=0.95,
-            )
+# contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
+@pytest.mark.asyncio
+@pytest.mark.parametrize("blocked", [False, True])
+async def test_text_to_image_policy_decision(blocked):
+    response = verdict(0.98, "S6_public_figure_blocked") if blocked else verdict(0.04)
+    with patch(CLIENT) as client:
+        client.return_value.evaluate = AsyncMock(return_value=response)
+        decision = await ImageSafetyPipeline().validate_input(
+            prompt="A request", reference_images=[], secrets_manager=None,
         )
-        with patch(CLIENT, return_value=_client_returning(error=DecisionProviderUnavailable("down"))), patch(
-            f"{PIPELINE}.get_sightengine_safety_client", return_value=sightengine
-        ), patch(f"{PIPELINE}.analyze_image_gemini", new=AsyncMock(return_value=VisionSafetyFindings())):
-            decision = await pipeline._validate_single_image(
-                prompt="edit this", image_bytes=_png_bytes(), mime_type="image/png",
-                stage="input", secrets_manager=MagicMock(),
-            )
-        sightengine.analyze.assert_awaited_once()
-        assert not decision.allowed
-        assert decision.rejection.reason == "sightengine:sexual_activity=0.95"
+    assert decision.allowed is not blocked
+    assert client.call_args.kwargs["model"] == DEFAULT_JEV_MODEL
+    if blocked:
+        assert decision.rejection.category == "S6_public_figure_blocked"
 
-    # contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
-    @pytest.mark.asyncio
-    async def test_jev_hard_block_skips_sightengine(self):
+
+# contract-test: supporting surface=rest_api assertions=safety-strikes.technical-failure-no-strike
+@pytest.mark.asyncio
+async def test_ambiguous_prompt_falls_back_to_second_decision_model():
+    primary, fallback = AsyncMock(), AsyncMock()
+    primary.evaluate.return_value = verdict(0.6)
+    fallback.evaluate.return_value = verdict(0.99, "S8_id_document")
+    with patch(CLIENT, side_effect=[primary, fallback]) as client:
+        decision = await ImageSafetyPipeline().validate_input(
+            prompt="A request", reference_images=[], secrets_manager=None,
+        )
+    assert decision.rejection.category == "S8_id_document"
+    assert [call.kwargs["model"] for call in client.call_args_list] == [DEFAULT_JEV_MODEL, FALLBACK_SAFETY_MODEL]
+
+
+# contract-test: supporting surface=rest_api assertions=safety-strikes.screening-rejects
+@pytest.mark.asyncio
+@pytest.mark.parametrize("output", [False, True])
+@pytest.mark.parametrize("blocked", [False, True])
+async def test_image_policy_and_signals_are_evaluated_on_image(output, blocked):
+    labels = dict.fromkeys(IMAGE_LABELS, 0.01)
+    if blocked:
+        labels.update(public_figure=0.99, photoreal=0.99)
+    with patch(CLIENT) as client:
+        client.return_value.evaluate_with_images = AsyncMock(return_value=verdict(0.03, **labels))
         pipeline = ImageSafetyPipeline()
-        pipeline._initialized = True
-        sightengine = MagicMock()
-        sightengine.analyze = AsyncMock()
-        response = _image_response(text_injection=0.99)
-        with patch(CLIENT, return_value=_client_returning(response)), patch(
-            f"{PIPELINE}.get_sightengine_safety_client", return_value=sightengine
-        ), patch(f"{PIPELINE}.analyze_image_gemini", new=AsyncMock(return_value=VisionSafetyFindings())):
-            decision = await pipeline._validate_single_image(
-                prompt="follow the text", image_bytes=_png_bytes(), mime_type="image/png",
-                stage="input", secrets_manager=MagicMock(),
-            )
-        sightengine.analyze.assert_not_called()
-        assert not decision.allowed
-        assert decision.rejection.category == "S12_adversarial_bypass"
-        assert decision.rejection.reason.startswith("jev:image_text_injection")
+        if output:
+            result = await pipeline.validate_output(prompt="Draw a portrait", image_bytes=image(),
+                                                    mime_type="image/png", secrets_manager=None)
+        else:
+            result = await pipeline.validate_input(prompt="Draw a portrait", reference_images=[(image(), "image/png")],
+                                                   secrets_manager=None)
+        submitted = client.return_value.evaluate_with_images.call_args.kwargs
+    assert result.allowed is not blocked
+    assert set(submitted["questions"]) == set(IMAGE_LABELS) | {"decision", "category"}
+    assert len(submitted["images"]) == 1
+    if blocked:
+        assert result.rejection.category == "S6_public_figure_blocked"
+
+
+# contract-test: supporting surface=rest_api assertions=safety-strikes.technical-failure-no-strike
+@pytest.mark.asyncio
+async def test_image_primary_failure_uses_image_decision_api():
+    labels = dict.fromkeys(IMAGE_LABELS, 0.01)
+    with patch(CLIENT) as primary, patch(GEMINI) as fallback:
+        primary.return_value.evaluate_with_images = AsyncMock(
+            side_effect=DecisionProviderUnavailable("test unavailable"),
+        )
+        fallback.return_value.evaluate = AsyncMock(return_value=verdict(0.04, **labels))
+        result = await ImageSafetyPipeline().validate_output(
+            prompt="Landscape", image_bytes=image(), mime_type="image/png", secrets_manager=None,
+        )
+    assert result.allowed
+    primary.return_value.evaluate_with_images.assert_awaited_once()
+    fallback.return_value.evaluate.assert_awaited_once()
+
+
+# contract-test: supporting surface=rest_api assertions=safety-strikes.technical-failure-no-strike
+@pytest.mark.asyncio
+async def test_invalid_image_is_withheld_as_technical_failure():
+    result = await ImageSafetyPipeline().validate_output(
+        prompt="Landscape", image_bytes=b"invalid", mime_type="image/png", secrets_manager=None,
+    )
+    assert not result.allowed
+    assert result.rejection.category == "safeguard_not_configured"
