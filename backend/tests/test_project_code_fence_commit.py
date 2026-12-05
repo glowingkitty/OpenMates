@@ -176,12 +176,27 @@ async def test_machine_fences_use_the_authorized_job_and_exact_returned_base(mon
 def test_machine_fence_prompt_keeps_commit_and_explicit_apply() -> None:
     prompt = build_project_focus_prompt(
         {"instruction": "Keep human changes."},
-        [{"source_id": "machine", "capabilities": ["read", "write_request"], "status": "connected"}],
+        [{"source_id": "machine", "source_type": "local_git_repository",
+          "capabilities": ["read", "write_request"], "status": "connected"}],
         code_fences=True,
     )
     assert "authorized machine worktree" in prompt
     assert "project_commit" in prompt and "project_apply" in prompt
     assert "user's existing approval" in prompt
+    assert "target e2b" not in prompt
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.sources.chat-worktrees
+def test_a_machine_folder_without_git_is_edited_directly_without_a_commit() -> None:
+    prompt = build_project_focus_prompt(
+        {"instruction": "Keep human changes."},
+        [{"source_id": "machine", "source_type": "local_folder",
+          "capabilities": ["read", "write_request"], "status": "connected"}],
+        code_fences=True,
+    )
+    assert "authorized machine folder" in prompt and "worktree" not in prompt
+    assert "never call project_commit or project_apply" in prompt
+    assert "use project_commit" not in prompt
     assert "target e2b" not in prompt
 
 

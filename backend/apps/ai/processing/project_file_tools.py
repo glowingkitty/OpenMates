@@ -32,6 +32,7 @@ PROJECT_SOURCE_TYPES = {
     "remote_folder",
     "remote_git_repository",
 }
+_GIT_SOURCE_TYPES = frozenset({"local_git_repository", "remote_git_repository"})
 PROJECT_SOURCE_CAPABILITIES = {"read", "search", "import", "write_request", "run_command"}
 UNSCOPED_PROJECT_SEARCH_TOOL = "projects-search"
 PROJECT_READ_INTENT = re.compile(r"\b(?:read|open|inspect|review|summari[sz]e)\b", re.IGNORECASE)
@@ -638,13 +639,29 @@ def build_project_focus_prompt(
 
 def _code_fence_project_prompt(instruction: str, sources: list[dict[str, Any]] | None) -> str:
     """Explain one fence workflow with commands appropriate to the Project's location."""
-    remote = default_operation_source_id(sources or [], "write_request") is not None
-    location = "authorized machine worktree" if remote else "cloud workspace"
+    remote_id = default_operation_source_id(sources or [], "write_request")
+    remote = remote_id is not None
+    # projects.sources.chat-worktrees: only a Git source has a chat worktree to
+    # commit and land; a plain folder is edited directly, and its host has no
+    # Git operation to answer a commit (look proof 5 Dec: the turn hung on it).
+    git_source = remote and any(
+        source.get("source_id") == remote_id and source.get("source_type") in _GIT_SOURCE_TYPES
+        for source in sources or []
+    )
+    location = "authorized machine worktree" if git_source else (
+        "authorized machine folder" if remote else "cloud workspace"
+    )
+    finish = (
+        "After writing the fences and checking the files, use project_commit for the chat worktree and "
+        "project_apply for the user's existing approval. Report the commit and apply outcome. "
+        if git_source else
+        "This folder has no Git: each closed block is already saved in it, so never call project_commit or "
+        "project_apply; finish once the check is green. "
+    )
     commands = (
         "Run checks on the connected machine using target remote_source with an exact enabled read-only "
-        "preset for read-only analysis and a routine Jev verdict. After writing the fences and checking the "
-        "files, use project_commit for the chat worktree and project_apply for the user's existing approval. "
-        "Report the commit and apply outcome. Wait for authorization when the machine requests approval. "
+        f"preset for read-only analysis and a routine Jev verdict. {finish}"
+        "Wait for authorization when the machine requests approval. "
         if remote else
         "Run installs, builds, tests, linters and dev servers as code-run commands (target e2b with argv) "
         "in this Project's cloud workspace. For rg, jq or a short script use code-run with target e2b, argv, "
