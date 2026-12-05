@@ -395,3 +395,35 @@ def test_device_lane_keeps_its_two_newest_commit_builds(cleanup, tmp_path):
     items, refused = cleanup.plan(tmp_path / 'home', root, temp_dir=tmp_path / 'T')
     device = sorted(path.name for name, path, _ in items if name == 'physical-device-builds')
     assert device == ['1a63f50cdc', 'b57cf760f2'] and refused == []
+
+
+def test_removed_release_folders_keep_their_debug_symbols(cleanup, home, checkout, monkeypatch):
+    """5 Dec 2026: a TestFlight hang report could not be symbolicated after its release folder went."""
+    old = checkout / 'build/testflight-tmp/openmates-testflight-run0'
+    _file(old / 'OpenMates.xcarchive/dSYMs/OpenMates.app.dSYM/Contents/Resources/DWARF/OpenMates', 500)
+    _file(old / 'OpenMates.xcarchive/dSYMs/OpenMates.app.dSYM/Contents/Info.plist')
+    os.utime(old, (1_700_000_000,) * 2)
+    archive = home / 'Library/Developer/Xcode/Archives/2026-11-20/OpenMates 0.xcarchive'
+    _file(archive / 'dSYMs/OpenMates.app.dSYM/Contents/Info.plist')
+    os.utime(archive, (1_700_000_000,) * 2)
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 5 * 1000 ** 3)
+    out = io.StringIO()
+    cleanup.run(home, checkout, out=out)
+    kept = (checkout / 'build/dsyms/openmates-testflight-run0/OpenMates.xcarchive/dSYMs/OpenMates.app.dSYM'
+            / 'Contents/Resources/DWARF/OpenMates')
+    assert not old.exists() and kept.stat().st_size == 500
+    assert 'dev_cache_cleanup_kept_dsym' in out.getvalue()
+    # The archive in ~/Library that goes keeps its symbols in the same store.
+    assert (checkout / 'build/dsyms/OpenMates 0.xcarchive/dSYMs/OpenMates.app.dSYM/Contents/Info.plist').exists()
+
+
+def test_the_symbol_store_keeps_its_twelve_newest_release_runs(cleanup, tmp_path):
+    root = tmp_path / 'OpenMates'
+    for i in range(14):
+        _file(root / f'build/dsyms/openmates-testflight-r{i:02d}/x.dSYM/f')
+        os.utime(root / f'build/dsyms/openmates-testflight-r{i:02d}', (1_700_000_000 + i,) * 2)
+    (tmp_path / 'home').mkdir()
+    (tmp_path / 'T').mkdir()
+    items, _ = cleanup.plan(tmp_path / 'home', root, temp_dir=tmp_path / 'T')
+    assert sorted(p.name for n, p, _ in items if n == 'kept-dsyms') == ['openmates-testflight-r00',
+                                                                       'openmates-testflight-r01']

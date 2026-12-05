@@ -107,6 +107,10 @@ KEEP_NEWEST_FOLDERS = tuple(
      rule['select'].get('name_regex', ''), rule['select']['keep'])
     for rule in POLICY['checkout_rules'] if rule['select']['kind'] == 'keep_newest')
 CHECKOUT_REASONS = {rule_id: rule['reason'] for rule_id, rule in _CHECKOUT.items()}
+# Rules whose items keep their debug symbols: every .dSYM inside moves to DSYM_STORE first.
+PRESERVE_DSYMS = frozenset(rule['id'] for rule in [*POLICY['rules'], *POLICY['checkout_rules']]
+                           if rule.get('preserve_dsyms'))
+DSYM_STORE = _CHECKOUT['kept-dsyms']['root'][len('<checkout>/'):]
 NEVER = tuple(path[2:] for path in POLICY['never_touch'] if path.startswith('~/'))
 # Folders in the per-user temp folder (getconf DARWIN_USER_TEMP_DIR), by name prefix and age.
 TEMP_RULES = tuple(POLICY.get('temp_rules', ()))
@@ -514,6 +518,24 @@ def usage_report(home=None, checkout=None, *, run_command=_command) -> dict:
     return report
 
 
+def keep_dsyms(path: Path, checkout, out) -> None:
+    """Move the .dSYM bundles of a release folder or archive into the kept store before removal."""
+    if checkout is None or not path.is_dir():
+        return
+    target = Path(checkout).resolve() / DSYM_STORE / path.name.replace('/', '_')
+    for dsym in sorted(path.rglob('*.dSYM')):
+        if dsym.is_symlink() or not dsym.is_dir() or any(p.suffix == '.dSYM' for p in dsym.parents):
+            continue
+        destination = target / dsym.relative_to(path)
+        if destination.exists():
+            continue
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(dsym, destination)
+        print(f'dev_cache_cleanup_kept_dsym path={destination}', file=out)
+    if target.is_dir():
+        os.utime(target)  # its age is the removal time, so keep-newest keeps the latest releases
+
+
 def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout, run_command=_command,
         temp_dir=None) -> int:
     """Clean allowlisted caches when free space is low. Returns bytes freed (0 on skip/dry run)."""
@@ -543,6 +565,9 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout,
             print(f'dev_cache_cleanup_refused rule={name} path={path} reason=symlink refused', file=out)
             continue
         try:
+            if name in PRESERVE_DSYMS:
+                keep_dsyms(path, checkout, out)
+                sizes[path] = size_bytes(path)  # the log counts only what is really removed
             if path.is_dir():
                 shutil.rmtree(path)
             elif path.exists():

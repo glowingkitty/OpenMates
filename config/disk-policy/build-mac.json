@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-05.2",
+  "version": "2026-12-05.3",
   "machine": "build-mac",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
   "thresholds": {
@@ -42,7 +42,8 @@
         "depth": 2,
         "suffix": ".xcarchive"
       },
-      "reason": "Old Xcode archives; the newest one per app (bundle id) and platform stays (owner, 5 Dec 2026)."
+      "reason": "Old Xcode archives; the newest one per app (bundle id) and platform stays (owner, 5 Dec 2026). Their .dSYM bundles move to build/dsyms first.",
+      "preserve_dsyms": true
     },
     {
       "id": "ios-device-support",
@@ -185,7 +186,8 @@
         ],
         "order": "mtime"
       },
-      "reason": "Old archive/export folders our TestFlight scripts create; the newest two stay."
+      "reason": "Old archive/export folders our TestFlight scripts create; the newest two stay. Their .dSYM bundles move to build/dsyms first, so uploaded builds stay symbolicatable.",
+      "preserve_dsyms": true
     },
     {
       "id": "physical-device-builds",
@@ -197,6 +199,17 @@
         "order": "mtime"
       },
       "reason": "Per-commit Debug builds of the cabled device lane (5-7 GB each); the newest two stay for reruns and crash symbolication (incident M9, 5 Dec 2026: 23 GB)."
+    },
+    {
+      "id": "kept-dsyms",
+      "root": "<checkout>/build/dsyms",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 12,
+        "name_regex": "^[A-Za-z0-9._ -]+$",
+        "order": "mtime"
+      },
+      "reason": "Debug symbols of removed release archives (5 Dec 2026: a TestFlight hang report of build 103 could not be symbolicated); the newest 12 release runs stay, at least the last 5 uploads of each platform."
     }
   ],
   "simulator_rules": [
