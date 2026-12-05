@@ -17148,8 +17148,8 @@ features:
       assertions:
         passing: 34
         failing: 0
-        not_run: 18
-        missing: 33
+        not_run: 19
+        missing: 32
         counted: 85
       key_tests: []
       e2e_tests:
@@ -17160,7 +17160,7 @@ features:
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
       - backend/tests/test_project_edit_prefetch.py
-      unit_test_files: 62
+      unit_test_files: 64
     sdk_npm:
       status: not_run
       source: tests
@@ -17687,14 +17687,14 @@ features:
           missing: 0
           counted: 0
       rest_api:
-        status: unverified
-        source: intent
+        status: not_run
+        source: tests
         intent: unverified
         assertions:
           passing: 0
           failing: 0
-          not_run: 0
-          missing: 5
+          not_run: 1
+          missing: 4
           counted: 5
       sdk_npm:
         status: unverified

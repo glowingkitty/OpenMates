@@ -3284,6 +3284,17 @@ async def _fit_orchestrated_output_token_limit(
     return fitted_limit
 
 
+def _is_orchestration_root(request_data: AskSkillRequest) -> bool:
+    """True for the signed-in user's own turn at the top of an orchestration (not a sub-chat)."""
+    return bool(request_data.orchestration_id) and not (
+        getattr(request_data, "is_anonymous", False)
+        or getattr(request_data, "is_sub_chat", False)
+        or getattr(request_data, "is_sub_chat_continuation", False)
+        or getattr(request_data, "parent_id", None)
+        or (getattr(request_data, "sub_chat_depth", 0) or 0) > 0
+    )
+
+
 def _orchestrated_ai_output_token_limit(
     model_id: str,
     orchestration_id: Optional[str],
@@ -7872,6 +7883,11 @@ async def handle_main_processing(
                     request_data.orchestration_id,
                     bool(getattr(request_data, "is_anonymous", False)),
                 )
+                if current_output_token_limit is not None and _is_orchestration_root(request_data):
+                    # A root turn creates its envelope as soon as it may start sub-chats; the small
+                    # child allowance is not its own. It keeps the model's output limit, still fitted
+                    # to the orchestration's credit budget below.
+                    current_output_token_limit = _personal_chat_output_token_limit(current_model_id)
                 requested_reasoning_level = getattr(preprocessing_results, "requested_reasoning_level", None)
                 mercury_deadline = None
                 if current_model_id == MERCURY_MODEL:

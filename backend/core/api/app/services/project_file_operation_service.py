@@ -486,6 +486,15 @@ class ProjectFileOperationService:
     async def get_job(self, *, user_id: str, operation_id: str) -> dict[str, Any]:
         return await self._require_job(_hash(user_id), operation_id)
 
+    async def reoffer_if_unclaimed(self, *, user_id: str, operation_id: str, now: int | None = None) -> bool:
+        """Publish a still-unclaimed, live operation again (its first event may have been lost)."""
+        current = int(time.time()) if now is None else int(now)
+        job = await self.cache.get(self._job_key(_hash(user_id), operation_id))
+        if (not isinstance(job, dict) or job.get("state") != "WAITING_FOR_EXECUTOR"
+                or int(job.get("pause_at") or 0) <= current):
+            return False
+        return await self.publish_available(job)
+
     async def republish_for_chat(self, *, user_id: str, chat_id: str, now: int | None = None) -> int:
         """Republish still-live operations after a capable chat reconnect."""
         jobs = await self.list_available(user_id=user_id, chat_id=chat_id, now=now)

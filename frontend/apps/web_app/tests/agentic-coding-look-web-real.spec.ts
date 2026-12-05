@@ -229,6 +229,11 @@ async function deleteOwnedData(page: Page): Promise<string[]> {
 			await page.getByTestId('project-more-button').click();
 			await page.getByTestId('project-delete-button').click();
 			await deleted.catch(() => failures.push(`project ${ownedProjectId}`));
+		} else {
+			// The Project overview has no delete control: send the same request the header's button sends.
+			const response = await page.request.delete(`${API_BASE_URL}/v1/projects/${encodeURIComponent(ownedProjectId)}`)
+				.catch(() => null);
+			if (!response?.ok()) failures.push(`project ${ownedProjectId}`);
 		}
 	}
 	return failures;
@@ -370,7 +375,9 @@ test.describe(`Agentic coding look in a ${LOCATION} Project (real inference, dev
 		await finalLink.scrollIntoViewIfNeeded();
 		await hold(page, 2_000);
 		await finalLink.click();
-		await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 60_000 });
+		// The reply's Project link opens the Project itself (its overview), not one file.
+		await expect(page.getByTestId('project-workspace-header').or(page.getByTestId('project-overview-panel')).first(),
+			'the final link opens the Project').toBeVisible({ timeout: 60_000 });
 		await hold(page, 3_000);
 		await shot(page, testInfo, 'project-from-final-link');
 		scene('end');
