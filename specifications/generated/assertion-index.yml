@@ -172865,27 +172865,27 @@ assertions:
     supporting_tests:
     - &id21827
       path: backend/tests/test_project_edit_prefetch.py
-      line: 263
+      line: 268
       name: test_exact_replacement_rejects_missing_or_ambiguous_anchors
       surface: rest_api
     - &id21828
       path: backend/tests/test_project_edit_prefetch.py
-      line: 271
+      line: 276
       name: test_exact_replacement_uses_current_hash_and_preserves_no_final_newline
       surface: rest_api
     - &id21829
       path: backend/tests/test_project_edit_prefetch.py
-      line: 282
+      line: 287
       name: test_prefetched_root_file_can_be_edited_when_fence_mode_omits_the_update_tool
       surface: rest_api
     - &id21830
       path: backend/tests/test_project_edit_prefetch.py
-      line: 294
+      line: 299
       name: test_replacement_tool_variant_keeps_the_diff_and_does_not_change_base_schema
       surface: rest_api
     - &id21831
       path: backend/tests/test_project_edit_prefetch.py
-      line: 309
+      line: 314
       name: test_timing_separates_provider_wait_from_processing
       surface: rest_api
     - &id21832
@@ -173020,7 +173020,7 @@ assertions:
       surface: rest_api
     - &id21856
       path: backend/tests/test_project_edit_prefetch.py
-      line: 328
+      line: 333
       name: test_remembered_embed_id_only_starts_the_head_load_early
       surface: rest_api
     - &id21857

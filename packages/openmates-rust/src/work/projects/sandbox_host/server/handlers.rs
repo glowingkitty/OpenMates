@@ -16,6 +16,11 @@ use std::process::Command;
 use std::sync::Mutex;
 use zeroize::Zeroizing;
 
+/// A planned read is only offered when no search policy file shapes the scope.
+fn policy_ids_empty(answer: &Value) -> bool {
+    answer["search_policy_ids"].as_array().is_some_and(Vec::is_empty)
+}
+
 /// Identity and settings the daemon starts with (from `OMSH_*` env).
 pub struct HostConfig {
     /// Bearer token every request must carry.
@@ -456,10 +461,14 @@ impl Host {
                 if args["plan_large_search"] == true {
                     let policy_ids = tree.search_policy_ids(&ids);
                     let (file_ids, scoped) = tree.hydration_ids(ids.clone(), &args["target_path"]);
-                    return Ok(json!({
+                    let mut answer = json!({
                         "embed_ids": file_ids, "scoped": scoped,
                         "search_manifest_ids": ids, "search_policy_ids": policy_ids,
-                    }));
+                    });
+                    if policy_ids_empty(&answer) {
+                        super::planned_read::attach_planned_read(tree, &args, &mut answer);
+                    }
+                    return Ok(answer);
                 }
                 let (ids, scoped) = tree.hydration_ids(ids, &args["target_path"]);
                 Ok(json!({"embed_ids": ids, "scoped": scoped}))

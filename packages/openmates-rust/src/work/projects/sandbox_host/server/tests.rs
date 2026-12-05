@@ -536,3 +536,54 @@ async fn full_flow_never_leaks_key_or_plaintext() {
         );
     }
 }
+
+#[tokio::test]
+async fn planned_read_returns_a_loaded_named_file_in_the_same_request() {
+    let server = start().await;
+    let hello = server.ok("GET", "/v1/hello", json!({})).await;
+    let request = key_request(hello["sandbox_public_key"].as_str().unwrap(), JOB);
+    let grant = seal_project_key_grant(&request, &project_key(), request.expires_at - 600).unwrap();
+    server
+        .ok("POST", "/v1/key", json!({"sealed_grant": grant}))
+        .await;
+    let items = [item("header.txt"), item("unrelated.txt")];
+    let ask = json!({"items": items, "target_path": "header.txt", "plan_large_search": true,
+                     "read_path": "header.txt"});
+
+    // Not loaded yet: the plan asks for heads and carries no read.
+    let first = server.ok("POST", "/v1/file-ids", ask.clone()).await;
+    assert_eq!(first["embed_ids"], json!([embed_id("header.txt")]));
+    assert!(first.get("read").is_none());
+    server
+        .ok(
+            "POST",
+            "/v1/sync-in",
+            json!({"heads": [raw_head("header.txt", "Old heading", 3)], "keep_loaded": true}),
+        )
+        .await;
+
+    // Loaded: one request returns the plan and exactly what /v1/op read_text returns.
+    let planned = server.ok("POST", "/v1/file-ids", ask).await;
+    assert_eq!(planned["embed_ids"], json!([]));
+    assert_eq!(planned["read"]["revisions"], json!([]));
+    let op = server
+        .ok(
+            "POST",
+            "/v1/op",
+            json!({"operation": "read_text", "arguments": {"path": "header.txt"}}),
+        )
+        .await;
+    assert_eq!(planned["read"]["result"], op["result"]);
+    assert_eq!(op["result"]["content"], "Old heading");
+
+    // A missing file is the same refusal result as /v1/op.
+    let missing = server
+        .ok(
+            "POST",
+            "/v1/file-ids",
+            json!({"items": [item("header.txt")], "target_path": "header.txt",
+                   "plan_large_search": true, "read_path": "missing.txt"}),
+        )
+        .await;
+    assert_eq!(missing["read"]["result"]["code"], "file_not_found");
+}

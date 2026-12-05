@@ -160,7 +160,7 @@ def _forget_remembered_embed_ids():
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first,projects.focus.default-owned
 @pytest.mark.anyio
 @pytest.mark.parametrize("change", ["unchanged", "head", "activation", "broad_routing", "policy_dependency",
-                                    "already_loaded", "live_source"])
+                                    "already_loaded", "planned_read", "live_source"])
 async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_checks(monkeypatch, change):
     from backend.apps.ai.processing import project_edit_prefetch as prefetch
     from backend.core.api.app.routes import embeds_api
@@ -191,11 +191,15 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
     plan = {"scoped": True, "embed_ids": ["file"], "search_policy_ids": []}
     if change == "policy_dependency":
         plan["search_policy_ids"] = ["permissions"]
-    if change == "already_loaded":
+    if change in {"already_loaded", "planned_read"}:
         plan["embed_ids"] = []
     response = {"result": {"path": "index.html", "content": "old", "embed_id": "file",
                           "expected_base": "e" * 64, "truncated": False, "revision": 2}}
-    call = AsyncMock(side_effect=[plan, response] if change == "already_loaded" else [plan, {"failed": []}, response])
+    if change == "planned_read":
+        # A current daemon returns the read with the plan: one VM round trip.
+        plan["read"] = {**response, "revisions": []}
+    sides = {"already_loaded": [plan, response], "planned_read": [plan]}
+    call = AsyncMock(side_effect=sides.get(change, [plan, {"failed": []}, response]))
     service = SimpleNamespace(cache=object(), directus=SimpleNamespace(project=project_api),
                               warm_only_client=AsyncMock(return_value=SimpleNamespace(call=call)))
     monkeypatch.setattr(prefetch, "ProjectSandboxService", lambda *_args, **_kwargs: service)
@@ -216,7 +220,8 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
         load.assert_not_awaited()
         return
     assert staged is not None
-    expected_paths = ["/v1/file-ids", "/v1/op"] if change == "already_loaded" else ["/v1/file-ids", "/v1/sync-in", "/v1/op"]
+    expected_paths = {"already_loaded": ["/v1/file-ids", "/v1/op"], "planned_read": ["/v1/file-ids"]}.get(
+        change, ["/v1/file-ids", "/v1/sync-in", "/v1/op"])
     assert [entry.args[0] for entry in call.await_args_list] == expected_paths
     if change == "head":
         load.return_value = {"embed": {**head["embed"], "version_number": 3}}
@@ -236,7 +241,7 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
     )
     assert result is not None
     assert request._project_warm_read is None
-    if change in {"unchanged", "already_loaded"}:
+    if change in {"unchanged", "already_loaded", "planned_read"}:
         ordinary.assert_not_awaited()
         assert result.content == "old"
         arguments = {"path": result.path, "expected_base": result.expected_base}

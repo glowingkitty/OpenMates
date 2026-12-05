@@ -251,7 +251,8 @@ async def prepare_warm_named_read(
             early_heads = asyncio.ensure_future(_warm_read_heads(request, service, project_id, (remembered,)))
             early_heads.add_done_callback(lambda done: done.cancelled() or done.exception())
         plan = await client.call(
-            "/v1/file-ids", {"items": items, "target_path": path, "plan_large_search": True}, timeout=3,
+            "/v1/file-ids",
+            {"items": items, "target_path": path, "plan_large_search": True, "read_path": path}, timeout=3,
         )
         # The daemon resolves encrypted paths and reports policy dependencies.
         # Leave Projects with policy files or ambiguous paths to the normal job.
@@ -267,7 +268,11 @@ async def prepare_warm_named_read(
             synced = await client.call("/v1/sync-in", {"heads": heads, "keep_loaded": True}, timeout=4)
             if synced.get("failed"):
                 return None
-        answer = await client.call("/v1/op", {"operation": "read_text", "arguments": {"path": path}}, timeout=3)
+        # A daemon that already holds the file returns the read with the plan
+        # (one round trip); otherwise, or from an older template, read now.
+        answer = plan.get("read") if not pending else None
+        if not isinstance(answer, dict):
+            answer = await client.call("/v1/op", {"operation": "read_text", "arguments": {"path": path}}, timeout=3)
         result = answer.get("result")
         read = _named_read_result({**result, "status": result.get("status", "completed")}, path) if isinstance(result, dict) else None
         binding = _warm_binding(focus)
