@@ -218,6 +218,8 @@ from .handlers.websocket_handlers.chat_model_preference_handler import handle_ch
 from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane
 
 logger = logging.getLogger(__name__)
+# Frames that hold the serial receive loop at least this long are logged.
+SLOW_FRAME_LOG_MS = 150.0
 _workflow_metadata_warmup_tasks: set[asyncio.Task] = set()
 
 
@@ -3803,8 +3805,16 @@ async def websocket_endpoint(
             await websocket.close(code=status.WS_1011_INTERNAL_ERROR, reason="Internal server error")
 
     metadata_lane = BackgroundMetadataLane(close_after_metadata_failure)
+    # The previous frame's type and start, so a frame that held this serial
+    # receive loop is visible in the logs (send preparation queues behind it).
+    previous_frame: tuple[str | None, float] | None = None
     try:
         while True:
+            if previous_frame is not None:
+                held_ms = (time.perf_counter() - previous_frame[1]) * 1000
+                if held_ms >= SLOW_FRAME_LOG_MS:
+                    logger.info("Socket frame held receive loop type=%s ms=%.1f", previous_frame[0], held_ms)
+                previous_frame = None
             if active_context_lane is None:
                 data = await receive_json_or_disconnect(websocket)
             else:
@@ -3834,6 +3844,7 @@ async def websocket_endpoint(
 
             message_type = data.get("type")
             payload = data.get("payload", {})
+            previous_frame = (message_type if isinstance(message_type, str) else None, frame_received_at)
             await metadata_lane.before(message_type)
             if message_type == "update_post_processing_metadata":
                 # Off the receive loop so this socket's next send preparation

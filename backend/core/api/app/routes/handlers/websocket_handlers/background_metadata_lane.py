@@ -27,13 +27,18 @@ logger = logging.getLogger(__name__)
 # the previous turn's post-processing result and a recovered metadata job.
 LANE_FRAMES = frozenset({"update_post_processing_metadata", "metadata_job_persist"})
 # Read-only (or independent per-user preference) frames that never touch chat
-# versions or chat metadata. The warmups only fill read caches.
+# versions or chat metadata. The warmups only fill read caches. The lifecycle
+# and active-chat frames change presence, foreground state and the last-opened
+# chat; holding them also held the privacy snapshot queued behind them on the
+# socket (1.7 s before a warm Project edit, TASK-4218).
 FRAMES_THAT_MAY_PASS = frozenset({
     "personal_send_context_snapshot",
     "get_chat_model_preference",
     "update_chat_model_preference",
     "chat_metadata_warmup",
     "workflow_metadata_warmup",
+    "native_client_lifecycle",
+    "set_active_chat",
 })
 
 

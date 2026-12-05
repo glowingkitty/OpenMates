@@ -81,7 +81,9 @@ async def test_cache_warmups_pass_and_metadata_job_writes_join_the_lane():
         FRAMES_THAT_MAY_PASS, LANE_FRAMES,
     )
 
-    assert {"chat_metadata_warmup", "workflow_metadata_warmup"} <= FRAMES_THAT_MAY_PASS
+    assert {"chat_metadata_warmup", "workflow_metadata_warmup",
+            "native_client_lifecycle", "set_active_chat"} <= FRAMES_THAT_MAY_PASS
+    assert not {"chat_turn_admit", "chat_turn_context_ready", "encrypted_chat_metadata"} & FRAMES_THAT_MAY_PASS
     assert "metadata_job_persist" in LANE_FRAMES
     release = asyncio.Event()
     order: list[str] = []
@@ -94,6 +96,8 @@ async def test_cache_warmups_pass_and_metadata_job_writes_join_the_lane():
     lane = BackgroundMetadataLane(_never_fails)
     lane.submit(lambda: write("post_processing"))
     await asyncio.wait_for(lane.before("chat_metadata_warmup"), timeout=0.1)
+    await asyncio.wait_for(lane.before("native_client_lifecycle"), timeout=0.1)
+    await asyncio.wait_for(lane.before("set_active_chat"), timeout=0.1)
     await asyncio.wait_for(lane.before("metadata_job_persist"), timeout=0.1)
     lane.submit(lambda: write("metadata_job"))
     claim = asyncio.ensure_future(lane.before("metadata_job_claim"))
