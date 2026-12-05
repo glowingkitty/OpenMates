@@ -216,6 +216,7 @@ from .handlers.websocket_handlers.chat_compression_checkpoint_handler import (
 )
 from .handlers.websocket_handlers.chat_model_preference_handler import handle_chat_model_preference
 from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane
+from .handlers.websocket_handlers.chat_model_preference_lane import ChatModelPreferenceLane
 
 logger = logging.getLogger(__name__)
 # Frames that hold the serial receive loop at least this long are logged.
@@ -3805,6 +3806,8 @@ async def websocket_endpoint(
             await websocket.close(code=status.WS_1011_INTERNAL_ERROR, reason="Internal server error")
 
     metadata_lane = BackgroundMetadataLane(close_after_metadata_failure)
+    # Encrypted model preference get/update run off the receive loop, in order.
+    preference_lane = ChatModelPreferenceLane()
     # The previous frame's type and start, so a frame that held this serial
     # receive loop is visible in the logs (send preparation queues behind it).
     previous_frame: tuple[str | None, float] | None = None
@@ -3850,7 +3853,7 @@ async def websocket_endpoint(
                 # Off the receive loop so this socket's next send preparation
                 # never queues behind the previous turn's durable write.
                 lane_payload = payload
-                metadata_lane.submit(lambda: handle_post_processing_metadata(
+                metadata_lane.submit(lambda lane_payload=lane_payload: handle_post_processing_metadata(
                     websocket=websocket,
                     manager=manager,
                     cache_service=cache_service,
@@ -4112,7 +4115,7 @@ async def websocket_endpoint(
                     # A durable chat metadata write: on the lane, after the
                     # post-processing write before it, without holding reads.
                     persist_payload = payload
-                    metadata_lane.submit(lambda: handle_metadata_recovery(
+                    metadata_lane.submit(lambda persist_payload=persist_payload: handle_metadata_recovery(
                         manager=manager, cache_service=cache_service, directus_service=directus_service,
                         user_id=user_id, user_id_hash=user_id_hash,
                         device_fingerprint_hash=device_fingerprint_hash, payload=persist_payload,
@@ -5076,8 +5079,13 @@ async def websocket_endpoint(
                     user_otel_attrs=user_otel_attrs,
                 )
 
-            elif message_type == "get_chat_model_preference":
-                await handle_chat_model_preference(
+            elif message_type in {"get_chat_model_preference", "update_chat_model_preference"}:
+                # Off the receive loop (about a second of scope check and write)
+                # so the send's privacy snapshot and admission do not queue
+                # behind a model chosen just before sending.
+                preference_payload = payload
+                preference_operation = "get" if message_type == "get_chat_model_preference" else "update"
+                preference_lane.submit(lambda preference_payload=preference_payload, preference_operation=preference_operation: handle_chat_model_preference(
                     websocket=websocket,
                     manager=manager,
                     cache_service=cache_service,
@@ -5085,24 +5093,10 @@ async def websocket_endpoint(
                     encryption_service=encryption_service,
                     user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
-                    operation="get",
+                    payload=preference_payload,
+                    operation=preference_operation,
                     user_otel_attrs=user_otel_attrs,
-                )
-
-            elif message_type == "update_chat_model_preference":
-                await handle_chat_model_preference(
-                    websocket=websocket,
-                    manager=manager,
-                    cache_service=cache_service,
-                    directus_service=directus_service,
-                    encryption_service=encryption_service,
-                    user_id=user_id,
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
-                    operation="update",
-                    user_otel_attrs=user_otel_attrs,
-                )
+                ))
 
             elif message_type == "encrypted_suggested_followup_message":
                 await handle_suggested_followup_metadata(
