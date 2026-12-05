@@ -94,7 +94,8 @@ async def _closed_edit_focus(
     """Return optional fresh metadata advice for an authenticated named edit."""
     from backend.apps.ai.processing.project_edit_prefetch import closed_project_edit_path, named_edit_path
     from backend.core.api.app.services.personal_send_context_snapshot import (
-        personal_focus_inventory_revision, read_personal_focus_inventory, safe_project_focus_projection,
+        personal_focus_inventory_part_digests, personal_focus_inventory_revision,
+        read_personal_focus_inventory, safe_project_focus_projection,
     )
 
     if not isinstance(content, str) or not named_edit_path(content):
@@ -125,8 +126,14 @@ async def _closed_edit_focus(
         except (TimeoutError, httpx.HTTPError, HTTPException, RuntimeError) as error:
             logger.info("Saved Project inventory advice unavailable (%s)", type(error).__name__)
             return advice
-        if inventory is not None and personal_focus_inventory_revision(user_id, chat_id, projection, inventory) == inventory_revision:
-            advice.update(active=True, inventory_revision=inventory_revision)
+        if inventory is not None:
+            revision = personal_focus_inventory_revision(user_id, chat_id, projection, inventory)
+            if revision == inventory_revision:
+                advice.update(active=True, inventory_revision=inventory_revision)
+            else:
+                logger.info("Personal inventory admission mismatch offered=%s current=%s parts=%s",
+                            str(inventory_revision)[:8], revision[:8],
+                            personal_focus_inventory_part_digests(projection, inventory))
     return advice
 
 

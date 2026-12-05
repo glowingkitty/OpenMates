@@ -82,6 +82,27 @@ def personal_focus_inventory_revision(
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
+def personal_focus_inventory_part_digests(focus: dict[str, Any], inventory: dict[str, Any]) -> str:
+    """Short digests of each revision input, so a log shows which part moved between reads.
+
+    Digests of ciphertext and metadata only; they reveal nothing the revision does not.
+    """
+    project = {key: value for key, value in inventory["project"].items()
+               if key not in {"last_opened_at", "key_wrappers"}}
+    parts = {
+        "focus": focus,
+        "project": project,
+        "wrappers": inventory["project"].get("key_wrappers"),
+        "folders": inventory.get("folders"),
+        "items": inventory.get("items"),
+        "settings": inventory.get("settings"),
+    }
+    return " ".join(
+        f"{name}={hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()[:8]}"
+        for name, value in parts.items()
+    )
+
+
 def serialize_project_settings(settings: dict[str, Any] | None) -> dict[str, Any]:
     """Publish the client-facing encrypted settings and policy fields."""
     if not settings:

@@ -41,6 +41,7 @@ from backend.core.api.app.services.project_write_authorization_service import (
 from backend.core.api.app.services.personal_send_context_snapshot import (
     fresh_personal_project_candidates,
     personal_focus_inventory_revision,
+    personal_focus_inventory_part_digests,
     read_personal_focus_inventory,
     safe_project_focus_projection,
     serialize_project_settings,
@@ -1639,6 +1640,9 @@ async def get_current_project_focus(
     if inventory is None:
         return {"focus": focus}
     revision = personal_focus_inventory_revision(user_id, chat_id, focus, inventory)
+    logger.info("Personal inventory read mode=%s revision=%s parts=%s",
+                "verify" if inventory_revision else "prepare", revision[:8],
+                personal_focus_inventory_part_digests(focus, inventory))
     if inventory_revision:
         return {"focus": focus, "inventory_revision": revision} if inventory_revision == revision else {"focus": focus}
     inventory["project"]["mutation_permissions"] = _project_mutation_permissions(None)

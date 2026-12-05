@@ -307,6 +307,8 @@ class ProjectMethods:
         params = {
             "filter[hashed_project_id][_eq]": hash_id(project_id),
             "fields": PROJECT_KEY_WRAPPER_FIELDS,
+            # A stable order keeps the send inventory revision equal across reads.
+            "sort": "created_at,id",
             "limit": 50,
         }
         params.update(_owner_params(user_id, team_id))
