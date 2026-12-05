@@ -36,6 +36,10 @@ REAL_INFERENCE_HOSTS: frozenset[str] = frozenset({
 # hosts of the Project sandboxes it creates with its own key: exactly
 # "<port>-<sandbox id>.e2b.app", never another e2b.app name.
 E2B_SANDBOX_HOST = re.compile(r"[0-9]{2,5}-[a-z0-9]{8,40}\.e2b\.app")
+# The SDK reaches each sandbox's envd (commands, files) through this one shared
+# host, which routes by a sandbox-id header; only the per-sandbox daemon port
+# uses the name above.
+E2B_ENVD_HOST = "sandbox.e2b.app"
 CODEX_REAL_INFERENCE_HOSTS: frozenset[str] = frozenset({
     "api.inceptionlabs.ai",
     "api.typesafe.ai",
@@ -66,7 +70,8 @@ def public_provider_target(line: bytes, allowed: frozenset[str] | None = None) -
     if len(parts) != 3 or parts[0] != "CONNECT" or parts[2] != "HTTP/1.1":
         raise ValueError("Only HTTPS CONNECT is supported")
     host, separator, port = parts[1].rpartition(":")
-    sandbox_host = "api.e2b.app" in allowed and E2B_SANDBOX_HOST.fullmatch(host) is not None
+    sandbox_host = "api.e2b.app" in allowed and (
+        host == E2B_ENVD_HOST or E2B_SANDBOX_HOST.fullmatch(host) is not None)
     if separator != ":" or port != "443" or (host not in allowed and not sandbox_host):
         raise ValueError("Provider destination is not approved")
     return host
