@@ -33,6 +33,23 @@ describe("groupProjectFileEmbeds", () => {
 
   // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
 
+  it("lists a file created and then edited in the same reply once, as new, with its latest embed", () => {
+    const doc = docOf(6);
+    const edit: TipTapNode = {
+      type: "embed",
+      attrs: { ...file(0).attrs, id: "e0-edit", contentRef: "embed:e0-edit", project_change: "changed" },
+    };
+    doc.content.splice(doc.content.length - 1, 0, { type: "paragraph", content: [edit] });
+    const grouped = groupProjectFileEmbeds(doc);
+    const group = grouped.content!.flatMap((node) => node.content ?? []).find((node) => node.attrs?.type === "project-files-group");
+    const items = group?.attrs?.groupedItems as { project_path: string; project_change: string; contentRef: string }[];
+    expect(items).toHaveLength(6);
+    expect(items.filter((item) => item.project_path === "src/f0.ts")).toEqual([
+      expect.objectContaining({ project_change: "new", contentRef: "embed:e0-edit" }),
+    ]);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
   it("leaves five or fewer files untouched", () => {
     const doc = docOf(5);
     expect(groupProjectFileEmbeds(doc)).toBe(doc);

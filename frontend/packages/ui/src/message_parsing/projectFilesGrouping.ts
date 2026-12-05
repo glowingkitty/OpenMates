@@ -60,13 +60,27 @@ function rewrite(
   return result;
 }
 
+/**
+ * One entry per Project path, in first-seen order. A reply that creates a file and edits it later
+ * lists it once: the latest embed (its final content) with the first change ("new" stays "new").
+ */
+function filesOnce(items: EmbedNodeAttributes[]): EmbedNodeAttributes[] {
+  const byPath = new Map<string, EmbedNodeAttributes>();
+  for (const item of items) {
+    const path = item.project_path as string;
+    const first = byPath.get(path);
+    byPath.set(path, first ? { ...item, project_change: first.project_change } : item);
+  }
+  return [...byPath.values()];
+}
+
 /** Replace all Project-file code embeds by one group node at the position of the first. */
 export function groupProjectFileEmbeds(doc: TipTapDoc): TipTapDoc {
   if (!doc?.content) return doc;
   const found: TipTapNode[] = [];
   doc.content.forEach((node) => collect(node, found));
-  if (!shouldGroupProjectFiles(found.length)) return doc;
-  const items = found.map((node) => node.attrs as EmbedNodeAttributes);
+  const items = filesOnce(found.map((node) => node.attrs as EmbedNodeAttributes));
+  if (!shouldGroupProjectFiles(items.length)) return doc;
   const group: TipTapNode = {
     type: "embed",
     attrs: {

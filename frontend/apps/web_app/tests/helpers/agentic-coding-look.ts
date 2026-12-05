@@ -123,9 +123,28 @@ export class LookRun {
 			if (count >= 2 && await busy.count() > 0) {
 				// One atomic read: above 5 files the cards move into the folder card mid-stream, and
 				// boundingBox() of a card that has gone waits forever (cloud proof 5 Dec hung 10 min).
-				const tops = await cards.evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().y));
-				if (tops.length >= 2 && Math.max(...tops) - Math.min(...tops) > ROW_TOLERANCE_PX) {
-					observed.rowViolations.push(`y positions ${tops.map(Math.round).join(',')}`);
+				// Cards of one run of fences share a row. Fences the reply wrote in separate steps, with
+				// its own words between them, are separate rows by design; only cards with no text
+				// between them must sit side by side.
+				const rows = await cards.evaluateAll((elements) => elements.map((element, index) => {
+					const previous = elements[index - 1];
+					let textBetween = '';
+					if (previous) {
+						const range = document.createRange();
+						range.setStartAfter(previous);
+						range.setEndBefore(element);
+						const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+						for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+							if (!range.intersectsNode(node) || node.parentElement?.closest('.group-header')) continue;
+							textBetween += node.textContent ?? '';
+						}
+					}
+					return { y: element.getBoundingClientRect().y, adjacent: Boolean(previous) && textBetween.trim() === '' };
+				}));
+				for (let i = 1; i < rows.length; i += 1) {
+					if (rows[i].adjacent && Math.abs(rows[i].y - rows[i - 1].y) > ROW_TOLERANCE_PX) {
+						observed.rowViolations.push(`cards ${i} and ${i + 1} with nothing between at y ${rows.map((row) => Math.round(row.y)).join(',')}`);
+					}
 				}
 				if (!shotTaken && onFirstCards) { shotTaken = true; await onFirstCards(); }
 			}
