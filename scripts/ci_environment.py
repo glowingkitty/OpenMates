@@ -353,7 +353,8 @@ PROVIDER_KEY_ALIASES = frozenset(
 )
 REAL_INFERENCE_SPEC_PREFIX = "real-inference-"
 REAL_INFERENCE_AI_QUEUES = "app_ai,app_ai_routing"
-REAL_INFERENCE_IMAGE_QUEUES = "app_images"
+# Image skills and Code Run sandbox jobs: both are awaited by a paused AI turn.
+REAL_INFERENCE_IMAGE_QUEUES = "app_images,app_code"
 STACK_START_RETRY_DELAYS = (5, 15)
 
 
@@ -1935,8 +1936,9 @@ def compose_profile(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
                 )
         elif not codex_real_inference:
-            # Image skills run on a separate queue so the AI worker can wait
-            # for their same-turn outcome. Terminal text tests do not use it.
+            # Image skills and Code Run jobs (a Project turn's test run) run on
+            # a separate worker so the AI worker can wait for their same-turn
+            # outcome. Terminal text tests do not use it.
             images_worker = deepcopy(ai_worker)
             images_worker["environment"]["CELERY_QUEUES"] = REAL_INFERENCE_IMAGE_QUEUES
             images_worker["command"] = [

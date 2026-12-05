@@ -80,8 +80,9 @@ def test_the_internal_workflow_runtime_runs_with_real_inference() -> None:
 def test_image_skills_get_their_own_keyed_worker() -> None:
     services = compose_profile("a" * 40, real_inference=True)["services"]
     images = services["images-worker"]
-    assert images["environment"]["CELERY_QUEUES"] == "app_images"
-    assert any("--queues=app_images" in part for part in images["command"])
+    # A Project turn pauses for its Code Run test job; nothing else consumes app_code.
+    assert images["environment"]["CELERY_QUEUES"] == "app_images,app_code"
+    assert any("--queues=app_images,app_code" in part for part in images["command"])
     assert images["environment"]["HTTPS_PROXY"] == "http://runner-gateway:3128"
     assert images["environment"]["OPENMATES_CI_REAL_INFERENCE"] == "1"
     assert "app_images" not in services["ai-worker"]["environment"]["CELERY_QUEUES"]
