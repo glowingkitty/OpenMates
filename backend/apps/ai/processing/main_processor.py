@@ -5116,8 +5116,15 @@ async def handle_main_processing(
     from backend.apps.ai.processing import warm_edit_safety as _warm_edit_safety
 
     _warm_setup_timer = _WarmSetupTimer(log_prefix) if _warm_edit_safety.has_gate(request_data) else None
-    orchestration_skills, orchestration_instruction = await orchestration_skill_additions(
-        cache_service=cache_service, encryption_service=encryption_service, request_data=request_data,
+    # Independent reads: spawned chats and this turn's cross-chat write refusal.
+    (orchestration_skills, orchestration_instruction), (blocked_write_skills, blocked_write_note) = (
+        await asyncio.gather(
+            orchestration_skill_additions(
+                cache_service=cache_service, encryption_service=encryption_service,
+                request_data=request_data, directus_service=directus_service,
+            ),
+            orchestration_blocked_skills(cache_service=cache_service, request_data=request_data),
+        )
     )
     if orchestration_skills:
         preselected_skills = (preselected_skills or set()) | orchestration_skills
@@ -5125,9 +5132,6 @@ async def handle_main_processing(
             selected_app_ids.add("openmates")
     if orchestration_instruction:
         prompt_parts.append(orchestration_instruction)
-    blocked_write_skills, blocked_write_note = await orchestration_blocked_skills(
-        cache_service=cache_service, request_data=request_data,
-    )
     if blocked_write_skills and preselected_skills:
         preselected_skills = preselected_skills - blocked_write_skills
     if blocked_write_note and (orchestration_skills or orchestration_instruction):
