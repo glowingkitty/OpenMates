@@ -155,6 +155,9 @@ export class LookRun {
 	 */
 	async editWithoutNamingProject(apiUrl: string, projectId: string, projectName: string): Promise<void> {
 		const { page } = this;
+		// A fresh chat starts from the app, not from inside the Project page (which has no composer).
+		await page.goto('/', { waitUntil: 'domcontentloaded' });
+		await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 60_000 });
 		await startNewChat(page);
 		expect(PROMPT_EDIT, 'the edit request does not name the Project').not.toContain(projectName);
 		await this.sendHaiku(PROMPT_EDIT);

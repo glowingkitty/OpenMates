@@ -192,7 +192,10 @@ INLINE_IMAGE_OMITTED_TEXT = (
 
 
 def _is_inline_image_block(value: Any) -> bool:
-    if not isinstance(value, dict) or value.get("type") not in {"image_url", "input_image"}:
+    # Tool schemas in the native state carry JSON-schema "type" lists (["string", "null"]).
+    if not isinstance(value, dict) or not isinstance(value.get("type"), str):
+        return False
+    if value["type"] not in {"image_url", "input_image"}:
         return False
     image = value.get("image_url")
     url = image.get("url") if isinstance(image, dict) else image

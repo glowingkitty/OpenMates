@@ -278,6 +278,24 @@ async def test_restored_generated_child_is_trusted_at_final_answer_boundary(monk
 
 
 # contract-test: supporting surface=rest_api assertions=app-skills.assistant.bounded-private-failure
+def test_tool_schema_type_lists_do_not_stop_a_project_turn_from_pausing():
+    """A Project turn's code-run schema has JSON-schema type lists; pausing it must still pack."""
+    tools = [{"type": "function", "function": {"name": "code-run", "parameters": {
+        "type": "object", "properties": {"cwd": {"type": ["string", "null"]},
+                                         "argv": {"type": "array", "items": {"type": "string"}}}}}}]
+    request = {"message_history": [{"role": "user", "content": "Write the app"}]}
+    checkpoint = {"native_state": {"tools": tools},
+                  "current_message_history": [{"role": "user", "content": [
+                      {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}]}
+    barrier.preflight_private_checkpoint_capacity(request, checkpoint["current_message_history"],
+                                                  checkpoint["native_state"], 1, [])
+    restored_request, restored = barrier.unpack_private_checkpoint(barrier.pack_private_checkpoint(request, checkpoint))
+    assert restored_request == request
+    assert restored["native_state"] == {"tools": tools}
+    assert restored["current_message_history"][0]["content"][0] == {"type": "text", "text": barrier.INLINE_IMAGE_OMITTED_TEXT}
+
+
+# contract-test: supporting surface=rest_api assertions=app-skills.assistant.bounded-private-failure
 def test_private_checkpoint_round_trips_one_bounded_json_copy():
     request = {"message_history": [{"role": "user", "content": "private " * 2000}],
                "selected_mate_id": "mate-a"}
