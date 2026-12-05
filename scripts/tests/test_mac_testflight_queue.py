@@ -397,3 +397,24 @@ def test_maintenance_admitted_only_for_the_queue_worker(monkeypatch):
         guard.require_safe_operation("mac-maintenance")
     monkeypatch.setenv(q.WORKER_ENV, "1")
     guard.require_safe_operation("mac-maintenance")
+
+
+def test_a_worker_that_died_does_not_block_the_queue_forever():
+    """5 Dec 2026: maintenance a55e2113 stayed running without a worker and held every build."""
+    add("openmates", "b" * 40)  # a build waiting behind the maintenance
+    maintenance = q.enqueue_maintenance("scheduled")
+    assert q.pick_next(lambda *a: None)["id"] == maintenance["id"]  # then the worker dies
+    assert q.pick_next(lambda *a: None) is None  # everything waits behind the orphan
+    told = []
+    assert q.recover_orphans(lambda *a: told.append(a)) == [maintenance["id"]]
+    assert told == []  # a maintenance is simply requeued
+    assert q.pick_next(lambda *a: None)["id"] == maintenance["id"]
+
+
+def test_an_interrupted_build_fails_and_its_chat_is_told_instead_of_a_silent_rerun():
+    build = add("openmates", "c" * 40, "chat-x")
+    assert q.pick_next(lambda *a: None)["id"] == build["id"]
+    told = []
+    q.recover_orphans(lambda *a: told.append(a))
+    assert {e["id"]: e["status"] for e in q._load()}[build["id"]] == "failed"
+    assert told[0][0] == "chat-x" and "interrupted" in told[0][2]

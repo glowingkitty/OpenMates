@@ -456,11 +456,37 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
     return 0
 
 
+def recover_orphans(notify: Notify = notify_chat) -> list[str]:
+    """Entries left "running" by a worker that died; called only while holding worker.lock.
+
+    5 Dec 2026: maintenance a55e2113 stayed "running" after its worker vanished (no log, no
+    process), and pick_next then held every waiting build behind it indefinitely. A maintenance is
+    requeued; a build or device job is marked failed and its chat told, never rerun on its own."""
+    recovered = []
+    with _locked("queue.lock"):
+        entries = _load()
+        for e in entries:
+            if e["status"] != "running":
+                continue
+            if e["app"] == MAINTENANCE_APP:
+                e["status"] = "waiting"
+            else:
+                e["status"] = "failed"
+                e["error"] = "the queue worker stopped while this ran"
+                notify(e["chat"], e["key"], f"Mac TestFlight request {e['id']} ({e['app']} {e['commit'][:10]}) "
+                       "was interrupted: the queue worker stopped while it ran. Check its log and enqueue it again.")
+            recovered.append(e["id"])
+        if recovered:
+            _save(entries)
+    return recovered
+
+
 def work(runner: Callable[..., int] | None = None, notify: Notify = notify_chat) -> int:
     """Process the queue until it is empty; only one worker runs at a time."""
     with _locked("worker.lock", blocking=False) as acquired:
         if not acquired:
             return 0
+        recover_orphans(notify)  # holding worker.lock: any "running" entry lost its worker
         done = 0
         while (entry := pick_next(notify)) is not None:
             finish(entry["id"], run_entry(entry, runner), notify)
