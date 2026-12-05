@@ -23,9 +23,11 @@ else:
 XCRUN = "/usr/bin/xcrun"
 BUNDLE = "org.openmates.app"
 ACTIONS = {"status", "install", "launch", "test", "test-without-building", "screenshot", "logs", "crash-logs",
-           "import-app-diagnostics", "profile", "build-report"}
+           "import-app-diagnostics", "profile", "build-report", "symbolicate"}
 TEST_ACTIONS = {"test", "test-without-building"}
 TEST_SELECTOR = re.compile(r"OpenMates(?:UI)?Tests/[A-Za-z0-9_]+/test[A-Za-z0-9_]+")
+# Binary UUID from a hang or crash report plus up to 80 image offsets.
+SYMBOLICATE_SELECTOR = re.compile(r"([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}):(\d{1,10}(?:,\d{1,10}){0,79})")
 # Hang reports carry spindumps and often exceed 2 MB; a cable pull must return
 # all recent OpenMates reports so they can be grouped by top frames.
 MAX_DIAGNOSTIC_BYTES = 12 * 1024 * 1024
@@ -50,6 +52,8 @@ def validate_request(request: dict) -> dict:
         valid = TEST_SELECTOR.fullmatch(selector)
     elif request["action"] == "build-report":
         valid = re.fullmatch(r"[a-f0-9]{8}", selector)
+    elif request["action"] == "symbolicate":
+        valid = SYMBOLICATE_SELECTOR.fullmatch(selector)
     else:
         valid = not selector
     if not valid:
@@ -207,11 +211,54 @@ def export_app_diagnostics(reports: Path, *, airdrop: bool = False) -> None:
     print(json.dumps(evidence), flush=True)
 
 
+def symbol_candidates(root: Path, lane: Path) -> list[Path]:
+    """Mach-O files whose symbols this Mac kept: device-lane Debug builds and archive dSYMs."""
+    found = list(lane.glob("*/DerivedData/Build/Products/Debug-iphoneos/OpenMates.app/OpenMates.debug.dylib"))
+    found += list(lane.glob("*/DerivedData/Build/Products/Debug-iphoneos/OpenMates.app/OpenMates"))
+    for base in (Path.home() / "Library/Developer/Xcode/Archives", root / "build"):
+        if base.is_dir():
+            found += list(base.glob("**/OpenMates.app.dSYM/Contents/Resources/DWARF/*"))
+    return [path for path in found if path.is_file() and not path.is_symlink()]
+
+
+def text_vmaddr(binary: Path, env: dict) -> int:
+    listing = subprocess.run([XCRUN, "otool", "-l", str(binary)], capture_output=True, text=True,
+                             env=env, timeout=120, check=True).stdout
+    segment = re.search(r"segname __TEXT\s+vmaddr (0x[0-9a-f]+)", listing)
+    return int(segment.group(1), 16) if segment else 0
+
+
+def symbolicate(root: Path, lane: Path, selector: str) -> None:
+    """Resolve report offsets against the kept build whose Mach-O UUID matches (read-only)."""
+    uuid, offsets = SYMBOLICATE_SELECTOR.fullmatch(selector).groups()
+    env = {**os.environ, "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"}
+    for binary in symbol_candidates(root, lane):
+        uuids = subprocess.run([XCRUN, "dwarfdump", "--uuid", str(binary)], capture_output=True, text=True,
+                               env=env, timeout=120, check=False).stdout.upper()
+        if uuid not in uuids:
+            continue
+        base = text_vmaddr(binary, env)
+        values = [int(value) for value in offsets.split(",")]
+        names = subprocess.run([XCRUN, "atos", "-o", str(binary), "-arch", "arm64", "-l", hex(base),
+                                *[hex(base + value) for value in values]],
+                               capture_output=True, text=True, env=env, timeout=300, check=True).stdout.splitlines()
+        for value, name in zip(values, names):
+            print(json.dumps({"symbol_offset": value, "symbol": name[:400]}), flush=True)
+        print(json.dumps({"symbolicated": len(values), "binary_kind": binary.parent.name if binary.suffix else "dsym"}),
+              flush=True)
+        return
+    print(json.dumps({"symbolicated": 0, "reason": "no kept build matches the UUID",
+                      "candidates_checked": len(symbol_candidates(root, lane))}), flush=True)
+
+
 def run(root: Path, request: dict) -> None:
     parent = make_directory(root, root / "build")
     lane = make_directory(root, parent / "physical-device")
     if request["action"] == "build-report":
         build_report(lane, request["selector"])
+        return
+    if request["action"] == "symbolicate":
+        symbolicate(root, lane, request["selector"])
         return
     if request["action"] == "import-app-diagnostics":
         export_app_diagnostics(policy.canonical_directory(Path.home() / "Downloads"), airdrop=True)

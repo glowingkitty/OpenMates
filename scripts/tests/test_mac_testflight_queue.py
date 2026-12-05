@@ -155,6 +155,41 @@ def test_cable_diagnostic_pull_keeps_large_hang_reports_and_lists_inventory(tmp_
     }
 
 
+def test_symbolicate_accepts_only_a_uuid_and_offsets():
+    base = {"repo": "/r", "commit": "a" * 40, "action": "symbolicate", "device": "ipad", "job": "1234abcd"}
+    uuid = "F9086DD7-B1E2-382E-AEBB-6116EBE26CEE"
+    assert physical.validate_request({**base, "selector": f"{uuid}:39814160,14027748"})
+    for bad in ("", uuid, f"{uuid}:12;rm", f"{uuid.lower()}:1", f"{uuid}:" + ",".join(["1"] * 81)):
+        with pytest.raises(ValueError):
+            physical.validate_request({**base, "selector": bad})
+
+
+def test_symbolicate_resolves_offsets_only_against_the_matching_build(tmp_path, monkeypatch, capsys):
+    other, match = tmp_path / "other.dylib", tmp_path / "OpenMates.debug.dylib"
+    other.write_text("x")
+    match.write_text("x")
+    calls = []
+
+    def fake_run(argv, **_):
+        calls.append(argv[1])
+        if argv[1] == "dwarfdump":
+            uuid = "F9086DD7-B1E2-382E-AEBB-6116EBE26CEE" if argv[-1] == str(match) else "00000000-0000-0000-0000-000000000000"
+            return subprocess.CompletedProcess(argv, 0, stdout=f"UUID: {uuid} (arm64) {argv[-1]}\n")
+        if argv[1] == "otool":
+            return subprocess.CompletedProcess(argv, 0, stdout="segname __TEXT\n   vmaddr 0x0000000000000000\n")
+        assert argv[1] == "atos" and argv[-2:] == ["0x25f8410", "0xd60be4"]
+        return subprocess.CompletedProcess(argv, 0, stdout="OfflineStore.persistChats(_:)\nChatListRow.body.getter\n")
+
+    monkeypatch.setattr(physical, "symbol_candidates", lambda *_: [other, match])
+    monkeypatch.setattr(physical.subprocess, "run", fake_run)
+    physical.symbolicate(tmp_path, tmp_path, "F9086DD7-B1E2-382E-AEBB-6116EBE26CEE:39814160,14027748")
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert lines[0] == {"symbol_offset": 39814160, "symbol": "OfflineStore.persistChats(_:)"}
+    assert lines[1]["symbol"] == "ChatListRow.body.getter"
+    assert lines[-1]["symbolicated"] == 2
+    assert calls == ["dwarfdump", "dwarfdump", "otool", "atos"]
+
+
 def test_physical_profile_attaches_only_to_openmates_on_the_wired_device(tmp_path, monkeypatch):
     device = {
         "identifier": "0123456789abcdef",
