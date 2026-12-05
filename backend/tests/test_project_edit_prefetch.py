@@ -2,12 +2,14 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 
 from backend.apps.ai.processing.project_file_tools import build_project_file_tools
+from backend.core.api.app.services.project_sandbox_service import PreparedProjectSandboxAttach
 from backend.apps.ai.processing.project_edit_prefetch import (
     NamedProjectRead, ProjectModelTiming, _edit_prompt, confirmed_named_edit_path, exact_literal_edit, named_edit_path, prefetch_named_edit,
     replacement_patch, with_exact_replacement,
@@ -204,7 +206,7 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
                               warm_only_client=AsyncMock(return_value=SimpleNamespace(call=call)))
     monkeypatch.setattr(prefetch, "ProjectSandboxService", lambda *_args, **_kwargs: service)
     attach = asyncio.get_running_loop().create_future()
-    attach.set_result(object())
+    attach.set_result(PreparedProjectSandboxAttach("record", "sandbox", "job", 1.0, 1.0, False))
 
     if change == "broad_routing":
         request.project_focus_candidates = [{"project_id": "candidate"}]
@@ -246,7 +248,10 @@ async def test_provisional_warm_result_is_only_used_after_exact_scope_and_head_c
         assert result.content == "old"
         arguments = {"path": result.path, "expected_base": result.expected_base}
         prepared = request._project_warm_update_attach
-        assert prefetch.take_named_update_attach(request, focus, arguments) is staged.attach
+        # The update may reuse only this read's exact path and item rows.
+        assert prefetch.take_named_update_attach(request, focus, arguments) == replace(
+            staged.attach, loaded_path="index.html", loaded_manifest_stamp=staged.manifest_stamp,
+        )
         assert prefetch.take_named_update_attach(request, focus, arguments) is None
         for rejected_focus, rejected_arguments in (
             ({**focus, "activation_id": "different"}, arguments),

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from dataclasses import replace
 
 from backend.core.api.app.routes.handlers.websocket_handlers import project_sandbox_key_grant_handler as handler
 from backend.core.api.app.services import project_sandbox_service as svc
@@ -233,6 +234,30 @@ async def test_prepared_hello_reuses_only_an_unchanged_warm_sandbox(world):
     await cache.set(record_key, current)
     await service.ensure_ready(**KWARGS, prepared_attach=prepared)
     assert [path for path, _ in world.calls] == ["/v1/hello"]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_named_update_skips_the_manifest_only_for_the_warm_reads_exact_load(world):
+    world.scoped = True
+    world.hydrated = False
+    service, _ = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    await service.ensure_ready(**KWARGS, target_path="notes/header.txt")
+    attach_scope = {key: value for key, value in KWARGS.items() if key != "team_id"}
+    stamp = svc.item_manifest_stamp(await FakeProject().list_items("p1", "u1"))
+
+    async def update(path: str, loaded_stamp: str) -> tuple[list[str], bool]:
+        prepared = await service.prepare_warm_attach(**attach_scope)
+        loaded = replace(prepared, loaded_path="notes/header.txt", loaded_manifest_stamp=loaded_stamp)
+        world.calls.clear()
+        handle = await service.ensure_ready(**KWARGS, target_path=path, prepared_attach=loaded)
+        return [call for call, _ in world.calls], handle.has_deferred_files
+
+    # Same VM, same path, same item rows: no second manifest or file load.
+    assert await update("notes/header.txt", stamp) == ([], True)
+    # Another file, or item rows that changed since the warm read, sync as before.
+    assert (await update("notes/other.txt", stamp))[0] == ["/v1/file-ids", "/v1/sync-in"]
+    assert (await update("notes/header.txt", "changed-rows"))[0] == ["/v1/file-ids", "/v1/sync-in"]
 
 
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.sandbox.target-first

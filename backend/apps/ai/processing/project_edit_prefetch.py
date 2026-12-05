@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-import hashlib
 import json
 import logging
 import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from html.parser import HTMLParser
 from typing import Any
 
@@ -19,7 +18,9 @@ from fastapi import HTTPException
 from backend.apps.ai.processing.project_file_tools import build_project_file_tools, declines_project_file_work
 
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
-from backend.core.api.app.services.project_sandbox_service import PreparedProjectSandboxAttach, ProjectSandboxService
+from backend.core.api.app.services.project_sandbox_service import (
+    PreparedProjectSandboxAttach, ProjectSandboxService, item_manifest_stamp,
+)
 from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
 from backend.shared.providers.e2b_project_sandbox import ProjectSandboxError
 
@@ -137,8 +138,7 @@ class WarmNamedUpdateAttach:
 
 
 def _sealed_snapshot_stamp(rows: list[dict]) -> str:
-    values = sorted(json.dumps(row, sort_keys=True, separators=(",", ":")) for row in rows)
-    return hashlib.sha256(json.dumps(values).encode()).hexdigest()
+    return item_manifest_stamp(rows)
 
 
 def _warm_binding(focus: dict | None) -> tuple[str, ...] | None:
@@ -584,8 +584,11 @@ async def prefetch_named_edit(
                 service = ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager)
                 read = await _current_warm_read(staged, request_data, focus, path, service)
                 if read is not None:
+                    # The update may skip the manifest only for this exact
+                    # path and item rows, in this same VM.
                     request_data._project_warm_update_attach = WarmNamedUpdateAttach(
-                        staged.binding, read.path, read.expected_base, staged.attach,
+                        staged.binding, read.path, read.expected_base,
+                        replace(staged.attach, loaded_path=read.path, loaded_manifest_stamp=staged.manifest_stamp),
                     )
                     logger.info("%s [project_edit] stage=warm_named_read_reused", log_prefix)
         elif not warm_read.done():

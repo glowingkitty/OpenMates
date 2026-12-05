@@ -101,6 +101,16 @@ class PreparedProjectSandboxAttach:
     activity_at: float
     ready_at: float
     hydrated: bool | None
+    # Set once this turn's checked warm read loaded ``loaded_path`` into this
+    # same VM from the item rows with ``loaded_manifest_stamp``.
+    loaded_path: str | None = None
+    loaded_manifest_stamp: str | None = None
+
+
+def item_manifest_stamp(rows: list[dict]) -> str:
+    """Order-independent digest of the encrypted item rows a scoped load used."""
+    values = sorted(json.dumps(row, sort_keys=True, separators=(",", ":")) for row in rows)
+    return hashlib.sha256(json.dumps(values).encode()).hexdigest()
 
 
 def sandbox_record_key(user_id: str, chat_id: str, project_id: str) -> str:
@@ -138,6 +148,7 @@ class ProjectSandboxService:
             raise ValueError("max_lifetime_seconds must be between 1 and 86400")
         record_key = sandbox_record_key(user_id, chat_id, project_id)
         record = await self._prepared_attach_record(record_key, team_id, prepared_attach)
+        overlapped = record is not None
         if record is not None:
             client = self._client(record)
             hello = {"has_key": True, "hydrated": prepared_attach.hydrated}
@@ -148,6 +159,7 @@ class ProjectSandboxService:
                          and time.time() - record["last_active_at"] >= CHECKPOINT_IDLE_SECONDS - CHECKPOINT_REAPER_MARGIN_SECONDS)
         touched = False
         if not record or not hello.get("has_key") or record.get("startup_pending") or near_idle:
+            overlapped = False
             lock = await self._startup_lock(record_key)
             checkpoint_fetch: asyncio.Task[str | None] | None = None
             try:
@@ -198,7 +210,14 @@ class ProjectSandboxService:
                     checkpoint_fetch.cancel()
                     await asyncio.gather(checkpoint_fetch, return_exceptions=True)
         has_deferred_files = False
-        if hello.get("hydrated") is False:
+        loaded_items = (await self._loaded_scope_items(prepared_attach, user_id, project_id, team_id,
+                                                       target_path, trace_id)
+                        if overlapped and hello.get("hydrated") is False and search_scope is None else None)
+        if loaded_items is not None:
+            # This turn's warm read already put the target into this VM from the
+            # same item rows; the daemon still checks the edit's expected base.
+            has_deferred_files = 1 < len(loaded_items) <= BACKGROUND_HYDRATION_ITEM_LIMIT
+        elif hello.get("hydrated") is False:
             scope_args = {"search_scope": search_scope} if search_scope is not None else {}
             has_deferred_files = await self._sync_in(
                 user_id, project_id, team_id, client, target_path, trace_id, **scope_args,
@@ -527,6 +546,20 @@ class ProjectSandboxService:
         except (LockError, ProjectSandboxError, HTTPException) as exc:
             logger.info("Project sandbox idle checkpoint deferred (%s)", type(exc).__name__)
             return False
+
+    async def _loaded_scope_items(
+        self, prepared: PreparedProjectSandboxAttach | None, user_id: str, project_id: str,
+        team_id: str | None, target_path: str | None, trace_id: str | None,
+    ) -> list[dict] | None:
+        """Item rows, when they still match the scoped load this turn's warm read made."""
+        if prepared is None or prepared.loaded_path is None or prepared.loaded_path != target_path:
+            return None
+        started = time.monotonic()
+        items = await self.directus.project.list_items(project_id, user_id, team_id=team_id)
+        if item_manifest_stamp(items) != prepared.loaded_manifest_stamp:
+            return None
+        log_project_edit_stage(trace_id, "manifest_reused", started)
+        return items
 
     async def _sync_in(self, user_id: str, project_id: str, team_id: str | None, client: ProjectSandboxClient,
                        target_path: str | None, trace_id: str | None, *, item_limit: int | None = None,
