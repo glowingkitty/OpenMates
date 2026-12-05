@@ -615,6 +615,58 @@ def test_uploaded_image_view_then_generate_turn_fits_the_pause_checkpoint():
     assert barrier.compact_inline_images([remote]) == [remote]
 
 
+
+# contract-test: direct surface=rest_api assertions=app-skills.assistant.same-turn-completion,app-skills.assistant.bounded-private-failure
+def test_agentic_project_turn_that_wrote_files_can_pause_for_its_test_run():
+    """A cloud Project turn writes six files as code fences, then runs their tests.
+
+    The checkpoint keeps the turn three times (history, native state, snapshot), each
+    with the long Project system prompt and all six files. With zlib those copies did not
+    shrink each other, the pause failed with "too large to suspend" and the reply hung.
+    """
+    rng = random.Random(7)
+    words = ["".join(rng.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(rng.randint(2, 9))) for _ in range(4000)]
+    def text(count: int) -> str:
+        return " ".join(rng.choice(words) for _ in range(count))
+    system = {"role": "system", "content": text(22_000)}
+    files = "\n".join(f"```js:src/file{index}.js\n{text(900)}\n```" for index in range(6))
+    run = [{"id": "call-run", "type": "function", "function": {"name": "code-run", "arguments": "{}"}}]
+    turn = [
+        {"role": "user", "content": "Write a small workout web app with tests into this Project."},
+        {"role": "assistant", "content": files},
+        {"role": "assistant", "tool_calls": run},
+    ]
+    history = [system, *json.loads(json.dumps(turn))]
+    snapshot = [system, *json.loads(json.dumps(turn))]
+    native_state = {"messages": [system, *json.loads(json.dumps(turn))]}
+    request = {"message_history": [turn[0]]}
+
+    barrier.preflight_private_checkpoint_capacity(request, history, native_state, 3, snapshot)
+    packed = barrier.pack_private_checkpoint(request, {
+        "current_message_history": history, "native_state": native_state,
+        "native_main_cursor": 3, "native_main_snapshot": snapshot,
+    })
+    assert packed["codec"] == barrier.CHECKPOINT_CODEC
+    restored_request, restored = barrier.unpack_private_checkpoint(packed)
+    assert restored_request == request
+    assert restored["current_message_history"] == history
+    assert restored["native_main_snapshot"] == snapshot
+
+
+# contract-test: supporting surface=rest_api assertions=app-skills.assistant.same-turn-completion
+def test_zlib_checkpoint_queued_before_the_codec_switch_still_resumes():
+    import zlib
+    payload = {"request": {"chat_id": "chat"}, "checkpoint": {"current_message_history": []}}
+    legacy = {"codec": "json-zlib-base64-v1", "data": base64.b64encode(
+        zlib.compress(json.dumps(payload).encode(), 6)).decode("ascii")}
+    assert barrier.unpack_private_checkpoint(legacy) == (payload["request"], payload["checkpoint"])
+    with pytest.raises(RuntimeError, match="invalid"):
+        barrier.unpack_private_checkpoint({"codec": "json-gzip-v9", "data": legacy["data"]})
+    truncated = barrier.pack_private_checkpoint(payload["request"], payload["checkpoint"])
+    truncated["data"] = base64.b64encode(base64.b64decode(truncated["data"])[:-8]).decode("ascii")
+    with pytest.raises(RuntimeError, match="cannot be restored"):
+        barrier.unpack_private_checkpoint(truncated)
+
 @pytest.mark.asyncio
 # contract-test: supporting surface=rest_api assertions=chat-queued-followups.routing.active-work
 async def test_independent_followup_preserves_only_its_owners_parked_command(monkeypatch):

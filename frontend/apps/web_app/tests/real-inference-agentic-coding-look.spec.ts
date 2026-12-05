@@ -22,7 +22,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 
 const { test, expect } = require('./helpers/cookie-audit');
 const {
-	focusMessageEditor, startNewChat, waitForAssistantMessage, deleteActiveChat,
+	focusMessageEditor, startNewChat, waitForAssistantMessage, deleteActiveChat, allowE2bUpload,
 } = require('./helpers/chat-test-helpers');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 const { getTestAccount } = require('./signup-flow-helpers');
@@ -137,6 +137,8 @@ async function waitForTurn(page: Page, onFirstCards?: () => Promise<void>): Prom
 	return observed;
 }
 
+const PROJECT_DESCRIPTION = 'My workout app: a small plain JavaScript web app to log workouts and see the minutes.';
+
 async function expectFocusActivation(page: Page, projectName: string): Promise<void> {
 	const activation = page.getByTestId('focus-mode-bar')
 		.or(page.getByTestId('assistant-activity-summary-text')).filter({ hasText: projectName });
@@ -208,6 +210,9 @@ test('agentic coding in a cloud Project: live code cards in one row, diff cards,
 		// Pairing the CLI also signs this browser in. The Project is created up front so the
 		// recording does not depend on the assistant choosing to create it.
 		await loginWorkflowCliViaPair(page, apiUrl, cliHome, 'AGENTIC_CODING_LOOK');
+		// A cloud Project writes its files through its sandbox, which needs the account's
+		// earlier "allowed" upload decision; without it the turn falls back to file tools.
+		await allowE2bUpload(page);
 		const created = await runWorkflowCliJson(apiUrl, cliHome, ['projects', 'create', projectName,
 			'--write-policy', 'apply_and_show', '--personal'], 'create the disposable Project');
 		projectId = created.project.project_id;
@@ -215,6 +220,13 @@ test('agentic coding in a cloud Project: live code cards in one row, diff cards,
 
 		await page.goto(`/projects/${encodeURIComponent(projectId)}`, { waitUntil: 'domcontentloaded' });
 		await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 60_000 });
+		// A real Project says what it is about; automatic Project routing matches requests that
+		// do not name the Project against this description (the CLI cannot set one).
+		const header = page.getByTestId('project-workspace-header');
+		await header.getByTestId('workspace-detail-description').click();
+		await header.getByTestId('workspace-detail-description-input').fill(PROJECT_DESCRIPTION);
+		await header.getByTestId('workspace-detail-description-save').click();
+		await expect(header.getByTestId('workspace-detail-description')).toContainText(PROJECT_DESCRIPTION, { timeout: 30_000 });
 		await page.getByTestId('project-tab-folders').click();
 		await page.getByTestId('project-folder-create-menu-button').click();
 		await page.getByTestId('project-create-chat').click();
