@@ -274,3 +274,32 @@ def test_a_streamed_new_marker_becomes_changed_when_the_file_existed() -> None:
     assert json.loads(chunks[1].split("\n")[1])["project_change"] == "new"
     assert fence.mark_streamed_project_change(chunks, "e-1", "a.py", "python") is True
     assert json.loads(chunks[1].split("\n")[1])["project_change"] == "changed"
+
+
+class _DictCache:
+    def __init__(self) -> None:
+        self.values: dict[str, Any] = {}
+
+    async def set(self, key: str, value: Any, ttl: int | None = None) -> bool:
+        self.values[key] = value
+        return True
+
+    async def get(self, key: str) -> Any:
+        return self.values.get(key)
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds
+@pytest.mark.asyncio
+async def test_the_step_that_ends_a_machine_turn_still_links_the_project() -> None:
+    """A machine turn writes in one continuation and ends in a later one; the end keeps the link."""
+    cache = _DictCache()
+    writer = _request(chat_id="chat", message_id="turn")
+    writer.active_project_focus["project_id"] = FILE_ID
+    await fence._mark_written(writer, cache)
+    last_step = _request(chat_id="chat", message_id="turn", project_fence_written=False)
+    last_step.active_project_focus["project_id"] = FILE_ID
+    await fence.load_turn_project_write(last_step, cache)
+    assert fence.append_project_fence_summary("Done.", last_step).endswith(f"[Open Project](/#project-id={FILE_ID})")
+    other_turn = _request(chat_id="chat", message_id="next", project_fence_written=False)
+    await fence.load_turn_project_write(other_turn, cache)
+    assert other_turn.project_fence_written is False

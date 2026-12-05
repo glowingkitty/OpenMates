@@ -132,6 +132,35 @@ def _record_remote_pending(request_data: Any, path: str, envelope: dict[str, Any
     request_data.project_fence_pending = pending
 
 
+# A machine Project turn runs as a chain of continuation tasks (one per file step or command);
+# the task that ends the reply may have written nothing itself, so a write marks the turn.
+_TURN_WRITTEN_TTL_SECONDS = 2 * 60 * 60
+
+
+def _turn_written_key(request_data: Any) -> str | None:
+    chat_id = getattr(request_data, "chat_id", None)
+    message_id = getattr(request_data, "message_id", None)
+    if not chat_id or not message_id:
+        return None
+    return f"project_fence_turn_written:{chat_id}:{message_id}"
+
+
+async def _mark_written(request_data: Any, cache_service: Any) -> None:
+    request_data.project_fence_written = True
+    key = _turn_written_key(request_data)
+    if cache_service is not None and key:
+        await cache_service.set(key, True, ttl=_TURN_WRITTEN_TTL_SECONDS)
+
+
+async def load_turn_project_write(request_data: Any, cache_service: Any) -> None:
+    """Carry an earlier continuation's confirmed Project write of this turn into this task."""
+    if getattr(request_data, "project_fence_written", False) or cache_service is None:
+        return
+    key = _turn_written_key(request_data)
+    if key and await cache_service.get(key):
+        request_data.project_fence_written = True
+
+
 def append_project_fence_summary(text: str, request_data: Any) -> str:
     """Add the authoritative Project link and any machine work awaiting confirmation."""
     pending = getattr(request_data, "project_fence_pending", None) or {}
@@ -177,13 +206,13 @@ async def commit_code_fence(
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)
     if focus.get("source_id"):
         if (created or {}).get("status") == "completed":
-            request_data.project_fence_written = True
+            await _mark_written(request_data, cache_service)
             return {"embed_id": None, "path": path, "source_id": focus["source_id"], "created": True}
         _record_remote_pending(request_data, path, created)
         return None
     embed_id = _committed_embed_id(created)
     if embed_id:
-        request_data.project_fence_written = True
+        await _mark_written(request_data, cache_service)
         return {"embed_id": embed_id, "path": path, "created": True}
     if not isinstance(created, dict) or created.get("code") != "file_exists":
         logger.warning("%s [PROJECT_FENCE] create of a Project file was not committed: %s",
@@ -243,7 +272,7 @@ async def _update(request_data: Any, focus: dict[str, Any], path: str, patch: st
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)
     if focus.get("source_id"):
         if (updated or {}).get("status") == "completed":
-            request_data.project_fence_written = True
+            await _mark_written(request_data, cache_service)
             return {"embed_id": None, "path": path, "source_id": focus["source_id"], "created": False}
         _record_remote_pending(request_data, path, updated)
         logger.warning("%s [PROJECT_FENCE] machine diff was not applied: status=%s code=%s",
@@ -254,7 +283,7 @@ async def _update(request_data: Any, focus: dict[str, Any], path: str, patch: st
         logger.warning("%s [PROJECT_FENCE] update of a Project file was not committed: %s",
                        log_prefix, (updated or {}).get("code") or "no sandbox")
         return None
-    request_data.project_fence_written = True
+    await _mark_written(request_data, cache_service)
     return {"embed_id": embed_id, "path": path, "created": False}
 
 

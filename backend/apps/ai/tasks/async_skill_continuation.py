@@ -477,8 +477,13 @@ async def cache_async_skill_continuation_context(
     ttl_seconds: int = ASYNC_SKILL_CONTINUATION_TTL_SECONDS,
     source_delivery_task_id: str | None = None,
     directus_service: Any = None,
+    turn_assistant_text: str = "",
 ) -> None:
-    """Store the original ask context for a later async skill completion."""
+    """Store the original ask context for a later async skill completion.
+
+    turn_assistant_text is what this task already said in the turn (its Project file fences
+    included); the continuation sees it as the assistant's message before the tool result.
+    """
     if not cache_service or not async_task_id:
         return
 
@@ -524,6 +529,13 @@ async def cache_async_skill_continuation_context(
             )
         }
         request_snapshot["message_history"] = []
+    elif turn_assistant_text.strip():
+        # A continuation rebuilds its history from this request; without the text the files
+        # this task wrote as fences would be unknown to the next step, which then rewrites them.
+        request_snapshot["message_history"] = [
+            *(request_snapshot.get("message_history") or []),
+            {"role": "assistant", "content": turn_assistant_text, "created_at": int(time.time())},
+        ]
     context = {
         "request_data": request_snapshot,
         "skill_config_dict": skill_config_dict or {},

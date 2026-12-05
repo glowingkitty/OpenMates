@@ -61,6 +61,7 @@ from backend.shared.python_utils.application_identity import derive_application_
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.apps.ai.processing.project_code_fence_commit import (
     append_project_fence_summary, apply_project_diff_fence, commit_code_fence, fence_project_focus,
+    load_turn_project_write,
     link_project_file_references, mark_streamed_project_change, project_file_reference, streamed_code_reference_fence,
     project_file_path, remember_shown_file,
 )
@@ -12124,6 +12125,7 @@ async def _consume_main_processing_stream(
     project_fence_files = getattr(request_data, "project_fence_files", None) or {}
     if aggregated_response and not was_revoked_during_stream and not was_soft_limited_during_stream:
         linked_response = link_project_file_references(aggregated_response, project_fence_files)
+        await load_turn_project_write(request_data, cache_service)
         linked_response = append_project_fence_summary(linked_response, request_data)
         if linked_response != aggregated_response:
             aggregated_response = linked_response

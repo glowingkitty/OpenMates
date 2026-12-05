@@ -1578,3 +1578,25 @@ async def test_machine_command_continuation_owns_the_chat_for_project_writes(
 
     assert task_id == fake_celery_app.sent[0]["task_id"]
     assert cache.active_task == ("newer-turn" if newer_turn_holds_chat else task_id)
+
+
+# contract-test: supporting surface=rest_api assertions=app-skills.assistant.idempotent-resume
+@pytest.mark.asyncio
+async def test_a_continuation_keeps_the_files_this_step_already_wrote(async_skill_continuation):
+    """A machine Project step's fences are its file writes; the next step must see them."""
+    request = _request()
+    for field in ("recovery_task_id", "recovery_inference_task_id"):
+        setattr(request, field, None)
+    history_before = len(request.message_history)
+    turn_text = "Adding the week view.\n\n```js:src/weekly.js\nexport const week = 7;\n```\n\n"
+    cache = _FakeCache()
+    await async_skill_continuation.cache_async_skill_continuation_context(
+        cache_service=cache, async_task_id="command-1", request_data=request,
+        skill_config_dict={}, app_id="code", skill_id="run", tool_name="code-run",
+        tool_arguments={"target": "remote_source"}, turn_assistant_text=turn_text,
+    )
+    context = await cache.get(async_skill_continuation.async_skill_continuation_key("command-1"))
+    history = context["request_data"]["message_history"]
+    assert len(history) == history_before + 1
+    assert history[-1]["role"] == "assistant" and history[-1]["content"] == turn_text
+    assert len(request.message_history) == history_before

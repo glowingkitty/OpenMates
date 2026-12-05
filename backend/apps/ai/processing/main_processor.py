@@ -10780,6 +10780,7 @@ async def handle_main_processing(
                                     ttl_seconds=PROJECT_FILE_OPERATION_PAYLOAD_TTL_SECONDS,
                                     requires_current_turn=True,
                                     defer_until_initial_response_complete=True,
+                                    turn_assistant_text="".join(published_answer_text),
                                 )
                                 operation_service = ProjectFileOperationService(cache_service)
                                 try:
@@ -12172,7 +12173,8 @@ async def handle_main_processing(
                                 # file operation, so its own Project file steps are accepted.
                                 defer_until_initial_response_complete=is_remote_command,
                                 same_turn_batch_id=same_turn_batch_id,
-                                **({"source_delivery_task_id": task_id, "directus_service": directus_service}
+                                **({"source_delivery_task_id": task_id, "directus_service": directus_service,
+                                    "turn_assistant_text": "".join(published_answer_text)}
                                    if is_remote_command else {}),
                             )
                             if same_turn_batch_id:
