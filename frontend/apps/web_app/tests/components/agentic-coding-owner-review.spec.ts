@@ -54,8 +54,8 @@ test('owner review: folder tile with 5 entries instead of 3 (compare page)', asy
   // whose SSR answers one of two simultaneous iframe loads with a 500 (the deployed build serves
   // both), so each side is checked and screenshotted on its own page, then the compare page's frames.
   const sides = {
-    before: '/dev/preview/projects/ProjectFolderPreview?chrome=0&theme=light&width=1280&variant=chatReplyProposal',
-    after: '/dev/preview/ui-proposals/project-folder-five-rows/After?chrome=0&theme=light&width=1280&variant=chatReplyProposal',
+    before: '/dev/preview/projects/ProjectFolderPreview?chrome=0&theme=light&width=600&variant=chatReplyProposal',
+    after: '/dev/preview/ui-proposals/project-folder-five-rows/After?chrome=0&theme=light&width=600&variant=chatReplyProposal',
   };
   await page.goto(sides.before);
   await waitForComponentPreview(page);
