@@ -17,10 +17,8 @@ Rules:
   and must stay inside their resolved root.
 - Simulator devices (CoreSimulator/Devices), the home folder itself, documents and
   original media are never candidates; `refuse_reason` names why a path is refused.
-- Simulators (owner, 5 Dec 2026): still below the threshold after the file rules,
-  runtime images no installed SDK needs (and older duplicate images of a needed
-  runtime) are removed with `xcrun simctl runtime delete`, then devices left without a
-  runtime with `xcrun simctl delete unavailable`. Device folders are never deleted by path.
+- Simulators are never deleted (owner, 6 Dec 2026): no simulator device, runtime image or
+  device folder, and no `simctl delete`; only CoreSimulator/Caches is a cache rule.
 - Temp rules: direct children of the per-user temp folder (getconf DARWIN_USER_TEMP_DIR)
   whose name starts with the rule's prefix and that are older than its age, skipped
   while a matching process runs (Xcode export staging, TASK-6543).
@@ -392,80 +390,6 @@ def _command(argv, timeout=900):
     return result.returncode, result.stdout
 
 
-def _major_minor(version) -> str:
-    parts = str(version or '').split('.')
-    return '.'.join(parts[:2]) if len(parts) >= 2 else (parts[0] if parts and parts[0] else '')
-
-
-def simulator_sdks(run_command=_command):
-    """{(simulator platform, 'major.minor')} of the selected Xcode's simulator SDKs."""
-    code, output = run_command(['xcrun', 'xcodebuild', '-showsdks', '-json'])
-    if code:
-        return set()
-    try:
-        sdks = json.loads(output)
-    except ValueError:
-        return set()
-    return {(sdk.get('platform'), _major_minor(sdk.get('sdkVersion')))
-            for sdk in sdks if isinstance(sdk, dict) and str(sdk.get('platform', '')).endswith('simulator')}
-
-
-def simulator_plan(run_command=_command):
-    """[(image key, label, bytes)] of simulator runtime images no build target needs.
-
-    Owner, 5 Dec 2026 (TASK-6543): runtimes no installed SDK needs go, and of several
-    images of one runtime only the most recently used stays. Only images simctl marks
-    deletable are listed; when the SDK list or the runtime list cannot be read nothing is.
-    """
-    sdks = simulator_sdks(run_command)
-    code, output = run_command(['xcrun', 'simctl', 'runtime', 'list', '-j'])
-    if not sdks or code:
-        return []
-    try:
-        images = json.loads(output)
-    except ValueError:
-        return []
-    if not isinstance(images, dict):
-        return []
-    newest = {}
-    for key, info in images.items():
-        if isinstance(info, dict) and isinstance(info.get('runtimeIdentifier'), str):
-            current = newest.get(info['runtimeIdentifier'])
-            if current is None or str(info.get('lastUsedAt') or '') > str(images[current].get('lastUsedAt') or ''):
-                newest[info['runtimeIdentifier']] = key
-    plan_items = []
-    for key, info in sorted(images.items()):
-        if not isinstance(info, dict) or info.get('deletable') is not True or info.get('state') == 'Deleting':
-            continue
-        platform = str(info.get('platformIdentifier', '')).rsplit('.', 1)[-1]
-        needed = (platform, _major_minor(info.get('version'))) in sdks
-        if needed and newest.get(info.get('runtimeIdentifier')) == key:
-            continue
-        why = 'older duplicate image' if needed else 'no installed SDK needs it'
-        label = f"{platform} {info.get('version', '?')} ({why})"
-        plan_items.append((key, label, int(info.get('sizeBytes') or 0)))
-    return plan_items
-
-
-def prune_simulators(*, dry_run=False, out=sys.stdout, run_command=_command) -> None:
-    """Delete unneeded runtime images, then simulator devices left without a runtime.
-
-    Devices are only removed through `simctl delete unavailable` (devices whose runtime is
-    gone, so no target can use them); their folders are never deleted by path.
-    """
-    for key, label, size in simulator_plan(run_command):
-        verb = 'dev_cache_cleanup_dry_run' if dry_run else 'dev_cache_cleanup_runtime'
-        print(f'{verb} rule=simulator-runtime size={_gb(size)} image={key} runtime={label}', file=out, flush=True)
-        if not dry_run:
-            code, _ = run_command(['xcrun', 'simctl', 'runtime', 'delete', key])
-            print(f'dev_cache_cleanup_runtime_result image={key} exit={code}', file=out, flush=True)
-    if dry_run:
-        print('dev_cache_cleanup_dry_run rule=unavailable-simulators (xcrun simctl delete unavailable)', file=out)
-        return
-    code, _ = run_command(['xcrun', 'simctl', 'delete', 'unavailable'])
-    print(f'dev_cache_cleanup_unavailable_simulators exit={code}', file=out, flush=True)
-
-
 # Measured by `usage_report`, relative to the home folder (TASK-6543: what grows on the Mac).
 USAGE_PATHS = (
     ('derived-data', 'Library/Developer/Xcode/DerivedData'),
@@ -555,7 +479,6 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout,
         print(f'dev_cache_cleanup_dry_run rule={name} size={_gb(size)} path={path} reason={reason}', file=out)
     print(f'dev_cache_cleanup_planned={_gb(planned)} items={len(items)}', file=out, flush=True)
     if dry_run:
-        prune_simulators(dry_run=True, out=out, run_command=run_command)
         return 0
     sizes = {}
     for name, path, _reason in items:
@@ -578,8 +501,6 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout,
             print(f'dev_cache_cleanup_failed rule={name} path={path} error={type(exc).__name__}', file=out)
             continue
         print(f'dev_cache_cleanup_removed rule={name} bytes={sizes[path]} path={path}', file=out)
-    if free_bytes(home) < FREE_SPACE_THRESHOLD_BYTES:
-        prune_simulators(out=out, run_command=run_command)
     after = free_bytes(home)
     print(f'dev_cache_cleanup_free_after={_gb(after)} freed={_gb(max(after - before, 0))}', file=out, flush=True)
     return max(after - before, 0)

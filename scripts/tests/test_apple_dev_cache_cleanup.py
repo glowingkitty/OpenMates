@@ -309,40 +309,16 @@ class FakeXcrun:
         return 0, ''
 
 
-def _runtime(identifier, version, platform='iphonesimulator', used='2026-12-01', deletable=True):
-    return {'runtimeIdentifier': identifier, 'version': version, 'deletable': deletable, 'state': 'Ready',
-            'platformIdentifier': f'com.apple.platform.{platform}', 'sizeBytes': 8 * 1000 ** 3,
-            'lastUsedAt': used}
-
-
-def test_simulator_plan_removes_runtimes_no_sdk_needs_and_old_duplicates(cleanup):
-    xcrun = FakeXcrun({
-        'OLD': _runtime('iOS-18-0', '18.0'),
-        'NEW': _runtime('iOS-26-1', '26.1.1', used='2026-12-04'),
-        'DUP': _runtime('iOS-26-1', '26.1', used='2026-11-01'),
-        'WATCH': _runtime('watchOS-26-1', '26.1', platform='watchsimulator'),
-        'LOCKED': _runtime('iOS-17-0', '17.0', deletable=False),
-    }, [{'platform': 'iphonesimulator', 'sdkVersion': '26.1'},
-        {'platform': 'watchsimulator', 'sdkVersion': '26.1'},
-        {'platform': 'iphoneos', 'sdkVersion': '26.1'}])
-    assert [key for key, _label, _size in cleanup.simulator_plan(xcrun)] == ['DUP', 'OLD']
-
-
-def test_simulator_plan_deletes_nothing_when_sdks_are_unknown(cleanup):
-    xcrun = FakeXcrun({'OLD': _runtime('iOS-18-0', '18.0')}, [])
-    assert cleanup.simulator_plan(xcrun) == []
-
-
-def test_prune_simulators_deletes_runtimes_then_unavailable_devices(cleanup):
-    xcrun = FakeXcrun({'OLD': _runtime('iOS-18-0', '18.0')},
-                      [{'platform': 'iphonesimulator', 'sdkVersion': '26.1'}])
-    out = io.StringIO()
-    cleanup.prune_simulators(out=out, run_command=xcrun)
-    deletes = [argv for argv in xcrun.calls if 'delete' in argv]
-    assert deletes == [['xcrun', 'simctl', 'runtime', 'delete', 'OLD'], ['xcrun', 'simctl', 'delete', 'unavailable']]
-    dry = FakeXcrun(xcrun.runtimes, xcrun.sdks)
-    cleanup.prune_simulators(dry_run=True, out=io.StringIO(), run_command=dry)
-    assert not [argv for argv in dry.calls if 'delete' in argv]
+def test_cleanup_never_deletes_a_simulator(cleanup, home, monkeypatch):
+    """Owner, 6 Dec 2026: never delete simulators, not even unavailable devices or old runtimes."""
+    runtime = {'runtimeIdentifier': 'iOS-18-0', 'version': '18.0', 'deletable': True, 'state': 'Ready',
+               'platformIdentifier': 'com.apple.platform.iphonesimulator', 'sizeBytes': 8 * 1000 ** 3}
+    xcrun = FakeXcrun({'OLD': runtime}, [{'platform': 'iphonesimulator', 'sdkVersion': '26.1'}])
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1 * 1000 ** 3)
+    cleanup.run(home, out=io.StringIO(), run_command=xcrun)
+    cleanup.run(home, dry_run=True, out=io.StringIO(), run_command=xcrun)
+    assert not [argv for argv in xcrun.calls if {'delete', 'erase'} & set(argv)]
+    assert (home / 'Library/Developer/CoreSimulator/Devices/DEVICE-1/data/app.db').exists()
 
 
 def test_cleanup_runs_below_40_gib(cleanup, home, monkeypatch):

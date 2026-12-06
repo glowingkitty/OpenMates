@@ -105,7 +105,7 @@ when a skill or this file points to it.
    `--machine build-mac`, never `rm` by hand; a cause no rule covers gets a policy
    rule, not an ad-hoc delete. Blocked by disk: `claude_chat_waiters.py add --kind
    disk --on "<what>"` (woken when space is back); a Mac build that failed for space
-   is requeued automatically. Preserve documents, simulators in use, installed
+   is requeued automatically. Never delete simulators (owner, 6 Dec). Preserve documents, installed
    apps, archives being released and active/unfinished work. Worktrees of chats inactive
    for 24 hours are archived and removed by the nightly expiry (archives kept
    7 days; `sessions.py worktree restore-archive --session <id>`); never

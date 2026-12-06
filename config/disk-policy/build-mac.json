@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-05.3",
+  "version": "2026-12-06.1",
   "machine": "build-mac",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
   "thresholds": {
@@ -14,10 +14,11 @@
     "on demand: python3 scripts/disk_policy.py run --machine build-mac (queues a maintenance)"
   ],
   "never_touch": [
-    "~/Library/Developer/CoreSimulator/Devices",
+    "/Library/Developer/CoreSimulator",
+    "archives of a release in progress (the queue runs one entry at a time)",
     "installed apps, documents, signing identities and profiles",
     "the newest archive per app and platform",
-    "archives of a release in progress (the queue runs one entry at a time)"
+    "~/Library/Developer/CoreSimulator/Devices"
   ],
   "rules": [
     {
@@ -212,23 +213,6 @@
       "reason": "Debug symbols of removed release archives (5 Dec 2026: a TestFlight hang report of build 103 could not be symbolicated); the newest 12 release runs stay, at least the last 5 uploads of each platform."
     }
   ],
-  "simulator_rules": [
-    {
-      "id": "simulator-runtimes",
-      "select": {
-        "kind": "runtimes_no_sdk_needs",
-        "keep_duplicates": 1
-      },
-      "reason": "Simulator runtime images whose platform and major.minor no installed Xcode SDK needs, plus older duplicates of the same runtime; nothing when the SDK list is unknown."
-    },
-    {
-      "id": "unavailable-simulators",
-      "select": {
-        "kind": "simctl_delete_unavailable"
-      },
-      "reason": "Simulator devices whose runtime is gone; xcrun simctl delete unavailable."
-    }
-  ],
   "project_steps": "each Mac queue app with a 'maintenance' script in ~/.config/openmates/mac-testflight-apps.json runs it with --target-gb <target_free_gib>; its rules live in that project's repository",
   "temp_rules": [
     {
@@ -239,5 +223,6 @@
       "skip_while_running": "xcodebuild",
       "reason": "Xcode export/upload staging folders that xcodebuild leaves behind; 153 of them (about 15 GB) took the Mac to 121 MB free on 5 Dec 2026."
     }
-  ]
+  ],
+  "note": " Simulators (devices and runtime images) are never deleted (owner, 6 Dec 2026)."
 }

@@ -53,7 +53,7 @@ ordered by (last use, path), so the same state gives the same plan, and a dry ru
 | M4 | 11-30 | Mac | ENOSPC in an OpenMates archive | Marco by hand on the Mac | allowlisted cache rules (c60955efb4) |
 | M5 | 11-30 to 12-01 | Mac | 9 failed OpenMates builds; caches not allowlisted | chat retried | media-analysis, Codex, Playwright, Homebrew caches; requeue after maintenance |
 | M6 | 12-03 | Mac | back-to-back releases | automatic | 4 h maintenance keeps 40 GiB |
-| M7 | 12-04 | Mac | duplicate 7.9 GB simulator runtime | chats removed it by hand | `simulator-runtimes`, `unavailable-simulators` |
+| M7 | 12-04 | Mac | duplicate 7.9 GB simulator runtime | chats removed it by hand | none: simulators are never deleted (owner, 6 Dec); the 4 h maintenance frees space elsewhere |
 | M8 | 12-05 | Mac | 153 Xcode export temp folders (15 GB), 121 MB free; OpenMates build at 5.1 GB between platforms | a chat by hand | `xcode-export-temp`, `xcode-archives` (newest per app and platform) |
 | M9 | 12-05 | Mac | 4 per-commit device-lane builds (23 GB), 11 GiB free; maintenance also blocked by a missing guard identity, `simctl` without Xcode over SSH and a dead queue worker | this work | `physical-device-builds` (newest 2 stay), maintenance identity, `DEVELOPER_DIR`, orphaned queue entries recovered |
 
