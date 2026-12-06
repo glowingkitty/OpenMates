@@ -335,6 +335,9 @@ def run(root: Path, request: dict) -> None:
     if not source.exists():
         run_checked([*git, "fetch", "origin", "dev"], root, env, log, 120)
         run_checked([*git, "merge-base", "--is-ancestor", commit, "FETCH_HEAD"], root, env, log)
+        # The Mac disk policy removes old commit folders (physical-device-builds); forget their
+        # worktree registrations first. `prune` only drops entries whose folder is already gone.
+        run_checked([*git, "worktree", "prune"], root, env, log, 60)
         run_checked([*git, "worktree", "add", "--detach", str(source), commit], root, env, log, 240)
     policy.require_descendant(source, [root])
     policy.canonical_directory(source)

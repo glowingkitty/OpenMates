@@ -48,7 +48,24 @@ from typing import Callable, Iterator, Sequence
 
 from _apple_physical_device import ACTIONS as PHYSICAL_ACTIONS, validate_request as validate_physical_request
 
-SCRIPTS = Path(__file__).resolve().parent
+def _deployed_scripts() -> Path:
+    """The canonical checkout's scripts folder, whichever worktree started this queue.
+
+    6 Dec 2026: a worker started from an older agent worktree ran that worktree's stale
+    Mac cleanup (no device-build rule, simulator pruning the owner had removed) and freed
+    nothing. The shared queue always runs what is deployed to dev.
+    """
+    here = Path(__file__).resolve().parent
+    try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=here,
+                                capture_output=True, text=True, check=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return here
+    canonical = Path(common).parent / "scripts"
+    return canonical if (canonical / Path(__file__).name).is_file() else here
+
+
+SCRIPTS = _deployed_scripts()
 WORKER_ENV = "MAC_TESTFLIGHT_QUEUE_WORKER"
 TEST_VERBS = {"test-ios", "test-macos", "test-watch", "verify-ios-startup", "verify-macos-startup",
               "verify-watch-startup"}
@@ -495,7 +512,7 @@ def work(runner: Callable[..., int] | None = None, notify: Notify = notify_chat)
 
 
 def start_worker_detached() -> None:
-    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "work"], start_new_session=True,
+    subprocess.Popen([sys.executable, str(SCRIPTS / Path(__file__).name), "work"], start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

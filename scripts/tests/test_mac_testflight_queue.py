@@ -418,3 +418,26 @@ def test_an_interrupted_build_fails_and_its_chat_is_told_instead_of_a_silent_rer
     q.recover_orphans(lambda *a: told.append(a))
     assert {e["id"]: e["status"] for e in q._load()}[build["id"]] == "failed"
     assert told[0][0] == "chat-x" and "interrupted" in told[0][2]
+
+
+def test_the_queue_runs_the_canonical_checkouts_scripts_from_any_worktree(tmp_path):
+    """6 Dec 2026: a worker started in an old agent worktree ran that worktree's stale Mac cleanup."""
+    import subprocess as sp
+
+    canonical = tmp_path / "repo"
+    (canonical / "scripts").mkdir(parents=True)
+    for name in ("mac_testflight_queue.py", "apple_remote.py"):
+        (canonical / "scripts" / name).write_text("")
+    sp.run(["git", "init", "-q", str(canonical)], check=True)
+    sp.run(["git", "-C", str(canonical), "add", "scripts"], check=True)
+    sp.run(["git", "-C", str(canonical), "-c", "user.email=t@example.org", "-c", "user.name=t",
+            "commit", "-qm", "base"], check=True)
+    worktree = tmp_path / "worktree"
+    sp.run(["git", "-C", str(canonical), "worktree", "add", "-q", str(worktree)], check=True)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("queue_copy", worktree / "scripts" / "mac_testflight_queue.py")
+    worktree_copy = Path(spec.origin)
+    worktree_copy.write_text(Path(q.__file__).read_text())
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.SCRIPTS == (canonical / "scripts").resolve()
