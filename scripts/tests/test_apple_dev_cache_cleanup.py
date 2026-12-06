@@ -360,9 +360,13 @@ def test_device_lane_keeps_its_two_newest_commit_builds(cleanup, tmp_path):
     """5 Dec 2026 (incident M9): four 5-7 GB device-lane builds held 23 GB of the Mac."""
     root = tmp_path / 'OpenMates'
     lane = root / 'build/physical-device'
-    for i, name in enumerate(('1a63f50cdc', 'b57cf760f2', 'cd2500b986', 'a2be69b6a9')):
+    names = [c * 40 for c in 'abcd']
+    for i, name in enumerate(names):
         _file(lane / name / 'DerivedData/Build/x')
         os.utime(lane / name, (1_700_000_000 + i,) * 2)
+    for i in range(22):  # job folders, newer than every build (6 Dec 2026: they took the keep slots)
+        _file(lane / f'{i:08x}' / 'device.log')
+        os.utime(lane / f'{i:08x}', (1_800_000_000 + i,) * 2)
     _file(lane / 'pnpm-store/v3/x')  # shared store, not a commit build
     _file(lane / 'npm-cache/x')
     os.utime(lane / 'pnpm-store', (1,) * 2)
@@ -370,7 +374,9 @@ def test_device_lane_keeps_its_two_newest_commit_builds(cleanup, tmp_path):
     (tmp_path / 'T').mkdir()
     items, refused = cleanup.plan(tmp_path / 'home', root, temp_dir=tmp_path / 'T')
     device = sorted(path.name for name, path, _ in items if name == 'physical-device-builds')
-    assert device == ['1a63f50cdc', 'b57cf760f2'] and refused == []
+    assert device == names[:2] and refused == []
+    jobs = sorted(path.name for name, path, _ in items if name == 'physical-device-jobs')
+    assert jobs == ['00000000', '00000001']
 
 
 def test_removed_release_folders_keep_their_debug_symbols(cleanup, home, checkout, monkeypatch):
