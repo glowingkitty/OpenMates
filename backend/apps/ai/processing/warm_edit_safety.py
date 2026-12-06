@@ -3,10 +3,16 @@
 A follow-up edit in the same active Project activation reuses the previous
 turn's Jev decision for routing (kept only in this worker's memory, a few
 minutes, bounded). The current turn's Jev decision still runs, in parallel
-with main-processing setup, and main processing awaits its safety verdict
-before the first model call: nothing is sent to the model, streamed or
-applied before the verdict passes. A cold worker, an expired or mismatched
-record, or any other turn shape takes the normal sequential path.
+with main-processing setup. By default main processing awaits its safety
+verdict before the first model call.
+
+A streamed fence edit is optimistic (owner decision, 6 Dec): the model call
+starts at once and runs in parallel with the verdict, but its output is held
+by hold_until_verdict until the verdict passes. Nothing reaches the client or
+a Project before that: a block or a failed decision closes the provider stream
+unseen, and no fence can close, so nothing is written. Jev stays the decision
+model. A cold worker, an expired or mismatched record, or any other turn shape
+takes the normal sequential path.
 """
 
 from __future__ import annotations
@@ -16,7 +22,7 @@ import copy
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -144,3 +150,56 @@ async def await_gate(request_data: Any) -> WarmSafetyVerdict | None:
     if task is None:
         return None
     return await task
+
+def take_gate(request_data: Any) -> asyncio.Task[WarmSafetyVerdict] | None:
+    """Hand this turn's pending verdict to an optimistic stream (consumed once)."""
+    return _pending.pop((str(request_data.chat_id), str(request_data.message_id)), None)
+
+@dataclass
+class HeldVerdict:
+    """What hold_until_verdict saw: the verdict and how long the stream waited for it."""
+
+    verdict: WarmSafetyVerdict | None = None
+    released: bool = False
+    held_ms: float = 0.0
+    # (reply that ends the turn, wellbeing instruction for a rerun), set by the caller's release check.
+    effect: tuple[str | None, str | None] = (None, None)
+
+async def hold_until_verdict(
+    stream: AsyncIterator[Any], gate: asyncio.Task[WarmSafetyVerdict], seen: HeldVerdict,
+    release: Callable[[WarmSafetyVerdict], bool],
+) -> AsyncIterator[Any]:
+    """Dispatch the provider call now; release its output only once ``release(verdict)`` is true.
+
+    Without release the provider stream is closed before any item leaves this
+    generator, so nothing is shown, streamed to a card, or written.
+    """
+    iterator = stream.__aiter__()
+    first = asyncio.ensure_future(anext(iterator))
+    started = time.monotonic()
+    try:
+        seen.verdict = await gate
+    except BaseException:
+        first.cancel()
+        raise
+    seen.held_ms = (time.monotonic() - started) * 1000
+    if not release(seen.verdict):
+        first.cancel()
+        # The withheld first item, or its provider error, is discarded with the stream.
+        await asyncio.gather(first, return_exceptions=True)
+        close = getattr(iterator, "aclose", None)
+        if close is not None:
+            await close()
+        return
+    seen.released = True
+    try:
+        item = await first
+    except StopAsyncIteration:
+        return
+    yield item
+    while True:
+        try:
+            item = await anext(iterator)
+        except StopAsyncIteration:
+            return
+        yield item

@@ -16976,7 +16976,7 @@ features:
     - platform:projects
     dev: enabled
     prod: enabled
-  assertions: 85
+  assertions: 86
   surfaces:
     web:
       status: failing
@@ -16985,9 +16985,9 @@ features:
       assertions:
         passing: 24
         failing: 14
-        not_run: 17
+        not_run: 18
         missing: 30
-        counted: 85
+        counted: 86
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_multiple_project_jobs_dispatch_only_first
@@ -17072,8 +17072,8 @@ features:
         passing: 17
         failing: 2
         not_run: 3
-        missing: 63
-        counted: 85
+        missing: 64
+        counted: 86
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       key_tests: []
@@ -17106,8 +17106,8 @@ features:
         passing: 21
         failing: 0
         not_run: 16
-        missing: 48
-        counted: 85
+        missing: 49
+        counted: 86
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -17154,9 +17154,9 @@ features:
       assertions:
         passing: 34
         failing: 0
-        not_run: 19
+        not_run: 20
         missing: 32
-        counted: 85
+        counted: 86
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
@@ -17165,7 +17165,7 @@ features:
       - backend/tests/test_project_remote_sources.py
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
-      - backend/tests/test_project_edit_prefetch.py
+      - backend/tests/test_project_code_fence_commit.py
       unit_test_files: 66
     sdk_npm:
       status: not_run
@@ -17175,8 +17175,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 79
-        counted: 85
+        missing: 80
+        counted: 86
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17192,8 +17192,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 80
-        counted: 85
+        missing: 81
+        counted: 86
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17817,6 +17817,7 @@ features:
     - projects.agentic.long-turn-stays-online
     - projects.agentic.test-result-in-reply
     - projects.agentic.test-run-installs-dependencies
+    - projects.agentic.warm-edit-pipeline
     - projects.checks.lazy-materialization
     - projects.history.native-commits
     - projects.remote-access.task-sync
@@ -17830,9 +17831,9 @@ features:
         assertions:
           passing: 3
           failing: 0
-          not_run: 5
+          not_run: 6
           missing: 5
-          counted: 13
+          counted: 14
       apple:
         status: partial
         source: tests
@@ -17841,8 +17842,8 @@ features:
           passing: 3
           failing: 0
           not_run: 2
-          missing: 8
-          counted: 13
+          missing: 9
+          counted: 14
       cli:
         status: partial
         source: tests
@@ -17851,8 +17852,8 @@ features:
           passing: 1
           failing: 0
           not_run: 1
-          missing: 11
-          counted: 13
+          missing: 12
+          counted: 14
       tui:
         status: unverified
         source: intent
@@ -17870,9 +17871,9 @@ features:
         assertions:
           passing: 4
           failing: 0
-          not_run: 4
+          not_run: 5
           missing: 5
-          counted: 13
+          counted: 14
       sdk_npm:
         status: unverified
         source: intent
@@ -17881,8 +17882,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 13
-          counted: 13
+          missing: 14
+          counted: 14
       sdk_pypi:
         status: unverified
         source: intent
@@ -17891,8 +17892,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 13
-          counted: 13
+          missing: 14
+          counted: 14
   - id: tile-presentation
     name: Project tile description, icon and category
     description: Encrypted one-line description, icon and category gradient on Project tiles; set at assistant creation and

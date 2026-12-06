@@ -896,6 +896,21 @@ assertions:
     the focus activation embed.
   depends_on:
   - examples.project_agentic_coding
+- id: projects.agentic.warm-edit-pipeline
+  type: behavior
+  must: A follow-up edit in a chat whose Project session is already warm is fast without weakening any check. The
+    on-device privacy scan runs while the user types (debounced, only for the latest text) so Send reuses its result;
+    text that changed after the scan is scanned again before it is sent, and unscanned text is never sent. The warm
+    session keeps the rights it verified when it opened, and each edit repeats only the cheap current checks (lease,
+    admission, activation, consent, sources and the file's revision), so a revoked right stops the next edit. The model
+    call starts at once from the warm session with the authorized read of the file in context, and the change streams as
+    the existing diff card. The Jev decision runs in parallel and stays the decision model; the model's output is held
+    until it allows the request, a block ends the turn with its normal message, and nothing is shown, written or saved.
+    The file is written only when its diff block is complete and every check passed, only to the exact revision the
+    model read, and then saved encrypted in the background with unchanged authorization, conflict, outbox and
+    encryption checks. A conflicting or failed write leaves the file unchanged.
+  depends_on:
+  - examples.project_agentic_coding
 - id: projects.agentic.folder-card
   type: behavior
   must: When one reply writes more than 5 files, the reply shows them with the existing file/folder embed preview the

@@ -27,6 +27,11 @@ scope:
   - Verify ready Personal inventory in the exact acknowledgement for eligible saved named-file edits. Bound the optional admission read and use the fresh authenticated verification request when the acknowledgement lacks a matching revision.
   - Overlap the authorized target read and independent routing, immutable history, and prompt preparation as close to admission as the eligible warm route allows. Keep the outbox and independent write-time conflict checks.
   - Show the applied text in the open viewer while its encrypted save is pending. Preserve the authoritative revision and unsaved manual drafts until the transaction settles.
+  - "Warm edit pipeline (owner decision Sun 6 Dec 02:30): the on-device privacy scan runs while typing (debounced, latest text only) so Send reuses it; the scan stays as strict and unscanned text is never sent."
+  - "Warm edit pipeline: the warm session keeps the rights verified when it opened; each edit does only cheap current checks (lease, admission, activation, consent, sources, file revision), and a revocation still stops the next edit."
+  - "Warm edit pipeline: the model starts at once from the warm session with the prefetched file in context, and writes the change as the existing streaming diff code card."
+  - "Warm edit pipeline: the Jev decision runs in parallel and optimistically. A block stops the stream at once and nothing is written; Jev stays the decision model."
+  - "Warm edit pipeline: a file is written only when its block is complete and every check passed, then saved encrypted in the background with unchanged authorization, revision, outbox and encryption checks."
   out:
   - Machine-file sync to OpenMates.
   - Automatic transcription and OCR.
@@ -60,6 +65,13 @@ scenarios:
   then:
   - The open viewer displays the applied text with a pending save state, bound to the exact file and expected revision.
   - A durable receipt confirms the save. A failed or conflicting save clears the provisional text and displays the failure without changing the saved head or any open manual draft.
+- id: S-6
+  title: Watch a warm edit stream before it is written
+  given: [A warm focused Project chat has the target file open and the user types an edit request.]
+  when: [The user sends the edit.]
+  then:
+  - The privacy scan done while typing is reused, and the change streams into the existing diff code card.
+  - The file is written only after the block closes and the Jev decision allowed the request; a block stops the stream and writes nothing.
 acceptance_criteria:
 - id: AC-1
   scenario: S-1
@@ -88,4 +100,8 @@ acceptance_criteria:
 - id: AC-7
   scenario: S-5
   text: Prove several warm direct Haiku edits and measure first use separately on exact dev code. Report browser request counts and stage timings against the 9.176 s and 20.511 s baseline samples, including the 12.925 s dispatch delay. Verify live open-editor updates, concurrent edit survival, stale base and save failure with the existing security checks intact.
+  required: true
+- id: AC-8
+  scenario: S-6
+  text: Measure at least 12 warm edits before and after on dev, per stage with median and spread, reporting click-to-first-visible and click-to-complete (targets about 1.5 s and 3 s). Prove a Jev block during the stream writes nothing, and that revocation and stale-base checks still refuse a write.
   required: true

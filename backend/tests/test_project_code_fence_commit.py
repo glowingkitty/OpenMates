@@ -334,3 +334,40 @@ async def test_the_step_that_ends_a_machine_turn_still_links_the_project() -> No
     other_turn = _request(chat_id="chat", message_id="next", project_fence_written=False)
     await fence.load_turn_project_write(other_turn, cache)
     assert other_turn.project_fence_written is False
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds
+@pytest.mark.asyncio
+async def test_a_streamed_diff_of_a_prefetched_read_applies_only_to_that_revision(monkeypatch) -> None:
+    sandbox = _Sandbox({"update_file": [{"embed_id": FILE_ID, "revision": 4}]})
+    monkeypatch.setattr(fence, "_sandbox_op", sandbox)
+    patch = "--- a/index.html\n+++ b/index.html\n@@ -1 +1 @@\n-<h1>A</h1>\n+<h1>B</h1>\n"
+    request = _request(project_fence_bases={"index.html": "read-base"})
+    applied = await fence.apply_project_diff_fence(request, path="index.html", patch=patch, **KW)
+    assert applied and applied["embed_id"] == FILE_ID
+    # No fresh read: the write is bound to the base the model saw, so a changed file is refused.
+    assert [operation for operation, _ in sandbox.calls] == ["update_file"]
+    assert sandbox.calls[0][1]["expected_base"] == "read-base"
+    conflict = _Sandbox({"update_file": [{"status": "rejected", "code": "stale_base"}]})
+    monkeypatch.setattr(fence, "_sandbox_op", conflict)
+    assert await fence.apply_project_diff_fence(request, path="index.html", patch=patch, **KW) is None
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_shown_code_cards_finish_their_stored_content_and_keep_streaming_on_error() -> None:
+    import asyncio
+
+    from backend.apps.ai.tasks.stream_consumer import _settle_code_finalizations
+
+    done = []
+
+    async def finalize(name: str, fail: bool = False) -> None:
+        await asyncio.sleep(0)
+        if fail:
+            raise RuntimeError("store unavailable")
+        done.append(name)
+
+    pending = [asyncio.ensure_future(finalize("a")), asyncio.ensure_future(finalize("b", fail=True))]
+    await _settle_code_finalizations(pending, "")
+    assert done == ["a"] and pending == []

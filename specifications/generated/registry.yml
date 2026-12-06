@@ -1025,7 +1025,7 @@ specifications:
     version: 2
     status: approved
     path: features/projects
-    fingerprint: 1d8f96f0fcb0866e55033efd84531ca1601bb8a6739254f92017f6f7efa68bc2
+    fingerprint: c0946d0c8ac79308f3b170583691def29cc1643a5d8b19472688ed9fe7b5e229
     required_applies_to:
     - rest_api
     - cli
@@ -14486,6 +14486,18 @@ assertions:
     specification_id: feature.projects
     type: behavior
     fingerprint: 5f2abf7e06bbc599d9cc10ed117fffee155a5049912bde34da2022de58655572
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.agentic.warm-edit-pipeline:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: fa95094cbeff7e86a1221589d8d7634bcb9d29ba043e0ce63ca7fce3f89c0262
     required_applies_to:
     - rest_api
     - cli

@@ -247,6 +247,14 @@ async def apply_project_diff_fence(
     from backend.apps.ai.processing.project_fence_patch import canonical_fence_patch
 
     patch = canonical_fence_patch(path, patch)
+    known_base = (getattr(request_data, "project_fence_bases", None) or {}).get(path)
+    if isinstance(known_base, str) and known_base:
+        # The model wrote this diff against an authorized read of this exact revision
+        # (a prefetched named edit): apply it only to that revision. A changed file is
+        # refused by the sandbox's expected_base check instead of being re-read here.
+        return await _update(request_data, focus, path, patch, known_base,
+                             cache_service=cache_service, directus_service=directus_service, log_prefix=log_prefix,
+                             secrets_manager=secrets_manager)
     current = await _sandbox_op(request_data, focus, "read_text", {"path": path},
                                 cache_service=cache_service, directus_service=directus_service,
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)

@@ -3707,8 +3707,9 @@
         if (prewarmScanTimer) clearTimeout(prewarmScanTimer);
         prewarmScanTimer = hasText ? setTimeout(() => {
             prewarmScanTimer = null;
-            prewarmEnhancedPrivacyScan(editor.getJSON(), new Set(piiExclusions));
-        }, 400) : null;
+            // figma-visual-proof: not-required (scan timing only, nothing visible changes)
+            prewarmEnhancedPrivacyScan(editor.getJSON(), new Set(piiExclusions), modelSelection);
+        }, 200) : null;
     }
 
     function handleEditorUpdate({ editor, transaction }: { editor: Editor; transaction: Transaction }) {

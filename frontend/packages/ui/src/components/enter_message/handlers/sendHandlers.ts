@@ -549,11 +549,13 @@ function failEnhancedPrivacyScan(privacy: SendPrivacySnapshot): never {
 }
 
 /** Scan the composer text while the user types, under the policy a click would capture. */
-export function prewarmEnhancedPrivacyScan(editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0], exclusions: ReadonlySet<string>): void {
+export function prewarmEnhancedPrivacyScan(editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0], exclusions: ReadonlySet<string>, modelSelection = "auto"): void {
   if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return;
-  const markdown = tipTapToCanonicalMarkdown(editorJson).replace(/^\n+/, "");
+  // Scan the text a click would scan: the same model routing is applied at Send.
+  const markdown = applyChatModelSendRouting(tipTapToCanonicalMarkdown(editorJson).replace(/^\n+/, ""), modelSelection);
   if (!markdown || markdown.length > WEB_PII_MAX_ENHANCED_CHARS) return;
   const snapshot = captureSendPrivacy(exclusions);
+  snapshot.scanContext.supersedable = true;
   if (!snapshot.supported || !snapshot.enhanced || !snapshot.enabled) return;
   const result = redactTextForSend(markdown, snapshot, false)
     .then(value => ({ result: value }), error => ({ error }));
@@ -1091,6 +1093,8 @@ export async function handleSend(
         recordSendPreparationPhase(prewarmed ? 'privacy_scan_prewarm_reused' : 'privacy_scan_prewarm_missed');
         return prewarmed ?? fresh();
       })
+      // A typing-time scan dropped from the queue was never run: scan now, as strictly.
+      .then(scan => 'error' in scan && (scan.error as Error | undefined)?.name === 'WebPIISupersededError' ? fresh() : scan)
       .finally(() => recordSendPreparationPhase('message_privacy_early_settled'));
   })();
 

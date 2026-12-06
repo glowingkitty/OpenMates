@@ -183,6 +183,7 @@ class AskSkillRequest(BaseModel):
     project_fence_source_id: Optional[str] = Field(default=None, repr=False, description="Internal authorized machine destination for the reply's Project fences.")
     project_fence_written: bool = Field(default=False, repr=False, description="Internal: the reply has at least one confirmed Project file write.")
     project_fence_pending: Optional[Dict[str, str]] = Field(default=None, repr=False, description="Internal: paths waiting on an authorized machine operation.")
+    project_fence_bases: Optional[Dict[str, str]] = Field(default=None, repr=False, description="Internal Project path -> expected_base of the authorized read a streamed diff fence of that path was written against.")
     project_fence_files: Optional[Dict[str, str]] = Field(default=None, repr=False, description="Internal Project path -> chat code embed id that shows that Project file in this reply (files written as code fences this turn).")
     project_app_folders: Optional[List[str]] = Field(default=None, repr=False, description="Internal Project folders whose production build passed in the Project sandbox this turn (one application card each).")
     active_project_focus: Optional[Dict[str, Any]] = Field(default=None, description="Server-authoritative transient Project focus, including its full instruction.")

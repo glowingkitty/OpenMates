@@ -4219,6 +4219,11 @@ async def _warm_safety_block(request_data: Any, preprocessing_results: Any, log_
     verdict = await warm_edit_safety.await_gate(request_data)
     logger.info("%s [project_edit] stage=warm_safety_gate elapsed_ms=%.1f blocked=%s failed=%s", log_prefix,
                 (time.monotonic() - started) * 1000, verdict.blocked_text is not None, verdict.failed)
+    return _warm_verdict_effect(verdict, request_data, preprocessing_results)
+
+
+def _warm_verdict_effect(verdict: Any, request_data: Any, preprocessing_results: Any) -> tuple[str | None, str | None]:
+    """(reply when the turn must stop, wellbeing instruction to add) for this turn's own Jev verdict."""
     if verdict.failed:
         return STANDARDIZED_USER_ERROR_MESSAGE, None
     if verdict.blocked_text is not None:
@@ -4226,6 +4231,23 @@ async def _warm_safety_block(request_data: Any, preprocessing_results: Any, log_
     # Sticky routing carries no wellbeing scores, so the prompt has none yet.
     preprocessing_results.wellbeing_scores = verdict.wellbeing_scores
     return None, wellbeing_instruction_for(wellbeing_assess(request_data, preprocessing_results)) or None
+
+
+def _optimistic_warm_fence_edit(request_data: Any, preprocessing_results: Any) -> bool:
+    """A streamed fence edit may start its model call before its pending Jev verdict.
+
+    Only for a hosted fence-mode edit with a pending verdict, and only when the
+    chat's earlier wellbeing history alone asks for no instruction (otherwise the
+    verdict would almost always change the prompt, so the sequential path is used).
+    """
+    from backend.apps.ai.processing import warm_edit_safety
+
+    if (not getattr(request_data, "project_code_fences", False)
+            or getattr(request_data, "project_fence_source_id", None)
+            or not warm_edit_safety.has_gate(request_data)
+            or getattr(preprocessing_results, "wellbeing_scores", None) is not None):
+        return False
+    return wellbeing_instruction_for(wellbeing_assess(request_data, preprocessing_results)) is None
 
 
 async def handle_main_processing(
@@ -6673,6 +6695,9 @@ async def handle_main_processing(
         [_llm_history_message(msg) for msg in request_data.message_history]
     )
     prefetched_edit = None
+    fence_edit_path = None
+    warm_optimistic = False
+    warm_held: Any = None
     prefetched_related = None
     edit_activation = None
     explicit_dependency_task_ids = frozenset(str(row.get("task_id") or row.get("id"))
@@ -6718,13 +6743,23 @@ async def handle_main_processing(
         else:
             prefetched_edit = await read_edit_target(current_message_history)
         if prefetched_edit is not None:
-            warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
-            if warm_block is not None:
-                yield warm_block
-                return
-            if warm_wellbeing:
-                full_system_prompt += f"\n\n{warm_wellbeing}"
-            if not user_requested_skills_only and (preprocessing_results.output_language or "en") == "en":
+            from backend.apps.ai.processing.project_edit_prefetch import (
+                FENCE_PREFETCH_INSTRUCTIONS, literal_edit_candidate,
+            )
+            literal_route = (not user_requested_skills_only and (preprocessing_results.output_language or "en") == "en"
+                             and literal_edit_candidate(prefetched_edit, request_data, active_project_focus))
+            # A streamed fence edit starts its model call before its own verdict (the
+            # output stays held until it passes); a literal edit writes without a model
+            # call, so it always waits for the verdict first.
+            warm_optimistic = not literal_route and _optimistic_warm_fence_edit(request_data, preprocessing_results)
+            if not warm_optimistic:
+                warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
+                if warm_block is not None:
+                    yield warm_block
+                    return
+                if warm_wellbeing:
+                    full_system_prompt += f"\n\n{warm_wellbeing}"
+            if literal_route:
                 exact_reply = await apply_exact_literal_edit(
                     read=prefetched_edit, request_data=request_data, focus=active_project_focus,
                     cache_service=cache_service, directus_service=directus_service,
@@ -6734,11 +6769,20 @@ async def handle_main_processing(
                     logger.info("%s [project_edit] route=exact_literal", log_prefix)
                     yield exact_reply
                     return
-            available_tools_for_llm = with_exact_replacement(available_tools_for_llm)
-            # The verified prefetch can introduce this tool after the initial
-            # dispatch allowlist was built, including in file-fence mode.
-            allowed_tool_names.add(_canonicalize_tool_name("project_update_file"))
-            full_system_prompt += f"\n\n{PREFETCH_INSTRUCTIONS}"
+            if getattr(request_data, "project_code_fences", False) and not request_data.project_fence_source_id:
+                # Hosted fence mode: the change streams as the existing diff code card and is
+                # written when the block closes, against this read's exact base.
+                fence_edit_path = prefetched_edit.path
+                request_data.project_fence_bases = {
+                    **(request_data.project_fence_bases or {}), prefetched_edit.path: prefetched_edit.expected_base,
+                }
+                full_system_prompt += f"\n\n{FENCE_PREFETCH_INSTRUCTIONS}"
+            else:
+                available_tools_for_llm = with_exact_replacement(available_tools_for_llm)
+                # The verified prefetch can introduce this tool after the initial
+                # dispatch allowlist was built, including in file-fence mode.
+                allowed_tool_names.add(_canonicalize_tool_name("project_update_file"))
+                full_system_prompt += f"\n\n{PREFETCH_INSTRUCTIONS}"
     
     # Size the initial history for the selected answer model. Jev's independent
     # bounded projection never participates in this calculation.
@@ -7701,13 +7745,15 @@ async def handle_main_processing(
         confirmed_single_edit = None
         if iteration == 0:
             mark_project_reference_setup("first_iteration")
-            # Nothing reaches the model, the client or a Project before this turn's own verdict.
-            warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
-            if warm_block is not None:
-                yield warm_block
-                return
-            if warm_wellbeing:
-                full_system_prompt += f"\n\n{warm_wellbeing}"
+            # Nothing reaches the client or a Project before this turn's own verdict. An
+            # optimistic fence edit sends the call now and holds its output until then.
+            if not warm_optimistic:
+                warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
+                if warm_block is not None:
+                    yield warm_block
+                    return
+                if warm_wellbeing:
+                    full_system_prompt += f"\n\n{warm_wellbeing}"
         logger.info(f"{log_prefix} LLM call iteration {iteration + 1} (budget {budget_iteration + 1}/{max_iterations_with_recovery}), total_skill_calls={total_skill_calls}")
         # Capture newly completed results before context fitting can drop older
         # tool turns. Recovery projects from this preserved evidence, never from
@@ -7787,7 +7833,16 @@ async def handle_main_processing(
                 omitted_chars = len(full_system_prompt) - len(iteration_system_prompt)
                 edit_prompt_trimmed = omitted_chars > 0
                 logger.info("%s [project_edit] stage=prompt_formatting omitted_chars=%d", log_prefix, omitted_chars)
-                if (iteration_tools and current_tool_choice == "auto"
+                if (fence_edit_path == prefetched_edit.path and iteration_tools and current_tool_choice == "auto"
+                        and not explicit_dependency_task_ids and not user_requested_skills_only):
+                    # The authorized read is in context and the change is written as a diff
+                    # block: the first call needs no tools, which keeps its prompt short.
+                    logger.info("%s [project_edit] stage=tool_schema omitted=%d fence=diff", log_prefix,
+                                len(iteration_tools))
+                    iteration_tools = None
+                    current_tool_choice = "none"
+                    iteration_allowed_tool_names = set()
+                elif (iteration_tools and current_tool_choice == "auto"
                         and not explicit_dependency_task_ids and not user_requested_skills_only):
                     update_tools = [
                         tool for tool in iteration_tools
@@ -8455,6 +8510,19 @@ async def handle_main_processing(
         native_terminal_ready = False
         project_inference_started = time.monotonic() if active_project_focus else None
         project_model_timing = ProjectModelTiming() if active_project_focus else None
+        if warm_optimistic and warm_held is None and llm_stream is not None:
+            from backend.apps.ai.processing import warm_edit_safety
+
+            warm_gate = warm_edit_safety.take_gate(request_data)
+            if warm_gate is not None:
+                warm_held = warm_edit_safety.HeldVerdict()
+                held = warm_held
+
+                def release_warm_output(verdict: Any) -> bool:
+                    held.effect = _warm_verdict_effect(verdict, request_data, preprocessing_results)
+                    return held.effect == (None, None)
+
+                llm_stream = warm_edit_safety.hold_until_verdict(llm_stream, warm_gate, held, release_warm_output)
         try:
           with ai_phase_span("main.iteration"):
            # Observe raw provider delivery before paragraph aggregation so
@@ -9188,6 +9256,25 @@ async def handle_main_processing(
                                      if usage.inference_host})) or "unreported",
                 )
                 previous_project_model_end = timing.finished_at or time.monotonic()
+            if warm_held is not None and warm_held.verdict is not None:
+                logger.info("%s [project_edit] stage=warm_safety_gate optimistic=true held_ms=%.1f released=%s",
+                            log_prefix, warm_held.held_ms, warm_held.released)
+
+        if warm_held is not None and warm_held.verdict is not None and not warm_held.released:
+            # The verdict did not allow the optimistic output: the provider stream was closed
+            # before anything was shown or any fence closed, so nothing was written.
+            warm_block, warm_wellbeing = warm_held.effect
+            warm_optimistic = False
+            warm_held = None
+            if warm_block is not None:
+                yield warm_block
+                return
+            # Same turn, now with the wellbeing instruction the verdict asked for; the
+            # withheld call does not count against the tool budget.
+            logger.info("%s [project_edit] route=model reason=wellbeing_rerun", log_prefix)
+            full_system_prompt += f"\n\n{warm_wellbeing}"
+            sandbox_free_iterations += 1
+            continue
 
         # === MODEL FALLBACK AFTER STREAM FAILURE ===
         # If all servers failed for the current model during stream consumption,

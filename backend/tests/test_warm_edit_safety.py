@@ -107,3 +107,71 @@ def test_related_work_pick_carries_to_the_next_sticky_turn_of_the_same_activatio
     # Another activation never receives it.
     warm_edit_safety.remember_related(_request("m4", activation="act-2"), [])
     assert warm_edit_safety.recall(_request("m5"), None)["relevant_related_work"][0]["id"] == "t1"
+
+
+async def _stream(*items, error=None):
+    for item in items:
+        yield item
+    if error is not None:
+        raise error
+
+
+def _verdict_task(verdict):
+    async def run():
+        return verdict
+    return asyncio.ensure_future(run())
+
+
+# contract-test: supporting surface=rest_api assertions=chat-request-safety.confirm-before-block,chat-request-safety.block-clear-facilitation
+@pytest.mark.asyncio
+async def test_optimistic_output_is_released_only_after_a_passing_verdict():
+    seen = warm_edit_safety.HeldVerdict()
+    gate = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text=None))
+    out = [item async for item in warm_edit_safety.hold_until_verdict(_stream("a", "b"), gate, seen, lambda v: True)]
+    assert out == ["a", "b"] and seen.released and seen.verdict.blocked_text is None
+
+
+# contract-test: supporting surface=rest_api assertions=chat-request-safety.confirm-before-block,chat-request-safety.block-clear-facilitation
+@pytest.mark.asyncio
+async def test_a_blocking_verdict_discards_the_optimistic_stream_unseen():
+    closed = []
+
+    async def provider():
+        try:
+            yield "```diff:index.html\n"
+            yield "-old\n+new\n```"
+        finally:
+            closed.append(True)
+
+    seen = warm_edit_safety.HeldVerdict()
+    gate = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text="I can't help with that request."))
+    out = [item async for item in warm_edit_safety.hold_until_verdict(provider(), gate, seen, lambda v: False)]
+    assert out == [] and not seen.released and closed == [True]
+
+
+# contract-test: supporting surface=rest_api assertions=chat-request-safety.confirm-before-block,chat-request-safety.block-clear-facilitation
+@pytest.mark.asyncio
+async def test_a_provider_error_surfaces_only_after_the_verdict():
+    seen = warm_edit_safety.HeldVerdict()
+    gate = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text=None))
+    with pytest.raises(RuntimeError):
+        [item async for item in warm_edit_safety.hold_until_verdict(
+            _stream(error=RuntimeError("provider")), gate, seen, lambda v: True)]
+    assert seen.verdict is not None
+    blocked = warm_edit_safety.HeldVerdict()
+    gate = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text=None, failed=True))
+    assert [item async for item in warm_edit_safety.hold_until_verdict(
+        _stream(error=RuntimeError("provider")), gate, blocked, lambda v: False)] == []
+
+
+def test_the_verdict_effect_ends_or_reruns_the_turn(monkeypatch):
+    request = _request()
+    failed = warm_edit_safety.WarmSafetyVerdict(blocked_text=None, failed=True)
+    assert main_processor._warm_verdict_effect(failed, request, SimpleNamespace()) == (
+        main_processor.STANDARDIZED_USER_ERROR_MESSAGE, None)
+    blocked = warm_edit_safety.WarmSafetyVerdict(blocked_text="No.")
+    assert main_processor._warm_verdict_effect(blocked, request, SimpleNamespace()) == ("No.", None)
+    monkeypatch.setattr(main_processor, "wellbeing_assess", lambda *_: "level")
+    monkeypatch.setattr(main_processor, "wellbeing_instruction_for", lambda level: "Be gentle.")
+    calm = warm_edit_safety.WarmSafetyVerdict(blocked_text=None, wellbeing_scores={"x": 0.1})
+    assert main_processor._warm_verdict_effect(calm, request, SimpleNamespace()) == (None, "Be gentle.")

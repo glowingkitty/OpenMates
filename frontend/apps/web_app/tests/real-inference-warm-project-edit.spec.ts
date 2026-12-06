@@ -7,10 +7,11 @@ export {};
  * the job's own stack, direct Anthropic Haiku and an E2B Project sandbox.
  *
  * A fresh Project gets index.html from a first (cold) turn that also starts the Project
- * sandbox. With the file open in a live editor in a second tab, three warm turns each ask
- * Haiku to change the heading. Per turn the spec logs one `[warm-project-edit]` JSON line
+ * sandbox. With the file open in a live editor in a second tab, four warm turns each ask
+ * Haiku to change the heading (typed at human speed). Per turn the spec logs one `[warm-project-edit]` JSON line
  * (click to admission, to context sent, to the pending preview in the open editor, to the
- * durable encrypted revision) plus the browser's send-preparation phases. It asserts that
+ * durable encrypted revision, and to the reply's code card first showing the new
+ * heading) plus the browser's send-preparation phases. It asserts that
  * each warm edit appears as a pending change before the saved file settles and that the
  * open editor receives every edit. Timings are logged, not gated: CI hosts vary.
  *
@@ -47,7 +48,13 @@ type Sample = {
 type Phase = { phase: string; afterClickMs: number };
 
 const HAIKU = /@ai-model:claude-haiku-5-5(?::anthropic)?(?=\s|$)/;
-const WARM_TITLES = ['Evening menu', 'Weekly recipes', 'Meal plan'];
+const WARM_TITLES = ['Evening menu', 'Weekly recipes', 'Meal plan', 'Sunday dinner'];
+// The request is typed like a person types it, then sent after a short pause, so the
+// privacy scan the composer runs while typing (projects.agentic.warm-edit-pipeline) has
+// the time it gets in real use. About 22 characters per second is fast typing.
+const TYPING_DELAY_MS = 45;
+const PAUSE_BEFORE_SEND_MS = 500;
+const CHAT_CODE_CARD = '[data-testid="embed-preview"][data-app-id="code"]';
 
 async function sendHaiku(page: Page, text: string): Promise<number> {
 	await focusMessageEditor(page.getByTestId('message-editor'));
@@ -56,12 +63,44 @@ async function sendHaiku(page: Page, text: string): Promise<number> {
 	const dropdown = page.getByTestId('mention-dropdown');
 	await dropdown.getByTestId('mention-result-name').filter({ hasText: 'Claude Haiku 5.5' }).first().click();
 	await expect(dropdown).not.toBeVisible();
-	await page.keyboard.insertText(` ${text}`);
+	await page.keyboard.type(` ${text}`, { delay: TYPING_DELAY_MS });
 	const button = page.getByTestId('message-field').getByTestId('composer-send-button');
 	await expect(button).toBeEnabled();
+	// playwright-determinism: allow (a person pauses before Send; the typing-time privacy scan is measured under that real pause)
+	await page.waitForTimeout(PAUSE_BEFORE_SEND_MS);
+	await watchReplyCard(page, text.match(/"([^"]+)"/)?.[1] ?? null);
 	const click = Date.now();
 	await button.click();
 	return click;
+}
+
+type CardTimes = { cardAt?: number; titleAt?: number };
+
+/** Record when the reply's streaming code card first appears, and first shows the new title. */
+async function watchReplyCard(page: Page, title: string | null): Promise<void> {
+	await page.evaluate(({ selector, title }) => {
+		const state = window as Window & { __warmCard?: CardTimes; __warmCardObserver?: MutationObserver };
+		state.__warmCardObserver?.disconnect();
+		const before = document.querySelectorAll('[data-testid="message-assistant"]').length;
+		const times: CardTimes = {};
+		state.__warmCard = times;
+		const check = () => {
+			const replies = Array.from(document.querySelectorAll('[data-testid="message-assistant"]')).slice(before);
+			for (const reply of replies) {
+				for (const card of Array.from(reply.querySelectorAll(selector))) {
+					times.cardAt ??= Date.now();
+					if (title && !times.titleAt && card.textContent?.includes(title)) times.titleAt = Date.now();
+				}
+			}
+			if (times.titleAt || (!title && times.cardAt)) state.__warmCardObserver?.disconnect();
+		};
+		state.__warmCardObserver = new MutationObserver(check);
+		state.__warmCardObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+	}, { selector: CHAT_CODE_CARD, title });
+}
+
+async function replyCardTimes(page: Page): Promise<CardTimes> {
+	return page.evaluate(() => (window as Window & { __warmCard?: CardTimes }).__warmCard ?? {});
 }
 
 async function prepPhases(page: Page): Promise<Phase[]> {
@@ -76,9 +115,9 @@ async function prepPhases(page: Page): Promise<Phase[]> {
 	});
 }
 
-// contract-test: supporting surface=gui.web assertions=projects.sandbox.write-back,projects.files.hosted-ciphertext-commit,live-collab.code.hosted-project-files
+// contract-test: supporting surface=gui.web assertions=projects.sandbox.write-back,projects.files.hosted-ciphertext-commit,live-collab.code.hosted-project-files,projects.agentic.warm-edit-pipeline
 test('times warm Haiku edits of an open Project file through the encrypted saved revision', async ({ page }: { page: Page }) => {
-	// Stack setup plus one cold and three warm turns must fit the CI job cap.
+	// Stack setup plus one cold and four warm turns must fit the CI job cap.
 	test.setTimeout(900_000);
 	requireRealInference('Warm Project edit timing', process.env.PLAYWRIGHT_TEST_BASE_URL);
 	const account = getTestAccount();
@@ -278,7 +317,9 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 					.__projectPreviewObservations?.find(entry => entry.at >= click && entry.text.includes(target))?.at ?? null,
 			{ target: title, click: sample.click });
 			const at = (value?: number | null) => (value ? value - sample!.click : null);
+			const card = await replyCardTimes(page);
 			console.log('[warm-project-edit]', JSON.stringify({
+				clickToFirstCardMs: at(card.cardAt), clickToFirstVisibleTitleMs: at(card.titleAt),
 				index, confirmedFocus: sample.confirmedFocus ?? false, confirmedInventory,
 				inventoryVerifyRequests: sample.inventoryVerifyRequests ?? 0,
 				clickToWireMs: at(sample.wire), clickToAdmissionMs: at(sample.admission),

@@ -6970,6 +6970,17 @@ def _build_live_answer_gate(request_data, preprocessing_result, skill_config_dic
     )
 
 
+async def _settle_code_finalizations(pending: List[asyncio.Task], log_prefix: str) -> None:
+    """Await the stored final content of already shown one-chunk code cards."""
+    tasks = list(pending)
+    pending.clear()
+    for result in await asyncio.gather(*tasks, return_exceptions=True):
+        if isinstance(result, BaseException):
+            # Same boundary as the synchronous path had: the card stays, its error is logged.
+            logger.error("%s Finalizing a complete code block embed failed: %s", log_prefix,
+                         type(result).__name__, exc_info=result)
+
+
 async def _consume_main_processing_stream(
     task_id: str,
     request_data: AskSkillRequest,
@@ -7627,6 +7638,9 @@ async def _consume_main_processing_stream(
     # URL validation tracking: collect all validation tasks and broken URLs
     # These are used to validate URLs during streaming and correct the full response after completion
     url_validation_tasks: List[asyncio.Task] = []  # Track all background URL validation tasks
+    # A complete one-chunk code block is shown as soon as its card exists; its final
+    # encrypted content is stored meanwhile and settled before the next chunk.
+    pending_code_finalizations: List[asyncio.Task] = []
     all_broken_urls: List[Dict[str, Any]] = []  # Collect all broken URLs found across all paragraphs
 
     # Leaked thought detection: Gemini thinking models can leak raw internal reasoning into the
@@ -9153,21 +9167,37 @@ async def _consume_main_processing_stream(
                                                 if not replacement_applied and fence_project_focus(request_data)
                                                 else None
                                             )
-                                            complete_fence_file = (
-                                                await commit_code_fence(
+                                            # A diff block is a change to apply, never the file's new content.
+                                            # The block is complete, so it is committed (with every write check)
+                                            # while its chat card is prepared; the card is never delayed by it.
+                                            fence_commit = None
+                                            if complete_fence_path and (current_code_language or "").lower() == "diff":
+                                                fence_commit = asyncio.ensure_future(apply_project_diff_fence(
+                                                    request_data, path=complete_fence_path, patch=code_content,
+                                                    cache_service=cache_service, directus_service=directus_service,
+                                                    log_prefix=log_prefix, secrets_manager=secrets_manager,
+                                                ))
+                                            elif complete_fence_path:
+                                                fence_commit = asyncio.ensure_future(commit_code_fence(
                                                     request_data, path=complete_fence_path, content=code_content,
                                                     cache_service=cache_service, directus_service=directus_service,
                                                     log_prefix=log_prefix, secrets_manager=secrets_manager,
-                                                )
-                                                if complete_fence_path else None
-                                            )
-                                            if complete_fence_file:
-                                                logger.info(
-                                                    f"{log_prefix} [PROJECT_FENCE] Saved complete code block as Project "
-                                                    f"file embed {complete_fence_file['embed_id']} "
-                                                    f"(created={complete_fence_file['created']})"
-                                                )
+                                                ))
+
+                                            async def settle_fence_commit():
+                                                if fence_commit is None:
+                                                    return None
+                                                committed = await fence_commit
+                                                if committed:
+                                                    logger.info(
+                                                        f"{log_prefix} [PROJECT_FENCE] Saved complete code block as Project "
+                                                        f"file embed {committed['embed_id']} "
+                                                        f"(created={committed['created']})"
+                                                    )
+                                                return committed
+                                            complete_fence_file = None
                                             if replacement_applied:
+                                                complete_fence_file = await settle_fence_commit()
                                                 in_code_block = False
                                                 current_code_language = ""
                                                 current_code_filename = None
@@ -9179,37 +9209,49 @@ async def _consume_main_processing_stream(
                                                     code_content,
                                                 )
                                                 # Create code embed placeholder
-                                                embed_data = await embed_service.create_code_embed_placeholder(
-                                                    language=current_code_language,
-                                                    chat_id=request_data.chat_id,
-                                                    message_id=request_data.message_id,
-                                                    user_id=request_data.user_id,
-                                                    user_id_hash=request_data.user_id_hash,
-                                                    user_vault_key_id=user_vault_key_id,
-                                                    task_id=task_id,
-                                                    filename=current_code_filename,
-                                                    code_content=capped_code_content,
-                                                    log_prefix=log_prefix
-                                                )
+                                                card_started = time.monotonic()
+                                                try:
+                                                    embed_data = await embed_service.create_code_embed_placeholder(
+                                                        language=current_code_language,
+                                                        chat_id=request_data.chat_id,
+                                                        message_id=request_data.message_id,
+                                                        user_id=request_data.user_id,
+                                                        user_id_hash=request_data.user_id_hash,
+                                                        user_vault_key_id=user_vault_key_id,
+                                                        task_id=task_id,
+                                                        filename=current_code_filename,
+                                                        code_content=capped_code_content,
+                                                        log_prefix=log_prefix
+                                                    )
+                                                    if embed_data:
+                                                        # Finalize while the card is already shown (as in the
+                                                        # streaming path); settled right after its chunk is published.
+                                                        pending_code_finalizations.append(asyncio.ensure_future(
+                                                            embed_service.update_code_embed_content(
+                                                            embed_id=embed_data["embed_id"],
+                                                            code_content=capped_code_content,
+                                                            chat_id=request_data.chat_id,
+                                                            user_id=request_data.user_id,
+                                                            user_id_hash=request_data.user_id_hash,
+                                                            user_vault_key_id=user_vault_key_id,
+                                                            status="finished",
+                                                            learning_mode_metadata=learning_mode_metadata,
+                                                            log_prefix=log_prefix
+                                                        )))
+                                                    card_ready_ms = (time.monotonic() - card_started) * 1000
+                                                finally:
+                                                    # The commit always settles before this block is left.
+                                                    complete_fence_file = await settle_fence_commit()
+                                                if complete_fence_path:
+                                                    logger.info("%s [project_edit] stage=fence_card card_ms=%.1f settled_ms=%.1f",
+                                                                log_prefix, card_ready_ms,
+                                                                (time.monotonic() - card_started) * 1000)
 
                                                 if embed_data:
                                                     current_code_embed_id = embed_data["embed_id"]
                                                     if complete_fence_file:
                                                         remember_shown_file(request_data, complete_fence_path,
                                                                             current_code_embed_id)
-
-                                                    # Update with full content and finalize
-                                                    await embed_service.update_code_embed_content(
-                                                        embed_id=current_code_embed_id,
-                                                        code_content=capped_code_content,
-                                                        chat_id=request_data.chat_id,
-                                                        user_id=request_data.user_id,
-                                                        user_id_hash=request_data.user_id_hash,
-                                                        user_vault_key_id=user_vault_key_id,
-                                                        status="finished",
-                                                        learning_mode_metadata=learning_mode_metadata,
-                                                        log_prefix=log_prefix
-                                                    )
                                                     if not complete_fence_file:
                                                         _record_generated_code_file_embed(
                                                             generated_code_file_embeds,
@@ -11261,6 +11303,8 @@ async def _consume_main_processing_stream(
                             url_validation_tasks.append(validation_task)
                 elif stream_chunk_count == 1:
                     logger.warning(f"{log_prefix} Cache service not available. Skipping Redis publish for chunks.")
+                if pending_code_finalizations:
+                    await _settle_code_finalizations(pending_code_finalizations, log_prefix)
                 if speech_tracker is not None:
                     speech_snapshot = "".join(final_response_chunks)
                     if speech_tracker.has_new_boundary(speech_snapshot) and cache_service and redis_channel_name:
@@ -11921,6 +11965,8 @@ async def _consume_main_processing_stream(
         f"Total length: {len(aggregated_response)} chars"
     )
     
+    if pending_code_finalizations:
+        await _settle_code_finalizations(pending_code_finalizations, log_prefix)
     # Authored cards were published without coordinates; finish their venue lookups.
     await drain_authored_result_background(request_data.message_id, log_prefix)
 

@@ -172,6 +172,7 @@ async def open_verified_project_turn(
     if not vault_key:
         return None
     invocation = await envelope.load(turn, scope, session.lease, vault_key)
+    loaded_ms = (time.monotonic() - started) * 1000
     if invocation is None or set(invocation) != {"request_data_dict", "skill_config_dict"}:
         return None
     try:
@@ -182,20 +183,33 @@ async def open_verified_project_turn(
                 or _uuid(request.recovery_turn_id) != turn.turn_id
                 or request.user_id_hash != hashlib.sha256(owner.encode()).hexdigest()):
             return None
+        check_ms: dict[str, float] = {}
+
+        async def timed(name: str, check: Any) -> Any:
+            begun = time.monotonic()
+            try:
+                return await check
+            finally:
+                check_ms[name] = (time.monotonic() - begun) * 1000
+
         active, admitted, focus, consent, sources = await asyncio.gather(
-            routing_turn_is_current(cache, request, str(turn.task_id)),
-            routing_admission_is_current(directus, request, str(turn.task_id)),
-            ProjectWriteAuthorizationService(directus, cache).get_active_focus(
+            timed("turn", routing_turn_is_current(cache, request, str(turn.task_id))),
+            timed("admission", routing_admission_is_current(directus, request, str(turn.task_id))),
+            timed("focus", ProjectWriteAuthorizationService(directus, cache).get_active_focus(
                 user_id=owner, chat_id=str(scope.chat_id),
-            ),
-            sandbox_applies_to_project(user_id=owner, focus=request.active_project_focus, directus_service=directus),
-            directus.project.list_sources(str(scope.project_id), owner, team_id=None),
+            )),
+            timed("consent", sandbox_applies_to_project(
+                user_id=owner, focus=request.active_project_focus, directus_service=directus,
+            )),
+            timed("sources", directus.project.list_sources(str(scope.project_id), owner, team_id=None)),
             return_exceptions=True,
         )
         for result in (active, admitted, focus, consent, sources):
             if isinstance(result, BaseException):
                 raise result
-        logger.info("[project_edit] stage=warm_open_verify elapsed_ms=%.1f", (time.monotonic() - started) * 1000)
+        logger.info("[project_edit] stage=warm_open_verify elapsed_ms=%.1f load_ms=%.1f checks=%s",
+                    (time.monotonic() - started) * 1000, loaded_ms,
+                    ",".join(f"{name}:{ms:.0f}" for name, ms in sorted(check_ms.items())))
     except ValueError:
         return None
     except ChatRecoveryProtocolError as exc:
