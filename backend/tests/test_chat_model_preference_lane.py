@@ -71,3 +71,27 @@ async def test_a_failed_frame_does_not_stop_the_next_one():
     last = lane.submit(handle)
     await asyncio.wait_for(last, timeout=1)
     assert order == ["next"]
+
+
+def test_a_chat_content_batch_never_holds_the_socket_receive_loop():
+    # Contract: a large chat content batch (seconds to load) runs in its own
+    # lane, so a turn's context frames sent meanwhile are not queued behind it.
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[1] / "core/api/app/routes/websockets.py"
+    branch = source.read_text().split('elif message_type == "request_chat_content_batch":', 1)[1].split("elif message_type", 1)[0]
+    assert "content_batch_lane.submit(" in branch
+    assert "await handle_chat_content_batch(" not in branch
+
+
+@pytest.mark.asyncio
+async def test_a_named_lane_reports_failures_under_its_own_name(caplog):
+    # Contract: a failure in the content batch lane is logged as that lane's, not as a preference frame.
+    async def failing():
+        raise RuntimeError("not handled")
+
+    lane = ChatModelPreferenceLane("Chat content batch")
+    task = lane.submit(failing)
+    await asyncio.wait([task])
+    await asyncio.sleep(0)
+    assert any("Chat content batch frame failed" in r.getMessage() for r in caplog.records)

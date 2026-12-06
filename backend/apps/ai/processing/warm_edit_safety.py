@@ -6,11 +6,11 @@ minutes, bounded). The current turn's Jev decision still runs, in parallel
 with main-processing setup. By default main processing awaits its safety
 verdict before the first model call.
 
-A streamed fence edit is optimistic (owner decision, 6 Dec): the model call
-starts at once and runs in parallel with the verdict, but its output is held
-by hold_until_verdict until the verdict passes. Nothing reaches the client or
-a Project before that: a block or a failed decision closes the provider stream
-unseen, and no fence can close, so nothing is written. Jev stays the decision
+A streamed fence edit is optimistic (owner decisions, 6 Dec 02:30 and 12:01):
+the model call starts at once and its output streams to the client while the
+verdict runs (stream_alongside_verdict). Every Project write waits for the
+verdict (write_allowed). A block or a failed decision stops the stream at once;
+the caller withdraws what was shown and writes and saves nothing. Jev stays the decision
 model. A cold worker, an expired or mismatched record, or any other turn shape
 takes the normal sequential path.
 """
@@ -156,50 +156,92 @@ def take_gate(request_data: Any) -> asyncio.Task[WarmSafetyVerdict] | None:
     return _pending.pop((str(request_data.chat_id), str(request_data.message_id)), None)
 
 @dataclass
-class HeldVerdict:
-    """What hold_until_verdict saw: the verdict and how long the stream waited for it."""
+class OptimisticVerdict:
+    """This turn's Jev verdict as seen by the output that streamed alongside it."""
 
     verdict: WarmSafetyVerdict | None = None
+    decided: bool = False
+    # True when the verdict lets the streamed output stand and its fences be written.
     released: bool = False
-    held_ms: float = 0.0
-    # (reply that ends the turn, wellbeing instruction for a rerun), set by the caller's release check.
+    # Milliseconds from the model call's dispatch to the verdict.
+    verdict_ms: float = 0.0
+    # (reply that ends the turn, wellbeing instruction), set by the caller's release check.
     effect: tuple[str | None, str | None] = (None, None)
 
-async def hold_until_verdict(
-    stream: AsyncIterator[Any], gate: asyncio.Task[WarmSafetyVerdict], seen: HeldVerdict,
-    release: Callable[[WarmSafetyVerdict], bool],
-) -> AsyncIterator[Any]:
-    """Dispatch the provider call now; release its output only once ``release(verdict)`` is true.
 
-    Without release the provider stream is closed before any item leaves this
-    generator, so nothing is shown, streamed to a card, or written.
+# Per turn: resolves True once the verdict allows writes, False when it refuses them.
+_write_gates: dict[tuple[str, str], asyncio.Future[bool]] = {}
+
+
+def open_write_gate(
+    request_data: Any, gate: asyncio.Task[WarmSafetyVerdict], seen: OptimisticVerdict,
+    release: Callable[[WarmSafetyVerdict], bool],
+) -> asyncio.Future[bool]:
+    """Decide, as soon as the verdict lands, whether this turn's output may stand and be written.
+
+    The decision runs as a callback of the verdict task, independent of who reads
+    the stream, so a closed fence that awaits it can never wait on itself.
+    """
+    key = (str(request_data.chat_id), str(request_data.message_id))
+    allowed: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+    _write_gates[key] = allowed
+    started = time.monotonic()
+
+    def decide(done: asyncio.Task[WarmSafetyVerdict]) -> None:
+        seen.verdict_ms = (time.monotonic() - started) * 1000
+        try:
+            if not done.cancelled() and done.exception() is None:
+                seen.verdict = done.result()
+                seen.released = release(seen.verdict)
+        finally:
+            # A cancelled or failed verdict, or a failed release check, refuses the output.
+            seen.decided = True
+            if not allowed.done():
+                allowed.set_result(seen.released)
+
+    gate.add_done_callback(decide)
+    return allowed
+
+
+async def write_allowed(request_data: Any) -> bool:
+    """Wait for this turn's verdict before a Project write; True when the turn has no pending verdict."""
+    key = (str(getattr(request_data, "chat_id", None)), str(getattr(request_data, "message_id", None)))
+    allowed = _write_gates.get(key)
+    return True if allowed is None else await allowed
+
+
+def close_write_gate(request_data: Any) -> None:
+    """Forget this turn's write gate; a write still waiting on it is refused."""
+    allowed = _write_gates.pop((str(request_data.chat_id), str(request_data.message_id)), None)
+    if allowed is not None and not allowed.done():
+        allowed.set_result(False)
+
+
+async def stream_alongside_verdict(stream: AsyncIterator[Any], allowed: asyncio.Future[bool]) -> AsyncIterator[Any]:
+    """Pass the provider output through as it arrives while the verdict is pending.
+
+    The moment the verdict refuses the output, the provider stream is closed and
+    nothing more is yielded. When the provider finishes first, this waits for the
+    verdict so the caller always knows it before the turn ends.
     """
     iterator = stream.__aiter__()
-    first = asyncio.ensure_future(anext(iterator))
-    started = time.monotonic()
     try:
-        seen.verdict = await gate
-    except BaseException:
-        first.cancel()
-        raise
-    seen.held_ms = (time.monotonic() - started) * 1000
-    if not release(seen.verdict):
-        first.cancel()
-        # The withheld first item, or its provider error, is discarded with the stream.
-        await asyncio.gather(first, return_exceptions=True)
+        while True:
+            pending = asyncio.ensure_future(anext(iterator))
+            if not allowed.done():
+                await asyncio.wait({pending, allowed}, return_when=asyncio.FIRST_COMPLETED)
+            if allowed.done() and not allowed.result():
+                pending.cancel()
+                # The cancelled next item, or its provider error, is discarded with the stream.
+                await asyncio.gather(pending, return_exceptions=True)
+                return
+            try:
+                item = await pending
+            except StopAsyncIteration:
+                await allowed
+                return
+            yield item
+    finally:
         close = getattr(iterator, "aclose", None)
         if close is not None:
             await close()
-        return
-    seen.released = True
-    try:
-        item = await first
-    except StopAsyncIteration:
-        return
-    yield item
-    while True:
-        try:
-            item = await anext(iterator)
-        except StopAsyncIteration:
-            return
-        yield item

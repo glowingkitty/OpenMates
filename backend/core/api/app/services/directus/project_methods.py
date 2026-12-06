@@ -3,12 +3,14 @@
 # Directus access helpers for Projects V1. Projects are client-encrypted
 # workspaces: the backend only sees hashed ids and opaque encrypted metadata.
 
+import functools
 import hashlib
 import logging
 import re
 import uuid
 from typing import Any, Dict, List, Optional
 
+from backend.core.api.app.services.project_warm_rights_epoch import bump_project_rights
 from backend.shared.python_utils.encrypted_slug_metadata import (
     DuplicateObjectSlugError,
     is_slug_unique_violation,
@@ -139,6 +141,21 @@ def _owner_record(user_id: str, team_id: str | None) -> dict[str, Any]:
         "hashed_user_id": None if team_id else hash_id(user_id),
         "hashed_team_id": hash_id(team_id) if team_id else None,
     }
+
+
+def _revokes_warm_rights(method):
+    """Invalidate warm Project sessions after any write that may change Project rights.
+
+    Runs in ``finally`` so a partially applied write also invalidates. The
+    Project id is always the first argument after ``self``.
+    """
+    @functools.wraps(method)
+    async def wrapper(self, project_id, *args, **kwargs):
+        try:
+            return await method(self, project_id, *args, **kwargs)
+        finally:
+            await bump_project_rights(getattr(self.directus_service, "cache", None), project_id)
+    return wrapper
 
 
 class ProjectMoveError(RuntimeError):
@@ -319,6 +336,7 @@ class ProjectMethods:
             raise RuntimeError("Project key wrappers unavailable")
         return response if isinstance(response, list) else []
 
+    @_revokes_warm_rights
     async def update_project(
         self,
         project_id: str,
@@ -392,6 +410,7 @@ class ProjectMethods:
         rows = await self.directus_service.get_items("project_sources", params=params, no_cache=True)
         return rows[0] if isinstance(rows, list) and rows else None
 
+    @_revokes_warm_rights
     async def create_source(
         self,
         project_id: str,
@@ -420,6 +439,7 @@ class ProjectMethods:
             return None
         return data
 
+    @_revokes_warm_rights
     async def delete_source(
         self,
         project_id: str,
@@ -432,6 +452,7 @@ class ProjectMethods:
             return False
         return bool(await self.directus_service.delete_item("project_sources", source["id"]))
 
+    @_revokes_warm_rights
     async def update_source_capabilities(
         self,
         project_id: str,
@@ -480,6 +501,7 @@ class ProjectMethods:
             raise RuntimeError("Failed to list creation-pending Project sources")
         return rows
 
+    @_revokes_warm_rights
     async def complete_source_creation(
         self,
         project_id: str,
@@ -607,6 +629,7 @@ class ProjectMethods:
             for row in rows if isinstance(row, dict) and row.get("hashed_project_id") in project_by_hash
         }
 
+    @_revokes_warm_rights
     async def upsert_project_settings(
         self,
         project_id: str,
@@ -669,6 +692,7 @@ class ProjectMethods:
             return None
         return data
 
+    @_revokes_warm_rights
     async def delete_project(
         self,
         project_id: str,
@@ -691,6 +715,7 @@ class ProjectMethods:
         )
         return await self.directus_service.delete_item("projects", existing["id"])
 
+    @_revokes_warm_rights
     async def move_project_to_team(
         self,
         project_id: str,

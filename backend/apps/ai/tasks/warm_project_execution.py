@@ -45,6 +45,12 @@ async def execute_warm_project_turn(
         return False
     claim = WarmProjectClaim(session, turn, dispatch)
     timing = standard.AICompletionTiming.start()
+    # Once the response is published the session takes the next edit while
+    # billing, suggestions and cache writes finish as this turn's tail. The tail
+    # needs no sandbox call: the daemon connections are a shared pool, safe to
+    # use from the next turn's task, and the session is only closed after the
+    # last running turn ends.
+    timing.on_final_marker = session.release_foreground
     token = active_recovery_output_context.set(output)
     try:
         with standard.ai_phase_span("turn") as span:

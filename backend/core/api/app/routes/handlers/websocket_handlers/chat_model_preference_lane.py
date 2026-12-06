@@ -26,10 +26,11 @@ PREFERENCE_FRAMES = frozenset({"get_chat_model_preference", "update_chat_model_p
 
 
 class ChatModelPreferenceLane:
-    """Serial background handling of one socket's preference frames."""
+    """Serial background handling of one socket's frames of one kind, off its receive loop."""
 
-    def __init__(self) -> None:
+    def __init__(self, label: str = "Chat model preference") -> None:
         self._tail: asyncio.Task[None] | None = None
+        self._label = label
 
     def submit(self, handle: Callable[[], Awaitable[None]]) -> asyncio.Task[None]:
         previous = self._tail
@@ -42,13 +43,13 @@ class ChatModelPreferenceLane:
             await handle()
 
         task = asyncio.ensure_future(run())
-        task.add_done_callback(_log_failure)
+        task.add_done_callback(lambda done: _log_failure(done, self._label))
         self._tail = task
         return task
 
 
-def _log_failure(task: asyncio.Task[None]) -> None:
+def _log_failure(task: asyncio.Task[None], label: str) -> None:
     if task.cancelled() or task.exception() is None:
         return
     error = task.exception()
-    logger.error("Chat model preference frame failed outside its handler: %s", error, exc_info=error)
+    logger.error("%s frame failed outside its handler: %s", label, error, exc_info=error)

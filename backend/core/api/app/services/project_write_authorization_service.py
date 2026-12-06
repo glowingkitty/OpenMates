@@ -9,6 +9,7 @@ from the current chat, Project, Team role, focus binding, and write policy.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import re
@@ -70,6 +71,19 @@ def _settings_revision(settings: dict[str, Any]) -> str:
 
 def _focus_instruction_revision(settings: dict[str, Any]) -> str:
     return _hash("\x00".join(str(settings.get(field) or "") for field in ("default_focus_id_hash", "encrypted_settings")))
+
+
+def _changes_warm_rights(method):
+    """Invalidate warm Project sessions of this account after a focus change."""
+    @functools.wraps(method)
+    async def wrapper(self, *args, **kwargs):
+        try:
+            return await method(self, *args, **kwargs)
+        finally:
+            from backend.core.api.app.services.project_warm_rights_epoch import bump_user_rights
+
+            await bump_user_rights(getattr(self, "cache_service", None), kwargs["user_id"])
+    return wrapper
 
 
 class ProjectWriteAuthorizationService:
@@ -135,6 +149,7 @@ class ProjectWriteAuthorizationService:
             raise ProjectWriteAuthorizationError("PROJECT_NOT_FOUND", status_code=404)
         return project, membership
 
+    @_changes_warm_rights
     async def activate_focus(
         self,
         *,
@@ -335,6 +350,7 @@ class ProjectWriteAuthorizationService:
                     raise ProjectWriteAuthorizationError("PROJECT_FOCUS_CACHE_UNAVAILABLE", status_code=503)
         return await self.get_active_focus(user_id=user_id, chat_id=child_chat_id)
 
+    @_changes_warm_rights
     async def deactivate_focus(self, *, user_id: str, chat_id: str) -> bool:
         from backend.core.api.app.services.project_focus_request_service import ProjectFocusRequestService
 

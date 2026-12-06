@@ -419,3 +419,64 @@ async def test_a_committed_project_diff_shows_its_card_before_its_content_is_sto
     events.clear()
     refused = await _apply_diff_block_to_existing_embed(**args)
     assert events == ["write:index.html"] and "card-1" not in refused and pending == []
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline,chat-request-safety.block-clear-facilitation
+@pytest.mark.asyncio
+async def test_a_project_write_waits_for_the_turns_verdict_and_a_refusal_never_dispatches(monkeypatch) -> None:
+    import asyncio
+
+    from backend.apps.ai.processing import project_sandbox_executor, warm_edit_safety
+
+    dispatched: list[str] = []
+
+    async def run(**kwargs):
+        dispatched.append(kwargs["operation"])
+        return {"embed_id": FILE_ID, "revision": 2}
+
+    monkeypatch.setattr(project_sandbox_executor, "run_project_tool_in_sandbox", run)
+    request = _request(chat_id="c-1", message_id="m-1")
+    verdict = asyncio.get_running_loop().create_future()
+    warm_edit_safety.open_write_gate(request, verdict, warm_edit_safety.OptimisticVerdict(),
+                                     lambda v: v.blocked_text is None)
+    focus = {"project_id": "p-1", "team_id": None}
+    read = await fence._sandbox_op(request, focus, "read_text", {"path": "a.ts"}, **KW)
+    write = asyncio.ensure_future(fence._sandbox_op(request, focus, "update_file", {"path": "a.ts"}, **KW))
+    await asyncio.sleep(0)
+    # Reads run before the verdict; the write waits for it.
+    assert read is not None and dispatched == ["read_text"] and not write.done()
+    verdict.set_result(warm_edit_safety.WarmSafetyVerdict(blocked_text="I can't help with that request."))
+    assert await write is None and dispatched == ["read_text"]
+    warm_edit_safety.close_write_gate(request)
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline,chat-request-safety.block-clear-facilitation
+@pytest.mark.asyncio
+async def test_a_withdrawn_edit_empties_only_the_cards_it_created(monkeypatch) -> None:
+    from backend.apps.ai.tasks import stream_consumer
+    from backend.core.api.app.services import embed_service as embed_module
+
+    records = {"new-card": {"message_id": "m-1"}, "old-card": {"message_id": "m-0"}}
+    cleared: list[tuple[str, str, str]] = []
+
+    class _Embeds:
+        def __init__(self, *args: Any) -> None:
+            pass
+
+        async def _get_embed_record(self, embed_id: str, log_prefix: str = ""):
+            return records.get(embed_id)
+
+        async def update_code_embed_content(self, *, embed_id: str, code_content: str, status: str, **kwargs):
+            cleared.append((embed_id, code_content, status))
+            return True
+
+    monkeypatch.setattr(embed_module, "EmbedService", _Embeds)
+    shown = ('```json\n{"type": "code", "embed_id": "new-card"}\n```\n'
+             '```json\n{"type": "code", "embed_id": "old-card"}\n```\n')
+    request = SimpleNamespace(chat_id="c-1", message_id="m-1", user_id="u-1", user_id_hash="h")
+    await stream_consumer._clear_withdrawn_cards(
+        shown, None, request_data=request, cache_service=None, directus_service=object(),
+        encryption_service=object(), user_vault_key_id="vk", log_prefix="",
+    )
+    # The card this turn created loses its content; an earlier card the answer reused keeps it.
+    assert cleared == [("new-card", "", "error")]

@@ -10,10 +10,11 @@ from uuid import UUID, uuid4
 
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
 from backend.apps.ai.tasks.warm_project_execution import execute_warm_project_turn
-from backend.apps.ai.tasks.warm_project_turn import warm_project_transport_enabled
+from backend.apps.ai.tasks.warm_project_turn import _personal_focus_identity, warm_project_transport_enabled
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.project_sandbox_service import ProjectSandboxService
+from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights, read_rights_epoch
 from backend.core.api.app.services.project_warm_session_directory import (
     WarmProjectScope,
     WarmProjectSessionDirectory,
@@ -86,6 +87,9 @@ class WarmProjectRuntime:
         if await self._worker.directory.locate(scope) is not None:
             return
         user, chat, project = str(scope.owner_id), str(scope.chat_id), str(scope.project_id)
+        # Epochs first: a revoking write bumps after it commits, so the checks
+        # below can only pair with an older epoch, never a newer one.
+        epoch = await read_rights_epoch(self._cache, user, project)
         focus = await ProjectWriteAuthorizationService(self._directus, self._cache).get_active_focus(
             user_id=user, chat_id=chat,
         )
@@ -107,7 +111,9 @@ class WarmProjectRuntime:
                     user_id=user, chat_id=chat, project_id=project, trace_id=str(scope.activation_id),
                 )
             if attached:
-                retained = await self._worker.retain(scope, resources)
+                identity = _personal_focus_identity(focus)
+                rights = WarmProjectRights(epoch, identity) if epoch is not None and identity else None
+                retained = await self._worker.retain(scope, resources, rights)
         finally:
             if not retained:
                 await resources.aclose()

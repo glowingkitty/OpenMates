@@ -17,10 +17,12 @@ from backend.core.api.app.services.project_warm_session_directory import (
     WarmProjectSessionDirectory,
     WarmWorkerAddress,
 )
+from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights
 from backend.core.api.app.services.project_warm_turn_envelope import WarmProjectTurn
 
 
 logger = logging.getLogger(__name__)
+TAIL_SHUTDOWN_SECONDS = 20.0
 
 
 class WarmProjectResources(Protocol):
@@ -38,6 +40,14 @@ class WarmProjectSession:
     resources: WarmProjectResources
     idle_timer: asyncio.TimerHandle | None = None
     busy: bool = False
+    # Turns still running on this session: one foreground turn plus tails.
+    active: int = 0
+    # A failed or unclaimed turn ends the session once its running turns finish.
+    retired: bool = False
+    # Rights verified at a revocation epoch; reused by later turns until it moves.
+    rights: WarmProjectRights | None = None
+    # Called by the running turn once its response is published.
+    release_foreground: Callable[[], None] = lambda: None
 
 
 RunWarmTurn = Callable[[WarmProjectSession, WarmProjectTurn], Awaitable[bool]]
@@ -62,11 +72,15 @@ class WarmProjectWorker:
         self._decline_turn = decline_turn
         self._sessions: dict[str, WarmProjectSession] = {}
         self._running: asyncio.Task[None] | None = None
+        self._turns: set[asyncio.Task[None]] = set()
         self._cleanup: set[asyncio.Task[None]] = set()
         self._closing = False
         self._retaining: set[str] = set()
 
-    async def retain(self, scope: WarmProjectScope, resources: WarmProjectResources) -> bool:
+    async def retain(
+        self, scope: WarmProjectScope, resources: WarmProjectResources,
+        rights: WarmProjectRights | None = None,
+    ) -> bool:
         """Adopt resources for a verified scope. The caller owns them on failure."""
         retained = len(self._sessions) + len(self._retaining) + len(self._cleanup)
         if (self._closing or retained >= WARM_PROJECT_MAX_PER_WORKER
@@ -80,7 +94,7 @@ class WarmProjectWorker:
             if self._closing:
                 await self.directory.release(scope, lease)
                 return False
-            session = WarmProjectSession(scope, lease, resources)
+            session = WarmProjectSession(scope, lease, resources, rights=rights)
             self._sessions[scope.key] = session
             self._schedule_expiry(session)
             return True
@@ -107,7 +121,7 @@ class WarmProjectWorker:
             logger.error("Warm Project worker operation failed (%s)", type(error).__name__)
 
     async def _expire(self, session: WarmProjectSession) -> None:
-        if not session.busy:
+        if not session.busy and session.active == 0:
             await self._drop(session)
 
     async def _drop(self, session: WarmProjectSession) -> None:
@@ -122,21 +136,46 @@ class WarmProjectWorker:
             await self.directory.release(session.scope, session.lease)
 
     async def _execute(self, session: WarmProjectSession, turn: WarmProjectTurn) -> None:
+        """Run one turn; its after-turn tail keeps running after the foreground is released."""
+        task = asyncio.current_task()
+        released = False
+
+        def release() -> None:
+            nonlocal released
+            if released:
+                return
+            released = True
+            session.busy = False
+            if self._running is task:
+                self._running = None
+
+        session.release_foreground = release
         claimed = False
         try:
             claimed = await self._run_turn(session, turn)
             if claimed is False and self._decline_turn is not None:
                 await self._decline_turn(session, turn)
+        except BaseException:
+            session.retired = True
+            raise
         finally:
-            session.busy = False
-            retained = False
-            try:
-                retained = claimed and not self._closing and await self.directory.claim(session.scope, session.lease)
-            finally:
-                if retained and not self._closing:
-                    self._schedule_expiry(session)
-                else:
-                    await self._drop(session)
+            release()
+            session.active -= 1
+            session.retired = session.retired or not claimed
+            if session.active == 0:
+                await self._settle(session)
+
+    async def _settle(self, session: WarmProjectSession) -> None:
+        """Keep an idle healthy session warm, otherwise release its resources."""
+        retained = False
+        try:
+            retained = (not session.retired and not self._closing
+                        and await self.directory.claim(session.scope, session.lease))
+        finally:
+            if retained and not self._closing:
+                self._schedule_expiry(session)
+            else:
+                await self._drop(session)
 
     async def receive(self, signal: object) -> bool:
         """Start at most one direct turn per process, for its exact local lease."""
@@ -154,7 +193,7 @@ class WarmProjectWorker:
         session = self._sessions.get(scope_key)
         if session is None or session.lease.session_id.hex != session_id:
             return False
-        if session.busy or self._running is not None:
+        if session.busy or session.retired or self._running is not None:
             if self._decline_turn is not None:
                 await self._decline_turn(session, turn)
             return False
@@ -168,14 +207,17 @@ class WarmProjectWorker:
                 await self._decline_turn(session, turn)
             return False
         session.busy = True
+        session.active += 1
         if session.idle_timer is not None:
             session.idle_timer.cancel()
             session.idle_timer = None
         self._running = asyncio.create_task(self._execute(session, turn))
+        self._turns.add(self._running)
         self._running.add_done_callback(self._finish_turn)
         return True
 
     def _finish_turn(self, task: asyncio.Task[None]) -> None:
+        self._turns.discard(task)
         if self._running is task:
             self._running = None
         self._report_background_error(task)
@@ -189,19 +231,19 @@ class WarmProjectWorker:
                     await self.receive(message["data"])
 
     async def wait_for_turn(self) -> None:
-        """Observe completion before allowing another direct turn."""
-        if (running := self._running) is not None:
-            try:
-                await running
-            finally:
-                if self._running is running:
-                    self._running = None
+        """Wait for every running turn, including after-turn tails."""
+        if self._turns:
+            await asyncio.wait(tuple(self._turns))
 
     async def aclose(self) -> None:
-        """Stop accepting work and close all retained resources on this loop."""
+        """Stop accepting work, settle running tails and close retained resources."""
         self._closing = True
         try:
-            await self.wait_for_turn()
+            if self._turns:
+                _, pending = await asyncio.wait(tuple(self._turns), timeout=TAIL_SHUTDOWN_SECONDS)
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
         finally:
             await asyncio.gather(
                 *(self._drop(session) for session in tuple(self._sessions.values())),

@@ -147,6 +147,7 @@ from backend.apps.ai.utils.embeds_map_view import (
     should_include_embeds_results_view_instruction,
     should_include_embeds_map_view_hint,
 )
+from backend.apps.ai.utils.stream_utils import PROGRESSIVE_CODE_LANGUAGES
 from backend.apps.ai.utils.tool_protocol_guard import (
     TOON_RESULT_RETRY_PROMPT,
     ToolProtocolGuard,
@@ -5139,29 +5140,33 @@ async def handle_main_processing(
 
     _warm_setup_timer = _WarmSetupTimer(log_prefix) if _warm_edit_safety.has_gate(request_data) else None
     # Independent reads: spawned chats and this turn's cross-chat write refusal.
-    (orchestration_skills, orchestration_instruction), (blocked_write_skills, blocked_write_note) = (
-        await asyncio.gather(
-            orchestration_skill_additions(
-                cache_service=cache_service, encryption_service=encryption_service,
-                request_data=request_data, directus_service=directus_service,
-            ),
-            orchestration_blocked_skills(cache_service=cache_service, request_data=request_data),
-        )
+    # They only need the request, so they run while the Project focus and sources
+    # below are read, and are joined (with their effect applied) right after.
+    orchestration_reads = asyncio.gather(
+        orchestration_skill_additions(
+            cache_service=cache_service, encryption_service=encryption_service,
+            request_data=request_data, directus_service=directus_service,
+        ),
+        orchestration_blocked_skills(cache_service=cache_service, request_data=request_data),
     )
-    if orchestration_skills:
-        preselected_skills = (preselected_skills or set()) | orchestration_skills
-        if selected_app_ids is not None:
-            selected_app_ids.add("openmates")
-    if orchestration_instruction:
-        prompt_parts.append(orchestration_instruction)
-    if blocked_write_skills and preselected_skills:
-        preselected_skills = preselected_skills - blocked_write_skills
-    if blocked_write_note and (orchestration_skills or orchestration_instruction):
-        prompt_parts.append(blocked_write_note)
-    if preselected_skills and "workflows-create-or-modify" in preselected_skills:
-        prompt_parts.append(WORKFLOW_AUTHORING_TOOL_INSTRUCTION)
-    if _warm_setup_timer:
-        _warm_setup_timer.mark("orchestration_skills")
+
+    async def join_orchestration_reads() -> None:
+        nonlocal preselected_skills, selected_app_ids
+        (orchestration_skills, orchestration_instruction), (blocked_write_skills, blocked_write_note) = (
+            await orchestration_reads
+        )
+        if orchestration_skills:
+            preselected_skills = (preselected_skills or set()) | orchestration_skills
+            if selected_app_ids is not None:
+                selected_app_ids.add("openmates")
+        if orchestration_instruction:
+            prompt_parts.append(orchestration_instruction)
+        if blocked_write_skills and preselected_skills:
+            preselected_skills = preselected_skills - blocked_write_skills
+        if blocked_write_note and (orchestration_skills or orchestration_instruction):
+            prompt_parts.append(blocked_write_note)
+        if preselected_skills and "workflows-create-or-modify" in preselected_skills:
+            prompt_parts.append(WORKFLOW_AUTHORING_TOOL_INSTRUCTION)
 
     task_tool_context = None
     task_context_prompt = ""
@@ -5177,6 +5182,36 @@ async def handle_main_processing(
         FocusPhaseRuntime, restore_state, phase_prompt, parse_project_phase_focus,
         invalidate_phase_runtime, reselect_phase_tools,
     )
+    # The Task context lookup is a read of this user's own Tasks: it starts before the
+    # Project focus and source reads and is dropped if this turn turns out not to use it.
+    async def read_task_context() -> tuple[Any, str]:
+        task_methods = getattr(directus_service, "user_task", None)
+        if task_methods is None:
+            return None, ""
+        try:
+            context = await resolve_task_tool_context(
+                task_methods=task_methods,
+                user_id=request_data.user_id,
+                chat_id=request_data.chat_id,
+                message_text=request_data.current_user_content,
+                team_id=getattr(request_data, "team_id", None),
+            )
+            prompt = build_task_context_prompt(context)
+            logger.info(
+                "%s Resolved task tool context: %s attached, %s referenced, %s hidden/missing mentions",
+                log_prefix,
+                len(context.attached_tasks),
+                len(context.referenced_tasks),
+                len(context.missing_reference_ids),
+            )
+            return context, prompt
+        except Exception:
+            logger.error("%s Failed to resolve task tool context", log_prefix, exc_info=True)
+            return None, ""
+
+    early_task_context_read = asyncio.ensure_future(read_task_context()) if (
+        task_tools_enabled and not request_data.is_incognito
+    ) else None
     focus_phase_runtimes = []
     project_phase_prompt_section = None
     phase_state_in = getattr(request_data, "focus_phase_state", None) or {}
@@ -5249,6 +5284,15 @@ async def handle_main_processing(
     request_data.active_project_focus = active_project_focus
     if _warm_setup_timer:
         _warm_setup_timer.mark("project_sources")
+    # The code-fence mode (consent read) only needs the focus and sources just read:
+    # it runs alongside the orchestration join and the reference/runtime steps below.
+    from backend.apps.ai.processing.project_code_fence_commit import project_code_fence_mode
+    project_code_fence_read = asyncio.ensure_future(
+        project_code_fence_mode(request_data, active_project_sources, directus_service)
+    ) if active_project_focus else None
+    await join_orchestration_reads()
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("orchestration_skills")
     command_skills = project_command_skills(active_project_sources) if active_project_focus else set()
     if command_skills and not user_requested_skills_only:
         preselected_skills = (preselected_skills or set()) | command_skills
@@ -5256,6 +5300,20 @@ async def handle_main_processing(
             selected_app_ids.add("code")
         logger.info("%s Added Project command skill(s) for a connected machine source: %s",
                     log_prefix, sorted(command_skills))
+    # The Task context lookup needs neither the Project references nor the runtime
+    # below, so it runs beside them and is joined at its former place.
+    suppress_task_runtime_tools = should_suppress_task_runtime_tools_for_app_skill(
+        preselected_skills,
+        user_requested_skills_only=user_requested_skills_only,
+    )
+
+    if (task_tools_enabled and not request_data.is_incognito and not suppress_task_runtime_tools
+            and not skip_empty_task_runtime):
+        task_context_read = early_task_context_read or asyncio.ensure_future(read_task_context())
+    else:
+        task_context_read = None
+        if early_task_context_read is not None:
+            early_task_context_read.cancel()
     request_data.current_project = (
         {
             **{
@@ -5356,9 +5414,7 @@ async def handle_main_processing(
         project_reference_setup_last = now
 
     # Cloud Project chats write files as reply code fences that become the Project files.
-    from backend.apps.ai.processing.project_code_fence_commit import project_code_fence_mode
-    project_code_fences = bool(active_project_focus) and await project_code_fence_mode(
-        request_data, active_project_sources, directus_service)
+    project_code_fences = bool(active_project_focus) and await project_code_fence_read
     request_data.project_code_fences = project_code_fences
     if active_project_focus:
         project_instruction_focus = parse_project_phase_focus(
@@ -5378,36 +5434,13 @@ async def handle_main_processing(
     mark_project_reference_setup("project_focus")
     if _warm_setup_timer:
         _warm_setup_timer.mark("references_and_runtime")
-    suppress_task_runtime_tools = should_suppress_task_runtime_tools_for_app_skill(
-        preselected_skills,
-        user_requested_skills_only=user_requested_skills_only,
-    )
     if suppress_task_runtime_tools:
         logger.info(
             "%s [USER_SKILLS] Suppressing legacy task runtime tools because a Tasks app skill was explicitly requested.",
             log_prefix,
         )
-    if task_tools_enabled and not request_data.is_incognito and not suppress_task_runtime_tools and not skip_empty_task_runtime:
-        task_methods = getattr(directus_service, "user_task", None)
-        if task_methods is not None:
-            try:
-                task_tool_context = await resolve_task_tool_context(
-                    task_methods=task_methods,
-                    user_id=request_data.user_id,
-                    chat_id=request_data.chat_id,
-                    message_text=request_data.current_user_content,
-                    team_id=getattr(request_data, "team_id", None),
-                )
-                task_context_prompt = build_task_context_prompt(task_tool_context)
-                logger.info(
-                    "%s Resolved task tool context: %s attached, %s referenced, %s hidden/missing mentions",
-                    log_prefix,
-                    len(task_tool_context.attached_tasks),
-                    len(task_tool_context.referenced_tasks),
-                    len(task_tool_context.missing_reference_ids),
-                )
-            except Exception:
-                logger.error("%s Failed to resolve task tool context", log_prefix, exc_info=True)
+    if task_context_read is not None:
+        task_tool_context, task_context_prompt = await task_context_read
 
     mark_project_reference_setup("task_context")
     if _warm_setup_timer:
@@ -8457,6 +8490,12 @@ async def handle_main_processing(
 
         protocol_guard = ToolProtocolGuard(
             known_tools=_pseudo_tool_call_names(available_tools_for_llm, discovered_apps_metadata),
+            # A hosted Project's diff streams into its card as the model writes it;
+            # the file is written only once the block is complete and every check passed.
+            progressive_languages=(
+                PROGRESSIVE_CODE_LANGUAGES | {"diff"}
+                if getattr(request_data, "project_code_fences", False) else PROGRESSIVE_CODE_LANGUAGES
+            ),
         )
         prepared_diagram_types = set(getattr(preprocessing_results, "relevant_diagram_types", None) or []) if (
             diagram_prompt and diagram_prompt in iteration_system_prompt) else set()
@@ -8515,14 +8554,20 @@ async def handle_main_processing(
 
             warm_gate = warm_edit_safety.take_gate(request_data)
             if warm_gate is not None:
-                warm_held = warm_edit_safety.HeldVerdict()
+                # Optimistic: the output streams at once while Jev decides. A refusing verdict
+                # stops the stream and withdraws what was shown; every Project write waits for
+                # the verdict, so a refused turn writes and saves nothing.
+                warm_held = warm_edit_safety.OptimisticVerdict()
                 held = warm_held
 
                 def release_warm_output(verdict: Any) -> bool:
                     held.effect = _warm_verdict_effect(verdict, request_data, preprocessing_results)
-                    return held.effect == (None, None)
+                    # A wellbeing instruction alone does not refuse the output: the turn was
+                    # routed optimistically only because the chat's history asked for none.
+                    return held.effect[0] is None
 
-                llm_stream = warm_edit_safety.hold_until_verdict(llm_stream, warm_gate, held, release_warm_output)
+                warm_allowed = warm_edit_safety.open_write_gate(request_data, warm_gate, held, release_warm_output)
+                llm_stream = warm_edit_safety.stream_alongside_verdict(llm_stream, warm_allowed)
         try:
           with ai_phase_span("main.iteration"):
            # Observe raw provider delivery before paragraph aggregation so
@@ -9256,25 +9301,27 @@ async def handle_main_processing(
                                      if usage.inference_host})) or "unreported",
                 )
                 previous_project_model_end = timing.finished_at or time.monotonic()
-            if warm_held is not None and warm_held.verdict is not None:
-                logger.info("%s [project_edit] stage=warm_safety_gate optimistic=true held_ms=%.1f released=%s",
-                            log_prefix, warm_held.held_ms, warm_held.released)
+            if warm_held is not None and warm_held.decided:
+                logger.info("%s [project_edit] stage=warm_safety_gate optimistic=true verdict_ms=%.1f released=%s "
+                            "wellbeing=%s", log_prefix, warm_held.verdict_ms, warm_held.released,
+                            warm_held.effect[1] is not None)
 
-        if warm_held is not None and warm_held.verdict is not None and not warm_held.released:
-            # The verdict did not allow the optimistic output: the provider stream was closed
-            # before anything was shown or any fence closed, so nothing was written.
-            warm_block, warm_wellbeing = warm_held.effect
+        if warm_held is not None:
+            from backend.apps.ai.processing import warm_edit_safety
+
+            # A stream that failed before the verdict still waits for it: a fallback model's
+            # output must not be written without it.
+            await warm_edit_safety.write_allowed(request_data)
+            warm_edit_safety.close_write_gate(request_data)
+            warm_refused = warm_held.decided and not warm_held.released
+            warm_block = warm_held.effect[0] or STANDARDIZED_USER_ERROR_MESSAGE
             warm_optimistic = False
             warm_held = None
-            if warm_block is not None:
-                yield warm_block
+            if warm_refused:
+                # The stream was stopped and no fence was written; the shown output is
+                # withdrawn and replaced with the verdict's message.
+                yield {"__warm_edit_withdrawn__": True, "notice": warm_block}
                 return
-            # Same turn, now with the wellbeing instruction the verdict asked for; the
-            # withheld call does not count against the tool budget.
-            logger.info("%s [project_edit] route=model reason=wellbeing_rerun", log_prefix)
-            full_system_prompt += f"\n\n{warm_wellbeing}"
-            sandbox_free_iterations += 1
-            continue
 
         # === MODEL FALLBACK AFTER STREAM FAILURE ===
         # If all servers failed for the current model during stream consumption,

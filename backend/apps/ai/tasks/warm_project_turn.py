@@ -26,6 +26,10 @@ from backend.apps.ai.processing.stage_one_handoff import (
     routing_turn_is_current,
 )
 from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError, ChatRecoveryService
+from backend.core.api.app.services.project_warm_rights_epoch import (
+    WarmProjectRights,
+    read_rights_epoch,
+)
 from backend.core.api.app.services.project_warm_session_directory import (
     WarmProjectScope, WarmProjectSessionDirectory,
 )
@@ -192,23 +196,44 @@ async def open_verified_project_turn(
             finally:
                 check_ms[name] = (time.monotonic() - begun) * 1000
 
-        active, admitted, focus, consent, sources = await asyncio.gather(
+        # Read the epochs before any rights check: a revoking write commits, then
+        # bumps, so a stale read can only ever record an older epoch (re-verified).
+        epoch = await read_rights_epoch(cache, owner, str(scope.project_id))
+        requested = _personal_focus_identity(request.active_project_focus)
+        cached = (session.rights is not None and epoch is not None
+                  and session.rights.epoch == epoch and session.rights.focus == requested)
+        # Rights decision. Cached (epoch unchanged): the focus binding is re-read from
+        # Redis and compared, replacing the Directus focus, consent and source reads.
+        # Not cached (first turn, epoch moved, Redis unreadable): full re-verification.
+        # The routing admission is always checked, never cached. The durable claim
+        # covers preflight/chat/owner/turn/outbox identity and expiry only, while the
+        # admission also covers what it does not: account fence, protocol pause, chat
+        # visibility/participants, message edited or dequeued since the preflight, and
+        # the routing-proof message version.
+        checks = [
             timed("turn", routing_turn_is_current(cache, request, str(turn.task_id))),
             timed("admission", routing_admission_is_current(directus, request, str(turn.task_id))),
-            timed("focus", ProjectWriteAuthorizationService(directus, cache).get_active_focus(
-                user_id=owner, chat_id=str(scope.chat_id),
-            )),
-            timed("consent", sandbox_applies_to_project(
-                user_id=owner, focus=request.active_project_focus, directus_service=directus,
-            )),
-            timed("sources", directus.project.list_sources(str(scope.project_id), owner, team_id=None)),
-            return_exceptions=True,
-        )
-        for result in (active, admitted, focus, consent, sources):
+        ]
+        if cached:
+            checks.append(timed("focus_cached", cache.get(
+                ProjectWriteAuthorizationService._focus_key(owner, str(scope.chat_id)),
+            )))
+        else:
+            checks += [
+                timed("focus", ProjectWriteAuthorizationService(directus, cache).get_active_focus(
+                    user_id=owner, chat_id=str(scope.chat_id),
+                )),
+                timed("consent", sandbox_applies_to_project(
+                    user_id=owner, focus=request.active_project_focus, directus_service=directus,
+                )),
+                timed("sources", directus.project.list_sources(str(scope.project_id), owner, team_id=None)),
+            ]
+        results = await asyncio.gather(*checks, return_exceptions=True)
+        for result in results:
             if isinstance(result, BaseException):
                 raise result
-        logger.info("[project_edit] stage=warm_open_verify elapsed_ms=%.1f load_ms=%.1f checks=%s",
-                    (time.monotonic() - started) * 1000, loaded_ms,
+        logger.info("[project_edit] stage=warm_open_verify elapsed_ms=%.1f load_ms=%.1f cached=%s checks=%s",
+                    (time.monotonic() - started) * 1000, loaded_ms, cached,
                     ",".join(f"{name}:{ms:.0f}" for name, ms in sorted(check_ms.items())))
     except ValueError:
         return None
@@ -216,10 +241,19 @@ async def open_verified_project_turn(
         if exc.status_code < 500:
             return None
         raise
-    if (active is not True or admitted is not True or consent is not True
-            or any(source.get("status") != "revoked" for source in sources)
-            or _personal_focus_identity(focus) != _personal_focus_identity(request.active_project_focus)):
+    active, admitted = results[0], results[1]
+    if active is not True or admitted is not True:
         return None
+    if cached:
+        if _personal_focus_identity(results[2]) != requested:
+            return None
+        return request, config
+    focus, consent, sources = results[2:]
+    if (consent is not True or any(source.get("status") != "revoked" for source in sources)
+            or _personal_focus_identity(focus) != requested):
+        return None
+    if epoch is not None and requested is not None:
+        session.rights = WarmProjectRights(epoch, requested)
     return request, config
 
 

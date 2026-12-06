@@ -60,7 +60,9 @@ async def delete_user(
                     logger.error(f"Failed to delete user {user_id}. Status: {response.status}, Response: {error_text}")
                     return False
         
-        # Log the deletion
+        from backend.core.api.app.services.project_warm_rights_epoch import bump_user_rights
+
+        await bump_user_rights(getattr(self, "cache", None), user_id)
         logger.info(f"User deleted: {user_id}")
         
         return True

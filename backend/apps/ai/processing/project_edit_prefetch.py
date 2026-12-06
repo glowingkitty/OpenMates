@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 from backend.apps.ai.processing.project_file_tools import build_project_file_tools, declines_project_file_work
 
-from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project, turn_consent_reads
 from backend.core.api.app.services.project_sandbox_service import (
     PreparedProjectSandboxAttach, ProjectSandboxService, item_manifest_stamp,
 )
@@ -197,7 +197,8 @@ async def _warm_read_has_live_scope(request: Any, focus: dict, service: ProjectS
             user_id=request.user_id, chat_id=request.chat_id,
         ),
         service.directus.project.list_sources(focus["project_id"], request.user_id, team_id=None),
-        sandbox_applies_to_project(user_id=request.user_id, focus=focus, directus_service=service.directus),
+        sandbox_applies_to_project(user_id=request.user_id, focus=focus, directus_service=service.directus,
+                                   turn_reads=turn_consent_reads(request)),
     )
     return eligible and _warm_binding(current) == _warm_binding(focus) and all(
         source.get("status") == "revoked" for source in sources

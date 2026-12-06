@@ -57,6 +57,7 @@ async def test_worker_accepts_only_the_current_personal_admitted_project_turn(mo
         turn = replace(turn, turn_id=uuid4())
     cache, directus, envelope = AsyncMock(), AsyncMock(), AsyncMock()
     cache.get_user_vault_key_id.return_value = "vault-key"
+    monkeypatch.setattr(warm_project_turn, "read_rights_epoch", AsyncMock(return_value=("0", "0")))
     cache.get_active_ai_task.return_value = str(uuid4() if changed == "foreground" else turn.task_id)
     directus.project.list_sources.return_value = [{"status": "active"}] if changed == "machine" else []
     monkeypatch.setattr(warm_project_turn, "sandbox_applies_to_project",

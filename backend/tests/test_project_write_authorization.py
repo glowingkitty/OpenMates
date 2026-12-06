@@ -55,6 +55,20 @@ def test_deferred_project_policy_stays_unselected_in_response():
     assert serialize_project_settings({"write_mode": "auto_approve_safe_writes"})["write_mode"] == "apply_and_show"
 
 
+@pytest.fixture(autouse=True)
+def rights_bumps(monkeypatch):
+    """Record warm-rights epoch bumps; the Redis epoch itself is covered in test_warm_project_rights_and_tail."""
+    from backend.core.api.app.services import project_warm_rights_epoch
+
+    bumps: list[str] = []
+
+    async def bump(cache, user_id):
+        bumps.append(user_id)
+
+    monkeypatch.setattr(project_warm_rights_epoch, "bump_user_rights", bump)
+    return bumps
+
+
 class MemoryCache:
     def __init__(self) -> None:
         self.data: dict[str, object] = {}
@@ -950,3 +964,14 @@ async def test_unavailable_inventory_reads_cannot_validate_an_empty_snapshot():
             await read("project-a", "user-1", strict=True)
         assert directus.get_items.await_args.kwargs["raise_on_error"] is True
         assert await read("project-a", "user-1") == []
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.anyio
+async def test_a_focus_change_invalidates_warm_sessions_kept_rights(rights_bumps) -> None:
+    settings_ref = {"value": project_settings()}
+    service = ProjectWriteAuthorizationService(personal_directus(settings_ref), MemoryCache())
+    await activate(service)
+    # Turning the focus on (or off, or switching it) moves the account's rights epoch,
+    # so the next warm edit checks focus, consent and sources again.
+    assert rights_bumps == ["user-1"]

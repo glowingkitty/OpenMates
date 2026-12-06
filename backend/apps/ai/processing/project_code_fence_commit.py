@@ -51,7 +51,7 @@ def fence_project_focus(request_data: Any) -> dict[str, Any] | None:
 async def project_code_fence_mode(request_data: Any, sources: list[dict[str, Any]] | None, directus_service: Any) -> bool:
     """Select the bound machine when present, or a consented cloud sandbox."""
     from backend.apps.ai.processing.project_file_tools import default_operation_source_id
-    from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+    from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project, turn_consent_reads
     from backend.core.api.app.utils.config_manager import ConfigManager
 
     focus = getattr(request_data, "active_project_focus", None) or {}
@@ -68,7 +68,7 @@ async def project_code_fence_mode(request_data: Any, sources: list[dict[str, Any
         return True
     return await sandbox_applies_to_project(
         user_id=request_data.user_id, focus=hosted_project_focus(request_data),
-        directus_service=directus_service,
+        directus_service=directus_service, turn_reads=turn_consent_reads(request_data),
     )
 
 
@@ -91,9 +91,21 @@ def _committed_embed_id(envelope: dict[str, Any] | None) -> str | None:
     return embed_id if isinstance(embed_id, str) and embed_id else None
 
 
+# Sandbox operations that change a Project file.
+_WRITE_OPERATIONS = frozenset({"create_file", "update_file"})
+
+
 async def _sandbox_op(request_data: Any, focus: dict[str, Any], operation: str, arguments: dict[str, Any],
                       *, cache_service: Any, directus_service: Any, log_prefix: str,
                       secrets_manager: Any = None) -> dict[str, Any] | None:
+    if operation in _WRITE_OPERATIONS:
+        from backend.apps.ai.processing import warm_edit_safety
+
+        # Output streams before this turn's Jev verdict; nothing is written until it allows it.
+        if not await warm_edit_safety.write_allowed(request_data):
+            logger.info("%s [PROJECT_FENCE] write refused: this turn's safety verdict withdrew the output",
+                        log_prefix)
+            return None
     if focus.get("source_id"):
         from backend.apps.ai.processing.project_remote_fence import run_remote_fence_operation
 

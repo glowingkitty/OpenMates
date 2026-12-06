@@ -18,9 +18,11 @@ def _request(message_id: str = "m1", activation: str | None = "act-1"):
 def _clean_state():
     warm_edit_safety._sticky.clear()
     warm_edit_safety._pending.clear()
+    warm_edit_safety._write_gates.clear()
     yield
     warm_edit_safety._sticky.clear()
     warm_edit_safety._pending.clear()
+    warm_edit_safety._write_gates.clear()
 
 
 def test_sticky_decision_is_bound_to_activation_model_and_ttl(monkeypatch):
@@ -122,46 +124,85 @@ def _verdict_task(verdict):
     return asyncio.ensure_future(run())
 
 
-# contract-test: supporting surface=rest_api assertions=chat-request-safety.confirm-before-block,chat-request-safety.block-clear-facilitation
-@pytest.mark.asyncio
-async def test_optimistic_output_is_released_only_after_a_passing_verdict():
-    seen = warm_edit_safety.HeldVerdict()
-    gate = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text=None))
-    out = [item async for item in warm_edit_safety.hold_until_verdict(_stream("a", "b"), gate, seen, lambda v: True)]
-    assert out == ["a", "b"] and seen.released and seen.verdict.blocked_text is None
+def _gate(request, verdict_future, release):
+    seen = warm_edit_safety.OptimisticVerdict()
+    allowed = warm_edit_safety.open_write_gate(request, verdict_future, seen, release)
+    return seen, allowed
 
 
 # contract-test: supporting surface=rest_api assertions=chat-request-safety.confirm-before-block,chat-request-safety.block-clear-facilitation
 @pytest.mark.asyncio
-async def test_a_blocking_verdict_discards_the_optimistic_stream_unseen():
+async def test_optimistic_output_streams_before_the_verdict_and_writes_wait_for_it():
+    request = _request()
+    verdict = asyncio.get_running_loop().create_future()
+    seen, allowed = _gate(request, verdict, lambda v: v.blocked_text is None)
+    stream = warm_edit_safety.stream_alongside_verdict(_stream("a", "b"), allowed)
+    assert await anext(stream) == "a"  # shown while Jev is still deciding
+    write = asyncio.ensure_future(warm_edit_safety.write_allowed(request))
+    await asyncio.sleep(0)
+    assert not write.done()  # no Project write before the verdict
+    verdict.set_result(warm_edit_safety.WarmSafetyVerdict(blocked_text=None))
+    assert [item async for item in stream] == ["b"]
+    assert await write is True and seen.released and seen.decided
+    warm_edit_safety.close_write_gate(request)
+
+
+# contract-test: supporting surface=rest_api assertions=chat-request-safety.confirm-before-block,chat-request-safety.block-clear-facilitation
+@pytest.mark.asyncio
+async def test_a_blocking_verdict_stops_the_stream_at_once_and_refuses_every_write():
+    request = _request()
     closed = []
+    more = asyncio.Event()
 
     async def provider():
         try:
             yield "```diff:index.html\n"
+            await more.wait()  # the model is still writing when Jev blocks
             yield "-old\n+new\n```"
         finally:
             closed.append(True)
 
-    seen = warm_edit_safety.HeldVerdict()
-    gate = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text="I can't help with that request."))
-    out = [item async for item in warm_edit_safety.hold_until_verdict(provider(), gate, seen, lambda v: False)]
-    assert out == [] and not seen.released and closed == [True]
+    verdict = asyncio.get_running_loop().create_future()
+    seen, allowed = _gate(request, verdict, lambda v: v.blocked_text is None)
+    stream = warm_edit_safety.stream_alongside_verdict(provider(), allowed)
+    assert await anext(stream) == "```diff:index.html\n"
+    write = asyncio.ensure_future(warm_edit_safety.write_allowed(request))
+    verdict.set_result(warm_edit_safety.WarmSafetyVerdict(blocked_text="I can't help with that request."))
+    assert [item async for item in stream] == []
+    assert closed == [True] and seen.decided and not seen.released
+    assert await write is False
 
 
 # contract-test: supporting surface=rest_api assertions=chat-request-safety.confirm-before-block,chat-request-safety.block-clear-facilitation
 @pytest.mark.asyncio
-async def test_a_provider_error_surfaces_only_after_the_verdict():
-    seen = warm_edit_safety.HeldVerdict()
-    gate = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text=None))
+async def test_a_failed_decision_or_closed_gate_refuses_writes():
+    request = _request()
+    verdict = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text=None, failed=True))
+    seen, allowed = _gate(request, verdict, lambda v: not v.failed)
+    assert await warm_edit_safety.write_allowed(request) is False and not seen.released
+    warm_edit_safety.close_write_gate(request)
+    # A turn whose gate closed before its verdict landed refuses a late write.
+    pending = asyncio.get_running_loop().create_future()
+    _gate(request, pending, lambda v: True)
+    write = asyncio.ensure_future(warm_edit_safety.write_allowed(request))
+    await asyncio.sleep(0)
+    warm_edit_safety.close_write_gate(request)
+    assert await write is False
+    # A turn without an optimistic verdict (Jev already ran before the model) writes normally.
+    assert await warm_edit_safety.write_allowed(_request("m2")) is True
+
+
+# contract-test: supporting surface=rest_api assertions=chat-request-safety.confirm-before-block,chat-request-safety.block-clear-facilitation
+@pytest.mark.asyncio
+async def test_a_provider_error_still_waits_for_the_verdict_decision():
+    request = _request()
+    verdict = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text=None))
+    seen, allowed = _gate(request, verdict, lambda v: True)
     with pytest.raises(RuntimeError):
-        [item async for item in warm_edit_safety.hold_until_verdict(
-            _stream(error=RuntimeError("provider")), gate, seen, lambda v: True)]
-    assert seen.verdict is not None
-    blocked = warm_edit_safety.HeldVerdict()
-    gate = _verdict_task(warm_edit_safety.WarmSafetyVerdict(blocked_text=None, failed=True))
-    assert [item async for item in warm_edit_safety.hold_until_verdict(
-        _stream(error=RuntimeError("provider")), gate, blocked, lambda v: False)] == []
+        [item async for item in warm_edit_safety.stream_alongside_verdict(
+            _stream(error=RuntimeError("provider")), allowed)]
+    assert await warm_edit_safety.write_allowed(request) is True and seen.decided
+    warm_edit_safety.close_write_gate(request)
 
 
 def test_the_verdict_effect_ends_or_reruns_the_turn(monkeypatch):

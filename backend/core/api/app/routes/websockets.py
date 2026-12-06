@@ -170,6 +170,7 @@ from backend.core.api.app.routes.handlers.websocket_handlers.notification_previe
     handle_team_notification_preview_capabilities, handle_team_notification_preview_stage,
 )
 from backend.core.api.app.routes.handlers.websocket_handlers.notification_read_receipt_handler import handle_notification_read_receipt
+from backend.core.api.app.routes.handlers.websocket_handlers.frame_read_ahead import FrameReadAhead
 from .handlers.websocket_handlers.email_notification_settings_handler import (
     handle_email_notification_settings, handle_email_notification_settings_get,
 )
@@ -3808,9 +3809,15 @@ async def websocket_endpoint(
     metadata_lane = BackgroundMetadataLane(close_after_metadata_failure)
     # Encrypted model preference get/update run off the receive loop, in order.
     preference_lane = ChatModelPreferenceLane()
+    # Chat content batches are read-only answers to their own request; loading
+    # them (seconds for large chats) must not hold a turn's context frames.
+    content_batch_lane = ChatModelPreferenceLane("Chat content batch")
     # The previous frame's type and start, so a frame that held this serial
     # receive loop is visible in the logs (send preparation queues behind it).
     previous_frame: tuple[str | None, float] | None = None
+    # Frames are received while a handler runs, so a sent turn's own context
+    # frames are handled before slower side frames sent just ahead of them.
+    frame_reader = FrameReadAhead(lambda: receive_json_or_disconnect(websocket))
     try:
         while True:
             if previous_frame is not None:
@@ -3819,11 +3826,9 @@ async def websocket_endpoint(
                     logger.info("Socket frame held receive loop type=%s ms=%.1f", previous_frame[0], held_ms)
                 previous_frame = None
             if active_context_lane is None:
-                data = await receive_json_or_disconnect(websocket)
+                data = await frame_reader.next()
             else:
-                data, still_admitting = await active_context_lane.receive_next(
-                    lambda: receive_json_or_disconnect(websocket),
-                )
+                data, still_admitting = await active_context_lane.receive_next(frame_reader.next)
                 if not still_admitting:
                     active_context_lane = None
             frame_received_at = time.perf_counter()
@@ -4744,20 +4749,20 @@ async def websocket_endpoint(
             elif message_type == "request_chat_content_batch":
                 from backend.core.api.app.services.chat_message_archive_service import ChatMessageArchiveService
 
-                await handle_chat_content_batch(
+                content_batch_lane.submit(lambda batch_payload=payload: handle_chat_content_batch(
                     cache_service=cache_service,
                     directus_service=directus_service,
                     encryption_service=encryption_service,
                     manager=manager,
                     user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
+                    payload=batch_payload,
                     user_otel_attrs=user_otel_attrs,
                     archive_service=ChatMessageArchiveService(
                         directus_service=directus_service,
                         s3_service=getattr(websocket.app.state, "s3_service", None),
                     ),
-                )
+                ))
             elif message_type == "store_chat_compression_checkpoint":
                 await handle_store_chat_compression_checkpoint(
                     cache_service=cache_service,
@@ -5777,6 +5782,7 @@ async def websocket_endpoint(
             logger.warning(f"Error attempting to send close frame to User {user_id}, Device {device_fingerprint_hash} after unexpected error: {close_exc}")
     finally:
         # Include deliberate protocol closes/breaks and task cancellation.
+        await frame_reader.close()
         if active_context_lane is not None:
             await active_context_lane.close()
         manager.disconnect(websocket, reason=disconnect_reason)

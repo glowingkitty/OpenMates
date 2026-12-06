@@ -901,14 +901,20 @@ assertions:
   must: A follow-up edit in a chat whose Project session is already warm is fast without weakening any check. The
     on-device privacy scan runs while the user types (debounced, only for the latest text) so Send reuses its result;
     text that changed after the scan is scanned again before it is sent, and unscanned text is never sent. The warm
-    session keeps the rights it verified when it opened, and each edit repeats only the cheap current checks (lease,
-    admission, activation, consent, sources and the file's revision), so a revoked right stops the next edit. The model
-    call starts at once from the warm session with the authorized read of the file in context, and the change streams as
-    the existing diff card. The Jev decision runs in parallel and stays the decision model; the model's output is held
-    until it allows the request, a block ends the turn with its normal message, and nothing is shown, written or saved.
-    The file is written only when its diff block is complete and every check passed, only to the exact revision the
-    model read, and then saved encrypted in the background with unchanged authorization, conflict, outbox and
-    encryption checks. A conflicting or failed write leaves the file unchanged.
+    session checks the user's rights (focus, consent, Project sources) once when it opens and keeps them; each edit
+    repeats only cheap checks (the focus binding, the routing admission, the durable claim and the file's revision).
+    Any change to those rights (consent, focus, Project settings, sources, archive, delete, move) invalidates the kept
+    rights at once, so the next edit is fully checked again. After-turn work (billing, follow-up suggestions) never
+    keeps the warm session busy for the next edit. On the same socket, a sent turn's own context frames are handled
+    before slower side frames the client sent just ahead of them, never before the turn itself. The model call starts at once from the warm session with the
+    authorized read of the file in context, and the diff streams into the existing diff card as the model writes it.
+    The Jev decision runs in parallel and stays the decision model; output streams before its verdict. If it blocks
+    the request (or the decision fails), the stream stops at once, what was shown is replaced with its message, the
+    cards it created are emptied, and nothing is written or saved. Streaming to the screen is not applying; a file is
+    written only when its diff block is complete, the verdict allowed the request and every check passed, only to the
+    exact revision the model read, and then saved encrypted in the background with unchanged authorization, conflict,
+    outbox and encryption checks. A conflicting or failed write leaves the file unchanged and the reply says, in a line
+    of text under the card, that it was not applied.
   depends_on:
   - examples.project_agentic_coding
 - id: projects.agentic.folder-card
