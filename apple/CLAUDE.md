@@ -2,6 +2,8 @@
 
 The Apple app must not be implemented with stock iOS/macOS product UI. Use the custom OpenMates SwiftUI design system and generated web design tokens.
 
+**Owner approval first (owner, 6 Dec 2026, hard rule):** no new SwiftUI view and no changed look ships before Marco approved it: the approved web `/dev/preview/compare/<slug>` page is the reference, plus a simulator screenshot of the Apple version next to it (`scripts/ui_approval.py request ... --apple-screenshot`). Reuse existing views and the shared web card renderer before any new container. Deploy gate: `scripts/ui_approval_guard.py`. Flow: `docs/architecture/frontend/ui-approval.md`.
+
 OpenMates is SwiftUI-first, not SwiftUI-only. Keep app chrome, screen composition, and Svelte-to-native product UI parity in SwiftUI by default. Use UIKit selectively for measured performance bottlenecks, platform-owned capabilities, and surfaces where UIKit's reuse/direct-manipulation model is clearly better.
 
 The rendered web Svelte app is the source of truth for:

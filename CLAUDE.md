@@ -158,6 +158,16 @@ when a skill or this file points to it.
   executable Plans pass `plan_verify.py --phase complete`. Say plainly what was
   not run; queued, stale or mocked runs are not proof. Edited demo videos
   (`/create-demo-video`) only when requested.
+- No unapproved UI (owner, 6 Dec, hard rule): before building a new UI component
+  or changing how one looks (web or Apple), put it on `/dev/preview` with
+  realistic data (a change: before and after side by side on
+  `/dev/preview/compare/<slug>`; Apple: plus a simulator screenshot) and get
+  Marco's explicit approval; only then build it into the product. Reuse existing
+  components first (e.g. coding chats show files with the existing Projects
+  file/folder embed preview, never a new "file folder" container); a new
+  component is itself a proposal. Flow: `scripts/ui_approval.py`, gate
+  `scripts/ui_approval_guard.py` (deploy needs `UI-Approved: <receipt>`), details
+  `docs/architecture/frontend/ui-approval.md`.
 - UI work: restate the user's UI requirements as a checklist and show proof
   (CI screenshot/recording) for each item before saying done; the user should
   not be the one finding the defects.

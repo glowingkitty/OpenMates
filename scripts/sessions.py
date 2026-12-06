@@ -12636,7 +12636,27 @@ def _preflight_deploy_commit_message(args: argparse.Namespace, session: dict, fi
     message = _integration_commit_message(args, session)
     _validate_specification_commit_message(files, message)
     _validate_shell_logic_guard(session, files, message)
+    _validate_ui_approval_guard(session, files, message)
     return message
+
+
+def _validate_ui_approval_guard(session: dict, files: list[str], message: str) -> None:
+    """Refuse new or restyled product UI without the owner's verified approval (owner rule, 6 Dec)."""
+    try:
+        from scripts import ui_approval_guard
+    except ModuleNotFoundError:
+        import ui_approval_guard
+    metadata = session.get("worktree") if isinstance(session.get("worktree"), dict) else {}
+    base = str(metadata.get("base_commit") or "HEAD")
+    findings = ui_approval_guard.worktree_findings(_session_checkout_root(session), base, files)
+    errors = ui_approval_guard.evaluate(findings, message)
+    if findings and not errors:
+        errors = ui_approval_guard.verify_receipts(message, ui_approval_guard.owner_verify)
+        waiver = ui_approval_guard.parse_markers(message).waiver
+        if not errors and waiver and not ui_approval_guard.parse_markers(message).receipts:
+            print(f"UI approval guard: shipping a look-unchanged waiver: {waiver}")
+    if errors:
+        raise RuntimeError("UI approval guard: " + "\n".join(errors))
 
 
 def _bootstrap_integration_for_files(checkout_root: Path, files: list[str]) -> None:

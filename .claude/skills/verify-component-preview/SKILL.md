@@ -12,6 +12,15 @@ they cover the changed behavior. A mechanical edit with unchanged behavior does
 not require a new preview fixture or spec. If Figma is involved, run
 `figma-reference` first.
 
+## Owner approval comes first
+
+A new component or a changed look needs Marco's approval before it reaches the
+product (owner rule, 6 Dec 2026): build it as a proposal under
+`frontend/packages/ui/src/components/ui-proposals/<slug>/`, verify it with this
+workflow, deploy the proposal, then ask with `scripts/ui_approval.py request`
+and wait. The review page is `/dev/preview/compare/<slug>` (before and after
+side by side). Flow: `docs/architecture/frontend/ui-approval.md`.
+
 ## Required Order
 
 1. Identify every component materially changed by the task.

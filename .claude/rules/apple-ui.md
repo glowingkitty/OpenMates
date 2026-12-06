@@ -218,6 +218,19 @@ the corresponding web behavior.
 
 ## Design Rules (must follow before writing any Swift UI code)
 
+### Owner approval first (owner, 6 Dec 2026, hard rule)
+A new SwiftUI view or a changed look (layout, spacing, colour, typography,
+icons, a new container) ships only after Marco approved it. The approved web
+`/dev/preview` page is the reference; the proposal adds a simulator screenshot
+of the Apple version next to the web before/after
+(`scripts/ui_approval.py request --slug <slug> ... --apple-screenshot <png>`).
+Reuse existing views and the shared web card renderer before writing a new
+container; a new container type is itself a proposal. Pure parity fixes that
+match an already approved web look ship with `UI-Look-Unchanged: <reason>`
+naming that approved look; everything else needs `UI-Approved: <receipt>`.
+Gate: `scripts/ui_approval_guard.py` (new view files and changed visual
+modifiers). Flow: `docs/architecture/frontend/ui-approval.md`.
+
 ### Before touching any Swift UI file
 1. Read the mapped Svelte component listed above.
 2. Read the mapped CSS file — note exact class names, pixel values, transitions.

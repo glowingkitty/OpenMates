@@ -2,6 +2,8 @@
 
 This app must be built as a custom OpenMates interface, not as a stock iOS/macOS app with native controls.
 
+**Owner approval first (owner, 6 Dec 2026, hard rule):** no new SwiftUI view and no changed look ships before Marco approved it: the approved web `/dev/preview/compare/<slug>` page is the reference, plus a simulator screenshot of the Apple version next to it (`scripts/ui_approval.py request ... --apple-screenshot`). Reuse existing views and the shared web card renderer before any new container. Deploy gate: `scripts/ui_approval_guard.py`. Flow: `docs/architecture/frontend/ui-approval.md`.
+
 ## Product UI Rule
 
 Do not use default platform product UI for OpenMates screens. Product UI includes chat, settings, embeds, fullscreen embeds, account/auth flows, share flows, legal/public chats, and app chrome.
