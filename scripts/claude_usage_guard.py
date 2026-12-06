@@ -41,6 +41,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import claude_weekly_model
+import openmates_pause
 import owner_usage
 from agent_peers import repository_root, transcripts
 
@@ -763,6 +764,7 @@ def main(argv: list[str] | None = None) -> int:
             change = claude_weekly_model.update(used, resets)
             if change:
                 log(f"weekly model switch {change}")
+        openmates_pause.tell_running(args.dry_run)  # owner, 6 Dec: OpenMates stops at <=25% Claude left
         # No early return in the reserve (> 90%): its handover note reaches a chat only at its next
         # prompt and needs Codex, so the first reading past 90% (often 91%+) must still send the
         # wrap-up. Mailbox messages never wake or interrupt a chat.

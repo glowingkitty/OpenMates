@@ -134,6 +134,7 @@ import claude_chat_waiters  # noqa: E402  (path set above)
 import claude_weekly_model  # noqa: E402  (path set above)
 import codex_chats  # noqa: E402  (path set above)
 import host_load_guard  # noqa: E402  (path set above)
+import openmates_pause  # noqa: E402  (path set above)
 import worktree_wip  # noqa: E402  (path set above)
 
 DEFAULTS = {
@@ -1806,12 +1807,14 @@ def wake_waiting(waiters: dict[str, list], left: list[Chat], registry: dict[str,
         room = 1
     wake_tasks = chat_wake_policy.load_tasks(TASKS_CACHE)
     wake_sessions = chat_wake_policy.load_sessions(worktree_wip.sessions_file())
+    paused = openmates_pause.reason()  # owner, 6 Dec: no OpenMates chat is woken at <=25% Claude left
     delivered, failures = claude_chat_waiters.deliver(
         active_waiters, {chat.session_id: chat for chat in left}, registry, directory, now, type_into=wake,
         resume=reopen, room=room,
         log=lambda event: log_event(directory, event), asks=asks, priority=task_priorities(),
         live_resume=set(live_codex),
-        hold=lambda chat_id, ended_at: chat_wake_policy.hold_reason(chat_id, ended_at, now, wake_tasks, wake_sessions),
+        hold=lambda chat_id, ended_at: (openmates_pause.held(chat_id, paused) or chat_wake_policy.hold_reason(
+            chat_id, ended_at, now, wake_tasks, wake_sessions)),
         resume_archived=lambda chat_id, ready: (
             chat_id in live_codex or any(w.kind in ("handoff", "background", "ci") for w in ready)
             or (reserve and any(codex_handoff_waiter(w) for w in ready))))
@@ -1850,8 +1853,10 @@ def release(claude_home: Path, config: dict, limit: int) -> int:
     directory = state_dir()
     released = lost = 0
     done = load_marks(directory, "released.json")
+    paused = openmates_pause.reason()
     for chat in held_prompts(live_chats(claude_home, config)):
-        if claude_weekly_model.needs_handoff(chat.session_id, exemption=chat.reserve_exemption):
+        if (claude_weekly_model.needs_handoff(chat.session_id, exemption=chat.reserve_exemption)
+                or openmates_pause.held(chat.session_id, paused)):
             continue
         if released >= limit:
             break

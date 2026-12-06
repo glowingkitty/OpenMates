@@ -20,6 +20,7 @@ import chat_compaction_handoff as handoff
 import chat_crash_watch as crash_watch
 import chat_usage_watch
 import chat_wake_policy
+import openmates_pause
 import chat_coordinator_checks as coordinator_checks
 import chat_coordinator_model as coordinator_model
 import chat_coordinator_observe as observe
@@ -849,6 +850,7 @@ def recover_cases(cases, directory, now, live, codex, records, transcripts, snap
     alerts_path = directory / "watchdog-alerts.json"
     alerts = handoff._load(alerts_path)
     attempted = 0
+    paused = openmates_pause.reason()  # owner, 6 Dec: OpenMates chats are not woken at <=25% Claude left
     initial_calls = meter.today["calls"] if meter else 0
     order = sorted(cases, key=lambda cid: (not cases[cid].get("release"),
                    marks.get(cases[cid].get("task") or cid, {}).get("attempted_at", 0), cid))
@@ -973,7 +975,7 @@ def recover_cases(cases, directory, now, live, codex, records, transcripts, snap
                                                title=incident["title"],
                                                task_id=incident.get("task", ""), source="chat-recovery-watchdog")
             continue
-        if why := chat_wake_policy.hold_reason(cid, incident.get("scope_step") or incident.get("since") or 0, now,
+        if why := openmates_pause.held(cid, paused) or chat_wake_policy.hold_reason(cid, incident.get("scope_step") or incident.get("since") or 0, now,
                                                cached_tasks(now), handoff._load(worktree_wip.sessions_file()).get("sessions") or {},
                                                tuple(filter(None, [incident.get("task")]))):
             incident["outcome"] = mark["outcome"] = chat_wake_policy.listed(why)

@@ -348,7 +348,9 @@ when a skill or this file points to it.
   for the live voice call. The reserve (Claude and Codex) shrinks near the reset: 3%
   in the last 3 days, 0 in the last 24 h; there, new chats prefer the engine whose
   leftover expires first. Chats whose wait ended over 12 h ago or whose Task is done
-  or taken over are never auto-woken, only listed for Marco. A model Marco names always wins. When Codex is exhausted,
+  or taken over are never auto-woken, only listed for Marco. At 25% or less Claude left, OpenMates
+  chats stop (handover, park, no turns) and its starts and messages queue until the reset,
+  unless Marco's message carries `[override usage: reason]` (`scripts/openmates_pause.py`). A model Marco names always wins. When Codex is exhausted,
   send one short push and wait. Effort stays at most medium. See
   `docs/architecture/infrastructure/claude-dispatch.md`.
 - Sub-agent budget: use the lean `lane-worker` agent for implementation lanes

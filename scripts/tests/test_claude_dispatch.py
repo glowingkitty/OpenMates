@@ -27,6 +27,10 @@ def isolated_state(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch.codex_chats, "usage", lambda *a, **kw: {"known": False})  # never the host's
     monkeypatch.setattr(dispatch.claude_weekly_model, "current", lambda **_: dispatch.claude_weekly_model.load())
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage-guard"))  # weekly switch off
+    # These tests cover engine routing at high usage, which still applies to starts with the owner's
+    # override; the OpenMates pause at <=25% left that holds the rest has its own tests
+    # (test_openmates_pause.py).
+    monkeypatch.setattr(dispatch.openmates_pause, "reason", lambda *a, **kw: "")
     (tmp_path / "queue").mkdir()
     return tmp_path
 

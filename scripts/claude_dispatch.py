@@ -53,6 +53,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:  # imported as scripts.
 import claude_weekly_model  # noqa: E402 - sibling script, found through the path line above
 import codex_chats  # noqa: E402 - sibling script (Codex engine: registry, command, transcripts)
 import host_load_guard  # noqa: E402 - sibling script, found through the path line above
+import openmates_pause  # noqa: E402 - sibling script, found through the path line above
 import owner_usage  # noqa: E402 - sibling script, found through the path line above
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -316,6 +317,9 @@ def _start_pending(limit: int, force: bool) -> list[dict[str, Any]]:
         if why:
             results.append({"file": path.name, "status": "still queued", "why": why})
             break
+        if not entry.get("live_voice") and (paused := openmates_pause.reason()):
+            results.append({"file": path.name, "status": "still queued", "why": paused})
+            break
         explicit = bool(entry.get("explicit_model"))
         media = {"images": tuple(entry["images"])} if entry.get("images") else {}
         engine, model = claude_weekly_model.queued_route(entry["model"])
@@ -380,6 +384,8 @@ def _launch_routed_chat(title: str, prompt: str, engine: str, model: str, effort
         unavailable = codex_wait_reason(reserve_exempt=force, usage_chat_id=usage_chat_id)
     else:
         unavailable = claude_wait_reason(usage_chat_id=usage_chat_id, reserve_exempt=True)
+    if not live_voice:  # new OpenMates chats queue until the reset at <=25% Claude left (owner, 6 Dec)
+        unavailable = openmates_pause.reason(usage_chat_id) or unavailable
     if engine == "codex":
         model = codex_chats.check_model(model, explicit_model)
         effort = codex_chats.MAX_EFFORT
@@ -451,6 +457,8 @@ def resume_chat(chat_id: str, prompt: str, claude_home: Path | None = None, titl
     """
     if not UUID_RE.match(chat_id):
         raise DispatchError(f"not a chat id: {chat_id!r}")
+    if why := openmates_pause.held(chat_id):  # owner, 6 Dec: no OpenMates turns at <=25% Claude left
+        return why
     if codex_chats.is_codex_chat(chat_id):
         options = {"force": True} if force else {}
         return resume_codex_chat(chat_id, prompt, title, admitted, **options)
@@ -639,6 +647,8 @@ def resume_codex_chat(chat_id: str, prompt: str, title: str = "", admitted: bool
     A chat that still runs is typed into before any usage check: the reserve holds new
     starts, not a message to a running chat (on 2026-12-04 the finished wait of the running
     chat 01a23eb8 was refused for hours with "Codex weekly usage is at 90%")."""
+    if why := openmates_pause.held(chat_id):  # the OpenMates pause holds running chats too (owner, 6 Dec)
+        return why
     if chat_id in codex_chats.live():
         return codex_chats.type_into(chat_id, prompt, images=images)
     if why := codex_wait_reason(usage_chat_id=chat_id):

@@ -50,6 +50,18 @@ a named model goes to the engine whose usable leftover (above its current reserv
 expires first (`expiring_engine`), even below the 30% switch; security and encryption
 work still stays on Claude, and Codex is chosen only while it can run a turn.
 
+OpenMates pauses at 25% or less weekly Claude usage left (owner, 2026-12-06 18:07;
+other projects come first; `scripts/openmates_pause.py`).
+The usage guard tells each active OpenMates chat (Claude and Codex) once per weekly
+window to finish its current step, write a handover into its Task, park and send no
+further turns. Until the weekly reset no OpenMates chat is woken (waiters, held
+prompts, WIP safety, recovery watchdog, resumes), new OpenMates starts queue, and the
+owner's connector messages to OpenMates chats queue and are delivered after the
+reset. A start or message with `[override usage: reason]` goes through and exempts
+that chat; a `STOP` message always goes through; the live voice call is exempt.
+Other projects keep running down to the owner's hard stop. host_status and
+chats_status show the rule's state ("OpenMates paused: Claude usage <=25% ...").
+
 Below the reserve, active Claude work writes its handover on the Task at the
 next turn boundary. The lifecycle suppresses Claude wake-ups and sends stopped
 work with a saved handover to a fresh Codex chat. It keeps the workspace and Task
