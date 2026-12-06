@@ -86,6 +86,21 @@ LIVE_GUEST_SEND_SPEC = (
 IPAD_TYPED_SEND_SPEC = (
     "OpenMatesUITests/MessageInputAudioRecordingUITests/testTypedTextEnablesSendAndAppearsOnceOnIPad"
 )
+# UI tests that run on the iPad simulator: their own lane, never mixed with
+# iPhone specs. The web card parity fixture lays cards out at web's 600 pt
+# reference width, which only fits the iPad screen.
+IPAD_UI_SPECS = (
+    IPAD_TYPED_SEND_SPEC,
+    "OpenMatesUITests/WebCardRendererParityUITests",
+)
+
+
+def is_ipad_ui(specs: list[str]) -> bool:
+    """True when every spec is (inside) one of the iPad simulator targets."""
+    return bool(specs) and all(
+        isinstance(spec, str) and any(spec == target or spec.startswith(target + "/") for target in IPAD_UI_SPECS)
+        for spec in specs
+    )
 LIVE_DEV_VOICE_SPEC = (
     "OpenMatesUITests/NativeVoiceCallControlsUITests/"
     "testSignedInWelcomeCallReachesProviderReadyAndHangsUp"
@@ -272,8 +287,8 @@ def validate_specs(mode: str, specs: list[str]) -> list[str]:
     if mode == "apple-ui":
         if startup_benchmark_platform(specs) == "macOS":
             return list(specs)
-        if IPAD_TYPED_SEND_SPEC in specs and specs != [IPAD_TYPED_SEND_SPEC]:
-            raise ValueError("The iPad typed Send test requires its own simulator lane")
+        if not is_ipad_ui(specs) and any(is_ipad_ui([spec]) for spec in specs if isinstance(spec, str)):
+            raise ValueError("iPad simulator tests require their own simulator lane")
         pattern = WATCH_UI_SPEC if is_watch_ui(specs) else UI_SPEC
         if (
             not specs
@@ -366,7 +381,7 @@ def xcode_plan(
     destination = destination_override or (
         "platform=macOS" if mac_startup
         else watch_destination() if watch
-        else f"platform=iOS Simulator,name={IPAD_SIMULATOR}" if specs == [IPAD_TYPED_SEND_SPEC]
+        else f"platform=iOS Simulator,name={IPAD_SIMULATOR}" if mode == "apple-ui" and is_ipad_ui(specs)
         else f"platform=iOS Simulator,name={SIMULATOR}"
     )
     shared = [

@@ -39,8 +39,19 @@ def test_ipad_typed_send_selector_uses_ipad_for_build_and_test():
     for command in (build, test):
         assert command[command.index("-destination") + 1] == f"platform=iOS Simulator,name={ci_apple.IPAD_SIMULATOR}"
     assert test[test.index("-only-testing") + 1] == ci_apple.IPAD_TYPED_SEND_SPEC
-    with pytest.raises(ValueError, match="requires its own simulator lane"):
+    with pytest.raises(ValueError, match="require their own simulator lane"):
         ci_apple.validate_specs("apple-ui", [*specs, "OpenMatesUITests/A"])
+
+
+def test_web_card_parity_runs_on_ipad_in_its_own_lane():
+    specs = ["OpenMatesUITests/WebCardRendererParityUITests"]
+    test = ci_apple.xcode_plan("apple-ui", Path("/out"), specs)[-1][1]
+    assert test[test.index("-destination") + 1] == f"platform=iOS Simulator,name={ci_apple.IPAD_SIMULATOR}"
+    assert ci_apple.validate_specs("apple-ui", [specs[0] + "/testTapOnWebFolderCardOpensFile"])
+    with pytest.raises(ValueError, match="require their own simulator lane"):
+        ci_apple.validate_specs("apple-ui", [*specs, "OpenMatesUITests/A"])
+    iphone = ci_apple.xcode_plan("apple-ui", Path("/out"), ["OpenMatesUITests/A"])[-1][1]
+    assert iphone[iphone.index("-destination") + 1] == f"platform=iOS Simulator,name={ci_apple.SIMULATOR}"
 
 
 def test_apple_ui_plan_runs_exactly_the_selected_tests_serially():
