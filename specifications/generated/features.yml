@@ -17009,7 +17009,7 @@ features:
       - frontend/apps/web_app/tests/agentic-remote-project-web-real.spec.ts
       - frontend/apps/web_app/tests/agentic-self-modify-web-real.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
-      - frontend/apps/web_app/tests/components/chat-project-folder-card.spec.ts
+      - frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
       - frontend/apps/web_app/tests/components/code-diff-file-view.spec.ts
       - frontend/apps/web_app/tests/components/code-editor.spec.ts
       - frontend/apps/web_app/tests/components/code-fullscreen-open-in-project.spec.ts
@@ -17062,7 +17062,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/projectReadme.test.ts
       - backend/tests/test_project_file_references.py
       - backend/tests/test_project_focus_early_routing.py
-      unit_test_files: 47
+      unit_test_files: 46
     apple:
       status: failing
       source: tests

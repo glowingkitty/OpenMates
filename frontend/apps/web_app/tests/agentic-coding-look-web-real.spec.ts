@@ -38,7 +38,6 @@ const PROJECT_NAME = process.env.OPENMATES_PROOF_LOOK_PROJECT
 const MODEL_QUERY = process.env.OPENMATES_PROOF_LOOK_MODEL_QUERY || 'claude-haiku-5-5';
 const MODEL_NAME = process.env.OPENMATES_PROOF_LOOK_MODEL_NAME || 'Claude Haiku 5.5';
 /** More than this many files in one reply collapse into the folder card. */
-const FOLDER_CARD_THRESHOLD = 5;
 const TURN_TIMEOUT = 900_000;
 const SIZE = { width: 1920, height: 1080 };
 const TYPE_DELAY_MS = 14;
@@ -139,7 +138,7 @@ async function hasAnswerText(page: Page): Promise<boolean> {
 	return text.replace(/\s+/g, ' ').trim().length > 40;
 }
 
-type StreamObservation = { liveCards: number; maxCards: number; folderCardWhileStreaming: boolean; approvedCommands: number };
+type StreamObservation = { liveCards: number; maxCards: number; approvedCommands: number };
 
 /**
  * Waits for the turn to end (answer text, no stop button or typing indicator for 8 s) while
@@ -148,7 +147,7 @@ type StreamObservation = { liveCards: number; maxCards: number; folderCardWhileS
 async function waitForTurn(page: Page): Promise<StreamObservation> {
 	await waitForAssistantMessage(page, { timeout: TURN_TIMEOUT });
 	const busy = page.locator('[data-testid="stop-processing-button"]:visible, [data-testid="typing-indicator"]:visible');
-	const observed: StreamObservation = { liveCards: 0, maxCards: 0, folderCardWhileStreaming: false, approvedCommands: 0 };
+	const observed: StreamObservation = { liveCards: 0, maxCards: 0, approvedCommands: 0 };
 	let idleSince = 0;
 	await expect.poll(async () => {
 		const reply = lastAssistant(page);
@@ -164,9 +163,6 @@ async function waitForTurn(page: Page): Promise<StreamObservation> {
 		observed.maxCards = Math.max(observed.maxCards, await cards.count());
 		observed.liveCards = Math.max(observed.liveCards,
 			await cards.and(page.locator('[data-status="processing"]')).count());
-		if (await busy.count() > 0 && await reply.getByTestId('chat-project-folder-card').count() > 0) {
-			observed.folderCardWhileStreaming = true;
-		}
 		if (await busy.count() > 0 || !(await hasAnswerText(page))) { idleSince = 0; return false; }
 		idleSince ||= Date.now();
 		return Date.now() - idleSince >= 8_000;
@@ -335,26 +331,10 @@ test.describe(`Agentic coding look in a ${LOCATION} Project (real inference, dev
 		if (LOCATION === 'cloud') expect(projectId, 'the cloud request picked the Workout log Project').toBe(ownedProjectId);
 		await shot(page, testInfo, 'reply-cards');
 
-		scene('folder-card');
-		const folderCard = reply.getByTestId('chat-project-folder-card');
-		const files = Math.max(observed.maxCards, await codeCards(reply).count()
-			+ await folderCard.getByTestId('chat-project-folder-card-file').count());
-		if (files > FOLDER_CARD_THRESHOLD) {
-			await expect(folderCard, 'more than 5 files collapse into the folder card').toBeVisible();
-			const entries = folderCard.getByTestId('chat-project-folder-card-file');
-			await expect(entries.first()).toBeVisible();
-			for (const marker of await entries.getByTestId('chat-project-folder-card-file-state').allInnerTexts()) {
-				expect(marker.trim().toLowerCase(), 'each folder card file is marked new or changed').toMatch(/^(new|changed)$/);
-			}
-			await folderCard.scrollIntoViewIfNeeded();
-			await hold(page, 3_000);
-			await shot(page, testInfo, 'folder-card');
-		}
-
 		scene('fullscreen');
-		// A Project file: from the folder card when the files collapsed into it, else its live card.
-		const folderFiles = folderCard.getByTestId('chat-project-folder-card-file');
-		const card = (await folderFiles.count()) > 0 ? folderFiles.first() : codeCards(reply).first();
+		// The owner removed the invented chat folder card (6 Dec): every file stays a code card.
+		await expect(reply.getByTestId('chat-project-folder-card'), 'no invented folder card').toHaveCount(0);
+		const card = codeCards(reply).first();
 		const code = await openCard(page, card);
 		const looksLikeDiff = /^@@ .* @@/m.test(code) || /^[+-](?![+-])/m.test(code);
 		console.log(`[look] fullscreen opened, diff=${looksLikeDiff}, ${code.split('\n').length} lines`);

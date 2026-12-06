@@ -147,6 +147,14 @@ export const variants = {
 		hasPreviousEmbed: false,
 		hasNextEmbed: false
 	},
+	/** BEFORE (for owner review): an edit fence as it looked before the change, raw diff text. */
+	diffBeforeRawText: {
+		...defaultProps,
+		data: codeData(diffPatch, 'diff', '', 11),
+		embedId: 'preview-diff-before-raw',
+		hasPreviousEmbed: false,
+		hasNextEmbed: false
+	},
 	/** Project file edit: the full file with added lines green and removed lines red. */
 	diffFullFile: {
 		...defaultProps,
@@ -161,6 +169,15 @@ export const variants = {
 		data: codeData(diffPatch, 'diff', 'src/report.ts', 11),
 		embedId: 'preview-diff-hunks-only',
 		projectFileLink: { projectId: 'preview-project', path: 'src/report.ts' }
+	},
+	/** BEFORE (for owner review): the same Project file without the "Open in Project" button. */
+	chatProjectFileBefore: {
+		...defaultProps,
+		data: codeData(sampleCode, 'tsx', 'web-app/src/App.tsx', 32),
+		embedId: 'preview-chat-project-file-before',
+		projectFileLink: null,
+		hasPreviousEmbed: false,
+		hasNextEmbed: false
 	},
 	/** Chat embed with a Project path in a Project-focused chat: shows "Open in Project". */
 	chatProjectFile: {

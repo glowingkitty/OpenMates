@@ -898,11 +898,11 @@ assertions:
   - examples.project_agentic_coding
 - id: projects.agentic.folder-card
   type: behavior
-  must: When one reply writes more than 5 files, the files that are finished collapse into the Project folder preview
-    card, each entry marked new or changed; the file still being written stays a live code card until it is finished,
-    shown in the same horizontal scrollable row right of the folder card, never stacked below it. With 5 files or fewer
-    every file stays its own code or diff card, side by side in one horizontal scrollable row. Raw code or diff text
-    never appears outside a card.
+  must: When one reply writes more than 5 files, the reply shows them with the existing file/folder embed preview the
+    Projects workspace already uses (the same component and look as its folder tiles), never a new chat-only container.
+    How that preview appears in a reply is shown on /dev/preview with realistic data and approved by the owner before it
+    is built; until then every file stays its own code or diff card. With 5 files or fewer every file stays its own code
+    or diff card, side by side in one horizontal scrollable row. Raw code or diff text never appears outside a card.
   depends_on:
   - examples.project_agentic_coding
 - id: projects.agentic.card-opens-project-file

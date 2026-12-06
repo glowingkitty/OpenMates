@@ -15,6 +15,7 @@
   import { text } from '@repo/ui';
   import { SettingsTabs } from '../settings/elements';
   import UnifiedEmbedPreview from '../embeds/UnifiedEmbedPreview.svelte';
+  import ProjectFolderPreview from './ProjectFolderPreview.svelte';
   import EmbedContextMenu from '../embeds/EmbedContextMenu.svelte';
   import CodeEmbedFullscreen from '../embeds/code/CodeEmbedFullscreen.svelte';
   import FileEmbedFullscreen from '../embeds/file/FileEmbedFullscreen.svelte';
@@ -2678,32 +2679,9 @@
               {@const cardEntries = folderCardEntries(folder)}
               {#if viewMode === 'tile'}
                 <div class="folder-preview" data-testid="project-folder-card">
-                  <UnifiedEmbedPreview
-                    id={folder.folder_id}
-                    presentationOnly
-                    appId="files"
-                    skillId="file"
-                    skillIconName="files"
-                    appIconName="files"
-                    status="finished"
-                    skillName={folder.name || 'Untitled folder'}
-                    customStatusText={`${cardEntries.length} ${cardEntries.length === 1 ? 'file' : 'files'}`}
-                    showSkillIcon={false}
-                    onFullscreen={() => void openFolder(folder)}
-                  >
-                    {#snippet details()}
-                      <span class="folder-card-contents">
-                        {#each cardEntries.slice(0, 3) as entry (`${entry.kind}:${entry.name}`)}
-                          <span class="folder-child-row" data-testid="project-folder-child"><span class:child-folder={entry.kind === 'folder'} class="folder-child-icon" aria-hidden="true"></span><span>{entry.name}</span><small>{entry.detail}</small></span>
-                        {:else}
-                          <span class="folder-empty-row">Empty folder</span>
-                        {/each}
-                        {#if cardEntries.length > 3}
-                          <span class="folder-more-row">+ {cardEntries.length - 3} more files &amp; folders</span>
-                        {/if}
-                      </span>
-                    {/snippet}
-                  </UnifiedEmbedPreview>
+                  <ProjectFolderPreview id={folder.folder_id} name={folder.name || 'Untitled folder'}
+                    statusText={`${cardEntries.length} ${cardEntries.length === 1 ? 'file' : 'files'}`}
+                    entries={cardEntries} onFullscreen={() => void openFolder(folder)} />
                 </div>
               {:else}
                 <button class="folder-entry list" data-testid="project-folder-card" type="button" onclick={() => void openFolder(folder)}>

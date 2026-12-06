@@ -13,8 +13,6 @@ const { focusMessageEditor, startNewChat, waitForAssistantMessage, deleteActiveC
 
 export const MODEL_QUERY = 'claude-haiku-5-5';
 export const MODEL_NAME = 'Claude Haiku 5.5';
-/** More than this many files in one reply collapse into the folder card. */
-export const FOLDER_CARD_THRESHOLD = 5;
 const TURN_TIMEOUT = 600_000;
 const ROW_TOLERANCE_PX = 4;
 
@@ -103,7 +101,7 @@ export class LookRun {
 		const { page } = this;
 		await waitForAssistantMessage(page, { timeout: TURN_TIMEOUT });
 		const busy = page.locator('[data-testid="stop-processing-button"]:visible, [data-testid="typing-indicator"]:visible');
-		const observed: StreamObservation = { liveCards: 0, maxCards: 0, diffCards: 0, rowViolations: [], folderCardWhileStreaming: false };
+		const observed: StreamObservation = { liveCards: 0, maxCards: 0, diffCards: 0, rowViolations: [] };
 		let idleSince = 0;
 		let shotTaken = false;
 		const turnEnded = expect.poll(async () => {
@@ -121,8 +119,8 @@ export class LookRun {
 			observed.diffCards = Math.max(observed.diffCards, await reply.getByTestId('code-preview-diff').count());
 			observed.liveCards = Math.max(observed.liveCards, await cards.and(page.locator('[data-status="processing"]')).count());
 			if (count >= 2 && await busy.count() > 0) {
-				// One atomic read: above 5 files the cards move into the folder card mid-stream, and
-				// boundingBox() of a card that has gone waits forever (cloud proof 5 Dec hung 10 min).
+				// One atomic read: boundingBox() of a card that re-renders mid-stream waits forever
+				// (cloud proof 5 Dec hung 10 min).
 				// Cards of one run of fences share a row. Fences the reply wrote in separate steps, with
 				// its own words between them, are separate rows by design; only cards with no text
 				// between them must sit side by side.
@@ -147,9 +145,6 @@ export class LookRun {
 					}
 				}
 				if (!shotTaken && onFirstCards) { shotTaken = true; await onFirstCards(); }
-			}
-			if (await busy.count() > 0 && await reply.getByTestId('chat-project-folder-card').count() > 0) {
-				observed.folderCardWhileStreaming = true;
 			}
 			if (await busy.count() > 0 || !(await hasAnswerText(page))) { idleSince = 0; return false; }
 			idleSince ||= Date.now();
@@ -187,8 +182,8 @@ export class LookRun {
 
 	/**
 	 * A fresh chat sends PROMPT_EDIT, which does not name the Project. Asserts the Project focus
-	 * activation, live code cards in one row, diff cards of the real file, the folder card above
-	 * 5 files, no Project file tool entries, fullscreen with "Open in Project", and the final
+	 * activation, live code cards in one row, diff cards of the real file, no invented folder
+	 * card, no Project file tool entries, fullscreen with "Open in Project", and the final
 	 * Project link. Attaches the focus-activation, cards-streaming, finished-reply and fullscreen shots.
 	 */
 	async editWithoutNamingProject(apiUrl: string, projectId: string, projectName: string): Promise<void> {
@@ -212,39 +207,29 @@ export class LookRun {
 		await expectNoFileToolEntries(reply);
 		expect(await currentProjectId(page, apiUrl, chatId), 'the request focused the workout Project').toBe(projectId);
 
-		const folderCard = reply.getByTestId('chat-project-folder-card');
-		const folderFiles = folderCard.getByTestId('chat-project-folder-card-file');
-		const files = Math.max(observed.maxCards, await codeCards(reply).count() + await folderFiles.count());
-		if (files > FOLDER_CARD_THRESHOLD) {
-			await expect(folderCard, 'more than 5 files collapse into the folder card').toBeVisible();
-			await expect(folderFiles.first()).toBeVisible();
-		}
+		// The owner removed the invented chat folder card (6 Dec); every file stays a code card
+		// until the approved Projects folder preview replaces the group.
+		await expect(reply.getByTestId('chat-project-folder-card'), 'no invented folder card').toHaveCount(0);
 		await reply.scrollIntoViewIfNeeded();
 		await this.shot('finished-reply');
 
-		// Edits are diff cards showing the real file around the change: in the reply, or, once the
-		// folder card holds the files, in the fullscreen of a changed file.
-		const changed = folderFiles.filter({ hasText: 'changed' });
-		const inFolder = await changed.count() > 0;
-		expect(inFolder || observed.diffCards > 0, 'the edit changed an existing file').toBe(true);
-		if (inFolder) {
-			await changed.first().scrollIntoViewIfNeeded();
-			await changed.first().click();
-		}
-		const diffs = inFolder ? page.getByTestId('code-fullscreen-diff') : reply.getByTestId('code-preview-diff');
-		await expect(diffs.first(), 'edits show as the real file with the change').toBeVisible({ timeout: 30_000 });
-		await expect(diffs.first().locator('[data-kind="added"]').first()).toBeVisible();
-		for (const text of await diffs.allInnerTexts()) {
+		// Edits are diff cards showing the real file around the change, also in their fullscreen.
+		const diffCards = codeCards(reply).filter({ has: page.getByTestId('code-preview-diff') });
+		await expect(diffCards.first(), 'the edit changed an existing file').toBeVisible({ timeout: 30_000 });
+		for (const text of await reply.getByTestId('code-preview-diff').allInnerTexts()) {
 			expect(text, 'diffs show no raw hunk header').not.toMatch(/^@@/m);
 			expect(text, 'diffs show no raw file header').not.toMatch(/^\+\+\+/m);
 		}
-		if (inFolder) {
-			await this.shot('changed-file-fullscreen');
-			await page.keyboard.press('Escape');
-			await expect(diffs.first()).toBeHidden({ timeout: 15_000 });
-		}
+		await diffCards.first().scrollIntoViewIfNeeded();
+		await diffCards.first().click();
+		const diffFullscreen = page.getByTestId('code-fullscreen-diff');
+		await expect(diffFullscreen, 'edits show as the real file with the change').toBeVisible({ timeout: 30_000 });
+		await expect(diffFullscreen.locator('[data-kind="added"]').first()).toBeVisible();
+		await this.shot('changed-file-fullscreen');
+		await page.keyboard.press('Escape');
+		await expect(diffFullscreen).toBeHidden({ timeout: 15_000 });
 
-		const card = inFolder ? folderFiles.filter({ hasText: 'new' }).first() : codeCards(reply).first();
+		const card = codeCards(reply).filter({ hasNot: page.getByTestId('code-preview-diff') }).first();
 		await card.scrollIntoViewIfNeeded();
 		await card.click();
 		await expect(page.getByTestId('code-fullscreen-code'), 'code fullscreen').toBeVisible({ timeout: 30_000 });
@@ -275,7 +260,7 @@ export class LookRun {
 }
 
 export type StreamObservation = {
-	liveCards: number; maxCards: number; diffCards: number; rowViolations: string[]; folderCardWhileStreaming: boolean;
+	liveCards: number; maxCards: number; diffCards: number; rowViolations: string[];
 };
 
 export function lastAssistant(page: Page): Locator {

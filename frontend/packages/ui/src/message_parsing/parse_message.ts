@@ -11,7 +11,6 @@ import { parseEmbedNodes } from "./embedParsing";
 import { handleStreamingSemantics } from "./streamingSemantics";
 import { enhanceDocumentWithEmbeds } from "./documentEnhancement";
 import { groupConsecutiveEmbedsInDocument } from "./embedGrouping";
-import { groupProjectFileEmbeds, PROJECT_FILES_GROUP_TYPE } from "./projectFilesGrouping";
 import { migrateEmbedNodes, needsMigration } from "./migration";
 import { resolveEmbedDisplayText } from "../utils/embedDisplayText";
 import { parseEmbedLinkTarget } from "../utils/embedFragmentUtils";
@@ -1078,9 +1077,6 @@ function promoteEmbedAttrsToLargeNodes(attrs: any): any[] | null {
   // Keep static/legal image embeds inline.
   if (baseType === "image") return null;
 
-  // The Project folder card stays one card; it is not a carousel of its files.
-  if (embedType === PROJECT_FILES_GROUP_TYPE) return null;
-
   // Keep code groups as regular horizontal scroll previews.
   if (embedType.endsWith("-group") && baseType === "code-code") {
     return null;
@@ -1256,7 +1252,7 @@ function parseMessageDocument(
 
   // Group consecutive embeds of the same type at the document level where we can see actual text between them
   let unifiedDoc = groupConsecutiveEmbedsInDocument(
-    mode === "write" ? docWithIndividualEmbeds : groupProjectFileEmbeds(docWithIndividualEmbeds),
+    docWithIndividualEmbeds,
   );
 
   // Promote eligible non app-skill embeds to large preview in assistant messages.

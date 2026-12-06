@@ -59,6 +59,8 @@ export default defaultProps;
 /** Named variants for different component states */
 export const variants = {
   /** Assistant edit of a Project file: the real file around the change, never raw diff text. */
+  /** BEFORE (for owner review): an edit fence as it looked before the change, raw diff text. */
+  diffCardBefore: { ...defaultProps, id: 'preview-diff-card-before', language: 'diff', filename: '', lineCount: 11, status: 'finished' as const, codeContent: diffPatch },
   diffCard: { ...defaultProps, id: 'preview-diff-card', language: 'diff', filename: 'src/report.ts', lineCount: 11, status: 'finished' as const, codeContent: diffPatch },
   /** Same edit while the fence is still streaming (partial last hunk). */
   diffCardStreaming: { ...defaultProps, id: 'preview-diff-card-streaming', language: 'diff', filename: 'src/report.ts', lineCount: 0, status: 'processing' as const, codeContent: diffPatch.split('\n').slice(0, 7).join('\n') + '\n+const total = rows.le' },
