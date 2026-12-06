@@ -250,6 +250,14 @@ async def prepare_warm_named_read(
         if closed_warm_target_path(request, focus) != path:
             return None
         project_id = focus["project_id"]
+        memory_key = _embed_memory_key(request, focus, path)
+        remembered = _REMEMBERED_EMBED_IDS.get(memory_key) if memory_key else None
+        if remembered:
+            # A read-only load of this user's own sealed head, started with the
+            # other reads; it is used only after the scope check passed and is
+            # matched to the read's own embed id and revision below.
+            early_heads = asyncio.ensure_future(_warm_read_heads(request, service, project_id, (remembered,)))
+            early_heads.add_done_callback(lambda done: done.cancelled() or done.exception())
         # The scope check, the item rows and the VM attach are independent reads;
         # nothing reaches the VM until the scope check has passed.
         live, items, attach = await asyncio.gather(
@@ -264,12 +272,6 @@ async def prepare_warm_named_read(
         client = await service.warm_only_client(**scope, prepared=attach) if attach is not None else None
         if client is None:
             return None
-        memory_key = _embed_memory_key(request, focus, path)
-        remembered = _REMEMBERED_EMBED_IDS.get(memory_key) if memory_key else None
-        if remembered:
-            # Matched to the read's own embed id and revision below before any use.
-            early_heads = asyncio.ensure_future(_warm_read_heads(request, service, project_id, (remembered,)))
-            early_heads.add_done_callback(lambda done: done.cancelled() or done.exception())
         step("client")
         plan = await client.call(
             "/v1/file-ids",

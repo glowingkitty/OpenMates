@@ -371,3 +371,51 @@ async def test_shown_code_cards_finish_their_stored_content_and_keep_streaming_o
     pending = [asyncio.ensure_future(finalize("a")), asyncio.ensure_future(finalize("b", fail=True))]
     await _settle_code_finalizations(pending, "")
     assert done == ["a"] and pending == []
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.files-as-code-embeds,projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_a_committed_project_diff_shows_its_card_before_its_content_is_stored(monkeypatch) -> None:
+    import asyncio
+
+    from backend.apps.ai.tasks import stream_consumer
+    from backend.apps.ai.tasks.stream_consumer import (
+        _apply_diff_block_to_existing_embed, _settle_code_finalizations,
+    )
+
+    events: list[str] = []
+    stored = asyncio.Event()
+    committed: list[Any] = [{"embed_id": "file-1", "created": False}, None]
+
+    async def apply(request_data, *, path, patch, **kwargs):
+        events.append(f"write:{path}")
+        return committed.pop(0)
+
+    class _Embeds:
+        async def create_code_embed_placeholder(self, **kwargs):
+            events.append("card")
+            return {"embed_id": "card-1", "embed_reference": '{"type": "code", "embed_id": "card-1"}'}
+
+        async def update_code_embed_content(self, **kwargs):
+            await stored.wait()
+            events.append(f"stored:{kwargs['status']}")
+
+    monkeypatch.setattr(stream_consumer, "apply_project_diff_fence", apply)
+    request = _request(chat_id="c-1", message_id="m-1", user_id_hash="h-1")
+    pending: list[asyncio.Task] = []
+    args = dict(diff_content="@@ -1 +1 @@\n-a\n+b\n", diff_embed_ref="index.html", request_data=request,
+                cache_service=None, directus_service=None, encryption_service=None, embed_service=_Embeds(),
+                user_vault_key_id="vault-1", log_prefix="", pending_finalizations=pending)
+
+    shown = await _apply_diff_block_to_existing_embed(**args)
+    # The card is created only after the write passed every check, and its
+    # chunk is returned while its finished content is still being stored.
+    assert events == ["write:index.html", "card"] and "card-1" in shown and len(pending) == 1
+    stored.set()
+    await _settle_code_finalizations(pending, "")
+    assert events[-1] == "stored:finished" and pending == []
+
+    # A refused write never creates a card or queues anything.
+    events.clear()
+    refused = await _apply_diff_block_to_existing_embed(**args)
+    assert events == ["write:index.html"] and "card-1" not in refused and pending == []

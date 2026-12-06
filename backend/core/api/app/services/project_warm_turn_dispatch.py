@@ -23,7 +23,11 @@ from backend.core.api.app.services.project_warm_turn_envelope import (
 
 # Best effort only. The caller uses ordinary dispatch with the very same
 # task identity if no receipt arrives, even if a direct worker claimed it.
-_RECEIPT_BUDGET_SECONDS = 1.25
+# The worker's open checks and durable claim took 0.33-1.22 s on isolated CI;
+# a shorter budget sent such turns to the slower ordinary path and dropped the
+# warm session. A busy or ineligible worker declines at once, so this budget
+# is only spent on a worker that is still verifying the turn.
+_RECEIPT_BUDGET_SECONDS = 2.0
 logger = logging.getLogger(__name__)
 
 

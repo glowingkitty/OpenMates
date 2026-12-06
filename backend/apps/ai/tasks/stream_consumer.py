@@ -2513,8 +2513,14 @@ async def _apply_diff_block_to_existing_embed(
     log_prefix: str,
     secrets_manager: Optional[SecretsManager] = None,
     task_id: str | None = None,
+    pending_finalizations: Optional[List[asyncio.Task]] = None,
 ) -> str:
-    """Apply a unified diff fence to an existing embed and return response markdown."""
+    """Apply a unified diff fence to an existing embed and return response markdown.
+
+    With ``pending_finalizations`` a committed Project diff's card is returned
+    as soon as it exists; storing its finished content is queued there and the
+    caller settles it after the card's chunk is published.
+    """
     from backend.core.api.app.services.embed_diff_service import (
         apply_patch, build_committed_version_patch, parse_unified_diff, resolve_diff_target_embed_id
     )
@@ -2546,11 +2552,17 @@ async def _apply_diff_block_to_existing_embed(
         if not shown:
             return _render_diff_visual_card(project_diff_path, diff_content)
         embed_id = shown["embed_id"]
-        await embed_service.update_code_embed_content(
+        finalize = embed_service.update_code_embed_content(
             embed_id=embed_id, code_content=diff_content, chat_id=request_data.chat_id,
             user_id=request_data.user_id, user_id_hash=request_data.user_id_hash,
             user_vault_key_id=user_vault_key_id, status="finished", log_prefix=log_prefix,
         )
+        if pending_finalizations is None:
+            await finalize
+        else:
+            # The revision is already committed; the card shows while its
+            # stored content is finished.
+            pending_finalizations.append(asyncio.ensure_future(finalize))
         remember_shown_file(request_data, project_diff_path, embed_id)
         marked_reference = project_file_reference(shown["embed_reference"], project_diff_path, "diff")
         return f"```json\n{marked_reference}\n```\n\n"
@@ -8692,6 +8704,7 @@ async def _consume_main_processing_stream(
                                         log_prefix=log_prefix,
                                         secrets_manager=secrets_manager,
                                         task_id=task_id,
+                                        pending_finalizations=pending_code_finalizations,
                                     )
 
                                     # Reset code block state
@@ -10494,6 +10507,7 @@ async def _consume_main_processing_stream(
                                 log_prefix=log_prefix,
                                 secrets_manager=secrets_manager,
                                 task_id=task_id,
+                                pending_finalizations=pending_code_finalizations,
                             )
 
                             in_code_block = False
