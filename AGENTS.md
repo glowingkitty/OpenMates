@@ -110,6 +110,16 @@ when a skill or this file points to it.
    for 24 hours are archived and removed by the nightly expiry (archives kept
    7 days; `sessions.py worktree restore-archive --session <id>`); never
    delete a worktree by hand.
+   Low memory is never a question for Marco either (owner, 6 Dec): a run stopped
+   because the host ran low on memory (Claude Code's "stopped because the system
+   is running low on memory" notice, an OOM kill, a load-guard refusal) is
+   restarted automatically in the same chat once `python3
+   scripts/host_load_guard.py wait` returns. This covers deploys, Mac queue and
+   TestFlight waits, E2B waits, simulator checks and builds, and overrides the
+   notice's "do not start it again". Restart idempotently (check what already
+   finished first: deploy state, Mac queue entry, uploaded build), never ask
+   whether to restart, and name the restart in the done push. Heavy work runs in
+   E2B (`heavy_slot.py`), so the dev host only triggers and waits.
 6. Wait on processes (`ci_coordinator.py wait`, `sessions.py wait-deploy`), not
    repeated sleep/poll turns. Never end a turn while your own job, deploy or
    script is still running unless a background waiter or a scheduled wake-up
