@@ -24,7 +24,7 @@ const pages: { name: string; path: string; variant?: string; visible: string }[]
   { name: 'diff-fullscreen-before', path: 'embeds/code/CodeEmbedFullscreen', variant: 'diffBeforeRawText', visible: 'const row17 = 17;' },
   { name: 'diff-fullscreen-after', path: 'embeds/code/CodeEmbedFullscreen', variant: 'diffFullFile', visible: 'const row30 = 30;' },
   { name: 'open-in-project-before', path: 'embeds/code/CodeEmbedFullscreen', variant: 'chatProjectFileBefore', visible: 'searchQuery' },
-  { name: 'open-in-project-after', path: 'embeds/code/CodeEmbedFullscreen', variant: 'chatProjectFile', visible: 'Open in Project' },
+  { name: 'open-in-project-after', path: 'embeds/code/CodeEmbedFullscreen', variant: 'chatProjectFile', visible: 'searchQuery' },
   { name: 'activity-row-project-focus', path: 'AssistantActivityGroup', variant: 'projectCodingReply', visible: 'Workout log' },
 ];
 
@@ -122,47 +122,81 @@ test('activity row: Activated ‘Workout log’ focus mode', async ({ page }, in
   await info.attach('activity-row-focus-mode', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
-// Item 3 proposal (not in the product until approved): round "Open in Project" header button, More entry on narrow screens.
+// Item 3 (approved 6 Dec, receipt 6f8cc5bbfe8b1854): round "Open in Project" header button, More entry on narrow screens.
 // contract-test: supporting surface=gui.web assertions=projects.agentic.card-opens-project-file
 for (const [name, width] of [['wide', 900], ['narrow', 390]] as const) {
-  test(`proposal: Open in Project in the fullscreen header (${name})`, async ({ page }, info) => {
+  test(`Open in Project sits in the fullscreen header (${name})`, async ({ page }, info) => {
     await page.setViewportSize({ width: width + 64, height: 640 });
-    for (const [side, path] of [['before', 'embeds/code/CodeEmbedFullscreen'], ['after', 'ui-proposals/open-in-project-header/AfterFullscreen']] as const) {
-      const query = new URLSearchParams({ theme: 'light', width: String(width), chrome: '0', variant: 'chatProjectFile' });
-      await page.goto(`/dev/preview/${path}?${query}`);
-      await waitForComponentPreview(page);
-      const bar = page.getByTestId('embed-top-bar');
-      // Screenshot only after the opening scale-in has settled at the top of the frame.
-      await expect.poll(async () => Math.round((await bar.boundingBox())?.y ?? -1), { timeout: 10_000 }).toBeLessThan(20);
-      if (side === 'after') {
-        await expect(page.getByTestId('code-fullscreen-open-in-project')).toHaveCount(0);
-        if (name === 'wide') {
-          await expect(bar.getByTestId('embed-open-in-project')).toBeVisible();
-          await expect(bar.getByTestId('embed-open-in-project')).toHaveAccessibleName('Open in Project');
-        } else {
-          await expect(bar.getByTestId('embed-open-in-project')).toHaveCount(0);
-        }
-        const gap = await page.evaluate(() => {
-          const header = document.querySelector('[data-testid="embed-top-bar"]')!.getBoundingClientRect();
-          const line = document.querySelector('[data-testid="code-fullscreen-code"] .code-line')!.getBoundingClientRect();
-          const probe = document.elementFromPoint(header.left + header.width / 2, header.bottom + 6) as HTMLElement | null;
-          const chain: string[] = [];
-          for (let n = probe; n && chain.length < 6; n = n.parentElement) {
-            const cs = getComputedStyle(n);
-            chain.push(`${n.className.toString().split(' ')[0] || n.tagName} pt=${cs.paddingTop} mt=${cs.marginTop} top=${Math.round(n.getBoundingClientRect().top)}`);
-          }
-          return { gap: line.top - header.bottom, at: `header ${Math.round(header.bottom)}: ${chain.join(' > ')}` };
-        });
-        expect(gap.gap, `first code line sits right below the header (${gap.at})`).toBeLessThan(16);
-      }
-      await info.attach(`open-in-project-${name}-${side}`, { body: await page.screenshot(), contentType: 'image/png' });
-      if (side === 'after' && name === 'narrow') {
-        await bar.getByRole('button', { name: 'More', exact: true }).click();
-        const entry = bar.getByTestId('embed-more-menu').getByTestId('embed-open-in-project');
-        await expect(entry).toBeVisible();
-        await expect(entry).toContainText('Open in Project');
-        await info.attach('open-in-project-narrow-more-menu', { body: await page.screenshot(), contentType: 'image/png' });
-      }
+    const query = new URLSearchParams({ theme: 'light', width: String(width), chrome: '0', variant: 'chatProjectFile' });
+    await page.goto(`/dev/preview/embeds/code/CodeEmbedFullscreen?${query}`);
+    await waitForComponentPreview(page);
+    const bar = page.getByTestId('embed-top-bar');
+    // Screenshot only after the opening scale-in has settled at the top of the frame.
+    await expect.poll(async () => Math.round((await bar.boundingBox())?.y ?? -1), { timeout: 10_000 }).toBeLessThan(20);
+    if (name === 'wide') {
+      await expect(bar.getByTestId('embed-open-in-project')).toBeVisible();
+      await expect(bar.getByTestId('embed-open-in-project')).toHaveAccessibleName('Open in Project');
+    } else {
+      await expect(bar.getByTestId('embed-open-in-project')).toHaveCount(0);
+    }
+    const gap = await page.evaluate(() => {
+      const header = document.querySelector('[data-testid="embed-top-bar"]')!.getBoundingClientRect();
+      const line = document.querySelector('[data-testid="code-fullscreen-code"] .code-line')!.getBoundingClientRect();
+      return line.top - header.bottom;
+    });
+    expect(gap, 'first code line sits right below the header').toBeLessThan(16);
+    await info.attach(`open-in-project-${name}`, { body: await page.screenshot(), contentType: 'image/png' });
+    if (name === 'narrow') {
+      await bar.getByRole('button', { name: 'More', exact: true }).click();
+      const entry = bar.getByTestId('embed-more-menu').getByTestId('embed-open-in-project');
+      await expect(entry).toBeVisible();
+      await expect(entry).toContainText('Open in Project');
+      await info.attach('open-in-project-narrow-more-menu', { body: await page.screenshot(), contentType: 'image/png' });
     }
   });
 }
+
+// Folder tile in replies (owner, 6 Dec 18:11, receipt 6f8cc5bbfe8b1854): more than 5 Project files show as the Projects folder tile.
+const chatMessageUrl = (variant: string) =>
+  `/dev/preview/ChatMessage?${new URLSearchParams({ variant, theme: 'light', width: '900', chrome: '0' })}`;
+
+// contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+test('a reply with 7 Project files shows the Projects folder tile', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto(chatMessageUrl('projectCodingReplyManyFiles'));
+  await waitForComponentPreview(page);
+  const tile = page.getByTestId('chat-reply-project-folder');
+  await expect(tile).toBeVisible({ timeout: 15_000 });
+  await expect(tile).toContainText('Workout log');
+  await expect(tile).toContainText('7 files');
+  await expect(tile.getByTestId('project-folder-child')).toHaveCount(5);
+  await expect(tile.getByTestId('project-folder-child').nth(2)).toContainText('src');
+  await expect(tile).toContainText('+ 1 more files & folders');
+  const moreInside = await tile.getByTestId('embed-preview').evaluate((card) => {
+    const more = card.querySelector('.folder-more-row')?.getBoundingClientRect();
+    return !!more && more.bottom <= card.getBoundingClientRect().bottom;
+  });
+  expect(moreInside, '"+ 1 more" sits inside the card').toBe(true);
+  await expect(page.getByTestId('code-preview-code')).toHaveCount(0);
+  await info.attach('reply-7-files-folder-tile', { body: await page.screenshot(), contentType: 'image/png' });
+  // The chat page may act on the deep link right away, so record every hash the click sets.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seenHashes: string[] }).seenHashes = seen;
+    window.addEventListener('hashchange', () => seen.push(window.location.hash));
+  });
+  // In a chat reply, result cards open through their expand button (like the code cards).
+  await tile.getByTestId('result-preview-expand').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { seenHashes: string[] }).seenHashes))
+    .toContain('#project-id=preview-workout-log');
+});
+
+// contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+test('a reply with 3 Project files keeps its code cards', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto(chatMessageUrl('projectCodingReplyFewFiles'));
+  await waitForComponentPreview(page);
+  await expect(page.getByText('const app = () => weeklyTotals').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('chat-reply-project-folder')).toHaveCount(0);
+  await info.attach('reply-3-files-code-cards', { body: await page.screenshot(), contentType: 'image/png' });
+});

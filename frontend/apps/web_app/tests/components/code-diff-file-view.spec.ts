@@ -35,7 +35,7 @@ test('diff fullscreen shows the full file with the changes marked', async ({ pag
   await expect(view.locator('[data-kind="removed"]')).toHaveCount(2);
   await expect(view).toContainText('const row30 = 30;');
   expect(await view.innerText()).not.toContain('@@');
-  await expect(page.getByTestId('code-fullscreen-open-in-project')).toBeVisible();
+  await expect(page.getByTestId('embed-top-bar').getByTestId('embed-open-in-project')).toBeVisible();
   // An edit is not a program: no "Run code" on a diff.
   await expect(page.getByRole('button', { name: 'Run code' })).toHaveCount(0);
   await info.attach('diff-fullscreen-full-file', { body: await page.screenshot(), contentType: 'image/png' });

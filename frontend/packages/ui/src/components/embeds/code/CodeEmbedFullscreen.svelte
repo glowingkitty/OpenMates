@@ -157,8 +157,6 @@
     projectFileLink: { projectId: string; path: string } | null;
     /** Full file text for a diff embed when the host already has it (example chats, fixtures). */
     diffFileText?: string | null;
-    /** Where "Open in Project" sits: the CTA row under the header, or a round header button (owner review proposal). */
-    openInProjectPlacement?: 'cta' | 'header';
   }
 
   let {
@@ -181,8 +179,7 @@
     projectId,
     teamId,
     projectFileLink = null,
-    diffFileText = null,
-    openInProjectPlacement = 'cta'
+    diffFileText = null
   }: Props = $props();
 
   // ── Extract fields from data.decodedContent (with attrs fallback) ───────────
@@ -667,8 +664,8 @@
   let codeRunOverlayActive = $derived(runPanelOpen || runSelectionOpen);
   let outputPaneActive = $derived(previewActive);
   let splitPaneActive = $derived(outputPaneActive || codeRunOverlayActive);
-  let projectLinkInHeader = $derived(!!projectFileLink && openInProjectPlacement === 'header');
-  let hasCodeHeaderCta = $derived(((isRunnable && !!embedId && !codeRunOverlayActive) || isPreviewable || (!!projectFileLink && !projectLinkInHeader)));
+  // "Open in Project" is a round header button beside More and Close (in More on narrow bars; owner, 6 Dec).
+  let hasCodeHeaderCta = $derived((isRunnable && !!embedId && !codeRunOverlayActive) || isPreviewable);
   let savedRunOutput = $state<SavedCodeRunOutput | null>(null);
   let runDisplayEvents = $derived(buildCompactRunEvents(runEvents));
   let orderedRunArtifacts = $derived(
@@ -1709,10 +1706,6 @@
 {#snippet codeHeaderCta()}
   {#if hasCodeHeaderCta}
     <div class="embed-header-cta-group">
-      {#if projectFileLink && !projectLinkInHeader}
-        <EmbedHeaderCtaButton label={$text('embeds.open_in_project')} onclick={openInProject} variant="secondary" testId="code-fullscreen-open-in-project" />
-        <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
-      {/if}
       {#if isRunnable && embedId}
         <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
         <EmbedHeaderCtaButton label={runCtaLabel} onclick={toggleRunOutput} testId="embed-run-button" />
@@ -1760,8 +1753,8 @@
   onIncludeOriginalPII={includeOriginalPII}
   skipInitialScrollReset={!!highlightRange || isDiffEmbed}
   onEdit={canEdit ? toggleCodeEdit : undefined}
-  embedHeaderCta={projectLinkInHeader && !hasCodeHeaderCta ? undefined : codeHeaderCta}
-  onOpenInProject={projectLinkInHeader ? openInProject : undefined}
+  embedHeaderCta={projectFileLink && !hasCodeHeaderCta ? undefined : codeHeaderCta}
+  onOpenInProject={projectFileLink ? openInProject : undefined}
   openInProjectLabel={$text('embeds.open_in_project')}
   editActive={editing}
   editBusy={codeSaving}
@@ -1788,6 +1781,7 @@
         class="code-fullscreen-container"
         class:output-pane-active={splitPaneActive}
         class:with-header-cta={hasCodeHeaderCta}
+        class:project-file={!!projectFileLink && !hasCodeHeaderCta}
       >
         {#if hasPII}
           <!-- PII reveal toggle bar -->
@@ -2174,6 +2168,11 @@
 
   .code-fullscreen-container.with-header-cta {
     margin-top: 42px;
+  }
+
+  /* A Project file has no CTA row: its first code line sits right below the header. */
+  .code-fullscreen-container.project-file {
+    margin-top: 0;
   }
 
   /* When preview or terminal output is active, container fills available height.

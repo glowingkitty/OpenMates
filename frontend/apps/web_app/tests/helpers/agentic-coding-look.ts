@@ -10,6 +10,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 
 const { expect } = require('@playwright/test');
 const { focusMessageEditor, startNewChat, waitForAssistantMessage, deleteActiveChat } = require('./chat-test-helpers');
+const { openInProjectControl } = require('./open-in-project');
 
 export const MODEL_QUERY = 'claude-haiku-5-5';
 export const MODEL_NAME = 'Claude Haiku 5.5';
@@ -233,7 +234,7 @@ export class LookRun {
 		await card.scrollIntoViewIfNeeded();
 		await card.click();
 		await expect(page.getByTestId('code-fullscreen-code'), 'code fullscreen').toBeVisible({ timeout: 30_000 });
-		const openInProject = page.getByTestId('code-fullscreen-open-in-project');
+		const openInProject = await openInProjectControl(page);
 		await expect(openInProject, 'fullscreen links to the file in the Project').toBeVisible();
 		await this.shot('fullscreen');
 		await openInProject.click();

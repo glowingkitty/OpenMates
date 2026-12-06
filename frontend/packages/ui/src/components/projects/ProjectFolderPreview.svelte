@@ -80,6 +80,8 @@
     gap: var(--spacing-2);
     min-width: 0;
     padding: var(--spacing-8) var(--spacing-12);
+    /* Same row height in a chat reply as in the Projects workspace (the reply text's taller line height would push "+ N more" out). */
+    line-height: normal;
   }
 
   .folder-child-row {

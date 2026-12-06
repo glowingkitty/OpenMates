@@ -28,6 +28,7 @@ const {
 	focusMessageEditor, loginToTestAccount, startNewChat, waitForAssistantMessage, deleteActiveChat,
 } = require('./helpers/chat-test-helpers');
 const { getTestAccount } = require('./signup-flow-helpers');
+const { openInProjectControl } = require('./helpers/open-in-project');
 
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const API_BASE_URL = BASE_URL.replace('://app.', '://api.');
@@ -338,7 +339,7 @@ test.describe(`Agentic coding look in a ${LOCATION} Project (real inference, dev
 		const code = await openCard(page, card);
 		const looksLikeDiff = /^@@ .* @@/m.test(code) || /^[+-](?![+-])/m.test(code);
 		console.log(`[look] fullscreen opened, diff=${looksLikeDiff}, ${code.split('\n').length} lines`);
-		const openInProject = page.getByTestId('code-fullscreen-open-in-project');
+		const openInProject = await openInProjectControl(page);
 		await expect(openInProject, 'fullscreen links to the file in the Project').toBeVisible();
 		await hold(page, 2_500);
 		await shot(page, testInfo, 'fullscreen');

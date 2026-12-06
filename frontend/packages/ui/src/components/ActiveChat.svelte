@@ -68,6 +68,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import { deactivateFocusForChat, isProjectFocusId } from '../services/projectFocusSendPreflight';
     import { getActiveProjectFocus, getProject, getProjectContents } from '../services/projectService';
     import { activeChatFocusStore } from '../stores/activeChatFocusStore';
+    import { chatProjectFocusStore } from '../stores/chatProjectFocusStore';
     import { assistantSpeechController } from '../services/assistantSpeechController';
     import { assistantSpeechGenerationAvailable } from '../services/assistantSpeechAvailability';
     import { getAssistantSpeechPreference, setAssistantSpeechPreference } from '../services/assistantSpeechPreference';
@@ -6358,6 +6359,14 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             if (isCurrent()) activeProjectFocusName = null;
         }
     }
+
+    // Message renderers read the open chat's Project (folder tile for replies with more than 5 files).
+    $effect(() => {
+        const chatId = currentChat?.chat_id ?? null;
+        chatProjectFocusStore.set(chatId && activeFocusProjectId
+            ? { chatId, projectId: activeFocusProjectId, name: activeProjectFocusName || 'Project' }
+            : null);
+    });
 
     $effect(() => {
         const identity = focusDisplayIdentity;
