@@ -48,7 +48,7 @@ test('the workspace folder tile is the shared folder preview, unchanged', async 
 
 // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
 test('owner review: folder tile with 5 entries instead of 3 (compare page)', async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 1400, height: 700 });
   // Load each side on its own first: Vite's dev server optimizes the After page's dependencies on
   // first use and reloads open pages, which turned the compare page into a 500 mid-test.
@@ -59,17 +59,25 @@ test('owner review: folder tile with 5 entries instead of 3 (compare page)', asy
   await info.attach('folder-five-rows-after-alone', { body: await page.screenshot(), contentType: 'image/png' });
   const before = page.frameLocator('[data-testid="ui-compare-before"] iframe');
   const after = page.frameLocator('[data-testid="ui-compare-after"] iframe');
-  // CI runs the Vite dev server: a dependency re-optimization can reload the page mid-load and
-  // leave a 500. Reopen until both sides are ready; the deployed (built) page has no such reload.
+  // CI serves the compare page from the Vite dev server, whose SSR can answer one of the two iframes
+  // that load at the same moment with a 500 (seen on either side; the deployed build serves both).
+  // Reload only a side that did not become ready, one at a time.
+  const response = await page.goto('/dev/preview/compare/project-folder-five-rows');
+  expect(response?.status(), 'compare page loads').toBeLessThan(400);
   let attempt = 0;
-  await expect(async () => {
-    attempt += 1;
-    const response = await page.goto('/dev/preview/compare/project-folder-five-rows');
-    expect(response?.status(), 'compare page loads').toBeLessThan(400);
-    for (const frame of [before, after]) {
-      await expect(frame.getByTestId('component-preview-canvas')).toHaveAttribute('data-preview-ready', 'true', { timeout: 20_000 });
-    }
-  }).toPass({ timeout: 100_000 });
+  for (const [name, frame] of [['Before', before], ['After', after]] as const) {
+    await expect(async () => {
+      const ready = await frame.getByTestId('component-preview-canvas')
+        .getAttribute('data-preview-ready', { timeout: 15_000 }).catch(() => null);
+      if (ready === 'true') return;
+      attempt += 1;
+      const element = await page.locator(`iframe[title="${name}"]`).elementHandle();
+      const content = await element?.contentFrame();
+      const src = await element?.getAttribute('src');
+      if (content && src) await content.goto(new URL(src, page.url()).toString());
+      throw new Error(`${name} side not ready yet`);
+    }).toPass({ timeout: 90_000 });
+  }
   info.annotations.push({ type: 'compare-page-attempts', description: String(attempt) });
   await expect(before.getByTestId('project-folder-child')).toHaveCount(3);
   await expect(before.getByText('+ 4 more files & folders')).toBeVisible();
