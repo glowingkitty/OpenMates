@@ -66,7 +66,7 @@ if (typeof window !== 'undefined') {
       if (previous) void unmount(previous);
       context.content.replaceChildren();
       const component = mount(FocusModeActivationEmbed, { target: context.content, props: {
-        id: projectFocusId, focusId: projectFocusModeId, appId: 'web', focusModeName: 'Preview project',
+        id: projectFocusId, focusId: projectFocusModeId, appId: 'web', focusModeName: String(context.attrs.focus_mode_name ?? 'Preview project'),
         chatId: liveChatId, alreadyActive: false,
         onAcceptProject: async () => {
           document.body.dataset.projectAcceptCount = String(Number(document.body.dataset.projectAcceptCount ?? 0) + 1);
@@ -163,8 +163,8 @@ export const variants = {
   liveFocus: { document: doc(liveFocus), appIds: [], chatId: liveChatId, active: true },
   /** For owner review: a finished Project coding reply; the collapsed row keeps the one Project focus by name
    * (before the change it read "Activated 1 focus"). */
-  projectCodingReply: { document: doc(skill('code'), { ...focus, id: 'preview-coding-project-focus', focus_id: 'project-workout-log',
-    focus_mode_name: 'Work on Workout log' }), appIds: ['code'], loadedMemories: [flowchartMemory] },
+  projectCodingReply: { document: doc(skill('code'), { ...projectFocus, focus_mode_name: 'Workout log' }),
+    appIds: ['code'], loadedMemories: [flowchartMemory] },
   liveProjectFocus: { document: doc(projectFocus), appIds: [], chatId: liveChatId, active: true },
   liveSubChats: { document: doc(liveBatch), appIds: [], chatId: liveChatId, active: true },
   liveFocusAndSubChats: { document: doc(liveFocus, liveBatch), appIds: [], chatId: liveChatId, active: true },
