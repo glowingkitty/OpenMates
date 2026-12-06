@@ -12673,7 +12673,10 @@ def _bootstrap_integration_for_files(checkout_root: Path, files: list[str]) -> N
         or file.startswith("patches/")
         for file in files
     )
-    if not (_has_frontend_files(files) or _should_validate_embed_registry(files)
+    # The CSS lint parses with the installed Prettier, so CSS outside frontend/
+    # (e.g. the built Apple card bundle) needs the dependencies too.
+    lints_css = any(file.endswith(".css") for file in files)
+    if not (_has_frontend_files(files) or _should_validate_embed_registry(files) or lints_css
             or dependency_inputs_changed or exports_only_manifests):
         return
     if not dependency_inputs_changed:

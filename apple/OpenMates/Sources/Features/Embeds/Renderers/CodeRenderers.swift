@@ -540,6 +540,7 @@ struct CodeEmbedRenderer: View {
 
     @ViewBuilder
     private func codeSourcePanel(isSplit: Bool) -> some View {
+        ScrollViewReader { reader in
         ScrollView([.horizontal, .vertical], showsIndicators: true) {
             Group {
                 if CodeDiffLines.isDiffLanguage(language) {
@@ -571,6 +572,16 @@ struct CodeEmbedRenderer: View {
                 .frame(minWidth: sourceViewportWidth, alignment: .topLeading)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sourceViewportWidth = $0 }
+        // Web DiffFileView scrollToChange: a diff opens with its first changed
+        // block around the vertical centre (left edge kept).
+        .task(id: embedId) {
+            guard CodeDiffLines.isDiffLanguage(language),
+                  let row = CodeDiffLines.firstChangeBlockCenter(CodeDiffLines.parse(displayCode, isStreaming: false)) else { return }
+            // One layout pass first; a cancelled task (closed fullscreen) does not scroll.
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            reader.scrollTo(CodeDiffView.rowID(row), anchor: UnitPoint(x: 0, y: 0.5))
+        }
+        }
         .background(Color.grey10)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("code-source-panel")

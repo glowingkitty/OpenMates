@@ -62,4 +62,12 @@ final class CodeDiffLinesTests: XCTestCase {
         XCTAssertTrue(CodeDiffLines.isDiffLanguage(" Diff "))
         XCTAssertFalse(CodeDiffLines.isDiffLanguage("swift"))
     }
+
+    // contract-test: supporting surface=gui.apple assertions=projects.agentic.files-as-code-embeds
+    func testFullscreenCentresOnTheMiddleOfTheFirstChangedBlock() {
+        let lines = CodeDiffLines.parse("@@ -1,5 +1,5 @@\n a\n b\n-c\n+C\n+D\n e\n-f\n", isStreaming: false)
+        // Rows: hunk 0, a 1, b 2, -c 3, +C 4, +D 5, e 6, -f 7: first block 3...5.
+        XCTAssertEqual(CodeDiffLines.firstChangeBlockCenter(lines), 4)
+        XCTAssertNil(CodeDiffLines.firstChangeBlockCenter(CodeDiffLines.parse("@@ -1,1 +1,1 @@\n a\n", isStreaming: false)))
+    }
 }

@@ -1000,7 +1000,8 @@ final class SkillApplicationParityTests: XCTestCase {
         let code = try XCTUnwrap(DevEmbedPreviewFixtures.skill(forRegistryKey: "code-code"))
         let data = DevEmbedPreviewFixtures.dataVariants(for: code)
         XCTAssertEqual(data.map(\.name), ["default", "bash", "python", "svelte", "html", "javascript", "css",
-            "markdown-absent-filename", "markdown-json-null", "markdown-string-null", "markdown-blank-filename", "markdown-real-filename"])
+            "markdown-absent-filename", "markdown-json-null", "markdown-string-null", "markdown-blank-filename", "markdown-real-filename",
+            "diff-project-file"])
         let python = try XCTUnwrap(data.first { $0.name == "python" }?.skill.primaryEmbed)
         XCTAssertEqual(python.rawData?["filename"]?.value as? String, "embed_service.py")
         XCTAssertTrue((python.rawData?["code"]?.value as? String)?.contains("async def resolve_embed") == true)

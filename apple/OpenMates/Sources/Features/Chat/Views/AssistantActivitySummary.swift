@@ -25,10 +25,12 @@ enum AssistantActivitySummary {
         func list(_ names: [String]) -> String {
             names.count > 1 ? t("list_last", ["items": names.dropLast().joined(separator: ", "), "last": names.last!]) : names.first ?? ""
         }
+        /// Several quoted names inside one pair of the template's quote marks: ‘A’, ‘B’ (de: „A“, „B“).
+        func quoted(_ names: [String]) -> String { names.joined(separator: t("quoted_list_separator")) }
         func appCount() -> String { t(state.usingApps ? "using_count" : state.thinking && state.memories.isEmpty ? "thought_used_count" : "used_count", ["count": String(state.apps.count)]) }
         func focus(_ compact: Bool) -> String {
             t(compact ? state.activatingFocus ? "focus_activating_count" : "focus_activated_count" : state.activatingFocus ? "focus_activating" : "focus_activated",
-              ["focus": state.focuses.joined(separator: "', '"), "count": String(state.focuses.count)])
+              ["focus": quoted(state.focuses), "count": String(state.focuses.count)])
         }
         func subChats() -> String { t(state.workingSubChats ? "sub_chats_working" : "sub_chats") }
         func memory(_ compact: Bool) -> String { t(!compact && state.memories.count == 1 ? "memory_loaded" : "memories_loaded", ["memory": state.memories.first ?? "", "count": String(state.memories.count)]) }
@@ -51,7 +53,7 @@ enum AssistantActivitySummary {
                 }
             } else if !state.apps.isEmpty { parts.append(compact ? appCount() : detailedApps()) }
             let combinedFocus = state.memories.isEmpty && state.apps.isEmpty && state.subChats && !state.activatingFocus && !state.workingSubChats && !compact
-            if !state.focuses.isEmpty { parts.append(combinedFocus ? t("focus_sub_chats", ["focus": state.focuses.joined(separator: "', '")]) : focus(compact)) }
+            if !state.focuses.isEmpty { parts.append(combinedFocus ? t("focus_sub_chats", ["focus": quoted(state.focuses)]) : focus(compact)) }
             if state.subChats && !(combinedFocus && !state.focuses.isEmpty) { parts.append(subChats()) }
             if !parts.isEmpty {
                 let sentence = !compact && state.focuses.isEmpty && !state.subChats && ((state.memories.count == 1 && !state.apps.isEmpty) || (state.memories.isEmpty && state.apps.count > 3))

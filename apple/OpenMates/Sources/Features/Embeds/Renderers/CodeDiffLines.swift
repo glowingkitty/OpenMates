@@ -83,6 +83,16 @@ enum CodeDiffLines {
         return CodeDiffParseState(remainingOld: count(parts[1]), remainingNew: count(parts[2]))
     }
 
+    /// Index of the middle row of the first run of added/removed lines, the row
+    /// the fullscreen centres on open (web DiffFileView scrollToChange).
+    static func firstChangeBlockCenter(_ lines: [CodeDiffLine]) -> Int? {
+        func isChange(_ kind: CodeDiffLineKind) -> Bool { kind == .added || kind == .removed }
+        guard let first = lines.firstIndex(where: { isChange($0.kind) }) else { return nil }
+        var last = first
+        while last + 1 < lines.count, isChange(lines[last + 1].kind) { last += 1 }
+        return (first + last) / 2
+    }
+
     /// One-shot parse (tests and non-incremental callers).
     static func parse(_ code: String, isStreaming: Bool) -> [CodeDiffLine] {
         CodeDiffLineCache().lines(for: code, isStreaming: isStreaming)
@@ -162,6 +172,9 @@ struct CodeDiffView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var cache = CodeDiffLineCache()
 
+    /// Scroll anchor of one row (fullscreen centring).
+    static func rowID(_ index: Int) -> String { "code-diff-row-\(index)" }
+
     var body: some View {
         let palette = CodeDiffPalette(colorScheme: colorScheme)
         VStack(alignment: .leading, spacing: 0) {
@@ -184,6 +197,7 @@ struct CodeDiffView: View {
                 .frame(maxWidth: .infinity, minHeight: fontSize * 1.6, alignment: .leading)
                 .background(palette.background(line.kind))
                 .clipped()
+                .id(Self.rowID(line.id))
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
