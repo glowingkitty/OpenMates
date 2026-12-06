@@ -48,7 +48,15 @@ test('the workspace folder tile is the shared folder preview, unchanged', async 
 
 // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
 test('owner review: folder tile with 5 entries instead of 3 (compare page)', async ({ page }, info) => {
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1400, height: 700 });
+  // Load each side on its own first: Vite's dev server optimizes the After page's dependencies on
+  // first use and reloads open pages, which turned the compare page into a 500 mid-test.
+  for (const side of ['projects/ProjectFolderPreview', 'ui-proposals/project-folder-five-rows/After']) {
+    await page.goto(url(side, 'chatReplyProposal'));
+    await waitForComponentPreview(page);
+  }
+  await info.attach('folder-five-rows-after-alone', { body: await page.screenshot(), contentType: 'image/png' });
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(`pageerror: ${error.stack ?? error.message}`));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
