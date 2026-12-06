@@ -87,8 +87,10 @@ async def broadcast_team_event(
             or chat.get("team_id") != payload.get("team_id")
             or "participant_key_envelopes" in chat
             or "chat_key_wrappers" in chat
-            or not isinstance(chat.get("encrypted_chat_key"), str)
-            or not chat["encrypted_chat_key"].startswith("OMDM1.")
+            or not (
+                isinstance(chat.get("encrypted_chat_key"), str)
+                and chat["encrypted_chat_key"].startswith(("OMDM1.", "OMDM2."))
+            )
             or not isinstance(participants, list)
             or len(participants) != 2
             or len(recipients) != 1

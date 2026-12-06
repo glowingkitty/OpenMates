@@ -26,6 +26,8 @@ pub mod chat_key_policy;
 pub mod aead;
 mod password_master;
 pub mod signup;
+pub mod xwing;
+pub mod pq_seal;
 pub(crate) use password_master::{LEGACY_PASSWORD_ITERATIONS, password_master_envelope, password_master_from_plaintext};
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod browser_legacy;

@@ -261,6 +261,9 @@ team_key_wrappers:
     encrypted_team_key:
       type: text
       note: "Team key wrapped for the member (master-key wrapped at creation or join, or an OMTK1 X25519 sealed box after rotation). Never stores raw key material."
+    encrypted_team_key_v2:
+      type: text
+      note: "Optional OMTK2 X-Wing hybrid sealed copy of the Team key after rotation. Cleared when the member claims their master-key wrapper. Never stores raw key material."
     status:
       type: string
       default: active

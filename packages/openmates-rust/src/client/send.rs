@@ -540,7 +540,8 @@ impl Client {
     fn selected_turn_wrapper(&self,details:Option<&Value>)->Result<Option<String>>{
         let wrapped = match details.filter(|row| !super::sync::draft_only(row)) {
             Some(row) if text(row, "chat_visibility") == "direct" => {
-                // The validated OMDM1 recipient envelope is already canonical.
+                // The server-projected recipient envelope (OMDM1, or OMDM2 once
+                // v1 is retired) is already canonical and is echoed opaquely.
                 required(row, "encrypted_chat_key")?.to_owned()
             }
             Some(row) => {

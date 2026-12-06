@@ -14,6 +14,8 @@ pub(super) struct DirectIdentity {
     key_id: String,
     public_key: String,
     private_key: Key,
+    /// The X-Wing identity once enrolled; opens OMDM2/OMTK2 envelopes.
+    pq: Option<pq::PqIdentity>,
 }
 impl Drop for DirectIdentity {
     fn drop(&mut self) {
@@ -98,6 +100,23 @@ impl Client {
         {
             return Err(Error::Forbidden);
         }
+        // v2 (X-Wing) wins whenever this device holds the X-Wing key: a v2 copy
+        // that does not open is then an error, never a quiet switch to v1.
+        // Without the key (enrolment pending or its backup damaged) the stored
+        // v1 copy is opened as before; that reveals nothing v1 did not already.
+        // After v1 retirement the server projects OMDM2 into the legacy field.
+        let legacy = details.get("encrypted_chat_key").and_then(Value::as_str);
+        let v2 = details
+            .get("encrypted_chat_key_v2")
+            .and_then(Value::as_str)
+            .or(legacy.filter(|key| key.starts_with(pq::DIRECT_PREFIX)));
+        if let Some(v2) = v2 {
+            match identity.pq.as_ref() {
+                Some(pq) => return pq::open_direct(v2, team, chat, &recipient, pq),
+                None if legacy.is_some_and(|key| key.starts_with("OMDM1.")) => {}
+                None => return Err(Error::Crypto),
+            }
+        }
         let own_public = public_key_bytes(&identity.public_key)?;
         if crypto::hex(&Sha256::digest(own_public)) != identity.key_id {
             return Err(Error::Crypto);
@@ -153,7 +172,19 @@ fn recover_identity(
 ) -> Result<DirectIdentity> {
     let wrapped = direct_identity_backup(record)?;
     let plaintext = crypto::decrypt_bytes(&wrapped, master)?;
-    identity_from_backup(record, &plaintext, owner, scope)
+    let mut identity = identity_from_backup(record, &plaintext, owner, scope)?;
+    // A damaged X-Wing backup must never cost access to v1 chats: the pq part
+    // stays unset, so v2 envelopes fail visibly (Crypto) while v1 still opens.
+    identity.pq = pq_seed_backup(record)
+        .ok()
+        .flatten()
+        .and_then(|wrapped| crypto::decrypt_bytes(&wrapped, master).ok())
+        .and_then(|plain| {
+            pq::pq_identity_from_plaintext(record, Some(plain.as_slice()))
+                .ok()
+                .flatten()
+        });
+    Ok(identity)
 }
 
 /// Open a recipient backup with an opaque or native master resource. The
@@ -165,14 +196,37 @@ async fn recover_identity_with_master(
 ) -> Result<DirectIdentity> {
     let wrapped = direct_identity_backup(record)?;
     let plaintext = master.decrypt_bytes(&wrapped).await?;
-    identity_from_backup(record, &plaintext, owner, String::new())
+    let mut identity = identity_from_backup(record, &plaintext, owner, String::new())?;
+    // As in `recover_identity`: a damaged X-Wing backup leaves only v2 unopenable.
+    let pq_plain = match pq_seed_backup(record).ok().flatten() {
+        Some(wrapped) => master.decrypt_bytes(&wrapped).await.ok(),
+        None => None,
+    };
+    identity.pq = pq_plain.and_then(|plain| {
+        pq::pq_identity_from_plaintext(record, Some(plain.as_slice()))
+            .ok()
+            .flatten()
+    });
+    Ok(identity)
 }
 
 fn direct_identity_backup(record: &Value) -> Result<String> {
     if record["version"] != 1 || record["algorithm"] != "x25519-xsalsa20poly1305" {
         return Err(Error::Crypto);
     }
-    let encrypted = required(record, "encrypted_private_key")?;
+    normalize_backup(required(record, "encrypted_private_key")?)
+}
+
+/// The master-wrapped X-Wing seed backup, `None` before pq enrolment.
+fn pq_seed_backup(record: &Value) -> Result<Option<String>> {
+    match record.get("pq_encrypted_seed").and_then(Value::as_str) {
+        Some(encrypted) => normalize_backup(encrypted).map(Some),
+        None if record.get("pq_key_id").is_some_and(|id| !id.is_null()) => Err(Error::Crypto),
+        None => Ok(None),
+    }
+}
+
+fn normalize_backup(encrypted: &str) -> Result<String> {
     if encrypted.len() > 2048 {
         return Err(Error::Crypto);
     }
@@ -220,6 +274,7 @@ fn identity_from_backup(
         key_id: key_id.to_owned(),
         public_key: encoded_public.to_owned(),
         private_key,
+        pq: None,
     })
 }
 #[derive(Deserialize)]
@@ -318,6 +373,15 @@ mod open_chat;
 mod seal;
 #[path = "direct_team_key.rs"]
 mod team_key;
+// Post-quantum (X-Wing) identity and OMDM2/OMTK2 envelopes.
+#[path = "direct_pq.rs"]
+mod pq;
+// Resumable background migration of own envelopes to v2.
+#[path = "direct_pq_upgrade.rs"]
+mod pq_upgrade;
+#[cfg(test)]
+pub(crate) use pq::pq_identity_for_tests;
+pub(crate) use pq::{new_pq_identity, pq_capability};
 pub(crate) use team_key::{previous_team_keys, refuse_sealed_team_key};
 #[cfg(test)]
 #[path = "direct_ts_vector_tests.rs"]

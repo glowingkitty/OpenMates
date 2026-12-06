@@ -198,7 +198,7 @@ async fn resolve_target(target: &str) -> Result<String, String> {
     if exact_version(target) {
         return Ok(target.to_owned());
     }
-    let client = reqwest::Client::builder()
+    let client = openmates_sdk::tls::client_builder()
         .user_agent(concat!("openmates-cli/", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(30))
         .build()

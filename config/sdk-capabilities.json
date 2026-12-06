@@ -15187,6 +15187,102 @@
           "status": "partial"
         }
       }
+    },
+    {
+      "id": "crypto.pq-hybrid-seal.v2",
+      "domain": "encryption",
+      "description": "X-Wing (draft-connolly-cfrg-xwing-kem-11) hybrid KEM and the OpenMates v2 sealed envelope (OMDM2/OMTK2) used for Direct-chat and rotated Team keys; secret while either X25519 or ML-KEM-768 holds. Draft vectors and pyca-generated envelope vectors.",
+      "languages": {
+        "npm": {
+          "api": [],
+          "conformance": false,
+          "evidence": [],
+          "gaps": [
+            "Planned: the web app and npm SDK read v2 through the shared core's wasm build; until then they keep reading v1 envelopes, which stay present (dual write)."
+          ],
+          "status": "missing"
+        },
+        "python": {
+          "api": [],
+          "conformance": false,
+          "evidence": [],
+          "gaps": [
+            "Planned: Python SDK reader on pyca/cryptography (X-Wing) checked against the same crypto/xwing_vectors.json and crypto/pq_seal_vectors.json."
+          ],
+          "status": "missing"
+        },
+        "rust": {
+          "api": [
+            "crypto.pq_seal.KEM_ID",
+            "crypto.pq_seal.MAX_ENVELOPE_LENGTH",
+            "crypto.pq_seal.envelope_key_id",
+            "crypto.pq_seal.key_id",
+            "crypto.pq_seal.open",
+            "crypto.pq_seal.seal",
+            "crypto.pq_seal.seal_with",
+            "crypto.xwing.CIPHERTEXT_LEN",
+            "crypto.xwing.PUBLIC_KEY_LEN",
+            "crypto.xwing.SEED_LEN",
+            "crypto.xwing.decapsulate",
+            "crypto.xwing.encapsulate",
+            "crypto.xwing.encapsulate_derand",
+            "crypto.xwing.generate_seed",
+            "crypto.xwing.public_key"
+          ],
+          "conformance": false,
+          "evidence": [
+            "packages/openmates-rust/src/crypto/xwing_tests.rs",
+            "packages/openmates-rust/src/crypto/pq_seal_tests.rs"
+          ],
+          "gaps": [
+            "Cross-language conformance runs once the Python and wasm readers exist."
+          ],
+          "status": "partial"
+        }
+      }
+    },
+    {
+      "id": "transport.hybrid-pq-tls.v1",
+      "domain": "encryption",
+      "description": "Native TLS of the Rust core (CLI, TUI, Apple, Python wheel) on rustls with aws-lc-rs, offering the hybrid X25519MLKEM768 key share first for HTTP and WebSocket.",
+      "languages": {
+        "npm": {
+          "api": [],
+          "conformance": false,
+          "evidence": [],
+          "gaps": [
+            "Intentionally none: the npm SDK and web app use the platform's TLS (browsers and Node negotiate X25519MLKEM768 themselves)."
+          ],
+          "status": "missing"
+        },
+        "python": {
+          "api": [],
+          "conformance": false,
+          "evidence": [],
+          "gaps": [
+            "The Python wheel inherits the core's TLS; no separate Python API is planned."
+          ],
+          "status": "missing"
+        },
+        "rust": {
+          "api": [
+            "tls",
+            "tls.HYBRID_GROUP",
+            "tls.client_builder",
+            "tls.http_config",
+            "tls.install_default_provider",
+            "tls.websocket_config"
+          ],
+          "conformance": false,
+          "evidence": [
+            "packages/openmates-rust/src/tls_tests.rs"
+          ],
+          "gaps": [
+            "Native-only by design; no cross-language conformance applies."
+          ],
+          "status": "partial"
+        }
+      }
     }
   ],
   "fixture": "tests/sdk-conformance/fixtures/core.json",

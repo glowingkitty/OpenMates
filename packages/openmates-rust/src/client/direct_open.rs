@@ -1,6 +1,7 @@
 //! npm `openTeamDirectChat`: find or create the caller's two-member Direct chat
 //! in the active Team. A new chat key is generated locally and sealed once per
-//! participant (OMDM1); the server stores only the two recipient envelopes and
+//! participant (OMDM1, plus OMDM2 for X-Wing-enrolled accounts); the server
+//! stores only the recipient envelopes and
 //! the chat-key-encrypted title. Existing chats are reused, never re-keyed.
 //! Implements `feature.teams` teams.direct-chat.account-key-exchange/participant-isolation.
 use super::seal::{Recipient, seal_envelope};
@@ -81,13 +82,28 @@ impl Client {
                 public_key: &recipient_public,
             },
         )?;
-        let body = create_body(
+        let mut body = create_body(
             &chat_id,
             recipient_hash,
             (&own_hash, &own_key_id, &own_envelope),
             (&recipient_key_id, &recipient_envelope),
             crate::work::legacy_encrypt(DIRECT_TITLE.as_bytes(), &chat_key)?,
         );
+        // Hybrid post-quantum copies (OMDM2) for every participant with an
+        // X-Wing key. Until the v1 cut-over the OMDM1 copies above stay too,
+        // so clients that predate v2 keep opening the chat (plan D-2).
+        let own_pq = self.own_pq_public()?;
+        let recipient_pq = pq::recipient_pq_key(&recipient)
+            .map_err(|_| Error::Invalid("Invalid member chat encryption key"))?;
+        for (hash, entry) in [(own_hash.as_str(), own_pq), (recipient_hash, recipient_pq)] {
+            if let Some((pq_key_id, public)) = entry {
+                let envelope =
+                    pq::seal_direct(&chat_key, &team, &chat_id, hash, &pq_key_id, &public)?;
+                let slot = &mut body["participant_key_envelopes"][hash];
+                slot["pq_key_id"] = json!(pq_key_id);
+                slot["encrypted_chat_key_v2"] = json!(envelope);
+            }
+        }
         self.check_direct_scope(&team, generation)?;
         let response = self
             .request(
@@ -135,6 +151,21 @@ impl Client {
             return Err(Error::Cancelled);
         }
         Ok(())
+    }
+    /// Own X-Wing key ID and public key, `None` before pq enrolment.
+    fn own_pq_public(&self) -> Result<Option<(String, Vec<u8>)>> {
+        let session = self.require_session()?;
+        let identity = self
+            .direct_identity
+            .as_ref()
+            .filter(|identity| identity.scope == account_scope(session))
+            .ok_or(Error::Forbidden)?;
+        Ok(identity.pq.as_ref().map(|pq| {
+            (
+                pq.key_id.clone(),
+                crate::crypto::xwing::public_key(&pq.seed).to_vec(),
+            )
+        }))
     }
     /// Own recipient binding of the loaded, scope-checked identity.
     fn own_direct_binding(&self) -> Result<(String, String, String)> {

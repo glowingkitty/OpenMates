@@ -7,6 +7,7 @@ import { ProtocolError } from './operations.js';
 const TEAM_ROTATION_ROLES = new Set(['owner', 'admin']);
 const LIVE_REVISION_TYPES = new Set(['docs/document', 'sheets/sheet', 'slides/deck', 'code/code']);
 const HASH = /^[0-9a-f]{64}$/;
+const OMTK2 = /^OMTK2\.[A-Za-z0-9_-]{16,}$/;
 const REVISION_PREFIX = 'OMRV1.';
 const TEAM_PROFILE_FIELDS = ['encrypted_name', 'encrypted_description', 'encrypted_profile_image_metadata'];
 const reject = (status, code) => { throw new ProtocolError(status, code); };
@@ -62,6 +63,25 @@ function cipherMap(rows, identityField, cipherField, maxRows) {
       reject(400, 'invalid_rotation_upload');
     }
     byIdentity.set(identity, cipher);
+  }
+  return byIdentity;
+}
+
+// Member wrappers: a v1 wrapper (OMTK1 or master-key) and/or an OMTK2 copy.
+function memberWrapperMap(rows) {
+  if (!Array.isArray(rows) || rows.length > 2000) reject(400, 'invalid_rotation_upload');
+  const byIdentity = new Map();
+  for (const row of rows) {
+    const identity = row?.hashed_user_id;
+    const v1 = row?.encrypted_team_key ?? null;
+    const v2 = row?.encrypted_team_key_v2 ?? null;
+    if (typeof identity !== 'string' || !HASH.test(identity) || byIdentity.has(identity)
+        || (v1 === null && v2 === null)
+        || (v1 !== null && (typeof v1 !== 'string' || !v1 || v1.length > 8192))
+        || (v2 !== null && (typeof v2 !== 'string' || v2.length > 4096 || !OMTK2.test(v2)))) {
+      reject(400, 'invalid_rotation_upload');
+    }
+    byIdentity.set(identity, { v1, v2 });
   }
   return byIdentity;
 }
@@ -125,7 +145,7 @@ export async function applyTeamKeyRotation(database, body) {
       || typeof previous !== 'string' || !previous || previous.length > 65536) {
     reject(400, 'invalid_rotation_upload');
   }
-  const memberWrappers = cipherMap(body.wrappers, 'hashed_user_id', 'encrypted_team_key', 2000);
+  const memberWrappers = memberWrapperMap(body.wrappers);
   const projectWrappers = cipherMap(body.project_key_wrappers, 'hashed_project_id', 'encrypted_project_key', 20000);
 
   return database.transaction(async (trx) => {
@@ -155,9 +175,9 @@ export async function applyTeamKeyRotation(database, body) {
       });
     }
     await trx('team_key_wrappers').where({ hashed_team_id: teamHash }).del();
-    const wrappers = [...memberWrappers].map(([userHash, cipher]) => ({
+    const wrappers = [...memberWrappers].map(([userHash, copies]) => ({
       id: randomUUID(), hashed_team_id: teamHash, hashed_user_id: userHash, team_key_epoch: epoch,
-      encrypted_team_key: cipher, status: 'active', created_at: now, revoked_at: null,
+      encrypted_team_key: copies.v1, encrypted_team_key_v2: copies.v2, status: 'active', created_at: now, revoked_at: null,
     }));
     await trx('team_key_wrappers').insert(wrappers);
     await trx('teams').where({ id: team.id }).update({

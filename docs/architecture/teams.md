@@ -34,6 +34,12 @@ Ordinary human messages remain encrypted and bypass AI processing. Explicit `@op
 
 The authenticated server key directory remains trusted: this version has no key transparency, forward secrecy or automatic identity-key rotation. Routing metadata, existing server-processed uploads and explicitly invoked AI remain server-visible boundaries. Previously downloaded copies cannot be remotely erased. Apple parity is deferred to a separate instructed implementation.
 
+### Post-quantum v2 envelopes
+
+Accounts add an X-Wing (draft-11) identity next to the X25519 one: `PUT /v1/account/chat-encryption-key/pq` stores `pq_key_id`, `pq_public_key` (1216 bytes, base64url), `pq_encrypted_seed` and `pq_algorithm` once. An exact retry succeeds, any change is 409 `CHAT_ENCRYPTION_KEY_IMMUTABLE`, and the v1 record and its retry rule are unchanged. Direct-chat envelopes may carry an `OMDM2.` copy (`pq_key_id`, `encrypted_chat_key_v2`) next to the `OMDM1.` copy; `PUT /v1/direct-chats/{chat_id}/key-envelopes/{participant_hash}/v2` adds one later. Team rotation wrappers may carry `encrypted_team_key_v2` (`OMTK2.`); the member's own Team row exposes it, and claiming the master-key wrapper clears it. The server validates shape only and never opens an envelope.
+
+Retiring v1: clients send `X-OpenMates-Client-Capabilities: pq-envelopes-v2`. The server records the last first-party session without it per account (hourly writes) and reports `legacy_reader_active` (seen within 30 days) in `GET /v1/account/chat-encryption-key`. `POST /v1/direct-chats/{chat_id}/key-envelopes/confirm-v2` deletes the caller's v1 copy only when a v2 copy for the registered key exists and no legacy reader is active. From 2027-03-31 v1-only Direct chats and Team wrappers for pq-enrolled recipients are refused with 409 `PQ_ENVELOPE_REQUIRED`.
+
 ## Billing contexts
 
 Personal and Team balances, Stripe customers, payment methods, buyer addresses, orders, invoices and recurring billing are separate. Owners/admins manage Team billing through cards, bank transfers, low-balance auto top-up and monthly auto top-up. Personal billing endpoints reject Team orders. CLI and SDK bank-transfer purchases can supply an optional buyer address, and the address can be saved or cleared per context.

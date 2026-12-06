@@ -106,7 +106,7 @@ pub(crate) struct RequestBuilder {
 
 impl Client {
     pub(super) fn new() -> Result<Self> {
-        let default = reqwest::Client::builder()
+        let default = crate::tls::client_builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(TIMEOUT)

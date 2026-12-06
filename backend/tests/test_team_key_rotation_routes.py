@@ -9,7 +9,11 @@ import pytest
 from backend.core.api.app.models.user import User
 from backend.core.api.app.routes import teams
 from backend.core.api.app.services.directus.team_methods import hash_id
-from backend.tests.test_team_key_rotation import _team_with, _upload
+from backend.tests.test_team_key_rotation import (  # the fixture: Team removal needs the internal token
+    _rotation_internal_token,  # noqa: F401  (autouse fixture, used by pytest by name)
+    _team_with,
+    _upload,
+)
 
 
 def _client(methods, user: str | None) -> TestClient:

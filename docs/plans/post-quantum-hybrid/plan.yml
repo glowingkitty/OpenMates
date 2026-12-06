@@ -1,0 +1,149 @@
+schema_version: 2
+profile: concise
+id: post-quantum-hybrid
+title: Post-quantum hybrid protection (TLS, backups, Team/Direct/pairing envelopes)
+status: implementing
+
+goal: >
+  Marco (6 Dec 2026, receipts a1a765301f8c7995 and 7196ed8c9fab2b90): implement
+  the approved recommendations of docs/reports/post-quantum.md before 40C3
+  (27 Dec). P0: the Rust client core TLS (CLI, TUI, Apple) negotiates hybrid
+  X25519MLKEM768; nightly production backups move to a post-quantum hybrid
+  recipient. P1: hybrid X25519 + ML-KEM-768 (X-Wing) versions of the Team key
+  rotation envelopes (OMTK1), Direct-chat envelopes (OMDM1) and the
+  device-pairing master-key transfer, plus a fix of the chained-Team-key
+  exposure. Then, if time allows: chat-recovery envelopes, Project remote
+  access/sandbox handshakes, push preview sealing. Never weaken anything; users
+  never lose data (migration in the background, resumable, verified before old
+  envelopes are retired, invisible); no perceptible slowdown (well under 50 ms
+  per user-facing operation), with measured numbers on web, CLI and Apple.
+
+scope:
+  in:
+    - "P0-1 TLS: rustls over aws-lc-rs with X25519MLKEM768 as the first key share on every native target that has TLS; ring removed (packages/openmates-rust/src/tls.rs)."
+    - "P0-2 backups: age >= 1.3 hybrid recipient (mlkem768x25519, `age1pq1`), pinned checksum-verified binary, restore drill for both formats, isolated round trip with a real Vault before the prod switch."
+    - "Shared hybrid KEM: X-Wing exactly as draft-connolly-cfrg-xwing-kem-11 (SHAKE256 seed expansion, SHA3-256 combiner, label 5c2e2f2f5e5c) on libcrux-ml-kem + x25519-dalek in the Rust core; Python (SDK) on pyca/cryptography >= 48; one vector file from the draft plus OpenMates envelope vectors used by Rust, wasm, Swift (through the core) and Python."
+    - "Account identity v2: an add-only X-Wing key next to the immutable X25519 identity (seed wrapped under the master key)."
+    - "OMDM2 and OMTK2 envelopes, versioned and backward compatible; OMDM1/OMTK1 stay readable."
+    - "Pairing v3: the receiver's X-Wing key is bound into the OPAQUE identities and the bundle key mixes in the X-Wing secret."
+    - "Mixed fleet: capability header `pq-envelopes-v2`; dual write (v2 + v1) until the cut-over; v1 retired only after the v2 copy was opened and checked equal to the v1 key and no legacy reader of that account is active; cut-over date for v1 writes."
+    - "Specifications (teams, crypto) and docs/reports/post-quantum.md updated with what shipped."
+  out:
+    - "ML-DSA signatures (passkeys, policy signing, C2PA): report section 4, not worth doing yet."
+    - "Web Push (RFC 8291) protocol change; only the content-free option later."
+    - "Re-keying existing Direct-chat message history: the chat key stays immutable; v2 re-seals the same key (see decisions)."
+
+decisions:
+  - id: D-1
+    status: decided
+    decided_at: '2026-12-06'
+    reason: Owner-approved report recommendations (receipts a1a765301f8c7995, 7196ed8c9fab2b90); design detail by the implementing chat.
+    decision: >
+      X-Wing (draft-11) is the hybrid KEM, not a custom combiner: it is the
+      construction CryptoKit (XWingMLKEM768X25519), libcrux and the IETF draft
+      share, with official vectors (verified independently with pyca 50.0.0 and
+      in Rust). The application AEAD stays AES-256-GCM: key = HKDF-SHA256(ss,
+      salt = SHA-256(prefix || ct), info = "openmates-<kind>-v2"), AAD = the
+      canonical binding (kind, Team, chat or epoch, recipient hash, key ID).
+  - id: D-2
+    status: decided
+    decided_at: '2026-12-06'
+    reason: Owner-approved report recommendations (receipts a1a765301f8c7995, 7196ed8c9fab2b90); design detail by the implementing chat.
+    decision: >
+      Compatibility window. New clients send `X-OpenMates-Client-Capabilities:
+      pq-envelopes-v2`. A sealer writes v2 for every recipient with an enrolled
+      X-Wing key and, until the cut-over date 2027-03-31, always writes the v1
+      copy beside it (a sealer cannot know which devices of the recipient are
+      old, and v1 must stay openable until the recipient confirmed v2). After
+      the cut-over the server refuses v1-only writes for X-Wing-enrolled
+      recipients. Retirement of an existing v1 copy follows D-3 (confirmed v2,
+      no legacy reader of that account in 30 days).
+      Minimum client versions are the first releases that send the capability;
+      older clients get a typed "update required" error instead of a silent
+      failure once only v2 exists.
+  - id: D-3
+    status: decided
+    decided_at: '2026-12-06'
+    reason: Owner-approved report recommendations (receipts a1a765301f8c7995, 7196ed8c9fab2b90); design detail by the implementing chat.
+    decision: >
+      Data safety. A v1 envelope is deleted only when (a) the recipient's client
+      opened the v2 copy and verified it yields the same key as v1 (confirm
+      call), and (b) no legacy reader of that account is active. Background
+      migration (re-seal existing Direct chats and pending OMTK1 wrappers to
+      v2) runs off the UI thread in the core, in small idempotent steps, and
+      resumes after restart; failures leave v1 untouched.
+  - id: D-4
+    status: decided
+    decided_at: '2026-12-06'
+    reason: Owner-approved report recommendations (receipts a1a765301f8c7995, 7196ed8c9fab2b90); design detail by the implementing chat.
+    decision: >
+      Chained Team keys: the previous-key chain stays symmetric under the
+      current Team key (members legitimately hold old keys). The exposure was
+      that one stored X25519-only sealed wrapper unlocks the chain; the fix is
+      OMTK2 for every enrolled member, re-sealing pending OMTK1 wrappers, and
+      deleting every sealed copy (v1 and v2) on claim, so only master-key
+      wrappers (AES-256) remain at rest.
+  - id: D-5
+    status: decided
+    decided_at: '2026-12-06'
+    reason: Owner-approved report recommendations (receipts a1a765301f8c7995, 7196ed8c9fab2b90); design detail by the implementing chat.
+    decision: >
+      Existing Direct chats keep their immutable chat key; v2 re-seals the same
+      key. This stops harvest of future database or backup copies (the stored
+      envelope was the HNDL vector; transport is hybrid after P0-1). Copies of
+      v1 envelopes taken before the migration stay a residual risk and are
+      named in the report.
+
+verification:
+  required:
+    - "Rust: tls_tests (hybrid key share first in the real ClientHello), X-Wing draft vectors, envelope vectors, mixed v1/v2 open/seal tests (rust-check all)."
+    - "Apple build on GitHub macos-26 links aws-lc-rs for iOS, macOS and watchOS (arm64) targets."
+    - "Backup round trip: real Vault snapshot, age hybrid encrypt, decrypt, unseal and transit decrypt, in isolation; restore drill on prod after the switch."
+    - "Python SDK and backend pytest for v2 envelopes, capability/dual-write/cut-over rules and confirm/retire."
+    - "Isolated E2E: cross-device pairing (v3) and a Team rotation with an old (v1-only) and a new client."
+    - "Performance numbers before/after for open chat/decrypt, team rotation, pairing and app start on web, CLI and Apple."
+
+contract:
+  pq_seal: >
+    packages/openmates-rust/src/crypto/pq_seal.rs. Envelope = PREFIX +
+    base64url(JSON {"v":2,"kem":"xwing-d11","key_id","ct","nonce","ciphertext"},
+    this field order, compact). X-Wing draft-11 encapsulation to the recipient's
+    X-Wing key; key = HKDF-SHA256(ikm = ss, salt = SHA-256(PREFIX || ct), info =
+    "openmates-pq-seal-v2"); AES-256-GCM, 12-byte nonce, AAD = PREFIX || 0x00 ||
+    binding. key_id = hex(SHA-256(X-Wing public key)). At most 4096 chars.
+    Vectors: crypto/xwing_vectors.json (draft) and crypto/pq_seal_vectors.json
+    (generated by pyca 50.0.0 from the draft ct/ss).
+  omdm2: >
+    PREFIX "OMDM2."; binding = team_id 0x00 chat_id 0x00 recipient_hash 0x00
+    pq_key_id; inner JSON {"v":2,"team_id","chat_id","recipient_hash","key_id"
+    (= pq_key_id),"key"} checked field by field after opening, as in OMDM1.
+  omtk2: >
+    PREFIX "OMTK2."; binding = team_id 0x00 decimal epoch 0x00 recipient_hash
+    0x00 pq_key_id; inner JSON {"v":2,"team_id","team_key_epoch",
+    "recipient_hash","key_id","key"}.
+  identity_v2: >
+    account_chat_keys gets add-only fields pq_key_id, pq_public_key (base64url
+    of 1216 bytes), pq_encrypted_seed (the 32-byte X-Wing seed wrapped under the
+    master key exactly like encrypted_private_key) and pq_algorithm
+    "xwing-d11". PUT /v1/account/chat-encryption-key/pq sets them once (exact
+    retry accepted, any change 409 CHAT_ENCRYPTION_KEY_IMMUTABLE). The v1
+    record and its exact-retry comparison are unchanged, so old clients keep
+    working. Public projections add pq_key_id and pq_public_key when set.
+  storage: >
+    participant_key_envelopes[hash] may hold, besides key_id and
+    encrypted_chat_key (OMDM1), the optional pair pq_key_id + encrypted_chat_key_v2
+    (OMDM2) and pq_confirmed. The caller projection sets encrypted_chat_key to
+    the OMDM1 copy while it exists, else to the OMDM2 copy (never null, so
+    opaque per-turn echoes keep working), and adds encrypted_chat_key_v2 +
+    pq_key_id. New readers prefer v2 and never fall back when a present v2
+    fails; an old reader sees OMDM2 only after its account had no legacy
+    session for 30 days. Envelope read-modify-writes hold a per-chat lock.
+    Team rotation wrappers accept OMTK1 or OMTK2 per member; claim deletes every
+    sealed copy of that member so only the master-key wrapper stays at rest.
+  retire_v1: >
+    POST confirm (participant, own envelope only): the client opened v2 and v1,
+    compared the keys in constant time and they were equal. The server deletes
+    the v1 copy only when confirmed and the account has no legacy reader
+    (session seen in 30 days without capability pq-envelopes-v2). Until then
+    both stay. After 2027-03-31 new v1 writes for pq-enrolled recipients are
+    refused with 409 PQ_ENVELOPE_REQUIRED.

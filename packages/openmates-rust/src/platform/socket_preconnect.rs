@@ -4,8 +4,6 @@
 //! it. A connection that fails, is for another origin, or is never taken is
 //! dropped and the ordinary connect path runs.
 use std::sync::Mutex;
-#[cfg(not(all(target_os = "watchos", target_pointer_width = "32")))]
-use std::sync::{Arc, OnceLock};
 use tokio::net::TcpStream;
 use tokio_tungstenite::MaybeTlsStream;
 
@@ -22,23 +20,6 @@ impl Drop for Pending {
     }
 }
 static SLOT: Mutex<Option<Pending>> = Mutex::new(None);
-
-#[cfg(not(all(target_os = "watchos", target_pointer_width = "32")))]
-fn tls_config() -> Arc<rustls::ClientConfig> {
-    static CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
-    CONFIG
-        .get_or_init(|| {
-            // Identical roots/defaults to tokio-tungstenite's rustls-tls-webpki-roots.
-            let mut roots = rustls::RootCertStore::empty();
-            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-            Arc::new(
-                rustls::ClientConfig::builder()
-                    .with_root_certificates(roots)
-                    .with_no_client_auth(),
-            )
-        })
-        .clone()
-}
 
 fn origin(scheme: Option<&str>, host: Option<&str>, port: Option<u16>) -> Option<Origin> {
     let tls = match scheme? {
@@ -72,7 +53,7 @@ async fn connect_tls(host: String, tcp: TcpStream) -> std::io::Result<MaybeTlsSt
     let name = rustls::pki_types::ServerName::try_from(host).map_err(|_| {
         std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid server name")
     })?;
-    let stream = tokio_rustls::TlsConnector::from(tls_config())
+    let stream = tokio_rustls::TlsConnector::from(crate::tls::websocket_config())
         .connect(name, tcp)
         .await?;
     Ok(MaybeTlsStream::Rustls(stream))

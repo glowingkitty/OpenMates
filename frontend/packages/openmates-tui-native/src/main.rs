@@ -25,6 +25,9 @@ struct Args {
 fn main() {
     // Before any thread exists: the OS refuses the offset afterwards.
     openmates::local_zone::capture();
+    // Hybrid post-quantum TLS (aws-lc-rs) for any library that builds its own
+    // rustls config from the process default; ring is not compiled in.
+    openmates_sdk::tls::install_default_provider();
     let parsed = cli::parse_from(std::env::args_os()).unwrap_or_else(|error| {
         // The npm CLI reports a missing positional ("Missing chat ID. Usage: ...")
         // as a runtime error with exit code 1; clap would exit 2.

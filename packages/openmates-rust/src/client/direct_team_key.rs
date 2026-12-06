@@ -3,7 +3,8 @@
 //! The server deletes a removed member's Team key wrappers and flags the Team
 //! `rotation_pending`. The client of a remaining owner/admin then generates a
 //! fresh Team key, seals it to each current member's account X25519 key
-//! (`OMTK1.` envelope, same box as OMDM1), re-wraps every Project key under it
+//! (`OMTK1.` envelope, same box as OMDM1) and, for X-Wing-enrolled members,
+//! also as a hybrid post-quantum `OMTK2.` copy (`direct_pq.rs`), re-wraps every Project key under it
 //! and uploads the set in one request. A member opens the sealed wrapper with
 //! the account identity and re-wraps it with the master key ("claim"), so the
 //! rest of the core keeps unwrapping the Team key with the master key only.
@@ -25,7 +26,7 @@ const SEALED_PREFIX: &str = "OMTK1.";
 /// Refuse a sealed rotated wrapper where only a master-wrapped Team key can be
 /// opened and no claim is possible; the Team load path claims it first.
 pub(crate) fn refuse_sealed_team_key(wrapper: &str) -> Result<()> {
-    if wrapper.starts_with(SEALED_PREFIX) {
+    if wrapper.starts_with(SEALED_PREFIX) || wrapper.starts_with(super::pq::TEAM_PREFIX) {
         return Err(Error::Invalid(
             "This Team key was rotated; open the Team once to claim it.",
         ));
@@ -235,12 +236,12 @@ impl Client {
         team: &str,
         row: &Value,
     ) -> Result<Option<String>> {
-        let Some(wrapped) = row["encrypted_team_key"]
+        let wrapped = row["encrypted_team_key"]
             .as_str()
-            .filter(|w| w.starts_with(SEALED_PREFIX))
-        else {
+            .filter(|w| w.starts_with(SEALED_PREFIX));
+        if wrapped.is_none() && row["encrypted_team_key_v2"].as_str().is_none() {
             return Ok(None);
-        };
+        }
         let epoch = row["team_key_epoch"].as_u64().ok_or(Error::Protocol)?;
         let master = self.master_capability()?;
         let binding = self.master_binding()?;
@@ -256,14 +257,20 @@ impl Client {
             .ok_or(Error::Crypto)?;
         let identity = recover_identity_with_master(record, &master, owner.clone()).await?;
         binding.check(self)?;
-        let key = open_team_key(
-            wrapped,
-            team,
-            epoch,
-            &own_hash,
-            &identity.key_id,
-            &identity.private_key,
-        )?;
+        // The hybrid OMTK2 copy wins when present; failing to open it is an
+        // error, never a fallback to the X25519-only OMTK1 copy.
+        let key = match (row["encrypted_team_key_v2"].as_str(), identity.pq.as_ref()) {
+            (Some(v2), Some(pq)) => super::pq::open_team(v2, team, epoch, &own_hash, pq)?,
+            // No X-Wing key on this device: the OMTK1 copy, if any, as before.
+            _ => open_team_key(
+                wrapped.ok_or(Error::Crypto)?,
+                team,
+                epoch,
+                &own_hash,
+                &identity.key_id,
+                &identity.private_key,
+            )?,
+        };
         let rewrapped = master.encrypt_server_bytes(key.as_ref()).await?;
         binding.check(self)?;
         if self.own_account_id()? != owner {
@@ -314,9 +321,12 @@ impl Client {
         let owner = self.own_account_id()?;
         let own_hash = sha256(&owner);
         let new_key = crypto::random_key();
-        let mut wrappers = Vec::new();
+        let mut wrappers: Vec<Value> = Vec::new();
         for hash in context["member_hashes"].as_array().ok_or(Error::Protocol)? {
             let hash = hash.as_str().ok_or(Error::Protocol)?;
+            // OMTK2 copy for X-Wing-enrolled members, sent beside OMTK1 until
+            // the v1 cut-over so older clients can still claim (plan D-2).
+            let mut pq_copy: Option<String> = None;
             let cipher = if hash == own_hash {
                 master.encrypt_server_bytes(new_key.as_ref()).await?
             } else {
@@ -330,6 +340,11 @@ impl Client {
                     .map_err(|_| {
                         Error::Invalid("A Team member has not enrolled an encryption key yet.")
                     })?;
+                pq_copy = super::pq::recipient_pq_key(&record)?
+                    .map(|(pq_key_id, public)| {
+                        super::pq::seal_team(&new_key, team, new_epoch, hash, &pq_key_id, &public)
+                    })
+                    .transpose()?;
                 let key_id = record["key_id"].as_str().ok_or(Error::Protocol)?.to_owned();
                 let public_key = record["public_key"]
                     .as_str()
@@ -346,7 +361,11 @@ impl Client {
                     },
                 )?
             };
-            wrappers.push(json!({"hashed_user_id":hash,"encrypted_team_key":cipher}));
+            let mut wrapper = json!({"hashed_user_id":hash,"encrypted_team_key":cipher});
+            if let Some(v2) = pq_copy {
+                wrapper["encrypted_team_key_v2"] = json!(v2);
+            }
+            wrappers.push(wrapper);
         }
         let projects = context["project_key_wrappers"]
             .as_array()

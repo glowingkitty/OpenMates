@@ -10117,7 +10117,7 @@ features:
     - platform:teams
     dev: enabled
     prod: disabled
-  assertions: 21
+  assertions: 22
   surfaces:
     web:
       status: failing
@@ -10127,8 +10127,8 @@ features:
         passing: 12
         failing: 6
         not_run: 1
-        missing: 2
-        counted: 21
+        missing: 3
+        counted: 22
       failing_tests:
       - frontend/apps/web_app/tests/components/image-upload-preview.spec.ts › draft image preview keeps upload, completed,
         and error states legible
@@ -10212,8 +10212,8 @@ features:
         passing: 1
         failing: 1
         not_run: 13
-        missing: 6
-        counted: 21
+        missing: 7
+        counted: 22
       failing_tests:
       - backend/tests/test_message_received_embed_bundle.py › test_bundle_gate_precedes_preflight_broadcast_cache_and_confirmation
       key_tests: []
@@ -10253,9 +10253,9 @@ features:
       assertions:
         passing: 9
         failing: 0
-        not_run: 9
+        not_run: 10
         missing: 3
-        counted: 21
+        counted: 22
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/storage-team-portability.spec.ts
@@ -10265,7 +10265,7 @@ features:
       - backend/tests/test_teams_data_portability.py
       - scripts/tests/test_teams_privacy_audit.py
       - backend/tests/test_native_chats_api.py
-      unit_test_files: 56
+      unit_test_files: 58
     sdk_npm:
       status: not_run
       source: tests
@@ -10274,8 +10274,8 @@ features:
         passing: 0
         failing: 0
         not_run: 9
-        missing: 12
-        counted: 21
+        missing: 13
+        counted: 22
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -10293,8 +10293,8 @@ features:
         passing: 0
         failing: 0
         not_run: 8
-        missing: 13
-        counted: 21
+        missing: 14
+        counted: 22
       key_tests: []
       e2e_tests: []
       key_unit_tests:

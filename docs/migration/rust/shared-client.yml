@@ -6,30 +6,30 @@ scope: 'SDK capabilities outside the operations domain: crypto, auth, recovery/s
   errors. These are the client-side primitives the web app, CLI and Apple apps share through the Rust core.'
 source: config/sdk-capabilities.json
 summary:
-  total: 28
+  total: 30
   done: 8
-  partial: 20
+  partial: 22
   missing: 0
-  percent: 28.6
+  percent: 26.7
 languages:
   rust:
-    total: 28
+    total: 30
     done: 8
-    partial: 20
+    partial: 22
     missing: 0
-    percent: 28.6
+    percent: 26.7
   npm:
-    total: 28
+    total: 30
     done: 8
     partial: 17
-    missing: 3
-    percent: 28.6
+    missing: 5
+    percent: 26.7
   python:
-    total: 28
+    total: 30
     done: 8
     partial: 17
-    missing: 3
-    percent: 28.6
+    missing: 5
+    percent: 26.7
 domains:
 - domain: auth
   rust:
@@ -76,23 +76,23 @@ domains:
   spec_gaps: []
 - domain: encryption
   rust:
-    total: 5
+    total: 7
     done: 3
-    partial: 2
+    partial: 4
     missing: 0
-    percent: 60.0
+    percent: 42.9
   npm:
-    total: 5
+    total: 7
     done: 3
     partial: 2
-    missing: 0
-    percent: 60.0
+    missing: 2
+    percent: 42.9
   python:
-    total: 5
+    total: 7
     done: 3
     partial: 2
-    missing: 0
-    percent: 60.0
+    missing: 2
+    percent: 42.9
   spec_assertions: &id003 [sdk.encryption.local-only, auth.keys.client-wrapped, chats.persistence.client-encrypted]
   spec_gaps: [AES-GCM combined format and legacy OM header fallback have no assertion.]
 - domain: errors
@@ -160,7 +160,8 @@ domains:
   spec_assertions: &id006 [chats.streaming.ordered-final]
   spec_gaps: [SDK streaming cancellation before IO has no assertion.]
 shared_vector_files: [packages/openmates-rust/src/chat_state/bookmark_highlight_ts_vectors.json, packages/openmates-rust/src/client/direct_ts_vectors.json,
-  packages/openmates-rust/src/client/draft_preview_vectors.json, packages/openmates-rust/src/crypto/signup_vectors.json,
+  packages/openmates-rust/src/client/draft_preview_vectors.json, packages/openmates-rust/src/crypto/pq_seal_vectors.json,
+  packages/openmates-rust/src/crypto/signup_vectors.json, packages/openmates-rust/src/crypto/xwing_vectors.json,
   packages/openmates-rust/src/embed_read/sender_ts_vectors.json, packages/openmates-rust/src/embed_read_ts_vectors.json,
   packages/openmates-rust/src/mentions_ts_vectors.json, packages/openmates-rust/src/toon_decode_ts_vectors.json,
   packages/openmates-rust/src/web_apps/request_ts_vectors.json, packages/openmates-rust/src/web_apps/results_ts_vectors.json,
@@ -421,6 +422,25 @@ capabilities:
     conformance: true
     gaps: 0
   spec_assertions: *id003
+- id: crypto.pq-hybrid-seal.v2
+  domain: encryption
+  has_fixture: false
+  rust:
+    status: partial
+    api_symbols: 15
+    conformance: false
+    gaps: 1
+  npm:
+    status: missing
+    api_symbols: 0
+    conformance: false
+    gaps: 1
+  python:
+    status: missing
+    api_symbols: 0
+    conformance: false
+    gaps: 1
+  spec_assertions: *id003
 - id: crypto.slug-lookup.v1
   domain: encryption
   has_fixture: false
@@ -496,6 +516,25 @@ capabilities:
     api_symbols: 0
     conformance: true
     gaps: 0
+  spec_assertions: *id003
+- id: transport.hybrid-pq-tls.v1
+  domain: encryption
+  has_fixture: false
+  rust:
+    status: partial
+    api_symbols: 6
+    conformance: false
+    gaps: 1
+  npm:
+    status: missing
+    api_symbols: 0
+    conformance: false
+    gaps: 1
+  python:
+    status: missing
+    api_symbols: 0
+    conformance: false
+    gaps: 1
   spec_assertions: *id003
 - id: sdk.errors
   domain: errors

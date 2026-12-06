@@ -2118,6 +2118,31 @@ const directJson = (value) => {
   if (typeof value !== 'string') return value;
   try { return JSON.parse(value); } catch { fail(404, 'chat_not_found'); }
 };
+// A Direct-chat participant entry: key_id plus an OMDM1 copy and/or an OMDM2 copy
+// (pq_key_id and encrypted_chat_key_v2 come together; v1 may be absent only with v2).
+const DIRECT_ENVELOPE_KEYS = new Set(['key_id', 'encrypted_chat_key', 'pq_key_id',
+  'encrypted_chat_key_v2', 'pq_confirmed']);
+function isDirectEnvelope(envelope) {
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return false;
+  const keys = Object.keys(envelope);
+  const hasV2 = envelope.encrypted_chat_key_v2 !== undefined;
+  if (keys.some((key) => !DIRECT_ENVELOPE_KEYS.has(key))
+    || typeof envelope.key_id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(envelope.key_id)
+    || hasV2 !== (envelope.pq_key_id !== undefined)
+    || (envelope.pq_confirmed !== undefined && (!hasV2 || typeof envelope.pq_confirmed !== 'boolean'))) {
+    return false;
+  }
+  const v1 = envelope.encrypted_chat_key;
+  if (v1 === undefined || v1 === null) {
+    if (!hasV2) return false;
+  } else if (typeof v1 !== 'string' || !/^OMDM1\.[A-Za-z0-9._-]{16,16378}$/.test(v1)) {
+    return false;
+  }
+  return !hasV2 || (typeof envelope.pq_key_id === 'string' && /^[0-9a-f]{64}$/.test(envelope.pq_key_id)
+    && typeof envelope.encrypted_chat_key_v2 === 'string' && envelope.encrypted_chat_key_v2.length <= 4096
+    && /^OMDM2\.[A-Za-z0-9_-]{16,}$/.test(envelope.encrypted_chat_key_v2));
+}
+
 function requireDirectParticipant(chat, actorHash, wrappedKey = null) {
   if (!directChatMarked(chat)) return false;
   const participants = directJson(chat.participant_user_hashes);
@@ -2133,15 +2158,9 @@ function requireDirectParticipant(chat, actorHash, wrappedKey = null) {
     || !participants.includes(actorHash)) fail(404, 'chat_not_found');
   for (const hash of participants) {
     const envelope = envelopes[hash];
-    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)
-      || Object.keys(envelope).sort().join(',') !== 'encrypted_chat_key,key_id'
-      || typeof envelope.key_id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(envelope.key_id)
-      || typeof envelope.encrypted_chat_key !== 'string'
-      || !/^OMDM1\.[A-Za-z0-9._-]{16,16378}$/.test(envelope.encrypted_chat_key)) {
-      fail(404, 'chat_not_found');
-    }
+    if (!isDirectEnvelope(envelope)) fail(404, 'chat_not_found');
   }
-  if (wrappedKey !== null && envelopes[actorHash].encrypted_chat_key !== wrappedKey) {
+  if (wrappedKey !== null && (envelopes[actorHash].encrypted_chat_key ?? envelopes[actorHash].encrypted_chat_key_v2) !== wrappedKey) {
     fail(409, 'immutable_chat_key_mismatch');
   }
   return true;

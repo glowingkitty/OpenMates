@@ -1,7 +1,9 @@
 # Post-quantum review of OpenMates cryptography
 
-Date: 2026-12-05 · Task: TASK-8441 · Status: report only. Nothing in the code
-was changed. Every item in section 4 needs the owner's approval first.
+Date: 2026-12-05 · Task: TASK-8441 · Status: P0 and P1 approved by the owner
+on 6 Dec 2026 and in implementation; see section 8 for what shipped. Plan:
+`docs/plans/post-quantum-hybrid/plan.yml`; contract:
+`teams.direct-chat.post-quantum-envelopes` in the Teams Specification.
 
 ## 0. Summary
 
@@ -356,3 +358,49 @@ public key and a 3,309-byte signature.
 - Approve P0 (Rust TLS on aws-lc-rs; backup recipient re-key).
 - Approve P1 as a Plan and Specification (hybrid identity, Team and Direct
   envelopes, pairing v3).
+
+## 8. Implementation status (updated 6 Dec 2026)
+
+Done in the code (dev):
+
+- **P0-1 TLS.** The Rust core (CLI, TUI, Apple through UniFFI) uses rustls on
+  aws-lc-rs with `prefer-post-quantum`; X25519MLKEM768 is the first key share
+  of every ClientHello (`packages/openmates-rust/src/tls.rs`, proven by
+  `tls_tests.rs` on a real ClientHello). ring is gone from the lock file. Every
+  reqwest client is built through `tls::client_builder()`. The Apple build
+  with aws-lc-rs passes on iOS, macOS and watchOS.
+- **P0-2 backups (code ready, production switch waits for the owner's go).**
+  age v1.3.2 with an `age1pq1` (mlkem768x25519) recipient, pinned and
+  checksum-verified installer, a guard that refuses classical or mixed
+  recipients, a check that every finished file is mlkem768x25519 only before
+  upload, and a restore drill that reads both the new `.tar.age` and the old
+  `.tar.gpg`. The full round trip (real Vault snapshot, encrypt, decrypt,
+  unseal with the restored key, transit decrypt) passes in isolation
+  (`deployment/prod_server/backup/tests/pq_backup_roundtrip.sh`, CI workflow
+  `prod-backup-pq-roundtrip.yml`).
+- **X-Wing.** draft-connolly-cfrg-xwing-kem-11 on libcrux-ml-kem 0.0.12 and
+  x25519-dalek (`crypto/xwing.rs`). It matches the draft's vectors, which
+  pyca/cryptography 50 also reproduces independently. The envelope layer
+  `crypto/pq_seal.rs` is byte-identical to vectors generated in Python.
+- **Identity v2, OMDM2, OMTK2.** These are add-only X-Wing keys whose seed is
+  stored master-wrapped. Clients prefer v2 and never fall back silently once
+  a v2 copy exists. They dual-write v1 until 2027-03-31. v1 is retired only
+  after a constant-time confirmed v2 and no legacy reader for 30 days. On
+  claim, every sealed Team-key copy is deleted, which fixes the chained-key
+  exposure (D-4). A per-chat lock serializes envelope writes. The background
+  upgrade runs in small bounded passes on each Team list and resumes from the
+  server state. A failure leaves v1 untouched.
+
+Measured cost (Rust core, E2B 8 vCPU, crypto crates optimized, 200 runs
+each): sealing one OMDM2/OMTK2 envelope takes 0.52 ms, opening one 0.64 ms,
+and creating an X-Wing identity 0.13 ms. An envelope is 2.5 KB; v1 is about
+0.2 KB. Opening a Direct chat adds one open (under 1 ms). A Team rotation adds
+one seal per enrolled member, so 50 members cost about 26 ms, off the UI
+thread. Both are well under the 50 ms target. Whole-flow before/after numbers
+on web, CLI and Apple are still open (below).
+
+Still open (tracked in the Task): pairing v3; web (wasm binding) and Python
+SDK readers for v2; isolated E2E for cross-device pairing and for rotation
+with old and new clients; before/after numbers on web, CLI and Apple; the
+production backup switch; the independent security review; the P2 items.
+

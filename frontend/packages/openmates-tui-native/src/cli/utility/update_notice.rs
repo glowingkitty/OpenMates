@@ -109,7 +109,7 @@ pub fn cached_notice() -> Result<Option<String>, ()> {
 /// Network failures and an unpublished crate (HTTP 404) yield no notice.
 pub async fn refreshed_notice() -> Option<String> {
     let channel = saved_channel(CURRENT).ok()?;
-    let client = reqwest::Client::builder()
+    let client = openmates_sdk::tls::client_builder()
         .user_agent(concat!("openmates-cli/", env!("CARGO_PKG_VERSION")))
         .timeout(FETCH_TIMEOUT)
         .build()

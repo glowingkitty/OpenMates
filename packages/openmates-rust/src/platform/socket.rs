@@ -31,7 +31,7 @@ pub(crate) async fn connect(
                 return result.map(|stream| (stream, ()));
             }
         }
-        tokio_tungstenite::connect_async_with_config(request, config, disable_nagle)
+        tokio_tungstenite::connect_async_tls_with_config(request, config, disable_nagle, connector())
             .await
             .map(|(stream, _)| (stream, ()))
     }
@@ -42,4 +42,16 @@ pub(crate) async fn connect(
             .await
             .map(|stream| (stream, ()))
     }
+}
+
+/// The hybrid post-quantum rustls config for `wss` (src/tls.rs); never the
+/// library's implicit default. The arm64_32 Watch has no TLS: `None` keeps
+/// tungstenite's typed TLS-not-enabled error for `wss`.
+#[cfg(all(not(target_arch = "wasm32"), not(all(target_os = "watchos", target_pointer_width = "32"))))]
+fn connector() -> Option<tokio_tungstenite::Connector> {
+    Some(tokio_tungstenite::Connector::Rustls(crate::tls::websocket_config()))
+}
+#[cfg(all(target_os = "watchos", target_pointer_width = "32"))]
+fn connector() -> Option<tokio_tungstenite::Connector> {
+    None
 }

@@ -23,7 +23,8 @@ router = APIRouter()
 class TeamKeyWrapperUpload(BaseModel):
     model_config = ConfigDict(extra="forbid")
     hashed_user_id: str = Field(min_length=1, max_length=128)
-    encrypted_team_key: str = Field(min_length=1, max_length=8192)
+    encrypted_team_key: str | None = Field(default=None, min_length=1, max_length=8192)
+    encrypted_team_key_v2: str | None = Field(default=None, max_length=4096, pattern=r"^OMTK2\.[A-Za-z0-9_-]{16,}$")
 
 
 class ProjectKeyWrapperUpload(BaseModel):

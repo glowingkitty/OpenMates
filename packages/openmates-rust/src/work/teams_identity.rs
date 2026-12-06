@@ -7,8 +7,8 @@ impl Teams<'_> {
     /// identity enrolled. An existing record is left as-is; otherwise a fresh
     /// key pair is generated locally and only its master-key backup is stored.
     pub async fn ensure_direct_chat_identity(&mut self) -> Result<()> {
-        if self.direct_identity_record().await?.is_some() {
-            return Ok(());
+        if let Some(record) = self.direct_identity_record().await? {
+            return self.ensure_pq_identity(&record).await;
         }
         use x25519_dalek::{PublicKey, StaticSecret};
         let secret = StaticSecret::random_from_rng(rand::rngs::OsRng);
@@ -27,14 +27,43 @@ impl Teams<'_> {
             .call(Method::PUT, "/v1/account/chat-encryption-key", Some(record))
             .await
         {
-            Ok(_) => Ok(()),
+            // The record just written has no X-Wing key yet: add it directly.
+            Ok(_) => self.ensure_pq_identity(&json!({})).await,
             // Another device enrolled concurrently; its record is authoritative.
             Err(Error::Conflict) => match self.direct_identity_record().await? {
-                Some(_) => Ok(()),
+                Some(record) => self.ensure_pq_identity(&record).await,
                 None => Err(Error::Invalid(
                     "Account chat encryption key enrollment conflicted. Retry.",
                 )),
             },
+            Err(error) => Err(error),
+        }
+    }
+    /// Add the account's X-Wing key once (plan post-quantum-hybrid,
+    /// identity_v2): the seed is generated here, only its master-key backup
+    /// leaves the device and the X25519 record is never touched. A server
+    /// without the route (older self-hosted release, 404) keeps the account
+    /// on v1 envelopes; a concurrent enrolment by another device wins (409).
+    async fn ensure_pq_identity(&mut self, record: &Value) -> Result<()> {
+        if record.get("pq_key_id").is_some_and(|id| !id.is_null()) {
+            return Ok(());
+        }
+        let (pq_key_id, pq_public_key, seed) = crate::client::new_pq_identity();
+        let master = self.master()?;
+        let backup = legacy_encrypt(seed.as_bytes(), &master)?;
+        let backup = URL_SAFE_NO_PAD.encode(STANDARD.decode(backup).map_err(|_| Error::Crypto)?);
+        let body = json!({"pq_key_id":pq_key_id,"pq_public_key":pq_public_key,
+            "pq_encrypted_seed":backup,"pq_algorithm":"xwing-d11"});
+        match self
+            .call(
+                Method::PUT,
+                "/v1/account/chat-encryption-key/pq",
+                Some(body),
+            )
+            .await
+        {
+            Ok(_) | Err(Error::Conflict) => Ok(()),
+            Err(Error::Invalid("The requested item is unavailable.")) => Ok(()),
             Err(error) => Err(error),
         }
     }

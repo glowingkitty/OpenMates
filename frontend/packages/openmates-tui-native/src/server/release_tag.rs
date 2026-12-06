@@ -92,7 +92,7 @@ fn resolve_stable() -> Result<String> {
 /// Bounded GET (2 MiB) returning status and body; no redirects.
 fn get(url: &str, token: Option<&str>) -> Result<(u16, Vec<u8>)> {
     tokio::runtime::Handle::current().block_on(async {
-        let mut request = reqwest::Client::builder()
+        let mut request = openmates_sdk::tls::client_builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(15))
             .build()?

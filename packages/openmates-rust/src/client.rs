@@ -72,7 +72,9 @@ mod project_memory_request;
 mod send_project_binding;
 mod design_scene;
 mod direct;
-pub(crate) use direct::{previous_team_keys, refuse_sealed_team_key};
+pub(crate) use direct::{new_pq_identity, pq_capability, previous_team_keys, refuse_sealed_team_key};
+#[cfg(test)]
+pub(crate) use direct::pq_identity_for_tests;
 mod docs;
 mod browser_draft;
 mod browser_draft_offline;

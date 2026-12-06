@@ -107,7 +107,7 @@ opt-level = 3
 opt-level = 3
 [profile.apple-watch.package.sha2]
 opt-level = 3
-[profile.apple-watch.package.ring]
+[profile.apple-watch.package.aws-lc-rs]
 opt-level = 3
 
 # Functional CI unit coverage only; never used for release or performance proof.

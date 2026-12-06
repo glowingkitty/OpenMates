@@ -802,6 +802,7 @@ impl Client {
             .header("X-OpenMates-SDK", self.options.identity.header())
             .header("Origin", self.app_url())
             .header("Accept", "application/json");
+        let req = super::pq_capability(req);
         let mut req = crate::platform::http::browser_credentials(req, self.browser_cookies());
         // This fixed admission proof must bypass the browser HTTP cache.
         #[cfg(target_arch = "wasm32")]

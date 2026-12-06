@@ -140,7 +140,7 @@ pub(super) fn health(c: &Configuration) -> Result<()> {
     let (api, web) = health_targets(&c.server_role);
     let _ = content;
     let deadline = std::time::Instant::now() + Duration::from_secs(180);
-    let client = reqwest::Client::builder()
+    let client = openmates_sdk::tls::client_builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5))
         .build()?;
@@ -605,7 +605,7 @@ fn email(c: &Configuration, target: &str, revision: &str, previous: &Value) -> R
         status(c, &pending)?;
         let accepted = tokio::runtime::Handle::current()
             .block_on(async {
-                let client = reqwest::Client::builder()
+                let client = openmates_sdk::tls::client_builder()
                     .redirect(reqwest::redirect::Policy::none())
                     .timeout(Duration::from_secs(10))
                     .build()?;
@@ -1159,7 +1159,7 @@ mod tests {
             }
             paths
         });
-        let client = reqwest::Client::builder()
+        let client = openmates_sdk::tls::client_builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(2))
             .build()

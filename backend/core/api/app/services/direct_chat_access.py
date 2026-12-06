@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from backend.core.api.app.services.directus.team_methods import hash_id
+from backend.core.api.app.services.pq_envelope_service import PQ_KEY_ID_RE, valid_omdm2
 
 
 _HASH = re.compile(r"^[0-9a-f]{64}$")
@@ -73,16 +74,36 @@ def validate_direct_chat_metadata(metadata: dict[str, Any]) -> tuple[list[str], 
     ):
         raise ValueError("Malformed direct chat metadata")
     for envelope in envelopes.values():
-        if (
-            not isinstance(envelope, dict)
-            or set(envelope) != {"key_id", "encrypted_chat_key"}
-            or not isinstance(envelope["key_id"], str)
-            or not _KEY_ID.fullmatch(envelope["key_id"])
-            or not isinstance(envelope["encrypted_chat_key"], str)
-            or not _ENVELOPE.fullmatch(envelope["encrypted_chat_key"])
-        ):
+        if not _valid_envelope(envelope):
             raise ValueError("Malformed direct chat metadata")
     return members, envelopes
+
+
+_V2_FIELDS = frozenset({"pq_key_id", "encrypted_chat_key_v2"})
+
+
+def _valid_envelope(envelope: Any) -> bool:
+    """key_id plus an OMDM1 and/or OMDM2 copy; v1 may be absent only with v2; the v2 pair is both-or-neither."""
+    if not isinstance(envelope, dict) or "key_id" not in envelope:
+        return False
+    extra = set(envelope) - {"key_id", "encrypted_chat_key"}
+    has_v2 = bool(extra & _V2_FIELDS)
+    if extra - _V2_FIELDS - {"pq_confirmed"} or (has_v2 and not _V2_FIELDS <= extra):
+        return False
+    if "pq_confirmed" in extra and (not has_v2 or not isinstance(envelope["pq_confirmed"], bool)):
+        return False
+    if not isinstance(envelope["key_id"], str) or not _KEY_ID.fullmatch(envelope["key_id"]):
+        return False
+    v1 = envelope.get("encrypted_chat_key")
+    if v1 is None:
+        if not has_v2:
+            return False
+    elif not isinstance(v1, str) or not _ENVELOPE.fullmatch(v1):
+        return False
+    if has_v2 and (not isinstance(envelope["pq_key_id"], str) or not PQ_KEY_ID_RE.fullmatch(envelope["pq_key_id"])
+                   or not valid_omdm2(envelope["encrypted_chat_key_v2"])):
+        return False
+    return True
 
 
 def project_direct_chat_metadata(metadata: dict[str, Any], user_id: str) -> dict[str, Any]:
@@ -98,7 +119,13 @@ def project_direct_chat_metadata(metadata: dict[str, Any], user_id: str) -> dict
     projected = dict(metadata)
     projected["participant_user_hashes"] = members
     projected.pop("participant_key_envelopes", None)
-    projected["encrypted_chat_key"] = envelopes[user_hash]["encrypted_chat_key"]
+    own = envelopes[user_hash]
+    # Never null: the caller's OMDM1 copy while it exists, else its OMDM2 copy, so
+    # per-turn opaque comparisons keep working after v1 retirement.
+    projected["encrypted_chat_key"] = own.get("encrypted_chat_key") or own.get("encrypted_chat_key_v2")
+    if own.get("encrypted_chat_key_v2"):
+        projected["encrypted_chat_key_v2"] = own["encrypted_chat_key_v2"]
+        projected["pq_key_id"] = own["pq_key_id"]
     return _DirectProjection(projected, user_hash)
 
 
