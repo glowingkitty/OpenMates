@@ -129,6 +129,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import claude_chat_continue  # noqa: E402  (path set above)
 import claude_chat_pending  # noqa: E402  (path set above)
+import chat_wake_policy  # noqa: E402  (path set above)
 import claude_chat_waiters  # noqa: E402  (path set above)
 import claude_weekly_model  # noqa: E402  (path set above)
 import codex_chats  # noqa: E402  (path set above)
@@ -1803,11 +1804,14 @@ def wake_waiting(waiters: dict[str, list], left: list[Chat], registry: dict[str,
         eligible = production | running
         active_waiters = {chat_id: items for chat_id, items in active_waiters.items() if chat_id in eligible}
         room = 1
+    wake_tasks = chat_wake_policy.load_tasks(TASKS_CACHE)
+    wake_sessions = chat_wake_policy.load_sessions(worktree_wip.sessions_file())
     delivered, failures = claude_chat_waiters.deliver(
         active_waiters, {chat.session_id: chat for chat in left}, registry, directory, now, type_into=wake,
         resume=reopen, room=room,
         log=lambda event: log_event(directory, event), asks=asks, priority=task_priorities(),
         live_resume=set(live_codex),
+        hold=lambda chat_id, ended_at: chat_wake_policy.hold_reason(chat_id, ended_at, now, wake_tasks, wake_sessions),
         resume_archived=lambda chat_id, ready: (
             chat_id in live_codex or any(w.kind in ("handoff", "background", "ci") for w in ready)
             or (reserve and any(codex_handoff_waiter(w) for w in ready))))

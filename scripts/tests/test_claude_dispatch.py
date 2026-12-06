@@ -196,7 +196,7 @@ def test_admin_issue_and_ai_triage_follow_scheduled_chat_policy(
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *args, **kwargs: "claude tab")
     monkeypatch.setattr(dispatch, "_open_codex_tab", lambda *args, **kwargs: "codex tab")
     dispatch.claude_weekly_model.update(
-        100 - remaining, datetime.now(timezone.utc) + timedelta(days=1), notify=lambda _: "",
+        100 - remaining, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "",
     )
     _queue(isolated_state, "issue-ABCDE.json",
            {"kind": "issue", "issue_id": ISSUE_ID, "short_issue_id": "ABCDE"})
@@ -220,7 +220,7 @@ def test_admin_issue_and_ai_triage_follow_scheduled_chat_policy(
 # contract-test: tooling
 def test_issue_reports_wait_for_capacity_and_alert_once(isolated_state, monkeypatch):
     notifications = []
-    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=1), notify=lambda _: "")
+    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "")
     monkeypatch.setattr(dispatch.claude_weekly_model, "push", lambda message: notifications.append(message) or "")
     monkeypatch.setattr(dispatch.codex_chats, "exhausted_windows", lambda *_: ["weekly:next"])
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *a, **kw: pytest.fail("Claude started below reserve"))
@@ -578,7 +578,7 @@ def test_resume_keeps_the_chat_effort_capped_at_medium(tmp_path, monkeypatch, or
 def _weekly_switch_on(monkeypatch, tmp_path):
     from datetime import datetime, timedelta, timezone
     import claude_weekly_model
-    resets = datetime.now(timezone.utc) + timedelta(days=2)
+    resets = datetime.now(timezone.utc) + timedelta(days=5)
     assert claude_weekly_model.update(71.0, resets, notify=lambda text: "") == "on"
 
 
@@ -672,7 +672,7 @@ def test_reserve_wakes_claude_through_handover_instead_of_relaunching(tmp_path, 
     import chat_compaction_handoff as runtime_handoff
 
     _weekly_switch_on(monkeypatch, tmp_path)
-    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=2))
+    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=5))
     cid = "0b6c7f1e-1111-4222-8333-944455556667"
     handed = []
     monkeypatch.setattr(runtime_handoff, "resume_on_codex",
@@ -756,9 +756,9 @@ def test_overload_refuses_even_forced_synchronous_chat(monkeypatch):
 # contract-test: tooling
 def test_codex_starts_wait_in_its_10_percent_reserve_unless_forced(monkeypatch):
     now = datetime(2026, 11, 30, 1, 0, tzinfo=timezone.utc)
-    reading = {"known": True, "weekly": {"used_percent": 92.0, "resets_at": "2026-12-03T12:08:09+00:00"}}
+    reading = {"known": True, "weekly": {"used_percent": 92.0, "resets_at": "2026-12-04T12:08:09+00:00"}}
     assert "reserved for essential work" in dispatch.codex_reserve_reason(reading, now)
-    assert dispatch.codex_reserve_reason(reading, datetime(2026, 12, 3, 13, 0, tzinfo=timezone.utc)) == ""
+    assert dispatch.codex_reserve_reason(reading, datetime(2026, 12, 4, 13, 0, tzinfo=timezone.utc)) == ""
     assert dispatch.codex_reserve_reason({**reading, "weekly": {**reading["weekly"], "used_percent": 85.0}}, now) == ""
     monkeypatch.setattr(dispatch.codex_chats, "exhausted_windows", lambda *_: [])
     monkeypatch.setattr(dispatch, "codex_reserve_reason", lambda _: "Codex weekly usage is at 92%")
@@ -769,7 +769,7 @@ def test_codex_starts_wait_in_its_10_percent_reserve_unless_forced(monkeypatch):
 
 # contract-test: tooling
 def test_above_90_percent_new_chats_go_to_codex_and_wait_when_it_is_used_up(isolated_state, monkeypatch):
-    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=2), notify=lambda _: "")
+    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "")
     assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="fix the settings page")[0] == "codex"
     assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="encryption key rotation")[0] == "codex"
     monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "Codex has no usage left")
@@ -783,7 +783,7 @@ def test_above_90_percent_new_chats_go_to_codex_and_wait_when_it_is_used_up(isol
 def test_owner_override_passes_both_reserves_at_92_and_stops_at_95(monkeypatch):
     cid = "1b6c7f1e-1111-4222-8333-944455556667"
     used = 92
-    reset = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    reset = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
 
     def codex_usage(force=False):
         return {"known": True, "weekly": {"used_percent": used, "resets_at": reset}}
@@ -806,7 +806,7 @@ def test_owner_override_passes_both_reserves_at_92_and_stops_at_95(monkeypatch):
 
 # contract-test: tooling
 def test_dispatch_refreshes_before_refusing_either_provider(monkeypatch):
-    reset = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    reset = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
     calls = []
 
     def claude_usage(force=False):

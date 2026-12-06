@@ -42,7 +42,15 @@ for complex work and Sonnet for simple work. At 30% or less, new chats default t
 `gpt-6.2-sol`. Security and encryption stay on Claude above 10% remaining. A model
 the owner names always wins.
 
-Below 10% remaining, active Claude work writes its handover on the Task at the
+The reserve shrinks as the weekly reset nears (owner, 2026-12-06), for Claude and
+Codex alike, because unused usage is lost at the reset (`claude_weekly_model.reserve_left`):
+10% is kept for essential work until 3 days before the reset, 3% within the last
+3 days, and nothing in the last 24 hours. Within 3 days of a reset, a new chat without
+a named model goes to the engine whose usable leftover (above its current reserve)
+expires first (`expiring_engine`), even below the 30% switch; security and encryption
+work still stays on Claude, and Codex is chosen only while it can run a turn.
+
+Below the reserve, active Claude work writes its handover on the Task at the
 next turn boundary. The lifecycle suppresses Claude wake-ups and sends stopped
 work with a saved handover to a fresh Codex chat. It keeps the workspace and Task
 and archives the source chat. A stopped chat without a saved handover waits.
@@ -62,6 +70,12 @@ the chosen engine and lets that chat continue through the reserve. The hard
 stop defaults to 5% remaining. Marco can set a different hard stop for the chat
 with `[usage floor: N%]`. The usage guard tells affected chats to stop safely
 when they reach that floor.
+
+Old chats are never woken on their own (owner, 2026-12-06, `scripts/chat_wake_policy.py`):
+when a chat's wait ended more than 12 hours ago, or its Task is done, cancelled or taken
+over by another chat, neither the waiter delivery nor the recovery watchdog types into
+or reopens it. The chat is listed instead (stalled list, watchdog daily list) for Marco
+or the orchestrator to decide: resume, hand over or archive.
 
 Codex chats (`scripts/codex_chats.py`): `gpt-6.2-sol` by default, `gpt-6.2-astra` only
 when named, effort fixed at `medium`, opened as a tab of the `claude` zellij session with

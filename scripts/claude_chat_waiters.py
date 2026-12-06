@@ -85,6 +85,7 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chat_wake_policy  # noqa: E402  (path set above; the units run python3 -I -S)
 import disk_coordinator_state  # noqa: E402  (path set above; the units run python3 -I -S)
 
 # A CI run takes 12-15 min (Nov 2026): a CI waiter times out at about twice that, and the
@@ -619,7 +620,8 @@ PERMANENT_WAKE_FAILURES = ("no transcript on this host", "its folder is gone")
 def deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, dict], state: Path, now: float, *,
             type_into, resume, room: int, log, asks=lambda chat: False,
             priority: dict[str, int] | None = None,
-            resume_archived=lambda chat_id, ready: False, live_resume: set[str] | None = None) -> tuple[set[str], list[dict]]:
+            resume_archived=lambda chat_id, ready: False, live_resume: set[str] | None = None,
+            hold=lambda chat_id, ended_at: "") -> tuple[set[str], list[dict]]:
     """Serialize wakes from systemd, manual reap and admission."""
     state.mkdir(parents=True, exist_ok=True)
     with (state / "waiter-delivery.lock").open("a") as lock:
@@ -628,12 +630,13 @@ def deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, di
         except BlockingIOError:
             return set(), []
         return _deliver(waiters, live, registry, state, now, type_into=type_into, resume=resume, room=room,
-                        log=log, asks=asks, priority=priority, resume_archived=resume_archived, live_resume=live_resume)
+                        log=log, asks=asks, priority=priority, resume_archived=resume_archived, live_resume=live_resume,
+                        hold=hold)
 
 
 def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, dict], state: Path, now: float, *,
              type_into, resume, room: int, log, asks, priority, resume_archived,
-             live_resume) -> tuple[set[str], list[dict]]:
+             live_resume, hold) -> tuple[set[str], list[dict]]:
     """Wake every chat with ready waiters once. `live` maps chat id -> lifecycle Chat.
 
     type_into(chat, text) -> bool types into a live pane chat; resume(chat_id, text) -> 'ok'
@@ -641,8 +644,10 @@ def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, d
     whose last reply asks the owner something (`asks`) is not typed into: the owner's
     answer comes first and the chat retries then. Chats go in order: a finished job's
     result before a timer, then the rank of the chat's Task (`priority`: chat id -> 0
-    urgent .. 3 low), then the longest wait. Returns the delivered waiter keys and the
-    wake failures to list as stalled.
+    urgent .. 3 low), then the longest wait. `hold(chat_id, ended_at)` names why an old chat
+    must not be woken on its own (chat_wake_policy: wait ended long ago, Task done or taken
+    over); such a chat keeps its waiters and is listed for the owner instead. Returns the
+    delivered waiter keys and the wake failures to list as stalled.
     """
     marks = _read_json(state / "waiter_wakes.json")
     delivered: set[str] = set()
@@ -671,6 +676,12 @@ def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, d
         mark = f"{chat_id} {'+'.join(sorted(w.key for w in ready))}"
         if mark in marks:
             delivered |= {w.key for w in ready}
+            continue
+        if why := hold(chat_id, max(w.ready_at for w in ready)):  # 0: end unknown, not held for age
+            failures.append({"session_id": chat_id, "title": (chat.title or chat.name) if chat is not None else
+                             (registry.get(chat_id) or {}).get("title", ""),
+                             "reason": "wait is over but " + chat_wake_policy.listed(why), "held": True,
+                             "waits_on": [w.label(now) for w in ready]})
             continue
         text = wake_text(ready)
         if chat is not None:

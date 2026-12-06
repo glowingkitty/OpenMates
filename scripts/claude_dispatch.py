@@ -527,9 +527,10 @@ def codex_not_ready() -> str:
 
 
 def codex_reserve_reason(reading: dict | None = None, now: datetime | None = None) -> str:
-    """Why a new Codex start waits: its weekly usage is past RESERVE_PERCENT before the reset ('' if not).
+    """Why a new Codex start waits: its weekly usage is inside the reserve before the reset ('' if not).
 
-    The same rule as Claude: the last 10% is kept for essential work (the owner's forced start)."""
+    The same rule as Claude (claude_weekly_model.reserve_left): 10% kept for essential work (the
+    owner's forced start), 3% within 3 days of the reset, nothing in its last 24 hours."""
     reading = codex_chats.usage() if reading is None else reading
     week = (reading.get("weekly") or {}) if reading.get("known") else {}
     now = now or datetime.now(timezone.utc)
@@ -538,8 +539,9 @@ def codex_reserve_reason(reading: dict | None = None, now: datetime | None = Non
     except ValueError:
         return ""
     used = float(week.get("used_percent") or 0)
-    if used >= claude_weekly_model.RESERVE_PERCENT and now < resets:
-        return (f"Codex weekly usage is at {used:.0f}%: the last 10% is reserved for essential work until "
+    kept = claude_weekly_model.reserve_left(resets, now)
+    if kept > 0 and used >= 100 - kept and now < resets:
+        return (f"Codex weekly usage is at {used:.0f}%: the last {kept:g}% is reserved for essential work until "
                 f"{resets.astimezone(claude_weekly_model.LOCAL_TZ):%a %H:%M}")
     return ""
 

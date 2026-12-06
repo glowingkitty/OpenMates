@@ -10,6 +10,12 @@ When Codex has no usage left either (owner, 30 Nov), new chats are not refused b
 carries a warning (`sonnet_fallback_note`) and one push tells the owner when this mode
 first kicks in. From 90% used the hard stop stays: only security and encryption work
 starts (on its own model); everything else waits for Codex or the reset.
+
+The reserve shrinks as the reset nears (owner, 6 Dec): unused usage is lost at the reset, so
+the last 10% is kept only until 3 days before it, then 3%, and nothing in the last 24 hours
+(`reserve_left`). This applies to Claude and to Codex (`claude_dispatch.codex_reserve_reason`).
+Within 3 days of a reset, new chats without a named model prefer the engine whose usable
+leftover expires first (`expiring_engine`), even below the 70% switch.
 """
 
 from __future__ import annotations
@@ -20,12 +26,16 @@ import os
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 SWITCH_PERCENT = 70.0
-RESERVE_PERCENT = 90.0
+RESERVE_PERCENT = 90.0  # used percent where the full (10%) reserve starts
+# (hours before the reset, percent kept in reserve), checked in order; further out: 100 - RESERVE_PERCENT.
+RESERVE_SCHEDULE = ((24.0, 0.0), (72.0, 3.0))
+PREFER_EXPIRING_HOURS = 72.0
+MIN_USABLE_LEFTOVER = 1.0  # percent above the reserve worth steering new chats to
 RESERVE_EXEMPT_ENV = "OPENMATES_CLAUDE_RESERVE_EXEMPT"
 SAME_WINDOW_SECONDS = 12 * 3600  # reset times of one weekly window wobble by about a minute
 SONNET_MODEL = "claude-sonnet-5-5"
@@ -94,10 +104,55 @@ def switch_active(now: datetime | None = None, record: dict | None = None) -> bo
 sonnet_active = switch_active  # name used by older callers (dev connector)
 
 
+def reserve_left(resets: datetime | None, now: datetime | None = None) -> float:
+    """Percent of weekly usage kept for essential work: 10%, 3% within 3 days of the reset, 0 in the last 24 h."""
+    if resets is None:
+        return 100 - RESERVE_PERCENT
+    hours = (resets - (now or datetime.now(timezone.utc))).total_seconds() / 3600
+    for within, kept in RESERVE_SCHEDULE:
+        if hours <= within:
+            return kept
+    return 100 - RESERVE_PERCENT
+
+
+def reserve_used(record: dict, now: datetime | None = None) -> float:
+    """Claude used percent at which the reserve starts for this record's window."""
+    return 100 - reserve_left(_resets(record), now)
+
+
 def reserve_active(now: datetime | None = None, record: dict | None = None) -> bool:
-    """True strictly below 10% Claude usage remaining, until this week's reset."""
+    """True while Claude is inside its time-dependent reserve, until this week's reset."""
     record = current() if record is None else record
-    return switch_active(now, record) and float(record.get("used") or 0) > RESERVE_PERCENT
+    if not switch_active(now, record):
+        return False
+    kept = reserve_left(_resets(record), now)
+    return kept > 0 and float(record.get("used") or 0) > 100 - kept
+
+
+def _codex_window(reading: dict | None) -> tuple[float, datetime | None]:
+    week = ((reading or {}).get("weekly") or {}) if (reading or {}).get("known") else {}
+    try:
+        resets = datetime.fromisoformat(str(week.get("resets_at")))
+    except ValueError:
+        return 0.0, None
+    return float(week.get("used_percent") or 0), resets if resets.tzinfo else resets.replace(tzinfo=timezone.utc)
+
+
+def expiring_engine(record: dict, codex_reading: dict | None, now: datetime | None = None) -> str:
+    """'claude' or 'codex' when that engine resets within 3 days with usable leftover (the earlier
+    reset wins), else ''. Usable means more than MIN_USABLE_LEFTOVER above its current reserve."""
+    now = now or datetime.now(timezone.utc)
+    candidates = []
+    claude_resets = _resets(record)
+    if record and claude_resets is not None:
+        candidates.append(("claude", float(record.get("used") or 0), claude_resets))
+    codex_used, codex_resets = _codex_window(codex_reading)
+    if codex_resets is not None:
+        candidates.append(("codex", codex_used, codex_resets))
+    usable = [(resets, engine) for engine, used, resets in candidates
+              if now < resets <= now + timedelta(hours=PREFER_EXPIRING_HOURS)
+              and 100 - used - reserve_left(resets, now) > MIN_USABLE_LEFTOVER]
+    return min(usable)[1] if usable else ""
 
 
 def needs_handoff(chat_id: str, now: datetime | None = None, *, exemption: str = "") -> bool:
@@ -132,7 +187,7 @@ def claude_only(text: str) -> bool:
 
 def route(default: str, explicit_model: bool = False, text: str = "", now: datetime | None = None,
           *, live_voice: bool = False, notify=None, usage_override: bool = False,
-          reading: dict | None = None) -> tuple[str, str]:
+          reading: dict | None = None, codex_reading: dict | None = None) -> tuple[str, str]:
     """(engine, model) of a new chat: 'claude' or 'codex' per the routing rule in the module doc."""
     notify = notify or push
     if explicit_model or usage_override:
@@ -142,15 +197,27 @@ def route(default: str, explicit_model: bool = False, text: str = "", now: datet
     if live_voice:
         return "claude", default
     record = current() if reading is None else reading
-    if switch_active(now, record) and (float(record.get("used") or 0) >= RESERVE_PERCENT or not claude_only(text)):
+    in_reserve = float(record.get("used") or 0) >= reserve_used(record, now)
+    prefer = expiring_engine(record, _codex_usage() if codex_reading is None else codex_reading, now)
+    if prefer == "claude" and not (switch_active(now, record) and in_reserve):
+        return "claude", default  # Claude's leftover expires first (owner, 6 Dec)
+    if prefer == "codex" and not codex_used_up() and not (claude_only(text) and not in_reserve):
+        return "codex", CODEX_MODEL  # Codex's leftover expires first (owner, 6 Dec)
+    if switch_active(now, record) and (in_reserve or not claude_only(text)):
         if until := codex_used_up():
-            if float(record.get("used") or 0) < RESERVE_PERCENT:
+            if not in_reserve:
                 _notify_fallback(record, until, notify)
                 return "claude", SONNET_MODEL
             if claude_only(text):
                 return "claude", default  # essential security work at the reserve
         return "codex", CODEX_MODEL
     return "claude", default
+
+
+def _codex_usage() -> dict:
+    import codex_chats
+
+    return codex_chats.usage()
 
 
 def codex_used_up(now: datetime | None = None) -> str:
@@ -174,7 +241,7 @@ def sonnet_fallback_note(now: datetime | None = None) -> str:
     """The warning for a start answer while new chats fall back to Sonnet, else ''."""
     record = current()
     used = float(record.get("used") or 0)
-    if not switch_active(now, record) or used >= RESERVE_PERCENT:
+    if not switch_active(now, record) or used >= reserve_used(record, now):
         return ""
     until = codex_used_up(now)
     return fallback_message(used, until).replace("new chats start", "started") if until else ""
@@ -194,7 +261,7 @@ def queued_route(model: str, now: datetime | None = None, record: dict | None = 
     """Scheduled and pending starts follow the usage policy, including saved model choices."""
     record = current() if record is None else record
     if switch_active(now, record):
-        if float(record.get("used") or 0) < RESERVE_PERCENT and (until := codex_used_up(now)):
+        if float(record.get("used") or 0) < reserve_used(record, now) and (until := codex_used_up(now)):
             _notify_fallback(record, until, push)
             return "claude", SONNET_MODEL
         return "codex", CODEX_MODEL

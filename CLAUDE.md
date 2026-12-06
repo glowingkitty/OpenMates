@@ -335,7 +335,10 @@ when a skill or this file points to it.
   Sonnet for simple work. At 30% or less, new chats default to Codex `gpt-6.2-sol`.
   Security and encryption stay on Claude while more than 10% remains. Below 10%,
   existing Claude work hands off through its Task to Codex and Claude stays available
-  for the live voice call. A model Marco names always wins. When Codex is exhausted,
+  for the live voice call. The reserve (Claude and Codex) shrinks near the reset: 3%
+  in the last 3 days, 0 in the last 24 h; there, new chats prefer the engine whose
+  leftover expires first. Chats whose wait ended over 12 h ago or whose Task is done
+  or taken over are never auto-woken, only listed for Marco. A model Marco names always wins. When Codex is exhausted,
   send one short push and wait. Effort stays at most medium. See
   `docs/architecture/infrastructure/claude-dispatch.md`.
 - Sub-agent budget: use the lean `lane-worker` agent for implementation lanes

@@ -19,6 +19,7 @@ import agent_question
 import chat_compaction_handoff as handoff
 import chat_crash_watch as crash_watch
 import chat_usage_watch
+import chat_wake_policy
 import chat_coordinator_checks as coordinator_checks
 import chat_coordinator_model as coordinator_model
 import chat_coordinator_observe as observe
@@ -650,6 +651,8 @@ def daily_list(directory: Path, now: float, cases: dict, stats: dict) -> None:
         context = agent_question.push_context(case.get("task_handle") or case.get("task", ""),
                                               case.get("task_title") or "", case.get("work") or "")
         action = " · Nothing to do" if kind == "missing_push" else ""
+        if str(case.get("outcome") or "").startswith("not woken automatically"):
+            action = " · " + case["outcome"]  # held old chat: the owner or orchestrator decides
         rows.append(f"{label} · {friendly_reason(case)} · {context}{action}")
     waiters._write_json(directory / "watchdog-daily-list.json", {"date": day, "items": rows[:12], "coordinator": {
         "checked": len(stats.get("checked_chats", [])), "pushed": stats.get("pushed", 0),
@@ -970,6 +973,13 @@ def recover_cases(cases, directory, now, live, codex, records, transcripts, snap
                                                title=incident["title"],
                                                task_id=incident.get("task", ""), source="chat-recovery-watchdog")
             continue
+        if why := chat_wake_policy.hold_reason(cid, incident.get("scope_step") or incident.get("since") or 0, now,
+                                               cached_tasks(now), handoff._load(worktree_wip.sessions_file()).get("sessions") or {},
+                                               tuple(filter(None, [incident.get("task")]))):
+            incident["outcome"] = mark["outcome"] = chat_wake_policy.listed(why)
+            mark["held"] = why
+            waiters._write_json(marks_path, marks)
+            continue  # owner, 6 Dec: old or taken-over chats are listed, never woken on their own
         attempted += 1
         incident["fresh_context"] = bool(count)
         mark.update(attempts=count + 1, attempted_at=now)
