@@ -157,6 +157,8 @@
     projectFileLink: { projectId: string; path: string } | null;
     /** Full file text for a diff embed when the host already has it (example chats, fixtures). */
     diffFileText?: string | null;
+    /** Where "Open in Project" sits: the CTA row under the header, or a round header button (owner review proposal). */
+    openInProjectPlacement?: 'cta' | 'header';
   }
 
   let {
@@ -179,7 +181,8 @@
     projectId,
     teamId,
     projectFileLink = null,
-    diffFileText = null
+    diffFileText = null,
+    openInProjectPlacement = 'cta'
   }: Props = $props();
 
   // ── Extract fields from data.decodedContent (with attrs fallback) ───────────
@@ -664,7 +667,8 @@
   let codeRunOverlayActive = $derived(runPanelOpen || runSelectionOpen);
   let outputPaneActive = $derived(previewActive);
   let splitPaneActive = $derived(outputPaneActive || codeRunOverlayActive);
-  let hasCodeHeaderCta = $derived(((isRunnable && !!embedId && !codeRunOverlayActive) || isPreviewable || !!projectFileLink));
+  let projectLinkInHeader = $derived(!!projectFileLink && openInProjectPlacement === 'header');
+  let hasCodeHeaderCta = $derived(((isRunnable && !!embedId && !codeRunOverlayActive) || isPreviewable || (!!projectFileLink && !projectLinkInHeader)));
   let savedRunOutput = $state<SavedCodeRunOutput | null>(null);
   let runDisplayEvents = $derived(buildCompactRunEvents(runEvents));
   let orderedRunArtifacts = $derived(
@@ -1702,6 +1706,29 @@
   
 </script>
 
+{#snippet codeHeaderCta()}
+  {#if hasCodeHeaderCta}
+    <div class="embed-header-cta-group">
+      {#if projectFileLink && !projectLinkInHeader}
+        <EmbedHeaderCtaButton label={$text('embeds.open_in_project')} onclick={openInProject} variant="secondary" testId="code-fullscreen-open-in-project" />
+        <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
+      {/if}
+      {#if isRunnable && embedId}
+        <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
+        <EmbedHeaderCtaButton label={runCtaLabel} onclick={toggleRunOutput} testId="embed-run-button" />
+      {/if}
+      {#if isPreviewable}
+        <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
+        <EmbedHeaderCtaButton onclick={togglePreview /* ui-control-visibility: allow (testId below) */}
+          label={isInteractiveHtml ? $text(previewActive ? 'app_skills.code.view_code' : 'app_skills.code.view_visual') : $text(previewActive ? 'app_skills.code.preview_hide' : 'app_skills.code.preview_show')}
+          variant="secondary"
+          testId="embed-preview-button"
+        />
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <!-- 
   Pass BasicInfosBar props to UnifiedEmbedFullscreen for consistent bottom bar
   Code embeds show: filename + line count/language info
@@ -1731,33 +1758,15 @@
   {onShowChat}
   showPIIIncludeOriginal={canIncludeOriginalPII}
   onIncludeOriginalPII={includeOriginalPII}
-  skipInitialScrollReset={!!highlightRange}
+  skipInitialScrollReset={!!highlightRange || isDiffEmbed}
   onEdit={canEdit ? toggleCodeEdit : undefined}
+  embedHeaderCta={projectLinkInHeader && !hasCodeHeaderCta ? undefined : codeHeaderCta}
+  onOpenInProject={projectLinkInHeader ? openInProject : undefined}
+  openInProjectLabel={$text('embeds.open_in_project')}
   editActive={editing}
   editBusy={codeSaving}
   editTestId="code-edit-button"
 >
-  {#snippet embedHeaderCta()}
-    {#if hasCodeHeaderCta}
-      <div class="embed-header-cta-group">
-        {#if projectFileLink}
-          <EmbedHeaderCtaButton label={$text('embeds.open_in_project')} onclick={openInProject} variant="secondary" testId="code-fullscreen-open-in-project" />
-          <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
-        {/if}
-        {#if isRunnable && embedId}
-          <EmbedHeaderCtaButton label={runCtaLabel} onclick={toggleRunOutput} testId="embed-run-button" />
-        {/if}
-        {#if isPreviewable}
-          <EmbedHeaderCtaButton
-            label={isInteractiveHtml ? $text(previewActive ? 'app_skills.code.view_code' : 'app_skills.code.view_visual') : $text(previewActive ? 'app_skills.code.preview_hide' : 'app_skills.code.preview_show')}
-            onclick={togglePreview}
-            variant="secondary"
-            testId="embed-preview-button"
-          />
-        {/if}
-      </div>
-    {/if}
-  {/snippet}
 
   {#snippet content()}
     {#if editing && liveMode && embedId}

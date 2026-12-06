@@ -94,7 +94,7 @@ async function waitForIdle(page: Page): Promise<void> {
   }, { timeout: TURN_TIMEOUT, intervals: [1_000] }).toBe(true);
 }
 
-/** Answer text of the newest assistant reply, without the "Activated '<focus>'" activity line. */
+/** Answer text of the newest assistant reply, without the "Activated ‘<focus>’ focus mode" activity line. */
 async function lastAnswerText(page: Page): Promise<string> {
   // Only the written answer counts: the activity group's summary and body (focus activation,
   // tool steps, thinking) render inside the same message before the answer exists.
@@ -106,7 +106,7 @@ async function lastAnswerText(page: Page): Promise<string> {
       const activityText = (activity as HTMLElement).innerText.trim();
       if (activityText) text = text.split(activityText).join(' ');
     }
-    return text.replace(/Activated '[^']*'/g, '').replace(/\s+/g, ' ').trim();
+    return text.replace(/Activated ‘[^’]*’ focus mode/g, '').replace(/\s+/g, ' ').trim();
   });
 }
 
@@ -220,7 +220,7 @@ async function recordOverrideNote(page: Page, testInfo: any, layered: RegExp, la
 /**
  * Sends a request that should layer a focus and proves the countdown card was shown and completed.
  * The card is watched from before the send: once the turn ends, the reply folds its activity into the
- * "Activated '<focus>'" summary, so looking for the card afterwards depends on timing.
+ * "Activated ‘<focus>’ focus mode" summary, so looking for the card afterwards depends on timing.
  */
 async function sendAndActivateLayered(page: Page, prompt: string, kind: string, barSelector: string): Promise<void> {
   const before = await page.getByTestId('message-assistant').count();

@@ -93,6 +93,13 @@
     editLabel?: string;
     /** Opt-in: Report Issue is listed in More instead of the primary row. */
     reportInMore?: boolean;
+    /**
+     * Round "Open in Project" button beside More and Close (Projects icon, the shared
+     * header button style); on bars narrower than PROJECT_ACTION_MIN_WIDTH it is a
+     * labeled entry in More instead.
+     */
+    onOpenInProject?: () => void;
+    openInProjectLabel?: string;
     showReportIssue?: boolean;
     identity?: import('svelte').Snippet;
     closeTestId?: string;
@@ -145,6 +152,8 @@
     editBusy = false,
     editToggleOnly = false,
     editPlacement = 'share',
+    onOpenInProject,
+    openInProjectLabel = '',
     editTestId = 'embed-edit-button',
     editLabel,
     reportInMore = false,
@@ -180,7 +189,11 @@
       importPending = false;
     }
   }
-  const secondaryActionCount = $derived([
+  /** Below this bar width the Open in Project button moves into More (HeaderActionMenu's inline-action width). */
+  const PROJECT_ACTION_MIN_WIDTH = 560;
+  let barWidth = $state(0);
+  const projectActionInMenu = $derived(Boolean(onOpenInProject) && barWidth > 0 && barWidth < PROJECT_ACTION_MIN_WIDTH);
+  const secondaryActionCount = $derived(Number(projectActionInMenu) + [
     (showCopy && onCopy),
     (showDownload && onDownload),
     (showDownload && onDownloadPdf),
@@ -229,11 +242,21 @@
   </div>
 {/snippet}
 
+{#snippet openInProjectButton()}
+  <div class="button-wrapper">
+    <button class="header-action" type="button" use:tooltip aria-label={openInProjectLabel}
+      data-testid="embed-open-in-project" onclick={onOpenInProject}>
+      <span class="clickable-icon icon_project top-button" aria-hidden="true"></span>
+      <span class="action-label">{openInProjectLabel}</span>
+    </button>
+  </div>
+{/snippet}
+
 {#snippet reportIssue()}
   <WorkspaceReportIssueButton testId="embed-report-issue-button" onOpen={onReportIssue} />
 {/snippet}
 
-<div class="embed-top-bar" class:inline={!!identity} data-testid="embed-top-bar" use:headerOverlayControls>
+<div class="embed-top-bar" class:inline={!!identity} data-testid="embed-top-bar" bind:clientWidth={barWidth} use:headerOverlayControls>
   {@render identity?.()}
   <HeaderActionMenu compactMoreOnly={!!identity} keepClose={!!identity} report={showReportIssue ? reportIssue : undefined} reportInMenu={showReportIssue && (reportInMore || !!identity)} leadingAction={onEdit && editPlacement === 'share' ? editButton : undefined} hasShare={showShare} responsiveAction={onEnhance ? enhanceButton : undefined} hasPriorityAction={Boolean((showPIIToggle && onTogglePII) || headerPrimaryAction)} actionCount={secondaryActionCount} forceOverflow={!!onImport} menuTestId="embed-more-menu">
     {#snippet share()}
@@ -308,6 +331,7 @@
     {/snippet}
     {#snippet actions()}
       {#if headerActions}{@render headerActions()}{/if}
+      {#if projectActionInMenu}{@render openInProjectButton()}{/if}
       {#if onImport}
         <div class="button-wrapper">
           <button
@@ -486,6 +510,7 @@
       {/if}{/snippet}
     {#snippet close()}
       <div class="close-action-row">
+        {#if onOpenInProject && !projectActionInMenu}{@render openInProjectButton()}{/if}
         {#if onEdit && editPlacement === 'close'}{@render editButton()}{/if}
         <div class="button-wrapper">
         <button

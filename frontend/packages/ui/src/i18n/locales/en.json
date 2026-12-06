@@ -4009,17 +4009,20 @@
       "thought_used_multiple": {
         "text": "Thought & used the {apps} apps"
       },
+      "quoted_list_separator": {
+        "text": "’, ‘"
+      },
       "focus_activated": {
-        "text": "Activated ''{focus}''"
+        "text": "Activated ‘{focus}’ focus mode"
       },
       "project_created_focus": {
-        "text": "Created project ''{project}'' & activated ''{focus}''"
+        "text": "Created project ‘{project}’ & activated ‘{focus}’ focus mode"
       },
       "project_created": {
-        "text": "Created project ''{project}''"
+        "text": "Created project ‘{project}’"
       },
       "focus_sub_chats": {
-        "text": "Activated ''{focus}'' & worked in sub chats."
+        "text": "Activated ‘{focus}’ focus mode & worked in sub chats."
       },
       "sub_chats": {
         "text": "Worked in sub chats."
@@ -4028,7 +4031,7 @@
         "text": "Cancelled focus activation"
       },
       "focus_activating": {
-        "text": "Activating ''{focus}''"
+        "text": "Activating ‘{focus}’ focus mode"
       },
       "sub_chats_working": {
         "text": "Working in sub chats"

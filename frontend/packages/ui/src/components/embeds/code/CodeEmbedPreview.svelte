@@ -456,8 +456,8 @@
 	          <InteractiveHtmlFrame code={renderCodeContent} title={renderFilename || displayLanguage} interactive={false} />
 	        </div>
 	      {:else if isDiffEmbed && diffWindow.length > 0}
-	        <div class="code-preview-container">
-	          <DiffFileView lines={diffWindow} language={languageFromPath(renderFilename)} testId="code-preview-diff" />
+	        <div class="code-preview-container diff-preview-container">
+	          <DiffFileView lines={diffWindow} language={languageFromPath(renderFilename)} clip={true} testId="code-preview-diff" />
 	        </div>
 	      {:else if renderCodeContent}
 	        <!-- Code preview with syntax highlighting -->
@@ -542,6 +542,11 @@
     background: transparent;
   }
   
+  /* Owner, 6 Dec: edit cards use the card's width; lines run nearly to its edges and are cut off there. */
+  .diff-preview-container {
+    margin: 0 calc(var(--spacing-2) - 20px);
+  }
+
   .code-preview {
     margin: 0;
     /* Short snippets must clear the rounded bottom corners as well as the header. */

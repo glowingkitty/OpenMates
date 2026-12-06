@@ -3842,25 +3842,30 @@ response_activity.thought_used_multiple:
   en: "Thought & used the {apps} apps"
   de: "Nachgedacht und die Apps {apps} verwendet"
   verified_by_human: []
+response_activity.quoted_list_separator:
+  context: Separator between several names that share one pair of quote marks in an activity summary, e.g. ‘A’, ‘B’. Closes the quote, comma, reopens it.
+  en: "’, ‘"
+  de: "“, „"
+  verified_by_human: []
 response_activity.focus_activated:
   context: Completed focus-mode activation with its localized name.
-  en: "Activated ''{focus}''"
-  de: "„{focus}“ aktiviert"
+  en: "Activated ‘{focus}’ focus mode"
+  de: "Fokusmodus „{focus}“ aktiviert"
   verified_by_human: []
 response_activity.project_created_focus:
   context: The assistant created a Project and its focus is active; shown in the collapsed activity row.
-  en: "Created project ''{project}'' & activated ''{focus}''"
-  de: "Projekt „{project}“ erstellt und „{focus}“ aktiviert"
+  en: "Created project ‘{project}’ & activated ‘{focus}’ focus mode"
+  de: "Projekt „{project}“ erstellt und Fokusmodus „{focus}“ aktiviert"
   verified_by_human: []
 response_activity.project_created:
   context: Short form of the created-Project activity row when space is tight.
-  en: "Created project ''{project}''"
+  en: "Created project ‘{project}’"
   de: "Projekt „{project}“ erstellt"
   verified_by_human: []
 response_activity.focus_sub_chats:
   context: Completed focus-mode activation and sub-chat work in the same source group.
-  en: "Activated ''{focus}'' & worked in sub chats."
-  de: "„{focus}“ aktiviert und in Unterchats gearbeitet."
+  en: "Activated ‘{focus}’ focus mode & worked in sub chats."
+  de: "Fokusmodus „{focus}“ aktiviert und in Unterchats gearbeitet."
   verified_by_human: []
 response_activity.sub_chats:
   context: Completed sub-chat work.
@@ -3875,8 +3880,8 @@ response_activity.focus_cancelled:
 
 response_activity.focus_activating:
   context: A live focus request has not yet been confirmed.
-  en: "Activating ''{focus}''"
-  de: "„{focus}“ wird aktiviert"
+  en: "Activating ‘{focus}’ focus mode"
+  de: "Fokusmodus „{focus}“ wird aktiviert"
   verified_by_human: []
 response_activity.sub_chats_working:
   context: Active sub-chat work.

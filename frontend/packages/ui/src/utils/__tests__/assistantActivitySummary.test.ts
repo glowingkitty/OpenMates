@@ -30,4 +30,12 @@ describe('assistant activity summary', () => {
     expect(compact).toContain('Work on Recipe Manager');
     expect(compact).not.toContain('focus_activated_count');
   });
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.focus-visible-and-project-link
+  it('joins several focus names with the localized quote separator, not straight quotes', () => {
+    const localized = (key: string, values?: Record<string, string | number>) =>
+      key.endsWith('quoted_list_separator') ? '’, ‘' : `${key}|${JSON.stringify(values ?? {})}`;
+    const [full] = activitySummaryCandidates({ ...base, focuses: ['Workout log', 'Deep research'] }, localized);
+    expect(full).toContain('"focus":"Workout log’, ‘Deep research"');
+    expect(full).not.toContain("', '");
+  });
 });

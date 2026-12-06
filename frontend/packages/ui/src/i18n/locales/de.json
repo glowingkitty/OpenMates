@@ -3974,17 +3974,20 @@
       "thought_used_multiple": {
         "text": "Nachgedacht und die Apps {apps} verwendet"
       },
+      "quoted_list_separator": {
+        "text": "“, „"
+      },
       "focus_activated": {
-        "text": "„{focus}“ aktiviert"
+        "text": "Fokusmodus „{focus}“ aktiviert"
       },
       "project_created_focus": {
-        "text": "Projekt „{project}“ erstellt und „{focus}“ aktiviert"
+        "text": "Projekt „{project}“ erstellt und Fokusmodus „{focus}“ aktiviert"
       },
       "project_created": {
         "text": "Projekt „{project}“ erstellt"
       },
       "focus_sub_chats": {
-        "text": "„{focus}“ aktiviert und in Unterchats gearbeitet."
+        "text": "Fokusmodus „{focus}“ aktiviert und in Unterchats gearbeitet."
       },
       "sub_chats": {
         "text": "In Unterchats gearbeitet."
@@ -3993,7 +3996,7 @@
         "text": "Fokusaktivierung abgebrochen"
       },
       "focus_activating": {
-        "text": "„{focus}“ wird aktiviert"
+        "text": "Fokusmodus „{focus}“ wird aktiviert"
       },
       "sub_chats_working": {
         "text": "Arbeitet in Unterchats"

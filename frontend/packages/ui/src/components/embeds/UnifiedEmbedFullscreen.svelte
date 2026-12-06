@@ -125,6 +125,9 @@
     editToggleOnly?: boolean;
     /** Opt-in Edit placement/labels and Report-in-More layout (see EmbedTopBar). */
     editPlacement?: 'close' | 'share';
+    /** Round "Open in Project" header button (see EmbedTopBar). */
+    onOpenInProject?: () => void;
+    openInProjectLabel?: string;
     editTestId?: string;
     editLabel?: string;
     reportInMore?: boolean;
@@ -424,6 +427,8 @@
     editBusy = false,
     editToggleOnly = false,
     editPlacement = 'share',
+    onOpenInProject,
+    openInProjectLabel,
     editTestId = 'embed-edit-button',
     editLabel,
     reportInMore = false,
@@ -1523,6 +1528,8 @@
       {editBusy}
       {editToggleOnly}
       editPlacement={compactHeader ? 'close' : editPlacement}
+      {onOpenInProject}
+      {openInProjectLabel}
       {editTestId}
       {editLabel}
       {reportInMore}

@@ -61,3 +61,108 @@ test('folder tile with more than 5 entries shows 5 and the "+ N more" line insid
   expect(inside).toBe(true);
   await info.attach('folder-five-rows', { body: await page.getByTestId('embed-preview').screenshot(), contentType: 'image/png' });
 });
+
+// Owner review 6 Dec 12:09 (receipt ad308c800f611f0c), item 1: the edit card's lines run nearly to the card edges and are cut off there.
+// contract-test: supporting surface=gui.web assertions=projects.agentic.files-as-code-embeds
+test('edit card: code uses the card width and long lines are cut off, not wrapped or scrolled', async ({ page }, info) => {
+  await page.goto(url('embeds/code/CodeEmbedPreview', 'diffCard'));
+  await waitForComponentPreview(page);
+  const view = page.getByTestId('code-preview-diff');
+  const geometry = await view.evaluate((element) => {
+    const card = element.closest('[data-testid="embed-preview"]')!.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    const row = element.querySelector('.diff-line')!.getBoundingClientRect();
+    return { left: box.left - card.left, right: card.right - box.right, overflow: getComputedStyle(element).overflowX, rowHeight: row.height, wider: element.scrollWidth > element.clientWidth };
+  });
+  expect(geometry.left).toBeLessThanOrEqual(6);
+  expect(geometry.right).toBeLessThanOrEqual(6);
+  expect(geometry.overflow).toBe('hidden');
+  expect(geometry.wider, 'the long line runs past the card edge (cut off)').toBe(true);
+  await info.attach('edit-card-full-width', { body: await page.getByTestId('embed-preview').screenshot(), contentType: 'image/png' });
+});
+
+// Item 2: no wrapping, horizontal scroll, changed lines around the vertical center, readable `${total}`.
+// contract-test: supporting surface=gui.web assertions=projects.agentic.files-as-code-embeds
+test('fullscreen diff: opens centered on the change, lines scroll sideways, ${total} is readable', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(url('embeds/code/CodeEmbedFullscreen', 'diffFullFile'));
+  await waitForComponentPreview(page);
+  const view = page.getByTestId('code-fullscreen-diff');
+  await expect(view.locator('[data-kind="added"]').first()).toBeVisible();
+  await expect.poll(async () => view.evaluate((element) => {
+    let scroller: HTMLElement | null = element as HTMLElement;
+    while (scroller && !(/(auto|scroll)/.test(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight)) scroller = scroller.parentElement;
+    const chain = () => { const out: string[] = []; for (let n: HTMLElement | null = element as HTMLElement; n && out.length < 8; n = n.parentElement) {
+      const cs = getComputedStyle(n); out.push(`${n.className.toString().split(' ')[0] || n.tagName}:${cs.overflowY}:${n.scrollHeight}/${n.clientHeight}@${n.scrollTop}`); } return out.join(' > '); };
+    if (!scroller) return `no scroller ${chain()}`;
+    const area = scroller.getBoundingClientRect();
+    const changed = [...element.querySelectorAll('[data-kind="added"], [data-kind="removed"]')].map((row) => row.getBoundingClientRect());
+    const middle = (changed[0].top + changed[changed.length - 1].bottom) / 2;
+    return Math.abs(middle - (area.top + area.height / 2)) < area.height * 0.15 ? 'centered' : `off by ${Math.round(middle - (area.top + area.height / 2))}px; ${chain()}`;
+  }), { timeout: 10_000 }).toBe('centered');
+  const style = await view.evaluate((element) => {
+    const text = element.querySelector('.diff-text')!;
+    const subst = element.querySelector('.hljs-subst');
+    return { whiteSpace: getComputedStyle(text).whiteSpace, overflowX: getComputedStyle(element).overflowX,
+      subst: subst ? getComputedStyle(subst).color : null, primary: getComputedStyle(text).color };
+  });
+  expect(style.whiteSpace).toBe('pre');
+  expect(style.overflowX).toBe('auto');
+  expect(style.subst, '${total} renders in the primary text color').toBe(style.primary);
+  await info.attach('fullscreen-diff-centered', { body: await page.screenshot(), contentType: 'image/png' });
+});
+
+// Item 4 (receipt f8441faad9374e82): a focus-mode activation says "focus mode", with the ‘…’ quotes of the memory label.
+// contract-test: supporting surface=gui.web assertions=projects.agentic.focus-visible-and-project-link
+test('activity row: Activated ‘Workout log’ focus mode', async ({ page }, info) => {
+  await page.goto(url('AssistantActivityGroup', 'projectCodingReply'));
+  await waitForComponentPreview(page);
+  await expect(page.getByText(/Activated ‘Workout log’ focus mode/).first()).toBeVisible();
+  await expect(page.getByText(/Loaded ‘Flowchart’ memory/).first()).toBeVisible();
+  await info.attach('activity-row-focus-mode', { body: await page.screenshot(), contentType: 'image/png' });
+});
+
+// Item 3 proposal (not in the product until approved): round "Open in Project" header button, More entry on narrow screens.
+// contract-test: supporting surface=gui.web assertions=projects.agentic.card-opens-project-file
+for (const [name, width] of [['wide', 900], ['narrow', 390]] as const) {
+  test(`proposal: Open in Project in the fullscreen header (${name})`, async ({ page }, info) => {
+    await page.setViewportSize({ width: width + 64, height: 640 });
+    for (const [side, path] of [['before', 'embeds/code/CodeEmbedFullscreen'], ['after', 'ui-proposals/open-in-project-header/AfterFullscreen']] as const) {
+      const query = new URLSearchParams({ theme: 'light', width: String(width), chrome: '0', variant: 'chatProjectFile' });
+      await page.goto(`/dev/preview/${path}?${query}`);
+      await waitForComponentPreview(page);
+      const bar = page.getByTestId('embed-top-bar');
+      // Screenshot only after the opening scale-in has settled at the top of the frame.
+      await expect.poll(async () => Math.round((await bar.boundingBox())?.y ?? -1), { timeout: 10_000 }).toBeLessThan(20);
+      if (side === 'after') {
+        await expect(page.getByTestId('code-fullscreen-open-in-project')).toHaveCount(0);
+        if (name === 'wide') {
+          await expect(bar.getByTestId('embed-open-in-project')).toBeVisible();
+          await expect(bar.getByTestId('embed-open-in-project')).toHaveAccessibleName('Open in Project');
+        } else {
+          await expect(bar.getByTestId('embed-open-in-project')).toHaveCount(0);
+        }
+        const gap = await page.evaluate(() => {
+          const header = document.querySelector('[data-testid="embed-top-bar"]')!.getBoundingClientRect();
+          const line = document.querySelector('[data-testid="code-fullscreen-code"] .code-line')!.getBoundingClientRect();
+          const probe = document.elementFromPoint(header.left + header.width / 2, header.bottom + 6) as HTMLElement | null;
+          const chain: string[] = [];
+          for (let n = probe; n && chain.length < 6; n = n.parentElement) {
+            const cs = getComputedStyle(n);
+            chain.push(`${n.className.toString().split(' ')[0] || n.tagName} pt=${cs.paddingTop} mt=${cs.marginTop} top=${Math.round(n.getBoundingClientRect().top)}`);
+          }
+          return { gap: line.top - header.bottom, at: `header ${Math.round(header.bottom)}: ${chain.join(' > ')}` };
+        });
+        expect(gap.gap, `first code line sits right below the header (${gap.at})`).toBeLessThan(16);
+      }
+      await info.attach(`open-in-project-${name}-${side}`, { body: await page.screenshot(), contentType: 'image/png' });
+      if (side === 'after' && name === 'narrow') {
+        await bar.getByRole('button', { name: 'More', exact: true }).click();
+        const entry = bar.getByTestId('embed-more-menu').getByTestId('embed-open-in-project');
+        await expect(entry).toBeVisible();
+        await expect(entry).toContainText('Open in Project');
+        await info.attach('open-in-project-narrow-more-menu', { body: await page.screenshot(), contentType: 'image/png' });
+      }
+    }
+  });
+}

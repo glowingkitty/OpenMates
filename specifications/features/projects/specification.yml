@@ -886,8 +886,10 @@ assertions:
     machine Project, whose files stay on the machine. An edit of an existing file appears as a diff card that never shows raw
     diff text; the card previews the real file around the first change, with a few context lines, real line numbers, added
     lines green, removed lines red, no +, - or @@ markers and the file's syntax highlighting, headed by the file name and
-    "changed", also while the edit still streams. Its fullscreen shows the whole file with the changes marked and
-    scrolled to the first change (separate hunks with a gap marker when the file cannot be loaded). The edit is saved as
+    "changed", also while the edit still streams; its lines use the card's full width, never wrap and are cut off at the
+    card edge. Its fullscreen shows the whole file with the changes marked, never wraps (long lines scroll sideways) and
+    opens scrolled so the first changed lines sit around the vertical center of the view (separate hunks with a gap marker
+    when the file cannot be loaded). The edit is saved as
     a new revision of that file. The assistant has no
     separate create-file or update-file tool for either location; reading, listing, searching, renaming, deleting and
     committing stay tools. The reply refers to those files with the normal inline embed references instead of listing
@@ -935,7 +937,8 @@ assertions:
 - id: projects.agentic.focus-visible-and-project-link
   type: behavior
   must: The Project focus activation ("Work on <Project>") is always shown in the chat, also when preprocessing picked
-    the Project from a request that did not name it, and a reply that wrote Project files ends with a link to the
+    the Project from a request that did not name it; the collapsed activity row names it as a focus mode in the same
+    quote marks as Memories ("Activated ‘Workout log’ focus mode"), and a reply that wrote Project files ends with a link to the
     Project. A machine file still waiting for the machine is named before that link with the next step.
   depends_on:
   - examples.project_agentic_coding

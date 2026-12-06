@@ -213,7 +213,7 @@ test('template designer focus leads a beginner to a refined, saved template (rea
 	try {
 		const briefSent = await sendWithModel(page, DESIGN_BRIEF, log, screenshot, 'brief');
 		// The activated focus shows in the reply's activity summary (assistantActivitySummary.ts).
-		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated 'Design a template'" }).first())
+		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated ‘Design a template’ focus mode" }).first())
 			.toBeVisible({ timeout: 60_000 });
 		await expect(page).toHaveURL(/chat-id=[a-zA-Z0-9-]+/, { timeout: 30_000 });
 		const chatUrl = page.url();
@@ -264,7 +264,7 @@ test('presentation planner focus takes a beginner from idea to a deck with speak
 	try {
 		const beginnerSent = await sendWithModel(page, PLAN_BRIEF, log, screenshot, 'beginner');
 		// The activated focus shows in the reply's activity summary (assistantActivitySummary.ts).
-		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated 'Plan a presentation'" }).first())
+		await expect(page.getByTestId('assistant-activity-summary-text').filter({ hasText: "Activated ‘Plan a presentation’ focus mode" }).first())
 			.toBeVisible({ timeout: 60_000 });
 		await expect(page).toHaveURL(/chat-id=[a-zA-Z0-9-]+/, { timeout: 30_000 });
 		const chatUrl = page.url();
