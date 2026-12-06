@@ -652,7 +652,7 @@ specifications:
     version: 1
     status: draft
     path: features/auth
-    fingerprint: 529fd541df1274cd5a1d5dc9b6f394e77e68d6791a3793f62e87c39678ffbb62
+    fingerprint: fbc175ca3384d5987c2c1f8fae4b593b07a728161f7b0ad3d295b2a2353d9f2a
     required_applies_to:
     - rest_api
     - cli
@@ -9027,7 +9027,17 @@ assertions:
     specification: feature.auth@1
     specification_id: feature.auth
     type: security
-    fingerprint: 47871964c2be91c3b22741aa590a321e989d137b6e11cc562eff0be5cc025c63
+    fingerprint: a8c9bb04ba6364decc472f6ffce8910ca401e63f1da42d40898ce3fddd8d9069
+    required_applies_to:
+    - rest_api
+    - cli
+    - gui.web
+    - gui.apple
+  auth.pair-login.post-quantum-v3:
+    specification: feature.auth@1
+    specification_id: feature.auth
+    type: security
+    fingerprint: ed6bbe1c197d2ce34889afe57e91107d34f774b5d42bc359ded90a157fc41a2d
     required_applies_to:
     - rest_api
     - cli

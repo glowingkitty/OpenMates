@@ -1377,7 +1377,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 26
+  assertions: 27
   surfaces:
     web:
       status: partial
@@ -1387,8 +1387,8 @@ features:
         passing: 15
         failing: 0
         not_run: 6
-        missing: 5
-        counted: 26
+        missing: 6
+        counted: 27
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/account-recovery-flow.spec.ts
@@ -1442,8 +1442,8 @@ features:
         passing: 11
         failing: 0
         not_run: 0
-        missing: 15
-        counted: 26
+        missing: 16
+        counted: 27
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AuthSecurityParityUITests.swift
@@ -1488,8 +1488,8 @@ features:
         passing: 2
         failing: 2
         not_run: 17
-        missing: 5
-        counted: 26
+        missing: 6
+        counted: 27
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -1528,18 +1528,18 @@ features:
       assertions:
         passing: 4
         failing: 0
-        not_run: 21
+        not_run: 22
         missing: 1
-        counted: 26
+        counted: 27
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/auth-session-rotation.spec.ts
       key_unit_tests:
       - backend/tests/test_auth_endpoints.py
       - backend/tests/test_session_security_state.py
+      - backend/tests/test_auth_pair_v2_state_machine.py
       - backend/tests/test_auth_session_security_isolation.py
       - backend/tests/test_password_v2.py
-      - backend/tests/test_session_refresh_coordination.py
       unit_test_files: 39
     sdk_npm:
       status: not_run
@@ -10301,7 +10301,8 @@ features:
       - packages/openmates-python/tests/test_teams.py
       - packages/openmates-python/tests/test_sdk_team_direct_chats.py
       - packages/openmates-python/tests/test_direct_chat_crypto.py
-      unit_test_files: 3
+      - packages/openmates-python/tests/test_pq_crypto.py
+      unit_test_files: 4
 - id: terminal-ui
   name: OpenMates Terminal UI
   kind: core
@@ -26633,4 +26634,4 @@ features:
       - packages/openmates-python/tests/test_sdk_credential_separation.py
       - packages/openmates-python/tests/test_key_wrappers.py
       - packages/openmates-python/tests/test_root_credential_boundary.py
-      unit_test_files: 24
+      unit_test_files: 25

@@ -9506,6 +9506,7 @@
             "pairing.PairReceiver.decrypt_bundle",
             "pairing.PairReceiver.new",
             "pairing.PairReceiver.receive_response",
+            "pairing.PairReceiver.receive_response_for_version",
             "pairing.PairReceiver.request",
             "pairing.create_pair_context",
             "pairing.generate_receiver_capability",
@@ -9537,6 +9538,20 @@
             "pairing.opaque_roles.start_client_login",
             "pairing.opaque_roles.start_client_registration",
             "pairing.opaque_roles.start_server_login",
+            "pairing.v3.OpaqueIdentifiers.pairing_v3",
+            "pairing.v3.PairBundleSeal",
+            "pairing.v3.PairBundleSeal.encrypted_bundle",
+            "pairing.v3.PairBundleSeal.iv",
+            "pairing.v3.PairBundleSeal.pq_ct",
+            "pairing.v3.PairPqOffer",
+            "pairing.v3.PairPqOffer.generate",
+            "pairing.v3.PairPqOffer.key_id",
+            "pairing.v3.PairPqOffer.public_key",
+            "pairing.v3.PairReceiver.decrypt_bundle_v3",
+            "pairing.v3.PairReceiver.new_with_offer",
+            "pairing.v3.create_pair_context_v3",
+            "pairing.v3.pair_pq_key_id",
+            "pairing.v3.seal_pair_bundle_v3",
             "pii_display_aliases",
             "pii_display_aliases.PiiMapping",
             "pii_display_aliases.PiiMapping.kind",
@@ -15203,13 +15218,34 @@
           "status": "missing"
         },
         "python": {
-          "api": [],
-          "conformance": false,
-          "evidence": [],
-          "gaps": [
-            "Planned: Python SDK reader on pyca/cryptography (X-Wing) checked against the same crypto/xwing_vectors.json and crypto/pq_seal_vectors.json."
+          "api": [
+            "openmates.direct_chats.PqIdentity",
+            "openmates.direct_chats.open_direct_chat_key_v2",
+            "openmates.direct_chats.open_team_key_v2",
+            "openmates.direct_chats.recover_pq_identity",
+            "openmates.direct_chats.resolve_direct_chat_key",
+            "openmates.direct_chats.seal_direct_chat_key_v2",
+            "openmates.direct_chats.seal_team_key_v2",
+            "openmates.pq_crypto.KEM_ID",
+            "openmates.pq_crypto.MAX_ENVELOPE_LENGTH",
+            "openmates.pq_crypto.PqCryptoError",
+            "openmates.pq_crypto.pq_envelope_key_id",
+            "openmates.pq_crypto.pq_key_id",
+            "openmates.pq_crypto.pq_open",
+            "openmates.pq_crypto.pq_seal",
+            "openmates.pq_crypto.xwing_decapsulate",
+            "openmates.pq_crypto.xwing_encapsulate",
+            "openmates.pq_crypto.xwing_generate_seed",
+            "openmates.pq_crypto.xwing_public_key"
           ],
-          "status": "missing"
+          "conformance": false,
+          "evidence": [
+            "packages/openmates-python/tests/test_pq_crypto.py"
+          ],
+          "gaps": [
+            "The web/wasm reader is still open; Python opens OMDM2/OMTK2 and seals them, but ML-KEM encapsulation randomness cannot be fixed under pyca, so sealing is checked by opening and by re-assembling the vector's fixed secret."
+          ],
+          "status": "partial"
         },
         "rust": {
           "api": [

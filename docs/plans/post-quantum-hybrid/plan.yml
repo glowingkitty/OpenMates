@@ -104,6 +104,31 @@ verification:
     - "Performance numbers before/after for open chat/decrypt, team rotation, pairing and app start on web, CLI and Apple."
 
 contract:
+  pairing_v3: >
+    Receiver offer: an ephemeral X-Wing seed; POST /v1/auth/pair/v2/initiate
+    accepts optional receiver_pq_public_key (canonical base64url, exactly 1216
+    bytes); the server stores it with receiver_pq_key_id = hex(SHA-256(pk)) and
+    returns both in /info/{token} and /approve/{token} (the authorizer only; the
+    receiver poll never returns the key). Old receivers send nothing and the relay
+    behaves as before. Context v3 = ["openmates-pair",3,token,session_id,
+    receiver_token_hash,authorizer_user_id,auto_logout_minutes,receiver_pq_key_id]
+    (compact JSON, canonical re-encode must match). OPAQUE identities
+    "openmates-pair-v3/client/<ctx3>" and "openmates-pair-v3/server/<ctx3>".
+    Negotiation: the approver chooses v3 only when the receiver offered a key,
+    else v2, and posts protocol_version (2|3, default 2) with the "response"
+    (KE2) message; v3 without an offer is refused (422 invalid_version). The
+    receiver poll returns negotiated_protocol_version (default 2) at response,
+    finish and ready. Authorize carries pq_ct (canonical base64url, 1120 bytes)
+    iff v3 was negotiated (422 otherwise); pq_ct is returned only to the receiver
+    at ready and erased on claim and cancel like encrypted_bundle. Bundle key v3 =
+    HKDF-SHA256(ikm = session_key || ss_xwing, salt = SHA-256(ctx3 || pq_ct),
+    info = "openmates-pair-v3/bundle"); AES-256-GCM, AAD = ctx3,
+    bundle.protocol_version = 3. v2 stays byte-identical. A receiver accepts v2
+    only when the approver chose v2 (until the 2027-03-31 cut-over) and never a
+    v2 bundle after v3 was negotiated. Core: crates/openmates-sdk pairing::v3
+    (PairPqOffer, create_pair_context_v3, seal_pair_bundle_v3, pair_pq_key_id,
+    OpaqueIdentifiers::pairing_v3, PairReceiver::new_with_offer /
+    receive_response_for_version / decrypt_bundle_v3).
   pq_seal: >
     packages/openmates-rust/src/crypto/pq_seal.rs. Envelope = PREFIX +
     base64url(JSON {"v":2,"kem":"xwing-d11","key_id","ct","nonce","ciphertext"},

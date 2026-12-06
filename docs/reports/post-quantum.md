@@ -399,8 +399,28 @@ one seal per enrolled member, so 50 members cost about 26 ms, off the UI
 thread. Both are well under the 50 ms target. Whole-flow before/after numbers
 on web, CLI and Apple are still open (below).
 
-Still open (tracked in the Task): pairing v3; web (wasm binding) and Python
-SDK readers for v2; isolated E2E for cross-device pairing and for rotation
-with old and new clients; before/after numbers on web, CLI and Apple; the
-production backup switch; the independent security review; the P2 items.
+- **Pairing v3 (step 2).** The receiver (CLI, TUI, Apple through the core)
+  offers an ephemeral X-Wing key at initiate. The relay validates it (1216
+  bytes), shows it and its key ID only to the approver, and relays the
+  approver's version choice. A v3 approver binds the key ID into the pairing
+  context and both OPAQUE identities, sends the X-Wing ciphertext with the
+  bundle, and the bundle key is HKDF(session_key || ss_xwing, salt =
+  SHA-256(ctx3 || ct), "openmates-pair-v3/bundle"). A substituted key breaks
+  the OPAQUE login; a v2 bundle, a forged version or a changed ciphertext
+  under v3 fails closed; the seed is zeroized after use. Older approvers and
+  servers still pair as v2 until 2027-03-31 (the receiver retries initiate
+  without the offer when a server refuses it). The core exposes the approver
+  API (`seal_pair_bundle_v3`, `create_pair_context_v3`,
+  `OpaqueIdentifiers::pairing_v3`), but the web and Apple approvers still
+  choose v2 until they call it, so real pairings stay v2 for now.
+- **Python SDK (step 2).** Reads OMDM2 with the same preference rules as the
+  core (v2 first; a failing v2 with the key present is an error), recovers the
+  X-Wing identity from the account record, and sends `pq-envelopes-v2`.
+  Requires `cryptography>=47` (first release with ML-KEM).
+
+Still open (tracked in the Task): web and Apple approvers on pairing v3
+through the core; the web (wasm) v2 reader; isolated E2E for cross-device
+pairing and for rotation with old and new clients; before/after numbers on
+web, CLI and Apple; the production backup switch; the independent security
+review; the P2 items.
 

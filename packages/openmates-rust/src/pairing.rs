@@ -2,13 +2,18 @@
 //! Suite and custom Argon2 KSF match @serenity-kit/opaque and PairOpaqueBridge.
 //! `PairReceiver` is the CLI/TUI receiver; `opaque_roles` holds the stateless
 //! steps of every role (authorizer, registration, receiver) for native shells.
+//!
+//! v3 (`v3` module) adds an X-Wing hybrid on top: the approver picks the version.
+//! Until the cut-over on 2027-03-31 a receiver accepts v2 when the approver chose
+//! v2 (old web/Apple approvers); it never accepts a v2 bundle once v3 was negotiated.
 mod opaque_roles;
+mod v3;
 use crate::{
     crypto::{self, Key},
     error::{Error, Result},
 };
-use opaque_ke::argon2::{self, Algorithm, Argon2, Params, Version};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use opaque_ke::argon2::{self, Algorithm, Argon2, Params, Version};
 use opaque_ke::hybrid_array::{Array, ArraySize};
 use opaque_ke::{ClientLogin, ClientLoginFinishParameters, CredentialResponse, Identifiers};
 use opaque_ke::{ciphersuite::CipherSuite, errors::InternalError, ksf::Ksf};
@@ -18,12 +23,16 @@ pub use opaque_roles::{
     derive_password_v2, finish_client_login, finish_client_registration, finish_server_login,
     start_client_login, start_client_registration, start_server_login,
 };
-use rand_010::rngs::SysRng;
 use rand_010::rand_core::UnwrapErr;
+use rand_010::rngs::SysRng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use v3::ReceiverPq;
+pub use v3::{
+    PairBundleSeal, PairPqOffer, create_pair_context_v3, pair_pq_key_id, seal_pair_bundle_v3,
+};
 use zeroize::{Zeroize, Zeroizing};
 
 const PIN_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRTUVWXY3468";
@@ -159,8 +168,8 @@ pub struct PairBundle {
 }
 
 impl PairBundle {
-    fn validate(&self, expected_user: &str) -> Result<()> {
-        if self.protocol_version != 2
+    fn validate(&self, expected_user: &str, version: u8) -> Result<()> {
+        if self.protocol_version != version
             || self.user_id != expected_user
             || self.master_key_exported.is_empty()
             || self.user_email_salt.is_empty()
@@ -191,6 +200,7 @@ pub struct PairReceiver {
     state: Option<ClientLogin<PairSuite>>,
     key: Option<Key>,
     request: String,
+    pq: Option<ReceiverPq>,
 }
 
 impl PairReceiver {
@@ -208,6 +218,7 @@ impl PairReceiver {
             state: Some(started.state),
             key: None,
             request: URL_SAFE_NO_PAD.encode(started.message.serialize()),
+            pq: None,
         })
     }
 
@@ -215,21 +226,44 @@ impl PairReceiver {
         &self.request
     }
 
+    /// Verify KE2 under the v2 identities (the approver chose v2) and return KE3.
+    ///
+    /// # Errors
+    /// `Error::Crypto` for a wrong PIN, context or message; the receiver is aborted.
     pub fn receive_response(&mut self, ke2: &str) -> Result<String> {
-        let result = self.finish_response(ke2);
+        self.receive_response_for_version(ke2, 2)
+    }
+
+    /// Verify KE2 under the identities of the version the approver chose (2 or 3)
+    /// and return KE3. Version 3 needs a receiver built with `new_with_offer`; a
+    /// forged version only makes OPAQUE fail. Any error aborts the receiver.
+    ///
+    /// # Errors
+    /// `Error::Crypto` for an unknown version, v3 without an offer, or a failed login.
+    pub fn receive_response_for_version(&mut self, ke2: &str, version: u8) -> Result<String> {
+        let result = self.finish_response(ke2, version);
         if result.is_err() {
             self.abort();
         }
         result
     }
 
-    fn finish_response(&mut self, ke2: &str) -> Result<String> {
+    fn finish_response(&mut self, ke2: &str, version: u8) -> Result<String> {
+        let mut pq = self.pq.take();
+        let id_context = match version {
+            2 => {
+                pq = None; // v2 negotiated: drop (zeroize) the unused X-Wing seed.
+                self.context.clone()
+            }
+            3 => pq.as_ref().ok_or(Error::Crypto)?.context.clone(),
+            _ => return Err(Error::Crypto),
+        };
         let state = self.state.take().ok_or(Error::Crypto)?;
         let password = self.password.take().ok_or(Error::Crypto)?;
         let raw = crypto::decode_url(ke2, 8192)?;
         let response = CredentialResponse::deserialize(&raw).map_err(|_| Error::Crypto)?;
-        let client_id = format!("openmates-pair-v2/client/{}", self.context);
-        let server_id = format!("openmates-pair-v2/server/{}", self.context);
+        let client_id = format!("openmates-pair-v{version}/client/{id_context}");
+        let server_id = format!("openmates-pair-v{version}/server/{id_context}");
         let ksf = PairKsf::default();
         let mut finished = state
             .finish(
@@ -246,15 +280,21 @@ impl PairReceiver {
                 ),
             )
             .map_err(|_| Error::Crypto)?;
-        let salt = Sha256::digest(self.context.as_bytes());
-        let key_result = crypto::hkdf_sha256(
-            finished.session_key.as_slice(),
-            &salt,
-            b"openmates-pair-v2/bundle",
-        );
+        if version == 3 {
+            let mut v3 = pq.ok_or(Error::Crypto)?;
+            v3.session_key = Some(Zeroizing::new(finished.session_key.to_vec()));
+            self.pq = Some(v3);
+        } else {
+            let salt = Sha256::digest(self.context.as_bytes());
+            let key_result = crypto::hkdf_sha256(
+                finished.session_key.as_slice(),
+                &salt,
+                b"openmates-pair-v2/bundle",
+            );
+            self.key = Some(key_result?);
+        }
         finished.session_key.zeroize();
         finished.export_key.zeroize();
-        self.key = Some(key_result?);
         Ok(URL_SAFE_NO_PAD.encode(finished.message.serialize()))
     }
 
@@ -269,7 +309,12 @@ impl PairReceiver {
         let nonce = crypto::decode_url(iv, 12)?;
         let ciphertext = crypto::decode_url(encrypted_bundle, 65536)?;
         let plaintext = crypto::decrypt_aead(&ciphertext, &key, &nonce, self.context.as_bytes())?;
-        let mut payload: Value = serde_json::from_slice(&plaintext).map_err(|_| Error::Crypto)?;
+        self.parse_bundle(&plaintext, 2)
+    }
+
+    /// Parse and validate a decrypted bundle for the negotiated protocol version.
+    fn parse_bundle(&self, plaintext: &[u8], version: u8) -> Result<PairBundle> {
+        let mut payload: Value = serde_json::from_slice(plaintext).map_err(|_| Error::Crypto)?;
         if payload
             .get("account_context")
             .is_some_and(|value| !value.is_object())
@@ -279,7 +324,7 @@ impl PairReceiver {
         // Move strings into the typed bundle rather than cloning secret fields.
         let bundle: PairBundle =
             serde_json::from_value(payload.take()).map_err(|_| Error::Crypto)?;
-        bundle.validate(&self.fields.authorizer_user_id)?;
+        bundle.validate(&self.fields.authorizer_user_id, version)?;
         Ok(bundle)
     }
 
@@ -287,6 +332,7 @@ impl PairReceiver {
         self.password = None;
         self.state = None;
         self.key = None;
+        self.pq = None;
     }
 }
 
@@ -300,3 +346,5 @@ impl Drop for PairReceiver {
 mod opaque_roles_tests;
 #[cfg(test)]
 mod receiver_tests;
+#[cfg(test)]
+mod v3_tests;

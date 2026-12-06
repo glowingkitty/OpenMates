@@ -132,6 +132,11 @@ pair_login:
     given: A signed-in browser approves a fresh CLI pairing and displays its locally generated six-character PIN.
     when: The user enters that PIN in the CLI and both clients confirm the PAKE exchange for that pairing.
     then: The browser encrypts the existing master-key bundle for the confirmed peer; the CLI decrypts it locally, while relay requests and stored state contain neither the PIN nor the transfer key or a directly testable PIN verifier.
+  - id: post-quantum-v3-bundle
+    assertion_ids: [auth.pair-login.post-quantum-v3]
+    given: A CLI that supports pairing v3 starts pairing and offers an ephemeral X-Wing key, and the approving client supports v3.
+    when: The approver binds the key ID into the pairing context, encapsulates to the key and sends the bundle with its X-Wing ciphertext.
+    then: The CLI opens the bundle only with both the PAKE session key and its X-Wing seed; a changed key, ciphertext, version or a v2 bundle fails closed, and an approver or server without v3 still pairs as v2 until the cut-over.
   - id: wrong-pin-or-context-rejected
     assertion_ids: [auth.pair-login.single-use-zk]
     given: The browser is waiting for the receiver to prove knowledge of its PIN.

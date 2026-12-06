@@ -17,8 +17,8 @@ use opaque_ke::{
     CredentialResponse, Identifiers, RegistrationRequest, RegistrationResponse, ServerLogin,
     ServerLoginParameters, ServerRegistration, ServerSetup,
 };
-use rand_010::rngs::SysRng;
 use rand_010::rand_core::UnwrapErr;
+use rand_010::rngs::SysRng;
 use zeroize::{Zeroize, Zeroizing};
 
 /// Largest decoded OPAQUE message or state accepted. The bridge capped its whole
@@ -210,8 +210,8 @@ pub fn finish_client_registration(
 /// `Error::Invalid` for an empty or oversized password; `Error::Crypto` when
 /// OPAQUE rejects the input.
 pub fn start_client_login(pin: &str) -> Result<ClientLoginStart> {
-    let started =
-        ClientLogin::<PairSuite>::start(&mut UnwrapErr(SysRng), password(pin)?).map_err(|_| Error::Crypto)?;
+    let started = ClientLogin::<PairSuite>::start(&mut UnwrapErr(SysRng), password(pin)?)
+        .map_err(|_| Error::Crypto)?;
     Ok(ClientLoginStart {
         client_login_state: secret_encoded(started.state.serialize()),
         start_login_request: encoded(started.message.serialize()),
