@@ -1,14 +1,14 @@
 schema_version: 1
 approved_specifications: 27
-assertions_total: 1727
-assertions_with_tests: 1501
+assertions_total: 1728
+assertions_with_tests: 1502
 assertions_with_current_proof: 0
 surface_parity:
   rest_api:
     required: 1194
     proven: 0
   cli:
-    required: 1341
+    required: 1342
     proven: 0
   sdks.npm:
     required: 911
@@ -20,8 +20,8 @@ surface_parity:
     required: 181
     proven: 0
   gui.web:
-    required: 1513
+    required: 1514
     proven: 0
   gui.apple:
-    required: 1030
+    required: 1031
     proven: 0

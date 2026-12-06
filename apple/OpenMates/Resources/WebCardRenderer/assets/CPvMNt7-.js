@@ -1,0 +1,1 @@
+import{r as e}from"./BCiCTKAo.js";var t=e({LOCAL_CHAT_LIST_CHANGED_EVENT:()=>n}),n=`localChatListChanged`;export{t as n,n as t};

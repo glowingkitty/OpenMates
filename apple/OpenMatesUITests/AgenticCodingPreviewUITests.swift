@@ -93,17 +93,14 @@ final class AgenticCodingPreviewUITests: XCTestCase {
     }
 
     // contract-test: supporting surface=gui.apple assertions=projects.files.connected-embed-previews
-    func testProjectFilesFolderCardGroupsSixFilesAndOpensFullscreen() {
+    func testManyProjectFilesShowAsCodeCardsWithoutFolderCard() {
+        // Owner, 6 Dec: no separate chat folder card. More than five Project
+        // files show as the code cards web draws for them.
         let app = launchCards("project-files-folder")
-        let card = element("chat-project-folder-card", in: app)
-        XCTAssertTrue(card.waitForExistence(timeout: 8))
-        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "chat-project-folder-card-file").count, 6)
-        XCTAssertTrue(element("chat-project-folder-card-file-state", in: app).exists)
-        XCTAssertTrue(element("chat-project-folder-card-live", in: app).exists)
-        attachScreenshot(name: "Project folder card|6 files and live card")
-        app.descendants(matching: .any).matching(identifier: "chat-project-folder-card-file").element(boundBy: 1).tap()
-        XCTAssertTrue(element("dev-project-file-fullscreen", in: app).waitForExistence(timeout: 8))
-        attachScreenshot(name: "Project folder card|file fullscreen")
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ["web-card-slot", "embed-preview"])).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 40), "The Project files show as code cards")
+        XCTAssertFalse(element("chat-project-folder-card", in: app).exists, "No separate folder card")
+        attachScreenshot(name: "Project files|code cards, no folder card")
     }
 
     // contract-test: supporting surface=gui.apple assertions=projects.agentic.files-as-code-embeds

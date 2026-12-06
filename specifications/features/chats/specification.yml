@@ -379,6 +379,19 @@ assertions:
   - models.AssistantRenderDocument
   - models.ChatStreamDelivery
   - examples.assistant_rendering
+- id: chats.rendering.apple-shared-web-cards
+  type: behavior
+  must: The Apple app (iOS, iPadOS, macOS) draws the cards inside a message (code and diff cards, the Project
+    file cards, focus-mode activation, app-skill cards, search and event cards) with the same web components as the web
+    app, bundled in the app and working offline, in one shared pre-warmed web view. The app decrypts natively and
+    gives the renderer only the decrypted data the cards display; keys, tokens and account network stay native, and
+    the renderer loads nothing but its bundle and the image proxy cards already use. Cards sit inside native bubbles
+    at their content size, and scrolling runs no web work. The path ships behind a flag, on in dev builds, with the
+    native cards kept until the web path is proven on device; a card that the web renderer cannot draw falls back to
+    the native card, never to an empty card.
+  depends_on:
+  - models.AssistantRenderDocument
+  - examples.assistant_rendering
 - id: chats.rendering.skill-failure-banner
   type: behavior
   must: A failed app skill is shown on its own embed card. The message-level error banner with the report link never

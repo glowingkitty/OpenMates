@@ -10,6 +10,7 @@ reported as warnings unless CODE_QUALITY_GUARD_STRICT=1 is set.
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 import re
@@ -39,6 +40,16 @@ TOUCHED_FILE_WARNING_LIMIT = 2500
 GENERATED_SOURCE_PATHS = frozenset(
     {"apple/OpenMatesCore/Sources/OpenMatesCore/OpenMatesCore.swift"}
 )
+# Built bundles: every file in the folder is build output listed with its hash in
+# the folder's manifest, written by the named build script. They are excluded from
+# all checks here (owner decision, 6 Dec); their sources stay fully checked. A file
+# in the folder that is not listed with the staged content's hash is refused, so no
+# hand-written file can live in an excluded path.
+GENERATED_BUNDLE_DIRS = {
+    # Apple web card renderer, built from frontend/packages/ui/apple-renderer.
+    "apple/OpenMates/Resources/WebCardRenderer/": "scripts/build_apple_card_renderer.py",
+}
+GENERATED_BUNDLE_MANIFEST = "GENERATED.json"
 PUBLIC_COMPOSE_PORTS = {"80", "443"}
 EMBED_STRUCTURE_PATH_RE = re.compile(
     r"^(frontend/packages/ui/src/(components/embeds/|data/embedRegistry\.generated\.ts)|scripts/audit_embed_structure\.py)"
@@ -97,6 +108,41 @@ def _verified_generated_locale(path: str) -> bool:
         return False
     staged = _git(["rev-parse", f":{path}"], check=False)
     return staged.returncode == 0 and staged.stdout.strip() == expected
+
+
+def _staged_blob(path: str) -> bytes | None:
+    result = subprocess.run(["git", "show", f":{path}"], cwd=REPO_ROOT, capture_output=True, check=False)
+    return result.stdout if result.returncode == 0 else None
+
+
+def _generated_bundle_files(staged_files: list[str]) -> tuple[set[str], list[str]]:
+    """Staged files that are verified build output, and refusals for the rest of those folders."""
+    exempt: set[str] = set()
+    blocks: list[str] = []
+    for folder, builder in GENERATED_BUNDLE_DIRS.items():
+        inside = [path for path in staged_files if path.startswith(folder)]
+        if not inside:
+            continue
+        manifest_path = folder + GENERATED_BUNDLE_MANIFEST
+        raw = _staged_blob(manifest_path)
+        try:
+            listed = json.loads(raw.decode("utf-8"))["files"] if raw is not None else None
+        except (UnicodeDecodeError, ValueError, KeyError, TypeError):
+            listed = None
+        if not isinstance(listed, dict):
+            blocks.extend(f"{path}: generated folder without a valid {manifest_path}; rebuild with {builder}" for path in inside)
+            continue
+        for path in inside:
+            if path == manifest_path:
+                exempt.add(path)
+                continue
+            blob = _staged_blob(path)
+            digest = hashlib.sha256(blob).hexdigest() if blob is not None else None
+            if digest is not None and listed.get(path[len(folder):]) == digest:
+                exempt.add(path)
+            else:
+                blocks.append(f"{path}: not build output listed in {manifest_path}; no hand-written file may live in this generated folder (rebuild with {builder})")
+    return exempt, blocks
 
 
 def _staged_files() -> list[str]:
@@ -453,6 +499,9 @@ def main() -> int:
     warnings: list[str] = []
 
     staged_files = _staged_files()
+    generated_bundle, bundle_blocks = _generated_bundle_files(staged_files)
+    blocks.extend(bundle_blocks)
+    staged_files = [path for path in staged_files if path not in generated_bundle]
 
     if _should_run_embed_structure_audit(staged_files):
         audit_result = audit_embed_structure.audit_embed_structure()
@@ -471,7 +520,7 @@ def main() -> int:
     for issue in _audit_backend_embed_vault_boundaries(staged_files):
         blocks.append(f"embed encryption boundary: {issue}")
 
-    added_lines_with_numbers = _added_lines_with_numbers()
+    added_lines_with_numbers = [entry for entry in _added_lines_with_numbers() if entry[0] not in generated_bundle]
 
     for issue in audit_playwright_determinism.audit_added_lines(added_lines_with_numbers):
         blocks.append(f"playwright determinism: {issue.path}:{issue.line}: {issue.message}")

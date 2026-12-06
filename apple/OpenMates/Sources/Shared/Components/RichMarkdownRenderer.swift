@@ -950,6 +950,11 @@ enum MarkdownParser {
     }
 
     private static func parseEmbedPlaceholder(_ line: String) -> MarkdownEmbedReference? {
+        // Web parse_message.ts: a line holding only `[!](embed:ref)` is a large preview.
+        if line.hasPrefix("[!](embed:"), line.hasSuffix(")"), !line.dropFirst(10).dropLast().contains(")") {
+            let ref = String(line.dropFirst(10).dropLast())
+            return ref.isEmpty ? nil : MarkdownEmbedReference(value: ref, isRef: true, isLargePreview: true)
+        }
         guard line.hasSuffix("]]") else { return nil }
         if line.hasPrefix("[[embed:") {
             let start = line.index(line.startIndex, offsetBy: 8)
@@ -1023,8 +1028,6 @@ struct RichMarkdownView: View {
     let interactiveQuestionAnswers: [String: AppleInteractiveQuestionAnswer]
     let searchHighlightQuery: String?
     private let blocks: [MarkdownBlock]
-    private let presentation: [ProjectFilesPresentationItem]
-    private let documentPresentation: [ProjectFilesDocumentItem]
 
     init(
         content: String,
@@ -1070,9 +1073,6 @@ struct RichMarkdownView: View {
         self.searchHighlightQuery = searchHighlightQuery
         let parsedBlocks = renderDocument == nil && progressiveRequest == nil ? MarkdownParser.parse(content) : []
         self.blocks = parsedBlocks
-        self.presentation = ProjectFilesGrouping.present(parsedBlocks)
-        self.documentPresentation = progressiveRequest == nil
-            ? ProjectFilesGrouping.present(document: renderDocument?.blocks ?? []) : []
     }
 
     var body: some View {
@@ -1088,21 +1088,26 @@ struct RichMarkdownView: View {
                 }
                 .id(progressiveRequest.identity)
             } else if renderDocument != nil {
-                ForEach(Array(documentPresentation.enumerated()), id: \.offset) { _, item in
-                    switch item {
-                    case .block(let block): documentBlockView(for: block)
-                    case .folder(let folder): projectFolderView(folder)
-                    }
+                ForEach(Array((renderDocument?.blocks ?? []).enumerated()), id: \.offset) { _, block in
+                    documentBlockView(for: block)
                 }
             } else {
-                ForEach(Array(presentation.enumerated()), id: \.offset) { _, item in
-                    switch item {
-                    case .block(let block): blockView(for: block)
-                    case .folder(let folder): projectFolderView(folder)
-                    }
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    blockView(for: block)
                 }
             }
         }
+        .webCardHost(webCardInput, onEmbedTap: onEmbedTap)
+    }
+
+    /// The finished reply for the web card renderer (WebCardSlotView.swift).
+    /// Streaming replies keep the native cards until they finish.
+    private var webCardInput: WebCardMessageInput? {
+        guard progressiveRequest?.isStreaming != true,
+              let messageID = progressiveRequest?.identity.messageID ?? renderDocument?.messageId else { return nil }
+        return WebCardMessageInput(messageID: messageID, chatID: progressiveRequest?.identity.chatID ?? parentChatID,
+            markdown: progressiveRequest?.content ?? content, isUserMessage: isUserMessage,
+            embedLookup: embedLookup, allEmbedRecords: allEmbedRecords)
     }
 
     @ViewBuilder
@@ -1155,7 +1160,10 @@ struct RichMarkdownView: View {
         case .table:
             TableBlockView(headers: block.tableHeaders, rows: block.tableRows, isUserMessage: isUserMessage, searchHighlightQuery: searchHighlightQuery)
         case .embedGroup:
-            resolvedEmbedGroup(block.embedReferences.compactMap(resolveEmbed), isLargePreview: block.embedReferences.first?.isLargePreview == true)
+            let records = block.embedReferences.compactMap(resolveEmbed)
+            WebCardBlock(embedIDs: Set(records.map(\.id))) {
+                resolvedEmbedGroup(records, isLargePreview: block.embedReferences.first?.isLargePreview == true)
+            }
         case .resultsView:
             if let descriptor = block.resultsView {
                 resultsView(descriptor)
@@ -1298,7 +1306,9 @@ struct RichMarkdownView: View {
             DemoRichGroupView(kind: kind, onOpenPublicChat: onOpenPublicChat)
 
         case .embedGroup(let references):
-            embedGroupWithPlaceholders(references)
+            WebCardBlock(embedIDs: Set(references.compactMap(resolveEmbed).map(\.id))) {
+                embedGroupWithPlaceholders(references)
+            }
 
         case .resultsView(let descriptor):
             resultsView(descriptor)
@@ -1320,11 +1330,6 @@ struct RichMarkdownView: View {
         case .hiddenProtocol:
             EmptyView()
         }
-    }
-
-    private func projectFolderView(_ folder: ProjectFilesFolder) -> some View {
-        ChatProjectFolderCardView(folder: folder, embedLookup: embedLookup, allEmbedRecords: allEmbedRecords,
-            onEmbedTap: onEmbedTap)
     }
 
     private func resolveEmbed(_ reference: MarkdownEmbedReference) -> EmbedRecord? {

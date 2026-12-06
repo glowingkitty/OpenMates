@@ -26,6 +26,7 @@ enum DevChatCardsFixtureKind: String {
     case testResultPreviews = "test-result-previews"
     case testResultFullscreen = "test-result-fullscreen"
     case projectFilesFolder = "project-files-folder"
+    case webCards = "web-cards"
 
     static let argument = "--dev-chat-cards-fixture"
 
@@ -77,6 +78,7 @@ struct DevChatCardsParityFixture: View {
                 case .testResultPreviews: DevTestResultPreviewsFixture()
                 case .testResultFullscreen: DevTestResultFullscreenFixture()
                 case .projectFilesFolder: DevProjectFilesFolderFixture()
+                case .webCards: DevWebCardsFixture()
                 }
             }
             .padding(.spacing8)
@@ -303,8 +305,8 @@ private struct DevTestResultFullscreenFixture: View {
     }
 }
 
-// Seven Project-file code embeds in one message (one still processing): six
-// become tree rows of the folder card, the processing one stays a live card.
+// Seven Project-file code embeds in one message (one still processing): each
+// shows as the code card web draws for it, never as a separate folder card.
 private struct DevProjectFilesFolderFixture: View {
     @State private var opened: EmbedRecord?
 

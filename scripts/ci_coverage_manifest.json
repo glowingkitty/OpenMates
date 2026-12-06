@@ -1256,7 +1256,8 @@
         "components/application-embed-preview.spec.ts",
         "components/task-embed-preview.spec.ts",
         "components/slides-template-embed.spec.ts",
-        "components/project-timeline.spec.ts"
+        "components/project-timeline.spec.ts",
+        "components/apple-card-renderer.spec.ts"
       ]
     },
     "chat_message_timeline": {

@@ -1,0 +1,1 @@
+function e(){return Promise.reject(Error(`voice detection is native in the Apple app`))}export{e as createVoiceCallDetector};

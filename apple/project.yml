@@ -138,6 +138,12 @@ targets:
         buildPhase: resources
         name: MermaidRuntime
         type: folder
+      # Shared web card renderer (frontend/packages/ui/apple-renderer); built by
+      # scripts/build_apple_card_renderer.py, committed like MermaidRuntime.
+      - path: OpenMates/Resources/WebCardRenderer
+        buildPhase: resources
+        name: WebCardRenderer
+        type: folder
       # Xcode asset catalogs with theme-aware colors and custom icons
       - path: OpenMates/Resources/BrandAssets.xcassets
         buildPhase: resources

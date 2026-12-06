@@ -765,7 +765,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: 809f00eeeafbb8ea0ace4d9d0961cb35fcdb0453a7a11d8228490f52b8cdf6ff
+    fingerprint: 7f442e2e75c662979be3b95dd5533f61bf8b002e2143de6c93006886f3a7bd78
     required_applies_to:
     - cli
     - gui.web
@@ -10547,6 +10547,15 @@ assertions:
     specification_id: feature.chats
     type: behavior
     fingerprint: 22c6903d1c5a1e9c545cfc4cb59490247ca018cbbcb58a44db4b9c8c1525ad61
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  chats.rendering.apple-shared-web-cards:
+    specification: feature.chats@7
+    specification_id: feature.chats
+    type: behavior
+    fingerprint: 45ce3bf7c657083044f0aae251f9cfaf37ce6199e69ec466f95c23ac919b8759
     required_applies_to:
     - cli
     - gui.web

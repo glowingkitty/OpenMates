@@ -1564,6 +1564,10 @@ struct ChatView: View {
             allRecords: displayedEmbedRecords,
             parent: fullscreenPreviousEmbeds.last.map(displayEmbed)
         )
+        // Read-only result fullscreens come from the shared web renderer (WebCardFullscreenView.swift).
+        WebCardFullscreenSwitch(record: displayedSelectedEmbed, allEmbedRecords: displayedEmbedRecords, chatID: chatId,
+            onClose: { closeEmbedFullscreenRoute() },
+            onOpenEmbed: { openChildEmbedFullscreen($0, from: displayedSelectedEmbed) }) {
         EmbedFullscreenContainer(
             embeds: fullscreenEmbeds,
             initialEmbedId: displayedSelectedEmbed.id,
@@ -1593,6 +1597,7 @@ struct ChatView: View {
                 canSendEmbedFollowup && viewModel.embedRecords[embed.id]?.fullscreenFollowupReference != nil
             }
         )
+        }
     }
 
     private var canSendEmbedFollowup: Bool {

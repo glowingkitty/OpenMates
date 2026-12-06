@@ -3218,7 +3218,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 34
+  assertions: 35
   surfaces:
     web:
       status: failing
@@ -3227,9 +3227,9 @@ features:
       assertions:
         passing: 12
         failing: 15
-        not_run: 6
+        not_run: 7
         missing: 2
-        counted: 35
+        counted: 36
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3334,6 +3334,7 @@ features:
       - frontend/apps/web_app/tests/chat-saved-followup-admission.spec.ts
       - frontend/apps/web_app/tests/chat-streaming-render-performance.spec.ts
       - frontend/apps/web_app/tests/components/agent-context-message.spec.ts
+      - frontend/apps/web_app/tests/components/apple-card-renderer.spec.ts
       - frontend/apps/web_app/tests/components/chat-assistant-response-activity.spec.ts
       - frontend/apps/web_app/tests/components/chat-composer-focus.spec.ts
       - frontend/apps/web_app/tests/components/chat-context-menu-preview.spec.ts
@@ -3454,9 +3455,9 @@ features:
       assertions:
         passing: 14
         failing: 4
-        not_run: 0
+        not_run: 1
         missing: 16
-        counted: 34
+        counted: 35
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3511,6 +3512,7 @@ features:
       - apple/OpenMatesUITests/TravelSearchParityUITests.swift
       - apple/OpenMatesUITests/URLMessageEmbedUITests.swift
       - apple/OpenMatesUITests/WeatherForecastLabelUITests.swift
+      - apple/OpenMatesUITests/WebCardRendererParityUITests.swift
       - apple/OpenMatesUITests/WikiFullscreenParityUITests.swift
       - apple/OpenMatesUITests/WorkspaceContinuationLayoutUITests.swift
       - apple/OpenMatesUITests/WorkspaceSwitcherUITests.swift
@@ -3549,8 +3551,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 18
-        counted: 34
+        missing: 19
+        counted: 35
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -17071,8 +17073,8 @@ features:
       assertions:
         passing: 17
         failing: 2
-        not_run: 3
-        missing: 64
+        not_run: 2
+        missing: 65
         counted: 86
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
@@ -17093,7 +17095,7 @@ features:
       - apple/OpenMatesTests/APIClientUploadTransportTests.swift
       - apple/OpenMatesTests/AppDeepLinkRoutingTests.swift
       - apple/OpenMatesTests/ProjectApplicationFolderTests.swift
-      unit_test_files: 16
+      unit_test_files: 15
       platforms:
       - ios
       - ipados
@@ -17841,8 +17843,8 @@ features:
         assertions:
           passing: 3
           failing: 0
-          not_run: 2
-          missing: 9
+          not_run: 1
+          missing: 10
           counted: 14
       cli:
         status: partial
