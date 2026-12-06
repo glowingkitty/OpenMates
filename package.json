@@ -46,6 +46,7 @@
       "@sveltejs/kit": "2.70.4",
       "cookie": "1.1.1",
       "esbuild": "0.28.1",
+      "cross-spawn": "7.1.0",
       "js-yaml": "4.3.2",
       "tmp": "0.2.7",
       "got": "11.8.5",
