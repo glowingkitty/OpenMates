@@ -334,6 +334,7 @@
 		1812801E108C132C878E6390 /* TravelStaysEmbedRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3BD9F46AF7A734A9108DED7 /* TravelStaysEmbedRenderer.swift */; };
 		182316A1FFFE218E3776B49D /* ActiveChatsWidgetNavigationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 501A394BDE1745415B642D81 /* ActiveChatsWidgetNavigationPolicy.swift */; };
 		182BB1A95DF7286E48D07469 /* BackgroundChatNotificationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A398F674A9626D5528A179FE /* BackgroundChatNotificationUITests.swift */; };
+		51320A7227F4F7CDEF51F046 /* PhysicalDeviceRealUseHangUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8CFB3EA68EC70090A61F7AC /* PhysicalDeviceRealUseHangUITests.swift */; };
 		182E7078543BCAE1D62B98DB /* ProjectUploadService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8DB895D9F887486B1F182F1 /* ProjectUploadService.swift */; };
 		187F0C7B30D7BB8F3FFFD9FF /* ChatSidebarDisplayPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4E74225703774E716163A14 /* ChatSidebarDisplayPolicy.swift */; };
 		1884DB8262114F91168B0A08 /* WorkflowPromptComposerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0862BEB931A3FDEBF13A44C0 /* WorkflowPromptComposerView.swift */; };
@@ -2844,6 +2845,7 @@ A157C2E956453B3021E2D935 /* SheetEmbedEditUITests.swift */ = {isa = PBXFileRefer
 		A3721A5E7FA6E02C00B3EFBB /* IconMapping.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconMapping.generated.swift; sourceTree = "<group>"; };
 		A3786042E1B406D24496B563 /* OMSettingsCreditsDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OMSettingsCreditsDisplay.swift; sourceTree = "<group>"; };
 		A398F674A9626D5528A179FE /* BackgroundChatNotificationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundChatNotificationUITests.swift; sourceTree = "<group>"; };
+		D8CFB3EA68EC70090A61F7AC /* PhysicalDeviceRealUseHangUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhysicalDeviceRealUseHangUITests.swift; sourceTree = "<group>"; };
 		3047347D726509D60445E9E3 /* NativePerformanceSignals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePerformanceSignals.swift; sourceTree = "<group>"; };
 		A3B5EBE7BCE8EF800B3E21E3 /* NativeDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDiagnostics.swift; sourceTree = "<group>"; };
 		A3BD9F46AF7A734A9108DED7 /* TravelStaysEmbedRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelStaysEmbedRenderer.swift; sourceTree = "<group>"; };
@@ -3681,6 +3683,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				91CC5244469EF6565CE9F8FB /* AssistantSpeechPlayerParityUITests.swift */,
 				1DF53247879D08720DBCBF11 /* AuthSecurityParityUITests.swift */,
 				A398F674A9626D5528A179FE /* BackgroundChatNotificationUITests.swift */,
+				D8CFB3EA68EC70090A61F7AC /* PhysicalDeviceRealUseHangUITests.swift */,
 				D6661AC4A7A1158761E8C721 /* ChatFlowParityUITests.swift */,
 				70F655DF8D46FDACA2F99319 /* ChatFlowRealAccountUITests.swift */,
 				333422369117ADF484AD455D /* ChatHistoryAudioParityUITests.swift */,
@@ -6894,6 +6897,7 @@ F70F6532D04C668DF63DC0C4 /* DocsEmbedEditor.swift */ = {isa = PBXFileReference; 
 				8482F7E010E253E4A2D0BA60 /* AssistantSpeechPlayerParityUITests.swift in Sources */,
 				A436266CE673136E1BAD98B9 /* AuthSecurityParityUITests.swift in Sources */,
 				182BB1A95DF7286E48D07469 /* BackgroundChatNotificationUITests.swift in Sources */,
+				51320A7227F4F7CDEF51F046 /* PhysicalDeviceRealUseHangUITests.swift in Sources */,
 				ADF69374875B11BE3F0BAD78 /* ChatFlowParityUITests.swift in Sources */,
 				44EDD0EA31443FB91C5E3D7A /* ChatFlowRealAccountUITests.swift in Sources */,
 				86CA82E16A4459A48CBF8E95 /* ChatHistoryAudioParityUITests.swift in Sources */,

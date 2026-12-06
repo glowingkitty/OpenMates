@@ -3502,6 +3502,7 @@ features:
       - apple/OpenMatesUITests/NativeComposerDraftEditUITests.swift
       - apple/OpenMatesUITests/NativeEmbedActionUITests.swift
       - apple/OpenMatesUITests/PCBSchematicActionsUITests.swift
+      - apple/OpenMatesUITests/PhysicalDeviceRealUseHangUITests.swift
       - apple/OpenMatesUITests/ProgressiveMessagePreviewUITests.swift
       - apple/OpenMatesUITests/ProjectReferenceEmbedParityUITests.swift
       - apple/OpenMatesUITests/SettingsMatesParityUITests.swift
