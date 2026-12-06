@@ -278,17 +278,16 @@ when a skill or this file points to it.
 - Ordinary work: inline goal + acceptance criteria. Durable `docs/plans/<slug>/plan.yml`
   only for material architecture/risk or multi-session work (`/create-plan`).
   Product contract changes use Specifications (`/define-specification`).
-- Specifications are the source of truth. Before changing behavior, read the
-  owning Specification and keep it, its examples and the tests in sync with the
-  change. Create and update draft Specifications yourself, with no approval
-  rounds or PDFs before or during the work. When the work is done and deployed,
-  present the final updated Specification once and ask for approval so it can
-  go from draft to approved together with the deployed changes. Exception
-  (owner, 21 Nov): a rule that only writes down what Marco already asked for or
-  decided is approved by the chat itself (`specifications.py approve <bundle>
-  --confirmation owner_decision_on_record --owner-decision "<receipt or quote>"`)
-  and named in its push; ask him only about new decisions he hasn't made yet.
-  Never edit an approved Specification without one of these two approvals.
+- Specifications are the source of truth (owner, 6 Dec). Before changing
+  behavior, read the owning Specification; update it, its examples and the
+  tests in the same commit as the code, always, including design/UI
+  Specifications (each approved UI change is written into its spec). Do it
+  yourself without asking Marco to approve the Specification text: no approval
+  rounds, PDFs or `specifications.py approve` records, also for approved
+  Specifications. His approval is needed only for UI/design changes, on
+  `/dev/preview` (rule above). Deploy validates the bundles, test links and
+  generated artifacts, and `ui_approval_guard.py` refuses an approved UI
+  change without its Specification update.
 - Feature overview: `specifications/features.yml` groups features, sub-features
   and per-surface intent; cells with tests are derived (assertion → test → latest
   CI result in `specifications/test-results.yml`; view and table:

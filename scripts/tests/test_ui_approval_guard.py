@@ -89,6 +89,18 @@ def test_markers():
 
 
 # contract-test: tooling
+def test_approved_ui_change_must_update_its_specification():
+    findings = guard.classify(CARD, SVELTE_OLD, SVELTE_STYLE)
+    approved = f"fix: card\n\nUI-Approved: {RECEIPT}"
+    errors = guard.evaluate(findings, approved, [CARD])
+    assert errors and "Specification" in errors[0]
+    assert guard.evaluate(findings, approved, [CARD, "specifications/features/card/examples.yml"]) == []
+    assert guard.evaluate(findings, approved, [CARD, "specifications/generated/registry.yml"])
+    waived = "fix\n\nUI-Look-Unchanged: renamed the class, same pixels"
+    assert guard.evaluate(findings, waived, [CARD]) == []
+
+
+# contract-test: tooling
 def test_receipts_are_verified_live():
     message = f"t\n\nUI-Approved: {RECEIPT}"
     assert guard.verify_receipts(message, lambda r: (True, "VERIFIED")) == []
@@ -128,8 +140,13 @@ def test_worktree_and_range_checks(tmp_path):
     argv = ["worktree", "--root", str(repo), "--base", base, "--message-file", str(msg), "--no-verify-receipts", CARD]
     assert guard.main(argv) == 1
     msg.write_text(f"fix: card\n\nUI-Approved: {RECEIPT}")
-    assert guard.main(argv) == 0
-    _git(repo, "commit", "-qam", "fix: card", date="2026-12-07T00:00:00Z")
+    assert guard.main(argv) == 1  # approved, but its Specification is not updated
+    spec = "specifications/features/card/specification.yml"
+    (repo / spec).parent.mkdir(parents=True)
+    (repo / spec).write_text("assertions: []\n")
+    assert guard.main([*argv, spec]) == 0
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "fix: card", date="2026-12-07T00:00:00Z")
     assert guard.check_range(repo, base, "HEAD")
     _git(repo, "commit", "-q", "--amend", "-m", f"fix: card\n\nUI-Approved: {RECEIPT}", date="2026-12-07T00:00:00Z")
     assert guard.check_range(repo, base, "HEAD") == []

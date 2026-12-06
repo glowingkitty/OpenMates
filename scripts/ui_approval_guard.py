@@ -48,6 +48,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ACTIVE_FROM = datetime(2026, 12, 6, 0, 0, tzinfo=timezone.utc)
+# Owner rule (6 Dec 2026, 12:12): an approved UI change is written into its Specification in the
+# same commit. Commits from this moment on need a specification.yml/examples.yml change with it.
+SPEC_REQUIRED_FROM = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
 PROPOSALS_DIR = "frontend/packages/ui/src/components/ui-proposals/"
 COMPARE_ROUTE = "/dev/preview/compare/"
 
@@ -163,8 +166,21 @@ def parse_markers(message: str) -> Markers:
     )
 
 
-def evaluate(findings: list[Finding], message: str) -> list[str]:
-    """Errors for a commit message given its findings; empty when it may ship."""
+def is_specification_update(path: str) -> bool:
+    """A Specification bundle file (not generated output) changed in the commit."""
+    return (
+        path.startswith("specifications/")
+        and not path.startswith("specifications/generated/")
+        and path.endswith((".yml", ".yaml"))
+    )
+
+
+def evaluate(findings: list[Finding], message: str, changed_paths: list[str] | None = None) -> list[str]:
+    """Errors for a commit message given its findings; empty when it may ship.
+
+    With `changed_paths`, an approved look change must also update its Specification
+    (owner rule 6 Dec 2026: every approved UI change is written into its spec).
+    """
     if not findings:
         return []
     errors: list[str] = []
@@ -179,6 +195,12 @@ def evaluate(findings: list[Finding], message: str) -> list[str]:
         return errors
     markers = parse_markers(message)
     if markers.receipts:
+        if changed_paths is not None and not any(is_specification_update(p) for p in changed_paths):
+            errors.append(
+                "an approved UI change must be written into its Specification in the same commit "
+                "(specifications/<area>/<name>/specification.yml or examples.yml; no owner approval of "
+                "the Specification text is needed): " + ", ".join(f.path for f in look)
+            )
         return errors
     if markers.waiver and len(markers.waiver) >= MIN_WAIVER_REASON:
         if any(f.kind == "new-component" for f in look):
@@ -224,12 +246,16 @@ def worktree_findings(root: Path, base: str, paths: list[str]) -> list[Finding]:
     return findings
 
 
-def commit_findings(root: Path, commit: str) -> list[Finding]:
+def commit_paths(root: Path, commit: str) -> list[str]:
     rc, out = _git(["diff-tree", "--no-commit-id", "-r", "--name-only", "-m", "--first-parent", commit], root)
     if rc != 0:
         raise RuntimeError(f"cannot list files of {commit}")
+    return sorted(set(out.split()))
+
+
+def commit_findings(root: Path, commit: str) -> list[Finding]:
     findings: list[Finding] = []
-    for path in sorted(set(out.split())):
+    for path in commit_paths(root, commit):
         if not (_is_web_ui(path) or _is_apple_ui(path) or path.endswith(".ts")):
             continue
         findings.extend(classify(path, _show(root, f"{commit}^", path), _show(root, commit, path)))
@@ -247,10 +273,12 @@ def check_range(root: Path, before: str, after: str) -> list[str]:
         if line.startswith("commit "):
             continue
         sha, _, stamp = line.partition(" ")
-        if datetime.fromtimestamp(int(stamp), tz=timezone.utc) < ACTIVE_FROM:
+        committed = datetime.fromtimestamp(int(stamp), tz=timezone.utc)
+        if committed < ACTIVE_FROM:
             continue
         _, message = _git(["log", "-1", "--format=%B", sha], root)
-        for error in evaluate(commit_findings(root, sha), message):
+        paths = commit_paths(root, sha) if committed >= SPEC_REQUIRED_FROM else None
+        for error in evaluate(commit_findings(root, sha), message, paths):
             errors.append(f"{sha[:10]}: {error}")
     return errors
 
@@ -290,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "worktree":
         message = args.message_file.read_text(encoding="utf-8")
         findings = worktree_findings(args.root, args.base, args.paths)
-        errors = evaluate(findings, message)
+        errors = evaluate(findings, message, args.paths)
         if findings and not errors and not args.no_verify_receipts:
             errors = verify_receipts(message, owner_verify)
     else:

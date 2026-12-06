@@ -302,17 +302,16 @@ when a skill or this file points to it.
 - Ordinary work: inline goal + acceptance criteria. Durable `docs/plans/<slug>/plan.yml`
   only for material architecture/risk or multi-session work (`/create-plan`).
   Product contract changes use Specifications (`/define-specification`).
-- Specifications are the source of truth. Before changing behavior, read the
-  owning Specification and keep it, its examples and the tests in sync with the
-  change. Create and update draft Specifications yourself, with no approval
-  rounds or PDFs before or during the work. When the work is done and deployed,
-  present the final updated Specification once and ask for approval so it can
-  go from draft to approved together with the deployed changes. Exception
-  (owner, 21 Nov): a rule that only writes down what Marco already asked for or
-  decided is approved by the chat itself (`specifications.py approve <bundle>
-  --confirmation owner_decision_on_record --owner-decision "<receipt or quote>"`)
-  and named in its push; ask him only about new decisions he hasn't made yet.
-  Never edit an approved Specification without one of these two approvals.
+- Specifications are the source of truth (owner, 6 Dec). Before changing
+  behavior, read the owning Specification; update it, its examples and the
+  tests in the same commit as the code, always, including design/UI
+  Specifications (each approved UI change is written into its spec). Do it
+  yourself without asking Marco to approve the Specification text: no approval
+  rounds, PDFs or `specifications.py approve` records, also for approved
+  Specifications. His approval is needed only for UI/design changes, on
+  `/dev/preview` (rule above). Deploy validates the bundles, test links and
+  generated artifacts, and `ui_approval_guard.py` refuses an approved UI
+  change without its Specification update.
 - Feature overview: `specifications/features.yml` groups features, sub-features
   and per-surface intent; cells with tests are derived (assertion → test → latest
   CI result in `specifications/test-results.yml`; view and table:
@@ -479,7 +478,7 @@ Read this file before editing matching files.
 - `/create-release` — Create a draft GitHub release with proper versioning and release notes — .claude/skills/create-release/SKILL.md
 - `/daily-meeting-and-orchestration` — Apply a pasted daily meeting decisions note (DECISIONS YYYY-MM-DD …) on the dev server — update FOCUS.md, move/complete/create Apple Reminders, create or update OpenMates Tasks, and start the approved work chats. Also explains the briefing pipeline. — .claude/skills/daily-meeting-and-orchestration/SKILL.md
 - `/debug-issue` — Investigate a user-submitted issue with timeline and debug data — .claude/skills/debug-issue/SKILL.md
-- `/define-specification` — Discover, draft, present, approve, and validate a compact permanent OpenMates Specification before feature planning or semantic behavior changes — .claude/skills/define-specification/SKILL.md
+- `/define-specification` — Discover, draft and validate a compact permanent OpenMates Specification, updated in the same commit as the code it describes — .claude/skills/define-specification/SKILL.md
 - `/deploy` — Publish the scoped task diff to dev with repository checks and coordination. — .claude/skills/deploy/SKILL.md
 - `/figma-reference` — Locate and inspect Figma artboards for OpenMates UI work. Use when the user says Figma, design, mockup, artboard, frame, check the workflows UI, or asks to update web or Apple UI from a design reference. — .claude/skills/figma-reference/SKILL.md
 - `/fix-next-test` — Fix one relevant failing test with bounded investigation and isolated CI verification. — .claude/skills/fix-next-test/SKILL.md

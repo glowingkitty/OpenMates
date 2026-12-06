@@ -57,7 +57,10 @@ look. Restoring a look Marco already approved is fine with a waiver (below).
 4. On his approving connector message (receipt in its header):
    `python3 scripts/ui_approval.py trailers --slug <slug> --receipt <receipt>`
    verifies it and prints the deploy flags. Apply the change to the real
-   component, delete the proposal folder, and deploy with those flags:
+   component, write the approved change into its Specification
+   (`specifications/.../specification.yml` or `examples.yml`, no owner approval
+   of that text needed), delete the proposal folder, and deploy it all in one
+   commit with those flags:
    `sessions.py deploy --title ... --message ... --trailer "UI-Approved: <receipt>" --trailer "UI-Approval-Preview: /dev/preview/compare/<slug>"`.
    If he asks for changes, update the proposal and request again.
 
@@ -79,6 +82,12 @@ Ad-hoc comparison of two existing preview paths, without a manifest:
   the helper); `UI-Look-Unchanged: <reason, 20+ chars>` only for a pixel-identical
   refactor or restoring an already approved look. It can never waive a new
   component, and using it for a visible change breaks the owner's rule.
+- **Specification with it (owner, 6 Dec 12:12):** a commit carrying
+  `UI-Approved` must also change a Specification bundle file
+  (`specifications/**.yml`, not `generated/`): each approved UI change is
+  written into its spec in the same commit. The spec text itself needs no owner
+  approval; the deploy refuses an approved UI change without it, and CI checks
+  it for commits from 6 Dec 12:00 UTC on.
 - **Where:** `sessions.py deploy` (preflight, before any expensive gate) refuses
   a missing marker and verifies every `UI-Approved` receipt live with
   `owner_message.py verify` (issued by Marco's connector to this chat). GitHub CI

@@ -22,8 +22,8 @@ argument-hint: "<test path or Plan cluster>"
    concrete, assertion-mapped examples for each added or changed requirement.
    Use natural-language scenarios or actual code/commands with expected results;
    do not paste internal fixture dictionaries into the human approval examples.
-   Present the complete compact Specification, and
-   wait for approval before mapping the test or changing implementation behavior.
+   Ship the Specification in the same commit as the mapped test; no owner
+   approval of the Specification text is needed (owner rule, 6 Dec 2026).
 6. Update the existing Plan with Specification references and evidence locations;
    do not replace its discovery, tasks, attempts, handoff, or evidence ledger.
 7. Run `python3 scripts/specifications.py generate` and

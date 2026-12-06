@@ -12649,7 +12649,7 @@ def _validate_ui_approval_guard(session: dict, files: list[str], message: str) -
     metadata = session.get("worktree") if isinstance(session.get("worktree"), dict) else {}
     base = str(metadata.get("base_commit") or "HEAD")
     findings = ui_approval_guard.worktree_findings(_session_checkout_root(session), base, files)
-    errors = ui_approval_guard.evaluate(findings, message)
+    errors = ui_approval_guard.evaluate(findings, message, files)
     if findings and not errors:
         errors = ui_approval_guard.verify_receipts(message, ui_approval_guard.owner_verify)
         waiver = ui_approval_guard.parse_markers(message).waiver
