@@ -63,7 +63,7 @@
 
   function pendingForFocus(item: Record<string, unknown>) {
     const pending = $pendingFocusActivationStore[String(item.id)];
-    return pending?.chatId === chatId && pending.focusId === item.focus_id ? pending : undefined;
+    return pending && pending.chatId === chatId && pending.focusId === item.focus_id ? pending : undefined;
   }
   function focusPending(item: Record<string, unknown>): boolean {
     const pending = pendingForFocus(item);

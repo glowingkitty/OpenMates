@@ -164,7 +164,7 @@ export const variants = {
   /** For owner review: a finished Project coding reply; the collapsed row keeps the one Project focus by name
    * (before the change it read "Activated 1 focus"). */
   projectCodingReply: { document: doc(skill('code'), { ...projectFocus, focus_mode_name: 'Workout log' }),
-    appIds: ['code'], loadedMemories: [flowchartMemory] },
+    appIds: ['code'], loadedMemories: [flowchartMemory], chatId: 'demo-activity-completed-parent' },
   liveProjectFocus: { document: doc(projectFocus), appIds: [], chatId: liveChatId, active: true },
   liveSubChats: { document: doc(liveBatch), appIds: [], chatId: liveChatId, active: true },
   liveFocusAndSubChats: { document: doc(liveFocus, liveBatch), appIds: [], chatId: liveChatId, active: true },
