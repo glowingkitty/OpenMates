@@ -99,6 +99,13 @@ final class RealisticChatOpenBenchUITests: XCTestCase {
             table.append("scroll \(scroll.raw)")
             XCTAssertEqual(scroll.over100, 0, "scroll frames over \(frameStallMilliseconds) ms: \(scroll.raw)")
         }
+        // App start (process start to first window) and peak app memory, for the
+        // before/after comparison; reported, not gated.
+        for key in ["start", "mem"] {
+            if let value = summary.split(separator: " ").first(where: { $0.hasPrefix("\(key)=") }) {
+                table.append(String(value))
+            }
+        }
         let result = XCTAttachment(string: table.joined(separator: "\n"))
         result.name = "realistic-chat-open-table-\(webCards ? "web" : "native")"
         result.lifetime = .keepAlways
