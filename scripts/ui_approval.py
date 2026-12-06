@@ -58,7 +58,9 @@ def proposal_on_dev(slug: str, root: Path = ROOT) -> bool:
 def request_command(args: argparse.Namespace) -> list[str]:
     """The agent_question.py ask call for one approval request."""
     url = compare_url(args.slug)
-    question = f"Approve this UI proposal? {args.summary.strip()}"
+    # agent_question needs one question that ends in a question mark.
+    summary = args.summary.strip().rstrip("?.! ")
+    question = f"Approve this UI change: {summary}?"
     details = (
         f"Before/after with realistic data: {url}\n"
         "Reply through the connector with approve, or with what to change. "

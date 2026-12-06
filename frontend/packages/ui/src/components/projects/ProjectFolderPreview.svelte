@@ -7,6 +7,9 @@
 <script lang="ts">
   import UnifiedEmbedPreview from '../embeds/UnifiedEmbedPreview.svelte';
 
+  /** Entries listed before "+ N more" (owner, 6 Dec: 5 rows fill the tile's height). */
+  const VISIBLE_ROWS = 5;
+
   export interface ProjectFolderPreviewEntry {
     kind: 'file' | 'folder';
     name: string;
@@ -39,13 +42,13 @@
 >
   {#snippet details()}
     <span class="folder-card-contents">
-      {#each entries.slice(0, 3) as entry (`${entry.kind}:${entry.name}`)}
+      {#each entries.slice(0, VISIBLE_ROWS) as entry (`${entry.kind}:${entry.name}`)}
         <span class="folder-child-row" data-testid="project-folder-child"><span class:child-folder={entry.kind === 'folder'} class="folder-child-icon" aria-hidden="true"></span><span>{entry.name}</span><small>{entry.detail ?? ''}</small></span>
       {:else}
         <span class="folder-empty-row">Empty folder</span>
       {/each}
-      {#if entries.length > 3}
-        <span class="folder-more-row">+ {entries.length - 3} more files &amp; folders</span>
+      {#if entries.length > VISIBLE_ROWS}
+        <span class="folder-more-row">+ {entries.length - VISIBLE_ROWS} more files &amp; folders</span>
       {/if}
     </span>
   {/snippet}

@@ -177884,12 +177884,12 @@ assertions:
     - &id22466
       path: frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
       line: 42
-      name: the workspace folder tile is the shared folder preview, unchanged
+      name: the workspace folder tile lists up to 5 entries
       surface: gui.web
     - &id22467
       path: frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
       line: 50
-      name: 'owner review: folder tile with 5 entries instead of 3 (compare page)'
+      name: 'folder tile with more than 5 entries shows 5 and the '
       surface: gui.web
     tests:
     - *id22453

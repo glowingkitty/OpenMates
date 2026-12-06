@@ -39,44 +39,25 @@ for (const item of pages) {
 }
 
 // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
-test('the workspace folder tile is the shared folder preview, unchanged', async ({ page }) => {
+test('the workspace folder tile lists up to 5 entries', async ({ page }) => {
   await page.goto(`${WARMUP_ROUTE}?chrome=0&theme=light&width=1280`);
   await waitForComponentPreview(page);
-  await expect(page.getByTestId('project-folder-child')).toHaveCount(3);
-  await expect(page.getByText('+ 1 more files & folders')).toBeVisible();
+  await expect(page.getByTestId('project-folder-child')).toHaveCount(4);
+  await expect(page.getByText(/more files & folders/)).toHaveCount(0);
 });
 
 // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
-test('owner review: folder tile with 5 entries instead of 3 (compare page)', async ({ page }, info) => {
-  test.setTimeout(120_000);
+test('folder tile with more than 5 entries shows 5 and the "+ N more" line inside the card', async ({ page }, info) => {
   await page.setViewportSize({ width: 1400, height: 700 });
-  // The compare page frames exactly these two side pages. CI serves them from the Vite dev server,
-  // whose SSR answers one of two simultaneous iframe loads with a 500 (the deployed build serves
-  // both), so each side is checked and screenshotted on its own page, then the compare page's frames.
-  const sides = {
-    before: '/dev/preview/projects/ProjectFolderPreview?chrome=0&theme=light&width=600&variant=chatReplyProposal',
-    after: '/dev/preview/ui-proposals/project-folder-five-rows/After?chrome=0&theme=light&width=600&variant=chatReplyProposal',
-  };
-  await page.goto(sides.before);
-  await waitForComponentPreview(page);
-  await expect(page.getByTestId('project-folder-child')).toHaveCount(3);
-  await expect(page.getByText('+ 4 more files & folders')).toBeVisible();
-  await info.attach('folder-five-rows-before', { body: await page.getByTestId('embed-preview').screenshot(), contentType: 'image/png' });
-  await page.goto(sides.after);
+  await page.goto('/dev/preview/projects/ProjectFolderPreview?chrome=0&theme=light&width=600&variant=chatReplyProposal');
   await waitForComponentPreview(page);
   await expect(page.getByTestId('project-folder-child')).toHaveCount(5);
   await expect(page.getByText('+ 2 more files & folders')).toBeVisible();
-  // The fifth row and the "+ N more" line stay inside the card.
   const inside = await page.getByTestId('embed-preview').evaluate((card) => {
     const box = card.getBoundingClientRect();
     const more = card.querySelector('.folder-more-row')?.getBoundingClientRect();
     return !!more && more.bottom <= box.bottom;
   });
   expect(inside).toBe(true);
-  await info.attach('folder-five-rows-after', { body: await page.getByTestId('embed-preview').screenshot(), contentType: 'image/png' });
-  const response = await page.goto('/dev/preview/compare/project-folder-five-rows');
-  expect(response?.status(), 'compare page loads').toBeLessThan(400);
-  await expect(page.getByTestId('ui-compare-title')).toHaveText('Projects folder tile: 5 entries instead of 3');
-  await expect(page.locator('[data-testid="ui-compare-before"] iframe')).toHaveAttribute('src', sides.before);
-  await expect(page.locator('[data-testid="ui-compare-after"] iframe')).toHaveAttribute('src', sides.after);
+  await info.attach('folder-five-rows', { body: await page.getByTestId('embed-preview').screenshot(), contentType: 'image/png' });
 });
