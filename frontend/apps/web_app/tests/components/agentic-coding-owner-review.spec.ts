@@ -49,7 +49,17 @@ test('the workspace folder tile is the shared folder preview, unchanged', async 
 // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
 test('owner review: folder tile with 5 entries instead of 3 (compare page)', async ({ page }, info) => {
   await page.setViewportSize({ width: 1400, height: 700 });
-  await page.goto('/dev/preview/compare/project-folder-five-rows');
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(`pageerror: ${error.stack ?? error.message}`));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
+  const response = await page.goto('/dev/preview/compare/project-folder-five-rows');
+  if (!response || response.status() >= 400 || errors.length) {
+    await info.attach('compare-page-diagnostics', {
+      body: `status ${response?.status()}\n${errors.join('\n')}\n${(await response?.text())?.slice(0, 4000) ?? ''}`,
+      contentType: 'text/plain',
+    });
+  }
+  expect(response?.status(), 'compare page loads').toBeLessThan(400);
   const before = page.frameLocator('[data-testid="ui-compare-before"] iframe');
   const after = page.frameLocator('[data-testid="ui-compare-after"] iframe');
   for (const frame of [before, after]) {
