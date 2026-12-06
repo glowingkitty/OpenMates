@@ -93,7 +93,7 @@ units:
     generation (login runs before a principal exists), so the router never hands it a principal and unbind does
     not close it.'
   typescript_fallback: none declared (1 file)
-  unit_tests: [auth.test.ts, authSharedUnit.test.ts, flowPush.test.ts, webAuthFlow.test.ts]
+  unit_tests: [auth.test.ts, authSharedUnit.test.ts, flowPush.test.ts, pairApproverOps.test.ts, webAuthFlow.test.ts]
   e2e_specs: [web-rust-core-auth.spec.ts]
   vectors: []
   open_gaps: []

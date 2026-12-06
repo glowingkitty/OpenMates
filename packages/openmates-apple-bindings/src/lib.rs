@@ -101,7 +101,8 @@ pub use chat_crypto::{
 pub use error::CoreError;
 pub use pairing::{
     ClientLoginFinishRecord, ClientLoginStartRecord, ClientRegistrationStartRecord,
-    OpaqueIdentifiersRecord, PasswordV2KeysRecord, ServerLoginStartRecord,
+    OpaqueIdentifiersRecord, PairApprover, PairApproverBundleRecord, PairApproverSealRecord,
+    PairContextFieldsRecord, PasswordV2KeysRecord, ServerLoginStartRecord,
     create_server_registration_response, create_server_setup, derive_password_v2,
     finish_client_login, finish_client_registration, finish_server_login, start_client_login,
     start_client_registration, start_server_login,

@@ -219,11 +219,6 @@ enum PairLoginRuntime {
         }
     }
 
-    static func generatePairPIN() throws -> String {
-        let alphabet = Array("ABCDEFGHJKLMNPQRTUVWXY3468")
-        return try SecureRandom.string(length: 6, alphabet: alphabet)
-    }
-
     private static func serverDiagnostics(_ profile: ServerProfile) -> String {
         "serverKind=\(profile.diagnosticsKind)"
     }

@@ -28,6 +28,8 @@ export interface PasswordLoginInput {
 
 export type RecoveryLoginInput = Omit<PasswordLoginInput, 'codeType'>;
 
+import type { PairApproverCall } from './pairApproverOps';
+
 export type AuthCall =
 	| { op: 'password_login'; input: PasswordLoginInput; password: string; tfa: string | null }
 	| { op: 'recovery_login'; input: RecoveryLoginInput; recoveryKey: string }
@@ -38,7 +40,8 @@ export type AuthCall =
 	| { op: 'logout_may_delete_cookies'; captured: number; current: number }
 	| { op: 'logout_frame'; tabId: string }
 	| { op: 'accept_logout_frame'; frame: string; ownTabId: string }
-	| { op: 'flow'; name: string; args: string };
+	| { op: 'flow'; name: string; args: string }
+	| ({ op: 'pair_approver' } & PairApproverCall);
 
 /** page → worker */
 export type AuthToWorker =

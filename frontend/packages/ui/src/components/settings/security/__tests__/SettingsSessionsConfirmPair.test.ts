@@ -45,10 +45,8 @@ vi.mock("../../../../services/cryptoService", () => ({
   getEmailDecryptedWithMasterKey: vi.fn(),
   uint8ArrayToBase64: vi.fn(),
 }));
-vi.mock("@repo/pairing-crypto", () => ({
-  createPairContext: JSON.stringify,
-  createPairApprover: mocks.createApprover,
-  generateGrantSecret: vi.fn(),
+vi.mock("../../../../services/rustCore/authOperation", () => ({
+  openRustPairApprover: mocks.createApprover,
 }));
 
 function deferred<T>() {
@@ -73,10 +71,11 @@ function pair(token: string): PairInfo {
 function approver(pin: string) {
   return {
     pin,
+    protocolVersion: 2 as const,
     abort: vi.fn(),
     receiveRequest: vi.fn(async () => "synthetic-response"),
     verifyFinish: vi.fn(async () => {}),
-    encryptBundle: vi.fn(),
+    seal: vi.fn(),
   };
 }
 async function flush() {

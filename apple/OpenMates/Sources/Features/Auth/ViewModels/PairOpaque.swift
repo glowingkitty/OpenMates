@@ -19,48 +19,8 @@ enum PairOpaqueError: Error {
 /// their UI already handle; the core error is never shown or logged with values.
 /// All calls are synchronous and CPU-bound; call them off the main actor.
 enum PairOpaque {
-    static func serverSetup() -> String {
-        createServerSetup()
-    }
-
-    static func clientRegistrationStart(pin: String) throws -> ClientRegistrationStartRecord {
-        try mapped { try startClientRegistration(password: pin) }
-    }
-
-    static func serverRegistrationResponse(
-        serverSetup: String, userIdentifier: String, registrationRequest: String
-    ) throws -> String {
-        try mapped {
-            try createServerRegistrationResponse(
-                serverSetup: serverSetup, userIdentifier: userIdentifier,
-                registrationRequest: registrationRequest)
-        }
-    }
-
-    static func clientRegistrationFinish(
-        pin: String, state: String, registrationResponse: String, identifiers: OpaqueIdentifiersRecord
-    ) throws -> String {
-        try mapped {
-            try finishClientRegistration(
-                password: pin, clientRegistrationState: state,
-                registrationResponse: registrationResponse, identifiers: identifiers)
-        }
-    }
-
     static func clientLoginStart(pin: String) throws -> ClientLoginStartRecord {
         try mapped { try startClientLogin(password: pin) }
-    }
-
-    static func serverLoginStart(
-        serverSetup: String, registrationRecord: String, startLoginRequest: String,
-        userIdentifier: String, identifiers: OpaqueIdentifiersRecord
-    ) throws -> ServerLoginStartRecord {
-        try mapped {
-            try startServerLogin(
-                serverSetup: serverSetup, registrationRecord: registrationRecord,
-                startLoginRequest: startLoginRequest, userIdentifier: userIdentifier,
-                identifiers: identifiers)
-        }
     }
 
     static func clientLoginFinish(
@@ -70,17 +30,6 @@ enum PairOpaque {
             try finishClientLogin(
                 password: pin, clientLoginState: state,
                 loginResponse: loginResponse, identifiers: identifiers)
-        }
-    }
-
-    /// Returns the 64-byte session key (base64url), equal to the client's.
-    static func serverLoginFinish(
-        state: String, finishLoginRequest: String, identifiers: OpaqueIdentifiersRecord
-    ) throws -> String {
-        try mapped {
-            try finishServerLogin(
-                serverLoginState: state, finishLoginRequest: finishLoginRequest,
-                identifiers: identifiers)
         }
     }
 
@@ -212,12 +161,6 @@ enum PairV2Crypto {
             info: Data("openmates-pair-v2/bundle".utf8),
             outputByteCount: 32
         )
-    }
-
-    static func seal(_ plaintext: Data, sessionKey: String, context: PairV2Context) throws -> (ciphertext: String, iv: String) {
-        let nonce = AES.GCM.Nonce()
-        let sealed = try AES.GCM.seal(plaintext, using: key(sessionKey: sessionKey, context: context), nonce: nonce, authenticating: context.bytes)
-        return (encode(Data(sealed.ciphertext + sealed.tag)), encode(Data(nonce)))
     }
 
     static func open(ciphertext: String, iv: String, sessionKey: String, context: PairV2Context) throws -> Data {

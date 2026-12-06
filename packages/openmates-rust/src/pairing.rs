@@ -6,12 +6,16 @@
 //! v3 (`v3` module) adds an X-Wing hybrid on top: the approver picks the version.
 //! Until the cut-over on 2027-03-31 a receiver accepts v2 when the approver chose
 //! v2 (old web/Apple approvers); it never accepts a v2 bundle once v3 was negotiated.
+mod approver;
+mod approver_session;
 mod opaque_roles;
 mod v3;
 use crate::{
     crypto::{self, Key},
     error::{Error, Result},
 };
+pub use approver::{ApproverPairing, ApproverSeal};
+pub use approver_session::{ApproverBundleInput, ApproverSession, ApproverSessionSeal};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use opaque_ke::argon2::{self, Algorithm, Argon2, Params, Version};
 use opaque_ke::hybrid_array::{Array, ArraySize};
@@ -342,6 +346,10 @@ impl Drop for PairReceiver {
     }
 }
 
+#[cfg(test)]
+mod approver_session_tests;
+#[cfg(test)]
+mod approver_tests;
 #[cfg(test)]
 mod opaque_roles_tests;
 #[cfg(test)]

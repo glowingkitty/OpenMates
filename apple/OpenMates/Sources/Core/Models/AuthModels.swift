@@ -130,6 +130,8 @@ struct PairV2InfoResponse: Decodable {
     let city: String?
     let createdAt: Int
     let expiresAt: Int
+    let receiverPqPublicKey: String?
+    let receiverPqKeyId: String?
 }
 
 struct PairV2ApproveRequest: Encodable {
@@ -146,6 +148,8 @@ struct PairV2ApproveResponse: Decodable {
     let authorizerUserId: String
     let autoLogoutMinutes: Int?
     let expiresAt: Int
+    let receiverPqPublicKey: String?
+    let receiverPqKeyId: String?
 }
 
 struct PairV2ReceiverPoll: Decodable {
@@ -171,12 +175,14 @@ struct PairV2AuthorizerPoll: Decodable {
 struct PairV2MessageRequest: Encodable {
     let stage: String
     let message: String
+    var protocolVersion: Int? = nil
 }
 
 struct PairV2BundleRequest: Encodable {
     let encryptedBundle: String
     let iv: String
     let grantHash: String
+    var pqCt: String? = nil
 }
 
 struct PairV2CompleteRequest: Encodable {

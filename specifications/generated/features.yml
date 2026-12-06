@@ -1486,9 +1486,9 @@ features:
       intent: implemented
       assertions:
         passing: 2
-        failing: 2
+        failing: 3
         not_run: 17
-        missing: 6
+        missing: 5
         counted: 27
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,

@@ -409,17 +409,25 @@ on web, CLI and Apple are still open (below).
   the OPAQUE login; a v2 bundle, a forged version or a changed ciphertext
   under v3 fails closed; the seed is zeroized after use. Older approvers and
   servers still pair as v2 until 2027-03-31 (the receiver retries initiate
-  without the offer when a server refuses it). The core exposes the approver
-  API (`seal_pair_bundle_v3`, `create_pair_context_v3`,
-  `OpaqueIdentifiers::pairing_v3`), but the web and Apple approvers still
-  choose v2 until they call it, so real pairings stay v2 for now.
+  without the offer when a server refuses it).
+- **Approvers on v3 (step 3).** The web (wasm in the auth Worker) and
+  Apple (UniFFI) approvers now run the whole approving side in the core
+  (`ApproverSession`: PIN, OPAQUE server role, context, bundle sealing and
+  the grant secret, which never reaches the page or Swift). They choose v3
+  whenever the receiver offered a valid key and refuse a malformed one; the
+  Swift bundle sealing is deleted. Proven end to end in isolated CI: the
+  native Rust CLI pairs through the web approver with an X-Wing ciphertext
+  on the authorize request; the npm CLI (v2 receiver) and the web receiver
+  still pair. Residual risk until the 2027-03-31 cut-over: a malicious relay
+  can strip the offered key so both sides pair as v2 (classical security,
+  as before).
 - **Python SDK (step 2).** Reads OMDM2 with the same preference rules as the
   core (v2 first; a failing v2 with the key present is an error), recovers the
   X-Wing identity from the account record, and sends `pq-envelopes-v2`.
   Requires `cryptography>=47` (first release with ML-KEM).
 
-Still open (tracked in the Task): web and Apple approvers on pairing v3
-through the core; the web (wasm) v2 reader; isolated E2E for cross-device
+Still open (tracked in the Task): web and Apple receivers through the
+core; the web (wasm) v2 reader; isolated E2E for cross-device
 pairing and for rotation with old and new clients; before/after numbers on
 web, CLI and Apple; the production backup switch; the independent security
 review; the P2 items.

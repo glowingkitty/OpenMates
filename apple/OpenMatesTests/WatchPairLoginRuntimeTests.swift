@@ -420,7 +420,11 @@ final class WatchPairLoginRuntimeTests: XCTestCase {
         XCTAssertThrowsError(try PairV2Crypto.decode("AB"))
         let sessionKey = PairV2Crypto.encode(Data((0..<64).map(UInt8.init)))
         let plaintext = Data(#"{"protocol_version":2,"user_id":"test-user"}"#.utf8)
-        let sealed = try PairV2Crypto.seal(plaintext, sessionKey: sessionKey, context: context)
+        // Sealing lives in the Rust core (PairApprover); the receiver opens the fixed fixture below.
+        let sealed = (
+            ciphertext: "0o_xVxo6DVOCSns-o9es-LmKyGPYrNnI8412JjkQsGSUOgKX0YEYJslzyidYhQAYMFUxEfY6DQR41Eby",
+            iv: "AAECAwQFBgcICQoL"
+        )
         XCTAssertEqual(try PairV2Crypto.open(
             ciphertext: sealed.ciphertext, iv: sealed.iv,
             sessionKey: sessionKey, context: context
@@ -452,6 +456,22 @@ final class WatchPairLoginRuntimeTests: XCTestCase {
             ciphertext: PairV2Crypto.encode(tampered), iv: sealed.iv,
             sessionKey: sessionKey, context: context
         ))
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session
+    func testApproverNegotiatesV2WithoutOfferedKeyAndRefusesMalformedKey() throws {
+        let fields = PairContextFieldsRecord(
+            token: "ABC123", sessionId: "test-session",
+            receiverTokenHash: String(repeating: "a", count: 64),
+            authorizerUserId: "test-user", autoLogoutMinutes: 30)
+        let approver = try PairApprover(fields: fields, receiverPqPublicKey: nil)
+        XCTAssertEqual(approver.protocolVersion(), 2)
+        XCTAssertEqual(try approver.pin().count, 6)
+        // A wrong-order seal is refused by the core and closes the attempt.
+        XCTAssertThrowsError(try approver.seal(bundle: PairApproverBundleRecord(
+            masterKeyExported: "bWFzdGVy", userEmailSalt: "salt", hashedEmail: "hash",
+            userId: "test-user", encryptedEmailWithMasterKey: "envelope")))
+        XCTAssertThrowsError(try PairApprover(fields: fields, receiverPqPublicKey: "AAAA"))
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session

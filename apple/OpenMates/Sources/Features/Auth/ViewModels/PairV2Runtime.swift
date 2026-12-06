@@ -473,32 +473,30 @@ enum PairV2Runtime {
               approved.expiresAt == info.expiresAt else {
             throw PairOpaqueError.invalidExchange
         }
-        let context = try PairV2Context(
-            token: token, sessionID: info.sessionId,
-            receiverTokenHash: info.receiverTokenHash,
-            authorizerUserID: currentUser.id,
-            autoLogoutMinutes: autoLogoutMinutes
-        )
-        let pin = try PairLoginRuntime.generatePairPIN()
-        let setup = PairOpaque.serverSetup()
-        let registration = try PairOpaque.clientRegistrationStart(pin: pin)
-        let registrationResponse = try PairOpaque.serverRegistrationResponse(
-            serverSetup: setup, userIdentifier: context.userIdentifier,
-            registrationRequest: registration.registrationRequest
-        )
-        let record = try PairOpaque.clientRegistrationFinish(
-            pin: pin, state: registration.clientRegistrationState,
-            registrationResponse: registrationResponse, identifiers: context.identifiers
-        )
+        // The relay offers a receiver X-Wing key only for a v3-capable receiver; the
+        // core picks v3 for a valid key, v2 without one, and fails on a malformed key.
+        guard info.receiverPqPublicKey == approved.receiverPqPublicKey else {
+            throw PairOpaqueError.invalidExchange
+        }
+        let approver = try mapped {
+            try PairApprover(
+                fields: PairContextFieldsRecord(
+                    token: token, sessionId: info.sessionId,
+                    receiverTokenHash: info.receiverTokenHash,
+                    authorizerUserId: currentUser.id,
+                    autoLogoutMinutes: autoLogoutMinutes.map { UInt32($0) }),
+                receiverPqPublicKey: approved.receiverPqPublicKey)
+        }
+        let pin = try mapped { try approver.pin() }
         try Task.checkCancellation()
         let relayTask = Task {
             do {
                 try await serveAuthorizer(
-                    token: token, context: context,
-                    setup: setup, record: record,
+                    token: token, approver: approver,
                     user: currentUser, serverProfile: serverProfile
                 )
             } catch {
+                approver.abort()
                 NativeDiagnostics.error("phase=authorizer.failed errorType=\(type(of: error))", category: "pair_login")
                 let _: Data? = try? await APIClient.shared.request(
                     .delete, path: "\(prefix)/\(token)", serverProfile: serverProfile
@@ -508,31 +506,29 @@ enum PairV2Runtime {
         return PairV2Authorization(pin: pin, expiresAt: approved.expiresAt, relayTask: relayTask)
     }
 
+    private static func mapped<T>(_ body: () throws -> T) throws -> T {
+        do { return try body() } catch is CoreError { throw PairOpaqueError.invalidExchange }
+    }
+
     private static func serveAuthorizer(
-        token: String, context: PairV2Context, setup: String, record: String,
+        token: String, approver: PairApprover,
         user: UserProfile, serverProfile: ServerProfile
     ) async throws {
         let request = try await waitForAuthorizer(token: token, status: "request", serverProfile: serverProfile)
         guard let rawClientMessage = request.receiverRequest else { throw PairOpaqueError.invalidExchange }
         let clientMessage = try opaqueMessage(rawClientMessage)
-        let start = try PairOpaque.serverLoginStart(
-            serverSetup: setup, registrationRecord: record,
-            startLoginRequest: clientMessage,
-            userIdentifier: context.userIdentifier,
-            identifiers: context.identifiers
-        )
+        let loginResponse = try mapped { try approver.receiveRequest(ke1: clientMessage) }
         try Task.checkCancellation()
         let _: Data = try await APIClient.shared.request(
             .post, path: "\(prefix)/authorizer/\(token)/message", serverProfile: serverProfile,
-            body: PairV2MessageRequest(stage: "response", message: start.loginResponse)
+            body: PairV2MessageRequest(
+                stage: "response", message: loginResponse,
+                protocolVersion: Int(approver.protocolVersion()))
         )
         let finish = try await waitForAuthorizer(token: token, status: "finish", serverProfile: serverProfile)
         guard let rawFinalMessage = finish.receiverFinish else { throw PairOpaqueError.invalidExchange }
         let finalMessage = try opaqueMessage(rawFinalMessage)
-        let sessionKey = try PairOpaque.serverLoginFinish(
-            state: start.serverLoginState, finishLoginRequest: finalMessage,
-            identifiers: context.identifiers
-        )
+        try mapped { try approver.verifyFinish(ke3: finalMessage) }
         try Task.checkCancellation()
         guard let masterKey = try await CryptoManager.shared.loadMasterKey(for: user.id) else {
             throw AuthError.missingAuthData
@@ -567,28 +563,21 @@ enum PairV2Runtime {
               user.email == nil || user.email == decryptedEmail else {
             throw PairOpaqueError.invalidExchange
         }
-        let grantData = try SecureRandom.data(count: 32)
-        let grantSecret = PairV2Crypto.encode(grantData)
-        let grantHash = PairV2Crypto.hash(grantData)
         let masterKeyExported = masterKey.withUnsafeBytes { Data($0).base64EncodedString() }
-        let bundle = try JSONSerialization.data(withJSONObject: [
-            "protocol_version": 2,
-            "master_key_exported": masterKeyExported,
-            "grant_secret": grantSecret,
-            "user_email_salt": account.userEmailSalt,
-            "hashed_email": account.hashedEmail,
-            "user_id": user.id,
-            "account_context": ["encrypted_email_with_master_key": encryptedEmail]
-        ])
-        let encrypted = try PairV2Crypto.seal(
-            bundle, sessionKey: sessionKey, context: context
-        )
+        let sealed = try mapped {
+            try approver.seal(bundle: PairApproverBundleRecord(
+                masterKeyExported: masterKeyExported,
+                userEmailSalt: account.userEmailSalt,
+                hashedEmail: account.hashedEmail,
+                userId: user.id,
+                encryptedEmailWithMasterKey: encryptedEmail))
+        }
         try Task.checkCancellation()
         let _: Data = try await APIClient.shared.request(
             .post, path: "\(prefix)/authorize/\(token)", serverProfile: serverProfile,
             body: PairV2BundleRequest(
-                encryptedBundle: encrypted.ciphertext, iv: encrypted.iv, grantHash: grantHash
-            )
+                encryptedBundle: sealed.encryptedBundle, iv: sealed.iv,
+                grantHash: sealed.grantHash, pqCt: sealed.pqCt)
         )
     }
 
