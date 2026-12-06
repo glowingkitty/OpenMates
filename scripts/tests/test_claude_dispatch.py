@@ -299,7 +299,8 @@ def test_launched_chat_gets_user_bin_folders_first_on_path(tmp_path, monkeypatch
     chat = calls[-1][calls[-1].index("--") + 1:]
     assert chat[0] == "/usr/bin/env"
     assert chat[1] == f"PATH={tmp_path}/.npm-global/bin:{tmp_path}/.local/bin:/usr/bin:/bin"
-    assert chat[2] == "CLAUDE_CHAT_TITLE=title" and chat[3] == dispatch.CLAUDE_BIN
+    assert chat[2] == "CLAUDE_CHAT_TITLE=title"
+    assert chat[3] == "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1" and chat[4] == dispatch.CLAUDE_BIN
 
 
 # contract-test: supporting surface=gui.web assertions=issue-reporting.automation.admin-dev-claude-chat

@@ -190,7 +190,12 @@ def _chat_command(*claude_args: str, usage_chat_id: str = "") -> list[str]:
     inherited = [part for part in os.environ.get("PATH", os.defpath).split(os.pathsep)
                  if part and part not in user_bins]
     path = os.pathsep.join([*user_bins, *inherited])
-    return ["/usr/bin/env", f"PATH={path}", CLAUDE_BIN, *claude_args]
+    # Owner rule (6 Dec): runs stopped for low memory never need his go. Claude Code's low-memory
+    # reaper stops idle chats' background commands (deploy, CI and Mac-queue waiters), which frees
+    # little; the host is protected by OOMPolicy=continue on chat scopes, the OOM victim preference
+    # for build tools and heavy work in E2B instead.
+    return ["/usr/bin/env", f"PATH={path}", "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1",
+            CLAUDE_BIN, *claude_args]
 
 
 def _session_state(listing: str, name: str) -> str:

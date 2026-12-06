@@ -571,7 +571,7 @@ assertions:
       surface: cli
     - &id060
       path: scripts/tests/test_claude_dispatch.py
-      line: 628
+      line: 629
       name: test_ai_test_user_run_starts_chats_directly_and_marco_approved_ones_skip_the_cap
       surface: cli
     tests:
@@ -143953,42 +143953,42 @@ assertions:
       surface: tooling
     - &id18206
       path: scripts/tests/test_claude_dispatch.py
-      line: 306
+      line: 307
       name: test_launch_recreates_missing_or_exited_session_with_bridge
       surface: gui.web
     - &id18207
       path: scripts/tests/test_claude_dispatch.py
-      line: 323
+      line: 324
       name: test_full_chat_cap_queues_the_chat_instead_of_dropping_it
       surface: tooling
     - &id18208
       path: scripts/tests/test_claude_dispatch.py
-      line: 336
+      line: 337
       name: test_queued_chats_start_oldest_first_once_a_slot_frees
       surface: tooling
     - &id18209
       path: scripts/tests/test_claude_dispatch.py
-      line: 356
+      line: 357
       name: test_issue_request_is_queued_not_failed_when_the_cap_is_full
       surface: tooling
     - &id18210
       path: scripts/tests/test_claude_dispatch.py
-      line: 368
+      line: 369
       name: test_admission_check_errors_fail_loudly
       surface: tooling
     - &id18211
       path: scripts/tests/test_claude_dispatch.py
-      line: 384
+      line: 385
       name: test_new_zellij_server_starts_in_its_own_systemd_scope
       surface: tooling
     - &id18212
       path: scripts/tests/test_claude_dispatch.py
-      line: 408
+      line: 409
       name: test_chat_layout_has_one_terminal_pane_and_no_plugins
       surface: tooling
     - &id18213
       path: scripts/tests/test_claude_dispatch.py
-      line: 416
+      line: 417
       name: test_zellij_scope_start_failure_is_an_error
       surface: tooling
     tests:
