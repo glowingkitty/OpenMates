@@ -9,7 +9,7 @@ Agents kept inventing UI Marco never approved. The trigger: in the agentic codin
 recordings a separate "file folder" view appeared, a completely different
 container type, although Marco had made it clear that coding chats must show
 files with the **existing** Projects file/folder embed preview UI (the folder
-card, `embeds/projects/ChatProjectFolderCard`, and the code cards) that the
+tile, `projects/ProjectFolderPreview`, and the code cards) that the
 Projects workspace already uses. Building a new container next to an existing
 component splits the product's look, needs its own Apple port and tests, and
 costs Marco review rounds to undo. Asking first is cheaper.

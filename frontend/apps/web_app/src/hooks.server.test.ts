@@ -24,7 +24,7 @@ describe('framing', () => {
 	// contract-test: tooling
 	it.each([
 		['/', 'DENY', "frame-ancestors 'none'"],
-		['/dev/preview/embeds/projects/ChatProjectFolderCard', 'SAMEORIGIN', "frame-ancestors 'self'"],
+		['/dev/preview/projects/ProjectFolderPreview', 'SAMEORIGIN', "frame-ancestors 'self'"],
 		['/dev/previews', 'DENY', "frame-ancestors 'none'"],
 	])('lets only this origin frame dev preview pages (%s)', async (path, frameOptions, ancestors) => {
 		const url = new URL(path, 'https://app.example');

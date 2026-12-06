@@ -8,16 +8,16 @@ describe('compareConfig', () => {
 	// contract-test: tooling
 	it('builds the bare preview URL of one side with variant and props', () => {
 		const url = sideUrl(
-			{ component: 'embeds/projects/ChatProjectFolderCard', variant: 'streaming', props: { isMobile: true } },
+			{ component: 'projects/ProjectFolderPreview', variant: 'chatReplyProposal', props: { statusText: '9 files' } },
 			{ theme: 'dark', width: 420 }
 		);
 		const parsed = new URL(url, 'https://example.org');
-		expect(parsed.pathname).toBe('/dev/preview/embeds/projects/ChatProjectFolderCard');
+		expect(parsed.pathname).toBe('/dev/preview/projects/ProjectFolderPreview');
 		expect(parsed.searchParams.get('chrome')).toBe('0');
 		expect(parsed.searchParams.get('theme')).toBe('dark');
 		expect(parsed.searchParams.get('width')).toBe('420');
-		expect(parsed.searchParams.get('variant')).toBe('streaming');
-		expect(JSON.parse(parsed.searchParams.get('props') ?? '{}')).toEqual({ isMobile: true });
+		expect(parsed.searchParams.get('variant')).toBe('chatReplyProposal');
+		expect(JSON.parse(parsed.searchParams.get('props') ?? '{}')).toEqual({ statusText: '9 files' });
 	});
 
 	// contract-test: tooling
@@ -35,17 +35,17 @@ describe('compareConfig', () => {
 	// contract-test: tooling
 	it('builds an adhoc proposal from URL parameters', () => {
 		const params = new URLSearchParams({
-			before: 'embeds/projects/ChatProjectFolderCard',
-			after: 'embeds/projects/ChatProjectFolderCard',
-			afterVariant: 'streaming',
-			afterProps: '{"isMobile":true}'
+			before: 'projects/ProjectFolderPreview',
+			after: 'projects/ProjectFolderPreview',
+			afterVariant: 'chatReplyProposal',
+			afterProps: '{"statusText":"9 files"}'
 		});
 		const proposal = adhocProposal(params);
-		expect(proposal.before).toEqual({ component: 'embeds/projects/ChatProjectFolderCard' });
+		expect(proposal.before).toEqual({ component: 'projects/ProjectFolderPreview' });
 		expect(proposal.after).toEqual({
-			component: 'embeds/projects/ChatProjectFolderCard',
-			variant: 'streaming',
-			props: { isMobile: true }
+			component: 'projects/ProjectFolderPreview',
+			variant: 'chatReplyProposal',
+			props: { statusText: '9 files' }
 		});
 		expect(() => adhocProposal(new URLSearchParams())).toThrow();
 		expect(() => adhocProposal(new URLSearchParams({ after: 'a', afterProps: '[1]' }))).toThrow();

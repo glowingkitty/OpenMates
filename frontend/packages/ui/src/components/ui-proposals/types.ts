@@ -13,7 +13,7 @@
 
 /** One side of the comparison: a component path as used by /dev/preview. */
 export interface UiProposalSide {
-	/** Path below `packages/ui/src/components/` without `.svelte`, e.g. `embeds/projects/ChatProjectFolderCard`. */
+	/** Path below `packages/ui/src/components/` without `.svelte`, e.g. `projects/ProjectFolderPreview`. */
 	component: string;
 	/** Named variant of the component's `.preview.ts`; default fixture when omitted. */
 	variant?: string;

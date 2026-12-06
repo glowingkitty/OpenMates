@@ -2,7 +2,7 @@ import { expect, test } from '../helpers/cookie-audit';
 
 // playwright-account: not_required reason=isolated_component_preview
 // CI warm-up visits the first preview route named here; it must be a component page.
-const WARMUP_ROUTE = '/dev/preview/embeds/projects/ChatProjectFolderCard';
+const WARMUP_ROUTE = '/dev/preview/projects/ProjectFolderPreview';
 const COMPONENT = WARMUP_ROUTE.replace('/dev/preview/', '');
 // Owner UI approval rule (6 Dec 2026): the compare page shows the current
 // component and the proposal side by side with realistic fixture data.
@@ -14,12 +14,12 @@ test('shows before and after of a component side by side with fixture data', asy
 	const params = new URLSearchParams({
 		before: COMPONENT,
 		after: COMPONENT,
-		afterVariant: 'streaming',
-		title: 'Folder card while a file is still streaming',
+		afterVariant: 'chatReplyProposal',
+		title: 'Projects folder tile in a coding reply',
 		width: '520'
 	});
 	await page.goto(`/dev/preview/compare/adhoc?${params.toString()}`);
-	await expect(page.getByTestId('ui-compare-title')).toHaveText('Folder card while a file is still streaming');
+	await expect(page.getByTestId('ui-compare-title')).toHaveText('Projects folder tile in a coding reply');
 	const before = page.getByTestId('ui-compare-before');
 	const after = page.getByTestId('ui-compare-after');
 	await expect(before).toContainText('Before');
@@ -30,13 +30,13 @@ test('shows before and after of a component side by side with fixture data', asy
 		await expect(frame.getByTestId('component-preview-canvas')).toHaveAttribute('data-preview-ready', 'true', {
 			timeout: 30_000
 		});
-		await expect(frame.getByTestId('chat-project-folder-card')).toBeVisible();
+		await expect(frame.getByTestId('embed-preview')).toBeVisible();
 	}
-	// Same component, different realistic state: 7 finished files before, 6 plus one streaming after.
-	await expect(beforeFrame.getByTestId('chat-project-folder-card-title')).toContainText('7');
-	await expect(afterFrame.getByTestId('chat-project-folder-card-title')).toContainText('6');
+	// Same component, different realistic data: the workspace "src" folder before, a reply's Project after.
+	await expect(beforeFrame.getByTestId('embed-preview')).toContainText('src');
+	await expect(afterFrame.getByTestId('embed-preview')).toContainText('Workout log');
 	// Nothing of the component is clipped by its frame.
-	const afterCard = afterFrame.getByTestId('chat-project-folder-card-wrapper');
+	const afterCard = afterFrame.getByTestId('embed-preview');
 	expect(
 		await afterCard.evaluate(
 			(element) =>
@@ -58,7 +58,7 @@ test('a new component shows an empty before side and unknown proposals say so', 
 	await page.goto(`/dev/preview/compare/adhoc?after=${COMPONENT}`);
 	await expect(page.getByTestId('ui-compare-before')).toContainText('New component');
 	await expect(
-		page.frameLocator('[data-testid="ui-compare-after"] iframe').getByTestId('chat-project-folder-card')
+		page.frameLocator('[data-testid="ui-compare-after"] iframe').getByTestId('embed-preview')
 	).toBeVisible({ timeout: 30_000 });
 	await testInfo.attach('compare-new-component', {
 		body: await page.getByTestId('ui-compare').screenshot(),

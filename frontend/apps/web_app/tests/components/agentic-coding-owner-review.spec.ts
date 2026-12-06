@@ -42,3 +42,26 @@ test('the workspace folder tile is the shared folder preview, unchanged', async 
   await expect(page.getByTestId('project-folder-child')).toHaveCount(3);
   await expect(page.getByText('+ 1 more files & folders')).toBeVisible();
 });
+
+// contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
+test('owner review: folder tile with 5 entries instead of 3 (compare page)', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1400, height: 700 });
+  await page.goto('/dev/preview/compare/project-folder-five-rows');
+  const before = page.frameLocator('[data-testid="ui-compare-before"] iframe');
+  const after = page.frameLocator('[data-testid="ui-compare-after"] iframe');
+  for (const frame of [before, after]) {
+    await expect(frame.getByTestId('component-preview-canvas')).toHaveAttribute('data-preview-ready', 'true', { timeout: 30_000 });
+  }
+  await expect(before.getByTestId('project-folder-child')).toHaveCount(3);
+  await expect(before.getByText('+ 4 more files & folders')).toBeVisible();
+  await expect(after.getByTestId('project-folder-child')).toHaveCount(5);
+  await expect(after.getByText('+ 2 more files & folders')).toBeVisible();
+  // The fifth row and the "+ N more" line stay inside the card.
+  const inside = await after.getByTestId('embed-preview').evaluate((card) => {
+    const box = card.getBoundingClientRect();
+    const more = card.querySelector('.folder-more-row')?.getBoundingClientRect();
+    return !!more && more.bottom <= box.bottom;
+  });
+  expect(inside).toBe(true);
+  await info.attach('folder-five-rows-compare', { body: await page.getByTestId('ui-compare').screenshot(), contentType: 'image/png' });
+});
