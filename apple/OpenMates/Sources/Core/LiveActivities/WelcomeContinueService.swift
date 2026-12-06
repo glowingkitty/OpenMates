@@ -52,9 +52,7 @@ enum WelcomeContinuePolicy {
         // Continue follows the web's civil-date eligibility; ActivityKit still
         // requires an explicit timezone timestamp in its separate policy.
         for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd"] {
-            let parser = DateFormatter(); parser.locale = Locale(identifier: "en_US_POSIX")
-            parser.dateFormat = format; parser.isLenient = false
-            if let date = parser.date(from: raw) { return date }
+            if let date = CivilDateCodec.local.parse(raw, format: format) { return date }
         }
         return nil
     }

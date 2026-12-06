@@ -291,6 +291,9 @@ final class CoreChatActions: ObservableObject {
     /// The consent request each chat waits on, keyed by chat id; removed when
     /// answered, when its turn ends and at sign-out.
     @Published private(set) var pendingConsent: [String: CoreConsentRequest] = [:]
+    /// Chats whose stored-request lookup found none this session.
+    private var storedConsentChecked: Set<String> = []
+    static let storedConsentDelay: Duration = .milliseconds(1500)
     private var consentRequests: [UInt64: String] = [:]
 
     var isAttached: Bool { client != nil }
@@ -452,9 +455,18 @@ final class CoreChatActions: ObservableObject {
     /// turn ended (web keeps answering these for 7 days). A live turn's request
     /// wins; a Team scope or an offline core shows none.
     func loadStoredConsent(chatId: String) async {
-        guard pendingConsent[chatId] == nil, let storedClient = storedConsentClient else { return }
+        guard pendingConsent[chatId] == nil, !storedConsentChecked.contains(chatId),
+              let storedClient = storedConsentClient else { return }
+        // The lookup reads and decrypts the latest history window and holds the
+        // core: let the chat open first (iPad hang reports, 0.36.0 slowdown).
+        do { try await Task.sleep(for: Self.storedConsentDelay) } catch { return }
+        let start = NativeSyncPerfLog.now()
         do {
             let request = try await storedClient.pendingMemoryRequest(chatId: chatId)
+            NativeSyncPerfLog.info("phase=core.consent.stored_lookup ms=\(NativeSyncPerfLog.ms(since: start)) found=\(request != nil)")
+            // A chat without a stored request is not asked again this session;
+            // live turns deliver new requests through the turn itself.
+            if request == nil { storedConsentChecked.insert(chatId) }
             guard let request, pendingConsent[chatId] == nil, !request.items.isEmpty else { return }
             pendingConsent[chatId] = CoreConsentRequest(requestId: request.requestId, items: request.items, stored: true)
             NativeSyncPerfLog.info("phase=core.consent.stored_shown items=\(request.items.count)")

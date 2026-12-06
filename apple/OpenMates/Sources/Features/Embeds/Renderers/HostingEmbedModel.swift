@@ -85,8 +85,7 @@ struct HostingDomainModel {
         restrictions = HostingFields.strings(raw["restrictions"]?.value)
         registrationTiers = EmbedFieldReader.dictionaryArray(raw, key: "registration_tiers").map { HostingDomainTier(raw: $0) }
         renewalTiers = EmbedFieldReader.dictionaryArray(raw, key: "renewal_tiers").map { HostingDomainTier(raw: $0) }
-        checkedAt = ISO8601DateFormatter().date(from: HostingFields.text(raw, "checked_at"))
-            ?? { let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return formatter.date(from: HostingFields.text(raw, "checked_at")) }()
+        checkedAt = ISODate.parse(HostingFields.text(raw, "checked_at"))
         providerURL = Self.safeProviderURL(HostingFields.text(raw, "provider_url"))
     }
 

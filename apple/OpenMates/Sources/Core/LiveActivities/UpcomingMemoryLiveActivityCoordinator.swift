@@ -88,15 +88,9 @@ enum UpcomingMemoryActivityPolicy {
         guard value.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$"#,
                           options: .regularExpression) != nil else { return nil }
         let civil = String(value.prefix(19))
-        let validator = DateFormatter()
-        validator.locale = Locale(identifier: "en_US_POSIX")
-        validator.timeZone = TimeZone(secondsFromGMT: 0)
-        validator.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        validator.isLenient = false
-        guard let date = validator.date(from: civil), validator.string(from: date) == civil else { return nil }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+        guard let date = CivilDateCodec.utc.parse(civil, format: "yyyy-MM-dd'T'HH:mm:ss"),
+              CivilDateCodec.utc.string(from: date, format: "yyyy-MM-dd'T'HH:mm:ss") == civil else { return nil }
+        return ISODate.parse(value)
     }
 }
 

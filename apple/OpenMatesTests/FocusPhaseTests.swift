@@ -502,4 +502,15 @@ final class FocusPhaseTests: XCTestCase {
 
     }
 
+    // contract-test: supporting surface=gui.apple assertions=focus-modes.history-events
+    func testAgentContextParseSkipsPlainTextAndRepeatsTheSameResult() {
+        let correction = #"  {"type":"chat_direction_correction","notice":"Back to the kitchen plan","instruction":"Focus on the kitchen","delivery_id":"delivery-1"}"#
+        let first = AgentContextEvent.parse(correction)
+        XCTAssertEqual(first, .directionCorrection(notice: "Back to the kitchen plan", instruction: "Focus on the kitchen", deliveryID: "delivery-1"))
+        XCTAssertEqual(AgentContextEvent.parse(correction), first, "A memoized parse returns the same event")
+        XCTAssertNil(AgentContextEvent.parse("Memories were included for this answer."), "Plain system text never reaches the JSON decoder")
+        XCTAssertNil(AgentContextEvent.parse(#"{"type":"focus_mode_activation","focus_id":"career"}"#), "Unknown event types stay unparsed")
+        XCTAssertNil(AgentContextEvent.parse(#"{"type":"chat_direction_correction","notice":""}"#), "Invalid events stay nil when served from the memo")
+        XCTAssertNil(AgentContextEvent.parse(#"{"type":"chat_direction_correction","notice":""}"#))
+    }
 }

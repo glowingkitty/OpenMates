@@ -9002,14 +9002,21 @@ struct NewChatWelcomeView: View {
         return (username?.isEmpty == false ? username : nil) ?? "OpenMates"
     }
 
-    private var resumeChat: Chat? {
-        WelcomeScreenState.resumeChat(from: chats.filter { $0.teamId == composerSearchTeam.teamID }, lastOpened: currentUser?.lastOpened,
+    private var resumeChat: Chat? { resumeChat(in: teamScopedChats) }
+
+    private var teamScopedChats: [Chat] { chats.filter { $0.teamId == composerSearchTeam.teamID } }
+
+    private func resumeChat(in teamChats: [Chat]) -> Chat? {
+        WelcomeScreenState.resumeChat(from: teamChats, lastOpened: currentUser?.lastOpened,
             draftPreview: { welcomeDraftService.displayDraftPreviews[$0] })
     }
 
     private var recentChatCards: [WelcomeChatCardData] {
         var cards: [WelcomeChatCardData] = []
-        let readyResume = resumeChat.flatMap { chat in
+        // One team filter and one resume lookup per build (iPad hang reports).
+        let teamChats = teamScopedChats
+        let resume = resumeChat(in: teamChats)
+        let readyResume = resume.flatMap { chat in
             WelcomeScreenState.isContinuationPreviewReady(chat,
                 draftPreview: welcomeDraftService.displayDraftPreviews[chat.id]) ? chat : nil
         }
@@ -9017,7 +9024,7 @@ struct NewChatWelcomeView: View {
             cards.append(WelcomeScreenState.cardData(for: resumeChat, draftPreview: welcomeDraftService.displayDraftPreviews[resumeChat.id], previewIsFormatted: true))
         }
         cards.append(contentsOf: WelcomeScreenState
-            .recentRowChats(from: chats.filter { $0.teamId == composerSearchTeam.teamID }, excluding: resumeChat?.id, activeChatId: activeChatID,
+            .recentRowChats(from: teamChats, excluding: resume?.id, activeChatId: activeChatID,
                 draftPreview: { welcomeDraftService.displayDraftPreviews[$0] })
             .map { WelcomeScreenState.cardData(for: $0, draftPreview: welcomeDraftService.displayDraftPreviews[$0.id], previewIsFormatted: true) })
         let priority = WelcomeScreenState.priorityCards(items: continueService.items, chats: chats,
@@ -9137,8 +9144,8 @@ struct NewChatWelcomeView: View {
         return nil
     }
 
-    private var overflowCount: Int {
-        let visibleChats = shownChatCards.filter { $0.savedMemory == nil }.count
+    private func overflowCount(shown: [WelcomeChatCardData]) -> Int {
+        let visibleChats = shown.filter { $0.savedMemory == nil }.count
         guard isAuthenticated, totalChatCount > visibleChats else { return 0 }
         return totalChatCount - visibleChats
     }
@@ -10727,7 +10734,8 @@ struct NewChatWelcomeView: View {
     }
 
     private func welcomeCardsCarousel(containerSize: CGSize) -> some View {
-        WelcomeContinuationCarousel(cards: shownChatCards, overflowCount: overflowCount,
+        let shown = shownChatCards
+        return WelcomeContinuationCarousel(cards: shown, overflowCount: overflowCount(shown: shown),
             containerSize: containerSize, onOpenChat: openWelcomeContinuationCard, onShowChatActions: onShowChatActions,
             embedRecords: welcomeContinueEmbedRecords, inspirations: rowInspirations,
             onOpenInspiration: { createChatWith(message: $0.text) }, actions: rowActions)
@@ -12269,7 +12277,12 @@ struct WelcomeContinuationCarousel: View {
         }
     }
     var body: some View {
-        GeometryReader { proxy in
+        // Interleave and resolve the layout once per body pass: both are read
+        // per card and again for the animation value (iPad hang reports).
+        let rowEntries = self.rowEntries
+        let usesLargeCards = self.usesLargeCards
+        let rowEntryIDs = rowEntries.map(\.id)
+        return GeometryReader { proxy in
             let cardWidth: CGFloat = max(180, min(300, proxy.size.width - 20))
             let sideInset = max((proxy.size.width - cardWidth) / 2, CGFloat.spacing5)
 
@@ -12341,7 +12354,7 @@ struct WelcomeContinuationCarousel: View {
                 .padding(.trailing, .spacing12)
                 .padding(.top, usesLargeCards ? 17.5 : 6)
                 .padding(.bottom, usesLargeCards ? 17 : 6)
-                .animation(StartRowMotion.animation(enabled: motionEnabled, reduceMotion: reduceMotion), value: rowEntries.map(\.id))
+                .animation(StartRowMotion.animation(enabled: motionEnabled, reduceMotion: reduceMotion), value: rowEntryIDs)
             }
             // Keep the full shadow while halving the visible card-to-links gap.
             // The enclosing continuation region still bounds horizontal overflow.

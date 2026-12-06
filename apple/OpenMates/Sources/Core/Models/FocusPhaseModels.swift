@@ -168,10 +168,23 @@ enum AgentContextEvent: Equatable, Sendable {
         return nil
     }
 
+    /// Event types this enum parses; any other system text is rejected before JSON decoding.
+    private static let typeMarkers = ["memories_loaded", "rules_loaded", "chat_direction_correction",
+                                      "project_authoring_recommendation"]
+
+    /// Transcript bodies call this for every system row on every render: a cheap
+    /// prefilter plus a bounded memo keep it off the JSON decoder (0.36.0 slowdown).
     static func parse(_ text: String) -> Self? {
-        guard text.count <= 100_000, let data = text.data(using: .utf8),
-              let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return parse(value)
+        guard text.utf8.count <= 100_000, text.utf8.first(where: { $0 != 0x20 && $0 != 0x0A && $0 != 0x0D && $0 != 0x09 }) == UInt8(ascii: "{"),
+              typeMarkers.contains(where: { text.contains($0) }) else { return nil }
+        if let cached = AgentContextEventParseCache.shared.value(for: text) { return cached.event }
+        var event: Self?
+        if let data = text.data(using: .utf8),
+           let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            event = parse(value)
+        }
+        AgentContextEventParseCache.shared.store(event, for: text)
+        return event
     }
 
     static func parse(_ value: [String: Any]) -> Self? {
@@ -230,5 +243,25 @@ struct AppliedChatContextReceipt {
               let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]),
               let content = String(data: data, encoding: .utf8), content.count <= 100_000 else { return nil }
         return Self(chatID: chatID, messageID: id, createdAt: createdAt, content: content)
+    }
+}
+
+/// Bounded memo of `AgentContextEvent.parse(_:)` results keyed by the raw text.
+final class AgentContextEventParseCache: @unchecked Sendable {
+    struct Entry { let event: AgentContextEvent? }
+    static let shared = AgentContextEventParseCache()
+    private static let capacity = 512
+    private let lock = NSLock()
+    private var entries: [String: Entry] = [:]
+
+    func value(for text: String) -> Entry? {
+        lock.lock(); defer { lock.unlock() }
+        return entries[text]
+    }
+
+    func store(_ event: AgentContextEvent?, for text: String) {
+        lock.lock(); defer { lock.unlock() }
+        if entries.count >= Self.capacity { entries.removeAll(keepingCapacity: true) }
+        entries[text] = Entry(event: event)
     }
 }

@@ -134,8 +134,7 @@ struct ChatSettingsUsageRow: Decodable, Identifiable {
         if let number = Double(value), number.isFinite, number > 0 {
             date = Date(timeIntervalSince1970: number > 10_000_000_000 ? number / 1000 : number)
         } else {
-            let iso = ISO8601DateFormatter()
-            date = iso.date(from: value) ?? { iso.formatOptions.insert(.withFractionalSeconds); return iso.date(from: value) }()
+            date = ISODate.parse(value)
         }
         guard let date else { return "" }
         let formatter = DateFormatter(); formatter.locale = locale; formatter.timeZone = timeZone

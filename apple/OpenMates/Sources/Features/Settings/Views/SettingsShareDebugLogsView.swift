@@ -132,7 +132,7 @@ struct SettingsShareDebugLogsView: View {
 
     private var expiryLabel: String {
         guard let expiresAt = controller.session.expiresAt,
-              let date = ISO8601DateFormatter().date(from: expiresAt) else {
+              let date = ISODate.parse(expiresAt) else {
             return AppStrings.privacyDebugSessionNoExpiry
         }
         let seconds = max(0, Int(date.timeIntervalSinceNow))

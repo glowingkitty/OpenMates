@@ -222,7 +222,7 @@ final class PersistedMessage {
         let renderDocument = renderDocumentJSON.flatMap {
             try? JSONDecoder().decode(ChatHistoryRenderDocument.self, from: $0)
         }
-        return Message(
+        let message = Message(
             id: id, chatId: chatId,
             role: MessageRole(rawValue: role) ?? .user,
             content: content, encryptedContent: encryptedContent,
@@ -244,6 +244,13 @@ final class PersistedMessage {
             queueRevision: queueRevision, queueMode: queueMode, queueDispatchStatus: queueDispatchStatus,
             queueDispatchMode: queueDispatchMode, deliveryStatus: deliveryStatus
         )
+        // A document stored under an older schema is rebuilt (markdown parse)
+        // on every load until it is written back: store the upgrade once.
+        if renderDocument?.version != ChatHistoryRenderDocument.schemaVersion,
+           let upgraded = message.renderDocument {
+            renderDocumentJSON = try? JSONEncoder().encode(upgraded)
+        }
+        return message
     }
 }
 
