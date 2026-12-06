@@ -57,22 +57,20 @@ test('owner review: folder tile with 5 entries instead of 3 (compare page)', asy
     await waitForComponentPreview(page);
   }
   await info.attach('folder-five-rows-after-alone', { body: await page.screenshot(), contentType: 'image/png' });
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(`pageerror: ${error.stack ?? error.message}`));
-  page.on('console', (message) => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
-  const response = await page.goto('/dev/preview/compare/project-folder-five-rows');
-  if (!response || response.status() >= 400 || errors.length) {
-    await info.attach('compare-page-diagnostics', {
-      body: `status ${response?.status()}\n${errors.join('\n')}\n${(await response?.text())?.slice(0, 4000) ?? ''}`,
-      contentType: 'text/plain',
-    });
-  }
-  expect(response?.status(), 'compare page loads').toBeLessThan(400);
   const before = page.frameLocator('[data-testid="ui-compare-before"] iframe');
   const after = page.frameLocator('[data-testid="ui-compare-after"] iframe');
-  for (const frame of [before, after]) {
-    await expect(frame.getByTestId('component-preview-canvas')).toHaveAttribute('data-preview-ready', 'true', { timeout: 30_000 });
-  }
+  // CI runs the Vite dev server: a dependency re-optimization can reload the page mid-load and
+  // leave a 500. Reopen until both sides are ready; the deployed (built) page has no such reload.
+  let attempt = 0;
+  await expect(async () => {
+    attempt += 1;
+    const response = await page.goto('/dev/preview/compare/project-folder-five-rows');
+    expect(response?.status(), 'compare page loads').toBeLessThan(400);
+    for (const frame of [before, after]) {
+      await expect(frame.getByTestId('component-preview-canvas')).toHaveAttribute('data-preview-ready', 'true', { timeout: 20_000 });
+    }
+  }).toPass({ timeout: 100_000 });
+  info.annotations.push({ type: 'compare-page-attempts', description: String(attempt) });
   await expect(before.getByTestId('project-folder-child')).toHaveCount(3);
   await expect(before.getByText('+ 4 more files & folders')).toBeVisible();
   await expect(after.getByTestId('project-folder-child')).toHaveCount(5);
