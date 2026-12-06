@@ -7,6 +7,9 @@
 import { expect, test } from '../helpers/cookie-audit';
 import { waitForComponentPreview } from '../helpers/component-preview';
 
+// CI warm-up visits the first preview route named here; it must be a component page, not the compare page.
+const WARMUP_ROUTE = '/dev/preview/projects/ProjectFolderPreview';
+
 const url = (path: string, variant?: string) => {
   const query = new URLSearchParams({ theme: 'light', width: '1280', chrome: '0' });
   if (variant) query.set('variant', variant);
@@ -37,7 +40,7 @@ for (const item of pages) {
 
 // contract-test: supporting surface=gui.web assertions=projects.agentic.folder-card
 test('the workspace folder tile is the shared folder preview, unchanged', async ({ page }) => {
-  await page.goto(url('projects/ProjectFolderPreview'));
+  await page.goto(`${WARMUP_ROUTE}?chrome=0&theme=light&width=1280`);
   await waitForComponentPreview(page);
   await expect(page.getByTestId('project-folder-child')).toHaveCount(3);
   await expect(page.getByText('+ 1 more files & folders')).toBeVisible();

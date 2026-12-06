@@ -177437,7 +177437,7 @@ assertions:
       surface: rest_api
     - &id22414
       path: frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
-      line: 30
+      line: 33
       name: 'owner review: ${item.name}'
       surface: gui.web
     - &id22415
@@ -177772,17 +177772,17 @@ assertions:
       surface: rest_api
     - &id22452
       path: frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
-      line: 30
+      line: 33
       name: 'owner review: ${item.name}'
       surface: gui.web
     - &id22453
       path: frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
-      line: 39
+      line: 42
       name: the workspace folder tile is the shared folder preview, unchanged
       surface: gui.web
     - &id22454
       path: frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
-      line: 47
+      line: 50
       name: 'owner review: folder tile with 5 entries instead of 3 (compare page)'
       surface: gui.web
     tests:
@@ -177866,7 +177866,7 @@ assertions:
       surface: gui.apple
     - &id22460
       path: frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
-      line: 30
+      line: 33
       name: 'owner review: ${item.name}'
       surface: gui.web
     - &id22461
@@ -177934,7 +177934,7 @@ assertions:
       surface: gui.apple
     - &id22467
       path: frontend/apps/web_app/tests/components/agentic-coding-owner-review.spec.ts
-      line: 30
+      line: 33
       name: 'owner review: ${item.name}'
       surface: gui.web
     - &id22470
