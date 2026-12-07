@@ -278,8 +278,11 @@ async function hasAnswerText(page: Page): Promise<boolean> {
 }
 
 export async function expectFocusActivation(page: Page, projectName: string): Promise<void> {
+	// The activation is folded into the reply's grouped activity summary ("1 memory & 1 app & 1 focus"),
+	// so the "Work on <Project>" focus pill above the composer is an equally valid proof of it.
 	const activation = page.getByTestId('focus-mode-bar')
-		.or(page.getByTestId('assistant-activity-summary-text')).filter({ hasText: projectName });
+		.or(page.getByTestId('assistant-activity-summary-text'))
+		.or(page.getByTestId('focus-pill-label')).filter({ hasText: projectName });
 	await expect(activation.last(), `"Work on ${projectName}" activation in the chat`).toBeVisible({ timeout: 240_000 });
 }
 
