@@ -69,6 +69,25 @@ and archives the source chat. A stopped chat without a saved handover waits.
 The live voice call is exempt. The host can designate one already-running job
 to finish in the current weekly window. That designation expires at reset.
 
+At 1% weekly Codex usage remaining, the host gives running Codex chats across
+projects a same-worktree handover instruction. Codex finishes the current small
+step, publishes verified work through the normal workflow, and preserves the
+rest in a local checkpoint or the existing task branch. The handover command
+records the worktree note and queues the successor. The lifecycle retires the
+source; the usage guard waits for its process to exit before opening the
+successor in the original terminal session and worktree. OpenMates session and
+Task ownership follow the successor when present. Queue records are under
+`~/.cache/openmates/usage-guard/codex-handovers/`; the guard logs the transfer
+and sends one Discord notice per launch.
+
+Claude can take over with more than 5% remaining. The takeover may proceed
+during the normal wind-down above that boundary. At or below 5% the Claude
+reserve is for voice calls. A queued takeover is retried against fresh usage
+readings and can run on Codex if its weekly window resets first and it has
+usable capacity. An authenticated usage override exempts the source from
+automatic handover; a lower Claude floor alone does not grant access to the
+voice reserve.
+
 Claude usage comes from the account endpoint, with a Claude Code statusline reading
 up to five minutes old available during endpoint errors. Codex usage comes from
 the local app server's account API and is shared for up to four minutes. A

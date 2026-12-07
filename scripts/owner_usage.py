@@ -38,9 +38,14 @@ def settings(chat_id: str) -> dict:
         return {}
 
 
+class _AuthenticatedFloor(float):
+    """The broker's start gate runs before it has a chat ID to attach the override to."""
+
+
 def start_floor(reason: str, floor: float | None) -> float | None:
-    """The floor for a start that has no chat ID yet: the owner's override lifts the hard stop."""
-    return 0.0 if reason and floor is None else floor
+    """Preserve the authenticated override through provider admission before assigning a chat ID."""
+    return _AuthenticatedFloor(floor if floor is not None else 0.0) if reason else floor
+
 
 def record(chat_id: str, reason: str, floor: float | None) -> None:
     if not CHAT_ID.fullmatch(chat_id):
@@ -69,6 +74,14 @@ def hard_floor(chat_id: str = "") -> float:
     if floor is None or (entry.get("reason") and floor == DEFAULT_FLOOR and not entry.get("explicit_floor")):
         return 0.0 if entry.get("reason") else DEFAULT_FLOOR
     return float(floor)
+
+
+def claude_floor(chat_id: str = "", floor: float | None = None, *, live_voice: bool = False) -> float:
+    """Only live voice or an authenticated override may enter Claude's last five percent."""
+    if live_voice and floor is None and not settings(chat_id):
+        return 0.0
+    limit = hard_floor(chat_id) if floor is None else floor
+    return limit if isinstance(floor, _AuthenticatedFloor) or overridden(chat_id) else max(DEFAULT_FLOOR, limit)
 
 
 def configured_floors() -> dict[str, float]:

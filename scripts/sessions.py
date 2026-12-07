@@ -4803,6 +4803,8 @@ def _expiry_policy():
 
 def _expiry_record_is_live(record: dict, data: dict, *, now_timestamp: float, idle_hours: int) -> bool:
     """Existing liveness protections plus recent activity in the owning chat."""
+    if _expiry_policy().usage_handover_pending(str(record.get("path") or "")):
+        return True
     if _hard_expiry_record_is_live(record, data, now_timestamp=now_timestamp, idle_hours=idle_hours):
         return True
     session_id = str(record.get("session_id") or "")

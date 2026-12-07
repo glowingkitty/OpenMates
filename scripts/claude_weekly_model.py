@@ -158,8 +158,11 @@ def expiring_engine(record: dict, codex_reading: dict | None, now: datetime | No
 def needs_handoff(chat_id: str, now: datetime | None = None, *, exemption: str = "") -> bool:
     """Existing Claude work must move engines when the reserve is active."""
     import owner_usage
+    from codex_usage_handover import is_successor
 
     record = current()
+    if is_successor(chat_id):
+        return False
     if owner_usage.overridden(chat_id) or exemption in ("owner-model", "live-voice") or not reserve_active(now, record):
         return False
     try:

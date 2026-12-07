@@ -330,7 +330,7 @@ def _start_pending(limit: int, force: bool) -> list[dict[str, Any]]:
                 continue
             where = _open_codex_tab(entry["title"], entry["prompt"], model, explicit, entry.get("change_scope", ""), **media)
         else:
-            if unavailable := claude_wait_reason(reserve_exempt=True):
+            if unavailable := claude_wait_reason(reserve_exempt=True, live_voice=bool(entry.get("live_voice"))):
                 results.append({"file": path.name, "status": "still queued", "why": unavailable})
                 continue
             where = _open_chat_tab(entry["title"], entry["prompt"], model, entry["effort"],
@@ -383,7 +383,7 @@ def _launch_routed_chat(title: str, prompt: str, engine: str, model: str, effort
     if engine == "codex":
         unavailable = codex_wait_reason(reserve_exempt=force, usage_chat_id=usage_chat_id)
     else:
-        unavailable = claude_wait_reason(usage_chat_id=usage_chat_id, reserve_exempt=True)
+        unavailable = claude_wait_reason(usage_chat_id=usage_chat_id, reserve_exempt=True, live_voice=live_voice)
     if not live_voice:  # new OpenMates chats queue until the reset at <=25% Claude left (owner, 6 Dec)
         unavailable = openmates_pause.reason(usage_chat_id) or unavailable
     if engine == "codex":
@@ -518,7 +518,7 @@ def _open_chat_tab(title: str, prompt: str, model: str, effort: str, change_scop
         attachment_prompt(prompt, images),
     )
     if explicit_model or live_voice:
-        exemption = "owner-model" if explicit_model else "live-voice"
+        exemption = "live-voice" if live_voice else "owner-model"
         command.insert(2, f"{claude_weekly_model.RESERVE_EXEMPT_ENV}={exemption}")
     command.insert(2, f"CLAUDE_CHAT_TITLE={title}")  # the chat's ✅/❓ pushes carry its title (agent_question.py)
     if change_scope:
@@ -560,10 +560,12 @@ def codex_reserve_reason(reading: dict | None = None, now: datetime | None = Non
 
 
 def claude_wait_reason(*, usage_chat_id: str = "", reserve_exempt: bool = False,
-                       floor: float | None = None) -> str:
+                       floor: float | None = None, live_voice: bool = False) -> str:
     """Recheck Claude before holding a connector start or reopening a chat."""
-    floor = owner_usage.hard_floor(usage_chat_id) if floor is None else floor
-    exempt = reserve_exempt or owner_usage.overridden(usage_chat_id)
+    from codex_usage_handover import is_successor
+
+    floor = owner_usage.claude_floor(usage_chat_id, floor, live_voice=live_voice)
+    exempt = reserve_exempt or owner_usage.overridden(usage_chat_id) or is_successor(usage_chat_id)
 
     def refusal(reading: dict) -> str:
         hard = owner_usage.hard_reason("claude", floor, reading)

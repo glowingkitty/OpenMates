@@ -201,21 +201,23 @@ def deliver_stale(now: float | None = None, directory: Path | None = None,
 
 
 def _usage_prompt_refusal(payload: dict) -> str:
-    """Stop the next turn for a chat with an owner-configured usage floor."""
+    """Enforce the Claude voice reserve and authenticated per-chat usage floors."""
     if payload.get("hook_event_name") != "UserPromptSubmit":
         return ""
     import owner_usage
 
     cid = str(payload.get("session_id") or "")
-    if not owner_usage.settings(cid):
-        return ""
-    floor = owner_usage.hard_floor(cid)
     if "codex_thread_id" in payload:
+        if not owner_usage.settings(cid):
+            return ""
+        floor = owner_usage.hard_floor(cid)
         import codex_chats
 
         return owner_usage.hard_reason("codex", floor, codex_chats.usage())
     import claude_weekly_model
 
+    live_voice = os.environ.get(claude_weekly_model.RESERVE_EXEMPT_ENV) == "live-voice"
+    floor = owner_usage.claude_floor(cid, live_voice=live_voice)
     return owner_usage.hard_reason("claude", floor, claude_weekly_model.current())
 
 

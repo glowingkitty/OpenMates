@@ -491,7 +491,10 @@ def run_check(dry_run: bool, threshold: float, min_hours: float, active_minutes:
     root = repository_root(Path.cwd())
     targets = active_targets(list_background_agents(), root, time.time(), active_minutes,
                              os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
-    targets = [target for target in targets if not owner_usage.overridden(target["sessionId"])]
+    from codex_usage_handover import is_successor
+
+    targets = [target for target in targets if not owner_usage.overridden(target["sessionId"])
+               and (used >= 95 or not is_successor(target["sessionId"]))]
     notified = list(record.get("notified", [])) if pace and record else []
     if pace:
         targets = [t for t in targets if t["sessionId"] not in notified]
@@ -553,8 +556,15 @@ def run_codex_check(dry_run: bool, threshold: float, min_hours: float, directory
     directory = directory or state_dir()
     now = now or datetime.now(timezone.utc)
     reading = codex.usage()
-    _codex_hard_stop(codex, reading, directory, dry_run)
+    import codex_usage_handover as handover
+
+    handover.drain(reading, now, directory, dry_run)
     weekly = codex_weekly(reading)
+    if weekly and weekly[0] >= handover.TRIGGER_USED and weekly[1] > now:
+        handover.offer(codex, weekly[1], directory, dry_run)
+        _codex_hard_stop(codex, reading, directory, dry_run)
+        return "handover"
+    _codex_hard_stop(codex, reading, directory, dry_run)
     if weekly is None:
         return "unknown"
     used, resets = weekly
@@ -607,7 +617,7 @@ def _claude_hard_stop(used: float, resets: datetime, dry_run: bool) -> None:
         cid = target["sessionId"]
         if cid not in floors:
             continue
-        reason = owner_usage.hard_reason("claude", floors[cid], {"used": used})
+        reason = owner_usage.hard_reason("claude", owner_usage.claude_floor(cid), {"used": used})
         if not reason or cid in notified:
             continue
         log(f"{'dry run: ' if dry_run else ''}hard stop for {target['name']}: {reason}")

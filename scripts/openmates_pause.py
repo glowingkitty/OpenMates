@@ -92,8 +92,10 @@ def reason(usage_chat_id: str = "", reading: dict | None = None, now: datetime |
 
 def held(chat_id: str, why: str | None = None) -> str:
     """The pause reason for one chat: '' unless it is an OpenMates chat without the owner's override."""
+    from codex_usage_handover import is_successor
+
     why = reason() if why is None else why
-    if not why or owner_usage.overridden(chat_id) or not is_openmates_chat(chat_id):
+    if not why or owner_usage.overridden(chat_id) or is_successor(chat_id) or not is_openmates_chat(chat_id):
         return ""
     return why
 
@@ -127,6 +129,7 @@ def tell_running(dry_run: bool = False, now: datetime | None = None, *, deliver=
     """Tell each active OpenMates chat once per weekly window; returns the chat ids told this call."""
     import claude_usage_guard as guard
     import codex_chats
+    import codex_usage_handover as handover
 
     current = state(now=now)
     if not current["paused"]:
@@ -145,7 +148,7 @@ def tell_running(dry_run: bool = False, now: datetime | None = None, *, deliver=
         guard.save_record(directory, {"window": window, "notified": sorted(notified)}, TIER)
 
     def due(chat_id: str) -> bool:
-        return (chat_id not in notified and not owner_usage.overridden(chat_id) and is_openmates_chat(chat_id))
+        return chat_id not in notified and bool(held(chat_id, "paused"))
 
     rows = guard.list_background_agents()
     for target in guard.active_targets(rows, CANONICAL_ROOT, time.time(), guard.ACTIVE_MINUTES):
@@ -160,6 +163,9 @@ def tell_running(dry_run: bool = False, now: datetime | None = None, *, deliver=
             guard.log(f"[{TIER}] {error}")
             continue
         done(target["sessionId"])
+    weekly = guard.codex_weekly(codex_chats.usage())
+    if weekly and weekly[0] >= handover.TRIGGER_USED and weekly[1] > (now or datetime.now(timezone.utc)):
+        return told  # the 1% instruction takes precedence for running Codex chats
     for chat_id in codex_chats.live():
         if not due(chat_id):
             continue

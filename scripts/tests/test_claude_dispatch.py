@@ -805,6 +805,8 @@ def test_owner_override_passes_both_reserves_at_92_and_stops_at_95(monkeypatch):
     assert not dispatch.codex_wait_reason(usage_chat_id=cid, check_ready=False)
     assert not dispatch.claude_weekly_model.needs_handoff(cid)
     used = 95
+    assert not dispatch.claude_wait_reason(usage_chat_id=cid)
+    dispatch.owner_usage.record(cid, "", 5)
     assert "5% hard stop" in dispatch.claude_wait_reason(usage_chat_id=cid)
     assert "5% hard stop" in dispatch.codex_wait_reason(usage_chat_id=cid, check_ready=False)
 

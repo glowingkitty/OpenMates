@@ -734,10 +734,13 @@ def reap(pushed, idle_minutes: float, waiting: set[str], now: float, act: bool =
 
     stopped = []
     for chat_id, info in live().items():
-        if chat_id in (ready or ()):
+        activity, prompt = last_times(chat_id)
+        marker = pushed(chat_id, prompt) or {}
+        handed_over = marker.get("source") == "chat_compaction_handoff"
+        if chat_id in (ready or ()) and not handed_over:
             continue
         waits = chat_id in waiting
-        if waits and can_suspend is None:
+        if waits and can_suspend is None and not handed_over:
             continue
         error = ""
         if can_suspend is not None:
@@ -745,12 +748,14 @@ def reap(pushed, idle_minutes: float, waiting: set[str], now: float, act: bool =
             if state != "idle" or now - activity < idle_minutes * 60 or not can_suspend(chat_id, info["pid"]):
                 continue
             error = turn_end(chat_id)[2]
-        activity, prompt = last_times(chat_id)
-        marker = pushed(chat_id, prompt) or {}
         kind = marker.get("kind")
         quiet = now - max(activity, float(marker.get("ts", 0)))
         extra: dict[str, Any] = {}
-        if error == USAGE_LIMIT_ERROR and not waits:
+        if handed_over:
+            if quiet < idle_minutes * 60:
+                continue
+            reason = "handed over"
+        elif error == USAGE_LIMIT_ERROR and not waits:
             reason = "Codex usage limit reached; reopens when the limit resets"
             extra["reopen_at"] = reset_at() if reset_at else None
         elif kind in ("✅", "❓") or waits:
@@ -763,7 +768,7 @@ def reap(pushed, idle_minutes: float, waiting: set[str], now: float, act: bool =
         else:
             continue
         entry = {"chat_id": chat_id, "pid": info["pid"], "why": reason, **extra}
-        if marker.get("source") == "chat_compaction_handoff":
+        if handed_over:
             entry["archived"] = True
         if act:
             try:
