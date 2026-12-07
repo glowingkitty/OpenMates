@@ -8,7 +8,8 @@ import time
 import claude_weekly_model
 
 DEFAULT_FLOOR = 5.0
-OVERRIDE_HINT = "Marco can use [override usage: reason] above his hard stop."
+OVERRIDE_HINT = ("Marco can lift this, hard stop included, by putting [override usage: reason] anywhere in the "
+                 "message or prompt (a reason is required).")
 HOLD_PREFIX = "Waiting for provider usage:"
 TAG = re.compile(r"\[override usage:\s*([^\]\r\n]+)\]", re.I)
 FLOOR_TAG = re.compile(r"\[usage floor:\s*(\d+(?:\.\d+)?)\s*%\]", re.I)
@@ -37,14 +38,23 @@ def settings(chat_id: str) -> dict:
         return {}
 
 
+def start_floor(reason: str, floor: float | None) -> float | None:
+    """The floor for a start that has no chat ID yet: the owner's override lifts the hard stop."""
+    return 0.0 if reason and floor is None else floor
+
 def record(chat_id: str, reason: str, floor: float | None) -> None:
     if not CHAT_ID.fullmatch(chat_id):
         raise ValueError("An owner usage override needs a chat ID.")
     from claude_usage_guard import _write_json
 
     prior = settings(chat_id)
-    _write_json(_path(chat_id), {"reason": reason or prior.get("reason", ""), "at": time.time(),
-                                "floor": floor if floor is not None else prior.get("floor", DEFAULT_FLOOR)})
+    explicit = floor is not None or bool(prior.get("explicit_floor"))
+    entry = {"reason": reason or prior.get("reason", ""), "at": time.time(), "explicit_floor": explicit,
+             "floor": floor if floor is not None else prior.get("floor") if explicit else None}
+    _write_json(_path(chat_id), entry)
+    log = _path(chat_id).parent / "audit.jsonl"
+    with log.open("a") as handle:
+        handle.write(json.dumps({"who": "owner via authenticated dev connector", "chat": chat_id, **entry}) + "\n")
 
 
 def overridden(chat_id: str) -> bool:
@@ -52,7 +62,13 @@ def overridden(chat_id: str) -> bool:
 
 
 def hard_floor(chat_id: str = "") -> float:
-    return float(settings(chat_id).get("floor", DEFAULT_FLOOR))
+    """The owner's own [usage floor: X%] wins; otherwise an override lifts the default stop."""
+    entry = settings(chat_id)
+    floor = entry.get("floor")
+    # Records written before 2026-12-07 stored the default floor next to every override.
+    if floor is None or (entry.get("reason") and floor == DEFAULT_FLOOR and not entry.get("explicit_floor")):
+        return 0.0 if entry.get("reason") else DEFAULT_FLOOR
+    return float(floor)
 
 
 def configured_floors() -> dict[str, float]:

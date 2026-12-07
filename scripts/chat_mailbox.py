@@ -207,9 +207,9 @@ def _usage_prompt_refusal(payload: dict) -> str:
     import owner_usage
 
     cid = str(payload.get("session_id") or "")
-    if not (settings := owner_usage.settings(cid)):
+    if not owner_usage.settings(cid):
         return ""
-    floor = float(settings.get("floor", owner_usage.DEFAULT_FLOOR))
+    floor = owner_usage.hard_floor(cid)
     if "codex_thread_id" in payload:
         import codex_chats
 

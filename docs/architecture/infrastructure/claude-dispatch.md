@@ -77,9 +77,12 @@ the age of each reading in `host_status`. Held starts and Codex chats waiting on
 a usage reset retry when current capacity returns.
 
 Marco can add `[override usage: reason]` to `start_chat` or `send_message` via the
-authenticated connector. The broker audits the reason. The override preserves
-the chosen engine and lets that chat continue through the reserve. The hard
-stop defaults to 5% remaining. Marco can set a different hard stop for the chat
+authenticated connector. The broker audits the reason, and
+`owner-overrides/audit.jsonl` in the usage-guard folder records who, when, which
+chat and why. The marker is stripped before the chat reads the text. The override
+preserves the chosen engine and lifts both the reserve and the default 5% hard
+stop for Claude and Codex (starts, messages, reopens and queued entries), and
+that chat stays exempt. Marco can still set a hard stop for the chat
 with `[usage floor: N%]`. The usage guard tells affected chats to stop safely
 when they reach that floor.
 

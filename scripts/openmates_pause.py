@@ -9,7 +9,7 @@ until the weekly reset:
 - the chat lifecycle wakes none of them (waiters, held prompts, WIP safety, recovery watchdog);
 - new OpenMates starts and the owner's connector messages to OpenMates chats are queued until the reset.
 A start or message carrying the owner's `[override usage: reason]` tag goes through (owner_usage),
-and that chat stays exempt. Other projects keep running down to the owner's hard stop
+and that chat stays exempt (from the hard stop too). Other projects keep running down to the owner's hard stop
 (owner_usage.DEFAULT_FLOOR). The rule's state is one line (`status_line`) in host_status and
 chats_status.
 
