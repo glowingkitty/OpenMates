@@ -1028,13 +1028,21 @@ async def call_app_skill(
     if (app_id, skill_id) == ("ai", "decide"):
         # Public developer/session REST surface; existing authentication and
         # API-key scope checks above apply. No account content is loaded.
-        from backend.shared.python_utils.ai_decide import DecideRequest, decision_quote
+        from backend.shared.python_utils.ai_decide import decision_quote
+        from backend.shared.python_utils.ai_decide_selfhost import (
+            decide_request_model, invalid_request_fields, is_self_host_caller,
+        )
         from pydantic import ValidationError
         try:
-            validated = DecideRequest.model_validate(skill_input_data)
+            # Approved self-hosted servers (API key, access type selfhost) get the
+            # larger, still hard-capped batch format; every other caller keeps the public limits.
+            validated = decide_request_model(user_info).model_validate(skill_input_data)
             quote = decision_quote(has_assets=bool(validated.assets))
         except ValidationError as exc:
-            raise HTTPException(status_code=422, detail={"code": "invalid_decision_request", "message": "Provide bounded state and valid typed questions."}) from exc
+            detail = {"code": "invalid_decision_request", "message": "Provide bounded state and valid typed questions."}
+            if is_self_host_caller(user_info):
+                detail["fields"] = invalid_request_fields(exc.errors())
+            raise HTTPException(status_code=422, detail=detail) from exc
         except ValueError as exc:
             raise HTTPException(status_code=503, detail={"code": "decision_pricing_unavailable"}) from exc
         await require_api_key_budget_for_charge(
@@ -1471,12 +1479,14 @@ def get_variable_preflight_reserved_credits(
     app_id: str,
     skill_id: str,
     input_data: Dict[str, Any],
+    user_info: Optional[Dict[str, Any]] = None,
 ) -> int:
     if (app_id, skill_id) == ("ai", "decide"):
-        from backend.shared.python_utils.ai_decide import DecideRequest, decision_quote
+        from backend.shared.python_utils.ai_decide import decision_quote
+        from backend.shared.python_utils.ai_decide_selfhost import decide_request_model
         from pydantic import ValidationError
         try:
-            validated = DecideRequest.model_validate(input_data)
+            validated = decide_request_model(user_info).model_validate(input_data)
             return decision_quote(has_assets=bool(validated.assets))
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail={"code": "invalid_decision_request"}) from exc
@@ -3188,6 +3198,7 @@ def register_app_and_skill_routes(app: FastAPI, discovered_apps: Dict[str, AppYA
                                 captured_app_id,
                                 captured_skill.id,
                                 request_dict,
+                                user_info,
                             )
                             if preflight_reserved_credits > 0:
                                 await require_api_key_budget_for_charge(
@@ -3564,6 +3575,7 @@ def register_app_and_skill_routes(app: FastAPI, discovered_apps: Dict[str, AppYA
                                 captured_app_id,
                                 captured_skill.id,
                                 request_body,
+                                user_info,
                             )
                             if preflight_reserved_credits > 0:
                                 await require_api_key_budget_for_charge(

@@ -66,6 +66,15 @@ cloud `ai.ask` pipeline, and calling it per step would nest pipelines.
    `POST /v1/apps/ai/skills/decide` as a third `JevDecisionClient` provider. Order:
    TypeSafe key, OpenMates key, OpenRouter key. Decisions are never answered by a
    general LLM through the cloud key.
+   The instance's preprocessing batches use the internal decision format
+   (structured instructions, long choice lists) and are larger than the public
+   decide limits. The cloud therefore accepts a larger, still hard-capped body
+   (`ai_decide_selfhost.py`: 100 questions, 128 KB, 40 options) only from an API
+   key whose device was approved with access type `selfhost`; anonymous, session
+   and other developer calls keep 16 questions, 16 KB and 16 options. Billing
+   stays per token on the key. Later: shrink these requests by letting the cloud
+   supply the standard app skill and focus mode lists, so the instance sends
+   only what differs.
 5. **Instance: remote app skills.** Skills whose providers all lack a local key
    run through `POST /v1/apps/<app>/skills/<skill>` (long-running ones polled via
    `GET /v1/tasks/<id>`) when they are on the remote-safe allowlist (stateless

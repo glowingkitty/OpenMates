@@ -50,9 +50,8 @@ summary:
       tested: 2
       partial: 34
       failing: 16
-      not_run: 30
+      not_run: 31
       implemented: 15
-      in_progress: 1
       planned: 1
       unverified: 1
       not_planned: 29
@@ -24439,20 +24438,21 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     rest_api:
-      status: in_progress
-      source: intent
+      status: not_run
+      source: tests
       intent: in_progress
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
-        missing: 9
+        not_run: 1
+        missing: 8
         counted: 9
       key_tests: []
       evidence: POST /v1/inference/chat/completions; GET /v1/api-key/status
       e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+      key_unit_tests:
+      - backend/tests/test_ai_decide_selfhost.py
+      unit_test_files: 1
     sdk_npm:
       status: not_planned
       source: intent

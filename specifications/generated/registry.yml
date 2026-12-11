@@ -116,7 +116,7 @@ specifications:
     version: 1
     status: approved
     path: architecture/self-host-cloud-key
-    fingerprint: b92a5925d2f4edd7fc00e52251e7faf7ab1469fe3fb6ce661187b65168a9136e
+    fingerprint: bead91ecd47825a169c252c2376d464cfcfd72aa8ab1933937a69cdaec83dd44
     required_applies_to:
     - rest_api
     - cli
@@ -226,7 +226,7 @@ specifications:
     version: 1
     status: draft
     path: features/app-skills/ai-decide
-    fingerprint: 8ceb673f123250c22db2091d17d386a2391359dbacf5c70a4f55152a3c77815a
+    fingerprint: f85b27a15ce8c1c01fa1201e28a9d94ccb59b5e608549eaa4842d117a022f90a
     required_applies_to:
     - rest_api
     - cli
@@ -2619,7 +2619,7 @@ assertions:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
     type: behavior
-    fingerprint: 160fe039835c9f421f0781bd90e2ed086a6bc692da0951485df5ea09e9cd0190
+    fingerprint: 449d898d3c9385c3e95cbadb59273a2cbe41ed6a52a96b3cdc65713474c4faf6
     required_applies_to:
     - rest_api
     - cli
@@ -4247,7 +4247,7 @@ assertions:
     specification: feature.app-skill.ai-decide@1
     specification_id: feature.app-skill.ai-decide
     type: validation
-    fingerprint: 1b5a0e23c8f785a18d4f130db4207acdba7c661a37907064fbe7ec7f05f61432
+    fingerprint: 3a67435e5f5ad56043c7b06030074f39012e65ed299f8bb850645e8857ed0a4d
     required_applies_to:
     - rest_api
     - cli

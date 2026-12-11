@@ -150,6 +150,9 @@ class ApiKeyAuthService:
                 'api_key_id': api_key_record.get('id'),
                 'api_key_hash': api_key_hash,  # SHA-256 hash of the API key for usage tracking
                 'device_hash': device_hash,  # SHA-256 hash of the device (IP:user_id) for usage tracking
+                # The access type the approved device was registered under (e.g. "selfhost");
+                # it is part of the device hash, so it was approved by the key owner.
+                'access_type': self._access_type_for_request(request) if request else None,
                 'api_key_encrypted_name': api_key_record.get('encrypted_name'),  # Encrypted name (client decrypts)
                 'api_key_metadata': ApiKeyAuthorizationService().normalize_metadata({
                     "full_access": api_key_record.get('full_access', True),

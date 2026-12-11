@@ -23,7 +23,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 0 |
 | CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 33 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 50 |
-| REST API | 5 | 2 | 34 | 16 | 30 | 15 | 1 | 1 | 1 | 29 |
+| REST API | 5 | 2 | 34 | 16 | 31 | 15 | 0 | 1 | 1 | 29 |
 | npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 61 |
 | PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 62 |
 
@@ -242,7 +242,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Core: watchOS chat runtime | — | planned |  | — | — | — | — | — | | | |
 | [OpenMates Server Management](#server-management) | not run 0/1 | — |  | not run 0/12 | wip | not run 0/1 | — | — | on (no flag) | on (no flag) | v0.11.0-alpha |
 | [Regional And Tiered Storage Lifecycle](#storage-lifecycle) | **FAIL** 9/29 | partial 13/29 | tested 5/5 | not run 0/29 | impl | **FAIL** 8/29 | not run 0/29 | wip | on (no flag) | on (no flag) | v0.5.0-alpha |
-| [Self-hosted instances with an OpenMates cloud API key](#self-host-cloud-key) | — | — |  | wip | — | wip | — | — | on (no flag) | on (no flag) | unverified |
+| [Self-hosted instances with an OpenMates cloud API key](#self-host-cloud-key) | — | — |  | wip | — | not run 0/9 | — | — | on (no flag) | on (no flag) | unverified |
 | [Session Owner Consistency](#session-owner-consistency) | not run 0/6 | — |  | — | — | not run 0/6 | — | — | on (no flag) | on (no flag) | unverified |
 
 ## Internal and operations
@@ -2747,7 +2747,7 @@ A self-hosted instance can use one OpenMates API key for model steps, Jev decisi
 | Apple | — | — | — |
 | CLI | wip | 0 pass · 0 fail · 0 not run · 9 no test | — |
 | TUI | — | — | — |
-| REST API | wip | 0 pass · 0 fail · 0 not run · 9 no test | — |
+| REST API | not run 0/9 | 0 pass · 0 fail · 1 not run · 8 no test | 1 unit test file(s), e.g. [test_ai_decide_selfhost.py](../../backend/tests/test_ai_decide_selfhost.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

@@ -65,7 +65,8 @@ assertions:
     depends_on: [examples.cloud_unchanged]
   - id: self-host-cloud-key.decisions.decide-endpoint
     type: behavior
-    must: Jev decision steps on an instance use a TypeSafe key first, then the cloud decide endpoint with the OpenMates key, then an OpenRouter key; a decision is never answered by a general language model through the OpenMates key.
+    must: Jev decision steps on an instance use a TypeSafe key first, then the cloud decide endpoint with the OpenMates key, then an OpenRouter key; a decision is never answered by a general language model through the OpenMates key. The decide endpoint accepts the instance's preprocessing batches (structured instructions, up to 100 questions, 128 KB and 40 options per choice) only from an API key whose device was approved as a self-hosted server; anonymous, session and other developer calls keep the public limits (16 questions, 16 KB, 16 options). Larger requests are refused with a 422 naming the refused fields, never their values. Each request is billed per token to that key and rate limited per key.
+    future: Shrink these requests; the cloud already knows the standard app skill and focus mode lists, so an instance should send only what differs from them.
     depends_on: [examples.decisions]
   - id: self-host-cloud-key.skills.remote-safe
     type: behavior

@@ -36,7 +36,7 @@ INVALID_KEY_TEXT = "The OpenMates API key was rejected"  # OpenMatesCloudError('
 INVALID_KEY_HINT = "openmates server ai key openmates"
 APPROVAL_ENV = "OPENMATES_DEV_TEST_APPROVAL"
 CK = "/root/ck"
-CHAT_ASK = 'openmates chats new "{q}" 2>&1 | tail -40'
+CHAT_ASK = 'unlocked openmates chats new "{q}" | tail -40'
 Q_MATH, Q_SEARCH = "What is 17 times 23?", "Search the web for the current population of Berlin and cite a source"
 APPROVE_JS = """import { OpenMatesClient } from '%s';
 const client = new OpenMatesClient({ apiUrl: process.env.OPENMATES_API_URL });
@@ -137,12 +137,15 @@ def recorded_script(chat_setup: str, set_env_line: str, wait_health: str) -> str
 # Known bug (tracked separately): the runtime-monitor timer holds the server operation lock on a fresh
 # install, so server commands fail with Locked. Pause it for this proof and resume it at the end.
 systemctl stop openmates-core-runtime-monitor.timer openmates-core-runtime-monitor.service 2>/dev/null
+# Children of a stopped monitor run can hold the server lock for a few seconds (the CLI then fails
+# with Locked, worded as a credential-store error); retry only that error, up to a minute.
+unlocked() {{ for i in $(seq 1 20); do out=$("$@" 2>&1); grep -qE 'Unlock the existing credential store|already in use by another native client' <<<"$out" || {{ echo "$out"; return; }}; sleep 3; done; echo "$out"; }}
 echo '$ openmates server ai key openmates --key <saved key> --path /root/openmates --no-wait'
-openmates server ai key openmates --key "$(cat {CK}/key)" --path /root/openmates --no-wait 2>&1 | grep -v 'sk-api' | tee {CK}/key-saved.txt
+unlocked openmates server ai key openmates --key "$(cat {CK}/key)" --path /root/openmates --no-wait | grep -v 'sk-api' | tee {CK}/key-saved.txt
 rm -f {CK}/key
 {set_env_line}
 set_env_line {CLOUD_URL_ENV} {API_URL}
-echo '$ openmates server start'; openmates server start --path /root/openmates 2>&1 | tail -5 | tee {CK}/restart.txt
+echo '$ openmates server start'; unlocked openmates server start --path /root/openmates | tail -5 | tee {CK}/restart.txt
 {wait_health}
 echo '$ openmates server ai status (registers this server as a device)'; openmates server ai status --path /root/openmates 2>&1 | tail -12
 {sync("approve")}
@@ -256,12 +259,15 @@ def _run_box(box, res, owner: Owner, out_dir: Path, before: int, chat_script: st
     res.check(ok_chats and bool(re.search(r"https?://|web search|\bsearch\b", search, re.I)) and "Berlin" in search,
               "6b. web-search chat shows a search result/embed", search.strip()[-200:])
     _, logs = box.run("for c in $(docker ps --format '{{.Names}}' | grep -E '^(api|.*worker)'); do docker logs $c 2>&1 | "
-                      "grep -i -E 'OpenMatesCloud|openmates_cloud|decide' | tail -8; done", 120)
+                      "grep -i -E 'OpenMatesCloud|openmates_cloud|decide' | tail -40; done", 120)
     logs = redact(logs)
     (out_dir / "box-cloud-log-lines.txt").write_text(logs)
     res.data["decision_log_lines"] = len(logs.splitlines())
-    res.check("decide" in logs.lower(), "6c. preprocessing decision went through the cloud (log lines found)",
-              f"{len(logs.splitlines())} lines; see box-cloud-log-lines.txt")
+    # A decide call that reached the cloud but was refused is not proof: require an answered one.
+    answered = [line for line in logs.splitlines()
+                if "openmates/decide" in line and '"success": true' in line]
+    res.check(bool(answered), "6c. a preprocessing decision was answered by the cloud decide endpoint",
+              f"{len(answered)} answered of {len(logs.splitlines())} lines; see box-cloud-log-lines.txt")
     after = owner.credits()
     res.data.update(credits_before=before, credits_after=after, credits_delta=before - after)
     res.check(after < before, "7. owner balance dropped (billed to key owner)", f"{before} -> {after} (delta {before - after})")

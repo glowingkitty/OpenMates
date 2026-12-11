@@ -120,6 +120,17 @@ class DecisionProviderUnavailable(DecisionProviderError):
     """The provider or credentials were unavailable after bounded retries."""
 
 
+def _refused_fields(response: httpx.Response) -> list[str]:
+    """Field paths the cloud named in a 422 (content-free; values are never echoed)."""
+    try:
+        body = response.json()
+    except ValueError:
+        return []
+    detail = body.get("detail") if isinstance(body, dict) else None
+    fields = detail.get("fields") if isinstance(detail, dict) else None
+    return [str(field)[:120] for field in fields[:5]] if isinstance(fields, list) else []
+
+
 class DecisionRequestTooLarge(DecisionProviderError):
     """The bounded state exceeds the conservative Jev input budget."""
 
@@ -549,6 +560,9 @@ class JevDecisionClient:
                     continue
                 # Auth, device, scope, credit, size and rate problems all let the next provider try.
                 logger.warning("Jev openmates declined: %s", cloud_error.user_message)
+                if response.status_code == 422:
+                    refused_paths = _refused_fields(response)
+                    logger.warning("Jev openmates 422 at paths: %s", refused_paths)
                 await record_cloud_result(cloud_error)
                 raise DecisionProviderUnavailable(f"Jev openmates unavailable: {cloud_error.kind}")
             try:

@@ -22,6 +22,10 @@ decisions:
     given: An instance has an OpenMates key and no TypeSafe or OpenRouter key.
     when: The pre-answer safety decision runs.
     then: The instance calls the cloud decide endpoint once with the decision state and questions, and the decision is answered by Jev.
+  - id: preprocessing-batch-from-instance
+    given: A self-hosted server with an approved OpenMates key routes a message; its app routing batch has 81 questions in about 83 KB and a choice with 35 options.
+    when: The batch reaches the cloud decide endpoint.
+    then: The cloud accepts it, Jev answers it and the key owner is billed for the tokens used. The same request without a key, or from a developer script with an ordinary key, is refused with 422 as before; a self-host request with 101 questions is refused with 422 too.
 
 skills:
   - id: web-search-remote
