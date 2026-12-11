@@ -23,6 +23,19 @@ ordered by (last use, path), so the same state gives the same plan, and a dry ru
 (`disk_policy.py run --machine dev-host`, `host_disk_cleanup.py` without `--apply`,
 `host_disk_projects.py`) lists exactly what an apply would remove.
 
+## Build Mac: SSD data root
+
+Xcode's heavy data (DerivedData, Archives, iOS DeviceSupport, simulator devices) can live on
+an external APFS volume. `scripts/mac_xcode_data_to_ssd.sh` (run by the owner in Terminal)
+moves them to `/Volumes/Photos and more/Xcode Data`, leaves symlinks at the old paths and
+writes the root to `~/.config/openmates/mac-data-root`. With that file the remote helpers
+put `build/physical-device`, `build/testflight-tmp` and `build/dsyms` in
+`<root>/openmates-build/` and fail at once with "The Xcode data SSD (Photos and more) is not
+mounted: plug it in, then rerun." when the volume is missing (no fallback to the internal disk).
+The cleanup follows a symlinked root only when it resolves to a real directory inside the
+data root on a mounted non-boot volume; every other symlink stays refused. The checkout rules
+apply to the relocated folders. Without the file nothing changes.
+
 ## Triggers
 
 - Dev host: the coordinator schedule (hourly, every 30 min from 75% used, every few

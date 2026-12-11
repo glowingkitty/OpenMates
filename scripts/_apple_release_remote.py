@@ -224,10 +224,15 @@ def wait_for_processing(root, env, number):
         time.sleep(min(30, remaining))
 
 
+def clean_scope(root):
+    """Where the cleanup finds build output: the SSD data root when configured, else the checkout."""
+    return {'data_root': policy.data_root(), 'build_dir': policy.build_output_dir(root)}
+
+
 def release(root, request):
     # Allowlisted caches only; refused paths are logged, never deleted (owner policy, 30 Nov 2026).
-    cleanup.run(checkout=root)
-    tmp = root / 'build' / 'testflight-tmp'
+    cleanup.run(checkout=root, **clean_scope(root))
+    tmp = policy.build_output_dir(root) / 'testflight-tmp'
     tmp.mkdir(parents=True, exist_ok=True)
     # The old shell-string release ran under a bash login shell; keep that PATH (npm, Homebrew
     # openssl) without admitting any shell string: the login shell only prints PATH.
@@ -249,7 +254,7 @@ def release(root, request):
         if index:
             # The previous platform's archive, export and DerivedData filled the disk
             # (request 866b5cee: "No space left on device" in the macOS preflight).
-            cleanup.run(checkout=root)
+            cleanup.run(checkout=root, **clean_scope(root))
         before = {child.name for child in tmp.iterdir()}
         run_script(root, env, 'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', platform)
         run_script(root, env, 'TESTFLIGHT_IOS_SCRIPT', '1' if request['internal_only'] else '0', platform,
@@ -286,7 +291,7 @@ def maintenance(root, target_gib):
         saved = cleanup.FREE_SPACE_THRESHOLD_BYTES
         cleanup.FREE_SPACE_THRESHOLD_BYTES = target
         try:
-            cleanup.run(checkout=root, force=True)
+            cleanup.run(checkout=root, force=True, **clean_scope(root))
         finally:
             cleanup.FREE_SPACE_THRESHOLD_BYTES = saved
     after = cleanup.free_bytes()
@@ -313,6 +318,11 @@ def main():
     except policy.ScopeError:
         print(json.dumps({'status': 'scope_stop'}))
         return 77
+    try:
+        policy.build_output_dir(root)
+    except policy.DataRootError as exc:
+        print(json.dumps({'status': 'failed', 'detail': str(exc)}))
+        return 1
     if request.get('mode') == 'maintenance':
         return maintenance(root, request['target_free_gib'])
     try:

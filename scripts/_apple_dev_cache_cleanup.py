@@ -13,7 +13,8 @@ Rules:
   per-checkout rules, a fixed path inside the verified OpenMates checkout). No other
   path is ever deleted; there is no wildcard beyond these roots.
 - Every root and every ancestor up to the home folder must be a real directory, not a
-  symlink. A symlinked candidate is refused, never followed. Candidates are resolved
+  symlink, except a symlink that resolves to a real directory inside the verified SSD data
+  root (mounted non-boot volume; build output of the checkout may live there too). A symlinked candidate is refused, never followed. Candidates are resolved
   and must stay inside their resolved root.
 - Simulator devices (CoreSimulator/Devices), the home folder itself, documents and
   original media are never candidates; `refuse_reason` names why a path is refused.
@@ -156,12 +157,31 @@ def _temp_candidates(temp_dir, now, running):
     return found, refused
 
 
-def _real_dir(path: Path, home: Path) -> Path:
-    """Refuse a root that is missing, a symlink, or has a symlinked ancestor below home."""
+def verified_data_root(data_root) -> Path | None:
+    """The SSD data root when it is a real directory on a mounted non-boot volume, else a refusal."""
+    if data_root is None:
+        return None
+    root = Path(data_root)
+    if not root.is_absolute() or '..' in root.parts or root.is_symlink() or not root.is_dir():
+        raise CleanupRefused('data root SSD is not mounted: ' + str(root))
+    mount = next((p for p in (root, *root.parents) if os.path.ismount(p)), None)
+    if mount is None or mount == Path('/'):
+        raise CleanupRefused('data root SSD is not mounted: ' + str(root))
+    return root.resolve(strict=True)
+
+
+def _real_dir(path: Path, home: Path, data_root=None) -> Path:
+    """Refuse a root that is missing, a symlink, or has a symlinked ancestor below home.
+
+    A symlink is allowed only when it resolves to a real directory inside the verified data root.
+    """
     current = path
     while True:
         if current.is_symlink():
-            raise CleanupRefused(f'symlinked root or ancestor refused: {current}')
+            target = current.resolve(strict=False)
+            root = verified_data_root(data_root)
+            if root is None or not target.is_dir() or not target.is_relative_to(root) or target == root:
+                raise CleanupRefused(f'symlinked root or ancestor refused: {current}')
         if current == home or current == current.parent:
             break
         current = current.parent
@@ -170,7 +190,7 @@ def _real_dir(path: Path, home: Path) -> Path:
     return path.resolve(strict=True)
 
 
-def refuse_reason(path, home=None) -> str:
+def refuse_reason(path, home=None, data_root=None) -> str:
     """Why `path` may not be deleted, or '' when it is a candidate of an allowlist rule."""
     home = Path(home or Path.home())
     path = Path(path)
@@ -188,7 +208,7 @@ def refuse_reason(path, home=None) -> str:
             return 'simulator devices are never deleted'
     for _name, rel, _selection, _reason in HOME_RULES:
         try:
-            root = _real_dir(home / rel, home)
+            root = _real_dir(home / rel, home, data_root)
         except CleanupRefused:
             continue
         if _selection == 'archives':
@@ -279,7 +299,14 @@ def _select(root: Path, selection: str):
     raise CleanupRefused(f'unknown selection {selection!r}')
 
 
-def _checkout_candidates(checkout: Path):
+def _build_folder(checkout: Path, rel: str, build_dir) -> Path:
+    """<checkout>/<rel>, or the same folder below the relocated build output when rel is build/..."""
+    if build_dir is not None and rel.startswith('build/'):
+        return build_dir / rel[len('build/'):]
+    return checkout / rel
+
+
+def _checkout_candidates(checkout: Path, build_dir=None):
     """(rule, path) pairs inside the verified checkout: Cargo target dirs and old release temp dirs."""
     found = []
     stack = [(checkout, 0)]
@@ -296,7 +323,7 @@ def _checkout_candidates(checkout: Path):
                     and child.name not in {'.git', 'node_modules', 'target', 'build', 'DerivedData'}):
                 stack.append((child, depth + 1))
     for rule_id, rel, prefixes, name_regex, keep in KEEP_NEWEST_FOLDERS:
-        folder = checkout / rel
+        folder = _build_folder(checkout, rel, build_dir)
         if not folder.is_dir() or folder.is_symlink():
             continue
         runs = sorted((c for c in folder.iterdir() if c.is_dir() and not c.is_symlink()
@@ -306,14 +333,14 @@ def _checkout_candidates(checkout: Path):
     return sorted(found, key=lambda pair: str(pair[1]))
 
 
-def plan(home=None, checkout=None, temp_dir=None, now=None):
+def plan(home=None, checkout=None, temp_dir=None, now=None, data_root=None, build_dir=None):
     """Dry run: list of (rule, path, reason). Refused entries are reported, never returned."""
     home = Path(home or Path.home())
     items, refused = [], []
     running = {}
     for name, rel, selection, reason in HOME_RULES:
         try:
-            root = _real_dir(home / rel, home)
+            root = _real_dir(home / rel, home, data_root)
         except CleanupRefused as exc:
             if 'symlink' in str(exc):
                 refused.append((name, home / rel, str(exc)))
@@ -332,7 +359,7 @@ def plan(home=None, checkout=None, temp_dir=None, now=None):
             if not candidate.resolve().is_relative_to(root):
                 refused.append((name, candidate, 'resolves outside its root'))
                 continue
-            why = refuse_reason(candidate, home)
+            why = refuse_reason(candidate, home, data_root)
             if why:
                 refused.append((name, candidate, why))
                 continue
@@ -344,8 +371,20 @@ def plan(home=None, checkout=None, temp_dir=None, now=None):
         refused += skipped
     if checkout is not None:
         real_checkout = Path(checkout).resolve(strict=True)
-        for name, candidate in _checkout_candidates(real_checkout):
-            if not candidate.resolve().is_relative_to(real_checkout) or candidate.resolve() == real_checkout:
+        real_build = None
+        if build_dir is not None and Path(build_dir) != real_checkout / 'build':
+            real_build = Path(build_dir)
+            data = verified_data_root(data_root)
+            if (data is None or real_build.is_symlink() or not real_build.is_dir()
+                    or not real_build.resolve(strict=True).is_relative_to(data)):
+                raise CleanupRefused(f'relocated build folder is not a real directory inside the data root: {build_dir}')
+            real_build = real_build.resolve(strict=True)
+        for name, candidate in _checkout_candidates(real_checkout, real_build):
+            resolved = candidate.resolve()
+            if real_build is not None and resolved.is_relative_to(real_build) and resolved != real_build:
+                items.append((name, candidate, CHECKOUT_REASONS[name]))
+                continue
+            if not resolved.is_relative_to(real_checkout) or resolved == real_checkout:
                 refused.append((name, candidate, 'resolves outside the checkout'))
                 continue
             items.append((name, candidate, CHECKOUT_REASONS[name]))
@@ -442,11 +481,12 @@ def usage_report(home=None, checkout=None, *, run_command=_command) -> dict:
     return report
 
 
-def keep_dsyms(path: Path, checkout, out) -> None:
+def keep_dsyms(path: Path, checkout, out, build_dir=None) -> None:
     """Move the .dSYM bundles of a release folder or archive into the kept store before removal."""
     if checkout is None or not path.is_dir():
         return
-    target = Path(checkout).resolve() / DSYM_STORE / path.name.replace('/', '_')
+    store = _build_folder(Path(checkout).resolve(), DSYM_STORE, build_dir)
+    target = store / path.name.replace('/', '_')
     for dsym in sorted(path.rglob('*.dSYM')):
         if dsym.is_symlink() or not dsym.is_dir() or any(p.suffix == '.dSYM' for p in dsym.parents):
             continue
@@ -461,7 +501,7 @@ def keep_dsyms(path: Path, checkout, out) -> None:
 
 
 def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout, run_command=_command,
-        temp_dir=None) -> int:
+        temp_dir=None, data_root=None, build_dir=None) -> int:
     """Clean allowlisted caches when free space is low. Returns bytes freed (0 on skip/dry run)."""
     home = Path(home or Path.home())
     before = free_bytes(home)
@@ -469,7 +509,7 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout,
     if before >= FREE_SPACE_THRESHOLD_BYTES and not force:
         print(f'dev_cache_cleanup=skipped (free space at least {_gb(FREE_SPACE_THRESHOLD_BYTES)})', file=out)
         return 0
-    items, refused = plan(home, checkout, temp_dir)
+    items, refused = plan(home, checkout, temp_dir, data_root=data_root, build_dir=build_dir)
     for name, path, why in refused:
         print(f'dev_cache_cleanup_refused rule={name} path={path} reason={why}', file=out)
     planned = 0
@@ -489,7 +529,7 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout,
             continue
         try:
             if name in PRESERVE_DSYMS:
-                keep_dsyms(path, checkout, out)
+                keep_dsyms(path, checkout, out, build_dir)
                 sizes[path] = size_bytes(path)  # the log counts only what is really removed
             if path.is_dir():
                 shutil.rmtree(path)

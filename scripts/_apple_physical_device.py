@@ -104,8 +104,11 @@ def run_checked(argv: list[str], cwd: Path, env: dict, log: Path, timeout: int =
         raise ValueError(f"{Path(argv[0]).name} failed (exit {result.returncode}); see private queue log")
 
 
+EXTRA_ROOTS: list = []  # the SSD build folder when a data root is configured
+
+
 def make_directory(root: Path, path: Path) -> Path:
-    policy.require_descendant(path, [root])
+    policy.require_descendant(path, [root, *EXTRA_ROOTS])
     if path.is_symlink():
         raise policy.ScopeError("Physical-device output symlink refused")
     path.mkdir(mode=0o700, exist_ok=True)
@@ -215,7 +218,7 @@ def symbol_candidates(root: Path, lane: Path) -> list[Path]:
     """Mach-O files whose symbols this Mac kept: device-lane Debug builds and archive dSYMs."""
     found = list(lane.glob("*/DerivedData/Build/Products/Debug-iphoneos/OpenMates.app/OpenMates.debug.dylib"))
     found += list(lane.glob("*/DerivedData/Build/Products/Debug-iphoneos/OpenMates.app/OpenMates"))
-    for base in (Path.home() / "Library/Developer/Xcode/Archives", root / "build"):
+    for base in (Path.home() / "Library/Developer/Xcode/Archives", lane.parent):
         if base.is_dir():
             found += list(base.glob("**/OpenMates.app.dSYM/Contents/Resources/DWARF/*"))
     return [path for path in found if path.is_file() and not path.is_symlink()]
@@ -252,7 +255,9 @@ def symbolicate(root: Path, lane: Path, selector: str) -> None:
 
 
 def run(root: Path, request: dict) -> None:
-    parent = make_directory(root, root / "build")
+    output = policy.build_output_dir(root)  # DataRootError when the configured SSD is missing
+    EXTRA_ROOTS[:] = [] if output == root / "build" else [output]
+    parent = make_directory(root, output)
     lane = make_directory(root, parent / "physical-device")
     if request["action"] == "build-report":
         build_report(lane, request["selector"])
@@ -420,6 +425,9 @@ def main() -> int:
         run(root, request)
         action = request["action"]
         print(json.dumps({"status": "ok", "action": action}), flush=True)
+    except policy.DataRootError as exc:
+        print(json.dumps({"status": "failed", "detail": str(exc)}), flush=True)
+        return 1
     except policy.ScopeError:
         print(json.dumps({"status": "scope_stop"}), flush=True)
         return 77

@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-06.2",
+  "version": "2026-12-11.1",
   "machine": "build-mac",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
   "thresholds": {

@@ -409,3 +409,90 @@ def test_the_symbol_store_keeps_its_twelve_newest_release_runs(cleanup, tmp_path
     items, _ = cleanup.plan(tmp_path / 'home', root, temp_dir=tmp_path / 'T')
     assert sorted(p.name for n, p, _ in items if n == 'kept-dsyms') == ['openmates-testflight-r00',
                                                                        'openmates-testflight-r01']
+
+
+@pytest.fixture
+def ssd(tmp_path, monkeypatch):
+    """A data root that counts as a mounted non-boot volume."""
+    root = tmp_path / 'Volumes' / 'Photos and more' / 'Xcode Data'
+    root.mkdir(parents=True)
+    volume = root.parent
+    monkeypatch.setattr(os.path, 'ismount', lambda p: Path(p) in (volume, Path('/')))
+    return root
+
+
+def test_symlink_into_the_data_root_is_allowed(cleanup, home, ssd):
+    derived = home / 'Library/Developer/Xcode/DerivedData'
+    target = ssd / 'DerivedData'
+    derived.rename(target)
+    derived.symlink_to(target)
+    items, _refused = cleanup.plan(home, data_root=ssd)
+    assert [p.name for n, p, _ in items if n == 'derived-data'] == ['OpenMates-abc', 'Other-def']
+    _items, refused = cleanup.plan(home)
+    assert any(n == 'derived-data' for n, _p, _r in refused)
+
+
+def test_symlink_elsewhere_is_refused_even_with_a_data_root(cleanup, home, ssd):
+    caches = home / 'Library/Caches/org.swift.swiftpm'
+    caches.rename(home / 'moved')
+    caches.symlink_to(home / 'Documents')
+    items, refused = cleanup.plan(home, data_root=ssd)
+    assert not any(n == 'swiftpm-caches' for n, _p, _r in items)
+    assert any(n == 'swiftpm-caches' for n, _p, _r in refused)
+
+
+def test_unmounted_data_root_is_refused(cleanup, tmp_path, monkeypatch):
+    root = tmp_path / 'Volumes' / 'Photos and more' / 'Xcode Data'
+    root.mkdir(parents=True)
+    monkeypatch.setattr(os.path, 'ismount', lambda p: Path(p) == Path('/'))
+    with pytest.raises(cleanup.CleanupRefused, match='not mounted'):
+        cleanup.verified_data_root(root)
+    with pytest.raises(cleanup.CleanupRefused, match='not mounted'):
+        cleanup.verified_data_root(tmp_path / 'missing')
+
+
+def test_relocated_checkout_rules_apply_inside_the_data_root(cleanup, tmp_path, ssd):
+    root = tmp_path / 'OpenMates'
+    root.mkdir()
+    build = ssd / 'openmates-build'
+    lane = build / 'physical-device'
+    commits = [c * 40 for c in 'abcd']
+    for i, name in enumerate(commits):
+        _file(lane / name / 'x')
+        os.utime(lane / name, (1_700_000_000 + i,) * 2)
+    for i in range(22):
+        _file(lane / f'{i:08x}' / 'device.log')
+        os.utime(lane / f'{i:08x}', (1_800_000_000 + i,) * 2)
+    for i in range(4):
+        _file(build / 'testflight-tmp' / f'openmates-testflight-{i}' / 'x')
+        os.utime(build / 'testflight-tmp' / f'openmates-testflight-{i}', (1_700_000_000 + i,) * 2)
+    (tmp_path / 'home').mkdir()
+    (tmp_path / 'T').mkdir()
+    items, refused = cleanup.plan(tmp_path / 'home', root, temp_dir=tmp_path / 'T', data_root=ssd, build_dir=build)
+    assert refused == []
+    assert sorted(p.name for n, p, _ in items if n == 'physical-device-builds') == commits[:2]
+    assert sorted(p.name for n, p, _ in items if n == 'physical-device-jobs') == ['00000000', '00000001']
+    assert len([1 for n, _p, _ in items if n == 'release-tmp']) == 2
+    outside = tmp_path / 'elsewhere'
+    outside.mkdir()
+    with pytest.raises(cleanup.CleanupRefused, match='relocated build folder'):
+        cleanup.plan(tmp_path / 'home', root, temp_dir=tmp_path / 'T', data_root=ssd, build_dir=outside)
+
+
+def test_helpers_fail_clearly_when_the_configured_ssd_is_missing(tmp_path, monkeypatch):
+    policy = importlib.import_module('_apple_repository_policy')
+    home = tmp_path / 'home'
+    checkout = tmp_path / 'OpenMates'
+    assert policy.build_output_dir(checkout, home) == checkout / 'build'
+    root = tmp_path / 'Volumes' / 'Photos and more' / 'Xcode Data'
+    config = home / '.config/openmates/mac-data-root'
+    config.parent.mkdir(parents=True)
+    config.write_text(str(root) + '\n')
+    monkeypatch.setattr(os.path, 'ismount', lambda p: Path(p) == Path('/'))
+    with pytest.raises(policy.DataRootError, match='plug it in, then rerun'):
+        policy.build_output_dir(checkout, home)
+    root.mkdir(parents=True)
+    with pytest.raises(policy.DataRootError, match='not mounted'):
+        policy.build_output_dir(checkout, home)
+    monkeypatch.setattr(os.path, 'ismount', lambda p: Path(p) in (root.parent, Path('/')))
+    assert policy.build_output_dir(checkout, home) == (root / 'openmates-build').resolve()

@@ -308,7 +308,7 @@ def test_release_helper_valid_root_runs_exactly_six_git_calls_in_root(tmp_path, 
     outside = tmp_path / 'outside'
     outside.mkdir()
     (tmp / 'openmates-testflight-link').symlink_to(outside, target_is_directory=True)
-    monkeypatch.setattr(helper.cleanup, 'run', lambda checkout: cleanups.append(checkout))
+    monkeypatch.setattr(helper.cleanup, 'run', lambda checkout, **_scope: cleanups.append(checkout))
     monkeypatch.setattr(helper, 'pnpm_command', lambda env, root=None: ['pnpm'])
     monkeypatch.setattr(helper.subprocess, 'run', fake_run)
     monkeypatch.setattr(helper, 'SCRIPTS', {k: 'pass' for k in (
