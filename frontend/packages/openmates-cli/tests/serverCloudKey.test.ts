@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   OPENMATES_CLOUD_KEY_ENV,
+  cloudKeyBearerPart,
   formatCloudKeyStatus,
   isOpenMatesApiKey,
   listLocalProviderKeys,
@@ -22,6 +23,12 @@ describe("OpenMates cloud key", () => {
     assert.equal(isOpenMatesApiKey("sk-api-"), false);
     assert.equal(isOpenMatesApiKey("sk-or-abc"), false);
     assert.equal(isOpenMatesApiKey("sk-api-a b"), false);
+    assert.equal(isOpenMatesApiKey("sk-api-abc123.localSetupSuffix"), true);
+  });
+
+  it("saves only the bearer part, never the local decryption suffix", () => {
+    assert.equal(cloudKeyBearerPart("sk-api-abc123.localSetupSuffix"), "sk-api-abc123");
+    assert.equal(cloudKeyBearerPart(" sk-api-abc123 "), "sk-api-abc123");
   });
 
   it("writes the key to .env with the right variable and 0600", () => {

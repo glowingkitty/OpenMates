@@ -9,7 +9,7 @@
     },
     {
       "path": "frontend/packages/openmates-cli/src/server.ts",
-      "sha256": "e255eabc7a6c1725a4e746ddfc96c8727cbf066a7e06c0d915284921e0504a31"
+      "sha256": "f16ca53d567506db66ff6918d90eeebbaca03077a4e499a411a74b700141f4df"
     },
     {
       "path": "frontend/packages/openmates-cli/src/benchmark.ts",

@@ -93,7 +93,7 @@ pub(super) struct CloudKeyStatus {
     pub key: Option<Value>,
 }
 
-/// True when the value looks like an OpenMates API key (`sk-api-` plus a body).
+/// True when the value looks like an OpenMates API key (`sk-api-` plus a body, optionally `.<suffix>`).
 pub(super) fn is_api_key(value: &str) -> bool {
     let v = value.trim();
     v.len() > KEY_PREFIX.len() && v.starts_with(KEY_PREFIX) && !v.chars().any(char::is_whitespace)
@@ -212,7 +212,17 @@ fn api_key(flags: &Flags) -> Result<Zeroizing<String>> {
     if !is_api_key(&key) {
         return Err(CloudKeyError::NotAnApiKey.into());
     }
-    Ok(key)
+    Ok(bearer_part(&key))
+}
+
+/// The part of `sk-api-<bearer>[.<decryption secret>]` that authenticates requests.
+///
+/// The suffix after the dot unwraps the key owner's account key; a self-hosted
+/// server never needs it, so it is dropped before the key is written to `.env`
+/// and is never sent to the cloud (same split as the SDK's `ApiKey::new`).
+pub(super) fn bearer_part(key: &str) -> Zeroizing<String> {
+    let bearer = key.split_once('.').map_or(key, |(bearer, _)| bearer);
+    Zeroizing::new(bearer.to_owned())
 }
 
 fn running(c: &Configuration) -> bool {
@@ -273,7 +283,7 @@ fn save(c: &Configuration, flags: &Flags) -> Result<Value> {
     if is_running {
         status = read_status(c)?;
         if !as_json && status.as_ref().is_none_or(|s| s.state == "not_configured") {
-            lines.push("Server is running: apply the key with 'openmates server restart', then run 'openmates server ai status'.".to_owned());
+            lines.push("Server is running: apply the key with 'openmates server start' (restart keeps the old settings), then run 'openmates server ai status'.".to_owned());
         }
     } else if !as_json {
         lines.push("Key saved. It is used at the next 'openmates server start'.".to_owned());

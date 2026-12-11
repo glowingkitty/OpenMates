@@ -9,6 +9,10 @@ network, offline-image and update behaviour. Prints PASS/FAIL lines, merges a JS
   OPENMATES_OPENROUTER_API_KEY=... selfhost_workshop_e2b.py install --cli native --image-tag dev
   selfhost_workshop_e2b.py memory | restart | lowdisk | flaky-pull | update --from-tag X --to-tag Y
   selfhost_workshop_e2b.py offline-images | kill
+  cloud-key: after `install --cli native --image-tag dev --no-ai-key`; OPENMATES_DEV_TEST_APPROVAL=<receipt>
+    selfhost_workshop_e2b.py cloud-key   (throwaway dev account owns an OpenMates API key; the instance uses it,
+    billing is checked, the key is revoked; recording and logs in test-results/ci-runs/selfhost-cloud-key/;
+    code in selfhost_cloud_key_lib.py)
 
 Run with ~/.cache/openmates/heavy-remote/venv/bin/python (has the e2b SDK). The sandbox template
 fixes 8 CPU / 8 GB (Sandbox.create takes no size); the real size is recorded in the results.
@@ -110,7 +114,7 @@ def cmd_install(args, res: Results) -> None:
     commands = workshop_commands()
     res.check(True, "docs commands parsed", "; ".join(commands))
     key = os.environ.get("OPENMATES_OPENROUTER_API_KEY")
-    if not res.check(bool(key), "OPENMATES_OPENROUTER_API_KEY set"):
+    if not args.no_ai_key and not res.check(bool(key), "OPENMATES_OPENROUTER_API_KEY set"):
         return
     box = Box(args.box) if args.box else Box()
     STATE.mkdir(parents=True, exist_ok=True)
@@ -119,7 +123,8 @@ def cmd_install(args, res: Results) -> None:
     _, size = box.run("echo cpus=$(nproc) mem_mb=$(free -m | awk '/Mem:/{print $2}') disk_free_gb=$(df -BG --output=avail / | tail -1)", 60)
     res.data["sandbox_size"] = size.strip()
     print("sandbox", box.id, size.strip(), flush=True)
-    box.put_text(f"OPENMATES_OPENROUTER_API_KEY={key}\n", "/root/.om-key.env")
+    if not args.no_ai_key:
+        box.put_text(f"OPENMATES_OPENROUTER_API_KEY={key}\n", "/root/.om-key.env")
     if not install_cli(box, args, res):
         return
     lines = []
@@ -133,7 +138,7 @@ def cmd_install(args, res: Results) -> None:
             cmd += f" --image-tag {args.image_tag}"
         step = "start" if "server start" in cmd else "install" if "server install" in cmd else "check" if "server check" in cmd else "other"
         post = ""
-        if step == "install":  # n3.sh: the key goes into .env from a 0600 file, never onto a command line
+        if step == "install" and not args.no_ai_key:  # n3.sh: the key goes into .env from a 0600 file, never onto a command line
             post = ("\nset -a; . /root/.om-key.env; set +a; rm -f /root/.om-key.env\n"
                     f"{SET_ENV_LINE}\nset_env_line SECRET__OPENROUTER__API_KEY \"$OPENMATES_OPENROUTER_API_KEY\"")
         lines.append(f"""echo "=== {cmd}"; s=$(date +%s)
@@ -333,6 +338,11 @@ echo "=== vault kv"; docker exec api sh -c 'curl -s -o /dev/null -w "kv/data/pro
     print(log[-2500:])
 
 
+def cmd_cloud_key(args, res: Results) -> None:
+    """Self-hosted instance uses an OpenMates API key from the dev cloud (needs OPENMATES_DEV_TEST_APPROVAL)."""
+    from selfhost_cloud_key_lib import run_cloud_key
+    run_cloud_key(box_for(args), res, chat_script=CHAT, set_env_line=SET_ENV_LINE, wait_health=WAIT_HEALTH)
+
 def cmd_kill(args, res: Results) -> None:
     box = box_for(args)
     res.check(True, "sandbox killed", f"{box.id} cost ~${box.kill():.2f}")
@@ -340,7 +350,7 @@ def cmd_kill(args, res: Results) -> None:
 
 
 COMMANDS = {"install": cmd_install, "memory": cmd_memory, "restart": cmd_restart, "lowdisk": cmd_lowdisk,
-            "flaky-pull": cmd_flaky_pull, "offline-images": cmd_offline, "add-key": cmd_add_key, "update": cmd_update, "kill": cmd_kill}
+            "flaky-pull": cmd_flaky_pull, "offline-images": cmd_offline, "add-key": cmd_add_key, "cloud-key": cmd_cloud_key, "update": cmd_update, "kill": cmd_kill}
 
 
 def main() -> int:
@@ -351,6 +361,7 @@ def main() -> int:
     p.add_argument("--image-tag", help="passed to `server install` (default: whatever the docs command resolves)")
     p.add_argument("--from-tag", help="update: release A (use as --image-tag for install)")
     p.add_argument("--to-tag", help="update: release B")
+    p.add_argument("--no-ai-key", action="store_true", help="install: add no OpenRouter key (for cloud-key)")
     p.add_argument("--box", help="sandbox id (default: the one `install` created)")
     p.add_argument("--max-install-minutes", type=int, default=30)
     p.add_argument("--peak-gib", type=float, default=3.5)

@@ -34,7 +34,18 @@ const STATES: ReadonlySet<string> = new Set([
   "unavailable", "not_configured",
 ]);
 
-/** True when the value looks like an OpenMates API key (`sk-api-` + body). */
+/**
+ * The part of `sk-api-<bearer>[.<decryption secret>]` that authenticates requests. The suffix
+ * unwraps the key owner's account key; a self-hosted server never needs it, so it is dropped
+ * before saving and never sent to the cloud (same split as the SDK's ApiKey).
+ */
+export function cloudKeyBearerPart(key: string): string {
+  const v = key.trim();
+  const dot = v.indexOf(".");
+  return dot === -1 ? v : v.slice(0, dot);
+}
+
+/** True when the value looks like an OpenMates API key (`sk-api-` + body, optionally `.<suffix>`). */
 export function isOpenMatesApiKey(value: string): boolean {
   const v = value.trim();
   return v.startsWith(OPENMATES_CLOUD_KEY_PREFIX) && v.length > OPENMATES_CLOUD_KEY_PREFIX.length && !/\s/.test(v);

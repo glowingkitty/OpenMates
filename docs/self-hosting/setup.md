@@ -122,7 +122,7 @@ Setup:
    openmates server ai key openmates --path ~/openmates
    ```
 
-   The CLI asks you to approve this server in openmates.org > Settings > Developers > Devices and waits until you did. If the server is already running, restart it afterwards (`openmates server restart --path ~/openmates`) so it picks up the key.
+   The CLI asks you to approve this server in openmates.org > Settings > Developers > Devices and waits until you did. If the server is already running, run `openmates server start --path ~/openmates` afterwards: it recreates the containers so they pick up the key (`server restart` keeps their old settings).
 4. Check the balance at any time: `openmates server ai status --path ~/openmates`.
 
 Precedence: a provider key you added yourself is always used first for the models it serves, then the OpenMates key, then an OpenRouter key. All users of your server spend the credits of the account that owns the key; the key's budget caps the spend. Revoking the key on openmates.org stops it at once.

@@ -98,15 +98,24 @@ def cloud_base_url() -> str:
     return (_clean(os.getenv(CLOUD_URL_ENV)) or DEFAULT_CLOUD_API_URL).rstrip("/")
 
 
+def bearer_part(api_key: str) -> str:
+    """The authenticating part of `sk-api-<bearer>[.<decryption secret>]`.
+
+    The suffix after the dot unwraps the key owner's account key and must never leave
+    the client: the cloud authenticates by the bearer alone (same split as the SDK).
+    """
+    return api_key.split(".", 1)[0]
+
+
 async def get_cloud_api_key(secrets_manager: Any) -> Optional[str]:
-    """The stored OpenMates key (Vault first, then the environment), or None."""
+    """The stored OpenMates key's bearer part (Vault first, then the environment), or None."""
     value: Optional[str] = None
     if secrets_manager is not None:
         value = await secrets_manager.get_secret(secret_path=API_KEY_PATH, secret_key=API_KEY_FIELD)
     if _has_value(value):
-        return _clean(value)
+        return bearer_part(_clean(value))
     env_value = os.getenv(API_KEY_ENV)
-    return _clean(env_value) if _has_value(env_value) else None
+    return bearer_part(_clean(env_value)) if _has_value(env_value) else None
 
 
 async def get_instance_identity(secrets_manager: Any) -> str:

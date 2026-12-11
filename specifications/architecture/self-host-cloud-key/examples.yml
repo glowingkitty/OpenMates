@@ -51,6 +51,14 @@ errors:
       code: openmates server ai key openmates --key sk-api-EXAMPLE
     expect: The CLI says to approve this server in openmates.org > Settings > Developers > Devices and waits until the approval arrives.
 
+key-suffix:
+  - id: suffix-stays-with-the-owner
+    given: The admin copied the whole key from openmates.org, including the part after the dot that unlocks their encrypted account data.
+    input:
+      language: sh
+      code: openmates server ai key openmates --key sk-api-EXAMPLE.SETUPSUFFIX
+    expect: The server's .env holds only sk-api-EXAMPLE, and every cloud request authenticates with that part alone.
+
 privacy:
   - id: honest-docs
     given: An admin reads the self-hosting setup guide.

@@ -67,7 +67,7 @@ import {
 } from "./serverPlanning.js";
 import {
   OPENMATES_CLOUD_APPROVE_TEXT, OPENMATES_CLOUD_KEY_ENV, OPENMATES_CLOUD_SAVED_TEXT,
-  formatCloudKeyStatus, isOpenMatesApiKey, listLocalProviderKeys, parseCloudKeyStatus,
+  cloudKeyBearerPart, formatCloudKeyStatus, isOpenMatesApiKey, listLocalProviderKeys, parseCloudKeyStatus,
   type CloudKeyStatus,
 } from "./serverCloudKey.js";
 import {
@@ -2919,7 +2919,7 @@ async function serverAiKeyOpenMates(flags: Record<string, string | boolean>): Pr
   if (!isOpenMatesApiKey(key)) {
     throw new Error("That is not an OpenMates API key. Keys start with 'sk-api-'; create one in openmates.org > Settings > Developers > API keys.");
   }
-  writeEnvContent(installPath, upsertEnvValue(readEnvContent(installPath), OPENMATES_CLOUD_KEY_ENV, key));
+  writeEnvContent(installPath, upsertEnvValue(readEnvContent(installPath), OPENMATES_CLOUD_KEY_ENV, cloudKeyBearerPart(key)));
   chmodSync(envPathForInstall(installPath), 0o600);
   const json = flags.json === true;
   let running = false;
@@ -2939,7 +2939,7 @@ async function serverAiKeyOpenMates(flags: Record<string, string | boolean>): Pr
   if (running) {
     status = readCloudKeyStatus(installPath, flags);
     if (!json && (!status || status.state === "not_configured")) {
-      console.log("Server is running: apply the key with 'openmates server restart', then run 'openmates server ai status'.");
+      console.log("Server is running: apply the key with 'openmates server start' (restart keeps the old settings), then run 'openmates server ai status'.");
     }
   } else if (!json) {
     console.log("Key saved. It is used at the next 'openmates server start'.");
@@ -2992,7 +2992,7 @@ async function serverAiKey(args: string[], flags: Record<string, string | boolea
     printJson({ command: "server ai key openrouter", status: "success", restartRequired: running });
     return;
   }
-  console.log(running ? "Server is running: apply the key with 'openmates server restart'." : "Key saved. It is used at the next 'openmates server start'.");
+  console.log(running ? "Server is running: apply the key with 'openmates server start' (restart keeps the old settings)." : "Key saved. It is used at the next 'openmates server start'.");
 }
 
 async function serverInstall(flags: Record<string, string | boolean>): Promise<void> {

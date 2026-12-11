@@ -44,7 +44,7 @@ models:
     api_key:
       type: secret
       required: true
-      constraints: {vault_path: kv/data/providers/openmates_cloud, env: SECRET__OPENMATES_CLOUD__API_KEY}
+      constraints: {vault_path: kv/data/providers/openmates_cloud, env: SECRET__OPENMATES_CLOUD__API_KEY, stored_part: bearer_only}
     instance_identity:
       type: string
       required: true
@@ -81,8 +81,8 @@ assertions:
     depends_on: [examples.billing]
   - id: self-host-cloud-key.auth.device-and-revocation
     type: failure
-    must: A new instance is blocked until the key owner approves it as a device; a revoked, expired or unknown key fails the step with a message telling the admin to replace the key, and an unapproved device with a message telling the admin where to approve it.
-    depends_on: [models.InstanceCloudKey, examples.errors]
+    must: A new instance is blocked until the key owner approves it as a device; a revoked, expired or unknown key fails the step with a message telling the admin to replace the key, and an unapproved device with a message telling the admin where to approve it. The instance stores and sends only the key's bearer part (`sk-api-<bearer>`); the `.<suffix>` that unwraps the owner's account key is dropped when the key is saved and never reaches the instance's disk or the cloud.
+    depends_on: [models.InstanceCloudKey, examples.errors, examples.key-suffix]
   - id: self-host-cloud-key.privacy.wording
     type: privacy
     must: Docs, CLI and settings say that chats, files, memories, accounts and keys stay on the instance while individual model, decision and skill requests are processed by the OpenMates cloud and not stored; they never call this setup fully private.

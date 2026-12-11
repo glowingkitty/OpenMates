@@ -159,6 +159,17 @@ async def test_key_ignores_imported_sentinel_and_reads_env(monkeypatch: pytest.M
     assert await cloud.load_cloud_settings(vault) is None
 
 
+@pytest.mark.asyncio
+async def test_decryption_suffix_never_leaves_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keys are `sk-api-<bearer>.<suffix>`; the suffix unwraps the account key, so only the bearer is sent."""
+    monkeypatch.delenv(cloud.API_KEY_ENV, raising=False)
+    vault = Vault({(cloud.API_KEY_PATH, "api_key"): "sk-api-bearer123.localSetupSuffix"})
+    settings = await cloud.load_cloud_settings(vault)
+    assert settings is not None
+    assert settings.headers()["Authorization"] == "Bearer sk-api-bearer123"
+    assert "localSetupSuffix" not in json.dumps(settings.headers())
+
+
 # --- chat completions client ---
 
 def _transport(handler):

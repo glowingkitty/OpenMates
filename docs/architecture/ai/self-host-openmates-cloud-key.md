@@ -54,6 +54,9 @@ cloud `ai.ask` pipeline, and calling it per step would nest pipelines.
    budget and remaining credits, and the key's scopes. Read-only, API key only.
 3. **Instance: `openmates` host** in `backend/apps/ai/utils/self_host_routes.py`
    (`SECRET__OPENMATES_CLOUD__API_KEY`, Vault `kv/data/providers/openmates_cloud`;
+   only the key's bearer part `sk-api-<bearer>` is stored and sent: the `.<suffix>`
+   unwraps the owner's account key, so the CLI drops it on save and the backend
+   drops it again before any request;
    the proposal's `SECRET__OPENMATES__API_KEY` would collide with the built-in
    `openmates` provider that needs no key).
    Precedence for a route whose own host has no key: OpenMates key, then
