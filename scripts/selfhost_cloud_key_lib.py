@@ -37,6 +37,7 @@ INVALID_KEY_HINT = "openmates server ai key openmates"
 APPROVAL_ENV = "OPENMATES_DEV_TEST_APPROVAL"
 CK = "/root/ck"
 CHAT_ASK = 'unlocked openmates chats new "{q}" | tail -40'
+CHAT_ERROR = "The AI service encountered an error"
 Q_MATH, Q_SEARCH = "What is 17 times 23?", "Search the web for the current population of Berlin and cite a source"
 APPROVE_JS = """import { OpenMatesClient } from '%s';
 const client = new OpenMatesClient({ apiUrl: process.env.OPENMATES_API_URL });
@@ -136,7 +137,7 @@ def recorded_script(chat_setup: str, set_env_line: str, wait_health: str) -> str
     return f"""cd /root; export PATH=/root/.local/bin:$PATH
 # Known bug (tracked separately): the runtime-monitor timer holds the server operation lock on a fresh
 # install, so server commands fail with Locked. Pause it for this proof and resume it at the end.
-systemctl stop openmates-core-runtime-monitor.timer openmates-core-runtime-monitor.service 2>/dev/null
+systemctl stop openmates-core-runtime-monitor.timer openmates-core-runtime-monitor.service openmates-core-runtime-watchdog.timer openmates-core-runtime-watchdog.service 2>/dev/null
 # Children of a stopped monitor run can hold the server lock for a few seconds (the CLI then fails
 # with Locked, worded as a credential-store error); retry only that error, up to a minute.
 unlocked() {{ for i in $(seq 1 20); do out=$("$@" 2>&1); grep -qE 'Unlock the existing credential store|already in use by another native client' <<<"$out" || {{ echo "$out"; return; }}; sleep 3; done; echo "$out"; }}
@@ -157,7 +158,7 @@ touch {CK}/chats.done
 {sync("revoke")}
 echo '$ openmates chats new "What is 2 plus 2?" (key revoked)'; {CHAT_ASK.format(q="What is 2 plus 2?")} | tee {CK}/chat-revoked.txt
 echo '$ openmates server ai status'; openmates server ai status --path /root/openmates 2>&1 | tail -12 | tee {CK}/status-revoked.txt
-systemctl start openmates-core-runtime-monitor.timer 2>/dev/null
+systemctl start openmates-core-runtime-monitor.timer openmates-core-runtime-watchdog.timer 2>/dev/null
 touch {CK}/finished
 """
 
@@ -254,10 +255,15 @@ def _run_box(box, res, owner: Owner, out_dir: Path, before: int, chat_script: st
     status = box.run(f"cat {CK}/status-ok.txt", 30)[1]
     res.check(bool(re.search(r"\bok\b", status)), "5b. `server ai status` shows state ok", redact(status.strip()[-200:]))
     math = redact(box.run(f"cat {CK}/chat-math.txt", 30)[1])
-    res.check("391" in math, "6a. chat '17 times 23' answers 391 via the cloud key")
+    # An answer counts only when the turn finished: the skill embed alone is not an answer.
+    math_answer = math.split("```")[-1]
+    res.check("391" in math_answer and CHAT_ERROR not in math,
+              "6a. chat '17 times 23' answers 391 via the cloud key", math_answer.strip()[-200:])
     search = redact(box.run(f"cat {CK}/chat-search.txt", 30)[1])
-    res.check(ok_chats and bool(re.search(r"https?://|web search|\bsearch\b", search, re.I)) and "Berlin" in search,
-              "6b. web-search chat shows a search result/embed", search.strip()[-200:])
+    search_answer = search.split("```")[-1]
+    res.check(ok_chats and '"skill_id": "search"' in search and "Berlin" in search_answer
+              and CHAT_ERROR not in search,
+              "6b. web-search chat runs the search skill and answers about Berlin", search_answer.strip()[-200:])
     _, logs = box.run("for c in $(docker ps --format '{{.Names}}' | grep -E '^(api|.*worker)'); do docker logs $c 2>&1 | "
                       "grep -i -E 'OpenMatesCloud|openmates_cloud|decide' | tail -40; done", 120)
     logs = redact(logs)

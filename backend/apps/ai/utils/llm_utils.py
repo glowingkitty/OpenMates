@@ -81,6 +81,8 @@ from toon_format import decode, encode
 logger = logging.getLogger(__name__)
 
 NATIVE_GOOGLE_THOUGHT_SIGNATURE_PROVIDERS = {"google", "google_ai_studio"}
+# Routes that pass Gemini thought signatures on to a host that replays them to Google.
+SIGNATURE_FORWARDING_PROVIDERS = {"openmates"}
 
 
 def _google_profile_thinking_level(
@@ -2447,9 +2449,12 @@ async def call_main_llm_stream(
     ) == 1
 
     def _messages_for_server(server_model_id: str) -> List[Dict[str, Any]]:
+        # A self-hosted server's OpenMates cloud route forwards Gemini thought signatures
+        # to the cloud, which replays them to Google; stripping them there breaks the turn.
         messages = (
             _strip_thought_signatures_from_messages(llm_api_messages)
             if _accepts_stripped_thought_signatures(server_model_id)
+            and _provider_prefix_from_server_model_id(server_model_id) not in SIGNATURE_FORWARDING_PROVIDERS
             else llm_api_messages
         )
         if _provider_prefix_from_server_model_id(server_model_id) == "mistral":

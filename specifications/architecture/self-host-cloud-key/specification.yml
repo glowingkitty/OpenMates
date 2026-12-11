@@ -59,6 +59,10 @@ assertions:
     type: invariant
     must: Each rerouted model step makes exactly one call to the cloud inference route, which runs one plain model call without the cloud chat pipeline, executes no tools, and stores no prompt or answer.
     depends_on: [models.CloudInferenceCall, examples.routing]
+  - id: self-host-cloud-key.routing.tool-turn-signatures
+    type: behavior
+    must: When a cloud model step answers with a tool call that carries a Gemini thought signature, the cloud returns it on that call as tool_calls[].extra_content.google (thought_signature and signature_provider, as Google's OpenAI-compatible API does). The instance keeps it with the tool call and sends it back the same way on the next step, and the cloud replays it to Google on the same API surface, so the answer after an app skill completes. Signatures are opaque bounded strings, never shown or logged.
+    depends_on: [examples.tool_turns]
   - id: self-host-cloud-key.routing.official-cloud-unchanged
     type: invariant
     must: The official cloud never routes its own chats, decisions or skills through the openmates host, and the cloud inference and key-status routes answer 404 on deployments without cloud billing.

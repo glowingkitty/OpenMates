@@ -13,6 +13,7 @@ import logging
 from typing import Any, AsyncIterator, Dict, List, Optional, Union
 
 import httpx
+from pydantic import Field
 
 from backend.shared.providers.openmates_cloud.client import (
     CHAT_COMPLETIONS_PATH,
@@ -23,6 +24,7 @@ from backend.shared.providers.openmates_cloud.client import (
     load_cloud_settings,
     record_cloud_result,
 )
+from backend.shared.python_utils import gemini_signature_wire
 
 from .openai_shared import (
     OpenAIUsageMetadata,
@@ -52,7 +54,15 @@ def _new_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, transport=_transport_for_tests)
 
 
-def _parse_tool_call(raw: Dict[str, Any]) -> ParsedOpenAIToolCall:
+class ParsedCloudToolCall(ParsedOpenAIToolCall):
+    """A cloud tool call; a Gemini answer also carries its thought signature for the next turn."""
+
+    thought_signature: Optional[str] = None
+    # Same shape as the Google client's state, so MainProcessor keeps it in the tool history.
+    provider_transport_state: Optional[Any] = Field(default=None, repr=False, exclude=True)
+
+
+def _parse_tool_call(raw: Dict[str, Any]) -> ParsedCloudToolCall:
     function = raw.get("function") or {}
     arguments_raw = str(function.get("arguments") or "")
     parsed: Dict[str, Any] = {}
@@ -65,7 +75,8 @@ def _parse_tool_call(raw: Dict[str, Any]) -> ParsedOpenAIToolCall:
                 parsing_error = "Tool arguments are not a JSON object"
         except ValueError as exc:
             parsing_error = f"Failed to parse tool args: {exc}"
-    return ParsedOpenAIToolCall(
+    return ParsedCloudToolCall(
+        **gemini_signature_wire.internal_fields(raw),
         tool_call_id=str(raw.get("id") or ""),
         function_name=str(function.get("name") or ""),
         function_arguments_raw=arguments_raw,
@@ -96,7 +107,7 @@ def _error_text(exc: Union[OpenMatesCloudError, httpx.HTTPError]) -> str:
 
 def _payload(model_id: str, messages: List[Dict[str, Any]], tools: Any, tool_choice: Any,
              stream: bool, temperature: float, max_tokens: Optional[int]) -> Dict[str, Any]:
-    payload: Dict[str, Any] = {"model": model_id, "messages": messages,
+    payload: Dict[str, Any] = {"model": model_id, "messages": gemini_signature_wire.messages_to_wire(messages),
                                "temperature": temperature, "stream": stream}
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens

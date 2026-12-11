@@ -116,7 +116,7 @@ specifications:
     version: 1
     status: approved
     path: architecture/self-host-cloud-key
-    fingerprint: bead91ecd47825a169c252c2376d464cfcfd72aa8ab1933937a69cdaec83dd44
+    fingerprint: 44c24a72be9c8611e7b2ff9cee636ac5e7bdc57c86a5af2a6a5eed6d1926221a
     required_applies_to:
     - rest_api
     - cli
@@ -2604,6 +2604,14 @@ assertions:
     specification_id: architecture.self-host-cloud-key
     type: invariant
     fingerprint: db1bae63d1ea41eb8ef4d7a835032331434fb88cd2e322bf0fba7d7273dc4c3a
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.routing.tool-turn-signatures:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: behavior
+    fingerprint: c35de8d7c63d39e37d8b12754703055ee960cb03bef59ce4ab94b9bf4df2745a
     required_applies_to:
     - rest_api
     - cli

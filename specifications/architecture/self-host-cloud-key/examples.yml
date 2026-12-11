@@ -17,6 +17,12 @@ cloud_unchanged:
     when: A cloud user sends a chat message.
     then: The cloud uses its catalog routes only and never calls itself through the openmates host.
 
+tool_turns:
+  - id: calculation-after-skill
+    given: A self-hosted server has only an OpenMates key and the main model is Gemini.
+    when: A user asks "What is 17 times 23?", the model calls the math skill and the server sends the skill result back through the cloud.
+    then: The follow-up step carries the thought signature from the first step, Gemini accepts it and the chat shows 391.
+
 decisions:
   - id: decision-through-decide
     given: An instance has an OpenMates key and no TypeSafe or OpenRouter key.

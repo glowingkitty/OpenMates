@@ -50,6 +50,13 @@ cloud `ai.ask` pipeline, and calling it per step would nest pipelines.
      the quote.
    - Rate limit: per API key (not per IP, so a venue behind one IP still works).
    - Nothing is stored except the usage record that every API-key call leaves.
+   - Gemini tool turns: a returned tool call carries Gemini's thought signature
+     as `tool_calls[].extra_content.google` (`thought_signature`,
+     `signature_provider`), the form Google's own OpenAI-compatible API uses.
+     The instance stores it with the tool call and sends it back the same way;
+     the cloud hands it to the Google client again. Without it Gemini refuses
+     the answer that follows an app skill. Conversion:
+     `backend/shared/python_utils/gemini_signature_wire.py`.
 2. **Cloud: `GET /v1/api-key/status`**: balance of the key owner, the key's
    budget and remaining credits, and the key's scopes. Read-only, API key only.
 3. **Instance: `openmates` host** in `backend/apps/ai/utils/self_host_routes.py`
