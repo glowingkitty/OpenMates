@@ -1468,9 +1468,12 @@ jobs:
         with:
           ref: ${{ inputs.harness_commit || github.sha }}
           path: tooling
+          # .github/requirements: the apple-core step installs the hash-pinned
+          # SDK interop peers from ../tooling/.github/requirements.
           sparse-checkout: |
             scripts
             .github/workflows
+            .github/requirements
           persist-credentials: false
       - name: Reconstruct and verify exact detached source
         timeout-minutes: 15
