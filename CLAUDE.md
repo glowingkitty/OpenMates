@@ -121,11 +121,11 @@ when a skill or this file points to it.
   Marco remains, ask one question per message with `Recommendation:` (evidence-based,
   else the safest reversible default) and `Examples:`. Clear requests: just do it.
   Put a blocking question first in the reply, not at the end of a report.
-- Use the shared dev-host instructions loaded from Claude's user instructions
-  or Codex's global AGENTS.md. OpenMates uses `python3 scripts/agent_question.py
-  done --summary "..."` or `ask --question "..." --recommendation "..."`. Use
-  `--paused-until DATE` for a parked chat, `--urgent` for an outage or release
-  step, and `--attach FILE` for proof from `test-results/ci-runs/`.
+- Use the shared dev-host Discord push skill. Run `python3 ~/projects/OpenMates/scripts/agent_question.py
+  done --summary "..." --verification "..."` only after deployed proof and Task
+  completion with no waits left. Use `ask --question "..." --recommendation "..."`
+  when only Marco can unblock you, and `parked --summary "..." --why-notify "..."`
+  for a pause he needs to know about. Attach required proof with `--attach FILE`.
 - Size the record to the risk: trivial → none; ordinary → inline goal + acceptance
   criteria; auth, encryption, billing, privacy, teams/sharing, permissions, sync,
   AI pipeline, provider integrations, migrations, new API routes, app skills,

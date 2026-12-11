@@ -145,6 +145,26 @@ the Codex composer turns into an image attachment. App-server clients can submit
 embedded image blocks to the connector's existing attachment viewer. When a
 client can only send a path, Codex can open the original with its image viewer.
 
+### Discord push eligibility
+
+The shared sender checks eligibility before posting and again before retrying a
+queued push. A completion push (✅) requires the full result to be live and
+verified, each linked Task to be Done, and no open work or waits. The sender
+checks live Task status, registered waiters, active CI, background commands
+and results, and available workspace state. The chat supplies a private
+verification note and attaches required visual evidence. If a browser check is
+still running, the helper returns an error to the chat and sends nothing.
+
+A needs-input push (❓) requires one question and a recommendation when only
+Marco can unblock the chat. A question covered by an existing owner decision
+is refused. A parked push (⏸️) requires a registered wait or blocked Task and
+an explicit reason the pause deserves Marco's attention. A paused chat keeps
+its work and can resume. For example, a release waiting for tomorrow's usage
+reset can send ⏸️ if Marco is expecting it today.
+
+Progress and milestones belong in the Task or chat. The push contains only
+the short title, plain-language text and relevant private proof.
+
 The Claude app's Remote Control sessions belong to Claude Code. Forward images
 from that app to a Codex chat through the connector. Native Codex app access uses
 the Codex host connection.

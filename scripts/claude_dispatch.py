@@ -155,22 +155,14 @@ def _zellij_env() -> dict[str, str]:
 # Every chat this host starts (issue and production-failure chats, connector starts) tells the owner on
 # Discord exactly once when it is done or blocked, in the same compact format (scripts/agent_question.py).
 PUSH_RULE = (
-    "Discord: send exactly one push when you finish or stop for any reason (✅, after any open follow-up is in your "
-    "Task: python3 scripts/agent_question.py done --summary \"<one sentence, under 110 characters>\"; parked or "
-    "paused: add --paused-until DATE) and one when you are blocked on the owner (❓: python3 "
-    "scripts/agent_question.py ask --question \"<the decision>\" --recommendation \"<yours>\", question plus "
-    "recommendation under 120 characters), then stop. After UI or visual changes or end-to-end test runs, attach "
-    "the proof to that push: --attach <screenshot or video from the run> (repeatable; sent as Discord files, on top "
-    "of the short text); without it such a push is refused. Research, backend and security pushes need none. "
-    "Never for progress, never both for one event; blocked and "
-    "later finished is one ❓ then one ✅. A question for the owner is always its own ❓ push, never inside a ✅ "
-    "text (the script refuses a ✅ that asks something). The push is read on a phone lock screen: you write the short text "
-    "yourself, plain words, no markdown, no ids, no icon (the script adds one), no list, no details (they belong "
-    "in the chat and its Task). Over the limit the script rejects it; rewrite it shorter. Bad: \"Check production "
-    "health now: ✅ Production is healthy: emails are going out (Brevo accepted sends at 12:14 and 12:34 UTC, Brevo "
-    "API reachable from prod, no send errors); both alerts were false alarms - ...\". Good: \"Production is "
-    "healthy: both alerts were false alarms (Brevo stats timeout, runner error). No fix needed.\" Good ask: "
-    "\"Quietly ignore resent messages?\" with recommendation \"yes\".")
+    "Discord is for Marco's attention. After the whole task is deployed and verified, the linked Task is done, "
+    "and no work or waits remain, send one ✅ with python3 scripts/agent_question.py done --summary "
+    "\"<one plain sentence under 110 characters>\" --verification \"<where it is live and how you checked it>\". "
+    "If only Marco can unblock you, send ❓ with python3 scripts/agent_question.py ask --question \"<decision>\" --recommendation \"<your recommendation>\" "
+    "(under 120 characters together). If work stops for another reason, use parked --summary "
+    "\"<what stopped>\" --why-notify \"<why Marco needs to hear this>\" only when worth his attention. "
+    "Never for progress. Put progress in the Task or chat. Attach any required visual proof with --attach."
+)
 
 
 def with_push_rule(prompt: str) -> str:

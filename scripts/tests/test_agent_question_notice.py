@@ -31,9 +31,7 @@ def test_details_go_below_the_short_line_and_do_not_count_toward_the_limit(root)
                         details=details), root, "chat-1", 1000.0, post=lambda **_: pytest.fail("posted"))
     first, _, rest = text.partition("\n")
     assert first.startswith("❓") and "smoke accounts" in first and "Options" not in first
-    context, _, details = rest.partition("\n")
-    assert context == "Task TASK-1 · Last work — No chat message recorded · Reply in this chat."
-    assert details.startswith("Options:\n1. Yes, create them (recommended)")
+    assert rest.startswith("Options:\n1. Yes, create them (recommended)")
 
 
 def test_notice_posts_plain_info_and_sets_no_chat_marker(root, monkeypatch):
@@ -52,3 +50,10 @@ def test_notice_refuses_empty_done_or_question_text(root, monkeypatch, text):
     monkeypatch.setattr(aq, "webhook", lambda _root: pytest.fail("posted"))
     with pytest.raises(aq.QuestionError):
         aq.send_notice(root, text, 5.0)
+
+
+def test_chat_cannot_bypass_the_push_policy_with_an_automated_notice(root, monkeypatch, capsys):
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "chat-1")
+    monkeypatch.setattr(aq, "send_notice", lambda *_: pytest.fail("posted"))
+    assert aq.main(["notice", "--text", "Step two is complete."]) == 1
+    assert "Use the Task or chat for progress" in capsys.readouterr().err

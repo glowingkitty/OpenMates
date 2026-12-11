@@ -758,10 +758,15 @@ def reap(pushed, idle_minutes: float, waiting: set[str], now: float, act: bool =
         elif error == USAGE_LIMIT_ERROR and not waits:
             reason = "Codex usage limit reached; reopens when the limit resets"
             extra["reopen_at"] = reset_at() if reset_at else None
-        elif kind in ("✅", "❓") or waits:
+        elif kind in ("✅", "❓", "⏸️") or waits:
             if quiet < idle_minutes * 60:
                 continue
-            reason = "registered wait" if waits else "reported done" if kind == "✅" else "asked the owner"
+            reason = "registered wait" if waits else {
+                "✅": "reported done", "❓": "asked the owner", "⏸️": "parked",
+            }[kind]
+            if kind == "⏸️" or (kind == "✅" and marker.get("paused_until")):
+                reason = "registered wait" if waits else "parked"
+                extra["unfinished"] = True
         elif can_suspend is not None and idle_suspend_minutes is not None and quiet >= idle_suspend_minutes * 60:
             reason = f"idle {quiet / 60:.0f} min without ✅, question or waiter"
             extra["unfinished"] = True

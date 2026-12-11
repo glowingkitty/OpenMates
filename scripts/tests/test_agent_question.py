@@ -30,6 +30,8 @@ def root(tmp_path, monkeypatch):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.delenv("CLAUDE_CHAT_TITLE", raising=False)
     monkeypatch.setattr(aq, "shorten_with_model", no_model)  # never call a real model from tests
+    monkeypatch.setattr(aq.push_completion, "require_done", lambda *_: None)
+    monkeypatch.setattr(aq.push_completion, "require_parked", lambda *_: None)
     (tmp_path / ".claude").mkdir()
     (tmp_path / ".claude/sessions.json").write_text(json.dumps({"sessions": {
         "aa11": {"agent_task_id": "chat-1", "task": "Fix billing", "last_active": "2026"}}}))
@@ -46,12 +48,11 @@ def done_args(**overrides) -> argparse.Namespace:
 def test_done_dry_run_format(root, monkeypatch):
     monkeypatch.setenv("CLAUDE_CHAT_TITLE", "Billing fix")
     text = aq.send(done_args(), root, "chat-1", 1000.0, post=lambda **_: pytest.fail("posted"))
-    assert text == ("✅ Billing fix (chat-1) · Done — Billing retries ship on dev; the E2E is green.\n"
-                    "Task TASK-1 Fix billing · Last work — Fix billing · Nothing to do.")
-    paused = aq.send(done_args(summary="Parked until the provider quota resets", paused_until="2026-11-24"), root,
+    assert text == "✅ Billing fix: Billing retries ship on dev; the E2E is green."
+    paused = aq.send(done_args(command="parked", summary="Parked until the provider quota resets",
+                               why_notify="Marco is waiting for the release", paused_until="2026-11-24"), root,
                      "chat-1", 1000.0, post=lambda **_: pytest.fail("posted"))
-    assert paused == ("✅ Billing fix (chat-1) · Parked — Parked until the provider quota resets. Paused until 2026-11-24.\n"
-                      "Task TASK-1 Fix billing · Last work — Fix billing · Nothing to do.")
+    assert paused == "⏸️ Billing fix: Parked until the provider quota resets. Paused until 2026-11-24."
     assert not (root / "logs").exists()
 
 
@@ -90,8 +91,7 @@ def test_the_same_question_goes_out_as_an_ask_push(root):
 def test_ask_dry_run_format_has_no_option_list(root):
     text = aq.send(args(dry_run=True, question="Which S3 region for backups?", recommendation="EU (Falkenstein)"),
                    root, "chat-1", 1000.0, post=lambda **_: pytest.fail("posted"))
-    assert text.splitlines()[0] == "❓ Fix billing (chat-1) · Waiting on Marco — Which S3 region for backups? Recommendation: EU (Falkenstein)"
-    assert text.splitlines()[1] == "Task TASK-1 Fix billing · Last work — Fix billing · Reply in this chat."
+    assert text.splitlines()[0] == "❓ Fix billing: Which S3 region for backups? Recommendation: EU (Falkenstein)"
     assert "eu" not in text.replace("EU", "") and "Options:" not in text  # --option goes to the log only
 
 
@@ -113,7 +113,7 @@ def test_rejections_count_per_kind_and_fall_back_after_two(root, monkeypatch):
     assert aq.rejection_count(root, "chat-1", aq.DONE) == 2 and aq.rejection_count(root, "chat-1", aq.ASK) == 0
     assert not sent
     text = aq.send(done_args(summary=long, dry_run=False), root, "chat-1", 1000.0, post=post)
-    assert text.splitlines()[0] == "✅ Fix billing (chat-1) · Done — Billing retries ship on dev, E2E green." and sent == [text]
+    assert text.splitlines()[0] == "✅ Fix billing: Billing retries ship on dev, E2E green." and sent == [text]
     assert aq.rejection_count(root, "chat-1", aq.DONE) == 0  # a delivered push resets the counter
 
 def test_dry_run_does_not_count_rejections(root):
@@ -125,7 +125,7 @@ def test_last_fallback_cuts_at_a_word_boundary_when_the_model_fails(root, monkey
     monkeypatch.setattr(aq, "shorten_with_model", no_model)
     aq.write_rejections(root, "chat-1", aq.DONE, aq.discord_summary.MAX_REJECTIONS)
     text = aq.send(done_args(summary="Billing retries ship on dev " * 10), root, "chat-1", 1000.0)
-    body = text.splitlines()[0].partition(" — ")[2]
+    body = text.splitlines()[0].partition(": ")[2]
     assert len(body) <= aq.discord_summary.SUMMARY_MAX and body.endswith("…") and not body.endswith(" …")
     assert set(body[:-1].split()) <= {"Billing", "retries", "ship", "on", "dev"}  # whole words only
 
@@ -165,16 +165,16 @@ def test_exactly_one_icon_and_no_markdown_ids_or_title_repeat(root, monkeypatch)
     monkeypatch.setenv("CLAUDE_CHAT_TITLE", "Check production health now")
     text = aq.send(done_args(summary="Check production health now: ✅ **Production** is healthy (see TASK-119, abc1234)."),
                    root, "chat-1", 1000.0)
-    assert text.splitlines()[0] == "✅ Check production health now (chat-1) · Done — Production is healthy."
+    assert text.splitlines()[0] == "✅ Check production health now: Production is healthy."
     assert text.count("✅") == 1 and "**" not in text and "TASK-119" not in text and "abc1234" not in text
     monkeypatch.delenv("CLAUDE_CHAT_TITLE")
     ask = aq.send(args(dry_run=True, question="❓ Quietly ignore resent messages?", recommendation="yes"), root, "chat-1", 1.0)
-    assert ask.splitlines()[0] == "❓ Fix billing (chat-1) · Waiting on Marco — Quietly ignore resent messages? Recommendation: yes"
+    assert ask.splitlines()[0] == "❓ Fix billing: Quietly ignore resent messages? Recommendation: yes"
 
-def test_discord_title_preserves_the_full_chat_title_within_its_budget(root, monkeypatch):
+def test_discord_title_is_shortened_to_the_phone_preview_budget(root, monkeypatch):
     monkeypatch.setenv("CLAUDE_CHAT_TITLE", "TASK-1063: Project encryption architecture review for agentic coding")
     text = aq.send(done_args(), root, "chat-1", 1000.0)
-    assert "Project encryption architecture review for agentic coding (chat-1)" in text.splitlines()[0]
+    assert "✅ Project encryption…:" in text and "chat-1" not in text
     assert aq.short_title("Project encryption architecture review for agentic coding").endswith("…")
     assert aq.short_title("Billing fix") == "Billing fix"
 
@@ -338,7 +338,7 @@ def test_delivered_push_is_logged_for_the_connector(root, monkeypatch):
     assert entry["chat_id"] == "chat-1" and entry["title"] == "Billing fix" and entry["ts"] == 1000.0
     assert entry["asks"] == "Which region?" and entry["recommendation"] == "eu"
     assert entry["options"] == ["eu", "us"] and entry["task"] == "TASK-1" and entry["text"] == text
-    assert entry["kind"] == "ask" and text.startswith("❓ Billing fix (chat-1) · Waiting on Marco — ")
+    assert entry["kind"] == "ask" and text.startswith("❓ Billing fix: ")
 
 
 def test_done_push_is_logged_and_rate_limited_apart_from_the_question(root, monkeypatch):
@@ -409,13 +409,13 @@ def test_loop_brake_questions_are_deduplicated(root, monkeypatch):
     ("Tests passed. Deploy now?", "yes", [], "Use done"),
     ("Could you take a look", "yes", [], "one clear question"),
     ("Any thoughts?", "yes", [], "needs a decision"),
-    ("Deploy now?", "", [], "recommendation or two"),
+    ("Deploy now?", "", [], "plain-language recommendation"),
     ("Deploy now?", "open the chat and answer", [], "recommendation or two"),
-    ("Deploy now?", "", ["yes", "yes"], "recommendation or two"),
+    ("Deploy now?", "", ["yes", "yes"], "plain-language recommendation"),
     # Owner, 29 Nov: "keep going?" with the chat's own yes is not a decision for Marco.
     ("Keep debugging the remote-access flow?", "yes", [], "whether to keep going"),
     ("Should I continue?", "yes, continue", [], "whether to keep going"),
-    ("Retry the preview spec?", "", ["yes", "no"], "whether to keep going"),
+    ("Retry the preview spec?", "", ["yes", "no"], "plain-language recommendation"),
 ])
 def test_invalid_ask_never_posts(root, question, recommendation, options, error):
     with pytest.raises(aq.QuestionError, match=error):
@@ -434,10 +434,9 @@ def test_real_decisions_about_continuing_still_go_out(root, question, recommenda
     assert message.startswith("❓")
 
 
-def test_options_are_visible_when_they_are_the_basis_for_the_decision(root):
-    message = aq.send(args(question="Which region?", recommendation="", option=["EU", "US"], dry_run=True),
-                      root, "chat-1", 1000)
-    assert message.startswith("❓") and message.splitlines()[0].endswith("Options: EU or US")
+def test_options_are_not_a_substitute_for_a_recommendation(root):
+    with pytest.raises(aq.QuestionError, match="plain-language recommendation"):
+        aq.send(args(recommendation="", option=["EU", "US"], dry_run=True), root, "chat-1", 1000)
 
 
 def owner_reply(root, monkeypatch, text, *, chat="chat-1", sent=20, returned_chat=None):
@@ -518,7 +517,7 @@ def test_flush_preserves_an_urgent_retry_enqueued_during_delivery(root, monkeypa
     assert len(aq.flush(root, 1000, post=lambda **_: {"message_id": "2"})) == 1
 
 
-def test_push_uses_linked_task_and_scrubbed_latest_reply(root, tmp_path, monkeypatch):
+def test_push_does_not_repeat_private_task_or_transcript(root, tmp_path, monkeypatch):
     import chat_coordinator_observe as observe
     import claude_idle_chats as lifecycle
 
@@ -532,8 +531,8 @@ def test_push_uses_linked_task_and_scrubbed_latest_reply(root, tmp_path, monkeyp
         {"type": "assistant", "message": {"content": "Deployed the coordinator for me@example.org.\nSecond line."}},
     ])
     text = aq.send(done_args(task=""), root, "chat-1", 1000)
-    assert "TASK-9947 Useful push notifications" in text
-    assert "Deployed the coordinator for [removed]" in text
+    assert "TASK-9947" not in text
+    assert "Deployed the coordinator" not in text
     assert "example.org" not in text and "Second line" not in text
 
 
@@ -552,7 +551,7 @@ def test_unlinked_chat_cannot_send_a_generic_check_the_task_push(root):
 def test_flush_upgrades_legacy_queued_push_without_reissuing_it(root, monkeypatch):
     monkeypatch.setattr(aq, "webhook", lambda _: "https://example.org/hook")
     aq.enqueue(root, {"message": "✅ Fix billing: Billing is live.", "title": "Fix billing",
-                      "chat_id": "chat-1", "kind": "done", "task": "TASK-1", "queued_at": 1, "due": 2})
+                      "chat_id": "chat-1", "kind": "done", "task": "TASK-1", "queued_at": 1, "due": 2, "asks": "Billing is live."})
     messages = []
     def post(**kwargs):
         messages.append(kwargs["payload"]["content"])
@@ -561,7 +560,7 @@ def test_flush_upgrades_legacy_queued_push_without_reissuing_it(root, monkeypatc
     assert len(aq.flush(root, 2, post=post)) == 1
     assert aq.flush(root, 3, post=post) == []
     assert len(messages) == 1
-    assert "Fix billing (chat-1) · Done" in messages[0] and "TASK-1 Fix billing" in messages[0]
+    assert messages[0] == "✅ Fix billing: Billing is live."
 
 
 def test_new_explicit_task_can_be_resolved_before_the_hourly_cache(root, tmp_path, monkeypatch):
@@ -580,7 +579,7 @@ def test_new_explicit_task_can_be_resolved_before_the_hourly_cache(root, tmp_pat
     monkeypatch.setattr(aq.subprocess, "run", show)
     message = aq.send(done_args(task=TASK_UUID), root, "chat-1", 1000)
     assert commands == [["openmates", "tasks", "show", TASK_UUID, "--json"]]
-    assert "Task TASK-9947 Useful push notifications" in message
+    assert "TASK-9947" not in message and message.startswith("✅ Fix billing:")
 
 
 # Routine housekeeping questions are answered by the coordinator, not pushed (owner, 4 Dec).
@@ -598,7 +597,7 @@ def test_a_routine_question_the_coordinator_answers_is_not_pushed(root, monkeypa
                      "chat-1", True)]
 
 
-def test_urgent_and_coordinator_escalations_skip_the_routine_check(root, monkeypatch):
+def test_coordinator_escalations_skip_the_routine_check(root, monkeypatch):
     monkeypatch.setattr(aq.push_decision_guard, "coordinator_answer", lambda *_, **__: pytest.fail("checked"))
     monkeypatch.setenv(aq.COORDINATOR_ESCALATION, "1")
     assert aq.send(args(dry_run=True, question="Kill the stuck test runner?", recommendation="yes", option=[]),

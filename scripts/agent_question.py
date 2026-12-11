@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """Tell the user on Discord, in one compact push, that a chat is done or needs their input.
 
-Usage: agent_question.py done --summary "..." [--paused-until DATE] [--attach FILE]... [--link URL]...
-                              [--no-proof "<why>"] [--task TASK-id] [--dry-run] [--force]
-       agent_question.py ask --question "..." [--recommendation "..."] [--attach FILE]... [--link URL]...
-                             [--no-proof "<why>"] [--task TASK-id] [--dry-run] [--force]
+Usage: agent_question.py done --summary "..." --verification "..." [--task TASK-id]
+       agent_question.py ask --question "..." --recommendation "..."
+       agent_question.py parked --summary "..." --why-notify "..." [--paused-until DATE]
 
-Two formats the user tells apart at a glance, each one or two sentences (details come from the
-dev connector, which matches the push to its chat through the push log):
-  ✅ <short chat title>: <what changed or the result>        (done; also a parked or paused chat,
-                                                              with --paused-until)
-  ❓ <short chat title>: <decision needed> Recommendation: …  (ask)
-A chat sends exactly one push when it finishes (done) or is blocked on the user (ask), never for
-progress and never both for one event; blocked and later finished is one ❓ then one ✅. A ✅ push
+Send one plain-language push when the whole task is done or Marco has to act.
+A parked notice is optional and needs a reason Marco would want to hear it.
+Record progress in the Task or chat.
+A ✅ push
 never asks the user anything: a done text with a question mark or an ask aimed at the user ("your
 go-ahead", "should I", "decisions for you", "waiting on Marco") is refused (exit 1), because the user
 reads ✅ as nothing-to-do and misses it; the question goes out as its own ❓ push. The chat
@@ -34,8 +30,7 @@ files, ZIP, PDF) into the push as real Discord files (compressed, or a 7-day pri
 when over Discord's limit); ``--link``
 adds a signed link to our private proof storage. Both come on top of the short text. A chat that
 changed UI files or ran end-to-end/visual CI jobs must attach proof; its push is refused without
-it unless ``--no-proof "<why>"`` (sent with a loud "No screenshot or video" line). Research,
-backend, security, docs and tooling pushes never need proof.
+it. Use ``--no-proof "<why>"`` only for work with no applicable visual evidence.
 
 The webhook URL comes from DISCORD_WEBHOOK_AGENT_QUESTIONS, then DISCORD_WEBHOOK_DAILY_MEETING,
 then DISCORD_WEBHOOK_DEV_NIGHTLY (environment, then the canonical checkout's ``.env``, the same
@@ -73,6 +68,7 @@ import discord_summary
 import discord_webhook
 import notification_log
 import push_proof
+import push_completion
 import push_decision_guard
 from pending_work_gate import canonical_root
 
@@ -86,7 +82,12 @@ PUSH_LOG = Path("logs") / "agent-questions" / "pushes.jsonl"
 RETRY_DELAYS = (2.0, 5.0)
 MAX_CHARS = 1900  # per Discord message (limit 2000); longer pushes go out as several parts
 MAX_PARTS = 4
-DONE, ASK = "✅", "❓"
+DONE, ASK, PARKED = "✅", "❓", "⏸️"
+ICONS = {"done": DONE, "ask": ASK, "parked": PARKED}
+PROGRESS = re.compile(r"\b(?:milestone|step \d+|still (?:working|waiting|pending)|next (?:up|step)|"
+                      r"now (?:working|testing|deploying)|then (?:test|check|deploy|run)|"
+                      r"will (?:continue|resume))\b", re.I)
+DONE_INCOMPLETE = re.compile(r"\b(?:paused|parked|blocked|not yet|remains to be|still needs)\b", re.I)
 SCHEDULER_CHAT_ID = "dev-connector-scheduler"
 COORDINATOR_ESCALATION = "OPENMATES_COORDINATOR_ESCALATION"  # set by the dev connector for its own escalations
 TASK_REFERENCE = re.compile(r"\b(?:check|see|open|read|review|look at) (?:the|its) task\b", re.I)
@@ -250,16 +251,13 @@ def done_asks_user(text: str) -> bool:
 def short_title(title: str) -> str:
     return discord_summary.short_title(scrub(title))
 
-def build_body(kind: str, text: str, recommendation: str = "", paused_until: str = "", title: str = "",
-               options: list[str] | None = None) -> str:
+def build_body(kind: str, text: str, recommendation: str = "", paused_until: str = "", title: str = "") -> str:
     """The cleaned, scrubbed text after the title: the result, or 'question? Recommendation: …'."""
     body = discord_summary.clean_text(scrub(text), title).rstrip()
     end = "" if body.endswith((".", "?", "!", "…")) else "."
     if kind == ASK and recommendation:
         body = f"{body}{end} Recommendation: {discord_summary.clean_text(scrub(recommendation))}"
-    if kind == ASK and not recommendation and options:
-        body = f"{body}{end} Options: {' or '.join(discord_summary.clean_text(scrub(option)) for option in options)}"
-    if kind == DONE and paused_until:
+    if kind == PARKED and paused_until:
         body = f"{body}{end} Paused until {scrub(paused_until)}."
     return body
 
@@ -330,15 +328,10 @@ def chat_push_context(root: Path, chat_id: str, title: str, task_id: str) -> dic
     }
 
 
-def render_chat_push(kind: str, chat_id: str, body: str, context: dict, paused: bool) -> str:
+def render_chat_push(kind: str, body: str, context: dict) -> str:
     if not context.get("task") and TASK_REFERENCE.search(body):
-        raise QuestionError("Name the linked Task in the push, or say what Marco should do in the chat.")
-    icon = DONE if kind == "done" else ASK
-    state = "Waiting on Marco" if kind == "ask" else "Parked" if paused else "Done"
-    action = "Reply in this chat." if kind == "ask" else "Nothing to do."
-    return (f"{icon} {chat_label(chat_id, context.get('title', ''))} · {state} — {body}\n"
-            f"{push_context(context.get('task', ''), context.get('task_title', ''), context.get('work', ''))}"
-            f" · {action}")
+        raise QuestionError("Name the linked Task in the tool arguments, or say what Marco should do in the chat.")
+    return build_message(ICONS[kind], context.get("title", ""), body)
 
 
 def rejection_path(root: Path, chat_id: str) -> Path:
@@ -448,20 +441,29 @@ def _flush(root, now, post, sleep, post_files) -> list[str]:
             continue
         message = entry["message"]
         try:
-            expected = {"done": DONE, "ask": ASK}.get(entry.get("kind"))
+            expected = ICONS.get(entry.get("kind"))
             first = message.splitlines()[0]
             prefix = f"{expected} {short_title(entry.get('title', ''))}: "
             if not expected or not first.startswith(prefix):
                 raise QuestionError("The queued icon or title does not match its push type.")
             validate_push(root, entry["chat_id"], now, entry["kind"], entry.get("asks", ""),
                           entry.get("recommendation", ""), entry.get("options") or [],
-                          entry.get("task", ""), entry.get("title", ""), urgent=bool(entry.get("urgent")))
+                          entry.get("task", ""), entry.get("title", ""))
             body = first.removeprefix(prefix)
             validate_rendered(entry["kind"], body)
+            if entry["kind"] == "parked":
+                try:
+                    push_completion.require_parked(root, entry["chat_id"], now)
+                except push_completion.Incomplete as error:
+                    raise QuestionError(str(error)) from error
+            if entry["kind"] == "done":
+                if entry.get("paused") or " Paused until " in body:
+                    raise QuestionError("This old queued completion described a pause.")
+                require_completion(root, entry["chat_id"], now, entry.get("task", ""),
+                                   entry.get("verification", ""), since=entry.get("queued_at", 0))
             context = entry.get("context") or chat_push_context(
                 root, entry["chat_id"], entry.get("title", ""), entry.get("task", ""))
-            rendered = render_chat_push(entry["kind"], entry["chat_id"], body, context,
-                                        entry.get("paused", " Paused until " in body))
+            rendered = render_chat_push(entry["kind"], body, context)
             message = rendered + message[len(first):]
         except (QuestionError, IndexError) as error:
             print(f"agent_question: skipped an invalid or answered queued push: {error}", file=sys.stderr)
@@ -481,6 +483,9 @@ def _flush(root, now, post, sleep, post_files) -> list[str]:
                                                   entry["chat_id"], Path(work), own_link=own_storage_link)
                     files, message = prepared.files, "\n".join([message, *prepared.link_lines()])
                 except push_proof.ProofError as error:
+                    if entry["kind"] == "done":
+                        print(f"agent_question: skipped queued completion with missing proof: {error}", file=sys.stderr)
+                        continue
                     message += f"\n⚠️ Proof could not be attached when the queued push went out: {error}"[:300]
                 with notification_log.sending_chat(entry["chat_id"], entry.get("title", "")):
                     deliver(webhook(root), message, post, sleep, files=files, post_files=post_files)
@@ -491,7 +496,9 @@ def _flush(root, now, post, sleep, post_files) -> list[str]:
         record_push(root, message, now, chat_id=entry["chat_id"], title=entry.get("title", ""),
                     asks=entry.get("asks", ""), recommendation=entry.get("recommendation", ""),
                     options=entry.get("options") or [], task_id=context.get("task_id") or context["task"], kind=entry.get("kind", ""),
-                    source="agent_question_queue")
+                    source="agent_question_queue", verification=entry.get("verification", ""))
+        if entry["kind"] == "done":
+            _write_marker(root, entry["chat_id"], argparse.Namespace(), entry["asks"], DONE, now)
         sent.append(message.splitlines()[0][:120])
     with _queue_lock(root, "queue") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -524,16 +531,19 @@ def deliver(url: str, message: str, post: Callable[..., dict | None],
 
 def record_push(root: Path, message: str, now: float, *, chat_id: str = "", title: str = "", asks: str = "",
                 recommendation: str = "", options: list[str] | None = None, task_id: str = "",
-                source: str = "agent_question", kind: str = "", proof: dict | None = None) -> Path:
+                source: str = "agent_question", kind: str = "", proof: dict | None = None,
+                verification: str = "") -> Path:
     """Append one delivered push to the push log (one JSON object per line); returns the log path.
 
     kind: "done" or "ask" (derived from a ✅/❓ prefix when not given; other scripts' alerts: "")."""
     first = next((line for line in message.splitlines()[1:] if line.strip()), message)
-    kind = kind or {DONE: "done", ASK: "ask"}.get(message[:1], "")
+    kind = kind or next((name for name, icon in ICONS.items() if message.startswith(icon)), "")
     entry = {"ts": now, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)), "source": source, "kind": kind,
              "chat_id": chat_id, "title": scrub(title), "asks": scrub(asks or first),
              "recommendation": scrub(recommendation), "options": [scrub(o) for o in options or []],
              "task": scrub(task_id), "text": message}
+    if verification:
+        entry["verification"] = scrub(verification)[:400]
     if proof:
         entry["proof"] = proof  # attached file names, private links, or the --no-proof reason
     path = root / PUSH_LOG
@@ -544,36 +554,46 @@ def record_push(root: Path, message: str, now: float, *, chat_id: str = "", titl
 
 
 def validate_push(root: Path, chat_id: str, now: float, kind: str, text: str, recommendation: str,
-                  options: list[str], task: str, title: str = "", *, urgent: bool = False) -> None:
+                  options: list[str], task: str, title: str = "") -> None:
     """Validate original intent before preparing proof, posting or recording a wait."""
-    if kind == "done":
+    if kind in {"done", "parked"}:
         if done_asks_user(text):
             raise QuestionError("A ✅ push must not ask the user anything. Send the decision separately.")
+        if PROGRESS.search(text) or (kind == "done" and DONE_INCOMPLETE.search(text)):
+            raise QuestionError("Put progress and next steps in the Task or chat.")
         return
     if kind != "ask":
-        raise QuestionError("Chat pushes must be marked as done or ask.")
+        raise QuestionError("Chat pushes must be marked as done, ask or parked.")
+    if not recommendation.strip():
+        raise QuestionError("An ask push needs a plain-language recommendation.")
     if problem := push_decision_guard.shape_error(
         _URL.sub("", discord_summary.clean_text(scrub(text), title)).strip(),
         discord_summary.clean_text(scrub(recommendation)),
         [option for raw in options if (option := discord_summary.clean_text(scrub(raw)))],
     ):
         raise QuestionError(problem)
-    if chat_id and not urgent and push_decision_guard.already_answered(root, chat_id, text, task, now, PUSH_LOG):
+    if chat_id and push_decision_guard.already_answered(root, chat_id, text, task, now, PUSH_LOG):
         raise QuestionError("Marco already answered or authorized this work. Use the existing decision.")
 
 
 def validate_rendered(kind: str, body: str) -> None:
     """A shortened or queued push still has to preserve its icon's meaning."""
-    if kind == "done" and done_asks_user(body):
-        raise QuestionError("A ✅ push must not ask the user anything. Rewrite the summary.")
+    if kind in {"done", "parked"} and (done_asks_user(body) or PROGRESS.search(body)
+                                      or (kind == "done" and DONE_INCOMPLETE.search(body))):
+        raise QuestionError("Put questions in an ask push and progress in the Task or chat.")
     if kind == "ask":
         question, _, answer = body.partition(" Recommendation: ")
-        options = []
-        if not answer:
-            question, _, choices = question.partition(" Options: ")
-            options = choices.split(" or ") if choices else []
-        if push_decision_guard.shape_error(_URL.sub("", question).strip(), answer, options):
-            raise QuestionError("Rewrite the ask as a short decision with a recommendation or options.")
+        if not answer or push_decision_guard.shape_error(_URL.sub("", question).strip(), answer, []):
+            raise QuestionError("Rewrite the ask as a short decision with a recommendation.")
+
+
+def require_completion(root: Path, chat_id: str, now: float, task: str, verification: str, *, since: float = 0) -> None:
+    try:
+        if since and push_completion.new_prompt_since(chat_id, since):
+            raise push_completion.Incomplete("This chat received a new request after queuing the push.")
+        push_completion.require_done(root, chat_id, now, task, verification)
+    except push_completion.Incomplete as error:
+        raise QuestionError(f"Completion push refused. {error}") from error
 
 
 def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
@@ -586,28 +606,39 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
         # The connector records an exhausted scheduled start in registered.json.
         # The watchdog owns its notification because it has the persisted queue and Task context.
         return "Scheduled start status is reported by the chat watchdog."
-    kind = DONE if args.command == "done" else ASK
-    text = args.summary if kind == DONE else args.question
+    if args.command == "done" and getattr(args, "paused_until", None):
+        raise QuestionError("Use parked for a pause. A completion push means the whole task is finished.")
+    kind = ICONS[args.command]
+    text = args.question if kind == ASK else args.summary
+    verification = scrub(getattr(args, "verification", None) or "")[:400]
     recommendation = getattr(args, "recommendation", None) or ""
     context = chat_push_context(root, chat_id, os.environ.get("CLAUDE_CHAT_TITLE", ""), args.task or "")
     title = context["title"]
-    limit = discord_summary.SUMMARY_MAX if kind == DONE else discord_summary.ASK_MAX
+    limit = discord_summary.ASK_MAX if kind == ASK else discord_summary.SUMMARY_MAX
     options = getattr(args, "option", None) or []
     urgent = is_urgent(args, text, recommendation)
-    validate_push(root, chat_id, now, args.command, text, recommendation, options, args.task or "", title,
-                  urgent=urgent)
+    validate_push(root, chat_id, now, args.command, text, recommendation, options, args.task or "", title)
     # Routine housekeeping questions never reach Marco (owner, 4 Dec); the coordinator's own
     # escalations (COORDINATOR_ESCALATION) were already checked against the same policy.
-    if kind == ASK and not urgent and not os.environ.get(COORDINATOR_ESCALATION):
+    if kind == ASK and not os.environ.get(COORDINATOR_ESCALATION):
         if reply := push_decision_guard.coordinator_answer(root, text, recommendation, title, chat_id,
                                                            log=not args.dry_run):
             raise QuestionError(push_decision_guard.ROUTINE_REFUSAL.format(reply=reply))
-    body =build_body(kind, text, recommendation, getattr(args, "paused_until", None) or "", title, options)
+    if kind == DONE:
+        require_completion(root, chat_id, now, args.task or "", verification)
+    if kind == PARKED:
+        if not (getattr(args, "why_notify", None) or "").strip():
+            raise QuestionError("Use --why-notify to say why Marco needs to hear about this pause.")
+        try:
+            push_completion.require_parked(root, chat_id, now)
+        except push_completion.Incomplete as error:
+            raise QuestionError(f"Parked push refused. {error}") from error
+    body = build_body(kind, text, recommendation, getattr(args, "paused_until", None) or "", title)
     rejections = rejection_count(root, chat_id, kind) if chat_id else discord_summary.MAX_REJECTIONS
     try:
         body = discord_summary.fit(
             body, limit, rejections=rejections, shorten=shorten_with_model,
-            what="the summary" if kind == DONE else "question plus recommendation",
+            what="question plus recommendation" if kind == ASK else "the summary",
             note=lambda line: print(f"agent_question: {line}", file=sys.stderr))
     except discord_summary.SummaryTooLong:
         if chat_id and not args.dry_run:
@@ -616,19 +647,19 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     validate_rendered(args.command, body)
     queued_message = build_message(kind, title, body)
     paused = bool(getattr(args, "paused_until", None))
-    rendered = render_chat_push(args.command, chat_id, body, context, paused)
+    rendered = render_chat_push(args.command, body, context)
     message = rendered
     if details := (getattr(args, "details", None) or "").strip():
         # The lock screen shows the short line; the full question sits below it (owner, 29 Nov).
         message += "\n" + "\n".join(scrub(line) for line in details.splitlines())[:DETAILS_MAX]
     attach, links = getattr(args, "attach", None) or [], getattr(args, "link", None) or []
     no_proof = (getattr(args, "no_proof", None) or "").strip()
-    reasons = push_proof.proof_reasons(root, chat_id)
-    if reasons and not any(push_proof.is_visual(raw) for raw in attach) and not links and not no_proof:
+    reasons = [] if kind == PARKED else push_proof.proof_reasons(root, chat_id)
+    if reasons and not any(push_proof.is_visual(raw) for raw in attach) and not links and (kind == DONE or not no_proof):
         raise QuestionError(push_proof.refusal(reasons))
-    videos = push_proof.video_reasons(root, chat_id)
+    videos = [] if kind == PARKED else push_proof.video_reasons(root, chat_id)
     has_video = any(push_proof.is_video(raw) for raw in attach) or any(push_proof.is_video_link(u) for u in links)
-    if videos and not has_video and not no_proof:
+    if videos and not has_video and (kind == DONE or not no_proof):
         raise QuestionError(push_proof.video_refusal(videos))
     if videos and not has_video and no_proof:
         message += f"\n⚠️ No video of the Playwright run: {discord_summary.clean_text(scrub(no_proof))[:160]}"
@@ -644,13 +675,14 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     held = dict(message=queued_message + message[len(rendered):],
                 context=context, paused=paused, chat_id=chat_id, kind=args.command, title=title, asks=text,
                 recommendation=recommendation, options=getattr(args, "option", None) or [], task=args.task or "",
-                links=links, queued_at=now, urgent=urgent)
+                links=links, queued_at=now, urgent=urgent, verification=verification)
     if not args.force and not urgent and recently_sent(root, chat_id, now, kind):
         # Never dropped (owner, 23 Nov): held until the 20 minutes are over, then flush sends it.
         last = json.loads(marker_path(root, chat_id).read_text(encoding="utf-8"))
         due = float(last.get("ts", now)) + RATE_LIMIT_SECONDS
         enqueue(root, {**held, "due": due, "attach": _durable(root, attach, chat_id, now)})
-        _write_marker(root, chat_id, args, text, kind, now)
+        if kind != DONE:
+            _write_marker(root, chat_id, args, text, kind, now)
         args.queued = True
         print(f"agent_question: this chat sent a {args.command} push less than 20 minutes ago; this one is "
               f"queued and goes out at {time.strftime('%H:%M UTC', time.gmtime(due))} (use --urgent for "
@@ -670,7 +702,8 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     except QuestionError as error:
         enqueue(root, {**held, "due": now + QUEUE_RETRY_SECONDS, "attach": _durable(root, attach, chat_id, now),
                        "last_error": str(error)[:200]})
-        _write_marker(root, chat_id, args, text, kind, now)
+        if kind != DONE:
+            _write_marker(root, chat_id, args, text, kind, now)
         args.queued = True
         print(f"agent_question: {error}; the push is queued and retried every "
               f"{QUEUE_RETRY_SECONDS // 60} min", file=sys.stderr)
@@ -687,7 +720,8 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
         proof = {"no_proof": scrub(no_proof)}
     record_push(root, message, now, chat_id=chat_id, title=title, asks=text, recommendation=recommendation,
                 options=getattr(args, "option", None) or [], task_id=context["task_id"], kind=args.command,
-                proof=proof if (proof.get("files") or proof.get("links") or proof.get("no_proof")) else None)
+                proof=proof if (proof.get("files") or proof.get("links") or proof.get("no_proof")) else None,
+                verification=verification)
     _write_marker(root, chat_id, args, text, kind, now)
     write_rejections(root, chat_id, kind, 0)
     return message
@@ -737,7 +771,7 @@ def send_notice(root: Path, text: str, now: float, post: Callable[..., dict | No
     body = "\n".join(scrub(line) for line in text.splitlines()).strip()
     if not body:
         raise QuestionError("A notice needs text.")
-    if body.startswith((DONE, ASK)) or done_asks_user(body.splitlines()[0]):
+    if body.startswith((DONE, ASK, PARKED)) or done_asks_user(body.splitlines()[0]):
         raise QuestionError("A notice informs only; send questions with ask and results with done.")
     message = f"{NOTICE} {body[:DETAILS_MAX]}\nNothing to do."
     deliver(webhook(root), message, post, sleep)
@@ -749,10 +783,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("flush", help="send queued pushes that are due (scripts/host_resources.py, every minute)")
-    done_parser = sub.add_parser("done", help="✅ the chat finished (or parked / paused itself); put open "
-                                 "follow-ups in its Task first: a done chat is archived when its turn ends")
+    done_parser = sub.add_parser("done", help="✅ the whole task is deployed, verified and finished")
     done_parser.add_argument("--summary", required=True, help="one short sentence, under 110 characters: the result, no ids or markdown")
-    done_parser.add_argument("--paused-until", help="parked or paused: the date it resumes")
+    done_parser.add_argument("--paused-until", help=argparse.SUPPRESS)
+    done_parser.add_argument("--verification", help="where the result is live and how it was verified (private)")
+    parked_parser = sub.add_parser("parked", help="⏸️ work has stopped and Marco would want to know")
+    parked_parser.add_argument("--summary", required=True, help="one short sentence about the blocker")
+    parked_parser.add_argument("--why-notify", required=True, help="why Marco needs to hear about this pause")
+    parked_parser.add_argument("--paused-until", help="when the chat expects to resume")
     ask_parser = sub.add_parser(
         "ask",
         help="❓ a product decision, larger spend, production change or irreversible action needs Marco",
@@ -770,7 +808,7 @@ def main(argv: list[str] | None = None) -> int:
     notice_parser = sub.add_parser("notice", help="informational message, neither done nor a question "
                                    "(the connector's digest of auto-answered questions)")
     notice_parser.add_argument("--text", required=True)
-    for each in (done_parser, ask_parser):
+    for each in (done_parser, ask_parser, parked_parser):
         each.add_argument("--attach", action="append", metavar="FILE",
                           help="screenshot, video or output file (zip, machine files, pdf, svg, stl, csv) sent as a "
                                "Discord file (repeatable); a screenshot or video is required when the chat "
@@ -786,6 +824,9 @@ def main(argv: list[str] | None = None) -> int:
                           help="production outage or release step: never held by the 20-minute limit")
     args = parser.parse_args(argv)
     if args.command == "notice":
+        if os.environ.get("CLAUDE_CODE_SESSION_ID") or os.environ.get("OPENMATES_CHAT_ID"):
+            print("agent_question: notice is for automated reports. Use the Task or chat for progress.", file=sys.stderr)
+            return 1
         try:
             send_notice(canonical_root(), args.text, time.time())
         except QuestionError as error:
@@ -810,7 +851,7 @@ def main(argv: list[str] | None = None) -> int:
         print("The loop-brake question was already sent or queued.")
         return 0
     print(message if args.dry_run else "Push queued (see above)." if getattr(args, "queued", False)
-          else ("Done push sent." if args.command == "done" else "Question sent."))
+          else {"done": "Done push sent.", "ask": "Question sent.", "parked": "Parked push sent."}[args.command])
     return 0
 
 

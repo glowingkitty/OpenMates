@@ -244,7 +244,7 @@ class Chat:
     refusal_at: str = ""
     waiters: list = field(default_factory=list)  # claude_chat_waiters.Waiter: disk, CI, handoff, background
     pushed_question: str = ""  # a ❓ push sent after the user's last prompt (open until they answer)
-    pushed_done: str = ""  # "done" (✅ after the last prompt) or "parked" (✅ with --paused-until)
+    pushed_done: str = ""  # "done" (✅ after the last prompt) or "parked" (⏸️)
     agents: list[str] = field(default_factory=list)  # background sub-agents still at work (claude_chat_continue)
     transcript: str = ""  # path of its main transcript
     protected: bool = False
@@ -431,7 +431,9 @@ def pushed_question(session_id: str, last_prompt_at: float, markers: Path | None
 
 
 def pushed_done(marker: dict) -> str:
-    """'done' or 'parked' for a ✅ marker (from pushed()), else ''."""
+    """Recognize parked chats, including pause markers saved before the icon changed."""
+    if marker.get("kind") == "⏸️":
+        return "parked"
     if marker.get("kind") != "✅":
         return ""
     return "parked" if marker.get("paused_until") else "done"
