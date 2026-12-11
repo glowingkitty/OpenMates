@@ -931,7 +931,8 @@ assertions:
     claim, the context waits, the model request, first output and completion, the complete edit block and its write,
     the first and final streamed chunk and the warm session's release. Marks are stage names with wall-clock
     milliseconds, never content; only the first value of a mark is kept and the timeline expires after 15 minutes.
-    The signed-in owner reads their own turn's marks at GET /v1/debug/turn-timeline/{turn_id}; another user's turn,
+    The signed-in owner reads their own turn's marks at GET /v1/debug/turn-timeline/{turn_id}, or by the turn's user
+    message id when the client gave the turn a separate id; another user's turn,
     an unknown turn and every request outside development answer 404. Recording never delays the turn.
   depends_on:
   - examples.project_agentic_coding

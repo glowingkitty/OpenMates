@@ -70,6 +70,9 @@ mod context;
 mod project_memories;
 mod project_memory_request;
 mod send_project_binding;
+mod send_inline_context;
+#[cfg(test)]
+mod send_inline_context_tests;
 mod design_scene;
 mod direct;
 pub(crate) use direct::{new_pq_identity, pq_capability, previous_team_keys, refuse_sealed_team_key};

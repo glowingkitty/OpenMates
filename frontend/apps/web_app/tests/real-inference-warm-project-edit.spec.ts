@@ -21,7 +21,7 @@ export {};
  * session release) from the dev-only turn timeline route and prints one `[turn-timeline]`
  * line with browser and server marks on the click clock (same host, epoch ms), sorted, with
  * the gap to the previous mark. Two further turns are measured: a natural sentence that the
- * named-edit grammar does not match ("Make the heading bold") and a quick follow-up sent as
+ * named-edit grammar does not match (no file name, no edit verb) and a quick follow-up sent as
  * soon as the previous reply stopped streaming.
  *
  * Run: ci_coordinator.py submit --mode e2e --spec real-inference-warm-project-edit.spec.ts
@@ -64,7 +64,7 @@ const WARM_TURNS: WarmTurn[] = [
 	...['Evening menu', 'Weekly recipes', 'Meal plan', 'Sunday dinner'].map(title =>
 		({ text: `Change the heading in index.html to "${title}".`, title })),
 	// Not matched by the named-edit grammar: the ordinary focused route today.
-	{ text: 'Make the heading bold.', natural: true },
+	{ text: 'Could you rename the main title to "Weekend plans"?', title: 'Weekend plans', natural: true },
 	// Sent as soon as the previous reply stopped streaming, without typing delay.
 	{ text: 'Change the heading in index.html to "Family dinner".', title: 'Family dinner', quick: true },
 ];

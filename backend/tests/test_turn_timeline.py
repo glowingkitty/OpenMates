@@ -78,3 +78,19 @@ def test_invalid_mark_name_is_refused(cache):
             turn_timeline.mark("Model Request!", turn_id=TURN, user_id="owner")
 
     asyncio.run(run())
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.edit-latency-timeline
+def test_message_id_alias_reads_the_turn_for_its_owner_only(cache):
+    message = "5a4e3d2c-1b0a-4f9e-8d7c-6b5a4f3e2d1c"
+
+    async def run():
+        turn_timeline.mark("api_admitted", 900, turn_id=TURN, user_id="owner")
+        turn_timeline.alias(message, TURN, "owner")
+        turn_timeline.alias(TURN, TURN, "owner")
+        await turn_timeline.flush()
+        assert await turn_timeline.read(message, "owner") == {"api_admitted": 900}
+        assert await turn_timeline.read(TURN, "owner") == {"api_admitted": 900}
+        assert await turn_timeline.read(message, "someone-else") is None
+
+    asyncio.run(run())

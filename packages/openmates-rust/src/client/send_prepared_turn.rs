@@ -160,12 +160,36 @@ impl Client {
         if let Some(observation) = &self.scoped_send_observation {
             observation.lock().map_err(|_| Error::Cancelled)?.attempted = true;
         }
+        let mut payload = payload;
+        let inline = match &project_admission {
+            Some(_) => {
+                self.attach_inline_project_context(
+                    ws,
+                    id,
+                    &prepared_turn.prepared.text,
+                    &mut payload,
+                    turn_scope,
+                    cancel,
+                )
+                .await?
+            }
+            None => None,
+        };
         transport::send_plaintext(ws, "chat_turn_admit", payload.into_inner()).await?;
         if let Some(admission) = project_admission {
             self.deliver_admitted_project_context(
-                ws, id, turn, message, &prepared_turn.prepared.text,
-                team.as_deref(), &admission, turn_scope, cancel,
-            ).await?;
+                ws,
+                id,
+                turn,
+                message,
+                &prepared_turn.prepared.text,
+                team.as_deref(),
+                &admission,
+                turn_scope,
+                cancel,
+                inline,
+            )
+            .await?;
         }
         Ok(prepared_turn)
     }

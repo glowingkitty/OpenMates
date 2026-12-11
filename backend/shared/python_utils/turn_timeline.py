@@ -35,6 +35,9 @@ KEY_PREFIX = "turn_timeline:v1:"
 TTL_SECONDS = 900
 MAX_MARKS = 96
 OWNER_FIELD = "_owner"
+# A message id whose turn has its own id points at that turn (clients such as the
+# Rust core use separate turn and message ids; a benchmark knows the message id).
+TURN_FIELD = "_turn"
 _MARK_NAME = re.compile(r"^[a-z][a-z0-9_:]{0,63}$")
 _ENABLED_ENVIRONMENTS = frozenset({"development", "dev"})
 
@@ -113,6 +116,20 @@ def mark(name: str, at_ms: int | None = None, *, turn_id: str | None = None, use
     task.add_done_callback(_settle)
 
 
+def alias(message_id: str, turn_id: str, user_id: str) -> None:
+    """Let the owner read the turn's timeline by its user message id, without blocking."""
+    if not enabled() or str(message_id) == str(turn_id):
+        return
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        logger.debug("Turn timeline alias skipped: no running event loop")
+        return
+    task = loop.create_task(_write(str(message_id), owner_digest(str(user_id)), TURN_FIELD, str(turn_id)))
+    _pending.add(task)
+    task.add_done_callback(_settle)
+
+
 def _settle(task: asyncio.Task[Any]) -> None:
     _pending.discard(task)
     if not task.cancelled() and task.exception() is not None:
@@ -128,7 +145,7 @@ async def _client() -> Any:
     return await _cache.client
 
 
-async def _write(turn_id: str, owner: str, name: str, stamp: int) -> None:
+async def _write(turn_id: str, owner: str, name: str, stamp: int | str) -> None:
     client = await _client()
     if client is None:
         logger.debug("Turn timeline mark %s skipped: cache unavailable", name)
@@ -144,8 +161,11 @@ async def _write(turn_id: str, owner: str, name: str, stamp: int) -> None:
         await client.hdel(key, name)
 
 
-async def read(turn_id: str, user_id: str) -> dict[str, int] | None:
-    """Return the turn's marks for its owner, or None (unknown turn or other owner)."""
+async def read(turn_id: str, user_id: str, *, _following: bool = False) -> dict[str, int] | None:
+    """Return the turn's marks for its owner, or None (unknown turn or other owner).
+
+    ``turn_id`` may also be the turn's user message id when an alias was recorded.
+    """
     if not enabled():
         return None
     client = await _client()
@@ -157,6 +177,11 @@ async def read(turn_id: str, user_id: str) -> dict[str, int] | None:
     owner = owner.decode() if isinstance(owner, bytes) else owner
     if owner is None or owner != owner_digest(user_id):
         return None
+    target = fields.pop(TURN_FIELD, None)
+    if target is not None and not _following:
+        # Only one hop: an alias never points at another alias.
+        target = target.decode() if isinstance(target, bytes) else target
+        return await read(target, user_id, _following=True)
     return {name: int(value) for name, value in fields.items()}
 
 

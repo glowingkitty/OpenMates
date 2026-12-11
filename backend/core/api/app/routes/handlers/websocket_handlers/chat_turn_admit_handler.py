@@ -318,6 +318,7 @@ async def handle_chat_turn_admit(
     if not acknowledgement or not acknowledgement.get("preflight_id"):
         return
     turn_timeline.mark("api_admitted", turn_id=payload["turn_id"], user_id=user_id)
+    turn_timeline.alias(payload["message_id"], payload["turn_id"], user_id)
 
     content = message.get("content")
     if (explicit_project is None and request.get("client_context_pending") is True

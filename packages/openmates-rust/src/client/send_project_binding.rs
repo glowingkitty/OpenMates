@@ -1,10 +1,10 @@
 //! Explicit Project selection for a saved send. The current protocol admits
 //! Project Focus in the user's turn and accepts private context afterwards.
 //! Older servers still activate through their standalone REST route.
-use super::*;
 use super::plaintext::Plain;
 use super::sync_capability::AsyncCryptoScope;
 use super::transport::{Socket, send, send_plaintext, wait};
+use super::*;
 
 /// How long the server may take to store a new chat's key shell.
 const CHAT_STORED_TIMEOUT: Duration = Duration::from_secs(20);
@@ -39,6 +39,7 @@ impl Client {
         admission: &Value,
         scope: &AsyncCryptoScope,
         cancel: &CancellationToken,
+        inline: Option<super::send_inline_context::InlineContext>,
     ) -> Result<()> {
         let ack = tokio::select! {
             biased;
@@ -55,18 +56,31 @@ impl Client {
         });
         let project = &ack["project_focus"];
         if project["project_id"] != project_id || project["focus_id"] != focus_id {
-            if matches!(ack["state"].as_str(), Some("ENQUEUED" | "RUNNING" | "TERMINAL" | "CONSUMED" | "FAILED")) {
+            if matches!(
+                ack["state"].as_str(),
+                Some("ENQUEUED" | "RUNNING" | "TERMINAL" | "CONSUMED" | "FAILED")
+            ) {
                 return ws.restore_received("chat_turn_preflight_ack", ack);
             }
             return Err(Error::Protocol);
         }
         let activation_id = required(project, "activation_id")?.to_owned();
         ws.restore_received("chat_turn_preflight_ack", ack)?;
+        if let Some(inline) = inline {
+            // The context already travelled in the admission. The focus check
+            // above still runs first, so an admission that activated another
+            // focus fails exactly as it did with separate context frames.
+            return self
+                .settle_inline_phases(ws, &context_identity, &inline, scope, cancel)
+                .await;
+        }
         let mut routing = context_identity.clone();
         routing["phase"] = json!("routing");
         routing["context"] = json!({});
         send(ws, "chat_turn_context_ready", routing).await?;
-        let loaded = self.scoped_project_context(chat, text, Some((project_id, &activation_id))).await;
+        let loaded = self
+            .scoped_project_context(chat, text, Some((project_id, &activation_id)))
+            .await;
         scope.check_chat(self, chat)?;
         let mut context = match loaded {
             Ok(value) => Plain::new(value),
@@ -80,15 +94,7 @@ impl Client {
         if cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        let fields = context.as_object_mut().ok_or(Error::Protocol)?;
-        fields.remove("active_focus_id");
-        if let Some(Value::Array(rows)) = fields.remove("project_memory_catalog") {
-            let rows = rows.into_iter().take(24).map(|row| json!({
-                "id":row["id"], "title":row["title"], "when_to_use":row["when_to_use"],
-                "load_mode":row["load_mode"], "source":row["source"],
-            })).collect::<Vec<_>>();
-            fields.insert("memory_catalog".into(), Value::Array(rows));
-        }
+        super::send_inline_context::trim_details_context(&mut context)?;
         let mut details = context_identity;
         details["phase"] = json!("details");
         details["context"] = context.into_inner();
