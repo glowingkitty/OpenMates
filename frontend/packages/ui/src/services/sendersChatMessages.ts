@@ -6,7 +6,8 @@ import { withoutPresentationOnlyEvents } from './contextEntryEvents';
 import { initialChatHistoryGate } from './initialChatHistoryGate';
 import { freshPersonalPrivacyForSend, canReuseEarlyPersonalPrivacyReceipt, filterWithFreshPersonalPrivacy, attachFreshPrivacyReceipt, personalPrivacyMetadataKeys, type PrivacySendReceipt } from "./preparedPrivacyForSend";
 import { createVoiceCallSendDiagnostics } from "./voiceCallTurns";
-import { collectMemoryCatalogForSend, collectProjectSendContextDetails, observeSelectionDetailsStage, preparedProjectInventoryForDetails } from "./projectSendContextDetails";
+import { collectMemoryCatalogForSend, collectProjectSendContextDetails, observeSelectionDetailsStage, preparedProjectInventoryForDetails, selectionDetailsContext } from "./projectSendContextDetails";
+import { attachInlineAdmitDetails, watchInlineContextAcks } from "./inlineAdmitDetails";
 /**
  * sendersChatMessages.ts — Message sending and encrypted storage operations
  *
@@ -1089,6 +1090,8 @@ async function publishPostAdmissionContext(input: {
 	skipProjectDiscovery: boolean;
 	supportsSelectionDetailsV2Now: () => boolean;
 	contextRejected?: () => boolean;
+	/** Phases the server already stored from the admit frame's inline context; never sent again. */
+	inlineStored?: ReadonlySet<string>;
 }): Promise<void> {
 	const { message, chat, admission, postAdmissionConnectedAccounts, supportsSelectionDetailsV2Now } = input;
 	const request = admission.inference_request as Record<string, unknown>;
@@ -1209,27 +1212,18 @@ async function publishPostAdmissionContext(input: {
 					projectDetails ??= collectProjectDetails(),
 				]);
 				if (!isV2Current()) throw new Error("Post-admission details owner changed.");
-				const { memoryDocs, memoryCatalog, focusCatalog, focusDocs, projectDocs, designSource, inventory } = projectContext;
-				const projectContextCurrent = !inventory.isStale();
 				recordSendPreparationPhase('selection_details_retention_begin');
 				detailsFrame = await retainContextPhaseFrame(message, chatKey, identity, "details", {
 					...identity, phase: "details",
-					context: {
-						related_task_candidates: tasks.slice(0, 60),
-						project_focus_catalog: projectContextCurrent ? projectFocusCatalogMetadata(focusCatalog) : [],
-						...(plan ? { accepted_plan_context: plan } : {}),
-						connected_account_directory: routedAccounts?.directory ?? [],
-						custom_memory_documents: (projectContextCurrent ? memoryDocs : memoryDocs.filter(item => item.source === "personal")).slice(0, 24),
-						memory_catalog: projectContextCurrent ? memoryCatalog : memoryCatalog.filter(item => item.source === "personal"),
-						project_focus_documents: projectContextCurrent ? focusDocs.slice(0, 8) : [],
-						project_context_documents: projectContextCurrent ? projectDocs.slice(0, 20) : [],
-						connected_account_token_refs: routedAccounts?.tokenRefs ?? [],
-						...(designSource ? { design_source: designSource } : {}),
-					},
+					context: selectionDetailsContext({
+						tasks, plan, routedAccounts, project: projectContext,
+						focusCatalogMetadata: projectFocusCatalogMetadata,
+					}),
 				});
 				return detailsFrame!;
 			},
 			send: async (phase, frame) => {
+				if (input.inlineStored?.has(phase)) return;
 				if (phase === "routing") {
 					assertFreshRouting();
 					routingDispatchAttempted = true;
@@ -1600,6 +1594,37 @@ async function dispatchFastPersonalTurn(input: {
 	const releaseDraftCleanup = reserveDraftContextDispatch(
 		message.chat_id, admission.turn_id as string, reportContextFailure, message.message_id,
 	);
+	const contextIdentity = {
+		chat_id: message.chat_id, turn_id: admission.turn_id as string,
+		message_id: message.message_id, request_id: retainedRequest.client_context_request_id as string,
+	};
+	let inlineAcks: ReturnType<typeof watchInlineContextAcks> | null = null;
+	const prepareInlineAdmitFrame = async (plain: Record<string, unknown>) => {
+		const prepared = consumePreparedInventory?.take() ?? null;
+		const isCurrent = () => { try { assertCurrentAdmissionScope(); return true; } catch { return false; } };
+		return attachInlineAdmitDetails({
+			frame: plain, activationId: prepared?.focus.activation_id, identity: contextIdentity,
+			recordPhase: recordSendPreparationPhase,
+			retain: async (phase, proposed) => (await retainContextPhaseFrame(
+				message, chatKey, contextIdentity, phase, proposed)) !== null,
+			details: async () => {
+				if (!prepared) return null;
+				const [[tasks, plan, routedAccounts], projectContext] = await Promise.all([
+					Promise.all([
+						collectRelatedTaskSnapshots(null, message.chat_id),
+						collectAcceptedPlanContext({ chatId: message.chat_id, teamId: null }),
+						postAdmissionConnectedAccounts ?? Promise.resolve(undefined),
+					]),
+					collectProjectSendContextDetails(message.chat_id, message.content ?? "", isCurrent,
+						Promise.resolve(prepared), recordSendPreparationPhase),
+				]);
+				return isCurrent() ? selectionDetailsContext({
+					tasks, plan, routedAccounts, project: projectContext,
+					focusCatalogMetadata: projectFocusCatalogMetadata,
+				}) : null;
+			},
+		});
+	};
 	const ackAbort = new AbortController();
 	const admissionAck = waitForPreflightAcknowledgement(
 		admission.turn_id as string, webSocketService, recordPreflightDebugStep, ackAbort.signal, true,
@@ -1616,7 +1641,15 @@ async function dispatchFastPersonalTurn(input: {
 		const privacyTransport = await attachFreshPrivacyReceipt(admission, privacyReceipt, message);
 		assertCurrentAdmissionScope();
 		const inventoryRevision = project || retainedFastAdmission ? undefined : consumePreparedInventory?.readyRevision();
-		const frame = inventoryRevision ? { ...admission, prepared_project_inventory_revision: inventoryRevision } : admission;
+		const plainFrame = inventoryRevision ? { ...admission, prepared_project_inventory_revision: inventoryRevision } : admission;
+		// Flag-on builds put a focused turn's details into this frame (step 1 of
+		// the Project edit latency plan); the server keeps every check.
+		const inlineFrame = RUST_SEND_PREP_BUILD && inventoryRevision && supportsSelectionDetailsV2Now()
+			&& serviceInstance.supportsInlineAdmitContext()
+			? await prepareInlineAdmitFrame(plainFrame) : null;
+		assertCurrentAdmissionScope();
+		const frame = inlineFrame ?? plainFrame;
+		inlineAcks = inlineFrame ? watchInlineContextAcks(contextIdentity, webSocketService) : null;
 		if (privacyTransport) await webSocketService.sendMessage("chat_turn_admit", frame, privacyTransport);
 		else await webSocketService.sendMessage("chat_turn_admit", frame);
 		recordPreflightDebugStep("admission_frame_dispatched", {
@@ -1639,9 +1672,20 @@ async function dispatchFastPersonalTurn(input: {
 				void serviceInstance.applyConfirmedFocusActivation(message.chat_id, ack.project_focus.focus_id, project.name)
 					.catch(() => console.warn("[ChatSyncService:Senders] Project Focus display unavailable"));
 			}
+			let inlineStored: ReadonlySet<string> | undefined;
+			if (inlineAcks) {
+				const settled = await inlineAcks.result;
+				recordSendPreparationPhase('inline_context_acks_settled');
+				if (settled === 'rejected' || settled === 'abandoned' || settled.resend.size === 0) return;
+				// A phase the server did not apply is built fresh for the
+				// confirmed focus; its pre-admission copy must not be replayed.
+				await Promise.all([...settled.resend].map((phase) =>
+					clearPendingMessageJournal(message.chat_id, message.message_id, contextPhaseJournalField(phase))));
+				inlineStored = settled.stored;
+			}
 			await publishPostAdmissionContext({
 				message, chat, admission, postAdmissionConnectedAccounts, consumeEarlyProjects, supportsSelectionDetailsV2Now,
-				consumePreparedInventory, admittedProjectFocus: project ? null : ack.project_focus,
+				consumePreparedInventory, admittedProjectFocus: project ? null : ack.project_focus, inlineStored,
 				skipProjectDiscovery: !project && Boolean(ack.project_focus),
 				contextRejected: () => contextRejected || !isContextAttemptCurrent()
 					|| !isDraftContextDispatchActive(message.chat_id, admission.turn_id as string),
@@ -1671,6 +1715,7 @@ async function dispatchFastPersonalTurn(input: {
 		});
 	} catch (error) {
 		cancel();
+		inlineAcks?.cancel();
 		releaseDraftCleanup();
 		ackAbort.abort();
 		if (isReceiptConnectionMismatch(error) && contextWorkspace === getWorkspaceCacheIdentity()) {

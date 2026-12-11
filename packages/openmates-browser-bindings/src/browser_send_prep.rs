@@ -54,3 +54,9 @@ pub fn send_prep_reply_settled(input: &str) -> Result<String, JsValue> {
 pub fn send_prep_privacy_prewarm(input: &str) -> Result<String, JsValue> {
     js(web_send_prep::send_privacy_prewarm::send_privacy_prewarm_json(input))
 }
+
+/// Project turn context inside `chat_turn_admit`: `attach` and per-phase `ack` decisions.
+#[wasm_bindgen]
+pub fn send_prep_inline_context(input: &str) -> Result<String, JsValue> {
+    js(web_send_prep::inline_context::inline_context_json(input))
+}

@@ -19,6 +19,40 @@ pub(in crate::client) const MAX_INLINE_ADMIT_BYTES: usize = 192 * 1024;
 
 const PHASES: [&str; 2] = ["routing", "details"];
 
+/// What one `chat_turn_context_ack` of an inline phase asks the client to do.
+/// Shared by the core's own socket loop and the web shell (`sendPrep`
+/// `inlineContext`), so both settle inline phases the same way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InlineAck {
+    /// `accepted` or `duplicate`: the phase is stored.
+    Stored(&'static str),
+    /// `not_applied`: send this phase as an ordinary `chat_turn_context_ready`.
+    Resend(&'static str),
+    /// `rejected`: stop; the turn's own terminal reports the refusal.
+    Rejected(&'static str),
+}
+
+/// Decide one ack (its `payload`) given the phases already settled.
+///
+/// # Errors
+/// [`Error::Protocol`] for an unknown phase or status, or a repeated phase.
+pub(crate) fn inline_ack_step(ack: &Value, seen: &[&str]) -> Result<InlineAck> {
+    let phase = PHASES
+        .iter()
+        .copied()
+        .find(|name| ack["phase"] == *name)
+        .ok_or(Error::Protocol)?;
+    if seen.contains(&phase) {
+        return Err(Error::Protocol);
+    }
+    match ack["status"].as_str() {
+        Some("accepted" | "duplicate") => Ok(InlineAck::Stored(phase)),
+        Some("not_applied") => Ok(InlineAck::Resend(phase)),
+        Some("rejected") => Ok(InlineAck::Rejected(phase)),
+        _ => Err(Error::Protocol),
+    }
+}
+
 /// Context built before admission and still owed to the server if it answers
 /// `not_applied`. The values are plaintext inside TLS, exactly like the
 /// details frame; never log or `Debug` them.
@@ -70,6 +104,30 @@ pub(in crate::client) fn attach_within_limit(
     }
     payload["inline_context"] = inline.into_inner();
     Some(InlineContext { routing, details })
+}
+
+/// Shell entry (web `sendPrep` `inlineContext`): the admit `payload` with
+/// `inline_context` holding `details` (and `routing` when given) within
+/// [`MAX_INLINE_ADMIT_BYTES`], or `None` when it does not fit or a phase is not
+/// an object, so the shell keeps the separate context frames. Without
+/// `routing` the server stores `{}` only when it confirms the chat's Project
+/// focus at admission, otherwise it acks both phases `not_applied`.
+/// Inputs and dropped copies are wiped on drop like every other plaintext.
+pub(crate) fn admit_with_inline_phases(payload: Value, routing: Option<Value>, details: Value) -> Option<Value> {
+    let mut payload = Plain::new(payload);
+    let mut inline = Plain::new(json!({"details": details}));
+    if let Some(routing) = routing {
+        inline["routing"] = routing;
+    }
+    if inline.as_object()?.values().any(|phase| !phase.is_object()) {
+        return None;
+    }
+    let size = serde_json::to_vec(&*payload).ok()?.len() + serde_json::to_vec(&*inline).ok()?.len();
+    if size > MAX_INLINE_ADMIT_BYTES {
+        return None;
+    }
+    payload["inline_context"] = inline.into_inner();
+    Some(payload.into_inner())
 }
 
 impl Client {
@@ -170,19 +228,15 @@ impl Client {
             };
             scope.check_chat(self, chat)?;
             let ack = ack.get("payload").unwrap_or(&ack);
-            let phase: &str = PHASES
-                .iter()
-                .copied()
-                .find(|name| ack["phase"] == *name)
-                .ok_or(Error::Protocol)?;
-            if seen.iter().any(|done| done.as_str() == phase) {
-                return Err(Error::Protocol);
-            }
-            seen.push(phase.to_owned());
-            match ack["status"].as_str() {
-                Some("accepted" | "duplicate") => {}
-                Some("rejected") => return Ok(()),
-                Some("not_applied") => {
+            let step = {
+                let settled: Vec<&str> = seen.iter().map(String::as_str).collect();
+                inline_ack_step(ack, &settled)?
+            };
+            match step {
+                InlineAck::Stored(phase) => seen.push(phase.to_owned()),
+                InlineAck::Rejected(_) => return Ok(()),
+                InlineAck::Resend(phase) => {
+                    seen.push(phase.to_owned());
                     let mut frame = identity.clone();
                     frame["phase"] = json!(phase);
                     if phase == "routing" {
@@ -193,7 +247,6 @@ impl Client {
                         send_plaintext(ws, "chat_turn_context_ready", frame).await?;
                     }
                 }
-                _ => return Err(Error::Protocol),
             }
         }
         Ok(())

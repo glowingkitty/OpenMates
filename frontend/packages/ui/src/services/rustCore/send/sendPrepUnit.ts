@@ -30,6 +30,7 @@ export function createSendPrepHandlers(binding: SendPrepBinding): UnitHandlers<S
 		replySettled: (payload) => call(payload, (json) => binding.send_prep_reply_settled(json)),
 		turnOutcome: (payload) => call(payload, (json) => binding.send_prep_turn_outcome(json)),
 		privacyPrewarm: (payload) => call(payload, (json) => binding.send_prep_privacy_prewarm(json)),
+		inlineContext: (payload) => call(payload, (json) => binding.send_prep_inline_context(json)),
 	};
 }
 

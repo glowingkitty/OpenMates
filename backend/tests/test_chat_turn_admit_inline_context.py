@@ -12,9 +12,10 @@ from backend.tests.test_client_context_continuation import Redis, Vault
 
 ACK_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 FOCUS = {"project_id": "p", "focus_id": "f", "activation_id": "a", "team_id": None}
+REVISION = "b" * 64
 
 
-def wire(lane_admission, *, focus=False):  # noqa: F811
+def wire(lane_admission, *, focus=False, inventory_revision=None):  # noqa: F811
     args, preflight, dispatch, started, release, _ = lane_admission
     redis, vault = Redis(), Vault()
 
@@ -35,7 +36,8 @@ def wire(lane_admission, *, focus=False):  # noqa: F811
     async def committed_preflight(**kwargs):
         reference = await kwargs["atomic_before_ack"]({})
         return {"preflight_id": ACK_ID, "state": "PREPARED", "client_context_binding_ref": reference,
-                **({"project_focus": FOCUS} if focus else {})}
+                **({"project_focus": {**FOCUS, **({"inventory_revision": inventory_revision}
+                                                     if inventory_revision else {})}} if focus else {})}
 
     preflight.side_effect = committed_preflight
 
@@ -95,6 +97,76 @@ async def test_details_only_inline_without_focus_is_not_applied(lane_admission):
     await handler.handle_chat_turn_admit(**args)
     assert seen == []
     assert acks(manager) == {"routing": "not_applied", "details": "not_applied"}
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_details_built_for_the_confirmed_activation_are_stored(lane_admission):  # noqa: F811
+    args, manager, seen, _ = wire(lane_admission, focus=True)
+    args["payload"]["inline_context"] = {"details": {}}
+    args["payload"]["inline_context_activation_id"] = FOCUS["activation_id"]
+    await handler.handle_chat_turn_admit(**args)
+    assert seen == ["routing", "details"]
+    assert acks(manager) == {"routing": "accepted", "details": "accepted"}
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_details_built_for_another_activation_are_not_applied(lane_admission):  # noqa: F811
+    args, manager, seen, _ = wire(lane_admission, focus=True)
+    args["payload"]["inline_context"] = {"details": {}}
+    args["payload"]["inline_context_activation_id"] = "an-older-activation"
+    await handler.handle_chat_turn_admit(**args)
+    assert seen == ["routing"]
+    assert acks(manager) == {"routing": "accepted", "details": "not_applied"}
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_details_from_the_confirmed_snapshot_revision_are_stored(lane_admission):  # noqa: F811
+    args, manager, seen, _ = wire(lane_admission, focus=True, inventory_revision=REVISION)
+    args["payload"].update(inline_context={"details": {}}, inline_context_activation_id="a",
+                           prepared_project_inventory_revision=REVISION)
+    await handler.handle_chat_turn_admit(**args)
+    assert acks(manager) == {"routing": "accepted", "details": "accepted"}
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+@pytest.mark.parametrize("confirmed", [None, "c" * 64])
+async def test_details_from_an_unconfirmed_snapshot_are_not_applied(lane_admission, confirmed):  # noqa: F811
+    args, manager, seen, _ = wire(lane_admission, focus=True, inventory_revision=confirmed)
+    args["payload"].update(inline_context={"details": {}}, inline_context_activation_id="a",
+                           prepared_project_inventory_revision=REVISION)
+    await handler.handle_chat_turn_admit(**args)
+    assert acks(manager) == {"routing": "accepted", "details": "not_applied"}
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_details_with_an_activation_but_no_confirmed_focus_are_not_applied(lane_admission):  # noqa: F811
+    args, manager, seen, _ = wire(lane_admission)
+    args["payload"]["inline_context"] = {"details": {}}
+    args["payload"]["inline_context_activation_id"] = FOCUS["activation_id"]
+    await handler.handle_chat_turn_admit(**args)
+    assert seen == []
+    assert acks(manager) == {"routing": "not_applied", "details": "not_applied"}
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+@pytest.mark.parametrize("activation", [7, "", "x" * 129, None])
+async def test_activation_id_without_valid_inline_context_is_rejected(lane_admission, activation):  # noqa: F811
+    args, manager, seen, _ = wire(lane_admission)
+    args["payload"]["inline_context_activation_id"] = activation
+    if activation is None:
+        args["payload"]["inline_context_activation_id"] = "a"
+    else:
+        args["payload"]["inline_context"] = {"details": {}}
+    await handler.handle_chat_turn_admit(**args)
+    sent = args["websocket"].send_json.call_args.args[0]
+    assert sent["payload"]["code"] == "invalid_chat_turn_admission"
+    assert seen == [] and acks(manager) == {}
 
 
 # contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline

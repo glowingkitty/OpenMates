@@ -8,6 +8,7 @@ import { listFreshProjectsForSend, preparePersonalProjectInventory, type Prepare
 import { PROJECT_RUST_CORE } from './projectState/decide';
 import type { PrivacySendReceipt } from './preparedPrivacyForSend';
 import { claimPrewarmedReceipt } from './sendPrivacyPrewarm';
+import { claimPrewarmedProjectInventory } from './projectInventoryPrewarm';
 
 type ProjectRows = Awaited<ReturnType<typeof listFreshProjectsForSend>>;
 type Scope = { workspace: string; teamEpoch: number };
@@ -59,8 +60,11 @@ export function beginFreshProjectRoutingForSend(input: {
     entry.privacy = observeClickPrivacy(prewarmed ?? import('./preparedPrivacyForSend').then(
       ({ beginPersonalPrivacyForFocusedSend }) => beginPersonalPrivacyForFocusedSend(),
     ), input.recordPhase);
-    input.recordPhase('project_inventory_prepare_begin');
-    void preparePersonalProjectInventory(input.chatId).then((prepared) => {
+    // A snapshot read while the user typed in this chat is used as is; the
+    // server confirms its revision before trusting anything built from it.
+    const typed = claimPrewarmedProjectInventory(input.chatId);
+    input.recordPhase(typed ? 'project_inventory_prepare_prewarmed' : 'project_inventory_prepare_begin');
+    void (typed ?? preparePersonalProjectInventory(input.chatId)).then((prepared) => {
       entry.prepared = prepared;
       input.recordPhase(prepared ? 'project_inventory_prepare_ready' : 'project_inventory_prepare_unavailable');
     }, () => input.recordPhase('project_inventory_prepare_failed'));

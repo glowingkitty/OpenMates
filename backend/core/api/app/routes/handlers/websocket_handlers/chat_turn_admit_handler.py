@@ -190,6 +190,12 @@ async def handle_chat_turn_admit(
             UUID(str(request["client_context_request_id"]))
         if "inline_context" in payload and not inline_context_is_valid(payload["inline_context"]):
             raise ValueError("Invalid inline context")
+        if "inline_context_activation_id" in payload and (
+            "inline_context" not in payload
+            or not isinstance(payload["inline_context_activation_id"], str)
+            or not 1 <= len(payload["inline_context_activation_id"]) <= 128
+        ):
+            raise ValueError("Invalid inline context activation")
         if "explicit_project_activation" in request:
             explicit_project = request["explicit_project_activation"]
             if (
@@ -407,6 +413,12 @@ async def handle_chat_turn_admit(
             request_id=request.get("client_context_request_id"), team_id=payload.get("team_id"),
             inline=payload["inline_context"],
             focus_confirmed=bool(acknowledgement.get("project_focus")), bound=bool(binding_ref),
+            built_for_activation=payload.get("inline_context_activation_id"),
+            confirmed_activation=(acknowledgement.get("project_focus") or {}).get("activation_id"),
+            snapshot_confirmed=(
+                "prepared_project_inventory_revision" not in payload
+                or (acknowledgement.get("project_focus") or {}).get("inventory_revision")
+                == payload["prepared_project_inventory_revision"]),
         )
         turn_timeline.mark("api_inline_context_stored", turn_id=payload["turn_id"], user_id=user_id)
     if on_durable_admission is not None:

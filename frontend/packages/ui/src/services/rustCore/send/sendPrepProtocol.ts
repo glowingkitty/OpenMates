@@ -61,7 +61,19 @@ export type ReplySettledRequest =
 	| { op: 'connectionLost' }
 	| { op: 'reset' };
 
+/** A Project turn's context inside `chat_turn_admit` (inline_context.rs). */
+export type InlineContextRequest =
+	| { op: 'attach'; payload: Record<string, unknown>; details: Record<string, unknown>; routing?: Record<string, unknown> }
+	| { op: 'ack'; ack: Record<string, unknown>; settled: string[] };
+/** `attach` answers `payload` (null: keep separate frames); `ack` answers `action` and `phase`. */
+export interface InlineContextResponse {
+	payload?: Record<string, unknown> | null;
+	action?: 'stored' | 'resend' | 'rejected';
+	phase?: 'routing' | 'details';
+}
+
 export interface SendPrepUnitProtocol extends UnitProtocol {
+	inlineContext: { request: InlineContextRequest; response: InlineContextResponse };
 	replySettled: { request: ReplySettledRequest; response: { skip: boolean } };
 	deferredDeleteReplay: { request: DeferredDeleteFacts; response: { eligible: boolean } };
 	/** `ready`: indices into `rows` in replay order; `retained`: rows with ambiguous order. */
@@ -87,9 +99,10 @@ export interface SendPrepBinding {
 	send_prep_turn_outcome(input: string): string;
 	send_prep_reply_settled(input: string): string;
 	send_prep_privacy_prewarm(input: string): string;
+	send_prep_inline_context(input: string): string;
 }
 
-const BINDING_EXPORTS: readonly (keyof SendPrepBinding)[] = ['send_prep_order_offline', 'send_prep_offline_receipt', 'send_prep_routing_restrictions', 'send_prep_deferred_delete', 'send_prep_turn_outcome', 'send_prep_reply_settled', 'send_prep_privacy_prewarm'];
+const BINDING_EXPORTS: readonly (keyof SendPrepBinding)[] = ['send_prep_order_offline', 'send_prep_offline_receipt', 'send_prep_routing_restrictions', 'send_prep_deferred_delete', 'send_prep_turn_outcome', 'send_prep_reply_settled', 'send_prep_privacy_prewarm', 'send_prep_inline_context'];
 
 export function isSendPrepBinding(value: unknown): value is SendPrepBinding {
 	if (typeof value !== 'object' || value === null) return false;

@@ -920,7 +920,16 @@ assertions:
     write, which is never silently dropped. A client may carry the turn's private Project context inside the
     admission frame itself (`inline_context`, capability `chat_turn_admit_inline_context_v1`); the server stores it
     with the same checks as the separate context frames before dispatch starts, so no extra round trip is needed, and
-    the separate frames keep working for older clients and for phases not applied inline.
+    the separate frames keep working for older clients and for phases not applied inline. A client that builds the
+    details before admission from its own view of the chat's Project focus names that activation
+    (`inline_context_activation_id`); the server stores those details only when admission confirms exactly that
+    activation and, when the details came from a prepared Project snapshot, admission confirms that snapshot's
+    revision (`prepared_project_inventory_revision`); otherwise it answers `not_applied`, so the client sends details
+    built fresh for the confirmed focus. The web app reads that snapshot while the user types in a chat with an
+    active Project focus (at most once per 15 seconds, handed only to the next send of the same chat and account
+    scope within 20 seconds, otherwise read at click time) and carries the details inline for a focused turn whose
+    snapshot is ready at Send; the Rust core packs the frame and decides each context acknowledgement, and a phase
+    already stored inline is never sent again.
   depends_on:
   - examples.project_agentic_coding
 - id: projects.agentic.edit-latency-timeline

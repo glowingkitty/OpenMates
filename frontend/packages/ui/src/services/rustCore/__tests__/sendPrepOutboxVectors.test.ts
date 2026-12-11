@@ -67,6 +67,7 @@ describe('sendPrep handlers', () => {
 		send_prep_turn_outcome: (input) => JSON.stringify({ outcome: JSON.parse(input).kind === 'error' ? 'rejected' : 'none' }),
 		send_prep_reply_settled: (input) => JSON.stringify({ skip: JSON.parse(input).op === 'may_skip' }),
 		send_prep_privacy_prewarm: (input) => JSON.stringify({ decision: JSON.parse(input).op === 'receipt' ? 'miss' : undefined }),
+		send_prep_inline_context: () => JSON.stringify({ payload: null }),
 	};
 	// contract-test: supporting surface=gui.web assertions=chats.message.identity-idempotent
 	it('forwards JSON text and maps binding rejection to protocol', async () => {

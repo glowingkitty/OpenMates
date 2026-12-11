@@ -7,6 +7,7 @@
 //! per-connection batch bookkeeping; it sends the minimal change fields and
 //! gets back which rows are ready to replay, in which order.
 pub mod deferred_delete;
+pub mod inline_context;
 pub mod outbox_order;
 pub mod outbox_receipt;
 pub mod reply_settled;

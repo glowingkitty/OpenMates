@@ -50,15 +50,28 @@ async def store_inline_context(
     user_id: str, device_fingerprint_hash: str, chat_id: str, turn_id: str,
     message_id: str, request_id: str, team_id: str | None,
     inline: dict[str, Any], focus_confirmed: bool, bound: bool,
+    built_for_activation: str | None = None, confirmed_activation: str | None = None,
+    snapshot_confirmed: bool = True,
 ) -> None:
-    """Store inline phases (routing first) and ack each like a separate frame."""
+    """Store inline phases (routing first) and ack each like a separate frame.
+
+    A client that built `details` before admission from its own view of the
+    chat's Project focus names that activation (`built_for_activation`); the
+    details are then stored only when admission confirmed exactly that
+    activation and, when the client built them from a prepared Project
+    snapshot, admission confirmed that snapshot's revision
+    (`snapshot_confirmed`); otherwise they are acked `not_applied` and the
+    client sends a freshly built details frame for the confirmed focus.
+    """
     contexts: dict[str, dict] = {}
     if bound:
         if "routing" in inline:
             contexts["routing"] = inline["routing"]
         elif focus_confirmed:
             contexts["routing"] = {}
-        if "details" in inline and ("routing" in contexts):
+        details_match = built_for_activation is None or (
+            focus_confirmed and confirmed_activation == built_for_activation and snapshot_confirmed)
+        if "details" in inline and "routing" in contexts and details_match:
             contexts["details"] = inline["details"]
     phases = INLINE_PHASES
     for phase in phases:

@@ -100,3 +100,32 @@ export async function collectProjectSendContextDetails(
 	]);
 	return { memoryDocs, memoryCatalog, focusCatalog, focusDocs, projectDocs, designSource, inventory };
 }
+
+/**
+ * The selection `details` context of one turn. Shared by the separate
+ * `chat_turn_context_ready` frame and the details carried inside
+ * `chat_turn_admit` (inlineAdmitDetails.ts), so both send the same values.
+ * Stale Project data keeps only the personal Memories.
+ */
+export function selectionDetailsContext(parts: {
+	tasks: readonly unknown[];
+	plan: unknown;
+	routedAccounts: { directory?: readonly unknown[]; tokenRefs?: readonly unknown[] } | null | undefined;
+	project: Awaited<ReturnType<typeof collectProjectSendContextDetails>>;
+	focusCatalogMetadata: (catalog: Awaited<ReturnType<typeof collectProjectSendContextDetails>>['focusCatalog']) => unknown[];
+}): Record<string, unknown> {
+	const { memoryDocs, memoryCatalog, focusCatalog, focusDocs, projectDocs, designSource, inventory } = parts.project;
+	const current = !inventory.isStale();
+	return {
+		related_task_candidates: parts.tasks.slice(0, 60),
+		project_focus_catalog: current ? parts.focusCatalogMetadata(focusCatalog) : [],
+		...(parts.plan ? { accepted_plan_context: parts.plan } : {}),
+		connected_account_directory: parts.routedAccounts?.directory ?? [],
+		custom_memory_documents: (current ? memoryDocs : memoryDocs.filter(item => item.source === "personal")).slice(0, 24),
+		memory_catalog: current ? memoryCatalog : memoryCatalog.filter(item => item.source === "personal"),
+		project_focus_documents: current ? focusDocs.slice(0, 8) : [],
+		project_context_documents: current ? projectDocs.slice(0, 20) : [],
+		connected_account_token_refs: parts.routedAccounts?.tokenRefs ?? [],
+		...(designSource ? { design_source: designSource } : {}),
+	};
+}

@@ -214,6 +214,7 @@ mod send;
 pub(crate) use send::refusal_trace::note_caller as note_protocol_caller;
 /// Pure "this resent turn already completed" match, shared with the web outbox decision.
 pub(crate) use send::finished_turn::finished_assistant_id as finished_turn_assistant_id;
+pub(crate) use send_inline_context::{admit_with_inline_phases, inline_ack_step, InlineAck};
 // Composer attachments and caller PII mappings of a turn (native shells).
 mod send_attachments;
 #[cfg(not(target_arch = "wasm32"))]

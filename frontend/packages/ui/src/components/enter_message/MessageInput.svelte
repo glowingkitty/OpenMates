@@ -117,6 +117,7 @@
     // Handlers
     import { handleSend, prepareQueuedMessageRevision, detectUrlsInText, prewarmEnhancedPrivacyScan } from './handlers/sendHandlers';
     import { composerTextPresence } from '../../services/sendPrivacyPrewarm';
+    import { composerProjectFocusTyping } from '../../services/projectInventoryPrewarm';
     import type { Message } from '../../types/chat';
     import { shouldAwaitAITaskStart } from './handlers/sendClassification';
     import MentionDropdown from './MentionDropdown.svelte';
@@ -3704,6 +3705,10 @@
     let prewarmScanTimer: ReturnType<typeof setTimeout> | null = null;
     function prewarmSendPrivacy(editor: Editor, hasText: boolean) {
         composerTextPresence(hasText);
+        composerProjectFocusTyping(projectFocusChatForSendPreparation({
+            chatId: currentChatId, focusId: activeFocusId, projectName: activeProjectFocusName,
+            deactivating: focusPillDeactivating,
+        }), hasText);
         if (prewarmScanTimer) clearTimeout(prewarmScanTimer);
         prewarmScanTimer = hasText ? setTimeout(() => {
             prewarmScanTimer = null;
