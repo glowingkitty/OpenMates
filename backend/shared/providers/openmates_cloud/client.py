@@ -11,6 +11,7 @@ The official cloud never calls itself: `cloud_enabled()` is false there.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -25,8 +26,10 @@ CLOUD_URL_ENV = "OPENMATES_CLOUD_API_URL"
 API_KEY_PATH = "kv/data/providers/openmates_cloud"
 API_KEY_FIELD = "api_key"
 API_KEY_ENV = "SECRET__OPENMATES_CLOUD__API_KEY"
-INSTANCE_PATH = "kv/data/providers/openmates_cloud_instance"
-INSTANCE_FIELD = "instance_id"
+INSTANCE_ID_ENV = "OPENMATES_CLOUD_INSTANCE_ID"
+# Random per-install secret that the installer writes to .env and every container receives.
+INSTANCE_SEED_ENV = "DIRECTUS_SECRET"
+INSTANCE_DOMAIN = b"openmates-cloud-instance-v1:"
 IMPORTED_SENTINEL = "IMPORTED_TO_VAULT"
 SDK_HEADER_VALUE = "selfhost"
 CHAT_COMPLETIONS_PATH = "/v1/inference/chat/completions"
@@ -118,24 +121,30 @@ async def get_cloud_api_key(secrets_manager: Any) -> Optional[str]:
     return bearer_part(_clean(env_value)) if _has_value(env_value) else None
 
 
-async def get_instance_identity(secrets_manager: Any) -> str:
-    """Stable random id of this instance (never derived from the key); created once in Vault."""
+def instance_identity() -> str:
+    """Stable id of this instance, the same in every container and process; never derived from the key.
+
+    The cloud approves each instance once as an API-key device keyed by this id, so every
+    api/worker process and the status helper must send the same value. Order: an explicit
+    `OPENMATES_CLOUD_INSTANCE_ID`, else a one-way hash of the install's random
+    `DIRECTUS_SECRET` (both reach all containers through `.env`; the hash reveals nothing
+    about the secret). Vault cannot hold it: services may only read provider secrets.
+    """
     global _instance_identity_cache
     if _instance_identity_cache:
         return _instance_identity_cache
-    stored: Optional[str] = None
-    if secrets_manager is not None:
-        stored = await secrets_manager.get_secret(secret_path=INSTANCE_PATH, secret_key=INSTANCE_FIELD)
-    if not _has_value(stored):
-        created = uuid.uuid4().hex
-        if secrets_manager is not None:
-            await secrets_manager.store_secrets_at_path(INSTANCE_PATH, {INSTANCE_FIELD: created})
-            stored = await secrets_manager.get_secret(secret_path=INSTANCE_PATH, secret_key=INSTANCE_FIELD)
-        if not _has_value(stored):
-            logger.warning("OpenMates instance identity could not be stored; using a per-process id")
-            stored = created
-    _instance_identity_cache = _clean(stored)
-    return _instance_identity_cache
+    explicit = _clean(os.getenv(INSTANCE_ID_ENV))
+    seed = _clean(os.getenv(INSTANCE_SEED_ENV))
+    if explicit:
+        identity = explicit
+    elif seed:
+        identity = hashlib.sha256(INSTANCE_DOMAIN + seed.encode()).hexdigest()[:32]
+    else:
+        logger.warning("OpenMates instance identity has no %s or %s; using a per-process id that "
+                       "the cloud sees as a new device", INSTANCE_ID_ENV, INSTANCE_SEED_ENV)
+        identity = uuid.uuid4().hex
+    _instance_identity_cache = identity
+    return identity
 
 
 def reset_instance_identity_cache_for_tests() -> None:
@@ -161,7 +170,7 @@ async def load_cloud_settings(secrets_manager: Any) -> Optional[OpenMatesCloudSe
         return None
     return OpenMatesCloudSettings(
         base_url=cloud_base_url(), api_key=api_key,
-        instance_id=await get_instance_identity(secrets_manager),
+        instance_id=instance_identity(),
     )
 
 

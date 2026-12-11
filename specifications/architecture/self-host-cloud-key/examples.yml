@@ -58,6 +58,10 @@ key-suffix:
       language: sh
       code: openmates server ai key openmates --key sk-api-EXAMPLE.SETUPSUFFIX
     expect: The server's .env holds only sk-api-EXAMPLE, and every cloud request authenticates with that part alone.
+  - id: one-approval-per-instance
+    given: The admin approved the server once in Settings > Developers > Devices.
+    when: A chat runs on a worker process that has not called the cloud before.
+    then: The request is accepted; the worker sends the same instance identity as the process that was approved, and no new device appears.
 
 privacy:
   - id: honest-docs

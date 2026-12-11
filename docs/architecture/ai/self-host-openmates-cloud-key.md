@@ -80,7 +80,12 @@ cloud `ai.ask` pipeline, and calling it per step would nest pipelines.
    owner in real credits; the instance's own credit accounting for its users is
    unchanged (it is the admin's quota, not a second payment).
 6. **Device approval.** The instance sends `X-OpenMates-SDK: selfhost` and a
-   stable random instance identity, so the approval survives IP changes. The
+   stable instance identity, so the approval survives IP changes. Every process
+   (api, workers, the status helper) must send the same value, so it comes from
+   `.env`, which all containers share: `OPENMATES_CLOUD_INSTANCE_ID` if set, else
+   a one-way hash of the install's random `DIRECTUS_SECRET`. It is never derived
+   from the key, and Vault cannot hold it (services may only read provider
+   secrets there). The
    first call returns 403 until the admin approves the instance in Settings >
    Developers > Devices; the CLI explains this and waits.
 7. **Balance display** in `openmates server ai status` and the self-host admin

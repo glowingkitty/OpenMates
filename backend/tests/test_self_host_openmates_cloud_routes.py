@@ -71,6 +71,7 @@ def _self_host(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(cloud, "_cache", lambda: fake_cache)
     monkeypatch.setenv("OPENMATES_DEPLOYMENT_MODE", "self_host")
     monkeypatch.delenv(cloud.API_KEY_ENV, raising=False)
+    monkeypatch.setenv(cloud.INSTANCE_SEED_ENV, "test-install-seed")
     cloud.reset_instance_identity_cache_for_tests()
     yield
     self_host_routes.set_configured_servers_for_tests(None)
@@ -138,15 +139,24 @@ async def test_credential_probe_finds_the_openmates_key() -> None:
 
 # --- instance identity and settings ---
 
-@pytest.mark.asyncio
-async def test_instance_identity_is_created_once_and_reused() -> None:
-    vault = Vault()
-    first = await cloud.get_instance_identity(vault)
-    cloud.reset_instance_identity_cache_for_tests()
-    second = await cloud.get_instance_identity(vault)
+def test_every_process_derives_the_same_instance_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """api, workers and the status helper are separate processes; all must be one approved device."""
+    monkeypatch.delenv(cloud.INSTANCE_ID_ENV, raising=False)
+    monkeypatch.setenv(cloud.INSTANCE_SEED_ENV, "install-random-seed")
+    first = cloud.instance_identity()
+    cloud.reset_instance_identity_cache_for_tests()  # a new process
+    second = cloud.instance_identity()
     assert first == second and len(first) == 32
-    assert vault.stores == 1
-    assert "om-key" not in first
+    assert "install-random-seed" not in first
+    monkeypatch.setenv(cloud.INSTANCE_SEED_ENV, "another-install")
+    cloud.reset_instance_identity_cache_for_tests()
+    assert cloud.instance_identity() != first
+
+
+def test_explicit_instance_identity_wins(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(cloud.INSTANCE_ID_ENV, "chosen-id")
+    monkeypatch.setenv(cloud.INSTANCE_SEED_ENV, "install-random-seed")
+    assert cloud.instance_identity() == "chosen-id"
 
 
 @pytest.mark.asyncio

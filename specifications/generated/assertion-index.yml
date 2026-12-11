@@ -15307,7 +15307,7 @@ assertions:
     current_direct_proof: false
   self-host-cloud-key.auth.device-and-revocation:
     specification: architecture.self-host-cloud-key@1
-    fingerprint: 37115387b5723e37d7843f0e198b533204cbb2db0214ca8e94c04c15423b4ae3
+    fingerprint: f75e11197970fe377e1616e3c3279f7e70372dff85a6a3676646969f960b0b64
     direct_tests: []
     supporting_tests: []
     tests: []

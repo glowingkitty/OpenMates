@@ -48,7 +48,7 @@ models:
     instance_identity:
       type: string
       required: true
-      constraints: {random: true, derived_from_key: false, persisted_in_vault: true}
+      constraints: {same_in_every_process: true, derived_from_key: false, source: OPENMATES_CLOUD_INSTANCE_ID or a one-way hash of the install's random DIRECTUS_SECRET}
 
 assertions:
   - id: self-host-cloud-key.routing.precedence
@@ -81,7 +81,7 @@ assertions:
     depends_on: [examples.billing]
   - id: self-host-cloud-key.auth.device-and-revocation
     type: failure
-    must: A new instance is blocked until the key owner approves it as a device; a revoked, expired or unknown key fails the step with a message telling the admin to replace the key, and an unapproved device with a message telling the admin where to approve it. The instance stores and sends only the key's bearer part (`sk-api-<bearer>`); the `.<suffix>` that unwraps the owner's account key is dropped when the key is saved and never reaches the instance's disk or the cloud.
+    must: A new instance is blocked until the key owner approves it as a device; a revoked, expired or unknown key fails the step with a message telling the admin to replace the key, and an unapproved device with a message telling the admin where to approve it. The instance stores and sends only the key's bearer part (`sk-api-<bearer>`); the `.<suffix>` that unwraps the owner's account key is dropped when the key is saved and never reaches the instance's disk or the cloud. Every process of the instance (api, workers, the status helper) sends the same instance identity, so one approval covers the whole instance.
     depends_on: [models.InstanceCloudKey, examples.errors, examples.key-suffix]
   - id: self-host-cloud-key.privacy.wording
     type: privacy
