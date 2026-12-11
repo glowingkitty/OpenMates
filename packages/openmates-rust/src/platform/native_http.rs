@@ -106,7 +106,13 @@ pub(crate) struct RequestBuilder {
 
 impl Client {
     pub(super) fn new() -> Result<Self> {
-        let default = crate::tls::client_builder()
+        // The arm64_32 Watch has no TLS stack (src/tls.rs is gated off there),
+        // so it keeps reqwest's plain builder, as before the hybrid TLS change.
+        #[cfg(not(all(target_os = "watchos", target_pointer_width = "32")))]
+        let builder = crate::tls::client_builder();
+        #[cfg(all(target_os = "watchos", target_pointer_width = "32"))]
+        let builder = reqwest::Client::builder();
+        let default = builder
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(TIMEOUT)
