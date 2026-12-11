@@ -1563,8 +1563,12 @@ jobs:
           mkdir -p frontend/apps/web_app/node_modules
           ln -sfn "$RUNNER_TEMP/web-decoder-ts/node_modules/typescript" \
             frontend/apps/web_app/node_modules/typescript
-          python3 -m pip install --break-system-packages --require-hashes -r ../tooling/.github/requirements/sdk-test-peers.txt \
-            || python3 -m pip install --require-hashes -r ../tooling/.github/requirements/sdk-test-peers.txt
+          # Homebrew's Python owns a newer cryptography without a pip RECORD,
+          # so the hash-pinned peers go into their own venv, first on PATH.
+          python3 -m venv "$RUNNER_TEMP/sdk-test-peers"
+          "$RUNNER_TEMP/sdk-test-peers/bin/python" -m pip install --require-hashes \
+            -r ../tooling/.github/requirements/sdk-test-peers.txt
+          echo "$RUNNER_TEMP/sdk-test-peers/bin" >> "$GITHUB_PATH"
       - name: Restore Rust dependency cache
         if: inputs.mode == 'apple-core'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
