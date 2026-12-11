@@ -183,9 +183,10 @@ export class LookRun {
 
 	/**
 	 * A fresh chat sends PROMPT_EDIT, which does not name the Project. Asserts the Project focus
-	 * activation, live code cards in one row, diff cards of the real file, no invented folder
-	 * card, no Project file tool entries, fullscreen with "Open in Project", and the final
-	 * Project link. Attaches the focus-activation, cards-streaming, finished-reply and fullscreen shots.
+	 * activation, live code cards in one row while streaming, no invented folder card, no Project
+	 * file tool entries, then: more than 5 files, the Projects folder tile that opens the Project;
+	 * otherwise diff cards of the real file and fullscreen with "Open in Project". Ends with the
+	 * Project link. Attaches the focus-activation, cards-streaming, finished-reply and tile or fullscreen shots.
 	 */
 	async editWithoutNamingProject(apiUrl: string, projectId: string, projectName: string): Promise<void> {
 		const { page } = this;
@@ -211,9 +212,52 @@ export class LookRun {
 		// The owner removed the invented chat folder card (6 Dec); every file stays a code card
 		// until the approved Projects folder preview replaces the group.
 		await expect(reply.getByTestId('chat-project-folder-card'), 'no invented folder card').toHaveCount(0);
-		await reply.scrollIntoViewIfNeeded();
-		await this.shot('finished-reply');
 
+		// More than 5 files: the approved Projects folder tile replaces the card row
+		// (projects.agentic.folder-card), so the reply is checked through the tile.
+		const tile = lastAssistant(page).getByTestId('chat-reply-project-folder');
+		if (await tile.count() > 0) {
+			await this.expectProjectFolderTile(projectId, projectName);
+		} else {
+			await lastAssistant(page).scrollIntoViewIfNeeded();
+			await this.shot('finished-reply');
+			await this.expectCodeCards(projectId);
+		}
+
+		await page.goto(`/#chat-id=${encodeURIComponent(chatId)}`, { waitUntil: 'domcontentloaded' });
+		const finalLink = lastAssistant(page).locator(`a[href*="project-id=${projectId}"]`).last();
+		await expect(finalLink, 'the reply ends with a link to the Project').toBeVisible({ timeout: 120_000 });
+		await finalLink.click();
+		await expect(page.getByTestId('project-workspace-header').or(page.getByTestId('project-overview-panel')).first(),
+			'the final link opens the Project').toBeVisible({ timeout: 60_000 });
+	}
+
+	/** A reply with more than 5 files: the Projects folder tile with the Project name, the file count,
+	 * at most 5 rows, no code cards beside it, and its expand button opens the Project. */
+	private async expectProjectFolderTile(projectId: string, projectName: string): Promise<void> {
+		const { page } = this;
+		const tile = lastAssistant(page).getByTestId('chat-reply-project-folder');
+		await expect(tile, 'the folder tile shows the files of the reply').toBeVisible({ timeout: 30_000 });
+		await tile.scrollIntoViewIfNeeded();
+		await this.shot('finished-reply');
+		await expect(tile, 'the tile names the Project').toContainText(projectName.split(':')[0]);
+		const count = Number((await tile.innerText()).match(/(\d+) files/)?.[1] ?? 0);
+		expect(count, 'the tile counts the files of the reply (more than 5)').toBeGreaterThan(5);
+		const rows = tile.getByTestId('project-folder-child');
+		expect(await rows.count(), 'the tile lists at most 5 top-level entries').toBeGreaterThan(0);
+		expect(await rows.count()).toBeLessThanOrEqual(5);
+		await expect(codeCards(lastAssistant(page)), 'the tile replaces the code card row').toHaveCount(0);
+		await tile.getByTestId('result-preview-expand').click();
+		await expect.poll(() => decodeURIComponent(page.url()), { timeout: 30_000 }).toContain(`project-id=${projectId}`);
+		await expect(page.getByTestId('project-workspace-header').or(page.getByTestId('project-overview-panel')).first(),
+			'the tile opens the Project').toBeVisible({ timeout: 60_000 });
+		await this.shot('folder-tile-opens-project');
+	}
+
+	/** A reply with 5 files or fewer keeps its code cards: diff cards and code fullscreen with Open in Project. */
+	private async expectCodeCards(projectId: string): Promise<void> {
+		const { page } = this;
+		const reply = lastAssistant(page);
 		// Edits are diff cards showing the real file around the change, also in their fullscreen.
 		const diffCards = codeCards(reply).filter({ has: page.getByTestId('code-preview-diff') });
 		await expect(diffCards.first(), 'the edit changed an existing file').toBeVisible({ timeout: 30_000 });
@@ -240,13 +284,6 @@ export class LookRun {
 		await openInProject.click();
 		await expect.poll(() => decodeURIComponent(page.url()), { timeout: 30_000 }).toContain(`project-id=${projectId}`);
 		await expect(page.getByTestId('project-workspace-header'), 'the Project opens').toBeVisible({ timeout: 60_000 });
-
-		await page.goto(`/#chat-id=${encodeURIComponent(chatId)}`, { waitUntil: 'domcontentloaded' });
-		const finalLink = lastAssistant(page).locator(`a[href*="project-id=${projectId}"]`).last();
-		await expect(finalLink, 'the reply ends with a link to the Project').toBeVisible({ timeout: 120_000 });
-		await finalLink.click();
-		await expect(page.getByTestId('project-workspace-header').or(page.getByTestId('project-overview-panel')).first(),
-			'the final link opens the Project').toBeVisible({ timeout: 60_000 });
 	}
 
 	/** Deletes the run's chats; a chat that is already gone is skipped. */
