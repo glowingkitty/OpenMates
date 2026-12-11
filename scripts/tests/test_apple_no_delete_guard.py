@@ -391,3 +391,8 @@ def test_release_helper_finds_pnpm_outside_the_login_path(tmp_path, monkeypatch)
     (bindir / 'npm').unlink()
     with pytest.raises(helper.RequestError):
         helper.pnpm_command(on_path, home=tmp_path)
+
+
+def test_release_command_fits_one_ssh_argument(guard):
+    # Linux refuses one argument over 128 KiB (E2BIG); the helper travels as one ssh argument.
+    assert len(guard.release_command().encode()) < 128 * 1024
