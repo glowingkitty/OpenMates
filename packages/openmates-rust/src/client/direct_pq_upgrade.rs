@@ -45,7 +45,7 @@ pub(super) fn same_key(a: &[u8; 32], b: &[u8; 32]) -> bool {
 }
 
 /// The v1-only view of a projection: opens the OMDM1 copy even when v2 exists.
-fn v1_view(row: &Value) -> Value {
+pub(super) fn v1_view(row: &Value) -> Value {
     let mut view = row.clone();
     if let Some(map) = view.as_object_mut() {
         map.remove("encrypted_chat_key_v2");
@@ -61,7 +61,10 @@ impl Client {
     /// `Crypto` when a v2 copy does not open to the v1 key (that chat is not
     /// confirmed, so its v1 copy stays); transport errors as usual. Callers
     /// report and retry on the next pass; nothing is shown to the user.
-    pub(crate) async fn upgrade_direct_envelopes(&mut self, budget: usize) -> Result<PqUpgradeReport> {
+    pub(crate) async fn upgrade_direct_envelopes(
+        &mut self,
+        budget: usize,
+    ) -> Result<PqUpgradeReport> {
         let mut report = PqUpgradeReport::default();
         let Some(team) = self.team()?.map(str::to_owned) else {
             return Ok(report);

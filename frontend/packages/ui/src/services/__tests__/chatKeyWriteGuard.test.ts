@@ -43,7 +43,7 @@ vi.mock("../teamService", () => ({
 
 vi.mock("../directChatService", () => ({
   unwrapTeamOrDirectChatKey: async (teamId: string, chatId: string, wrapper: string, visibility?: string) => {
-    if (visibility === "direct" || wrapper.startsWith("OMDM1.")) {
+    if (visibility === "direct" || /^OMDM[12]\./.test(wrapper)) {
       return mocks.unwrapDirectTeamChatKey(teamId, chatId, wrapper);
     }
     const key = await mocks.unwrapTeamChatKey(teamId, wrapper);

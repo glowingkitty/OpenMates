@@ -59,51 +59,18 @@ impl Client {
             Err(error) => return Err(error),
         };
         self.check_direct_scope(&team, generation)?;
-        let (recipient_key_id, recipient_public) = member_public_key(&recipient)?;
         let chat_id = uuid::Uuid::new_v4().to_string();
         let chat_key = crypto::random_key();
-        let own_envelope = seal_envelope(
-            &chat_key,
-            &Recipient {
-                team: &team,
-                chat: &chat_id,
-                recipient_hash: &own_hash,
-                key_id: &own_key_id,
-                public_key: &own_public,
-            },
-        )?;
-        let recipient_envelope = seal_envelope(
-            &chat_key,
-            &Recipient {
-                team: &team,
-                chat: &chat_id,
-                recipient_hash,
-                key_id: &recipient_key_id,
-                public_key: &recipient_public,
-            },
-        )?;
-        let mut body = create_body(
-            &chat_id,
-            recipient_hash,
-            (&own_hash, &own_key_id, &own_envelope),
-            (&recipient_key_id, &recipient_envelope),
-            crate::work::legacy_encrypt(DIRECT_TITLE.as_bytes(), &chat_key)?,
-        );
-        // Hybrid post-quantum copies (OMDM2) for every participant with an
-        // X-Wing key. Until the v1 cut-over the OMDM1 copies above stay too,
-        // so clients that predate v2 keep opening the chat (plan D-2).
         let own_pq = self.own_pq_public()?;
-        let recipient_pq = pq::recipient_pq_key(&recipient)
-            .map_err(|_| Error::Invalid("Invalid member chat encryption key"))?;
-        for (hash, entry) in [(own_hash.as_str(), own_pq), (recipient_hash, recipient_pq)] {
-            if let Some((pq_key_id, public)) = entry {
-                let envelope =
-                    pq::seal_direct(&chat_key, &team, &chat_id, hash, &pq_key_id, &public)?;
-                let slot = &mut body["participant_key_envelopes"][hash];
-                slot["pq_key_id"] = json!(pq_key_id);
-                slot["encrypted_chat_key_v2"] = json!(envelope);
-            }
-        }
+        let body = build_create_request(&CreateInputs {
+            team: &team,
+            chat_id: &chat_id,
+            chat_key: &chat_key,
+            own: (&own_hash, &own_key_id, &own_public),
+            own_pq,
+            recipient_hash,
+            recipient: &recipient,
+        })?;
         self.check_direct_scope(&team, generation)?;
         let response = self
             .request(
@@ -188,6 +155,76 @@ impl Client {
             identity.public_key.clone(),
         ))
     }
+}
+
+/// Everything needed to seal a new Direct chat key for both participants.
+pub(super) struct CreateInputs<'a> {
+    pub team: &'a str,
+    pub chat_id: &'a str,
+    pub chat_key: &'a [u8; 32],
+    /// Own hash, OMDM1 key ID and X25519 public key.
+    pub own: (&'a str, &'a str, &'a str),
+    /// Own X-Wing key ID and public key once enrolled.
+    pub own_pq: Option<(String, Vec<u8>)>,
+    pub recipient_hash: &'a str,
+    /// The server's member key projection (`key_id`, `public_key`, optional pq).
+    pub recipient: &'a Value,
+}
+
+/// The `POST /v1/teams/{team}/direct-chats` body: an OMDM1 copy per participant
+/// plus an OMDM2 copy for every participant with an X-Wing key (plan D-2), and
+/// the chat-key-encrypted title. Pure; shared by native and the web core.
+pub(super) fn build_create_request(input: &CreateInputs<'_>) -> Result<Value> {
+    let (own_hash, own_key_id, own_public) = input.own;
+    let (recipient_key_id, recipient_public) = member_public_key(input.recipient)?;
+    let own_envelope = seal_envelope(
+        input.chat_key,
+        &Recipient {
+            team: input.team,
+            chat: input.chat_id,
+            recipient_hash: own_hash,
+            key_id: own_key_id,
+            public_key: own_public,
+        },
+    )?;
+    let recipient_envelope = seal_envelope(
+        input.chat_key,
+        &Recipient {
+            team: input.team,
+            chat: input.chat_id,
+            recipient_hash: input.recipient_hash,
+            key_id: &recipient_key_id,
+            public_key: &recipient_public,
+        },
+    )?;
+    let mut body = create_body(
+        input.chat_id,
+        input.recipient_hash,
+        (own_hash, own_key_id, &own_envelope),
+        (&recipient_key_id, &recipient_envelope),
+        crate::work::legacy_encrypt(DIRECT_TITLE.as_bytes(), input.chat_key)?,
+    );
+    let recipient_pq = pq::recipient_pq_key(input.recipient)
+        .map_err(|_| Error::Invalid("Invalid member chat encryption key"))?;
+    for (hash, entry) in [
+        (own_hash, input.own_pq.clone()),
+        (input.recipient_hash, recipient_pq),
+    ] {
+        if let Some((pq_key_id, public)) = entry {
+            let envelope = pq::seal_direct(
+                input.chat_key,
+                input.team,
+                input.chat_id,
+                hash,
+                &pq_key_id,
+                &public,
+            )?;
+            let slot = &mut body["participant_key_envelopes"][hash];
+            slot["pq_key_id"] = json!(pq_key_id);
+            slot["encrypted_chat_key_v2"] = json!(envelope);
+        }
+    }
+    Ok(body)
 }
 
 /// npm cache match: a Direct row of this Team whose two participants are

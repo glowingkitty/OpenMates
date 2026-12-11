@@ -21,6 +21,7 @@ TEAM_EVENT_ALLOWED_FIELDS = {
             "role",
             "hashed_user_id",
             "encrypted_content",
+            "encrypted_pii_mappings",
             "encrypted_sender_name",
             "created_at",
             "encrypted_chat_key",

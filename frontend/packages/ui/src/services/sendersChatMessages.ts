@@ -951,12 +951,14 @@ export function buildTeamMessageTransport(params: {
 	invokeAI?: boolean;
 	encryptedContent: string;
 	encryptedSenderName?: string;
+	encryptedPIIMappings?: string | null;
 	history: Message[];
 }): {
 	message: {
 		message_id: string;
 		role: string;
 		encrypted_content: string;
+		encrypted_pii_mappings?: string;
 		encrypted_sender_name?: string;
 		team_member_mentions: string[];
 		created_at: number;
@@ -974,6 +976,8 @@ export function buildTeamMessageTransport(params: {
 		message_id: params.message.message_id,
 		role: params.message.role,
 		encrypted_content: params.encryptedContent,
+		// Chat-key ciphertext: lets the other participants restore names in the live relay.
+		...(params.encryptedPIIMappings ? { encrypted_pii_mappings: params.encryptedPIIMappings } : {}),
 		encrypted_sender_name: params.encryptedSenderName,
 		team_member_mentions: [],
 		created_at: params.message.created_at
@@ -3319,6 +3323,7 @@ export async function sendNewMessageImpl(
 				invokeAI: shouldInvokeTeamAI,
 				encryptedContent: encryptedFields.encrypted_content,
 				encryptedSenderName: encryptedFields.encrypted_sender_name,
+				encryptedPIIMappings: encryptedFields.encrypted_pii_mappings,
 				history: messageHistory.map((historyMessage) => ({
 					...historyMessage,
 					content: getHistoryContentForServer(historyMessage)

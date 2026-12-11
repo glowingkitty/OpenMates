@@ -347,7 +347,9 @@ capabilities:
       requests run in the core via rustCore/projects/projectCreateRelay.ts (cloud only; machine
       requests are reported failed until the web has a confirmation card); Project tile presentation
       decisions (who may write description/icon/category, manual locks, one-time refresh, backfill pick,
-      dominant category) run in the core (projectPresentationPlan, projectBackfillPick); the rest of this row is still TS
+      dominant category) run in the core (projectPresentationPlan, projectBackfillPick); Direct-chat keys (identity and X-Wing enrolment, OMDM1/OMDM2 open and seal, the background OMDM1 to OMDM2
+      upgrade) run in the core Worker auth unit (WebDirectChat, directChatService.ts is HTTP glue; the TS crypto is
+      gone from the web, @repo/pairing-crypto/direct-chat stays for the npm CLI); the rest of this row is still TS
     last_commit: null
   apple:
     status: swift-only

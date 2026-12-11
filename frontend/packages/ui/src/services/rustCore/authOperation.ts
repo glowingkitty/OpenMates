@@ -12,6 +12,7 @@
 import { getApiEndpoint } from '../../config/api';
 import { readOriginalFirstSessionCheck } from './originalFirstSessionSource';
 import type { RustAuthClient } from './auth/authClient';
+import type { DirectChatCall } from './auth/directChatOps';
 import { authFlowActive, primeSignupPath } from './auth/flowPush';
 import { PAGE_ORIGIN_PLACEHOLDER, type AuthHttpReply, type AuthHttpRequest, type PasswordLoginResult } from './auth/authProtocol';
 
@@ -125,6 +126,18 @@ export function prewarmRustAuth(): void {
 	if (window.location.hash.startsWith('#signup/')) void primeSignupPath(window.location.hash.substring(1));
 	void core().catch(() => undefined);
 	retire(); // Warm-up does not hold the Worker: it closes after the idle time unless an operation starts.
+}
+
+/**
+ * One Direct-chat key operation in the shared Rust core (enrolment bodies, identity unlock,
+ * chat-key open, seal, verify, upgrade plan). Rust refusals arrive as the fixed code `direct_chat`.
+ */
+export async function callRustDirectChat<T>(call: DirectChatCall): Promise<T> {
+	try {
+		return await (await core()).call<T>({ op: 'direct_chat', ...call });
+	} finally {
+		retire();
+	}
 }
 
 // ------------------------------------------------------------------ login ---

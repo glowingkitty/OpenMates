@@ -1146,7 +1146,7 @@ specifications:
     version: 4
     status: draft
     path: features/teams
-    fingerprint: a840cbc6c053fda02ba9a8fb94462b8b00f8e5b473ce04ea7acbae5fb1adffe1
+    fingerprint: 82e186ffe80e4b50824542583a6e4da816eb160b0ba5cb4a826a2401bf3192fd
     required_applies_to:
     - rest_api
     - cli
@@ -16267,7 +16267,7 @@ assertions:
     specification: feature.teams@4
     specification_id: feature.teams
     type: privacy
-    fingerprint: 6bf7c3990168b8d75d7abffb9b4d15100d6839a3b2e2b3267322bfa39f794923
+    fingerprint: 18852578218a8b1908469eef4798faa45c10811d6cbc47e4a69795a1c92cdeaf
     required_applies_to:
     - rest_api
     - cli
@@ -16421,7 +16421,7 @@ assertions:
     specification: feature.teams@4
     specification_id: feature.teams
     type: security
-    fingerprint: ade1f730f3b239425bfe8004e1c65af09c579fce9616c9c504c49d288812d885
+    fingerprint: 7630404ae85c8f763e7bf19ad98e9af6e7c153cf4c226198c9a04a2f15e34a9c
     required_applies_to:
     - rest_api
     - cli

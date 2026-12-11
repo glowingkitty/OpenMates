@@ -10179,7 +10179,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/teamService.test.ts
       - backend/tests/test_phased_sync_handler.py
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.lifecycle.test.ts
-      unit_test_files: 51
+      unit_test_files: 50
     apple:
       status: tested
       source: tests

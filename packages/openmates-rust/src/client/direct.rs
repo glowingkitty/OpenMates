@@ -100,6 +100,19 @@ impl Client {
         {
             return Err(Error::Forbidden);
         }
+        identity.open_row(team, chat, &recipient, details)
+    }
+}
+impl DirectIdentity {
+    /// Open this identity's key from a Direct chat row: OMDM2 when this
+    /// identity holds the X-Wing key, else the OMDM1 copy. Pure (no session).
+    pub(super) fn open_row(
+        &self,
+        team: &str,
+        chat: &str,
+        recipient: &str,
+        details: &Value,
+    ) -> Result<Key> {
         // v2 (X-Wing) wins whenever this device holds the X-Wing key: a v2 copy
         // that does not open is then an error, never a quiet switch to v1.
         // Without the key (enrolment pending or its backup damaged) the stored
@@ -111,23 +124,23 @@ impl Client {
             .and_then(Value::as_str)
             .or(legacy.filter(|key| key.starts_with(pq::DIRECT_PREFIX)));
         if let Some(v2) = v2 {
-            match identity.pq.as_ref() {
-                Some(pq) => return pq::open_direct(v2, team, chat, &recipient, pq),
+            match self.pq.as_ref() {
+                Some(pq) => return pq::open_direct(v2, team, chat, recipient, pq),
                 None if legacy.is_some_and(|key| key.starts_with("OMDM1.")) => {}
                 None => return Err(Error::Crypto),
             }
         }
-        let own_public = public_key_bytes(&identity.public_key)?;
-        if crypto::hex(&Sha256::digest(own_public)) != identity.key_id {
+        let own_public = public_key_bytes(&self.public_key)?;
+        if crypto::hex(&Sha256::digest(own_public)) != self.key_id {
             return Err(Error::Crypto);
         }
         open_envelope(
             required(details, "encrypted_chat_key")?,
             team,
             chat,
-            &recipient,
-            &identity.key_id,
-            &identity.private_key,
+            recipient,
+            &self.key_id,
+            &self.private_key,
         )
     }
 }
@@ -379,6 +392,10 @@ mod pq;
 // Resumable background migration of own envelopes to v2.
 #[path = "direct_pq_upgrade.rs"]
 mod pq_upgrade;
+// Session-free Direct-chat key operations for the web Worker (wasm).
+#[path = "direct_web.rs"]
+mod web;
+pub use web::{DirectChatKeys, NewDirectChat, UpgradePlan};
 #[cfg(test)]
 pub(crate) use pq::pq_identity_for_tests;
 pub(crate) use pq::{new_pq_identity, pq_capability};

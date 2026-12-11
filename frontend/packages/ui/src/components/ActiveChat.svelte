@@ -14442,6 +14442,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                           isIncognito={!!currentChat?.is_incognito}
                            isExampleChat={!!currentChat && isExampleChat(currentChat.chat_id) && !$demoMode}
                            isSharedChat={!!currentChat?.is_shared_by_others && !$demoMode}
+                           isDirectChat={currentChat?.chat_visibility === 'direct'}
                            isSubChat={!!(currentChat?.parent_id || currentChat?.is_sub_chat)}
                            canAnnotate={!currentChat?.is_shared_by_others && !(currentChat?.chat_id && isPublicChat(currentChat.chat_id))}
                            videoMp4Url={activeLocaleVideo?.mp4_url ?? activePublicChatMetadata?.video_mp4_url ?? null}

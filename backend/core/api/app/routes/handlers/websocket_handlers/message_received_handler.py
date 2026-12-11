@@ -49,6 +49,7 @@ from backend.core.api.app.services.active_chat_input import (
 )
 from backend.core.api.app.services.team_chat_ai_service import extract_team_ai_context, normalize_team_ai_inference_request, parse_team_message_transport, should_trigger_team_ai
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError, hash_id
+from backend.core.api.app.services.direct_chat_access import team_chat_relay_recipient_hashes
 from backend.core.api.app.services.team_realtime_service import broadcast_team_event
 from backend.core.api.app.services.team_member_mention_service import TeamMemberMentionNotificationSink, notify_team_member_mentions
 from backend.shared.python_utils.team_log_correlation import team_correlation_fields
@@ -1182,7 +1183,10 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 return
 
         if is_team_chat:
-            active_member_hashes = await directus_service.team.list_active_member_hashes(str(team_id))
+            active_member_hashes = await team_chat_relay_recipient_hashes(
+                directus_service, str(chat_id), str(team_id),
+                await directus_service.team.list_active_member_hashes(str(team_id)),
+            )
             await broadcast_team_event(
                 manager=manager,
                 active_member_user_ids=(),
@@ -1194,6 +1198,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                     "role": message_payload_from_client.get("role"),
                     "hashed_user_id": hash_id(user_id),
                     "encrypted_content": team_transport.encrypted_content,
+                    "encrypted_pii_mappings": team_transport.encrypted_pii_mappings,
                     "encrypted_sender_name": message_payload_from_client.get("encrypted_sender_name"),
                     "created_at": message_payload_from_client.get("created_at"),
                     "encrypted_chat_key": encrypted_chat_key_from_client,
@@ -3510,7 +3515,10 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                     device_fingerprint_hash=device_fingerprint_hash
                 )
                 if is_team_chat:
-                    active_member_hashes = await directus_service.team.list_active_member_hashes(str(team_id))
+                    active_member_hashes = await team_chat_relay_recipient_hashes(
+                        directus_service, str(chat_id), str(team_id),
+                        await directus_service.team.list_active_member_hashes(str(team_id)),
+                    )
                     await broadcast_team_event(
                         manager=manager,
                         active_member_user_ids=(),

@@ -20,6 +20,20 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# Debug/test builds: optimize the hybrid post-quantum KEM crates (X-Wing:
+# ML-KEM-768 + X25519). Unoptimized, libcrux keeps whole polynomial matrices in
+# single stack frames, which overruns the 1 MiB wasm32 shadow stack in the
+# in-Worker browser tests (wasm has no guard page, so the overflow corrupts
+# memory and the renderer dies). Optimized frames match release builds.
+[profile.dev.package.libcrux-ml-kem]
+opt-level = 3
+[profile.dev.package.libcrux-sha3]
+opt-level = 3
+[profile.dev.package.libcrux-intrinsics]
+opt-level = 3
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+
 [profile.release]
 strip = true
 lto = "thin"

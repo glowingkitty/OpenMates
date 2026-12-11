@@ -270,22 +270,15 @@ pub(crate) fn new_pq_identity() -> (String, String, Zeroizing<String>) {
 }
 
 /// Announce that this client reads v2 envelopes (`pq-envelopes-v2`), so the
-/// server stops counting the account as having a legacy reader. Native builds
-/// only (CLI, TUI, Apple): the web shell still opens Direct chats in
-/// TypeScript (OMDM1 only), so its wasm requests must keep looking legacy or
-/// the server could retire a v1 copy that the web app still needs.
-#[cfg(not(target_arch = "wasm32"))]
+/// server stops counting the account as having a legacy reader. Every shell
+/// sends it: the CLI, TUI and Apple through this transport, the web through
+/// the same transport in its Worker and through its page glue for the Direct
+/// chat calls it makes itself (`directChatService.ts`), since the web opens
+/// OMDM2 in the shared core (`WebDirectChat`).
 pub(crate) fn pq_capability(
     req: crate::platform::http::RequestBuilder,
 ) -> crate::platform::http::RequestBuilder {
     req.header("X-OpenMates-Client-Capabilities", "pq-envelopes-v2")
-}
-/// wasm: no capability until the web shell reads v2 through the core.
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn pq_capability(
-    req: crate::platform::http::RequestBuilder,
-) -> crate::platform::http::RequestBuilder {
-    req
 }
 
 /// Test helper for other modules: the key ID of the identity recovered from

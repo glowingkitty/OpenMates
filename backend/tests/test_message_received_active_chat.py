@@ -974,6 +974,11 @@ def test_team_recovery_send_skips_personal_cache_completeness_gate(monkeypatch, 
             require_team_role=AsyncMock(return_value={"role": "owner"}),
             list_active_member_hashes=AsyncMock(return_value=set()),
         ),
+        # The live relay reads the chat row to narrow Direct chats; this is a Team chat.
+        get_items=AsyncMock(return_value=[{
+            "id": "team-chat-123", "hashed_team_id": hash_id("team-123"), "chat_visibility": "team",
+            "participant_user_hashes": None, "participant_key_envelopes": None,
+        }]),
         get_user_profile=AsyncMock(),
         get_user_fields_direct=AsyncMock(return_value={}),
     )

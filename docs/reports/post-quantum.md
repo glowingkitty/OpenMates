@@ -359,7 +359,7 @@ public key and a 3,309-byte signature.
 - Approve P1 as a Plan and Specification (hybrid identity, Team and Direct
   envelopes, pairing v3).
 
-## 8. Implementation status (updated 6 Dec 2026)
+## 8. Implementation status (updated 11 Dec 2026)
 
 Done in the code (dev):
 
@@ -369,6 +369,14 @@ Done in the code (dev):
   `tls_tests.rs` on a real ClientHello). ring is gone from the lock file. Every
   reqwest client is built through `tls::client_builder()`. The Apple build
   with aws-lc-rs passes on iOS, macOS and watchOS.
+- **Live hybrid handshake confirmed (11 Dec 2026).** A full handshake with the
+  core's own TLS config agrees on X25519MLKEM768 over TLS 1.3 with
+  api.openmates.org, app.openmates.org and api.dev.openmates.org
+  (`tls_tests.rs::live_handshake_with_openmates_negotiates_the_hybrid_group`,
+  ignored by default, run with `--ignored` in E2B). A separate client offering
+  only X25519MLKEM768 also completed handshakes with those hosts plus
+  openmates.org and app.dev.openmates.org, so the production Caddy offers the
+  hybrid group (no curve override).
 - **P0-2 backups (code ready, production switch waits for the owner's go).**
   age v1.3.2 with an `age1pq1` (mlkem768x25519) recipient, pinned and
   checksum-verified installer, a guard that refuses classical or mixed

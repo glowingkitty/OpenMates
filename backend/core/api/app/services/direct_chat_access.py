@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Any, Iterable
 
 from backend.core.api.app.services.directus.team_methods import hash_id
 from backend.core.api.app.services.pq_envelope_service import PQ_KEY_ID_RE, valid_omdm2
@@ -185,3 +185,43 @@ async def filter_direct_chat_metadata(
         else:
             result.append(row)
     return result
+
+
+async def team_chat_relay_recipient_hashes(
+    directus_service: Any,
+    chat_id: str,
+    team_id: str,
+    active_member_hashes: Iterable[str],
+) -> list[str]:
+    """Narrow a Team message relay to who may see the chat.
+
+    A Direct chat's live messages go only to its two active participants; other
+    Team members must not learn that the pair exchanged a message, even as
+    ciphertext. Ordinary Team chats keep the full active-member fan-out.
+    Fails closed: a missing, unreadable or malformed row relays to no one (the
+    recipients still receive the message through sync).
+    """
+    rows = await directus_service.get_items(
+        "chats",
+        params={
+            "filter[id][_eq]": chat_id,
+            "fields": "id,hashed_team_id,chat_visibility,participant_user_hashes,"
+                      "participant_key_envelopes,encrypted_chat_key",
+            "limit": 1,
+        },
+        no_cache=True, admin_required=True,
+    )
+    # The relay runs after the message commit, so the chat row exists; a missing
+    # or unreadable row is treated like a malformed one.
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        return []
+    if not is_direct_chat(rows[0]):
+        return list(dict.fromkeys(active_member_hashes))
+    row = rows[0]
+    try:
+        members, _ = validate_direct_chat_metadata(row)
+    except ValueError:
+        return []
+    if row["hashed_team_id"] != hash_id(team_id):
+        return []
+    return [member for member in dict.fromkeys(active_member_hashes) if member in members]

@@ -77,3 +77,41 @@ fn client_hello_sends_hybrid_key_share_first() {
         assert_eq!(u16::from_be_bytes([shares[4], shares[5]]), 1184 + 32);
     }
 }
+
+/// Live proof, run explicitly in isolated CI or E2B with `--ignored`: a full
+/// handshake with the real OpenMates endpoints, using the exact config every
+/// native shell uses, agrees on the hybrid group instead of falling back.
+#[test]
+#[ignore = "live network handshake; run explicitly in isolated CI/E2B"]
+fn live_handshake_with_openmates_negotiates_the_hybrid_group() {
+    use std::io::{Read, Write};
+    for host in [
+        "api.openmates.org",
+        "app.openmates.org",
+        "api.dev.openmates.org",
+    ] {
+        let name = rustls::pki_types::ServerName::try_from(host).expect("valid name");
+        let conn = rustls::ClientConnection::new(Arc::new(http_config()), name).expect("client");
+        let tcp = std::net::TcpStream::connect((host, 443)).expect("tcp connect");
+        let mut tls = rustls::StreamOwned::new(conn, tcp);
+        let request = format!("HEAD / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+        tls.write_all(request.as_bytes())
+            .expect("handshake and request");
+        let mut first = [0u8; 1];
+        // The response body is irrelevant; reading drives the handshake to completion.
+        let _ = tls.read(&mut first);
+        let group = tls
+            .conn
+            .negotiated_key_exchange_group()
+            .expect("TLS 1.3 key exchange")
+            .name();
+        println!(
+            "{host}: negotiated {group:?}, protocol {:?}",
+            tls.conn.protocol_version()
+        );
+        assert_eq!(
+            group, HYBRID_GROUP,
+            "{host} did not negotiate the hybrid group"
+        );
+    }
+}
