@@ -34,6 +34,23 @@ Store the spoken sentences, user amendments and the worker’s source or file re
 
 All nine main trials retained one turn card. Replaying a result produced zero extra utterances. In three microphone-triggered interruptions, assistant sound persisted **6, 8 and 8 ms** after speech detection. The first edit had already landed in each case, and only the amended result was spoken. An earlier interruption aborted an unfinished write. In two cancellation trials after a save, Haiku correctly said the request was closed and the heading was already blue. Device echo cancellation, Bluetooth and cross-device replay still need testing.
 
+### Hanging up while a job is running
+
+**End call stops listening, the Haiku voice request, playback and queued speech. The chat keeps the admitted job.** Search and coding belong to the chat turn, with their own permission checks and cancellation controls. Only an explicit request to stop the work cancels it. End call should return the user to the same chat immediately, showing “working” until its normal message or file card arrives.
+
+In four E2B trials we ended the call during audible speech, after the provider request had been sent and before the worker returned. The browser then reopened the same chat and either typed a follow-up or started a new call. A separate process ran real Brave search or direct Sonnet 5.5, applied the authorized sandbox edit where applicable, and saved the result against the original turn. Each worker used the repository’s Redis-backed call check to confirm text-only delivery after hangup.
+
+| Work in flight | Return by typing · time to saved result after hangup | Return by calling back · time to saved result after hangup |
+|---|---:|---:|
+| Find Berlin Zoo’s official website | 401 ms | 303 ms |
+| Change the Project heading to blue | 832 ms | 852 ms |
+
+**All four reopened chats first showed work in progress.** Both typed follow-ups arrived before the original save. After reload, each chat showed exactly two completed turns in order: the original request with one source or file card, then the follow-up with its answer. Duplicate result writes were rejected. In each trial the microphone and speech connections closed, the in-flight Haiku request aborted and one queued speech segment was dropped. Browser audio from the old call persisted for at most 4 ms after hangup. Calling back spoke only the answer to the new question.
+
+Use a durable chat, turn and operation ID to recover progress and commit each result once. Bind audio and drafts separately to the call session so a late result cannot speak in either the ended call or a newly opened one. If the call closes before durable admission, show the unsent request with a retry action. If ordinary permissions change after admission, report the outcome in the original turn. The E2B runs used an encrypted prototype chat store and local Project file. Their post-hangup times measure the remaining work, not the full search or edit. All 11 repository admission tests also passed, including rejection of foreign or unissued turns after hangup. [Admission tests in CI](https://github.com/glowingkitty/OpenMates/actions/runs/48836903790)
+
+A separate signed-in browser test stopped before hangup on both attempts. The worker received no usable Jev answer-safety decision and withheld the answer. Recovery through the signed-in product chat still needs verification.
+
 ### What to stream and where the checks belong
 
 1. **At call start**, authenticate the owner and bind the call to the personal chat. Confirm consent, allowed providers and Project scope. Warm the speech socket and cache stable voice instructions. Keep private history outside the shared instruction prefix. A fixed speaker removes model selection from the path.
