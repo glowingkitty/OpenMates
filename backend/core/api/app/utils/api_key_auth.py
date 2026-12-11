@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 API_KEY_REST_ACCESS_TYPE = "rest_api"
-API_KEY_SDK_ACCESS_TYPES = {"cli", "rust", "npm", "pip"}
+API_KEY_SDK_ACCESS_TYPES = {"cli", "rust", "npm", "pip", "selfhost"}
 API_KEY_ACCESS_TYPES = API_KEY_SDK_ACCESS_TYPES | {API_KEY_REST_ACCESS_TYPE}
 
 class ApiKeyNotFoundError(Exception):

@@ -18357,6 +18357,9 @@
     "developers_devices_access_type_sdk": {
       "text": "SDK"
     },
+    "developers_devices_access_type_selfhost": {
+      "text": "เซิร์ฟเวอร์ที่โฮสต์เอง"
+    },
     "developers_devices_access_type_pip": {
       "text": "แพ็คเกจ pip"
     },

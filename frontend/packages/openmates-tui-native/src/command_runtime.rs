@@ -1123,7 +1123,7 @@ fn server_group_usage(action: &str) -> Option<Result<CliOutput, CliError>> {
             let server = help.find_subcommand_mut("server")?;
             return Some(Ok(CliOutput::text(server.render_long_help().to_string())));
         }
-        "ai" => "Usage: openmates server ai models <add|list|test|remove>",
+        "ai" => "Usage: openmates server ai models <add|list|test|remove> | openmates server ai key <openrouter|openmates> | openmates server ai status",
         "notifications" => {
             "Usage: openmates server notifications test --channel email|discord|webhook|all [--json]"
         }

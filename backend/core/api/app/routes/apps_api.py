@@ -28,7 +28,7 @@ from backend.core.api.app.services.app_discovery_visibility import (
 
 from pydantic import BaseModel, Field
 
-from backend.core.api.app.services.limiter import limiter
+from backend.core.api.app.services.limiter import api_key_or_remote_address, limiter
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.utils.encryption import EncryptionService
@@ -3866,7 +3866,7 @@ def register_app_and_skill_routes(app: FastAPI, discovered_apps: Dict[str, AppYA
             
             app.add_api_route(
                 path=f"/v1/apps/{app_id}/skills/{skill.id}",
-                endpoint=limiter.limit("30/minute")(post_handler),
+                endpoint=limiter.limit("30/minute", key_func=api_key_or_remote_address)(post_handler),
                 methods=["POST"],
                 response_model=response_model,
                 responses=extra_responses, # Add explicit documentation for AI responses

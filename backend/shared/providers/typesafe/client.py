@@ -1,5 +1,10 @@
 """Typed decisions: Jev through TypeSafe with an OpenRouter outage fallback.
 
+On a self-hosted instance with an OpenMates cloud API key the chain is
+TypeSafe, OpenMates cloud (`POST /v1/apps/ai/skills/decide`), OpenRouter: own
+keys first. The cloud answers the same typed decision; it is never a general
+LLM call.
+
 A purpose routed to Gemini Decision 1 in app.yml ``decision_routing`` asks
 Google first; any Gemini error, timeout or provider block falls back to the
 Jev chain below (see routing.py). Every decision logs which model decided.
@@ -18,7 +23,10 @@ from typing import TYPE_CHECKING, Any, Literal, Mapping, Optional
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
-from backend.shared.providers.typesafe.models import DecisionResponse
+from backend.shared.providers.openmates_cloud.client import (
+    DECIDE_PATH, classify_error, cloud_enabled, load_cloud_settings, record_cloud_result,
+)
+from backend.shared.providers.typesafe.models import DecisionResponse, DecisionUsage
 from backend.shared.providers.typesafe.budget import MAX_ESTIMATED_INPUT_TOKENS, estimate_request_tokens
 from backend.shared.providers.typesafe.assets import DecisionAssets, validate_asset_references
 
@@ -42,6 +50,10 @@ PROVIDER_SETTINGS = {
     "typesafe": (TYPESAFE_DECISIONS_URL, TYPESAFE_SECRET_PATH, TYPESAFE_SECRET_KEY, TYPESAFE_ENV_KEY),
     "openrouter": (OPENROUTER_DECISIONS_URL, OPENROUTER_SECRET_PATH, OPENROUTER_SECRET_KEY, OPENROUTER_ENV_KEY),
 }
+OPENMATES_PROVIDER = "openmates"
+SUPPORTED_PROVIDERS = (*PROVIDER_SETTINGS, OPENMATES_PROVIDER)
+# Providers that accept prepared image assets (OpenRouter's fallback does not).
+IMAGE_PROVIDERS = ("typesafe", OPENMATES_PROVIDER)
 MAX_SERIALIZED_STATE_CHARS = 80_000
 MAX_SERIALIZED_REQUEST_CHARS = 120_000
 MAX_QUESTIONS = 160
@@ -73,12 +85,31 @@ def _raw_usage(response: Optional[httpx.Response]) -> tuple[Optional[int], Optio
     if not isinstance(body, dict):
         return None, None, None
     usage = body.get("usage")
+    if not isinstance(usage, dict) and isinstance(body.get("data"), dict):
+        usage = body["data"].get("usage")  # OpenMates cloud wraps the decision in `data`
     if not isinstance(usage, dict):
         return None, None, None
     def tokens(name: str) -> Optional[int]:
         value = usage.get(name)
         return value if type(value) is int and value >= 0 else None
     return tokens("input_tokens"), tokens("output_tokens"), _reported_number(usage.get("cost"))
+
+
+def _reported_credits(response: Optional[httpx.Response]) -> Optional[int]:
+    """Credits the OpenMates cloud charged for one decision (None when unreported)."""
+    if response is None:
+        return None
+    try:
+        body = response.json()
+    except (ValueError, UnicodeError):
+        return None
+    if not isinstance(body, dict):
+        return None
+    charged = body.get("credits_charged")
+    data = body.get("data")
+    usage = data.get("usage") if isinstance(data, dict) else None
+    credits = usage.get("credits") if isinstance(usage, dict) else charged
+    return credits if type(credits) is int and credits >= 0 else None
 
 
 class DecisionProviderError(RuntimeError):
@@ -109,7 +140,7 @@ class JevDecisionClient:
         timeout_seconds: float = 3.0,
         max_retries: int = 1,
         endpoint: Optional[str] = None,
-        provider: Optional[Literal["typesafe", "openrouter"]] = None,
+        provider: Optional[Literal["typesafe", "openrouter", "openmates"]] = None,
         telemetry_task_id: Optional[str] = None,
         telemetry_purpose: Optional[str] = None,
         accounting: Optional[list[dict[str, Any]]] = None,
@@ -126,22 +157,26 @@ class JevDecisionClient:
         self._telemetry_task_id = telemetry_task_id
         self._telemetry_purpose = telemetry_purpose
         self._accounting = accounting
-        if provider is not None and provider not in PROVIDER_SETTINGS:
+        if provider is not None and provider not in SUPPORTED_PROVIDERS:
             raise ValueError("Unsupported Jev provider")
         if endpoint is not None or provider is not None:
             selected = provider or ("openrouter" if endpoint == OPENROUTER_DECISIONS_URL else "typesafe")
             self._providers = (selected,)
         else:
-            self._providers = ("typesafe", "openrouter")
+            # Own keys first; the cloud only exists as a provider on self-hosted instances.
+            self._providers = (("typesafe", OPENMATES_PROVIDER, "openrouter") if cloud_enabled()
+                               else ("typesafe", "openrouter"))
         self._endpoint = endpoint
 
     def _log_cost_attempt(self, *, provider: str, model: str, status: Optional[int],
                           response: Optional[httpx.Response], success: bool) -> None:
         if self._accounting is not None:
             input_tokens, output_tokens, _ = _raw_usage(response)
-            self._accounting.append({"provider": provider, "input_tokens": input_tokens,
-                                     "output_tokens": output_tokens, "success": success,
-                                     "http_status": status})
+            entry = {"provider": provider, "input_tokens": input_tokens,
+                     "output_tokens": output_tokens, "success": success, "http_status": status}
+            if provider == OPENMATES_PROVIDER:
+                entry["credits"] = _reported_credits(response)
+            self._accounting.append(entry)
         if not self._telemetry_task_id:
             return
         try:
@@ -165,6 +200,7 @@ class JevDecisionClient:
                 "supplier_cost_complete": router_cost is not None or (success and derived_cost is not None),
                 "supplier_cost_source": ("provider_reported" if router_cost is not None
                                          else "configured_rate" if derived_cost is not None else None),
+                **({"openmates_credits": _reported_credits(response)} if provider == OPENMATES_PROVIDER else {}),
             }, sort_keys=True))
         except Exception:
             # Observability must never change the decision or its fallback path.
@@ -248,9 +284,9 @@ class JevDecisionClient:
                 validate_asset_references(parsed_assets, state, questions)
             except (ValidationError, ValueError):
                 raise DecisionProviderError("Jev image assets are invalid") from None
-            if "typesafe" not in providers:
+            providers = tuple(name for name in providers if name in IMAGE_PROVIDERS)
+            if not providers:
                 raise DecisionProviderError("Jev image decisions require the direct TypeSafe provider")
-            providers = ("typesafe",)
             validated_assets = {key: asset.model_dump() for key, asset in parsed_assets.items()}
         estimated_tokens = self._validate_request(state, questions)
         if self._enable_test_fixtures:
@@ -324,8 +360,8 @@ class JevDecisionClient:
         Callers must authorize private inputs before calling this method.
         See https://docs.typesafe.ai/images (verified 2026-10-19).
         """
-        if (self._endpoint not in (None, TYPESAFE_DECISIONS_URL)
-                or self._providers == ("openrouter",)):
+        image_providers = tuple(name for name in self._providers if name in IMAGE_PROVIDERS)
+        if self._endpoint not in (None, TYPESAFE_DECISIONS_URL) or not image_providers:
             raise DecisionProviderUnavailable("Image decisions require the TypeSafe endpoint")
         text_tokens = self._validate_request(state, questions)
         if not images or len(images) > 18:
@@ -363,9 +399,17 @@ class JevDecisionClient:
                 return gemini
             # The provider's experimental image schema is not documented by the
             # OpenRouter fallback; do not disclose private images to it on error.
-            result = await self._evaluate_provider(client, "typesafe", state, questions, assets=assets)
-            self._log_decided(result, "typesafe")
-            return result
+            last_error: Optional[DecisionProviderUnavailable] = None
+            for provider in image_providers:
+                try:
+                    result = await self._evaluate_provider(client, provider, state, questions, assets=assets)
+                except DecisionProviderUnavailable as exc:
+                    last_error = exc
+                    logger.warning("Jev %s unavailable for an image decision", provider)
+                    continue
+                self._log_decided(result, provider)
+                return result
+            raise last_error or DecisionProviderUnavailable("No image decision provider is configured")
         finally:
             if owns_client:
                 await client.aclose()
@@ -374,7 +418,7 @@ class JevDecisionClient:
         """Gemini answers first only for a routed purpose and an unpinned default-Jev client."""
         from backend.shared.providers.typesafe.routing import gemini_first
 
-        return (self._allow_gemini and self._endpoint is None and self._providers == ("typesafe", "openrouter")
+        return (self._allow_gemini and self._endpoint is None and self._providers in (("typesafe", "openrouter"), ("typesafe", OPENMATES_PROVIDER, "openrouter"))
                 and self._model == DEFAULT_JEV_MODEL and gemini_first(self._telemetry_purpose))
 
     async def _try_gemini(self, client: httpx.AsyncClient, state: Any, questions: Mapping[str, Mapping[str, Any]],
@@ -408,6 +452,8 @@ class JevDecisionClient:
         questions: Mapping[str, Mapping[str, Any]],
         assets: Optional[dict[str, Any]] = None,
     ) -> DecisionResponse:
+        if provider == OPENMATES_PROVIDER:
+            return await self._evaluate_openmates(client, state, questions, assets)
         api_key = await self._api_key(provider)
         model = self._model
         pinned_models = {DEFAULT_JEV_MODEL: TYPESAFE_MODEL, "typesafe/jev-1.13": "jev-1.13.0"}
@@ -470,10 +516,82 @@ class JevDecisionClient:
             return parsed
         raise DecisionProviderUnavailable("Jev request did not complete")
 
+    async def _evaluate_openmates(
+        self, client: httpx.AsyncClient, state: Any, questions: Mapping[str, Mapping[str, Any]],
+        assets: Optional[dict[str, Any]],
+    ) -> DecisionResponse:
+        """Ask the OpenMates cloud's decide skill; the cloud picks and prices the model."""
+        settings = await load_cloud_settings(self._secrets_manager)
+        if settings is None:
+            raise DecisionProviderUnavailable("Jev openmates API key is not configured")
+        payload: dict[str, Any] = {"state": state, "questions": dict(questions)}
+        if assets:
+            payload["assets"] = assets
+        endpoint = self._endpoint or settings.url(DECIDE_PATH)
+        model = "openmates/decide"
+        for attempt in range(self._max_retries + 1):
+            try:
+                response = await client.post(endpoint, headers=settings.headers(), json=payload,
+                                             timeout=self._timeout_seconds)
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                self._log_cost_attempt(provider=OPENMATES_PROVIDER, model=model, status=None,
+                                       response=None, success=False)
+                if attempt >= self._max_retries:
+                    raise DecisionProviderUnavailable("Jev openmates transport unavailable") from exc
+                await asyncio.sleep(0.05 * (2**attempt))
+                continue
+            if response.status_code >= 400:
+                self._log_cost_attempt(provider=OPENMATES_PROVIDER, model=model,
+                                       status=response.status_code, response=response, success=False)
+                cloud_error = classify_error(response.status_code, response.content)
+                if response.status_code in RETRYABLE_STATUS_CODES and attempt < self._max_retries:
+                    await asyncio.sleep(min(0.05 * (2**attempt), 0.5))
+                    continue
+                # Auth, device, scope, credit, size and rate problems all let the next provider try.
+                logger.warning("Jev openmates declined: %s", cloud_error.user_message)
+                await record_cloud_result(cloud_error)
+                raise DecisionProviderUnavailable(f"Jev openmates unavailable: {cloud_error.kind}")
+            try:
+                parsed = self._parse_openmates_decision(response.json())
+            except (ValueError, ValidationError) as exc:
+                self._log_cost_attempt(provider=OPENMATES_PROVIDER, model=model,
+                                       status=response.status_code, response=response, success=False)
+                raise DecisionResponseInvalid("OpenMates returned an invalid decision response") from exc
+            if set(questions) - set(parsed.answers):
+                self._log_cost_attempt(provider=OPENMATES_PROVIDER, model=model,
+                                       status=response.status_code, response=response, success=False)
+                raise DecisionResponseInvalid("OpenMates response omitted requested answers")
+            self._log_cost_attempt(provider=OPENMATES_PROVIDER, model=model,
+                                   status=response.status_code, response=response, success=True)
+            parsed.provider = OPENMATES_PROVIDER
+            await record_cloud_result(None)
+            return parsed
+        raise DecisionProviderUnavailable("Jev openmates request did not complete")
+
+    @staticmethod
+    def _parse_openmates_decision(body: Any) -> DecisionResponse:
+        """Map `{success, data: DecideResponse}` (or a bare DecideResponse) to a DecisionResponse."""
+        if not isinstance(body, dict):
+            raise ValueError("decision body is not an object")
+        inner = body.get("data") if isinstance(body.get("data"), dict) else body
+        if body.get("success") is False or inner.get("success") is False or "answers" not in inner:
+            raise ValueError("decision was not successful")
+        usage = inner.get("usage") if isinstance(inner.get("usage"), dict) else {}
+        return DecisionResponse.model_validate({
+            "model": inner.get("model") or "openmates/decide",
+            "answers": inner["answers"],
+            "usage": DecisionUsage(input_tokens=usage.get("input_tokens") or 0,
+                                   output_tokens=usage.get("output_tokens") or 0).model_dump(),
+        })
+
     async def health_check(self) -> bool:
         """Check credentials without incurring an inference charge."""
         for provider in self._providers:
             try:
+                if provider == OPENMATES_PROVIDER:
+                    if await load_cloud_settings(self._secrets_manager) is None:
+                        continue
+                    return True
                 await self._api_key(provider)
                 return True
             except DecisionProviderUnavailable:

@@ -18357,6 +18357,9 @@
     "developers_devices_access_type_sdk": {
       "text": "SDK"
     },
+    "developers_devices_access_type_selfhost": {
+      "text": "자체 호스팅 서버"
+    },
     "developers_devices_access_type_pip": {
       "text": "pip 패키지"
     },

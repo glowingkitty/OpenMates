@@ -102,6 +102,31 @@ The key is stored in `~/openmates/.env` as `SECRET__OPENROUTER__API_KEY`, readab
 
 Not covered by the OpenRouter key: web search (needs a Brave Search key) and image generation. Chat, writing, code and the other text features work.
 
+## Or: one OpenMates API key (experimental)
+
+Instead of a provider account, the server can use an API key from your openmates.org account. Every AI step, decision check and supported app skill (for now web search) that has no provider key of its own then runs through the OpenMates cloud and is charged to that account's credits at the normal openmates.org price, about 30-40 credits (3-4 US cents) per message.
+
+What stays on your server and what does not:
+
+- Chats, files, memories, accounts and encryption keys stay on your server.
+- Each AI, decision or skill request (the message, the chat history sent with it, tool results) is processed by the OpenMates cloud and its AI providers, the same way as for openmates.org users, and is not stored. Only usage (model, tokens, credits) is kept for billing.
+- This is the same trust boundary as an OpenRouter key: whoever runs the model sees the prompt. It is not "fully private". For a fully independent setup use your own provider keys or local models.
+
+Setup:
+
+1. Sign up at openmates.org and buy credits or redeem a gift code.
+2. Settings > Developers > API keys: create a key with the scopes `ai:inference`, `ai:decide` and the app skills you want (for example `web:search`), and set a monthly budget, for example 3,000 credits.
+3. Save it on the server and approve the server when asked:
+
+   ```bash
+   openmates server ai key openmates --path ~/openmates
+   ```
+
+   The CLI asks you to approve this server in openmates.org > Settings > Developers > Devices and waits until you did. If the server is already running, restart it afterwards (`openmates server restart --path ~/openmates`) so it picks up the key.
+4. Check the balance at any time: `openmates server ai status --path ~/openmates`.
+
+Precedence: a provider key you added yourself is always used first for the models it serves, then the OpenMates key, then an OpenRouter key. All users of your server spend the credits of the account that owns the key; the key's budget caps the spend. Revoking the key on openmates.org stops it at once.
+
 ## Install
 
 Run everything in a root shell, for example after `sudo -i`.

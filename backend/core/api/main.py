@@ -58,6 +58,7 @@ from backend.core.api.app.routes import client_logs_ephemeral  # noqa: E402 # Im
 from backend.core.api.app.routes import e2e_api  # noqa: E402 # Import E2E test client log forwarding router (scoped HMAC auth)
 from backend.core.api.app.routes import apps_api  # noqa: E402 # Import apps API router for external API access
 from backend.core.api.app.routes import openai_compat  # noqa: E402 # Canonical OpenAI-compatible API routes
+from backend.core.api.app.routes import inference_api  # noqa: E402 # Self-host cloud-key inference + key status
 from backend.core.api.app.routes import code_execution  # noqa: E402 # Import Code Run web-app execution router
 from backend.core.api.app.routes import audio_realtime  # noqa: E402 # Authenticated realtime audio transcription proxy
 from backend.core.api.app.routes import e2b_upload_consent as e2b_upload_consent_routes  # noqa: E402 # First-party E2B upload consent settings
@@ -1464,6 +1465,7 @@ def create_app() -> FastAPI:
     app.include_router(account_imports.router, include_in_schema=True)  # Account Import V1 - encrypted client persistence after transient scan
     app.include_router(sdk.router, include_in_schema=True)  # SDK bootstrap endpoints - API-key authenticated
     app.include_router(apps_api.router, include_in_schema=True)  # Apps API router - uses API key authentication for external API access
+    app.include_router(inference_api.router, include_in_schema=True)  # Developer API-key inference + key status
     app.include_router(openai_compat.router, include_in_schema=True)  # OpenAI-compatible models/chat routes for external SDKs
     app.include_router(tasks_api.router, include_in_schema=True)  # Tasks API router - uses API key authentication for polling long-running tasks
     app.include_router(embeds_api.router, include_in_schema=True)  # Embeds API router - uses API key authentication for downloading embed files (images, etc.)

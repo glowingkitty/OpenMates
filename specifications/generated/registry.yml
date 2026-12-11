@@ -112,6 +112,14 @@ specifications:
     path: architecture/security-reporting
     fingerprint: c83d857845771131cc1d9278b500e71078b93c3662e2d7cab0cfa543f7221516
     required_applies_to: []
+  architecture.self-host-cloud-key:
+    version: 1
+    status: approved
+    path: architecture/self-host-cloud-key
+    fingerprint: fb67513ff7f037c4f963273c677648b45cfbcfc1474dc1f8cdd6cf917151b396
+    required_applies_to:
+    - rest_api
+    - cli
   architecture.server-management:
     version: 2
     status: approved
@@ -2583,6 +2591,78 @@ assertions:
     type: privacy
     fingerprint: 89605837637a25a629105e9b182b9f979b7d5021353a932665466b4b561a47b6
     required_applies_to: []
+  self-host-cloud-key.routing.precedence:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: behavior
+    fingerprint: 1c4367e1633e661465aeeec3d43a26427285e0bcfd24da9fd169d06add2d727a
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.routing.single-call:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: invariant
+    fingerprint: db1bae63d1ea41eb8ef4d7a835032331434fb88cd2e322bf0fba7d7273dc4c3a
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.routing.official-cloud-unchanged:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: invariant
+    fingerprint: 0ecf84230a0a38f5adcc482c6e4dcd39db3cd2ef18431e7a2b130ed712456406
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.decisions.decide-endpoint:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: behavior
+    fingerprint: 160fe039835c9f421f0781bd90e2ed086a6bc692da0951485df5ea09e9cd0190
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.skills.remote-safe:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: behavior
+    fingerprint: baadacfb96e1bb3809764f629677a4f0671cf5958d5d922106bcc0499f974dae
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.billing.prepaid-ceiling:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: invariant
+    fingerprint: d175d6234f68c4b9c8aab578fb0a8e2f28571c2f6190edb6b286cfa5c92435ce
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.abuse.per-key-limits:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: invariant
+    fingerprint: 598bd209a4c8827b64e982a79d188a3b8e5d70f198215b47848dd6b193267d7b
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.auth.device-and-revocation:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: failure
+    fingerprint: 21fef1fb2a8820218c88283e40238c2cb691239d01a52b6d0044b2abb686b12d
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.privacy.wording:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: privacy
+    fingerprint: f5da98ec8c2ff1ee3fbcb1cc4d31453ca69251b2fdbf0e04a39cc870cd594bd2
+    required_applies_to:
+    - rest_api
+    - cli
   server-management.cli.host-control-plane:
     specification: architecture.server-management@2
     specification_id: architecture.server-management

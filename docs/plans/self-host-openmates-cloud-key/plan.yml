@@ -1,0 +1,38 @@
+schema_version: 2
+profile: concise
+id: self-host-openmates-cloud-key
+title: Self-hosted instances use an OpenMates cloud API key
+status: implementing
+goal: >
+  Self-hosted instances can use an OpenMates API key, created in the official
+  cloud, for inference, Jev decisions (via the existing decide endpoint, never an
+  LLM fallback) and app skills with external providers, billed at the normal
+  price to the key owner, while own provider keys and local models stay fully
+  supported. Option 3 of docs/proposals/self-host-free-usage.md.
+specifications:
+- architecture.self-host-cloud-key@1
+task: e34d60d0-4926-4cb3-9357-8d078cb5bed0
+scope:
+  in:
+  - Cloud single-call inference route /v1/inference/chat/completions (API key only, scope ai:inference, per-key rate limit, balance and key-budget pre-check before any provider call, catalog price).
+  - Cloud read-only /v1/api-key/status (owner balance, key budget, scopes).
+  - openmates host in backend/apps/ai/utils/self_host_routes.py and an OpenMates cloud LLM provider client; precedence own key, then OpenMates key, then OpenRouter key.
+  - OpenMates provider in JevDecisionClient using /v1/apps/ai/skills/decide; decisions never fall back to a general LLM through the key.
+  - Remote app skills for a remote-safe allowlist via /v1/apps/<app>/skills/<skill> and /v1/tasks polling.
+  - Device approval with a stable instance identity; CLI key command with approval wait and balance; self-host settings balance panel after UI approval on /dev/preview.
+  - Docs (docs/self-hosting/*, workshop-faq.md) with honest privacy wording, Specification, unit tests and E2E on a real self-hosted instance in E2B.
+  out:
+  - Whole-turn delegation to the cloud ai.ask pipeline (trade-off in docs/architecture/ai/self-host-openmates-cloud-key.md).
+  - A monthly starter credit grant mechanism; numbers are proposed in the design doc and it is built only after Marco confirms them.
+  - Free OpenRouter trial mode (follow-up; opt-in with a training-data warning only).
+  - Production release; dev only, Marco is told before production.
+decisions:
+- One cloud call per model step through the existing self-host route-rewrite seam, not whole-turn delegation (design doc has the trade-off).
+- Precedence for a route without its own key is the OpenMates key, then the OpenRouter key; own provider keys and local models always win.
+- Free usage only as account credits (gift codes now, a capped monthly grant later), never anonymous or IP based.
+- Official-cloud deployments never use the openmates host or the openmates decision provider.
+verification:
+- Unit tests for route rewrite precedence, the cloud LLM client, the inference route (scope, quote, 402 before provider call, per-key limit) and the decide provider, submitted as isolated pytest CI.
+- Existing self-host OpenRouter and local-model tests stay green.
+- E2E on a real self-hosted instance in E2B with the dev keys - install, add OpenMates key, approve device, chat answers, a decision step and web search run through the key, the key owner is billed, a revoked key gives a clear error.
+- Direct REST proof against api.dev.openmates.org for the new routes (happy path, 401 revoked, 403 scope or device, 402 budget, 429).

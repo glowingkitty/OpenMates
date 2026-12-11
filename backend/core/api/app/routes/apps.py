@@ -252,9 +252,25 @@ async def is_skill_available(
     if not skill.providers or len(skill.providers) == 0:
         logger.debug(f"Skill '{skill.id}' has no providers, considering it available")
         return True
+    if await has_local_provider(skill, app_id, secrets_manager, cache_service):
+        return True
+    # Self-hosted instance with an OpenMates key: a remote-safe skill runs on the cloud.
+    from backend.shared.providers.openmates_cloud.remote_skills import remote_skill_settings
 
-    # Check if at least one provider is configured AND healthy
-    for provider_ref in skill.providers:
+    if await remote_skill_settings(app_id, skill.id, secrets_manager) is not None:
+        logger.debug(f"Skill '{skill.id}' has no local provider; it runs on the OpenMates cloud")
+        return True
+    return False
+
+
+async def has_local_provider(
+    skill: AppSkillDefinition,
+    app_id: str,
+    secrets_manager: SecretsManager,
+    cache_service: Optional[CacheService] = None,
+) -> bool:
+    """True when at least one of the skill's providers is configured here and healthy."""
+    for provider_ref in skill.providers or []:
         provider_id = map_provider_name_to_id(provider_ref.name, app_id)
 
         # Installed app package providers: the server registry decides, and

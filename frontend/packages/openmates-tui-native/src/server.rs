@@ -10,6 +10,7 @@ mod brevo;
 mod caddy;
 mod chat_bootstrap;
 mod cleanup;
+mod cloud_key;
 mod configuration;
 mod data;
 mod docker_preflight;
@@ -1217,6 +1218,8 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             "skip-quick-test",
         ],
         "ai models" | "ai models list" | "ai models test" | "ai models remove" => &["role"],
+        "ai key openmates" => &["role", "key", "no-wait"],
+        "ai status" => &["role"],
         "apps" | "apps list" | "apps inspect" => &["role"],
         "apps install" => &["role", "accept-server-execution", "no-restart"],
         "apps rollback" => &["role", "to", "no-restart"],
@@ -1289,6 +1292,7 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
                 | "accept-server-execution"
                 | "no-restart"
                 | "no-pull"
+                | "no-wait"
         );
         if switch && !value.is_boolean()
             || !switch
@@ -1487,6 +1491,7 @@ pub async fn execute_cancellable(
                 "images import" => images::import(&c, &flags, &_positionals),
                 "ai models" | "ai models list" | "ai models add" | "ai models test"
                 | "ai models remove" => local_models::execute(&action, &c, &_positionals, &flags),
+                "ai key openmates" | "ai status" => cloud_key::execute(&action, &c, &flags),
                 "apps" | "apps list" | "apps install" | "apps inspect" | "apps rollback"
                 | "apps remove" => apps::execute(&action, &c, &_positionals, &flags),
                 _ => Err(Error::Invalid(

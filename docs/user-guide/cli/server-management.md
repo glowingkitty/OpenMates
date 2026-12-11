@@ -148,6 +148,18 @@ openmates server env doctor
 
 The CLI redacts secret values in output and replaces `.env` atomically with owner-only permissions. `env set`, `env unset`, and `env edit` do not retain per-change plaintext backups. To keep a recovery copy, run the explicit `openmates server backup` command before changing settings. Docker and the CLI use one runtime `.env`; provider setup guidance should come from provider metadata rather than extra env files.
 
+### Use an OpenMates API key instead of provider keys
+
+Create an API key in openmates.org > Settings > Developers > API keys, then:
+
+```
+openmates server ai key openmates [--key sk-api-...] [--no-wait]
+openmates server restart
+openmates server ai status
+```
+
+AI requests, decisions and app skills without their own provider key then go to the OpenMates cloud and are charged to the key owner's credits. Chats, files, memories, accounts and keys stay on this server; each request is processed by OpenMates and not stored. Approve the server in openmates.org > Settings > Developers > Devices; the command waits up to 10 minutes for it unless `--no-wait` is set. Your own provider keys always take precedence. `openmates server ai status [--json]` shows the key state, balance, key budget and which local provider keys exist.
+
 Alternatively, self-hosted servers can add a local Ollama, LM Studio, or custom OpenAI-compatible model:
 
 ```

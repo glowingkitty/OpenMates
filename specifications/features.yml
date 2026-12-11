@@ -1708,6 +1708,16 @@ features:
     specifications: [architecture.security-reporting]
     release: unverified
     surfaces: {web: not_planned, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: not_planned, sdk_npm: not_planned, sdk_pypi: not_planned}
+  - id: self-host-cloud-key
+    name: "Self-hosted instances with an OpenMates cloud API key"
+    kind: platform
+    description: "A self-hosted instance can use one OpenMates API key for model steps, Jev decisions and remote-safe app skills, billed to the key owner; own provider keys and local models stay first."
+    specifications: [architecture.self-host-cloud-key]
+    release: unverified
+    surfaces: {web: not_planned, apple: not_planned, cli: in_progress, tui: not_planned, rest_api: in_progress, sdk_npm: not_planned, sdk_pypi: not_planned}
+    evidence:
+      cli: "openmates server ai key openmates; openmates server ai status"
+      rest_api: "POST /v1/inference/chat/completions; GET /v1/api-key/status"
   - id: server-management
     name: "OpenMates Server Management"
     kind: platform

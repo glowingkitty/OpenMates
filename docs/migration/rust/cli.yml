@@ -12,16 +12,16 @@ spec_assertions: [cli.runtime.native-rust, cli.distribution.cargo-prereleases, c
 spec_gaps: ['Differential parity with the npm CLI per command is tracked in config/cli-command-catalog.json, not
     in an assertion.']
 summary:
-  total: 788
+  total: 790
   done: 486
-  partial: 297
+  partial: 299
   missing: 5
-  percent: 61.7
+  percent: 61.5
 status_counts:
   implemented: 0
-  partial: 783
+  partial: 785
   unsupported: 5
-with_native_handler: 779
+with_native_handler: 781
 with_e2e_evidence: 9
 platforms_verified:
   linux: 9
@@ -53,9 +53,9 @@ groups:
   linux_verified: 0
   macos_verified: 0
 - group: server
-  commands: 68
+  commands: 70
   implemented: 0
-  partial: 68
+  partial: 70
   unsupported: 0
   differential_verified: 22
   linux_verified: 0

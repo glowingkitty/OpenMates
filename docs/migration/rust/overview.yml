@@ -49,7 +49,7 @@ overall:
   inputs:
     web_app: 47.6
     shared_client: 26.7
-    cli: 61.7
+    cli: 61.5
     sdk: 11.3
 areas:
 - id: web_app
@@ -87,13 +87,13 @@ areas:
   priority_rank: 2
   file: cli.yml
   unit: CLI commands
-  total: 788
+  total: 790
   done: 486
-  partial: 297
+  partial: 299
   missing: 5
-  percent: 61.7
+  percent: 61.5
   done_definition: command is differential-verified against the npm CLI
-  blockers: [5 unsupported commands without native handler, 779 commands not verified on Linux]
+  blockers: [5 unsupported commands without native handler, 781 commands not verified on Linux]
 - id: sdk_rust
   title: Rust SDK (operation capabilities)
   priority_rank: 3

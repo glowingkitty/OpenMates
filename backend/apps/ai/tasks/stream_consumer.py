@@ -7065,6 +7065,16 @@ async def _settle_code_finalizations(pending: List[asyncio.Task], log_prefix: st
                          type(result).__name__, exc_info=result)
 
 
+
+async def _with_self_host_cloud_hint(message: str) -> str:
+    """Append the fixed admin hint when this instance's OpenMates key just failed terminally.
+
+    The standard text stays the prefix, so error detection by prefix still works.
+    """
+    from backend.shared.providers.openmates_cloud.client import current_terminal_hint, with_cloud_hint
+
+    return with_cloud_hint(message, await current_terminal_hint())
+
 async def _consume_main_processing_stream(
     task_id: str,
     request_data: AskSkillRequest,
@@ -7203,7 +7213,7 @@ async def _consume_main_processing_stream(
         # Use a user-friendly error message instead of exposing technical details
         # The technical error is logged but not shown to the user
         logger.warning(f"{log_prefix} Technical preprocessing error (not shown to user): {preprocessing_result.error_message}")
-        message_text = STANDARDIZED_USER_ERROR_MESSAGE
+        message_text = await _with_self_host_cloud_hint(STANDARDIZED_USER_ERROR_MESSAGE)
         await first_chunk_barrier.wait()
         return await _generate_fake_stream_for_simple_message(
             task_id=task_id,
@@ -11680,10 +11690,11 @@ async def _consume_main_processing_stream(
         # The internal marker, rather than response text, is authoritative. Keep
         # already-streamed safe prose, but add the generic retryable message at the
         # presentation boundary without exposing provider details.
+        presented_error = await _with_self_host_cloud_hint(standardized_error_message)
         if aggregated_response.strip():
-            aggregated_response = f"{aggregated_response.rstrip()}\n\n{standardized_error_message}"
+            aggregated_response = f"{aggregated_response.rstrip()}\n\n{presented_error}"
         else:
-            aggregated_response = standardized_error_message
+            aggregated_response = presented_error
         final_response_chunks = [aggregated_response]
     finalized_interactive_response = _finalize_interactive_question_protocol(aggregated_response)
     if finalized_interactive_response != aggregated_response:
@@ -11975,13 +11986,13 @@ async def _consume_main_processing_stream(
                 f"{log_prefix} Stream failed before producing any content. "
                 f"Returning standardized user-facing error message. Technical error: {stream_exception!r}"
             )
-            aggregated_response = standardized_error_message
+            aggregated_response = await _with_self_host_cloud_hint(standardized_error_message)
         else:
             logger.error(
                 f"{log_prefix} Stream completed with empty content (no interruption). "
                 "Returning standardized user-facing error message."
             )
-            aggregated_response = standardized_error_message
+            aggregated_response = await _with_self_host_cloud_hint(standardized_error_message)
         
         final_response_chunks = [aggregated_response]
         if stream_chunk_count == 0:
@@ -12938,7 +12949,7 @@ async def _consume_main_processing_stream(
     # Determine if this is a server error (all providers failed) vs user interruption
     # Check for both old "[ERROR:" format and new standardized error message format
     is_old_format_error = aggregated_response.strip().startswith("[ERROR:")
-    is_new_format_error = aggregated_response.strip() == standardized_error_message
+    is_new_format_error = aggregated_response.strip().startswith(standardized_error_message)
     is_error = terminal_failure_applies or is_old_format_error or is_new_format_error
     
     is_server_error = terminal_failure_applies or (

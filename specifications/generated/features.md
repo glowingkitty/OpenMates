@@ -14,18 +14,18 @@ Flags: dev/prod enablement from committed config (`backend_config.dev.yml` / `ba
 Apple covers the shared iOS, iPadOS and macOS app (TestFlight); Watch is shown where relevant.
 Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface apple`.
 
-**133 features** · enabled on prod: 119 · enabled on dev: 122
+**134 features** · enabled on prod: 120 · enabled on dev: 123
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Web | 4 | 0 | 21 | 54 | 16 | 19 | 0 | 0 | 0 | 19 |
-| Apple | 0 | 13 | 37 | 5 | 3 | 39 | 7 | 5 | 0 | 24 |
+| Web | 4 | 0 | 21 | 54 | 16 | 19 | 0 | 0 | 0 | 20 |
+| Apple | 0 | 13 | 37 | 5 | 3 | 39 | 7 | 5 | 0 | 25 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 0 |
-| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 2 | 2 | 1 | 33 |
-| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 49 |
-| REST API | 5 | 2 | 34 | 16 | 30 | 15 | 0 | 1 | 1 | 29 |
-| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 60 |
-| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 61 |
+| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 33 |
+| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 50 |
+| REST API | 5 | 2 | 34 | 16 | 30 | 15 | 1 | 1 | 1 | 29 |
+| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 61 |
+| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 62 |
 
 ## Core product
 
@@ -242,6 +242,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Core: watchOS chat runtime | — | planned |  | — | — | — | — | — | | | |
 | [OpenMates Server Management](#server-management) | not run 0/1 | — |  | not run 0/12 | wip | not run 0/1 | — | — | on (no flag) | on (no flag) | v0.11.0-alpha |
 | [Regional And Tiered Storage Lifecycle](#storage-lifecycle) | **FAIL** 9/29 | partial 13/29 | tested 5/5 | not run 0/29 | impl | **FAIL** 8/29 | not run 0/29 | wip | on (no flag) | on (no flag) | v0.5.0-alpha |
+| [Self-hosted instances with an OpenMates cloud API key](#self-host-cloud-key) | — | — |  | wip | — | wip | — | — | on (no flag) | on (no flag) | unverified |
 | [Session Owner Consistency](#session-owner-consistency) | not run 0/6 | — |  | — | — | not run 0/6 | — | — | on (no flag) | on (no flag) | unverified |
 
 ## Internal and operations
@@ -2727,6 +2728,28 @@ Headless SDKs (npm, PyPI, Rust) with the same capabilities, local encryption and
 | REST API | **FAIL** 0/15 | 0 pass · 1 fail · 5 not run · 9 no test | [anonymous-cli-skill.spec.ts](../../frontend/apps/web_app/tests/anonymous-cli-skill.spec.ts)<br>9 unit test file(s), e.g. [test_sdk_chat_fork_rewind.py](../../backend/tests/test_sdk_chat_fork_rewind.py), [test_sdk_session.py](../../backend/tests/test_sdk_session.py)<br>❌ [test_api_key_scopes.py › test_approve_api_key_device_invalidates_injected_cache](../../backend/tests/test_api_key_scopes.py › test_approve_api_key_device_invalidates_injected_cache) |
 | npm SDK | partial 3/15 | 3 pass · 0 fail · 6 not run · 6 no test | [sdk-live-work-crud.spec.ts](../../frontend/apps/web_app/tests/sdk-live-work-crud.spec.ts)<br>21 unit test file(s), e.g. [sdk-anonymous.test.ts](../../frontend/packages/openmates-cli/tests/sdk-anonymous.test.ts), [sdk-credential-separation.test.ts](../../frontend/packages/openmates-cli/tests/sdk-credential-separation.test.ts) |
 | PyPI SDK | partial 3/15 | 3 pass · 0 fail · 7 not run · 5 no test | [sdk-live-work-crud.spec.ts](../../frontend/apps/web_app/tests/sdk-live-work-crud.spec.ts)<br>25 unit test file(s), e.g. [test_projects.py](../../packages/openmates-python/tests/test_projects.py), [test_sdk_anonymous.py](../../packages/openmates-python/tests/test_sdk_anonymous.py) |
+
+</details>
+
+### Self-hosted instances with an OpenMates cloud API key
+<a id="self-host-cloud-key"></a>
+
+A self-hosted instance can use one OpenMates API key for model steps, Jev decisions and remote-safe app skills, billed to the key owner; own provider keys and local models stay first.
+
+- Specifications: [architecture.self-host-cloud-key](../../specifications/architecture/self-host-cloud-key/specification.yml) (approved) · 9 assertion(s)
+- Flags: none · dev on (no flag) · prod on (no flag) · release unverified
+
+<details><summary>Tests per surface</summary>
+
+| Surface | Status | Assertions | Proof |
+|---|---|---|---|
+| Web | — | — | — |
+| Apple | — | — | — |
+| CLI | wip | 0 pass · 0 fail · 0 not run · 9 no test | — |
+| TUI | — | — | — |
+| REST API | wip | 0 pass · 0 fail · 0 not run · 9 no test | — |
+| npm SDK | — | — | — |
+| PyPI SDK | — | — | — |
 
 </details>
 

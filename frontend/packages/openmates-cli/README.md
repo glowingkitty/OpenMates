@@ -302,6 +302,14 @@ SECRET__GOOGLE_AI_STUDIO__API_KEY=...
 openmates server restart
 ```
 
+Or use an OpenMates API key (charged to the key owner's credits; own provider
+keys take precedence):
+
+```bash
+openmates server ai key openmates [--key sk-api-...] [--no-wait]
+openmates server ai status [--json]
+```
+
 Or add a local OpenAI-compatible model served by Ollama, LM Studio, or another
 runtime:
 

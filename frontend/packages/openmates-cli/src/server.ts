@@ -66,6 +66,11 @@ import {
   validateServerEnvironmentTarget,
 } from "./serverPlanning.js";
 import {
+  OPENMATES_CLOUD_APPROVE_TEXT, OPENMATES_CLOUD_KEY_ENV, OPENMATES_CLOUD_SAVED_TEXT,
+  formatCloudKeyStatus, isOpenMatesApiKey, listLocalProviderKeys, parseCloudKeyStatus,
+  type CloudKeyStatus,
+} from "./serverCloudKey.js";
+import {
   parseStorageMigrationOutcome, parseStorageMigrationProgress, storageMigrationCommand,
   type StorageMigrationOutcome, type StorageMigrationProgress,
 } from "./serverStorageMigration.js";
@@ -2709,7 +2714,7 @@ function saveOpenRouterKey(installPath: string, key: string): void {
   console.error(`Saved the OpenRouter key to ${envPathForInstall(installPath)} (permissions 600).`);
 }
 
-const OPENROUTER_ADD_LATER = "Add it later with: openmates server ai key openrouter";
+const OPENROUTER_ADD_LATER = "Add it later with: openmates server ai key openrouter (or 'openmates server ai key openmates' to use an OpenMates API key)";
 
 /** Install-time OpenRouter step. Returns true when a key is saved. */
 async function setupOpenRouterKeyDuringInstall(installPath: string, flags: Record<string, string | boolean>): Promise<boolean> {
@@ -2888,8 +2893,87 @@ async function serverImages(rest: string[], flags: Record<string, string | boole
   throw new Error("Usage: openmates server images pull|export [--output openmates-images.tar]|import <file>");
 }
 
+const AI_KEY_USAGE =
+  "Usage: openmates server ai key <openrouter|openmates> [--key <key>] [--path <install>] [--no-wait] [--json]";
+
+/** Run the backend status helper inside the api container; returns null when the server is not running. */
+function readCloudKeyStatus(installPath: string, flags: Record<string, string | boolean>): CloudKeyStatus | null {
+  const ctx = installComposeContext(installPath, flags);
+  const result = spawnSync(
+    "docker",
+    [...ctx.base, "exec", "-T", "api", "python", "-m", "backend.shared.providers.openmates_cloud.status"],
+    { cwd: installPath, encoding: "utf-8", timeout: 60_000 },
+  );
+  if (result.error || result.status !== 0) return null;
+  return parseCloudKeyStatus(result.stdout ?? "");
+}
+
+async function serverAiKeyOpenMates(flags: Record<string, string | boolean>): Promise<void> {
+  const installPath = resolveServerPath(flags);
+  const interactive = process.stdin.isTTY === true && process.stderr.isTTY === true && flags.json !== true;
+  let key = (typeof flags.key === "string" ? flags.key : process.env.OPENMATES_CLOUD_API_KEY ?? "").trim();
+  if (!key) {
+    if (!interactive) throw new Error("Pass --key <key> or set OPENMATES_CLOUD_API_KEY when running non-interactively.");
+    key = (await promptHiddenValue("Paste your OpenMates API key (hidden): ")).trim();
+  }
+  if (!isOpenMatesApiKey(key)) {
+    throw new Error("That is not an OpenMates API key. Keys start with 'sk-api-'; create one in openmates.org > Settings > Developers > API keys.");
+  }
+  writeEnvContent(installPath, upsertEnvValue(readEnvContent(installPath), OPENMATES_CLOUD_KEY_ENV, key));
+  chmodSync(envPathForInstall(installPath), 0o600);
+  const json = flags.json === true;
+  let running = false;
+  try {
+    const ctx = installComposeContext(installPath, flags);
+    running = execFileSync("docker", [...ctx.base, "ps", "-q"], { cwd: installPath, encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] }).trim().length > 0;
+  } catch {
+    running = false;
+  }
+  if (!json) {
+    console.log(OPENMATES_CLOUD_SAVED_TEXT);
+    console.error(`Saved to ${envPathForInstall(installPath)} (permissions 600).`);
+  }
+  // The running api container reads the key only after a restart, so a status
+  // poll can only report once the server was restarted with the new key.
+  let status: CloudKeyStatus | null = null;
+  if (running) {
+    status = readCloudKeyStatus(installPath, flags);
+    if (!json && (!status || status.state === "not_configured")) {
+      console.log("Server is running: apply the key with 'openmates server restart', then run 'openmates server ai status'.");
+    }
+  } else if (!json) {
+    console.log("Key saved. It is used at the next 'openmates server start'.");
+  }
+  if (status && status.state !== "not_configured" && flags["no-wait"] !== true && !json) {
+    console.log(OPENMATES_CLOUD_APPROVE_TEXT);
+    const deadline = Date.now() + 10 * 60_000;
+    while (status && status.state === "device_not_approved" && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 5000));
+      status = readCloudKeyStatus(installPath, flags);
+    }
+    if (status?.state === "ok") console.log(`Approved. Balance: ${status.credits ?? 0} credits.`);
+    else if (status) console.log(formatCloudKeyStatus(status, []).slice(0, -1).join("\n"));
+  }
+  if (json) {
+    printJson({ command: "server ai key openmates", status: "success", restartRequired: running, cloud: status });
+  }
+}
+
+async function serverAiStatus(flags: Record<string, string | boolean>): Promise<void> {
+  const installPath = resolveServerPath(flags);
+  const status = readCloudKeyStatus(installPath, flags);
+  if (!status) throw new Error("Could not read the status: the api container is not running. Start it with 'openmates server start'.");
+  const local = listLocalProviderKeys(readEnvContent(installPath), LLM_PROVIDER_ENV_KEYS);
+  if (flags.json === true) {
+    printJson({ command: "server ai status", status: "success", cloud: status, localProviderKeys: local });
+    return;
+  }
+  for (const line of formatCloudKeyStatus(status, local)) console.log(line);
+}
+
 async function serverAiKey(args: string[], flags: Record<string, string | boolean>): Promise<void> {
-  if (args[0] !== "openrouter") throw new Error("Usage: openmates server ai key openrouter [--key <key>]");
+  if (args[0] === "openmates") return serverAiKeyOpenMates(flags);
+  if (args[0] !== "openrouter") throw new Error(AI_KEY_USAGE);
   const installPath = resolveServerPath(flags);
   const interactive = process.stdin.isTTY === true && process.stderr.isTTY === true;
   const provided = typeof flags.key === "string" ? flags.key : process.env.OPENMATES_OPENROUTER_API_KEY;
@@ -4839,7 +4923,8 @@ async function serverAi(rest: string[], flags: Record<string, string | boolean>)
   const action = rest[1] ?? "list";
   const args = rest.slice(2);
   if (area === "key") return serverAiKey(rest.slice(1), flags);
-  if (area !== "models") throw new Error("Usage: openmates server ai models <add|list|test|remove> | openmates server ai key openrouter");
+  if (area === "status") return serverAiStatus(flags);
+  if (area !== "models") throw new Error("Usage: openmates server ai models <add|list|test|remove> | openmates server ai key <openrouter|openmates> | openmates server ai status");
   switch (action) {
     case "add":    return serverAiModelsAdd(flags);
     case "list":   return serverAiModelsList(flags);
@@ -5425,6 +5510,8 @@ Command Options:
 
   ai key:
     openmates server ai key openrouter [--key <key>]
+    openmates server ai key openmates [--key sk-api-...] [--no-wait] [--json]
+    openmates server ai status [--json]
 
   ai models:
     openmates server ai models add [--runtime ollama|llama-cpp|vllm|lm-studio|custom] [--base-url URL] [--api-key KEY]
@@ -5443,6 +5530,8 @@ Examples:
   openmates server features disable app:videos
   openmates server ai models add
   openmates server ai key openrouter
+  openmates server ai key openmates
+  openmates server ai status
   openmates server check
   openmates server images export --output openmates-images.tar
   openmates server features enable embed:code:application

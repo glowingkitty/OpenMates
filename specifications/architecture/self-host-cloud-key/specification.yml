@@ -1,0 +1,115 @@
+schema_version: 1
+id: architecture.self-host-cloud-key
+version: 1
+status: approved
+title: Self-hosted instances with an OpenMates cloud API key
+summary: >
+  A self-hosted instance can store one OpenMates API key created in the official
+  cloud. Model steps, Jev decisions and remote-safe app skills that have no local
+  provider key then run through that key, one cloud call per step, and are
+  charged to the key owner's credits at the normal price. Own provider keys and
+  local models stay fully supported and always take precedence. Closest existing
+  contracts: architecture.server-management (host control plane, no inference
+  routing) and features.billing (credit charging, no self-host transport); neither
+  covers the cross-deployment routing, so this bundle owns it.
+
+scope:
+  includes:
+    - Cloud single-call inference route for API keys with an inference scope, balance and key-budget pre-check, per-key rate limit and catalog pricing.
+    - Read-only API-key status (owner balance, key budget, scopes) for the instance CLI and settings.
+    - The openmates host in the self-host route rewrite, its precedence and its error messages.
+    - Jev decisions through the cloud decide endpoint.
+    - Remote-safe app skills through the cloud app-skill API.
+    - Device approval of an instance with a stable random instance identity.
+  excludes:
+    - Handing a whole chat turn to the cloud ai.ask pipeline.
+    - Anonymous or IP-based free usage; free usage exists only as account credits (gift codes, a capped grant).
+    - Any change to cloud chats, client-side encryption or permission checks.
+
+models:
+  CloudInferenceCall:
+    model:
+      type: string
+      required: true
+      constraints: {catalog_text_model_with_pricing: true}
+    quote_credits:
+      type: integer
+      required: true
+      constraints: {computed_before_provider_call: true, upper_bound_of_charge: true}
+    charged_credits:
+      type: integer
+      required: true
+      constraints: {minimum: 1, maximum_is_quote: true, billed_to: api_key_owner}
+  InstanceCloudKey:
+    api_key:
+      type: secret
+      required: true
+      constraints: {vault_path: kv/data/providers/openmates_cloud, env: SECRET__OPENMATES_CLOUD__API_KEY}
+    instance_identity:
+      type: string
+      required: true
+      constraints: {random: true, derived_from_key: false, persisted_in_vault: true}
+
+assertions:
+  - id: self-host-cloud-key.routing.precedence
+    type: behavior
+    must: On a self-hosted instance, a model route whose own host has a configured key keeps that host; a route without one goes to the OpenMates cloud when an OpenMates key is configured, otherwise to OpenRouter when an OpenRouter key is configured, otherwise it is left unchanged. Local models are never rerouted.
+    depends_on: [examples.routing]
+  - id: self-host-cloud-key.routing.single-call
+    type: invariant
+    must: Each rerouted model step makes exactly one call to the cloud inference route, which runs one plain model call without the cloud chat pipeline, executes no tools, and stores no prompt or answer.
+    depends_on: [models.CloudInferenceCall, examples.routing]
+  - id: self-host-cloud-key.routing.official-cloud-unchanged
+    type: invariant
+    must: The official cloud never routes its own chats, decisions or skills through the openmates host, and the cloud inference and key-status routes answer 404 on deployments without cloud billing.
+    depends_on: [examples.cloud_unchanged]
+  - id: self-host-cloud-key.decisions.decide-endpoint
+    type: behavior
+    must: Jev decision steps on an instance use a TypeSafe key first, then the cloud decide endpoint with the OpenMates key, then an OpenRouter key; a decision is never answered by a general language model through the OpenMates key.
+    depends_on: [examples.decisions]
+  - id: self-host-cloud-key.skills.remote-safe
+    type: behavior
+    must: An app skill on the remote-safe allowlist whose providers have no local key runs through the cloud app-skill API with the OpenMates key and returns the same result shape as a local run; skills that read instance data are never sent to the cloud.
+    depends_on: [examples.skills]
+  - id: self-host-cloud-key.billing.prepaid-ceiling
+    type: invariant
+    must: Before any provider call, the cloud refuses an inference call with 402 when its ceiling quote exceeds the key owner's balance or the key's remaining budget; the final charge uses the real token usage at catalog price, is at least one credit, never exceeds the quote and is billed to the key owner.
+    depends_on: [models.CloudInferenceCall, examples.billing]
+  - id: self-host-cloud-key.abuse.per-key-limits
+    type: invariant
+    must: Cloud inference, decide and app-skill calls made with an API key are rate limited per key rather than per IP, so many instances behind one venue address are not throttled together, and every call needs the matching app-skill scope.
+    depends_on: [examples.billing]
+  - id: self-host-cloud-key.auth.device-and-revocation
+    type: failure
+    must: A new instance is blocked until the key owner approves it as a device; a revoked, expired or unknown key fails the step with a message telling the admin to replace the key, and an unapproved device with a message telling the admin where to approve it.
+    depends_on: [models.InstanceCloudKey, examples.errors]
+  - id: self-host-cloud-key.privacy.wording
+    type: privacy
+    must: Docs, CLI and settings say that chats, files, memories, accounts and keys stay on the instance while individual model, decision and skill requests are processed by the OpenMates cloud and not stored; they never call this setup fully private.
+    depends_on: [examples.privacy]
+
+applies_to:
+  rest_api:
+    required: true
+    parity: canonical
+    role: Developer API-key routes on the official cloud (inference, key status) plus the existing decide and app-skill routes.
+  cli:
+    required: true
+    role: openmates server ai key openmates stores the key, waits for device approval and shows the balance.
+  sdks:
+    required: false
+    role: Not an SDK capability; the instance server is the client.
+    implementations:
+      npm: {required: false}
+      pip: {required: false}
+  gui:
+    required: false
+    role: Self-host admin settings may show the cloud balance and device state after UI approval.
+    implementations:
+      web: {required: false}
+      apple: {required: false}
+    exceptions: []
+
+examples:
+  file: examples.yml
+  required_groups: [routing, cloud_unchanged, decisions, skills, billing, errors, privacy]

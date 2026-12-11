@@ -495,6 +495,11 @@ def _build_provider_registry() -> Dict[str, Any]:
     # 1. Configured in YAML files
     # 2. Have corresponding client functions
     registry: Dict[str, Any] = {}
+    # Route-only hosts are never listed in a catalog YAML (the self-host route
+    # rewrite creates them), so they register whenever their client exists.
+    for server_id in self_host_routes.SELF_HOST_ROUTE_ONLY_SERVERS:
+        if server_id in all_available_clients:
+            registry[server_id] = all_available_clients[server_id]
     for server_id in discovered_server_ids:
         if server_id in all_available_clients:
             registry[server_id] = all_available_clients[server_id]
@@ -1314,6 +1319,7 @@ def _auxiliary_usage_telemetry(
         provider_kind = {
             "google_ai_studio": "google", "google": "google", "aws_bedrock": "bedrock",
             "groq": "openai", "openrouter": "openai", "cerebras": "openai", "hetzner": "openai",
+            "openmates": "openai",
         }.get(route_id, route_id)
         frozen = tariff_snapshot
         normalized = normalize_provider_usage(

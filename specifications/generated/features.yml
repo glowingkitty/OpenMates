@@ -4,9 +4,9 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 133
-  enabled_on_prod: 119
-  enabled_on_dev: 122
+  features: 134
+  enabled_on_prod: 120
+  enabled_on_dev: 123
   status_by_surface:
     web:
       live: 4
@@ -14,7 +14,7 @@ summary:
       failing: 54
       not_run: 16
       implemented: 19
-      not_planned: 19
+      not_planned: 20
     apple:
       tested: 13
       partial: 37
@@ -23,7 +23,7 @@ summary:
       implemented: 39
       in_progress: 7
       planned: 5
-      not_planned: 24
+      not_planned: 25
     watchos:
       tested: 7
       partial: 3
@@ -34,7 +34,7 @@ summary:
       failing: 8
       not_run: 29
       implemented: 38
-      in_progress: 2
+      in_progress: 3
       planned: 2
       unverified: 1
       not_planned: 33
@@ -44,7 +44,7 @@ summary:
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 49
+      not_planned: 50
     rest_api:
       live: 5
       tested: 2
@@ -52,6 +52,7 @@ summary:
       failing: 16
       not_run: 30
       implemented: 15
+      in_progress: 1
       planned: 1
       unverified: 1
       not_planned: 29
@@ -59,13 +60,13 @@ summary:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 60
+      not_planned: 61
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 61
+      not_planned: 62
 unmapped:
   specifications: []
   apps: []
@@ -24325,6 +24326,128 @@ features:
         missing: 0
         counted: 0
       key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: self-host-cloud-key
+  name: Self-hosted instances with an OpenMates cloud API key
+  kind: platform
+  description: A self-hosted instance can use one OpenMates API key for model steps, Jev decisions and remote-safe app skills,
+    billed to the key owner; own provider keys and local models stay first.
+  specifications:
+  - id: architecture.self-host-cloud-key
+    status: approved
+    path: specifications/architecture/self-host-cloud-key
+  apps: []
+  product_features: []
+  release: unverified
+  flags:
+    ids: []
+    dev: no_flag
+    prod: no_flag
+  assertions: 9
+  surfaces:
+    web:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    apple:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+      platforms:
+      - ios
+      - ipados
+      - macos
+    cli:
+      status: in_progress
+      source: intent
+      intent: in_progress
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 9
+        counted: 9
+      key_tests: []
+      evidence: openmates server ai key openmates; openmates server ai status
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: in_progress
+      source: intent
+      intent: in_progress
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 9
+        counted: 9
+      key_tests: []
+      evidence: POST /v1/inference/chat/completions; GET /v1/api-key/status
       e2e_tests: []
       key_unit_tests: []
       unit_test_files: 0

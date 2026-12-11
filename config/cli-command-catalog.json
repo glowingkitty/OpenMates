@@ -12683,6 +12683,18 @@
       ]
     },
     {
+      "long": "no-wait",
+      "arity": "switch",
+      "repeatable": true,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 2947
+        }
+      ]
+    },
+    {
       "long": "node",
       "arity": "value",
       "repeatable": true,
@@ -53272,6 +53284,95 @@
     {
       "path": [
         "server",
+        "ai",
+        "key",
+        "openmates"
+      ],
+      "summary": "Save an OpenMates cloud API key for self-hosted AI",
+      "usages": [
+        "server ai key openmates [--key <key>] [--no-wait] [--path <install>]"
+      ],
+      "positionals": [],
+      "flags": [
+        "api-key",
+        "api-url",
+        "help",
+        "json",
+        "key",
+        "no-wait",
+        "path",
+        "profile",
+        "role"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 2911,
+          "symbol": "serverAiKeyOpenMates"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "server::execute",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/server/cloud_key.rs",
+        "owner": "native_server_worker"
+      },
+      "gaps": [
+        "Native handler is present; differential parity with the npm CLI and platform verification are not yet audited."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "server",
+        "ai",
+        "status"
+      ],
+      "summary": "Show the OpenMates cloud key status",
+      "usages": [
+        "server ai status [--json] [--path <install>]"
+      ],
+      "positionals": [],
+      "flags": [
+        "api-key",
+        "api-url",
+        "help",
+        "json",
+        "path",
+        "profile",
+        "role"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-cli/src/server.ts",
+          "line": 2962,
+          "symbol": "serverAiStatus"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "server::execute",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/server/cloud_key.rs",
+        "owner": "native_server_worker"
+      },
+      "gaps": [
+        "Native handler is present; differential parity with the npm CLI and platform verification are not yet audited."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "server",
         "apps"
       ],
       "summary": "List installed instance app packages",
@@ -68157,9 +68258,9 @@
     "Remote command protection is Linux-specific; unsupported hosts must fail closed."
   ],
   "coverage": {
-    "command_patterns": 788,
-    "flags": 696,
-    "native_handlers_partial": 783,
+    "command_patterns": 790,
+    "flags": 697,
+    "native_handlers_partial": 785,
     "unsupported": 5,
     "feature_complete": false
   },

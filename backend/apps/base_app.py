@@ -368,6 +368,35 @@ class BaseApp:
             )
         return await self._dispatch_skill_with_class(skill_definition, captured_class, request_body)
 
+    async def _run_on_openmates_cloud(self, skill_definition, request_body: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Run a remote-safe skill on the OpenMates cloud when this self-hosted
+        instance has an OpenMates key and no working local provider; else None.
+
+        Only the user's `requests` list leaves the instance (remote_skills.py).
+        """
+        from backend.shared.providers.openmates_cloud.client import OpenMatesCloudError
+        from backend.shared.providers.openmates_cloud.remote_skills import (
+            remote_skill_settings,
+            run_remote_skill,
+        )
+
+        secrets_manager = request_body.get("_secrets_manager")
+        settings = await remote_skill_settings(self.app_id, skill_definition.id, secrets_manager)
+        if settings is None:
+            return None
+        from backend.core.api.app.routes.apps import has_local_provider
+
+        if await has_local_provider(skill_definition, self.app_id, secrets_manager,
+                                    request_body.get("_cache_service")):
+            return None
+        try:
+            return await run_remote_skill(settings, self.app_id, skill_definition.id, request_body)
+        except OpenMatesCloudError as exc:
+            logger.warning("[SKILL_DISPATCH] %s.%s on the OpenMates cloud failed: %s",
+                           self.app_id, skill_definition.id, exc.kind)
+            raise HTTPException(status_code=exc.status if exc.status in (401, 402, 403, 429) else 503,
+                                detail=exc.user_message) from exc
+
     async def _dispatch_skill_with_class(
         self,
         skill_definition,
@@ -385,6 +414,9 @@ class BaseApp:
         """
         if not skill_has_provider_support(skill_definition):
             raise HTTPException(status_code=503, detail="No supported provider is configured for this capability.")
+        remote_result = await self._run_on_openmates_cloud(skill_definition, request_body)
+        if remote_result is not None:
+            return remote_result
         logger.info(f"[SKILL_DISPATCH] Dispatching skill '{self.app_id}.{skill_definition.id}' (keys={list(request_body.keys())})")
 
         try:

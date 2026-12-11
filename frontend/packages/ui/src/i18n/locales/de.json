@@ -23021,6 +23021,9 @@
     "developers_devices_access_type_sdk": {
       "text": "SDK"
     },
+    "developers_devices_access_type_selfhost": {
+      "text": "Selbst gehosteter Server"
+    },
     "developers_devices_access_type_pip": {
       "text": "pip Paket"
     },

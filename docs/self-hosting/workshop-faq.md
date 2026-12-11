@@ -61,6 +61,14 @@ When asking for help, bring the output of `openmates server check --path ~/openm
 
 **Every chat answers "The AI service encountered an error", although the key is saved.** Check `openmates server logs --path ~/openmates --tail 200` for `Permission denied: '/vault-data/api.token'`. Images up to v0.31.0 write that file so only root can read it, and the AI workers cannot load your key. Update to the current release (`openmates server update --path ~/openmates`).
 
+**Can I use my openmates.org account instead of an OpenRouter key?** Yes, experimental: `openmates server ai key openmates --path ~/openmates` with an API key from openmates.org > Settings > Developers > API keys, then approve the server under Devices. Requests are charged to that account's credits; chats, files and memories stay on your server, each AI request is processed by OpenMates and not stored. See [One OpenMates API key](setup.md#or-one-openmates-api-key-experimental).
+
+**"The OpenMates API key was rejected".** The key was revoked, has expired or was mistyped. Create a new one on openmates.org and run `openmates server ai key openmates --path ~/openmates` again.
+
+**"Approve this server in openmates.org > Settings > Developers > Devices".** The key works, but this server is a new device for it. Approve it there; the next message works.
+
+**"Not enough OpenMates credits".** The account balance or the key's budget is used up. Buy credits or redeem a gift code on openmates.org, or raise the key's budget.
+
 **I changed a key but nothing changed.** Run `openmates server start --path ~/openmates` after editing keys; it recreates the containers that read them.
 
 **Web search says it is not set up on this server.** Web search needs a Brave Search key: `openmates server env set SECRET__BRAVE__API_KEY --path ~/openmates`, then `openmates server start`. Chat without web search works with the OpenRouter key alone.

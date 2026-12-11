@@ -436,6 +436,9 @@ async def _direct_client_tool_events(
     from backend.apps.ai.utils.llm_utils import call_main_llm_stream
 
     secrets_manager = request_body.get("_openmates_secrets_manager")
+    extra_kwargs: Dict[str, Any] = {}
+    if isinstance(request_body.get("max_tokens"), int):
+        extra_kwargs["max_tokens"] = request_body["max_tokens"]
     async for item in call_main_llm_stream(
         task_id=request_id,
         model_id=request_body["model"],
@@ -445,6 +448,7 @@ async def _direct_client_tool_events(
         secrets_manager=secrets_manager,
         tools=request_body.get("tools"),
         tool_choice=request_body.get("tool_choice"),
+        **extra_kwargs,
     ):
         yield item
 

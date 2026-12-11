@@ -220,7 +220,8 @@
         const labels: Record<string, string> = {
             'rest_api': $text('settings.developers_devices_access_type_rest_api'),
             'cli': $text('settings.developers_devices_access_type_cli'),
-            'sdk': $text('settings.developers_devices_access_type_sdk')
+            'sdk': $text('settings.developers_devices_access_type_sdk'),
+            'selfhost': $text('settings.developers_devices_access_type_selfhost')
         };
         return labels[normalizedAccessType] || accessType;
     }
