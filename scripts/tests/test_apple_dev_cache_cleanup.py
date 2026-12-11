@@ -546,3 +546,32 @@ def test_symlinked_build_output_is_refused(cleanup, home, checkout, tmp_path):
     items, _refused = cleanup.plan(home, checkout, now=time.time() + 10 ** 6)
     assert not any(p.name == 'linked' for _n, p, _ in items)
     assert (tmp_path / 'elsewhere/precious.txt').exists()
+
+
+def test_cleanup_thins_local_snapshots_before_and_after_deleting(cleanup, home, monkeypatch):
+    """Owner, 11 Dec 2026: local Time Machine snapshots held 23 GB of deleted build output."""
+    xcrun = FakeXcrun({}, [])
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1 * 1000 ** 3)
+    out = io.StringIO()
+    cleanup.run(home, out=out, run_command=xcrun)
+    thin = [argv for argv in xcrun.calls if argv[:2] == ['/usr/bin/tmutil', 'thinlocalsnapshots']]
+    assert len(thin) == 2 and thin[0][2:] == ['/', str(cleanup.FREE_SPACE_THRESHOLD_BYTES), '4']
+    assert not [argv for argv in xcrun.calls if 'deletelocalsnapshots' in argv or argv[0] == 'sudo']
+    assert 'dev_cache_cleanup_snapshots_thinned exit=0' in out.getvalue()
+
+
+def test_cleanup_stops_when_thinning_snapshots_freed_enough(cleanup, home, monkeypatch):
+    xcrun = FakeXcrun({}, [])
+    free = iter([1 * 1000 ** 3] + [100 * 1000 ** 3] * 5)
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: next(free))
+    out = io.StringIO()
+    cleanup.run(home, out=out, run_command=xcrun)
+    assert 'enough free space after thinning snapshots' in out.getvalue()
+    assert (home / 'Library/Developer/Xcode/DerivedData/OpenMates-abc').exists()
+
+
+def test_dry_run_never_thins_snapshots(cleanup, home, monkeypatch):
+    xcrun = FakeXcrun({}, [])
+    monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1)
+    cleanup.run(home, dry_run=True, out=io.StringIO(), run_command=xcrun)
+    assert not [argv for argv in xcrun.calls if 'tmutil' in argv[0]]

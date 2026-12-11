@@ -62,6 +62,11 @@ only that fixed helper, and everything else stays blocked as before.
 - Build Mac: every 4 h (systemd timer queues a maintenance in the shared Mac queue),
   before each release platform when less than 40 GiB is free, and after a build failed
   for disk space. Each Mac-queue project with a `maintenance` script runs it too.
+- Build Mac, local Time Machine snapshots: whenever the Mac cleanup runs below the target,
+  it first runs `tmutil thinlocalsnapshots / <target bytes> 4` (no admin rights; backups on
+  the external Time Machine disk are untouched), and again after deleting, because deleted
+  build output stays on disk inside a snapshot (11 Dec 2026: 23 GB deleted, 9.3 GB free).
+  `deletelocalsnapshots` and `sudo` are never used.
 - Alerts: one Discord push only when cleanup cannot reach the target, naming the
   largest users of the space. Never a request to delete things.
 

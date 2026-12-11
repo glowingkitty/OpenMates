@@ -578,6 +578,20 @@ def keep_dsyms(path: Path, checkout, out, build_dir=None) -> None:
         os.utime(target)  # its age is the removal time, so keep-newest keeps the latest releases
 
 
+def thin_snapshots(home, out, run_command=_command) -> int:
+    """Ask macOS to drop local Time Machine snapshots until the target is free. Returns free bytes.
+
+    Owner, 11 Dec 2026: deleted build output stayed on disk inside local snapshots (9.3 GB free
+    after removing 23 GB), so a release failed on space. `tmutil thinlocalsnapshots` needs no
+    admin rights and never touches backups on an external Time Machine disk.
+    """
+    argv = ['/usr/bin/tmutil', 'thinlocalsnapshots', '/', str(FREE_SPACE_THRESHOLD_BYTES), '4']
+    code, _output = run_command(argv, timeout=600)
+    free = free_bytes(home)
+    print(f'dev_cache_cleanup_snapshots_thinned exit={code} free={_gb(free)}', file=out, flush=True)
+    return free
+
+
 def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout, run_command=_command,
         temp_dir=None, data_root=None, build_dir=None) -> int:
     """Clean allowlisted caches when free space is low. Returns bytes freed (0 on skip/dry run)."""
@@ -587,6 +601,9 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout,
     if before >= FREE_SPACE_THRESHOLD_BYTES and not force:
         print(f'dev_cache_cleanup=skipped (free space at least {_gb(FREE_SPACE_THRESHOLD_BYTES)})', file=out)
         return 0
+    if not dry_run and thin_snapshots(home, out, run_command) >= FREE_SPACE_THRESHOLD_BYTES and not force:
+        print('dev_cache_cleanup=skipped (enough free space after thinning snapshots)', file=out)
+        return max(free_bytes(home) - before, 0)
     items, refused = plan(home, checkout, temp_dir, data_root=data_root, build_dir=build_dir)
     for name, path, why in refused:
         print(f'dev_cache_cleanup_refused rule={name} path={path} reason={why}', file=out)
@@ -619,6 +636,8 @@ def run(home=None, checkout=None, *, dry_run=False, force=False, out=sys.stdout,
             print(f'dev_cache_cleanup_failed rule={name} path={path} error={type(exc).__name__}', file=out)
             continue
         print(f'dev_cache_cleanup_removed rule={name} bytes={sizes[path]} path={path}', file=out)
+    if items and free_bytes(home) < FREE_SPACE_THRESHOLD_BYTES:
+        thin_snapshots(home, out, run_command)  # what was just deleted may still sit in a snapshot
     after = free_bytes(home)
     print(f'dev_cache_cleanup_free_after={_gb(after)} freed={_gb(max(after - before, 0))}', file=out, flush=True)
     return max(after - before, 0)
