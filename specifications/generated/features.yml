@@ -17170,7 +17170,7 @@ features:
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
       - backend/tests/test_embed_version_routes.py
       - backend/tests/test_project_code_fence_commit.py
-      unit_test_files: 69
+      unit_test_files: 70
     sdk_npm:
       status: not_run
       source: tests

@@ -916,7 +916,10 @@ assertions:
     written only when its diff block is complete, the verdict allowed the request and every check passed, only to the
     exact revision the model read, and then saved encrypted in the background with unchanged authorization, conflict,
     outbox and encryption checks. A conflicting or failed write leaves the file unchanged and the reply says, in a line
-    of text under the card, that it was not applied.
+    of text under the card, that it was not applied. A client may carry the turn's private Project context inside the
+    admission frame itself (`inline_context`, capability `chat_turn_admit_inline_context_v1`); the server stores it
+    with the same checks as the separate context frames before dispatch starts, so no extra round trip is needed, and
+    the separate frames keep working for older clients and for phases not applied inline.
   depends_on:
   - examples.project_agentic_coding
 - id: projects.agentic.edit-latency-timeline

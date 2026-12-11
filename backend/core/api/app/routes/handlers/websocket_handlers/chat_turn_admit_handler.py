@@ -23,6 +23,9 @@ from backend.shared.python_utils import turn_timeline
 from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import (
     handle_chat_turn_preflight,
 )
+from backend.core.api.app.routes.handlers.websocket_handlers.client_context_inline import (
+    inline_context_is_valid, store_inline_context,
+)
 from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError
 from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
@@ -185,6 +188,8 @@ async def handle_chat_turn_admit(
             raise ValueError("Admission scope mismatch")
         if request.get("client_context_pending") is True:
             UUID(str(request["client_context_request_id"]))
+        if "inline_context" in payload and not inline_context_is_valid(payload["inline_context"]):
+            raise ValueError("Invalid inline context")
         if "explicit_project_activation" in request:
             explicit_project = request["explicit_project_activation"]
             if (
@@ -391,6 +396,18 @@ async def handle_chat_turn_admit(
                 **({"enqueue_result": acknowledgement}
                    if acknowledgement.get("state") == "ENQUEUED" else {}),
             }
+    if isinstance(payload.get("inline_context"), dict):
+        # Same checks as the separate frames, stored before dispatch can start.
+        await store_inline_context(
+            manager=manager, cache_service=cache_service, directus_service=directus_service,
+            encryption_service=encryption_service, user_id=user_id,
+            device_fingerprint_hash=device_fingerprint_hash, chat_id=payload["chat_id"],
+            turn_id=payload["turn_id"], message_id=payload["message_id"],
+            request_id=request.get("client_context_request_id"), team_id=payload.get("team_id"),
+            inline=payload["inline_context"],
+            focus_confirmed=bool(acknowledgement.get("project_focus")), bound=bool(binding_ref),
+        )
+        turn_timeline.mark("api_inline_context_stored", turn_id=payload["turn_id"], user_id=user_id)
     if on_durable_admission is not None:
         on_durable_admission()
     from backend.core.api.app.routes.handlers.websocket_handlers.message_received_handler import (
