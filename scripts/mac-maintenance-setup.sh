@@ -19,6 +19,10 @@ Description=Queue the shared Mac disk maintenance (OpenMates Mac queue)
 
 [Service]
 Type=oneshot
+# The enqueue starts the queue worker in the background; without KillMode=process systemd
+# kills it when this oneshot exits, so scheduled maintenance only ran when a chat's enqueue
+# happened to start a worker (7-11 Dec 2026: queued for four days, never run).
+KillMode=process
 WorkingDirectory=$PROJECT_ROOT
 TimeoutStartSec=5min
 ExecStart=/usr/bin/python3 $PROJECT_ROOT/scripts/mac_testflight_queue.py enqueue-maintenance --reason scheduled

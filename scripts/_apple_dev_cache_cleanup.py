@@ -478,6 +478,17 @@ def usage_report(home=None, checkout=None, *, run_command=_command) -> dict:
         if not child.is_symlink() and child.is_dir():
             top.append((du(child), child.name))
     report['home_top'] = {name: size for size, name in sorted(top, reverse=True)[:10]}
+    # ~/git holds the other apps' checkouts, build folders and worktrees: list its largest
+    # folders (read-only) so the owner gets exact sizes for what the no-delete guard keeps.
+    git_root = home / 'git'
+    if git_root.is_dir() and not git_root.is_symlink():
+        code, output = run_command(['du', '-kx', '-d', '4', str(git_root)])
+        rows = []
+        for line in (output.splitlines() if not code or output else []):
+            size, _, path = line.partition('\t')
+            if path and path != str(git_root) and size.strip().isdigit():
+                rows.append((int(size) * 1024, os.path.relpath(path, str(git_root))))
+        report['git_top'] = {path: size for size, path in sorted(rows, reverse=True)[:40]}
     return report
 
 
