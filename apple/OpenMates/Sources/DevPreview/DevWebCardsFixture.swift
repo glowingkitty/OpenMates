@@ -15,6 +15,8 @@
 // ────────────────────────────────────────────────────────────────────
 // Specification: specifications/features/chats/specification.yml
 // Assertions: chats.rendering.apple-shared-web-cards, chats.rendering.embed-references-never-raw
+// Specification: specifications/features/projects/specification.yml
+// Assertions: projects.agentic.folder-card
 
 #if DEBUG
 import SwiftUI
@@ -31,6 +33,7 @@ struct DevWebCardsFixture: View {
         let markdown: String
         let records: [String: EmbedRecord]
         let expected: [Expected]
+        var projectFocus: WebCardProjectFocus?
     }
 
     static let fixture: (width: CGFloat, cases: [Case]) = {
@@ -57,7 +60,7 @@ struct DevWebCardsFixture: View {
                          height: $0["height"] as? Double ?? 0)
             }
             return Case(id: name, markdown: markdown, records: records, expected: expected)
-        })
+        }.withProjectFolderTile())
     }()
 
     /// One case at a time, for screenshots taken without scrolling.
@@ -90,6 +93,7 @@ struct DevWebCardsFixture: View {
                             opened = record
                             if WebCardFullscreenSupport.usesWebFullscreen(record) { fullscreen = record }
                         })
+                        .environment(\.webCardProjectFocusOverride, item.projectFocus)
                         .frame(width: Self.fixture.width, alignment: .leading)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("web-card-case-\(item.id)")
@@ -130,4 +134,16 @@ struct DevWebCardsFixture: View {
         expected.map { "\($0.embedType)|\(Int($0.height.rounded()))|\($0.text)" }.joined(separator: "\u{1E}")
     }
 }
+/// The seven-file `project-folder` reply again, in a Project chat: the web shows
+/// the Projects folder tile. Appended last so the step-through order of the
+/// existing cases stays the same.
+private extension Array where Element == DevWebCardsFixture.Case {
+    func withProjectFolderTile() -> [Element] {
+        guard let folder = first(where: { $0.id == "project-folder" }) else { return self }
+        return self + [.init(id: "project-folder-tile", markdown: folder.markdown, records: folder.records, expected: [],
+                             projectFocus: WebCardProjectFocus(projectID: "6f1c2f8e-3b1a-4d0e-9a52-0c7d3a1b2e45",
+                                                               name: "Workout log"))]
+    }
+}
+
 #endif

@@ -55,6 +55,20 @@ final class WebCardRendererParityUITests: XCTestCase {
         }
     }
 
+    // contract-test: direct surface=gui.apple assertions=projects.agentic.folder-card
+    func testProjectChatReplyWithManyFilesShowsFolderTile() {
+        let app = launchFixture()
+        let container = element("web-card-case-project-folder-tile", in: app)
+        scrollUntilExists(app: app, element: container)
+        let slot = container.descendants(matching: .any).matching(identifier: "web-card-slot").firstMatch
+        XCTAssertTrue(slot.waitForExistence(timeout: 40))
+        scrollUntilHittable(app: app, element: slot)
+        // One Projects folder tile (name and file count), not a row of seven code cards.
+        XCTAssertTrue(slot.label.contains("Workout log"), "The tile shows the Project name")
+        XCTAssertTrue(slot.label.contains("7 files"), "The tile shows the file count")
+        attach(slot.screenshot(), name: "Project folder tile|7 files")
+    }
+
     // contract-test: direct surface=gui.apple assertions=chats.rendering.apple-shared-web-cards,chats.rendering.embed-references-never-raw
     func testTapOnProjectFileCardOpensFile() {
         let app = launchFixture()

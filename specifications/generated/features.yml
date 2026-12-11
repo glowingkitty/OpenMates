@@ -17076,8 +17076,8 @@ features:
       assertions:
         passing: 17
         failing: 2
-        not_run: 2
-        missing: 66
+        not_run: 3
+        missing: 65
         counted: 87
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
@@ -17086,11 +17086,13 @@ features:
       - apple/OpenMatesUITests/AgenticCodingPreviewUITests.swift
       - apple/OpenMatesUITests/ChatCardsParityUITests.swift
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift
+      - apple/OpenMatesUITests/EmbedCompactChromeParityUITests.swift
       - apple/OpenMatesUITests/ProgressiveMessagePreviewUITests.swift
       - apple/OpenMatesUITests/ProjectREADMEUITests.swift
       - apple/OpenMatesUITests/ProjectTimelineUITests.swift
       - apple/OpenMatesUITests/ProjectsFilesParityUITests.swift
       - apple/OpenMatesUITests/TooltipHelpParityUITests.swift
+      - apple/OpenMatesUITests/WebCardRendererParityUITests.swift
       - apple/OpenMatesUITests/WorkspaceContinuationLayoutUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/ProjectsWorkspaceTests.swift
@@ -17848,8 +17850,8 @@ features:
         assertions:
           passing: 3
           failing: 0
-          not_run: 1
-          missing: 11
+          not_run: 2
+          missing: 10
           counted: 15
       cli:
         status: partial

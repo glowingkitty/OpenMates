@@ -83,7 +83,7 @@ final class WebCardRenderer: NSObject {
     }
 
     /// Lays out a reply's cards with the web parser. Cached per layout key.
-    func layout(messageID: String, layoutKey: String, markdown: String, isUserMessage: Bool, chatID: String?,
+    func layout(messageID: String, layoutKey: String, markdown: String, isUserMessage: Bool, chatID: String?, projectFocus: WebCardProjectFocus? = nil,
                 seeds: [WebCardSeed], theme: ColorScheme) async throws -> WebCardMessageLayout {
         try await serialized { [self] in
             try await prepare(theme: theme)
@@ -91,6 +91,7 @@ final class WebCardRenderer: NSObject {
                 "messageId": messageID, "markdown": markdown,
                 "role": isUserMessage ? "user" : "assistant",
                 "chatId": chatID ?? NSNull(), "embeds": seeds.map(\.jsValue),
+                "projectFocus": projectFocus.map { ["projectId": $0.projectID, "name": $0.name] } ?? NSNull(),
             ]
             let reply = try await call("layout", request)
             guard let slots = reply["slots"] as? [[String: Any]] else { throw WebCardRendererError.unexpectedReply("layout") }
@@ -238,6 +239,8 @@ final class WebCardRenderer: NSObject {
             if let text = event["text"] as? String { tapEvents?.append(.copy(text: text)) }
         case "navigate":
             if let raw = event["url"] as? String, let url = URL(string: raw) { tapEvents?.append(.navigate(url: url)) }
+        case "openProject":
+            if let id = event["projectId"] as? String, !id.isEmpty { tapEvents?.append(.openProject(projectID: id)) }
         default:
             break
         }

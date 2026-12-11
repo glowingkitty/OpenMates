@@ -135,6 +135,7 @@ enum WebCardEvent: Equatable, Sendable {
     case openFullscreen(embedID: String?, embedType: String?, focusChildEmbedID: String?)
     case copy(text: String)
     case navigate(url: URL)
+    case openProject(projectID: String)
 }
 
 struct WebCardTapOutcome: Sendable {
@@ -160,3 +161,48 @@ enum WebCardLog {
         return "\(nsError.domain)#\(nsError.code)"
     }
 }
+
+/// The chat's active Project, handed to the web renderer so a reply with more
+/// than five files shows the web's Projects folder tile.
+struct WebCardProjectFocus: Equatable, Sendable {
+    let projectID: String
+    /// Empty when the name is not decrypted yet; the renderer shows the web fallback.
+    let name: String
+
+    /// The Project id of a `project-<uuid>` chat focus, else nil.
+    static func projectID(activeFocusID: String?) -> String? {
+        guard let focus = activeFocusID, focus.hasPrefix("project-") else { return nil }
+        let id = String(focus.dropFirst("project-".count))
+        return UUID(uuidString: id) == nil ? nil : id
+    }
+}
+
+/// Decrypted Project names by id, fed by ProjectsWorkspaceStore; never decoded in a view body.
+@MainActor
+final class ProjectFocusNames: ObservableObject {
+    static let shared = ProjectFocusNames()
+    @Published private var names: [String: String] = [:]
+
+    func update(_ projects: [ProjectWorkspaceProject]) {
+        let next = Dictionary(projects.map { ($0.id.lowercased(), $0.name) }, uniquingKeysWith: { first, _ in first })
+        if next != names { names.merge(next) { _, new in new } }
+    }
+
+    func name(for projectID: String) -> String { names[projectID.lowercased()] ?? "" }
+}
+
+#if DEBUG
+import SwiftUI
+
+private struct WebCardProjectFocusOverrideKey: EnvironmentKey {
+    static let defaultValue: WebCardProjectFocus? = nil
+}
+
+extension EnvironmentValues {
+    /// Dev preview only: a Project focus for chats that are not in the offline store.
+    var webCardProjectFocusOverride: WebCardProjectFocus? {
+        get { self[WebCardProjectFocusOverrideKey.self] }
+        set { self[WebCardProjectFocusOverrideKey.self] = newValue }
+    }
+}
+#endif

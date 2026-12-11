@@ -16,6 +16,8 @@
 // ────────────────────────────────────────────────────────────────────
 // Specification: specifications/features/chats/specification.yml
 // Assertions: chats.rendering.apple-shared-web-cards, chats.rendering.embed-references-never-raw
+// Specification: specifications/features/projects/specification.yml
+// Assertions: projects.agentic.folder-card
 
 import SwiftUI
 
@@ -83,20 +85,33 @@ private struct WebCardHostModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @State private var state: WebCardLayoutState = .pending
     @State private var stateKey = ""
+    @State private var focusProjectID: String?
+    @ObservedObject private var projectNames = ProjectFocusNames.shared
+    #if DEBUG
+    @Environment(\.webCardProjectFocusOverride) private var focusOverride
+    #endif
 
     func body(content: Content) -> some View {
         guard let input else { return AnyView(content) }
-        let key = input.layoutKey
+        var projectFocus = focusProjectID.map { WebCardProjectFocus(projectID: $0, name: projectNames.name(for: $0)) }
+        #if DEBUG
+        if let focusOverride { projectFocus = focusOverride }
+        #endif
+        let key = input.layoutKey + (projectFocus.map { "|\($0.projectID)|\($0.name)" } ?? "")
         let visible: WebCardLayoutState = stateKey == key ? state : .pending
         let records = input.allEmbedRecords.merging(input.embedLookup) { _, own in own }
         return AnyView(content
             .environment(\.webCardContext, WebCardContext(state: visible, records: records, onEmbedTap: onEmbedTap))
+            .task(id: input.chatID) {
+                focusProjectID = WebCardProjectFocus.projectID(
+                    activeFocusID: input.chatID.flatMap { OfflineStore.shared.loadChat(id: $0)?.activeFocusId })
+            }
             .task(id: "\(key):\(colorScheme == .dark)") {
                 let seeds = WebCardSeedSet.make(messageEmbeds: input.referencedEmbeds, allEmbedRecords: input.allEmbedRecords)
                 do {
                     let layout = try await WebCardRenderer.shared.layout(
                         messageID: input.messageID, layoutKey: key, markdown: input.markdown,
-                        isUserMessage: input.isUserMessage, chatID: input.chatID, seeds: seeds, theme: colorScheme)
+                        isUserMessage: input.isUserMessage, chatID: input.chatID, projectFocus: projectFocus, seeds: seeds, theme: colorScheme)
                     state = .ready(layout)
                 } catch is CancellationError {
                     return
@@ -272,6 +287,10 @@ struct WebCardSlotView<Fallback: View>: View {
             #endif
         case .navigate(let url):
             if url.scheme == "https" || url.scheme == "http" || url.scheme == "mailto" { openURL(url) }
+        case .openProject(let projectID):
+            if let url = URL(string: "https://\(ServerConfiguration.current.selectedDomain)/#project-id=\(projectID)") {
+                NotificationCenter.default.post(name: .deepLinkReceived, object: nil, userInfo: ["url": url])
+            }
         }
     }
 }

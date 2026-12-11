@@ -14,6 +14,7 @@ import { mount, unmount, tick } from 'svelte';
 import ReadOnlyMessage from '../../src/components/ReadOnlyMessage.svelte';
 import { parse_message } from '../../src/message_parsing/parse_message';
 import { registerEmbedRefIndex, resolveEmbedRefIndexReference } from '../../src/services/embedRefIndex';
+import { chatProjectFocusStore } from '../../src/stores/chatProjectFocusStore';
 import { seedEmbeds, type SeedEmbed } from './embedSource';
 
 export interface LayoutRequest {
@@ -21,6 +22,8 @@ export interface LayoutRequest {
   markdown: string;
   role: 'user' | 'assistant' | 'system';
   chatId?: string;
+  /** The chat's active Project; the web shows a reply with more than 5 files as the Projects folder tile. */
+  projectFocus?: { projectId: string; name: string } | null;
   /** Every decrypted embed the message (and its child results) references. */
   embeds: SeedEmbed[];
 }
@@ -276,6 +279,10 @@ export async function ensureSlot(request: RenderSlotRequest): Promise<TipTapNode
   const key = `${request.messageId}|${request.slotId}|${request.width}`;
   if (mounted && key === mountedKey) return blocks;
   seedEmbeds(parsed.request.embeds);
+  const focus = parsed.request.projectFocus;
+  chatProjectFocusStore.set(focus && parsed.request.chatId
+    ? { chatId: parsed.request.chatId, projectId: focus.projectId, name: focus.name || 'Project' }
+    : null);
 
   if (mounted) {
     await unmount(mounted);

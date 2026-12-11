@@ -46,6 +46,14 @@ export function forwardWebEvents(): void {
       });
     });
   }
+  // The Projects folder tile opens its Project through the location hash on web;
+  // native opens the Project, so forward it and restore the hash.
+  window.addEventListener('hashchange', () => {
+    const match = /^#project-id=([^&]+)/.exec(window.location.hash);
+    if (!match) return;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    postBridgeEvent({ type: 'openProject', projectId: decodeURIComponent(match[1]) });
+  });
   // Clipboard writes go to the native pasteboard; the page has no clipboard access.
   const clipboard = {
     writeText: async (text: string) => postBridgeEvent({ type: 'copy', text }),

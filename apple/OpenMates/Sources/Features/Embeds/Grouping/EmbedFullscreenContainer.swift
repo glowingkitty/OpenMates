@@ -449,7 +449,7 @@ struct EmbedFullscreenContainer: View {
                         }
                     }
                     if usesCompactHeader(embed) {
-                        compactTopBar(for: embed, safeAreaInsets: safeAreaInsets)
+                        compactTopBar(for: embed, safeAreaInsets: safeAreaInsets, width: responsiveViewportWidth ?? proxy.size.width)
                     } else {
                     EmbedFullscreenTopBar(
                         embed: embed,
@@ -556,7 +556,7 @@ struct EmbedFullscreenContainer: View {
         }
     }
 
-    private func compactTopBar(for embed: EmbedRecord, safeAreaInsets: EdgeInsets) -> some View {
+    private func compactTopBar(for embed: EmbedRecord, safeAreaInsets: EdgeInsets, width: CGFloat) -> some View {
         let identity = EmbedFullscreenHeader(embed: embed, presentation: travelHeaderPresentation(for: embed),
                                              mailPIIMappings: currentPIIMappings, mailPIIRevealed: isPIIRevealed,
                                              savedCodeLineCount: savedCode[embed.id].map {
@@ -564,11 +564,15 @@ struct EmbedFullscreenContainer: View {
                                              })
         let barBottom = EmbedCompactTopBar.height + safeAreaInsets.top
         let titleVisible = !EmbedChromeKind.isArticle(embed) || (articleHeadingBottom.map { $0 <= barBottom } ?? true)
-        let actions = compactMenuActions(for: embed)
+        let besideClose = EmbedHeaderActionPolicy.projectActionBesideClose(width: width)
+        let project: EmbedChromeAction? = openInProjectURL == nil ? nil
+            : .init(id: "open-in-project", icon: "project", label: AppStrings.embedOpenInProject) { openInProject() }
+        let actions = compactMenuActions(for: embed) + (besideClose ? [] : project.map { [$0] } ?? [])
         return VStack(alignment: .trailing, spacing: 0) {
             EmbedCompactTopBar(appId: identity.appId, icon: AppIconView.iconName(forAppId: identity.appId), title: identity.headerTitle,
                                subtitle: identity.headerSubtitle, titleVisible: titleVisible,
                                menuActions: actions, edit: chromeContribution.edit ?? codeChromeEdit(for: embed),
+                               project: besideClose ? project : nil,
                                moreOpen: $moreActionsOpen, onClose: closeWithAnimation)
                 .padding(.trailing, safeAreaInsets.trailing)
                 .padding(.top, safeAreaInsets.top)
@@ -710,6 +714,10 @@ struct EmbedFullscreenContainer: View {
 
     /// Reads the chat's active focus once per embed, never inside `body`.
     private func refreshOpenInProject() {
+        if DevPreviewEmbedVersions.enabled, isCodeEmbed {
+            openInProjectURL = URL(string: "https://\(ServerConfiguration.current.selectedDomain)/#project-id=\(DevPreviewEmbedVersions.projectId)")
+            return
+        }
         guard isCodeEmbed, let embed = currentEmbed, let chatId, !chatId.isEmpty else { openInProjectURL = nil; return }
         openInProjectURL = DeepLinkHandler.projectFileURL(
             activeFocusID: OfflineStore.shared.loadChat(id: chatId)?.activeFocusId,
@@ -1530,22 +1538,6 @@ struct EmbedFullscreenContainer: View {
 // MARK: - Embed top bar
 
 // HeaderActionMenu.svelte: container-width breakpoints, overflow count and order.
-enum EmbedHeaderActionPolicy {
-    static func usesMore(width: CGFloat, actionCount: Int, hasShare: Bool = true) -> Bool {
-        actionCount + (hasShare && width < 460 ? 1 : 0) >= 2
-    }
-    static func reportShowsLabel(width: CGFloat) -> Bool { width >= 640 }
-    static func menuWidth(toolbar: CGRect, anchor: CGRect) -> CGFloat {
-        guard !toolbar.isEmpty, !anchor.isEmpty else { return 0 }
-        // The toolbar includes its16pt outer padding; HeaderActionMenu's root
-        // starts inside that padding. Reserve its8pt shadow clearance before
-        // compensating for the left-anchored1.08 hover transform.
-        return max(0, (toolbar.maxX - 16 - anchor.minX - 8) / 1.08)
-    }
-    static func overlaps(control: CGRect, header: CGRect) -> Bool {
-        !header.isEmpty && control.intersects(header) && control.intersection(header).width > 0 && control.intersection(header).height > 0
-    }
-}
 
 private func traceFullscreenHeaderAction(_ event: String) {
     #if DEBUG
@@ -1714,7 +1706,7 @@ private struct EmbedFullscreenTopBar: View {
             .disabled((action.id == "download" && downloadDisabled) || (action.id == "enhance" && enhance?.disabled == true) || (action.id == "edit" && edit?.isSaving == true))
             .modifier(EmbedEnhanceStateValue(state: action.id == "enhance" ? enhance?.state : nil))
             .accessibilityIdentifier(action.id.hasPrefix("hosting-view-") ? action.id : action.id == "download" ? downloadIdentifier
-                : action.id == "open-in-project" ? "code-fullscreen-open-in-project" : "embed-\(action.id)-button")
+                : action.id == "open-in-project" ? "embed-open-in-project" : "embed-\(action.id)-button")
     }
 }
 

@@ -17,6 +17,8 @@
 // ────────────────────────────────────────────────────────────────────
 // Specification: specifications/features/shared-embed-fullscreen/specification.yml
 // Assertions: shared-embed-fullscreen.content, shared-embed-fullscreen.article, shared-embed-fullscreen.menu, shared-embed-fullscreen.followup
+// Specification: specifications/features/projects/specification.yml
+// Assertions: projects.agentic.card-opens-project-file
 
 import SwiftUI
 
@@ -152,6 +154,8 @@ struct EmbedCompactTopBar: View {
     /// Ordered More entries (web compact More: report, share, PII, Enhance, type actions).
     let menuActions: [EmbedChromeAction]
     let edit: EmbedChromeAction?
+    /// Web `EmbedTopBar` round "Open in Project" button beside Close (bars of 560pt and wider; More entry below).
+    var project: EmbedChromeAction? = nil
     @Binding var moreOpen: Bool
     let onClose: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -185,6 +189,14 @@ struct EmbedCompactTopBar: View {
             HStack(spacing: .spacing4) {
                 if !menuActions.isEmpty { moreButton }
                 if let edit { editButton(edit) }
+                if let project {
+                    EmbedHeaderActionPill(icon: project.icon, label: project.label, showsLabel: false, headerFrame: .zero,
+                                          active: false, inMenu: false) {
+                        moreOpen = false
+                        project.perform()
+                    }
+                    .accessibilityIdentifier(EmbedCompactMoreMenu.identifier(for: project.id))
+                }
                 EmbedHeaderActionPill(icon: "close", label: AppStrings.close, showsLabel: false, headerFrame: .zero,
                                       active: false, inMenu: false) {
                     moreOpen = false
@@ -252,6 +264,7 @@ struct EmbedCompactMoreMenu: View {
     static func identifier(for id: String) -> String {
         switch id {
         case "next", "previous": return "embed-\(id)"
+        case "open-in-project": return "embed-open-in-project"
         default: return id.hasPrefix("hosting-view-") ? id : "embed-\(id)-button"
         }
     }
@@ -361,5 +374,24 @@ struct EmbedCompactCTAButton: View {
         .help(Text(cta.title))
         .accessibilityLabel(cta.title)
         .accessibilityIdentifier(cta.accessibilityIdentifier ?? "embed-header-cta")
+    }
+}
+
+enum EmbedHeaderActionPolicy {
+    static func usesMore(width: CGFloat, actionCount: Int, hasShare: Bool = true) -> Bool {
+        actionCount + (hasShare && width < 460 ? 1 : 0) >= 2
+    }
+    static func reportShowsLabel(width: CGFloat) -> Bool { width >= 640 }
+    /// Web `EmbedTopBar` `PROJECT_ACTION_MIN_WIDTH`: below 560 Open in Project is an entry in More.
+    static func projectActionBesideClose(width: CGFloat) -> Bool { width >= 560 }
+    static func menuWidth(toolbar: CGRect, anchor: CGRect) -> CGFloat {
+        guard !toolbar.isEmpty, !anchor.isEmpty else { return 0 }
+        // The toolbar includes its16pt outer padding; HeaderActionMenu's root
+        // starts inside that padding. Reserve its8pt shadow clearance before
+        // compensating for the left-anchored1.08 hover transform.
+        return max(0, (toolbar.maxX - 16 - anchor.minX - 8) / 1.08)
+    }
+    static func overlaps(control: CGRect, header: CGRect) -> Bool {
+        !header.isEmpty && control.intersects(header) && control.intersection(header).width > 0 && control.intersection(header).height > 0
     }
 }

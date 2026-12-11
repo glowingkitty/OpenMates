@@ -1166,7 +1166,9 @@ applies_to:
       apple:
         required: true
         role: Required native scope for this slice is the Project setup write-permission question and viewing/changing that
-          same choice in Project settings. Full mixed-object Project organization remains deferred by the exception below.
+          same choice in Project settings, plus the agentic coding chrome shared with web (the Projects folder tile for
+          replies with more than 5 files and the round "Open in Project" code fullscreen header button). Full mixed-object
+          Project organization remains deferred by the exception below.
         requirements:
         - id: projects.apple.write-policy
           assertions:
@@ -1176,6 +1178,13 @@ applies_to:
           - choose_write_policy_during_setup
           - view_project_write_policy
           - change_project_write_policy
+        - id: projects.apple.agentic-coding-chrome
+          assertions:
+          - projects.agentic.folder-card
+          - projects.agentic.card-opens-project-file
+          interactions:
+          - open_project_from_folder_tile
+          - open_project_from_code_fullscreen
     exceptions:
     - id: apple-project-authoring-deferred
       implementation: apple
