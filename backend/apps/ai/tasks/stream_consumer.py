@@ -7026,6 +7026,18 @@ def _project_diff_refusal_note(request_data: Any, path: str) -> str:
     return f"_{path}: {reason}._\n\n"
 
 
+def _skipped_project_fence_note(request_data: Any, filename: Optional[str], replacement_ref: Any) -> str:
+    """The line under a Project file block that closed empty or too short to write.
+
+    Such a block is dropped before any Project write, so without this line the
+    reply could claim an edit that never happened.
+    """
+    if replacement_ref or not filename or not fence_project_focus(request_data):
+        return ""
+    path = project_file_path(filename)
+    return _project_diff_refusal_note(request_data, path) if path else ""
+
+
 async def _finish_project_card(
     embed_service: Any, cache_service: Any, request_data: Any, *, embed_id: str, content: str,
     user_vault_key_id: str, learning_mode_metadata: Any, log_prefix: str,
@@ -10653,11 +10665,15 @@ async def _consume_main_processing_stream(
                                 status="error",
                                 log_prefix=log_prefix,
                             )
+                            # A Project file block that closed empty was never written: say so.
+                            chunk = _skipped_project_fence_note(
+                                request_data, current_code_filename, current_code_replacement_ref,
+                            )
                             logger.info(
                                 f"{log_prefix} Skipped finalized embed for inline/example streaming code block "
-                                f"{current_code_embed_id} ({len(current_code_content.strip())} chars)"
+                                f"{current_code_embed_id} ({len(current_code_content.strip())} chars, "
+                                f"project_note={bool(chunk)})"
                             )
-                            chunk = ""
 
                             in_code_block = False
                             current_code_language = ""

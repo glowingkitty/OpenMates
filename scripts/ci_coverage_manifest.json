@@ -1436,6 +1436,7 @@
         "real-inference-agentic-coding-look.spec.ts",
         "real-inference-agentic-coding-look-machine.spec.ts",
         "real-inference-warm-project-edit.spec.ts",
+        "real-inference-cli-project-inline-context.spec.ts",
         "real-inference-safety-suspension.spec.ts",
         "real-inference-slides-focus-modes.spec.ts",
         "real-inference-spec-authoring-focus.spec.ts",
