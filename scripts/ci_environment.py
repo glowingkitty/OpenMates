@@ -58,6 +58,7 @@ DIRECT_CHAT_SPECS = frozenset(
         "teams-direct-chat.spec.ts",
         "cli-tui-team-direct-chat.spec.ts",
         "teams-key-rotation-mixed-fleet.spec.ts",
+        "cli-post-quantum-flow-timing.spec.ts",
     }
 )
 
