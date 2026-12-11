@@ -33,7 +33,7 @@ when a skill or this file points to it.
 ## Repository
 - Web: Svelte 5/TypeScript in `frontend/apps/web_app`, `frontend/packages/ui`.
 - Backend: Python/FastAPI in `backend/apps`, `backend/core`, `backend/shared`.
-- Apple: SwiftUI in `apple/`. The Mac is TestFlight only: no Apple tests there (GitHub CI runs them); one global queue shared with the host's other Apple projects, `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`, then wait on the waiter it registers. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
+- Apple: SwiftUI in `apple/`. Apple tests use GitHub CI. Submit TestFlight through `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
 - Notes: `vaults/memory/`. Marketing lives in the sibling `openmates-marketing` repo.
 
 ## Client core
@@ -145,39 +145,11 @@ when a skill or this file points to it.
   Marco remains, ask one question per message with `Recommendation:` (evidence-based,
   else the safest reversible default) and `Examples:`. Clear requests: just do it.
   Put a blocking question first in the reply, not at the end of a report.
-- Discord: every chat sends exactly one push when it is done or blocked on the
-  user, never for progress and never both for one event (blocked, later finished:
-  one ❓, then one ✅). It is read on a phone lock screen, so you write the short
-  text yourself: one sentence, done under 110 characters, ask (question plus
-  recommendation) under 120; plain words, no markdown, ids, icon (the script adds
-  one) or list; details stay in the chat and its Task. Too long = rejected, rewrite
-  it shorter (after two rejections a cheap model shortens it, then it is cut).
-  A question for Marco always goes out as its own ❓ push, never inside a ✅ push
-  (he reads ✅ as nothing to do); the script refuses a ✅ text that asks him something.
-  Done, also parked or paused:
-  `python3 scripts/agent_question.py done --summary "..." [--paused-until DATE]`;
-  put open follow-ups in the Task first, since a done chat is archived at its turn end.
-  Blocked: `python3 scripts/agent_question.py ask --question "..."
-  --recommendation "..."`; add `--urgent` for production outages and release
-  steps (it skips the 20-minute limit). A rate-limited or undelivered push is
-  queued and sent later, never dropped.
-  Proof goes into the push: after UI/visual changes or E2E runs add
-  `--attach <screenshot/video>` (repeatable; CI files are under
-  `test-results/ci-runs/`), sent as Discord files or a private 7-day link, on
-  top of the short text. Files the user asked for (ZIP, machine files, PDF) go
-  with `--attach` too, as downloads. A push without proof is refused (`--no-proof
-  "<why>"` only when there is truly nothing to show). Research, backend,
-  security and tooling pushes need none. Every Playwright run in GitHub CI or E2B
-  records a video; a chat that ran one attaches that video to its push, deployed
-  or not (the script refuses a screenshot alone). Proof videos of voice and audio flows
-  carry the browser's sound in sync (`withProofAudio`, `.claude/rules/testing.md`):
-  attach the `*-with-audio.webm`.
-  Good: "Production is healthy: both alerts were false alarms (Brevo stats
-  timeout, runner error). No fix needed." Bad: "Check production health now: ✅
-  Production is healthy: emails are going out (Brevo accepted sends at 12:14 and
-  12:34 UTC, Brevo API reachable from prod, no send errors); both alerts were …"
-  (long, cut off, two icons, details). Good ask: "Quietly ignore resent
-  messages?" + recommendation "yes".
+- Use the shared dev-host instructions loaded from Claude's user instructions
+  or Codex's global AGENTS.md. OpenMates uses `python3 scripts/agent_question.py
+  done --summary "..."` or `ask --question "..." --recommendation "..."`. Use
+  `--paused-until DATE` for a parked chat, `--urgent` for an outage or release
+  step, and `--attach FILE` for proof from `test-results/ci-runs/`.
 - Size the record to the risk: trivial → none; ordinary → inline goal + acceptance
   criteria; auth, encryption, billing, privacy, teams/sharing, permissions, sync,
   AI pipeline, provider integrations, migrations, new API routes, app skills,
@@ -234,13 +206,9 @@ when a skill or this file points to it.
   provider per call. Treat any Anthropic fallback or billing error as no
   available credits. Use Gemini 3.8 Flash next, then Mercury 3.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
-- The dev server is not a test target (owner, 5 Dec, enforced by
-  `scripts/dev_server_test_guard.py`): all web, CLI, backend and Apple
-  simulator tests, proof recordings and benchmarks run on isolated GitHub CI
-  (E2B when CI is full) with their own backend stack and CI keys. Only
-  physical-device tests through the Mac queue use dev, against what is already
-  deployed. Any other dev test, or a deploy to dev only to test, needs Marco's
-  OK first (`agent_question.py ask`, then `OPENMATES_DEV_TEST_APPROVAL=<receipt>`).
+- OpenMates verifies on isolated GitHub CI, with E2B runners when CI is full.
+  For physical-device checks or owner-approved dev exceptions see
+  `.claude/rules/testing.md` and `scripts/dev_server_test_guard.py`.
 - An isolated CI/E2B run that needs a provider (Anthropic, E2B, Jev/Typesafe,
   search, ...) gets the dev server's existing key as a CI secret
   (`scripts/ci_provider_secret.py sync`, never printed, logged or committed),
@@ -253,14 +221,11 @@ when a skill or this file points to it.
   it, its cost, or running on dev instead.
 - Testing Projects: use clear natural-language Project names ("Kitchen
   renovation"), never timestamps or numbers (`naturalProjectName()` helper).
-- Builds, unit tests, `svelte-check` and benchmarks (cargo, vitest, vite build, …) run on the
-  dev server only via `python3 scripts/heavy_slot.py run -- <cmd>` (cargo,
-  vitest, translation builds, svelte-check and Playwright runs go to E2B, capped
-  at 70% of our E2B limit, queueing there when full; the rest runs locally with a
-  class-sized memory cap); the Bash guard blocks direct runs. Product E2E and full suites use isolated GitHub CI: `sessions.py
-  ci-source` → `ci_coordinator.py submit --mode <rust-check|vitest|pytest|e2e|…>`
-  → `ci_coordinator.py wait <id> [<id> ...]` (one wait per set, one notification). Direct: lint, `tsc`, and `cargo fmt`. Run script pytest
-  in E2B.
+- Use `python3 scripts/heavy_slot.py run -- <cmd>` for builds and bounded checks.
+  Submit product suites through `sessions.py ci-source` and
+  `ci_coordinator.py submit --mode <rust-check|vitest|pytest|e2e|…>`, then
+  `ci_coordinator.py wait <id> [<id> ...]`. Direct commands are limited to
+  lightweight lint, `tsc`, and `cargo fmt`.
 - CI cost: for a UI-only or otherwise narrow change, first run only the
   cheapest proving check (component spec, lint, the one affected spec); submit
   the full E2E set once, after that is green. Wait in the background and act on
@@ -291,14 +256,6 @@ when a skill or this file points to it.
   recordings from older commits. If browser CI cannot run or fails for infra
   reasons, fix the blocker or say plainly the flow is unproven; never present
   deployed work as verified without this, and run the E2E before deploying.
-- Result video is mandatory, without being asked, for a new feature, a
-  drastically changed feature (new flow, redesigned UI, replaced pipeline or
-  output) and a new provider: the final reply shows a video from the deployed
-  commit in which the result itself is visible on the real stack (web or Apple
-  flow, or a CLI terminal recording when there is no UI; a new provider: a real
-  request answered with that provider's data). A passing test, screenshots or a
-  log are not a substitute; without the video the work is not done. Only the
-  user can waive it. Details: `.claude/rules/testing.md`.
 - Before asking Marco to record any user flow for a product video, prove that
   exact flow end to end on production and record video with sound. Sign up a
   throwaway production account using the AI test users' gift card codes. Clearly
@@ -365,17 +322,8 @@ when a skill or this file points to it.
   `test-failure-triager`, `e2e-test-investigator`.
   Debug tooling reference: `.claude/rules/debugging.md`.
 - Skills, agents and hooks live in `.claude/`; edit them there directly.
-- Models: with more than 30% of weekly Claude usage left, use Opus for complex work and
-  Sonnet for simple work. At 30% or less, new chats default to Codex `gpt-6.2-sol`.
-  Security and encryption stay on Claude while more than 10% remains. Below 10%,
-  existing Claude work hands off through its Task to Codex and Claude stays available
-  for the live voice call. The reserve (Claude and Codex) shrinks near the reset: 3%
-  in the last 3 days, 0 in the last 24 h; there, new chats prefer the engine whose
-  leftover expires first. Chats whose wait ended over 12 h ago or whose Task is done
-  or taken over are never auto-woken, only listed for Marco. At 25% or less Claude left, OpenMates
-  chats stop (handover, park, no turns) and its starts and messages queue until the reset,
-  unless Marco's message carries `[override usage: reason]` (`scripts/openmates_pause.py`). A model Marco names always wins. When Codex is exhausted,
-  send one short push and wait. Effort stays at most medium. See
+- Follow the shared chat engine, recovery, and usage instructions. For OpenMates
+  session binding and dispatch tools see
   `docs/architecture/infrastructure/claude-dispatch.md`.
 - Sub-agent budget: use the lean `lane-worker` agent for implementation lanes
   (`general-purpose` only when the lane needs web access, skills or its own
