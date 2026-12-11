@@ -15,7 +15,7 @@ async def _never_fails(_error):
 
 
 @pytest.mark.asyncio
-async def test_privacy_snapshot_passes_a_running_write_but_admission_waits():
+async def test_privacy_snapshot_passes_a_running_write_but_chat_mutations_wait():
     release = asyncio.Event()
     order: list[str] = []
 
@@ -30,13 +30,13 @@ async def test_privacy_snapshot_passes_a_running_write_but_admission_waits():
     await asyncio.wait_for(lane.before("update_chat_model_preference"), timeout=0.1)
     order.append("snapshot_handled")
 
-    admission = asyncio.ensure_future(lane.before("chat_turn_admit"))
+    mutation = asyncio.ensure_future(lane.before("encrypted_chat_metadata"))
     await asyncio.sleep(0)
-    assert not admission.done()
+    assert not mutation.done()
     release.set()
-    await asyncio.wait_for(admission, timeout=1)
-    order.append("admission_handled")
-    assert order == ["snapshot_handled", "metadata_written", "admission_handled"]
+    await asyncio.wait_for(mutation, timeout=1)
+    order.append("mutation_handled")
+    assert order == ["snapshot_handled", "metadata_written", "mutation_handled"]
 
 
 @pytest.mark.asyncio
@@ -70,7 +70,7 @@ async def test_failed_write_closes_the_socket_and_fails_the_next_chat_frame():
     lane = BackgroundMetadataLane(on_failure)
     lane.submit(failing_write)
     with pytest.raises(RuntimeError, match="not persisted"):
-        await lane.before("chat_turn_admit")
+        await lane.before("delete_draft")
     await asyncio.sleep(0)
     assert len(closed) == 1
 
@@ -83,7 +83,7 @@ async def test_cache_warmups_pass_and_metadata_job_writes_join_the_lane():
 
     assert {"chat_metadata_warmup", "workflow_metadata_warmup",
             "native_client_lifecycle", "set_active_chat"} <= FRAMES_THAT_MAY_PASS
-    assert not {"chat_turn_admit", "chat_turn_context_ready", "encrypted_chat_metadata"} & FRAMES_THAT_MAY_PASS
+    assert not {"encrypted_chat_metadata", "delete_draft", "store_embed"} & FRAMES_THAT_MAY_PASS
     assert "metadata_job_persist" in LANE_FRAMES
     release = asyncio.Event()
     order: list[str] = []
@@ -106,3 +106,22 @@ async def test_cache_warmups_pass_and_metadata_job_writes_join_the_lane():
     release.set()
     await asyncio.wait_for(claim, timeout=1)
     assert order == ["post_processing", "metadata_job"]
+
+
+@pytest.mark.asyncio
+# contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission
+async def test_turn_frames_pass_a_running_metadata_write():
+    release = asyncio.Event()
+    lane = BackgroundMetadataLane(_never_fails)
+
+    async def slow_write():
+        await release.wait()
+
+    lane.submit(slow_write)
+    for frame in ("chat_turn_admit", "chat_turn_context_ready", "chat_turn_context_failed", "ping"):
+        await asyncio.wait_for(lane.before(frame), timeout=0.1)
+    follow = asyncio.ensure_future(lane.before("delete_draft"))
+    await asyncio.sleep(0)
+    assert not follow.done()
+    release.set()
+    await asyncio.wait_for(follow, timeout=1)

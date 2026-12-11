@@ -240,7 +240,7 @@ assertions:
   depends_on: [examples.independent_metadata]
 - id: chats.send.immediate-admission
   type: behavior
-  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Required private context may arrive in correlated phases, missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. Team human-only messages do not start AI.
+  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Required private context may arrive in correlated phases, missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. On the server a turn's admission and context frames never wait for the previous turn's client-encrypted post-processing metadata write on the same connection; that write runs beside the turn with all its checks, and every other chat frame still waits for it. Team human-only messages do not start AI.
   depends_on: [examples.immediate_admission]
 - id: chats.titles.first-message-fallback
   type: behavior

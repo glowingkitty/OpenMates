@@ -7,11 +7,16 @@ takes most of a second. Read-only send preparation on the same socket (the
 privacy snapshot and the chat model preference) must not queue behind it.
 
 The lane runs those writes (and a recovered metadata job's write, which
-touches the same chat metadata) in the background, one after another. Only the
-frames in ``FRAMES_THAT_MAY_PASS`` are handled while a write is still running;
-every other frame first waits for the lane, so turn admission, chat metadata
-and every other chat mutation keep the exact order the client sent them in.
-A failed write closes the socket, as an inline failure did.
+touches the same chat metadata) in the background, one after another. Only the frames in
+``FRAMES_THAT_MAY_PASS`` are handled while a write is still running; every
+other frame first waits for the lane, so chat metadata and every other chat
+mutation keep the exact order the client sent them in.
+
+A turn's own frames (``TURN_FRAMES``) also pass: admission never reads the
+lane's writes, which are client ciphertext with their own ``metadata_v`` and
+``title_v`` and never touch ``messages_v``. A frame that does wait blocks the
+receive loop, so the lane only takes writes the next turn would otherwise wait
+for inline anyway. A failed write closes the socket, as an inline failure did.
 """
 
 from __future__ import annotations
@@ -39,9 +44,10 @@ FRAMES_THAT_MAY_PASS = frozenset({
     "workflow_metadata_warmup",
     "native_client_lifecycle",
     "set_active_chat",
+    "ping",
 })
-
-
+# A sent turn's admission and context frames; they never wait for a lane write.
+TURN_FRAMES = frozenset({"chat_turn_admit", "chat_turn_context_ready", "chat_turn_context_failed"})
 class BackgroundMetadataLane:
     """Serial background writes that later chat frames wait for."""
 
@@ -73,7 +79,8 @@ class BackgroundMetadataLane:
 
     async def before(self, message_type: str | None) -> None:
         """Wait for pending writes unless this frame may pass them."""
-        if self._tail is None or message_type in FRAMES_THAT_MAY_PASS or message_type in LANE_FRAMES:
+        if (self._tail is None or message_type in FRAMES_THAT_MAY_PASS
+                or message_type in TURN_FRAMES or message_type in LANE_FRAMES):
             return
         tail = self._tail
         if not tail.done():
