@@ -25,16 +25,34 @@ ordered by (last use, path), so the same state gives the same plan, and a dry ru
 
 ## Build Mac: SSD data root
 
-Xcode's heavy data (DerivedData, Archives, iOS DeviceSupport, simulator devices) can live on
-an external APFS volume. `scripts/mac_xcode_data_to_ssd.sh` (run by the owner in Terminal)
-moves them to `/Volumes/Photos and more/Xcode Data`, leaves symlinks at the old paths and
-writes the root to `~/.config/openmates/mac-data-root`. With that file the remote helpers
-put `build/physical-device`, `build/testflight-tmp` and `build/dsyms` in
-`<root>/openmates-build/` and fail at once with "The Xcode data SSD (Photos and more) is not
-mounted: plug it in, then rerun." when the volume is missing (no fallback to the internal disk).
-The cleanup follows a symlinked root only when it resolves to a real directory inside the
-data root on a mounted non-boot volume; every other symlink stays refused. The checkout rules
-apply to the relocated folders. Without the file nothing changes.
+Xcode's heavy data (DerivedData, Archives, iOS DeviceSupport, simulator devices) lives on the
+external APFS volume "Photos & More" (case-sensitive, encrypted; policy `data_volume`). The Mac
+maintenance moves it there automatically (`scripts/_apple_data_volume.py`; by hand:
+`scripts/mac_xcode_data_to_ssd.sh`): ditto copy, entry-count check, link at the old path,
+simctl device-count check for the simulator devices (else moved back), then the internal
+original is deleted. Nothing moves while Xcode, Simulator or xcodebuild runs. The first run
+finds the volume by name and records its APFS volume UUID in
+`~/.config/openmates/mac-data-root` (root path, then `volume_uuid=`); later runs and the build
+helpers find it by UUID, and links to an old mount path are re-pointed, so renaming the
+volume does not break builds. Xcode.app and the system simulator runtimes stay internal.
+With that file the remote helpers put `build/physical-device`, `build/testflight-tmp` and
+`build/dsyms` in `<root>/openmates-build/` and fail at once with "The Xcode data SSD
+("Photos & More") is not mounted or still locked" when the volume is missing (no fallback to
+the internal disk). The cleanup follows a symlinked root only when it resolves to a real
+directory inside the data root on a mounted non-boot volume; every other symlink stays
+refused. The checkout rules apply to the relocated folders.
+
+## Build Mac: rebuildable build output of every project
+
+Owner decision (11 Dec 2026): chats and the automatic maintenance delete rebuildable build
+output without asking (`build_output_rules`): `~/*-build` folders, per-run folders under
+`~/git/*/apple/build/` and `~/git/*/.local/*/apple/build/`, and their `dd` DerivedData. A
+matched folder stays when it changed in the last 60 minutes, is a release folder
+(`testflight*`), holds an archive or app package (`.xcarchive`, `.ipa`) or a Git worktree;
+for such a folder only its `dd` goes. Symlinks, the OpenMates checkout (own rules) and
+simulator devices are never matched. To clean now, queue a maintenance
+(`python3 scripts/mac_testflight_queue.py enqueue-maintenance`); the no-delete guard admits
+only that fixed helper, and everything else stays blocked as before.
 
 ## Triggers
 

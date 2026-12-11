@@ -9,6 +9,7 @@ import io
 import os
 import plistlib
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -414,7 +415,7 @@ def test_the_symbol_store_keeps_its_twelve_newest_release_runs(cleanup, tmp_path
 @pytest.fixture
 def ssd(tmp_path, monkeypatch):
     """A data root that counts as a mounted non-boot volume."""
-    root = tmp_path / 'Volumes' / 'Photos and more' / 'Xcode Data'
+    root = tmp_path / 'Volumes' / 'Photos & More' / 'Xcode Data'
     root.mkdir(parents=True)
     volume = root.parent
     monkeypatch.setattr(os.path, 'ismount', lambda p: Path(p) in (volume, Path('/')))
@@ -442,7 +443,7 @@ def test_symlink_elsewhere_is_refused_even_with_a_data_root(cleanup, home, ssd):
 
 
 def test_unmounted_data_root_is_refused(cleanup, tmp_path, monkeypatch):
-    root = tmp_path / 'Volumes' / 'Photos and more' / 'Xcode Data'
+    root = tmp_path / 'Volumes' / 'Photos & More' / 'Xcode Data'
     root.mkdir(parents=True)
     monkeypatch.setattr(os.path, 'ismount', lambda p: Path(p) == Path('/'))
     with pytest.raises(cleanup.CleanupRefused, match='not mounted'):
@@ -484,15 +485,64 @@ def test_helpers_fail_clearly_when_the_configured_ssd_is_missing(tmp_path, monke
     home = tmp_path / 'home'
     checkout = tmp_path / 'OpenMates'
     assert policy.build_output_dir(checkout, home) == checkout / 'build'
-    root = tmp_path / 'Volumes' / 'Photos and more' / 'Xcode Data'
+    root = tmp_path / 'Volumes' / 'Photos & More' / 'Xcode Data'
     config = home / '.config/openmates/mac-data-root'
     config.parent.mkdir(parents=True)
     config.write_text(str(root) + '\n')
     monkeypatch.setattr(os.path, 'ismount', lambda p: Path(p) == Path('/'))
-    with pytest.raises(policy.DataRootError, match='plug it in, then rerun'):
+    with pytest.raises(policy.DataRootError, match='plug it in and unlock it, then rerun'):
         policy.build_output_dir(checkout, home)
     root.mkdir(parents=True)
     with pytest.raises(policy.DataRootError, match='not mounted'):
         policy.build_output_dir(checkout, home)
     monkeypatch.setattr(os.path, 'ismount', lambda p: Path(p) in (root.parent, Path('/')))
     assert policy.build_output_dir(checkout, home) == (root / 'openmates-build').resolve()
+
+
+BUILD_IDS = ('home-build-output', 'project-build-output', 'project-derived-data')
+
+
+def test_build_output_of_other_projects_is_deleted_but_sources_and_releases_stay(cleanup, home, checkout):
+    git = home / 'git'
+    _file(home / 'other-ios-build/Build/app.o')
+    _file(git / 'Proj/apple/build/sim-run-1/dd/Build/x.o')
+    _file(git / 'Proj/apple/build/sim-run-1/screens/a.png')
+    _file(git / 'Proj/apple/build/review-run/src/.git')
+    _file(git / 'Proj/apple/build/review-run/src/main.swift')
+    _file(git / 'Proj/apple/build/review-run/dd/Build/y.o')
+    _file(git / 'Proj/apple/build/testflight-202612061200/export/App.ipa')
+    _file(git / 'Proj/apple/build/archived/App.xcarchive/Info.plist')
+    _file(git / 'Proj/.local/polish-sim/apple/build/run/dd/z.o')
+    _file(git / 'Proj/.local/polish-sim/src.swift')
+    _file(git / 'Proj/Sources/keep.swift')
+    later = time.time() + 10 ** 6
+    items, refused = cleanup.plan(home, checkout, now=later)
+    chosen = {str(p.relative_to(home)) for n, p, _ in items if n in BUILD_IDS}
+    assert chosen == {'other-ios-build', 'git/Proj/apple/build/sim-run-1',
+                      'git/Proj/apple/build/review-run/dd', 'git/Proj/.local/polish-sim/apple/build/run'}
+    reasons = {str(p.relative_to(home)): why for _n, p, why in refused if str(p).startswith(str(home))}
+    assert reasons['git/Proj/apple/build/review-run'] == 'holds a Git worktree'
+    assert reasons['git/Proj/apple/build/testflight-202612061200'] == 'release folder'
+    assert reasons['git/Proj/apple/build/archived'] == 'holds an archive or app package'
+
+
+def test_recent_build_output_and_the_checkout_are_kept(cleanup, home, checkout):
+    _file(home / 'git/Proj/apple/build/running/dd/x.o')
+    _file(home / 'other-build/x.o')
+    items, refused = cleanup.plan(home, checkout)
+    assert not [p for n, p, _ in items if n in BUILD_IDS]
+    assert any(why.startswith('changed in the last') for _n, _p, why in refused)
+    inside = checkout / 'apple/build/sim/dd'
+    _file(inside / 'x.o')
+    items, _refused = cleanup.plan(home, checkout, now=time.time() + 10 ** 6)
+    assert not any(p.resolve().is_relative_to(checkout.resolve()) for n, p, _ in items
+                   if n in BUILD_IDS)
+
+
+def test_symlinked_build_output_is_refused(cleanup, home, checkout, tmp_path):
+    _file(tmp_path / 'elsewhere/precious.txt')
+    (home / 'git/Proj/apple/build').mkdir(parents=True)
+    (home / 'git/Proj/apple/build/linked').symlink_to(tmp_path / 'elsewhere')
+    items, _refused = cleanup.plan(home, checkout, now=time.time() + 10 ** 6)
+    assert not any(p.name == 'linked' for _n, p, _ in items)
+    assert (tmp_path / 'elsewhere/precious.txt').exists()

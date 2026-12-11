@@ -88,6 +88,9 @@ def release_command():
     mac_policy = (Path(__file__).resolve().parents[1] / 'config' / 'disk-policy' / 'build-mac.json').read_text()
     cleanup = cleanup.replace('MAC_POLICY_JSON = None', 'MAC_POLICY_JSON = ' + repr(mac_policy), 1)
     helper = helper.replace('CLEANUP_CODE = None', 'CLEANUP_CODE = ' + repr(cleanup))
+    # Moves Xcode's heavy data to the external volume in the maintenance (owner, 11 Dec 2026).
+    volume = Path(__file__).with_name('_apple_data_volume.py').read_text()
+    helper = helper.replace('VOLUME_CODE = None', 'VOLUME_CODE = ' + repr(volume))
     helper = helper.replace('SCRIPTS = None', 'SCRIPTS = ' + repr(apple_remote.release_scripts()))
     return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
 

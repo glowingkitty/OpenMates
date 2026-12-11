@@ -111,6 +111,20 @@ PRESERVE_DSYMS = frozenset(rule['id'] for rule in [*POLICY['rules'], *POLICY['ch
                            if rule.get('preserve_dsyms'))
 DSYM_STORE = _CHECKOUT['kept-dsyms']['root'][len('<checkout>/'):]
 NEVER = tuple(path[2:] for path in POLICY['never_touch'] if path.startswith('~/'))
+# Rebuildable build output of any project (owner, 11 Dec 2026): home-relative globs, each match
+# deleted whole unless it changed recently, holds a Git worktree, a release folder or an archive.
+_BUILD = POLICY.get('build_output_rules') or {'rules': []}
+BUILD_OUTPUT_RULES = tuple((rule['id'], tuple(glob[2:] for glob in rule['globs']), rule['reason'])
+                           for rule in _BUILD['rules'])
+for _rule_id, _globs, _reason in BUILD_OUTPUT_RULES:
+    for _glob in _globs:
+        _last = _glob.rsplit('/', 1)[-1]
+        if ('..' in _glob.split('/') or _glob.startswith('/') or '**' in _glob
+                or not (_last == 'dd' or _last.endswith('-build') or _glob.split('/')[-2:-1] == ['build'])):
+            raise CleanupRefused(f'build output rule {_rule_id}: only build folders may be matched ({_glob})')
+BUILD_OUTPUT_MIN_AGE = _BUILD.get('min_age_minutes', 60) * 60
+BUILD_PROTECT_NAMES = tuple(_BUILD.get('protect_names', ()))
+BUILD_PROTECT_SUFFIXES = tuple(_BUILD.get('protect_suffixes', ()))
 # Folders in the per-user temp folder (getconf DARWIN_USER_TEMP_DIR), by name prefix and age.
 TEMP_RULES = tuple(POLICY.get('temp_rules', ()))
 for _rule in TEMP_RULES:
@@ -333,6 +347,56 @@ def _checkout_candidates(checkout: Path, build_dir=None):
     return sorted(found, key=lambda pair: str(pair[1]))
 
 
+def _build_output_protection(path: Path, cutoff: float) -> str:
+    """Why a matched build folder must stay, or '' (one walk: worktree, archive, recent change)."""
+    if path.name.lower().startswith(BUILD_PROTECT_NAMES):
+        return 'release folder'
+    newest = path.lstat().st_mtime
+    for directory, dirs, files in os.walk(path, followlinks=False):
+        for name in (*dirs, *files):
+            if name == '.git':
+                return 'holds a Git worktree'
+            if name.endswith(BUILD_PROTECT_SUFFIXES):
+                return 'holds an archive or app package'
+            try:
+                newest = max(newest, os.lstat(os.path.join(directory, name)).st_mtime)
+            except OSError:
+                continue
+    if newest > cutoff:
+        return f'changed in the last {BUILD_OUTPUT_MIN_AGE // 60} minutes'
+    return ''
+
+
+def _build_output_candidates(home: Path, checkout, now: float):
+    """(items, refused) for the build output rules; never inside the checkout, the never list or symlinks."""
+    items, refused, chosen = [], [], []
+    real_home = home.resolve()
+    real_checkout = Path(checkout).resolve() if checkout is not None else None
+    never = [(home / rel).resolve() for rel in NEVER]
+    for rule_id, globs, reason in BUILD_OUTPUT_RULES:
+        for path in sorted({p for glob in globs for p in home.glob(glob)}):
+            if path.is_symlink() or not path.is_dir():
+                continue
+            resolved = path.resolve()
+            if resolved != Path(os.path.abspath(path)) or not resolved.is_relative_to(real_home) or resolved == real_home:
+                refused.append((rule_id, path, 'symlinked or outside the home folder'))
+                continue
+            if real_checkout is not None and resolved.is_relative_to(real_checkout):
+                continue  # the checkout has its own rules
+            if any(resolved.is_relative_to(n) or n.is_relative_to(resolved) for n in never):
+                refused.append((rule_id, path, 'simulator devices are never deleted'))
+                continue
+            if any(resolved.is_relative_to(c) for c in chosen):
+                continue  # already removed with a parent folder
+            why = _build_output_protection(path, now - BUILD_OUTPUT_MIN_AGE)
+            if why:
+                refused.append((rule_id, path, why))
+                continue
+            chosen.append(resolved)
+            items.append((rule_id, path, reason))
+    return items, refused
+
+
 def plan(home=None, checkout=None, temp_dir=None, now=None, data_root=None, build_dir=None):
     """Dry run: list of (rule, path, reason). Refused entries are reported, never returned."""
     home = Path(home or Path.home())
@@ -364,6 +428,9 @@ def plan(home=None, checkout=None, temp_dir=None, now=None, data_root=None, buil
                 refused.append((name, candidate, why))
                 continue
             items.append((name, candidate, reason))
+    found, skipped = _build_output_candidates(home, checkout, time.time() if now is None else now)
+    items += found
+    refused += skipped
     if TEMP_RULES:
         temp_dir = user_temp_dir() if temp_dir is None else Path(temp_dir).resolve()
         found, skipped = _temp_candidates(temp_dir, time.time() if now is None else now, running)

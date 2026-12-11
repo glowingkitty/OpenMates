@@ -30,6 +30,7 @@ import types
 
 POLICY_CODE = None
 CLEANUP_CODE = None
+VOLUME_CODE = None
 SCRIPTS = None
 if POLICY_CODE is None:
     import _apple_repository_policy as policy
@@ -41,6 +42,11 @@ if CLEANUP_CODE is None:
 else:
     cleanup = types.ModuleType('_apple_dev_cache_cleanup')
     exec(CLEANUP_CODE, cleanup.__dict__)
+if VOLUME_CODE is None:
+    import _apple_data_volume as volume
+else:
+    volume = types.ModuleType('_apple_data_volume')
+    exec(VOLUME_CODE, volume.__dict__)
 
 MAX_REQUEST = 16 * 1024
 KEYS = {'repo', 'branch', 'commit', 'internal_only', 'whats_new_b64', 'whats_new_locale',
@@ -284,6 +290,13 @@ def clear_platform_work(tmp, before):
 def maintenance(root, target_gib):
     """Scheduled Mac maintenance: usage report, allowlisted cleanup toward the target, report."""
     before = cleanup.free_bytes()
+    spec = cleanup.POLICY.get('data_volume')
+    if spec:
+        # Move Xcode's heavy data to the external volume (owner, 11 Dec 2026); idempotent.
+        try:
+            print('data_volume=' + json.dumps(volume.relocate(spec), sort_keys=True), flush=True)
+        except (volume.VolumeError, OSError, subprocess.SubprocessError) as exc:
+            print('data_volume_failed=' + json.dumps(str(exc)), flush=True)
     usage = cleanup.usage_report(checkout=root)
     print('mac_usage_before=' + json.dumps(usage, sort_keys=True), flush=True)
     target = target_gib * 1024 ** 3

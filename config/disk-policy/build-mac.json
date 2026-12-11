@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-11.1",
+  "version": "2026-12-11.2",
   "machine": "build-mac",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
   "thresholds": {
@@ -235,5 +235,55 @@
       "reason": "Xcode export/upload staging folders that xcodebuild leaves behind; 153 of them (about 15 GB) took the Mac to 121 MB free on 5 Dec 2026."
     }
   ],
-  "note": " Simulators (devices and runtime images) are never deleted (owner, 6 Dec 2026)."
+  "note": " Simulators (devices and runtime images) are never deleted (owner, 6 Dec 2026).",
+  "build_output_decision": "Rebuildable build output is deleted without asking (owner, 11 Dec 2026): the build_output_rules below. Source code, worktrees' sources, simulators, release folders and archives, dSYMs of shipped builds, signing data, Trash, Pictures, Movies, config and credentials stay protected.",
+  "build_output_rules": {
+    "min_age_minutes": 60,
+    "protect_names": [
+      "testflight"
+    ],
+    "protect_suffixes": [
+      ".xcarchive",
+      ".ipa"
+    ],
+    "rules": [
+      {
+        "id": "home-build-output",
+        "globs": [
+          "~/*-build"
+        ],
+        "whole": true,
+        "reason": "Another project's build output folder in the home folder (name ends in -build); its next build recreates it."
+      },
+      {
+        "id": "project-build-output",
+        "globs": [
+          "~/git/*/apple/build/*",
+          "~/git/*/.local/*/apple/build/*"
+        ],
+        "whole": true,
+        "reason": "A per-run Apple build folder (simulator, review or check build) of a project under ~/git; its next run recreates it."
+      },
+      {
+        "id": "project-derived-data",
+        "globs": [
+          "~/git/*/apple/build/*/dd",
+          "~/git/*/.local/*/apple/build/*/dd"
+        ],
+        "whole": true,
+        "reason": "DerivedData (dd) of a per-run Apple build folder that is kept (it holds a worktree or release files); rebuilt on the next run."
+      }
+    ]
+  },
+  "data_volume": {
+    "name": "Photos & More",
+    "folder": "Xcode Data",
+    "relocate": [
+      "Library/Developer/Xcode/DerivedData",
+      "Library/Developer/Xcode/Archives",
+      "Library/Developer/Xcode/iOS DeviceSupport",
+      "Library/Developer/CoreSimulator/Devices"
+    ],
+    "reason": "Owner decision (11 Dec 2026): Xcode's heavy data lives on the external APFS volume (case-sensitive, encrypted), found by its volume UUID after the first run; Xcode.app and the system simulator runtimes stay internal. Moved, never deleted."
+  }
 }
