@@ -15,6 +15,8 @@ import time
 import uuid
 from typing import Any
 
+from backend.shared.python_utils import turn_timeline
+
 logger = logging.getLogger(__name__)
 
 TTL_SECONDS = 120
@@ -365,6 +367,7 @@ async def await_client_context_phase(*, cache_service: Any, request: Any, phase:
     if getattr(request, "_client_context_" + phase + "_loaded", False):
         return
     deadline = time.monotonic() + min(max(timeout, 0), WAIT_SECONDS)
+    turn_timeline.mark(f"worker_context_{phase}_wait")
     while True:
         if not await client.get(key):
             raise ClientContextUnavailable("Context binding expired")
@@ -385,6 +388,7 @@ async def await_client_context_phase(*, cache_service: Any, request: Any, phase:
             for field, value in context.items():
                 setattr(request, "custom_rule_documents" if field == "custom_memory_documents" else field, value)
             setattr(request, "_client_context_" + phase + "_loaded", True)
+            turn_timeline.mark(f"worker_context_{phase}_loaded")
             if phase == "details" and getattr(request, "_client_context_routing_loaded", False):
                 request.client_context_pending = False
                 _complete_empty_admission_context(request)

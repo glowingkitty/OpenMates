@@ -1025,7 +1025,7 @@ specifications:
     version: 2
     status: approved
     path: features/projects
-    fingerprint: 30eed32d49deef87871e0864f5e890507510783ac1c223ba1627eaec121e0e28
+    fingerprint: 9c6857bc3a9acde7de0d33caf8a6584fa3db14a810321e7feed1f878b90b799c
     required_applies_to:
     - rest_api
     - cli
@@ -14517,6 +14517,18 @@ assertions:
     specification_id: feature.projects
     type: behavior
     fingerprint: b6986c465a96a952b43c6c99de8f154bd21ad9232ee47b5fd43126763919588d
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.agentic.edit-latency-timeline:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: d70ce3f3b949230737b8a42d531749f3fe18345f8513b0e4890b28c3be702d47
     required_applies_to:
     - rest_api
     - cli

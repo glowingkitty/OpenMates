@@ -85,6 +85,7 @@ from backend.core.api.app.routes import analytics_beacon  # noqa: E402 # Import 
 from backend.core.api.app.routes import status_routes  # noqa: E402 # Import status page API v3 (grouped health + tests)
 from backend.core.api.app.routes import docs_routes  # noqa: E402 # Import docs API (public, serves doc tree + markdown for CLI)
 from backend.core.api.app.routes import debug_sync  # noqa: E402 # Import debug sync status router (JWT-authed, non-admin, for window.debug integration)
+from backend.core.api.app.routes import turn_timeline_api  # noqa: E402 # Turn latency timeline (session auth, development runtimes only)
 from backend.core.api.app.routes import sync_api  # noqa: E402 # Native/desktop optional offline sync endpoints
 from backend.core.api.app.routes import token_broker  # noqa: E402 # Active-turn connected-account token broker
 from backend.core.api.app.routes import connected_accounts  # noqa: E402 # Encrypted connected-account storage APIs
@@ -1483,6 +1484,7 @@ def create_app() -> FastAPI:
     app.include_router(daily_inspirations_api.router, include_in_schema=False)  # User daily inspirations persistence - save/load/mark-opened for authenticated users
     app.include_router(analytics_beacon.router, include_in_schema=False)  # Analytics beacon - privacy-preserving first-party aggregate analytics (no PII)
     app.include_router(debug_sync.router, include_in_schema=False)  # Debug sync status - JWT auth, no admin required, window.debug integration
+    app.include_router(turn_timeline_api.router, include_in_schema=False)  # Turn latency timeline - own turns only, 404 outside development
     app.include_router(sync_api.router, include_in_schema=False)  # Native/desktop optional offline prefetch - JWT auth, encrypted payloads only
     app.include_router(learning_mode.router, include_in_schema=False)  # Account-wide Learning Mode policy - web/CLI/Apple authenticated only
     from backend.core.api.app.routes import web_browse

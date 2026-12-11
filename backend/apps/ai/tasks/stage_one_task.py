@@ -190,6 +190,10 @@ async def route_stage_one(request_data_dict: dict, skill_config_dict: dict,
     request = AskSkillRequest.model_validate(request_data_dict)
     config = AskSkillDefaultConfig.model_validate(skill_config_dict)
     started_at = time.monotonic()
+    from backend.shared.python_utils import turn_timeline
+
+    turn_timeline.bind_request(request)
+    turn_timeline.mark("worker_routing_started")
     cache = await celery_config.get_worker_cache_service()
     secrets_manager = SecretsManager()
     encryption = EncryptionService(cache_service=cache)

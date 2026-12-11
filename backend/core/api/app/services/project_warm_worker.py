@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
+from backend.shared.python_utils import turn_timeline
 from backend.core.api.app.services.project_warm_session_directory import (
     WARM_PROJECT_IDLE_SECONDS,
     WARM_PROJECT_MAX_PER_WORKER,
@@ -139,12 +140,17 @@ class WarmProjectWorker:
         """Run one turn; its after-turn tail keeps running after the foreground is released."""
         task = asyncio.current_task()
         released = False
+        # This task runs one turn, so its timeline binding cannot leak to another.
+        turn_timeline.bind_turn(str(turn.turn_id), str(session.scope.owner_id))
+        turn_timeline.mark("warm_turn_received")
 
         def release() -> None:
             nonlocal released
             if released:
                 return
             released = True
+            turn_timeline.mark("warm_session_released", turn_id=str(turn.turn_id),
+                               user_id=str(session.scope.owner_id))
             session.busy = False
             if self._running is task:
                 self._running = None

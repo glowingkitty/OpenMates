@@ -16,6 +16,7 @@ frame) keeps its place after the frames read before it.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections import deque
 from typing import Any, Awaitable, Callable
 
@@ -39,6 +40,10 @@ class FrameReadAhead:
         self._arrived = asyncio.Event()
         self._room = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
+        # Epoch ms each queued frame came off the socket, by frame identity, so
+        # a latency timeline can separate socket wait from handler time.
+        self._received_ms: dict[int, int] = {}
+        self.last_received_ms: int | None = None
 
     def start(self) -> None:
         if self._task is None:
@@ -51,6 +56,7 @@ class FrameReadAhead:
                     self._room.clear()
                     await self._room.wait()
                 frame = await self._receive()
+                self._received_ms[id(frame)] = int(time.time() * 1000)
                 self._frames.append(frame)
                 self._arrived.set()
         except asyncio.CancelledError:
@@ -76,6 +82,7 @@ class FrameReadAhead:
                 index = self._next_index()
                 frame = self._frames[index]
                 del self._frames[index]
+                self.last_received_ms = self._received_ms.pop(id(frame), None)
                 self._room.set()
                 return frame
             if self._failure is not None:

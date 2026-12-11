@@ -2864,6 +2864,10 @@ async def _async_process_ai_skill_ask_task(
     # existing validated consumer boundary, never during preprocessing.
     voice_waiting_started_at = time.monotonic()
     logger.info(f"[Task ID: {task_id}] Async task execution started.")
+    from backend.shared.python_utils import turn_timeline
+
+    turn_timeline.bind_request(request_data)
+    turn_timeline.mark("worker_task_started")
     from backend.apps.ai.processing.stage_one_handoff import request_fingerprint, load_stage_one
     routing_fingerprint = (request_fingerprint(request_data.model_dump(mode="json"), skill_config.model_dump(mode="json"))
                            if stage_one_routing_ref else "")
@@ -3210,6 +3214,7 @@ async def _async_process_ai_skill_ask_task(
         )
         logger.info("[Task ID: %s] [PRE_MAIN] stage=durable_claim elapsed_ms=%.1f",
                     task_id, (time.monotonic() - durable_claim_started) * 1000)
+        turn_timeline.mark("worker_claimed")
         if request_data.user_task_id and not user_task_claimed:
             return {
                 "status": "stale_user_task_dispatch_ignored",
@@ -6442,6 +6447,9 @@ def process_ai_skill_ask_task(
             terminal_class=terminal_class,
         )
         turn_scope.__exit__(None, None, None)
+        # Latency marks written in the background finish before the loop closes.
+        from backend.shared.python_utils import turn_timeline
+        loop.run_until_complete(turn_timeline.flush())
         # Provider transports belong to this task's event loop. Close them while
         # that loop is alive; cleanup must never replace the task outcome.
         try:

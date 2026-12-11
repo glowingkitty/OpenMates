@@ -25,6 +25,7 @@ from pathlib import Path
 from toon_format import encode
 import yaml
 from backend.shared.app_packages.billing import is_installed_only_group
+from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.recent_work_summary_client import authoritative_context_turn_id
 from backend.shared.python_utils.calendar_action_journal import calendar_undo_payload
 from backend.shared.python_utils.voice_call_admission import paused_voice_delivery
@@ -9302,6 +9303,7 @@ async def handle_main_processing(
                 )
                 previous_project_model_end = timing.finished_at or time.monotonic()
             if warm_held is not None and warm_held.decided:
+                turn_timeline.mark("jev_verdict_known")
                 logger.info("%s [project_edit] stage=warm_safety_gate optimistic=true verdict_ms=%.1f released=%s "
                             "wellbeing=%s", log_prefix, warm_held.verdict_ms, warm_held.released,
                             warm_held.effect[1] is not None)

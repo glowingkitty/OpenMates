@@ -17,6 +17,7 @@ from typing import Dict, Any, List, Optional, AsyncIterator, Union, Callable, Aw
 from celery.exceptions import SoftTimeLimitExceeded
 from celery.states import REVOKED as TASK_STATE_REVOKED
 
+from backend.shared.python_utils import turn_timeline
 from backend.apps.ai.processing.chat_orchestration_hooks import (
     record_spawned_chat_failed,
     record_spawned_chat_finished,
@@ -4042,6 +4043,10 @@ def _create_redis_payload(
     assistant_created_at: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Create standardized Redis payload for streaming chunks."""
+    if is_final:
+        turn_timeline.mark("stream_final_chunk")
+    elif sequence <= 1:
+        turn_timeline.mark("stream_first_chunk")
     created_at = assistant_created_at if assistant_created_at is not None else _assistant_response_created_at(request_data, int(time.time()))
     assistant_message_id = _assistant_message_id(task_id, request_data)
     payload = {
@@ -9251,6 +9256,8 @@ async def _consume_main_processing_stream(
                                             # The block is complete, so it is committed (with every write check)
                                             # while its chat card is prepared; the card is never delayed by it.
                                             fence_commit = None
+                                            if complete_fence_path:
+                                                turn_timeline.mark("block_complete")
                                             if complete_fence_path and (current_code_language or "").lower() == "diff":
                                                 fence_commit = asyncio.ensure_future(apply_project_diff_fence(
                                                     request_data, path=complete_fence_path, patch=code_content,
@@ -9268,6 +9275,7 @@ async def _consume_main_processing_stream(
                                                 if fence_commit is None:
                                                     return None
                                                 committed = await fence_commit
+                                                turn_timeline.mark("block_written" if committed else "block_not_written")
                                                 if committed:
                                                     logger.info(
                                                         f"{log_prefix} [PROJECT_FENCE] Saved complete code block as Project "

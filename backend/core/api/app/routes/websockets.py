@@ -32,6 +32,7 @@ from backend.core.api.app.services.personal_privacy_snapshot import (
     privacy_v2_request, read_personal_privacy_snapshot,
 )
 from backend.core.api.app.services.notification_event_service import NotificationEventService
+from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.independent_chat_reply import (
     PARALLEL_CHAT_TURNS_CAPABILITY, supports_parallel_chat_turns,
 )
@@ -3479,6 +3480,20 @@ def _turn_hash(payload: object) -> str:
     return hashlib.sha256(str(turn_id).encode()).hexdigest()[:16]
 
 
+def _turn_timeline_frame(message_type: object, payload: object) -> tuple[str, str] | None:
+    """(turn id, mark stem) for the frames that make up one sent turn, else None."""
+    if not turn_timeline.enabled() or not isinstance(payload, dict):
+        return None
+    turn_id = payload.get("turn_id")
+    if not isinstance(turn_id, str):
+        return None
+    if message_type == "chat_turn_admit":
+        return turn_id, "admit"
+    if message_type == "chat_turn_context_ready" and payload.get("phase") in {"routing", "details"}:
+        return turn_id, f"context_{payload['phase']}"
+    return None
+
+
 @router.websocket("")
 async def websocket_endpoint(
     websocket: WebSocket,
@@ -3853,6 +3868,13 @@ async def websocket_endpoint(
             message_type = data.get("type")
             payload = data.get("payload", {})
             previous_frame = (message_type if isinstance(message_type, str) else None, frame_received_at)
+            timeline_frame = _turn_timeline_frame(message_type, payload)
+            if timeline_frame is not None:
+                # Socket arrival vs. handler start shows head-of-line wait per turn frame.
+                turn_timeline.mark(f"api_{timeline_frame[1]}_socket", frame_reader.last_received_ms,
+                                   turn_id=timeline_frame[0], user_id=user_id)
+                turn_timeline.mark(f"api_{timeline_frame[1]}_handler_start",
+                                   turn_id=timeline_frame[0], user_id=user_id)
             await metadata_lane.before(message_type)
             if message_type == "update_post_processing_metadata":
                 # Off the receive loop so this socket's next send preparation
@@ -4043,6 +4065,7 @@ async def websocket_endpoint(
                 )
                 logger.info("Chat turn frame stage=admit_handler_done ms=%.1f turn_hash=%s",
                             (time.perf_counter() - frame_received_at) * 1000, _turn_hash(payload))
+                turn_timeline.mark("api_admit_handler_done", turn_id=payload.get("turn_id"), user_id=user_id)
 
             elif message_type == "chat_turn_context_ready":
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_ready
@@ -4055,6 +4078,9 @@ async def websocket_endpoint(
                 )
                 logger.info("Chat turn frame stage=context_handler_done ms=%.1f turn_hash=%s",
                             (time.perf_counter() - frame_received_at) * 1000, _turn_hash(payload))
+                if timeline_frame is not None:
+                    turn_timeline.mark(f"api_{timeline_frame[1]}_handler_done",
+                                       turn_id=timeline_frame[0], user_id=user_id)
 
             elif message_type == "chat_turn_context_failed":
                 from .handlers.websocket_handlers.client_context_ready_handler import handle_client_context_failed

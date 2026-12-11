@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.shared.python_utils import turn_timeline
 from backend.apps.ai.processing.project_file_tools import build_project_file_tools, declines_project_file_work
 
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project, turn_consent_reads
@@ -107,6 +108,8 @@ class ProjectModelTiming:
     ) -> AsyncIterator[Any]:
         iterator = stream.__aiter__()
         self.started_at = time.monotonic()
+        # The turn timeline keeps the first model call of a turn (first mark wins).
+        turn_timeline.mark("model_request")
         try:
             while True:
                 started = time.monotonic()
@@ -118,9 +121,11 @@ class ProjectModelTiming:
                     self.waiting_seconds += time.monotonic() - started
                 if self.first_output_seconds is None and is_output(item):
                     self.first_output_seconds = self.waiting_seconds
+                    turn_timeline.mark("model_first_output")
                 yield item
         finally:
             self.finished_at = time.monotonic()
+            turn_timeline.mark("model_complete")
 
 
 @dataclass(frozen=True, slots=True)

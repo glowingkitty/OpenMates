@@ -919,6 +919,18 @@ assertions:
     of text under the card, that it was not applied.
   depends_on:
   - examples.project_agentic_coding
+- id: projects.agentic.edit-latency-timeline
+  type: behavior
+  must: In development runtimes (the dev server and the isolated CI stack) every chat turn keeps one latency timeline
+    under its turn id, so a benchmark can say where the time of a Project edit goes. The API records when each turn
+    frame came off the socket, when its handler started and finished, admission and dispatch; the worker records its
+    claim, the context waits, the model request, first output and completion, the complete edit block and its write,
+    the first and final streamed chunk and the warm session's release. Marks are stage names with wall-clock
+    milliseconds, never content; only the first value of a mark is kept and the timeline expires after 15 minutes.
+    The signed-in owner reads their own turn's marks at GET /v1/debug/turn-timeline/{turn_id}; another user's turn,
+    an unknown turn and every request outside development answer 404. Recording never delays the turn.
+  depends_on:
+  - examples.project_agentic_coding
 - id: projects.agentic.folder-card
   type: behavior
   must: When one reply in a Project chat writes more than 5 files, the reply shows them as the Projects workspace folder

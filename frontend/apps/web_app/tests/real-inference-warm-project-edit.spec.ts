@@ -15,6 +15,15 @@ export {};
  * each warm edit appears as a pending change before the saved file settles and that the
  * open editor receives every edit. Timings are logged, not gated: CI hosts vary.
  *
+ * Joined timeline (docs/proposals/project-edit-latency.md, step 0): per warm turn the spec
+ * also reads the server's marks for that turn id (API frame arrival and handling, dispatch,
+ * worker claim, context waits, model request and first output, block written, final chunk,
+ * session release) from the dev-only turn timeline route and prints one `[turn-timeline]`
+ * line with browser and server marks on the click clock (same host, epoch ms), sorted, with
+ * the gap to the previous mark. Two further turns are measured: a natural sentence that the
+ * named-edit grammar does not match ("Make the heading bold") and a quick follow-up sent as
+ * soon as the previous reply stopped streaming.
+ *
  * Run: ci_coordinator.py submit --mode e2e --spec real-inference-warm-project-edit.spec.ts
  */
 
@@ -37,6 +46,8 @@ type Sample = {
 	admission?: number;
 	commitSent?: number;
 	revisionVisible?: number;
+	firstStreamFrame?: number;
+	finalStreamFrame?: number;
 	turn?: string;
 	confirmedFocus?: boolean;
 	offeredInventoryRevision?: string;
@@ -48,7 +59,16 @@ type Sample = {
 type Phase = { phase: string; afterClickMs: number };
 
 const HAIKU = /@ai-model:claude-haiku-5-5(?::anthropic)?(?=\s|$)/;
-const WARM_TITLES = ['Evening menu', 'Weekly recipes', 'Meal plan', 'Sunday dinner'];
+type WarmTurn = { text: string; title?: string; quick?: boolean; natural?: boolean };
+const WARM_TURNS: WarmTurn[] = [
+	...['Evening menu', 'Weekly recipes', 'Meal plan', 'Sunday dinner'].map(title =>
+		({ text: `Change the heading in index.html to "${title}".`, title })),
+	// Not matched by the named-edit grammar: the ordinary focused route today.
+	{ text: 'Make the heading bold.', natural: true },
+	// Sent as soon as the previous reply stopped streaming, without typing delay.
+	{ text: 'Change the heading in index.html to "Family dinner".', title: 'Family dinner', quick: true },
+];
+const SERVER_FINAL_MARKS = ['warm_session_released', 'stream_final_chunk'];
 // The request is typed like a person types it, then sent after a short pause, so the
 // privacy scan the composer runs while typing (projects.agentic.warm-edit-pipeline) has
 // the time it gets in real use. About 22 characters per second is fast typing.
@@ -56,18 +76,20 @@ const TYPING_DELAY_MS = 45;
 const PAUSE_BEFORE_SEND_MS = 500;
 const CHAT_CODE_CARD = '[data-testid="embed-preview"][data-app-id="code"]';
 
-async function sendHaiku(page: Page, text: string): Promise<number> {
+async function sendHaiku(page: Page, text: string, quick = false): Promise<number> {
 	await focusMessageEditor(page.getByTestId('message-editor'));
 	await page.keyboard.press('End');
 	await page.keyboard.insertText(' @Haiku');
 	const dropdown = page.getByTestId('mention-dropdown');
 	await dropdown.getByTestId('mention-result-name').filter({ hasText: 'Claude Haiku 5.5' }).first().click();
 	await expect(dropdown).not.toBeVisible();
-	await page.keyboard.type(` ${text}`, { delay: TYPING_DELAY_MS });
+	// A quick follow-up is pasted and sent at once; it measures the session being free again.
+	if (quick) await page.keyboard.insertText(` ${text}`);
+	else await page.keyboard.type(` ${text}`, { delay: TYPING_DELAY_MS });
 	const button = page.getByTestId('message-field').getByTestId('composer-send-button');
 	await expect(button).toBeEnabled();
 	// playwright-determinism: allow (a person pauses before Send; the typing-time privacy scan is measured under that real pause)
-	await page.waitForTimeout(PAUSE_BEFORE_SEND_MS);
+	if (!quick) await page.waitForTimeout(PAUSE_BEFORE_SEND_MS); // playwright-determinism: allow real pause before Send
 	await watchReplyCard(page, text.match(/"([^"]+)"/)?.[1] ?? null);
 	const click = Date.now();
 	await button.click();
@@ -115,9 +137,44 @@ async function prepPhases(page: Page): Promise<Phase[]> {
 	});
 }
 
-// contract-test: supporting surface=gui.web assertions=projects.sandbox.write-back,projects.files.hosted-ciphertext-commit,live-collab.code.hosted-project-files,projects.agentic.warm-edit-pipeline
+/** Server marks for one turn (epoch ms), read from the dev-only turn timeline route. */
+async function serverMarks(page: Page, apiUrl: string, turn: string): Promise<Record<string, number>> {
+	let marks: Record<string, number> = {};
+	const deadline = Date.now() + 15_000;
+	while (Date.now() < deadline) {
+		const response = await page.request.get(`${apiUrl}/v1/debug/turn-timeline/${encodeURIComponent(turn)}`);
+		if (response.ok()) {
+			marks = (await response.json()).marks ?? {};
+			if (SERVER_FINAL_MARKS.some(name => name in marks)) return marks;
+		} else if (response.status() !== 404) {
+			throw new Error(`turn timeline read failed with HTTP ${response.status()}`);
+		}
+		await page.waitForTimeout(500); // playwright-determinism: allow poll interval of the server timeline read, not a UI wait
+	}
+	return marks;
+}
+
+type TimelineEntry = { mark: string; source: 'browser' | 'server'; afterClickMs: number; gapMs: number };
+
+/** Browser and server marks on the click clock, sorted, each with the gap to the one before it. */
+function joinTimeline(click: number, browser: Record<string, number | null | undefined>,
+	server: Record<string, number>): TimelineEntry[] {
+	const entries = [
+		...Object.entries(browser).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+			.map(([mark, at]) => ({ mark, source: 'browser' as const, at })),
+		...Object.entries(server).map(([mark, at]) => ({ mark, source: 'server' as const, at })),
+	].sort((a, b) => a.at - b.at);
+	let previous = click;
+	return entries.map(({ mark, source, at }) => {
+		const entry = { mark, source, afterClickMs: at - click, gapMs: at - previous };
+		previous = at;
+		return entry;
+	});
+}
+
+// contract-test: supporting surface=gui.web assertions=projects.sandbox.write-back,projects.files.hosted-ciphertext-commit,live-collab.code.hosted-project-files,projects.agentic.warm-edit-pipeline,projects.agentic.edit-latency-timeline
 test('times warm Haiku edits of an open Project file through the encrypted saved revision', async ({ page }: { page: Page }) => {
-	// Stack setup plus one cold and four warm turns must fit the CI job cap.
+	// Stack setup plus one cold and six warm turns must fit the CI job cap.
 	test.setTimeout(900_000);
 	requireRealInference('Warm Project edit timing', process.env.PLAYWRIGHT_TEST_BASE_URL);
 	const account = getTestAccount();
@@ -183,6 +240,10 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 			if (!sample || typeof payload !== 'string') return;
 			let frame;
 			try { frame = JSON.parse(payload); } catch { return; }
+			if (frame.type === 'ai_message_update' && sample.wire && (!chatId || frame.payload?.chat_id === chatId)) {
+				sample.firstStreamFrame ??= Date.now();
+				if (frame.payload?.is_final_chunk === true) sample.finalStreamFrame ??= Date.now();
+			}
 			if (frame.type === 'chat_turn_preflight_ack' && frame.payload?.turn_id === sample.turn) {
 				sample.admission = Date.now();
 				const focus = frame.payload.project_focus;
@@ -293,13 +354,19 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		await page.bringToFront();
 
 		let confirmedInventories = 0;
-		for (const [offset, title] of WARM_TITLES.entries()) {
+		let timelinesWithModel = 0;
+		for (const [offset, turn] of WARM_TURNS.entries()) {
 			const index = offset + 1;
+			const title = turn.title;
 			const editor = viewer.getByTestId('code-editor-textarea');
+			const before = await editor.textContent();
 			sample = { click: 0, contextSent: {}, contextAcknowledged: {} };
-			const shown = editor.filter({ hasText: title }).waitFor({ state: 'visible', timeout: 60_000 })
+			// A natural sentence names no new text: any change of the open file counts as shown.
+			const shown = (title
+				? editor.filter({ hasText: title }).waitFor({ state: 'visible', timeout: 60_000 })
+				: expect.poll(() => editor.textContent(), { timeout: 60_000 }).not.toBe(before))
 				.then(() => Date.now(), () => null);
-			sample.click = await sendHaiku(page, `Change the heading in index.html to "${title}".`);
+			sample.click = await sendHaiku(page, turn.text, turn.quick);
 			await expect.poll(() => sample?.revisionVisible, { timeout: 90_000,
 				message: `warm edit ${index} saves an encrypted Project revision` }).toBeTruthy()
 				.catch(async error => { await logStall(index); throw error; });
@@ -314,13 +381,15 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 			const fileShown = await shown;
 			const previewAt = await filePage.evaluate(({ target, click }) =>
 				(window as Window & { __projectPreviewObservations?: Array<{ text: string; at: number }> })
-					.__projectPreviewObservations?.find(entry => entry.at >= click && entry.text.includes(target))?.at ?? null,
-			{ target: title, click: sample.click });
+					.__projectPreviewObservations?.find(entry => entry.at >= click && (target === null || entry.text.includes(target)))
+					?.at ?? null,
+			{ target: title ?? null, click: sample.click });
 			const at = (value?: number | null) => (value ? value - sample!.click : null);
 			const card = await replyCardTimes(page);
 			console.log('[warm-project-edit]', JSON.stringify({
 				clickToFirstCardMs: at(card.cardAt), clickToFirstVisibleTitleMs: at(card.titleAt),
-				index, confirmedFocus: sample.confirmedFocus ?? false, confirmedInventory,
+				index, natural: turn.natural ?? false, quick: turn.quick ?? false,
+				confirmedFocus: sample.confirmedFocus ?? false, confirmedInventory,
 				inventoryVerifyRequests: sample.inventoryVerifyRequests ?? 0,
 				clickToWireMs: at(sample.wire), clickToAdmissionMs: at(sample.admission),
 				clickToRoutingContextMs: at(sample.contextSent.routing), clickToDetailsContextMs: at(sample.contextSent.details),
@@ -329,13 +398,34 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 				clickToDurableRevisionEventMs: at(sample.revisionVisible), prepPhases: phases,
 			}));
 			expect(fileShown, 'the already-open Project file receives the assistant edit').not.toBeNull();
-			expect(previewAt, 'a pending authorized edit appears in the open editor').not.toBeNull();
-			expect(previewAt!, 'the pending change appears before the saved editor contents').toBeLessThan(fileShown!);
+			if (title) {
+				expect(previewAt, 'a pending authorized edit appears in the open editor').not.toBeNull();
+				expect(previewAt!, 'the pending change appears before the saved editor contents').toBeLessThan(fileShown!);
+			}
 			await expect(filePage.getByTestId('project-edit-preview')).toHaveCount(0);
 			await waitForAssistantMessage(page, { timeout: 60_000 });
-			await expect(page.getByTestId('message-assistant').last())
-				.toContainText(new RegExp(`Updated index[.]html[.]|${title}`, 'i'), { timeout: 60_000 });
+			const reply = page.getByTestId('message-assistant').last();
+			if (title) await expect(reply).toContainText(new RegExp(`Updated index[.]html[.]|${title}`, 'i'), { timeout: 60_000 });
+			await expect(reply).toHaveAttribute('data-streaming', 'false', { timeout: 60_000 });
+
+			// Step 0 of the latency plan: browser and server marks of this turn on one clock.
+			const server = sample.turn ? await serverMarks(page, apiUrl, sample.turn) : {};
+			if ('model_request' in server) timelinesWithModel += 1;
+			console.log('[turn-timeline]', JSON.stringify({
+				index, turn: sample.turn, natural: turn.natural ?? false, quick: turn.quick ?? false,
+				timeline: joinTimeline(sample.click, {
+					browser_wire: sample.wire, browser_admission_ack: sample.admission,
+					browser_context_routing_sent: sample.contextSent.routing,
+					browser_context_details_sent: sample.contextSent.details,
+					browser_context_details_ack: sample.contextAcknowledged.details,
+					browser_first_stream_frame: sample.firstStreamFrame, browser_card: card.cardAt,
+					browser_card_title: card.titleAt, browser_editor_preview: previewAt,
+					browser_commit_sent: sample.commitSent, browser_revision_committed: sample.revisionVisible,
+					browser_editor_saved: fileShown, browser_final_stream_frame: sample.finalStreamFrame,
+				}, server),
+			}));
 		}
+		expect(timelinesWithModel, 'the server turn timeline joins model marks to warm turns').toBeGreaterThan(0);
 		await viewer.screenshot({ path: test.info().outputPath('final-live-project-editor.png') });
 		expect(confirmedInventories, 'at least one warm save consumes the exact acknowledgement inventory').toBeGreaterThan(0);
 	} finally {

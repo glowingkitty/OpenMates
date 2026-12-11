@@ -19,6 +19,7 @@ from uuid import UUID
 import httpx
 from fastapi import HTTPException
 
+from backend.shared.python_utils import turn_timeline
 from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import (
     handle_chat_turn_preflight,
 )
@@ -311,6 +312,7 @@ async def handle_chat_turn_admit(
                 hashlib.sha256(str(payload.get("turn_id")).encode()).hexdigest()[:16])
     if not acknowledgement or not acknowledgement.get("preflight_id"):
         return
+    turn_timeline.mark("api_admitted", turn_id=payload["turn_id"], user_id=user_id)
 
     content = message.get("content")
     if (explicit_project is None and request.get("client_context_pending") is True

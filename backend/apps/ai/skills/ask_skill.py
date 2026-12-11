@@ -618,6 +618,10 @@ class AskSkill(BaseSkill):
             )
             use_routing_lane = eligible_for_routing_lane(request_data_dict)
             dispatch = process_ai_stage_one_task if use_routing_lane else process_ai_skill_ask_task
+            from backend.shared.python_utils import turn_timeline
+
+            timeline_turn = {"turn_id": turn_timeline.request_turn_id(request), "user_id": request.user_id}
+            turn_timeline.mark("api_dispatch_start", **timeline_turn)
             dispatch_kwargs = {"request_data_dict": request_data_dict,
                                "skill_config_dict": skill_config_dict}
             queue = "app_ai_routing" if use_routing_lane else "app_ai"
@@ -629,6 +633,8 @@ class AskSkill(BaseSkill):
                 )
 
                 direct = await try_warm_project_dispatch(request, dispatch_task_id, dispatch_kwargs)
+                turn_timeline.mark({True: "api_warm_claimed", False: "api_warm_declined"}.get(direct, "api_warm_ineligible"),
+                                   **timeline_turn)
                 if direct is True:
                     logger.info("[project_warm_session] direct durable claim task=%s", dispatch_task_id)
                     return AskSkillResponse(task_id=dispatch_task_id)
@@ -639,6 +645,7 @@ class AskSkill(BaseSkill):
                 task_id=f"{dispatch_task_id}:routing" if use_routing_lane else dispatch_task_id,
                 headers=headers,
             )
+            turn_timeline.mark("api_queued_routing" if use_routing_lane else "api_queued_main", **timeline_turn)
             # All client, cancellation, billing and durable identities remain main's ID.
             task_id = dispatch_task_id
             logger.info(f"Celery task 'apps.ai.tasks.skill_ask' dispatched by AskSkill with ID: {task_id} for message_id: {request.message_id} to queue 'app_ai'.")

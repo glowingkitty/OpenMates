@@ -16,6 +16,7 @@ from uuid import UUID
 
 from redis.exceptions import RedisError
 
+from backend.shared.python_utils import turn_timeline
 from backend.apps.ai.processing.project_edit_prefetch import (
     WARM_EDIT_ROUTING_FIELDS,
     warm_project_edit_path,
@@ -232,6 +233,7 @@ async def open_verified_project_turn(
         for result in results:
             if isinstance(result, BaseException):
                 raise result
+        turn_timeline.mark("warm_open_verified")
         logger.info("[project_edit] stage=warm_open_verify elapsed_ms=%.1f load_ms=%.1f cached=%s checks=%s",
                     (time.monotonic() - started) * 1000, loaded_ms, cached,
                     ",".join(f"{name}:{ms:.0f}" for name, ms in sorted(check_ms.items())))
