@@ -1033,7 +1033,7 @@ specifications:
     version: 2
     status: approved
     path: features/projects
-    fingerprint: c9917c151b53622cfb56071d0b7add7efb235ddf87f780345a11ae67e8a82210
+    fingerprint: 9e5a9d2d03b5c34b79ef5fed8a42f6b4c792e3b47761c2178c53687921790153
     required_applies_to:
     - rest_api
     - cli
@@ -14604,7 +14604,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: c54106582f521fb8aa215ae5700f1eeed1cbe4e0d3a7ef9236e683a812edc084
+    fingerprint: a917e1e550524bafb15e809894ab2cd92fe716ad01b42fe9660a218075d9d43b
     required_applies_to:
     - rest_api
     - cli

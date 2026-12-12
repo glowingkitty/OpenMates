@@ -20,7 +20,7 @@ from fastapi import HTTPException
 # Import-only substitutes belong to this route fixture. Later collected suites
 # must see their original modules, including the full S3/auth service exports.
 _IMPORT_STUB_NAMES = (
-    "redis", "redis.asyncio",
+    "redis", "redis.asyncio", "redis.exceptions",
     "backend.core.api.app.routes.auth_routes.auth_dependencies",
     "backend.core.api.app.services.s3.service",
     "backend.core.api.app.services.s3.config",
@@ -31,12 +31,16 @@ _import_modules_before = {name: sys.modules.get(name, _ABSENT_MODULE) for name i
 
 redis_stub = types.ModuleType("redis")
 redis_asyncio_stub = types.ModuleType("redis.asyncio")
-redis_exceptions_stub = types.SimpleNamespace(RedisError=Exception, ConnectionError=Exception)
+redis_exceptions_stub = types.ModuleType("redis.exceptions")
+redis_exceptions_stub.RedisError = Exception
+redis_exceptions_stub.ConnectionError = Exception
 redis_asyncio_stub.Redis = object
 redis_stub.asyncio = redis_asyncio_stub
 redis_stub.exceptions = redis_exceptions_stub
 sys.modules.setdefault("redis", redis_stub)
 sys.modules.setdefault("redis.asyncio", redis_asyncio_stub)
+# The Project warm-rights epochs import ``redis.exceptions`` directly.
+sys.modules.setdefault("redis.exceptions", redis_exceptions_stub)
 
 auth_deps_stub = types.ModuleType("backend.core.api.app.routes.auth_routes.auth_dependencies")
 auth_deps_stub.get_current_user = lambda: None
@@ -813,6 +817,32 @@ async def test_project_ciphertext_read_returns_fresh_head_project_wrapper_and_hi
 async def test_project_ciphertext_read_requires_current_item_membership():
     directus = FakeDirectusService()
     directus.project_item_exists = False
+
+    with pytest.raises(HTTPException) as exc_info:
+        await get_encrypted_project_embed(
+            embed_id="embed-1",
+            request=SimpleNamespace(),
+            project_id="project-1",
+            team_id=None,
+            current_user=SimpleNamespace(id=OWNER_ID),
+            directus_service=directus,
+        )
+
+    assert exc_info.value.status_code == 404
+
+
+# contract-test: supporting surface=rest_api assertions=projects.files.hosted-ciphertext-commit,projects.access.explicit-context
+@pytest.mark.asyncio
+async def test_project_ciphertext_read_refusal_wins_over_a_failed_head_read():
+    # The head rows are read beside the access check; a refused check is still
+    # the answer even when another read failed first.
+    directus = FakeDirectusService()
+    directus.project_item_exists = False
+
+    async def failing_head(_embed_id):
+        raise RuntimeError("head read failed")
+
+    directus.embed.get_embed_by_id = failing_head
 
     with pytest.raises(HTTPException) as exc_info:
         await get_encrypted_project_embed(

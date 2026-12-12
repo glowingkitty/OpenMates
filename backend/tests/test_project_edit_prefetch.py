@@ -383,3 +383,72 @@ async def test_remembered_embed_id_only_starts_the_head_load_early(monkeypatch, 
     # A stale id loads a head that is never used; the read's own id is loaded and checked.
     assert sorted(loaded) == (["file"] if remembered == "file" else ["file", "stale"])
     assert prefetch._REMEMBERED_EMBED_IDS[key] == "file"
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.anyio
+@pytest.mark.parametrize("epoch_now", ["same", "bumped", "unknown"])
+async def test_recheck_uses_unchanged_rights_epochs_for_the_scope_reads_only(monkeypatch, epoch_now):
+    from backend.apps.ai.processing import project_edit_prefetch as prefetch
+    from backend.core.api.app.routes import embeds_api
+
+    focus = {"project_id": "project", "focus_id": "focus", "activation_id": "activation",
+             "instruction_revision": "settings-revision", "team_id": None}
+    text = 'Change the heading in index.html to "Meal plan".'
+    request = SimpleNamespace(
+        user_id="owner", chat_id="chat", message_id="turn", chat_has_title=True,
+        current_user_content=text, active_project_focus=focus,
+        recovery_task_id="task", recovery_preflight_id="turn", client_capabilities=["project_file_jobs"],
+        admission_context={"active_project_id": "project", "active_project_activation_id": "activation"},
+        _client_context_routing_loaded=True, project_focus_candidates=[],
+    )
+    request.model_dump = lambda *, include: {key: value for key, value in vars(request).items() if key in include}
+    live = AsyncMock(return_value=focus)
+    monkeypatch.setattr(prefetch, "ProjectWriteAuthorizationService",
+                        lambda *_args: SimpleNamespace(get_active_focus=live))
+    monkeypatch.setattr(prefetch, "sandbox_applies_to_project", AsyncMock(return_value=True))
+    items = AsyncMock(return_value=[{"id": "link"}])
+    project_api = SimpleNamespace(list_sources=AsyncMock(return_value=[]), list_items=items)
+    head = AsyncMock(return_value={"embed": {"embed_id": "file", "version_number": 2,
+                                             "encrypted_content": "ciphertext"}})
+    monkeypatch.setattr(embeds_api, "build_project_embed_head", head)
+    epochs = [("1", "1")]
+
+    async def read_epoch(_cache, _user, _project):
+        return epochs[-1]
+
+    monkeypatch.setattr("backend.core.api.app.services.project_warm_rights_epoch.read_rights_epoch", read_epoch)
+    monkeypatch.setattr("backend.core.api.app.services.project_source_rows_memo.read_rights_epoch", read_epoch)
+
+    class Cache:
+        @property
+        def client(self):
+            raise AssertionError("epochs are read through read_rights_epoch")
+
+    response = {"result": {"path": "index.html", "content": "old", "embed_id": "file",
+                          "expected_base": "e" * 64, "truncated": False, "revision": 2}}
+    call = AsyncMock(side_effect=[{"scoped": True, "embed_ids": [], "search_policy_ids": []}, response])
+    service = SimpleNamespace(cache=Cache(), directus=SimpleNamespace(project=project_api),
+                              warm_only_client=AsyncMock(return_value=SimpleNamespace(call=call)))
+    attach = asyncio.get_running_loop().create_future()
+    attach.set_result(object())
+
+    staged = await prefetch.prepare_warm_named_read(request, focus, "index.html", attach, service)
+    assert staged is not None and staged.rights_epoch == ("1", "1")
+    scope_reads = live.await_count
+    if epoch_now == "bumped":
+        epochs.append(("2", "1"))
+    elif epoch_now == "unknown":
+        epochs.append(None)
+    items_before, heads_before = items.await_count, head.await_count
+
+    read = await prefetch._current_warm_read(staged, request, focus, "index.html", service)
+    assert read is staged.read
+    # Items and heads are always read again; only the scope reads may be skipped.
+    assert items.await_count == items_before + 1 and head.await_count == heads_before + 1
+    assert live.await_count == (scope_reads if epoch_now == "same" else scope_reads + 1)
+
+    # A changed right found by the full check is never reused.
+    if epoch_now == "bumped":
+        live.return_value = {**focus, "activation_id": "different"}
+        assert await prefetch._current_warm_read(staged, request, focus, "index.html", service) is None

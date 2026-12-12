@@ -145,6 +145,8 @@ class WarmNamedProjectRead:
     manifest_stamp: str
     head_ids: tuple[str, ...]
     head_stamp: str
+    # Rights epochs read before the scope check passed; None means unknown.
+    rights_epoch: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,6 +215,16 @@ async def _warm_read_has_live_scope(request: Any, focus: dict, service: ProjectS
     )
 
 
+async def _warm_rights_epoch(request: Any, service: ProjectSandboxService, project_id: str):
+    """The owner's and Project's rights epochs, or None when unknown (full re-check)."""
+    cache = getattr(service, "cache", None)
+    if cache is None or not hasattr(type(cache), "client"):
+        return None
+    from backend.core.api.app.services.project_warm_rights_epoch import read_rights_epoch
+
+    return await read_rights_epoch(cache, str(request.user_id), str(project_id))
+
+
 async def _warm_read_heads(request: Any, service: ProjectSandboxService, project_id: str, ids: tuple[str, ...]):
     from backend.core.api.app.routes.embeds_api import build_project_embed_head
 
@@ -267,6 +279,8 @@ async def prepare_warm_named_read(
             # matched to the read's own embed id and revision below.
             early_heads = asyncio.ensure_future(_warm_read_heads(request, service, project_id, (remembered,)))
             early_heads.add_done_callback(lambda done: done.cancelled() or done.exception())
+        # Read before the scope check, so a right changed during it shows as a new epoch.
+        rights_epoch = await _warm_rights_epoch(request, service, project_id)
         # The scope check, the item rows and the VM attach are independent reads;
         # nothing reaches the VM until the scope check has passed.
         live, items, attach = await asyncio.gather(
@@ -328,7 +342,8 @@ async def prepare_warm_named_read(
             return None
         step("heads_matched")
         _remember_embed_id(memory_key, embed_id)
-        return WarmNamedProjectRead(binding, attach, read, _sealed_snapshot_stamp(items), ids, _sealed_snapshot_stamp(heads))
+        return WarmNamedProjectRead(binding, attach, read, _sealed_snapshot_stamp(items), ids,
+                                    _sealed_snapshot_stamp(heads), rights_epoch)
     except (HTTPException, ProjectSandboxError, TimeoutError):
         return None
     finally:
@@ -342,23 +357,65 @@ async def _current_warm_read(
 ) -> NamedProjectRead | None:
     if staged.binding != _warm_binding(focus) or closed_warm_target_path(request, focus) != path or staged.read.path != path:
         return None
+    stage = "scope"
+    started = time.monotonic()
+    took: dict[str, int] = {}
+
+    async def timed(name: str, read: Awaitable[Any]) -> Any:
+        try:
+            return await read
+        finally:
+            took[name] = round((time.monotonic() - started) * 1000)
+
     try:
         project_id = focus["project_id"]
         async with asyncio.timeout(.75):
+            # Unchanged rights epochs stand for the scope reads (focus, consent,
+            # sources): every write that changes one bumps them. Unknown or
+            # changed epochs repeat the full scope check.
+            epoch = await timed("epoch", _warm_rights_epoch(request, service, project_id))
+            scope_by_epoch = staged.rights_epoch is not None and epoch == staged.rights_epoch
+            took["by_epoch"] = int(scope_by_epoch)
             valid, items, heads = await asyncio.gather(
-                _warm_read_has_live_scope(request, focus, service),
-                service.directus.project.list_items(project_id, request.user_id, team_id=None),
-                _warm_read_heads(request, service, project_id, staged.head_ids),
+                _true() if scope_by_epoch else timed("scope", _warm_read_has_live_scope(request, focus, service)),
+                timed("items", service.directus.project.list_items(project_id, request.user_id, team_id=None)),
+                timed("heads", _warm_read_heads(request, service, project_id, staged.head_ids)),
             )
-            if (not valid or _sealed_snapshot_stamp(items) != staged.manifest_stamp
+            if not valid:
+                return _recheck_miss(request, "scope", took)
+            if (_sealed_snapshot_stamp(items) != staged.manifest_stamp
                     or _sealed_snapshot_stamp(heads) != staged.head_stamp):
-                return None
-            client = await service.warm_only_client(
+                return _recheck_miss(request, "changed", took)
+            stage = "client"
+            client = await timed("client", service.warm_only_client(
                 user_id=request.user_id, chat_id=request.chat_id, project_id=project_id, prepared=staged.attach,
-            )
-        return staged.read if client is not None else None
-    except (HTTPException, ProjectSandboxError, TimeoutError):
-        return None
+            ))
+        if client is None:
+            return _recheck_miss(request, "client", took)
+        _log_recheck(request, "warm_read_recheck_ok", "reused", took)
+        return staged.read
+    except TimeoutError:
+        return _recheck_miss(request, f"timeout_{stage}", took)
+    except (HTTPException, ProjectSandboxError):
+        return _recheck_miss(request, "error", took)
+
+
+async def _true() -> bool:
+    return True
+
+
+def _recheck_miss(request: Any, reason: str, took: dict[str, int]) -> None:
+    # Why a staged warm read was not reused (the turn reads again).
+    _log_recheck(request, "warm_read_recheck_miss", reason, took)
+    return None
+
+
+def _log_recheck(request: Any, stage: str, reason: str, took: dict[str, int]) -> None:
+    # Content-free: the turn id, a fixed reason and each read's finish time in
+    # whole ms from the start of the re-check.
+    timings = " ".join(f"{name}_ms={int(value)}" for name, value in took.items())
+    logger.info("[project_edit] trace=%s stage=%s reason=%s %s",
+                getattr(request, "message_id", None), stage, reason, timings)
 
 
 @dataclass(frozen=True, slots=True)

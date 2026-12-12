@@ -908,7 +908,9 @@ assertions:
     Any change to those rights (consent, focus, Project settings, sources, archive, delete, move) invalidates the kept
     rights at once, so the next edit is fully checked again. A Personal Project's source list is kept the same way (at
     most 5 minutes, never for Team Projects, read fresh when the change counters cannot be read), while each source's
-    live connection is still checked on every edit. Focus checks of one edit that start together share one read of
+    live connection is still checked on every edit. A file read staged for the edit is used only after its item rows,
+    file head and sandbox are checked again; its rights are checked again too, unless the rights counters read before
+    the staged check are unchanged. Focus checks of one edit that start together share one read of
     the chat, Project and settings rows; a refused or failed read is never shared. After-turn work (billing, follow-up suggestions) never
     keeps the warm session busy for the next edit, and the previous turn's wrapped embed key writes never hold the next
     turn's frames on the connection; they are written in order in the background, and every other chat frame still
