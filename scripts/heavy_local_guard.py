@@ -1,21 +1,9 @@
 #!/usr/bin/env python3
 """Classify heavy local build/test/benchmark commands for the Bash guard.
 
-The shared dev server (16 cores, 31 GB, no swap) was driven to load 140-363
-with <1 GB available by parallel agent lanes compiling Rust, running
-Playwright/Chromium benchmarks and vitest locally at the same time. Heavy
-commands may run on the server only through `scripts/heavy_slot.py run -- <cmd>`,
-which waits for a healthy host, limits concurrency to a few host-wide slots and
-caps CPU/memory per run. Product E2E suites still use isolated GitHub CI.
-`safe_bash_guard.py` calls `heavy_reason()` for every parsed invocation
-(including package-script bodies) before its other checks.
-
-Allowed directly: `cargo fmt|metadata|tree|...` (see CARGO_LIGHT), `rustfmt`,
-version and help flags. Pytest runs on isolated E2B or GitHub CI. `svelte-check` is heavy (several GB per run); eslint and
-single-file checks stay direct. Legacy override for real-AI-inference runs on dev:
-prefix the command with `OPENMATES_ALLOW_LOCAL_HEAVY=real-inference`; every use
-is appended to logs/host-load-guard/events.jsonl and is still refused while
-the host is overloaded.
+The shared dev host dispatches heavyweight work to E2B. The same classifier
+is used by the shell guard, the heavy command launcher, and the host worker.
+Lightweight formatting and repository inspection remain available locally.
 """
 
 from __future__ import annotations
@@ -29,12 +17,16 @@ OVERRIDE_VALUE = "real-inference"
 OVERRIDE_TOKEN = f"{OVERRIDE_ENV}={OVERRIDE_VALUE}"
 
 CI_HINT = (
-    "Run builds, tests and benchmarks on the dev server through the resource-limited wrapper: "
-    "python3 scripts/heavy_slot.py run -- <command> (waits for a healthy host and a free slot; "
-    "caps CPU and memory). Or use isolated GitHub CI: python3 scripts/sessions.py ci-source -> "
-    "python3 scripts/ci_coordinator.py submit --mode rust-check|rust-wasm|rust-native-dev|vitest|pytest|e2e "
-    "... -> python3 scripts/ci_coordinator.py wait <id>."
+    "Run builds and test suites in E2B using python3 scripts/heavy_slot.py run -- <command> "
+    "or ci_coordinator.py submit for isolated GitHub CI. Apple checks go through the macOS CI queue, with TestFlight "
+    "and physical devices on the build Mac."
 )
+
+
+def restricted_dev_host() -> bool:
+    """The host installs this slice as part of the shared workload policy."""
+    return (Path.home() / ".config/systemd/user/openmateswork.slice").is_file()
+
 
 # Cargo subcommands that do not compile crates.
 CARGO_LIGHT = {
@@ -103,7 +95,7 @@ def _package_manager_reason(command: str, args: list[str]) -> str | None:
     if action and HEAVY_SCRIPT_NAME.match(action):
         return f"{command} {action} runs a build/test script locally"
     # Bare binaries via `pnpm vitest` / `yarn playwright`.
-    return heavy_reason(action, rest) if action in {"vitest", "playwright", "vite", "svelte-kit", "svelte-check", "wasm-pack"} else None
+    return heavy_reason(action, rest) if action in {"jest", "vitest", "playwright", "vite", "svelte-kit", "svelte-check", "wasm-pack"} else None
 
 
 def _script_path_reason(path: str) -> str | None:
@@ -164,6 +156,13 @@ def heavy_reason(command: str, args: list[str]) -> str | None:
         return None
     if pytest_invocation(command, args):
         return PYTEST_CI_HINT
+    if command in {"docker", "podman", "buildctl"} and (
+            set(args) & {"build", "buildx", "bake"}):
+        return "container builds must run off the dev server; openmates server uses prebuilt images"
+    if command == "xcodebuild":
+        return "Apple builds and tests require the macOS CI queue or the build Mac"
+    if command in {"jest", "mocha", "ava"} or (command == "node" and "--test" in args):
+        return f"{command} runs a test suite locally"
     if command == "cargo":
         return _cargo_reason(args)
     if command in RUST_COMPILERS:
@@ -199,6 +198,11 @@ def heavy_reason(command: str, args: list[str]) -> str | None:
         if command.startswith("python") and len(args) >= 2 and args[0] == "-m":
             return _script_path_reason(args[1].replace(".", "/"))
         target, _ = _first_non_option(args, set())
+        if target and command == "node":
+            normalized = Path(target).as_posix()
+            if (any(f"/{tool}/" in f"/{normalized}" for tool in ("playwright", "vitest", "jest", "webpack"))
+                    or ("build" in args and any(f"/{tool}/" in f"/{normalized}" for tool in ("vite", "next")))):
+                return f"{Path(target).name} runs a Node build or test suite locally"
         return _script_path_reason(target) if target else None
     if "/" in command or command.endswith((".sh", ".py", ".cjs", ".mjs", ".js")):
         return _script_path_reason(command)
@@ -206,8 +210,20 @@ def heavy_reason(command: str, args: list[str]) -> str | None:
 
 
 def override_requested(tokens: list[str]) -> bool:
-    return OVERRIDE_TOKEN in tokens or os.environ.get(OVERRIDE_ENV) == OVERRIDE_VALUE
+    return not restricted_dev_host() and (
+        OVERRIDE_TOKEN in tokens or os.environ.get(OVERRIDE_ENV) == OVERRIDE_VALUE
+    )
 
 
 def block_message(reason: str) -> str:
     return f"BLOCKED: {reason}. {CI_HINT}"
+
+
+def command_reason(argv: list[str]) -> str | None:
+    """Classify the effective program inside wrappers and nested shell -c commands."""
+    from safe_bash_guard import SHELL_EXECUTABLES, segments, shell_command_payload, tokenize, unwrap_invocation
+
+    executable, args = unwrap_invocation(argv)
+    if executable in SHELL_EXECUTABLES and (payload := shell_command_payload(args)):
+        return next((reason for segment in segments(tokenize(payload)) if (reason := command_reason(segment))), None)
+    return heavy_reason(executable, args)

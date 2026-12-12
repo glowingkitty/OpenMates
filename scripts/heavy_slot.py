@@ -431,6 +431,12 @@ def run(command: list[str], timeout: float, local: bool = False, run_timeout: fl
     if not command:
         say("missing command after --")
         return 2
+    reason = heavy_local_guard.command_reason(command)
+    if reason and heavy_local_guard.restricted_dev_host():
+        if "Apple builds" in reason:
+            say(heavy_local_guard.block_message(reason))
+            return EXIT_UNAVAILABLE
+        return try_remote(command, timeout, local, run_timeout, required=True)
     if heavy_local_guard.pytest_command(command):
         return try_remote(command, timeout, local, run_timeout, required=True)
     cls = command_class(command)

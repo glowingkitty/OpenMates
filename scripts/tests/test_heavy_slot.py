@@ -158,3 +158,15 @@ def test_pytest_cannot_fall_back_to_host(scenario, monkeypatch):
     monkeypatch.setattr(heavy_slot.host_load_guard, "append_event", lambda *args: None)
     monkeypatch.setattr(heavy_slot, "admit", lambda *args: pytest.fail("pytest used a host slot"))
     assert heavy_slot.run(command, 60, local=scenario == "disabled") == heavy_slot.EXIT_UNAVAILABLE
+
+
+# contract-test: tooling
+def test_dev_server_never_falls_back_to_local_build(monkeypatch):
+    attempted = []
+    monkeypatch.setattr(heavy_slot.heavy_local_guard, "restricted_dev_host", lambda: True)
+    monkeypatch.setattr(heavy_slot, "try_remote",
+                        lambda *args, **kwargs: attempted.append(kwargs) or heavy_slot.EXIT_UNAVAILABLE)
+    assert heavy_slot.run(["cargo", "build", "--workspace"], 1) == heavy_slot.EXIT_UNAVAILABLE
+    assert attempted == [{"required": True}]
+    assert heavy_slot.run(["xcodebuild", "test"], 1) == heavy_slot.EXIT_UNAVAILABLE
+    assert len(attempted) == 1
