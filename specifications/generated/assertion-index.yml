@@ -46950,37 +46950,37 @@ assertions:
     supporting_tests:
     - &id5866
       path: backend/tests/test_embroidery_satin_corners.py
-      line: 60
+      line: 65
       name: test_the_radius_is_a_tunable_constant_of_about_the_satin_width
       surface: rest_api
     - &id5867
       path: backend/tests/test_embroidery_satin_corners.py
-      line: 68
+      line: 73
       name: test_a_sharp_tip_is_rounded_and_the_rest_of_the_outline_stays_as_it_is
       surface: rest_api
     - &id5868
       path: backend/tests/test_embroidery_satin_corners.py
-      line: 80
+      line: 85
       name: test_a_square_gets_slightly_rounded_corners_and_inward_notches_are_rounded_too
       surface: rest_api
     - &id5869
       path: backend/tests/test_embroidery_satin_corners.py
-      line: 92
+      line: 97
       name: test_thin_arms_and_slits_of_the_design_are_not_cut_off_or_closed
       surface: rest_api
     - &id5870
       path: backend/tests/test_embroidery_satin_corners.py
-      line: 126
+      line: 134
       name: test_sew_on_border_satin_is_rounded_and_the_fill_keeps_its_sharp_corners
       surface: rest_api
     - &id5871
       path: backend/tests/test_embroidery_satin_corners.py
-      line: 138
+      line: 146
       name: test_a_drawn_satin_line_bend_is_rounded_but_a_running_line_keeps_its_corner
       surface: rest_api
     - &id5872
       path: backend/tests/test_embroidery_satin_corners.py
-      line: 154
+      line: 162
       name: test_round_line_keeps_the_ends_and_a_closed_line_stays_closed
       surface: rest_api
     tests:

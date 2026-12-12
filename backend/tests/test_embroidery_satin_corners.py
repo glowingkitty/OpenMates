@@ -35,6 +35,11 @@ SQUARE_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 70 70" width="70" height="70">'
     '<rect x="10" y="10" width="50" height="50" fill="#c8841e"/></svg>'
 )
+# A patch with V notches about 4 and 6 mm wide at the sewn size (80 mm), like the gaps between flame tips.
+NOTCHED_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 70" width="110" height="70">'
+    '<path d="M5 5H35L40 30L45 5H65L68.5 25L72 5H105V65H5Z" fill="#c8841e"/></svg>'
+)
 # A drawn line 2 mm wide with one sharp V bend, and a thin line that stays a running stitch.
 LINES_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60" width="100" height="60">'
@@ -110,8 +115,11 @@ def test_appliqué_satin_edge_has_no_long_stitch_at_a_sharp_tip(monkeypatch: pyt
 
 
 # contract-test: supporting surface=rest_api assertions=design-embroidery.prepare.satin-corners
-def test_appliqué_tack_down_follows_the_rounded_outline_and_stays_under_the_edge() -> None:
-    result = apply_applique(_prepared(FLAME_SVG), 3.0, "#222222")
+@pytest.mark.parametrize("svg", [FLAME_SVG, NOTCHED_SVG], ids=["sharp-tip", "narrow-notches"])
+def test_appliqué_tack_down_follows_the_rounded_outline_and_stays_under_the_edge(svg: str) -> None:
+    # The edge's outline is rounded once; rounding it again after growing it would close
+    # the notches the tack-down follows and leave that line outside the satin edge.
+    result = apply_applique(_prepared(svg), 3.0, "#222222")
     covered = None
     for shape in _edge(result):
         outer, inner = (Polygon(rail.coords) for rail in shape.rails)
