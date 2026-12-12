@@ -14,6 +14,9 @@ own colour entry, which every format stores as a stop of the single-needle machi
    the edge of a patch (``satin_rings``: stitches square to the edge, underlay,
    pull compensation), ending with a trim.
 
+Corners of the outline too sharp for the satin edge are rounded first
+(``satin_corners``); the tack-down and the edge both follow the rounded outline.
+
 All values are millimetres at the sewn size. Practice for the numbers: a satin
 edge is 2-4 mm wide (3 mm usual), the tack-down lies inside the satin so it is
 covered, and the fabric is cut about 1 mm outside the tack-down, so the cut edge
@@ -31,6 +34,7 @@ from shapely.geometry.base import BaseGeometry
 from .border import border_outline, design_silhouette
 from .geometry import BORDER_INDEX, MARGIN_MM, Prepared, Shape2D, finish_order
 from .limits import PipelineError
+from .satin_corners import centre_radius, round_area
 from .satin_ring import satin_rings
 
 STAGES = ("tack_down", "satin_edge")
@@ -85,6 +89,17 @@ def stage_colours(satin_colour: str) -> dict[str, str]:
 def applique_outline(prepared: Prepared) -> BaseGeometry:
     """The silhouette of everything the design would sew, with slits narrower than MIN_OPENING_MM closed."""
     return border_outline(design_silhouette(prepared.shapes), 0.0)
+
+
+def rounded_applique_outline(outline: BaseGeometry, satin_mm: float) -> tuple[BaseGeometry, int]:
+    """The outline with corners too sharp for the satin edge rounded, and how many corners changed.
+
+    The satin edge is centred on the outline, so rounding the outline by half a
+    width less than ``edge_radius`` gives the edge's outer side that radius. The
+    tack-down follows the same rounded outline, so it stays under the satin edge
+    and the fabric is cut along the shape the edge covers.
+    """
+    return round_area(outline, centre_radius(satin_mm))
 
 
 def _polygons(geometry: BaseGeometry) -> list[Polygon]:
@@ -156,6 +171,7 @@ def apply_applique(prepared: Prepared, satin_mm: float, colour: str) -> Prepared
     outline = applique_outline(prepared)
     if outline.is_empty:
         raise PipelineError("sandbox_failed", "The appliqué outline could not be built for this design.")
+    outline, corners = rounded_applique_outline(outline, satin_mm)
     colours = stage_colours(colour)
     inset = tack_inset_mm(satin_mm)
     tack, tack_kept = tack_rings(outline, inset)
@@ -172,7 +188,8 @@ def apply_applique(prepared: Prepared, satin_mm: float, colour: str) -> Prepared
         group[-1].trim_after = True
     technical = {**prepared.technical, "applique_tack_inset_tenths": int(round(inset * 10)),
                  "applique_tack_parts_kept_on_outline": tack_kept, "applique_satin_rings": len(edge),
-                 "applique_satin_fallback_rings": edge_fallback, "thread_changes_grouped": len(STAGES) - 1}
+                 "applique_satin_fallback_rings": edge_fallback,
+                 "applique_corners_rounded": corners, "thread_changes_grouped": len(STAGES) - 1}
     return replace(prepared, shapes=shapes, width_mm=x1 - x0, height_mm=y1 - y0,
                    notes=[*(note for note in prepared.notes if note["code"] not in DESIGN_STITCH_NOTES),
                           *applique_notes(satin_mm)], technical=technical, stages=list(STAGES))

@@ -12472,7 +12472,7 @@ features:
     - app:design
     dev: enabled
     prod: enabled
-  assertions: 45
+  assertions: 46
   surfaces:
     web:
       status: partial
@@ -12482,8 +12482,8 @@ features:
         passing: 6
         failing: 0
         not_run: 23
-        missing: 20
-        counted: 49
+        missing: 21
+        counted: 50
       key_tests:
       - frontend/apps/web_app/tests/components/design-editor.spec.ts
       - frontend/apps/web_app/tests/components/design-editor-performance.spec.ts
@@ -12515,8 +12515,8 @@ features:
         passing: 1
         failing: 0
         not_run: 6
-        missing: 18
-        counted: 25
+        missing: 19
+        counted: 26
       key_tests: []
       evidence: apple/OpenMates/Sources/Features/Embeds/Renderers/DesignEmbroideryEmbedRenderer.swift, app:design:search_icons
       e2e_tests:
@@ -12537,8 +12537,8 @@ features:
         passing: 1
         failing: 0
         not_run: 0
-        missing: 37
-        counted: 38
+        missing: 38
+        counted: 39
       key_tests: []
       evidence: openmates apps design search_icons|export-icon|embroidery
       e2e_tests: []
@@ -12567,9 +12567,9 @@ features:
       assertions:
         passing: 24
         failing: 0
-        not_run: 0
+        not_run: 1
         missing: 7
-        counted: 31
+        counted: 32
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -12578,7 +12578,7 @@ features:
       - backend/tests/test_embroidery_geometry.py
       - backend/tests/test_figma_get_design_skill.py
       - backend/tests/test_e2b_embroidery.py
-      unit_test_files: 12
+      unit_test_files: 13
     sdk_npm:
       status: implemented
       source: intent
@@ -12587,8 +12587,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 33
-        counted: 33
+        missing: 34
+        counted: 34
       key_tests: []
       evidence: sdk.design facade (npm)
       e2e_tests: []
@@ -12602,8 +12602,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 33
-        counted: 33
+        missing: 34
+        counted: 34
       key_tests: []
       evidence: sdk.design facade (py)
       e2e_tests: []

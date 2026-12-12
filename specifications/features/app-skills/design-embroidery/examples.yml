@@ -114,6 +114,21 @@ applique:
     when: The assistant calls design.embroidery with applique and border_mm 1.5.
     then: The call is rejected before anything runs, saying an appliqué satin edge needs at least 2 mm.
 
+satin_corners:
+  - id: fire-tail-flame-tips-get-round-satin
+    given: The fire-tail patch graphic, whose flame tips come to points of 20 to 40 degrees.
+    when: The assistant calls design.embroidery with applique, hoop 200x300 and border_mm 3.
+    then: >
+      At every flame tip the 3 mm satin edge turns around a round end of about 3 mm radius; no satin stitch there is
+      noticeably longer than 3 mm, where before the tips had stitches of 6 to 7 mm. The tack-down line follows the same
+      rounded tips and stays under the satin edge. The long sides of the flames are where they were.
+  - id: square-patch-keeps-sharp-fill
+    given: A plain square logo.
+    when: The assistant calls design.embroidery with width_mm 50 and border_mm 3.
+    then: >
+      The square inside is sewn as a fill with its four sharp corners, while the black satin border around it has slightly
+      rounded corners, so its stitches stay about 3.5 mm long all the way round.
+
 fit_hoop:
   - id: tall-ornament-fills-the-200x300-hoop
     given: >

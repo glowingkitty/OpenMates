@@ -301,7 +301,7 @@ specifications:
     version: 1
     status: approved
     path: features/app-skills/design-embroidery
-    fingerprint: 446738845c4ed4cd6f259fe22923b67e28ba05332a10ccf30a4e1992ff47435f
+    fingerprint: 7c517d74ac66afdd9513d5f22176bc8bba12e4638c7ca52ac962971674b709da
     required_applies_to:
     - cli
     - sdks.npm
@@ -5397,6 +5397,17 @@ assertions:
     specification_id: feature.app-skill.design-embroidery
     type: behavior
     fingerprint: a7f881112d419b485e941827afd979e284d4cbd382181c607b388bfc577b52c1
+    required_applies_to:
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  design-embroidery.prepare.satin-corners:
+    specification: feature.app-skill.design-embroidery@1
+    specification_id: feature.app-skill.design-embroidery
+    type: behavior
+    fingerprint: 924c89da8f147dbb212f36c63a2a0854480bdbc3b97c552a43e49cca2adf2247
     required_applies_to:
     - cli
     - sdks.npm

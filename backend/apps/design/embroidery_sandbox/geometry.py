@@ -25,6 +25,7 @@ from .bands import find_bands
 from .limits import MIN_DETAIL_MM, PipelineError
 from .ordering import OrderItem, colour_changes, plan_order
 from .presets import SATIN_MIN_WIDTH_MM
+from .satin_corners import centre_radius, round_line
 from .svg_source import SourceScan, URL_RE
 
 BACKGROUND_COVERAGE = 0.95
@@ -475,6 +476,16 @@ def _bands_to_satin(shapes: list[Shape2D]) -> list[Shape2D]:
     return result
 
 
+def _round_satin_lines(shapes: list[Shape2D]) -> int:
+    """Round every corner of a drawn satin line too sharp for a seamless satin; returns how many changed."""
+    corners = 0
+    for shape in shapes:
+        if shape.kind == "satin" and shape.rails is None and isinstance(shape.geom, LineString):
+            shape.geom, changed = round_line(shape.geom, centre_radius(shape.width))
+            corners += changed
+    return corners
+
+
 def finish_order(ordered: list[Shape2D]) -> None:
     """Fill angles and trims for shapes in their final sewing order."""
     _assign_angles(ordered)
@@ -510,6 +521,7 @@ def prepare(svg_text: str, scan: SourceScan, width_mm: float, end_colour: str | 
     items = [OrderItem(k, shape.colour, shape.kind, shape.centre()) for k, shape in enumerate(shapes)]
     ordered = [shapes[k] for k in plan_order(items, deps, end_colour=end_colour)]
     ordered = _bands_to_satin(_split_parts(_merge_blocks(ordered)))
+    technical["satin_line_corners_rounded"] = _round_satin_lines(ordered)
     finish_order(ordered)
     grouped_changes = colour_changes([shape.colour for shape in ordered])
     technical["thread_changes_naive"] = naive_changes
