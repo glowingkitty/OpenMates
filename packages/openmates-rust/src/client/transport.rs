@@ -1164,7 +1164,10 @@ impl Client {
             capabilities.push_str(super::sync_feed::CAPABILITY);
         }
         if completion_recovery {
-            capabilities.push_str(",chat_metadata_recovery");
+            // pq-recovery-v3: this client opens hybrid X-Wing recovery envelopes
+            // (v3/v4), so the server may seal them for the account once no
+            // client without it remains (plan post-quantum-hybrid D6).
+            capabilities.push_str(",chat_metadata_recovery,pq-recovery-v3");
             if task_jobs {
                 capabilities.push_str(",task_update_jobs_inventory_v1");
             }

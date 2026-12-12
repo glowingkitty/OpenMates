@@ -16,8 +16,8 @@ summary:
       implemented: 19
       not_planned: 20
     apple:
-      tested: 13
-      partial: 37
+      tested: 12
+      partial: 38
       failing: 5
       not_run: 3
       implemented: 39
@@ -3219,7 +3219,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 35
+  assertions: 36
   surfaces:
     web:
       status: failing
@@ -3229,8 +3229,8 @@ features:
         passing: 12
         failing: 15
         not_run: 7
-        missing: 2
-        counted: 36
+        missing: 3
+        counted: 37
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3457,8 +3457,8 @@ features:
         passing: 14
         failing: 4
         not_run: 1
-        missing: 16
-        counted: 35
+        missing: 17
+        counted: 36
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3552,8 +3552,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 19
-        counted: 35
+        missing: 20
+        counted: 36
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -3610,9 +3610,9 @@ features:
       assertions:
         passing: 11
         failing: 1
-        not_run: 3
+        not_run: 4
         missing: 0
-        counted: 15
+        counted: 16
       failing_tests:
       - backend/tests/test_native_chats_api.py › test_list_chats_returns_bounded_encrypted_metadata
       key_tests: []
@@ -3626,7 +3626,7 @@ features:
       - backend/tests/test_stream_consumer_recovery.py
       - backend/tests/test_agent_context_history_transport.py
       - backend/tests/test_chat_completion_recovery_retention.py
-      unit_test_files: 74
+      unit_test_files: 77
     sdk_npm:
       status: not_run
       source: tests
@@ -3872,6 +3872,7 @@ features:
     - chats.completion.independent-metadata
     - chats.completion.lease-fenced
     - chats.completion.pending-delivery
+    - chats.completion.post-quantum-recovery
     - chats.completion.recovery-takeover
     - chats.sync.key-gated-recovery
     surfaces:
@@ -3883,8 +3884,8 @@ features:
           passing: 1
           failing: 4
           not_run: 0
-          missing: 0
-          counted: 5
+          missing: 1
+          counted: 6
         failing_tests:
         - frontend/apps/web_app/tests/chat-metadata-recovery.spec.ts › browser renders recovered initial title and summary
           before any assistant completion, then refines both after reconnect
@@ -3904,8 +3905,8 @@ features:
           passing: 3
           failing: 0
           not_run: 0
-          missing: 2
-          counted: 5
+          missing: 3
+          counted: 6
       watchos:
         status: tested
         source: tests
@@ -3924,8 +3925,8 @@ features:
           passing: 0
           failing: 1
           not_run: 3
-          missing: 1
-          counted: 5
+          missing: 2
+          counted: 6
         failing_tests:
         - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
           follow-up, show, restart, TUI and logout
@@ -3949,9 +3950,9 @@ features:
         assertions:
           passing: 3
           failing: 0
-          not_run: 1
+          not_run: 2
           missing: 0
-          counted: 4
+          counted: 5
       sdk_npm:
         status: not_run
         source: tests
@@ -21027,7 +21028,7 @@ features:
     - platform:ios
     dev: disabled
     prod: disabled
-  assertions: 7
+  assertions: 8
   surfaces:
     web:
       status: not_planned
@@ -21044,15 +21045,15 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     apple:
-      status: tested
+      status: partial
       source: tests
       intent: implemented
       assertions:
         passing: 7
         failing: 0
         not_run: 0
-        missing: 0
-        counted: 7
+        missing: 1
+        counted: 8
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/BackgroundChatNotificationUITests.swift
@@ -21122,16 +21123,17 @@ features:
       assertions:
         passing: 3
         failing: 0
-        not_run: 1
+        not_run: 2
         missing: 3
-        counted: 7
+        counted: 8
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/push-subscription-lifecycle.spec.ts
       key_unit_tests:
       - backend/tests/test_unified_notifications.py
+      - backend/tests/test_push_notification_preview_pq.py
       - scripts/tests/test_apple_notification_contract_test.py
-      unit_test_files: 2
+      unit_test_files: 3
     sdk_npm:
       status: not_planned
       source: intent

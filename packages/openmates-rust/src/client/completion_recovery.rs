@@ -766,8 +766,16 @@ pub(super) fn decode_main_completion(
     key: &[u8; 32],
     identity: &crypto::RecoveryIdentity,
 ) -> Result<Value> {
-    let pair = crypto::recovery_keypair(key, &identity.chat_id, identity.key_version)?;
-    let plain = crypto::open_recovery_envelope(envelope, &pair.private_key, identity)?;
+    // Classical v1 or hybrid X-Wing v3 (plan post-quantum-hybrid D6).
+    let plain = crypto::recovery_pq::open_recovery_any(
+        envelope,
+        key,
+        &identity.chat_id,
+        identity.key_version,
+        &crypto::recovery_associated_data(identity)?,
+        1,
+        16 * 1024 * 1024,
+    )?;
     let recovered: Value = serde_json::from_slice(&plain)?;
     let recovered =
         admit_recovery_plain(recovered, |value| validate_main_plaintext(value, identity))?;
@@ -913,10 +921,11 @@ fn decode_metadata_completion(
         return Err(Error::Protocol);
     }
     let envelope: Value = serde_json::from_str(serialized)?;
-    let pair = crypto::recovery_keypair(key, &job.chat_id, job.chat_key_version)?;
-    let plain = crypto::open_recovery_with_aad(
+    let plain = crypto::recovery_pq::open_recovery_any(
         &envelope,
-        &pair.private_key,
+        key,
+        &job.chat_id,
+        job.chat_key_version,
         &metadata_aad(owner, job)?,
         1,
         64 * 1024,

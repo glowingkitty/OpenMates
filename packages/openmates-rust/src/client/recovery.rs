@@ -174,16 +174,15 @@ impl Client {
             } };
             let Some(ready) = ready else { continue };
             same_identity(output, &ready)?;
-            let recovery = crypto::recovery_keypair(
-                &key,
-                root,
-                output["chat_key_version"].as_u64().ok_or_else(|| super::send::refusal_trace::protocol_at!())? as u32,
-            )?;
+            let key_version = output["chat_key_version"].as_u64().ok_or_else(|| super::send::refusal_trace::protocol_at!())? as u32;
             let aad = output_aad(&owner, output)?;
             let envelope: Value = serde_json::from_str(required(&ready, "sealed_payload")?)?;
-            let plain = crypto::open_recovery_with_aad(
+            // Classical v2 or hybrid X-Wing v4 (plan post-quantum-hybrid D6).
+            let plain = crypto::recovery_pq::open_recovery_any(
                 &envelope,
-                &recovery.private_key,
+                &key,
+                root,
+                key_version,
                 &aad,
                 2,
                 16 * 1024 * 1024,

@@ -15329,6 +15329,12 @@
             "crypto.pq_seal.open",
             "crypto.pq_seal.seal",
             "crypto.pq_seal.seal_with",
+            "crypto.recovery_pq.HYBRID_VERSION_OFFSET",
+            "crypto.recovery_pq.RecoveryPqKeypair",
+            "crypto.recovery_pq.RecoveryPqKeypair.public_key",
+            "crypto.recovery_pq.RecoveryPqKeypair.seed",
+            "crypto.recovery_pq.open_recovery_any",
+            "crypto.recovery_pq.recovery_pq_keypair",
             "crypto.xwing.CIPHERTEXT_LEN",
             "crypto.xwing.PUBLIC_KEY_LEN",
             "crypto.xwing.SEED_LEN",
@@ -15341,7 +15347,8 @@
           "conformance": false,
           "evidence": [
             "packages/openmates-rust/src/crypto/xwing_tests.rs",
-            "packages/openmates-rust/src/crypto/pq_seal_tests.rs"
+            "packages/openmates-rust/src/crypto/pq_seal_tests.rs",
+            "packages/openmates-rust/src/crypto/recovery_pq/tests.rs"
           ],
           "gaps": [
             "Cross-language conformance runs once the Python and wasm readers exist."

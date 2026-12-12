@@ -498,16 +498,24 @@ function availableJobMetadata(row) {
   };
 }
 
+// Hybrid X-Wing recovery (plan post-quantum-hybrid D6): payload v3 beside v1 and
+// output v4 beside v2 carry the 1120-byte X-Wing ciphertext `ct` instead of `epk`.
+const HYBRID_ENVELOPE_VERSION = { 1: 3, 2: 4 };
+const XWING_CIPHERTEXT_BYTES = 1120;
+
 function validateEnvelope(raw, version = PROTOCOL_VERSION) {
   const serialized = string(raw, 'invalid_sealed_payload', 24 * 1024 * 1024);
-  for (const field of ['v', 'epk', 'nonce', 'ciphertext']) {
+  const hybrid = /"ct"\s*:/.test(serialized);
+  const fields = hybrid ? ['v', 'ct', 'nonce', 'ciphertext'] : ['v', 'epk', 'nonce', 'ciphertext'];
+  for (const field of fields) {
     if ((serialized.match(new RegExp(`"${field}"\\s*:`, 'g')) ?? []).length !== 1) fail(400, 'invalid_sealed_payload');
   }
   let envelope;
   try { envelope = JSON.parse(serialized); } catch { fail(400, 'invalid_sealed_payload'); }
-  exactKeys(envelope, new Set(['v', 'epk', 'nonce', 'ciphertext']), ['v', 'epk', 'nonce', 'ciphertext'], 'invalid_sealed_payload');
-  if (envelope.v !== version) fail(400, 'invalid_sealed_payload');
-  base64url(envelope.epk, 'invalid_sealed_payload', 32);
+  exactKeys(envelope, new Set(fields), fields, 'invalid_sealed_payload');
+  if (envelope.v !== (hybrid ? HYBRID_ENVELOPE_VERSION[version] : version)) fail(400, 'invalid_sealed_payload');
+  if (hybrid) base64url(envelope.ct, 'invalid_sealed_payload', XWING_CIPHERTEXT_BYTES);
+  else base64url(envelope.epk, 'invalid_sealed_payload', 32);
   base64url(envelope.nonce, 'invalid_sealed_payload', 12);
   const ciphertext = string(envelope.ciphertext, 'invalid_sealed_payload', Math.ceil((MAX_CONTENT_BYTES + 16) * 4 / 3) + 2);
   if (!BASE64URL_RE.test(ciphertext) || ciphertext.includes('=')) fail(400, 'invalid_sealed_payload');

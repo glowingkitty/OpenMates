@@ -125,6 +125,10 @@ assertions:
     type: privacy
     must: APNs alert fields contain localized generic text without private chat titles or message plaintext; an optional preview is encrypted to the target device, decrypted only by the notification service extension, and falls back to generic text when absent or invalid.
     depends_on: [models.ApplePushPayload, examples.payload_privacy]
+  - id: apple-notifications.payload.post-quantum-preview
+    type: privacy
+    must: A device that registers an X-Wing (X25519 + ML-KEM-768) notification key beside its X25519 key receives its encrypted preview sealed as version xwing-aesgcm-v2, which stays secret while either X25519 or ML-KEM-768 holds; a malformed key is refused at registration, a device without that key keeps the classical preview, and the hybrid envelope still fits the 4096-byte APNs payload by shortening the preview.
+    depends_on: [models.ApplePushPayload, examples.payload_privacy]
   - id: apple-notifications.preview.readable
     type: behavior
     must: >-

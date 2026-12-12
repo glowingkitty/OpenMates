@@ -291,6 +291,17 @@ assertions:
   - models.ChatKeyReadiness
   - models.CompletionRecoveryJob
   - examples.recovery_takeover
+- id: chats.completion.post-quantum-recovery
+  type: privacy
+  must: A client that supports hybrid recovery derives, beside its X25519 recovery key, an X-Wing (X25519 + ML-KEM-768)
+    recovery key from the chat key and sends its public key with the turn. The server seals completion payloads (v3) and
+    unattended outputs (v4) to that key only when every device of the account seen in the last 30 days can open them;
+    otherwise it seals the classical v1/v2 envelope as before, so no device loses a recovery it could open today. A
+    hybrid envelope keeps the v1/v2 identity binding, stays secret while either X25519 or ML-KEM-768 holds, and is stored
+    and validated beside the classical versions. Readers ship first, so core clients open v3/v4 and announce
+    `pq-recovery-v3` before any server seals a hybrid envelope, so enabling hybrid sealing never strands a payload.
+  depends_on:
+  - models.CompletionRecoveryJob
 - id: chats.completion.lease-fenced
   type: invariant
   must: Recovery request ids, lease generations, stable message ids, and authoritative chat versions fence stale

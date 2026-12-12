@@ -213,3 +213,14 @@ contract:
     Server X-Wing: backend/shared/python_utils/xwing.py, checked against the
     draft vectors. Web and Apple open v3 once their recovery moves onto the
     core; until then accounts using them stay on classical recovery.
+    Rollout is readers first. Stage A (12 Dec 2026): the core opens payload
+    v3, output v4 and metadata v3 (crypto::recovery_pq, open_recovery_any)
+    and announces `pq-recovery-v3` on its recovery socket; the Directus
+    transaction accepts v3/v4 envelopes; the server sealer
+    (chat_recovery_pq.py) exists but nothing calls it yet. Stage B, after web
+    and Apple recovery read v3/v4 through the core: the core sends
+    recovery_pq_public_key, the preflight row and output producers store it
+    beside recovery_public_key, legacy-reader tracking starts at WebSocket
+    connect, and the job builders seal hybrid when the gate allows. Stage B
+    touches the AI pipeline's recovery threading (about 20 files), so it
+    lands as its own change.

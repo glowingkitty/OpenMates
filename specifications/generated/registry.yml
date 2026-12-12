@@ -565,7 +565,7 @@ specifications:
     version: 1
     status: draft
     path: features/apple-notifications
-    fingerprint: d37f2652c08e51286dac56dad6c329a0b836182fcb45962abc12d9be49d33b7d
+    fingerprint: e9cde5757a4d85e03d3d7f9736c6e99ff470071b09afd7879130dbf9f3092b5d
     required_applies_to:
     - rest_api
     - gui.apple
@@ -773,7 +773,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: 58cebc7a5a591fea606dfa188efad9c11771ac3ea665f8c12977f2edc4c7d16b
+    fingerprint: 1631f597e6527354122be156da19ab6bcfcc068da54e81a284373bf44e3e0e95
     required_applies_to:
     - cli
     - gui.web
@@ -7976,6 +7976,14 @@ assertions:
     required_applies_to:
     - rest_api
     - gui.apple
+  apple-notifications.payload.post-quantum-preview:
+    specification: feature.apple-notifications@1
+    specification_id: feature.apple-notifications
+    type: privacy
+    fingerprint: 6535266e26af121cf0e9377cca1c571a7bd8e66b672c9a40c1b378d5208538d9
+    required_applies_to:
+    - rest_api
+    - gui.apple
   apple-notifications.preview.readable:
     specification: feature.apple-notifications@1
     specification_id: feature.apple-notifications
@@ -10577,6 +10585,15 @@ assertions:
     specification_id: feature.chats
     type: behavior
     fingerprint: bf24b3f6fd71d37ab138c4423d64d296ff41aabd8fe25490931cb02110d93fc5
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  chats.completion.post-quantum-recovery:
+    specification: feature.chats@7
+    specification_id: feature.chats
+    type: privacy
+    fingerprint: f3e8e0c8deaad2e8801eb2e70d9c9d8252e9923ab400dcccda9f03e428098b1f
     required_applies_to:
     - cli
     - gui.web
