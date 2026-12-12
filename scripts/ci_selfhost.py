@@ -29,6 +29,16 @@ from ci_environment import SHARED_DEV_SINK, require_runner
 
 EXPRESSION = re.compile(r"\$\{\{\s*([^}]+?)\s*\}\}")
 EXPECTED_SETUP_ACTIONS = {"actions/checkout@v4", "actions/setup-node@v4", "pnpm/action-setup@v4", "actions/upload-artifact@v4"}
+# The security policy pins workflow actions to full commit SHAs
+# (`owner/name@<40 hex>`); a pinned known action is the same setup step.
+EXPECTED_SETUP_ACTION_NAMES = {action.split("@", 1)[0] for action in EXPECTED_SETUP_ACTIONS}
+
+
+def is_expected_setup_action(uses: str) -> bool:
+    """True for a known setup action, by tag or pinned to a full commit SHA."""
+    name, _, ref = uses.partition("@")
+    return uses in EXPECTED_SETUP_ACTIONS or (
+        name in EXPECTED_SETUP_ACTION_NAMES and re.fullmatch(r"[0-9a-f]{40}", ref) is not None)
 INSTALL_PATHS = ("/tmp/openmates-selfhost-source", "/tmp/openmates-selfhost-image")
 NATIVE_SOURCE_INSTALL_PATH = "/tmp/openmates-native-selfhost-source"
 NATIVE_STATE_DIR = "/tmp/openmates-native-selfhost-profile"
@@ -405,7 +415,7 @@ def run(source: Path, results: list, target=None):
     try:
         for index, step in enumerate(selected_steps):
             if "uses" in step:
-                if step["uses"] not in EXPECTED_SETUP_ACTIONS:
+                if not is_expected_setup_action(step["uses"]):
                     raise RuntimeError("New installer setup action needs harness support")
                 continue
             if step.get("if") not in (None, "always()"):

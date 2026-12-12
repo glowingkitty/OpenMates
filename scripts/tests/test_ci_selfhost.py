@@ -638,3 +638,14 @@ def test_outer_selfhost_clock_and_receipt_retention_do_not_change_other_mode_bud
               if "selfhost-chat-readiness-" in line}
     assert actual == expected
     assert not any("*" in name for name in actual)
+
+
+def test_known_setup_actions_are_admitted_by_tag_or_full_commit_pin(monkeypatch):
+    selfhost = module(monkeypatch)
+    sha = "11d5960a326750d5838078e36cf38b85af677262"
+    assert selfhost.is_expected_setup_action("actions/checkout@v4")
+    assert selfhost.is_expected_setup_action(f"actions/checkout@{sha}")
+    assert selfhost.is_expected_setup_action(f"pnpm/action-setup@{sha}")
+    assert not selfhost.is_expected_setup_action(f"someone/other-action@{sha}")
+    assert not selfhost.is_expected_setup_action("actions/checkout@main")
+    assert not selfhost.is_expected_setup_action("actions/checkout@11d5960")
