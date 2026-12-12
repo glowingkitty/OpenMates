@@ -103,7 +103,15 @@ def test_mac_cleanup_applies_the_policy_and_the_helper_carries_it(mac):
     assert cleanup.FREE_SPACE_THRESHOLD_BYTES == mac["thresholds"]["target_free_gib"] * GIB
     assert [rule[0] for rule in cleanup.HOME_RULES] == [rule["id"] for rule in mac["rules"]]
     command = apple_no_delete_guard.release_command()
-    assert mac["version"] in command and "MAC_POLICY_JSON = None" not in command
+    # The embedded modules travel zlib-compressed (ssh argument limit), so unpack them first.
+    import base64
+    import re
+    import shlex
+    import zlib
+    helper = shlex.split(command)[-1]
+    packed = re.findall(r"b85decode\('([^']+)'\)", helper)
+    unpacked = "".join(zlib.decompress(base64.b85decode(p)).decode() for p in packed)
+    assert packed and mac["version"] in unpacked and "MAC_POLICY_JSON = None" not in unpacked
     unsupported = copy.deepcopy(mac)
     unsupported["rules"][0]["select"] = {"kind": "everything"}
     with pytest.raises(cleanup.CleanupRefused):

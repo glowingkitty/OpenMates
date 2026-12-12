@@ -549,7 +549,7 @@ def usage_report(home=None, checkout=None, *, run_command=_command) -> dict:
     # folders (read-only) so the owner gets exact sizes for what the no-delete guard keeps.
     git_root = home / 'git'
     if git_root.is_dir() and not git_root.is_symlink():
-        code, output = run_command(['du', '-kx', '-d', '4', str(git_root)])
+        code, output = run_command(['du', '-kx', '-d', '6', str(git_root)])
         rows = []
         for line in (output.splitlines() if not code or output else []):
             size, _, path = line.partition('\t')

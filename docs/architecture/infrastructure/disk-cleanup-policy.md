@@ -54,6 +54,8 @@ simulator devices are never matched. To clean now, queue a maintenance
 (`python3 scripts/mac_testflight_queue.py enqueue-maintenance`); the no-delete guard admits
 only that fixed helper, and everything else stays blocked as before.
 
+- Nested worktrees count too (12 Dec 2026: 21 GB in `~/git/<project>/.local/<name>/<id>/apple/build`): `~/git/*/.local/*/*/apple/build/*` and its `dd` folders follow the same protections. The usage report lists `~/git` six levels deep.
+
 ## Triggers
 
 - Dev host: the coordinator schedule (hourly, every 30 min from 75% used, every few

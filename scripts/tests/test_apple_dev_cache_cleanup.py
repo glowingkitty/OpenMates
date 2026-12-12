@@ -575,3 +575,16 @@ def test_dry_run_never_thins_snapshots(cleanup, home, monkeypatch):
     monkeypatch.setattr(cleanup, 'free_bytes', lambda _home=None: 1)
     cleanup.run(home, dry_run=True, out=io.StringIO(), run_command=xcrun)
     assert not [argv for argv in xcrun.calls if 'tmutil' in argv[0]]
+
+
+def test_build_output_of_nested_local_worktrees_is_deleted(cleanup, home, checkout):
+    """12 Dec 2026: 21 GB sat in ~/git/<project>/.local/<name>/<id>/apple/build, one level deeper."""
+    git = home / 'git'
+    _file(git / 'Proj/.local/diagnostics-sim/cce94d96e35f/apple/build/run/dd/x.o')
+    _file(git / 'Proj/.local/diagnostics-sim/cce94d96e35f/apple/build/kept/.git')
+    _file(git / 'Proj/.local/diagnostics-sim/cce94d96e35f/apple/build/kept/dd/y.o')
+    _file(git / 'Proj/.local/diagnostics-sim/cce94d96e35f/Sources/keep.swift')
+    items, _refused = cleanup.plan(home, checkout, now=time.time() + 10 ** 6)
+    chosen = {str(p.relative_to(home)) for n, p, _ in items if n in BUILD_IDS}
+    assert chosen == {'git/Proj/.local/diagnostics-sim/cce94d96e35f/apple/build/run',
+                      'git/Proj/.local/diagnostics-sim/cce94d96e35f/apple/build/kept/dd'}
