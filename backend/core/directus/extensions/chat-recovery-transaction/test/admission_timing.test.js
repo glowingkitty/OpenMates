@@ -322,3 +322,21 @@ test('first Personal timing logger failure leaves its response unchanged', async
   assert.equal(success.response.statusCode, 200);
   assert.equal(success.response.payload.data.state, 'ENQUEUED');
 });
+
+test('saved-chat preflight timing preserves the result and exact database call sequence', async () => {
+  const data = { ...firstPersonalBody.data };
+  const baseline = firstPersonalDatabase();
+  const observed = firstPersonalDatabase();
+  const at = new Date('2029-01-01T00:00:00Z');
+  const plain = await executeOperation(baseline, 'prepare_preflight', data, at);
+  const phases = [];
+  const instrumented = await executeOperation(observed, 'prepare_preflight', data, at,
+    { enter: (phase) => phases.push(phase), failHere: () => assert.fail('unexpected failure') });
+  assert.deepEqual(observed.calls, baseline.calls);
+  assert.equal(instrumented.state, plain.state);
+  assert.equal(instrumented.committed_messages_v, plain.committed_messages_v);
+  assert.deepEqual(phases, ['transaction_setup', 'account_lock', 'chat_lock_reads',
+    'chat_insert', 'canonical_preflight_read', 'message_identity_read',
+    'message_insert', 'chat_version_cas', 'preflight_schema_check',
+    'preflight_write', 'commit_result']);
+});

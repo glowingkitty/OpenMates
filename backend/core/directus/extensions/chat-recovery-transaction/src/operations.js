@@ -2520,9 +2520,17 @@ async function assertEmptyCallCleanup(trx, chat, priorFence, ownerHash, chatId, 
   return canonicalGuard(version);
 }
 
-async function preparePreflight(database, raw, now) {
+async function preparePreflight(database, raw, now, timing = null) {
   const data = parsePreflightData(raw);
-  return database.transaction((trx) => preparePreflightInTransaction(trx, data, now));
+  timing?.enter('transaction_setup');
+  return database.transaction(async (trx) => {
+    timing?.enter('account_lock');
+    await requireUnfencedRecoveryAccount(trx, data.ownerHash);
+    timing?.enter('chat_lock_reads');
+    const result = await preparePreflightInTransaction(trx, data, now, { accountAlreadyLocked: true, timing });
+    timing?.enter('commit_result');
+    return result;
+  });
 }
 
 async function preparePreflightInTransaction(trx, data, now, { accountAlreadyLocked = false, timing = null } = {}) {

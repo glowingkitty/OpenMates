@@ -178703,7 +178703,7 @@ assertions:
     current_direct_proof: false
   projects.agentic.edit-latency-timeline:
     specification: feature.projects@2
-    fingerprint: f5ca6b6340936eaf033c530ab459e2e8c6da7419a2f899b14ab1602d605e76a5
+    fingerprint: c73a232937ab7dc8fc7e33695a17a4cc79e85b94f7ea71e5add91d0818445c59
     direct_tests: []
     supporting_tests:
     - &id22563
