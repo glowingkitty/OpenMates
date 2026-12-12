@@ -588,3 +588,15 @@ def test_build_output_of_nested_local_worktrees_is_deleted(cleanup, home, checko
     chosen = {str(p.relative_to(home)) for n, p, _ in items if n in BUILD_IDS}
     assert chosen == {'git/Proj/.local/diagnostics-sim/cce94d96e35f/apple/build/run',
                       'git/Proj/.local/diagnostics-sim/cce94d96e35f/apple/build/kept/dd'}
+
+
+def test_derived_data_directly_inside_local_worktrees_is_deleted(cleanup, home, checkout):
+    """12 Dec 2026: 12.5 GB of DerivedData sat in ~/git/<project>/.local/<name>/<id>/dd."""
+    git = home / 'git'
+    _file(git / 'Proj/.local/diagnostics-sim/cce94d96e35f/dd/Build/x.o')
+    _file(git / 'Proj/.local/diagnostics-sim/cce94d96e35f/.git')
+    _file(git / 'Proj/.local/diagnostics-sim/cce94d96e35f/Sources/keep.swift')
+    _file(git / 'Proj/.local/notify-sim/dd/Build/y.o')
+    items, _refused = cleanup.plan(home, checkout, now=time.time() + 10 ** 6)
+    chosen = {str(p.relative_to(home)) for n, p, _ in items if n in BUILD_IDS}
+    assert chosen == {'git/Proj/.local/diagnostics-sim/cce94d96e35f/dd', 'git/Proj/.local/notify-sim/dd'}

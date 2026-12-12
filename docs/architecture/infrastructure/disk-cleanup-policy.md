@@ -54,7 +54,7 @@ simulator devices are never matched. To clean now, queue a maintenance
 (`python3 scripts/mac_testflight_queue.py enqueue-maintenance`); the no-delete guard admits
 only that fixed helper, and everything else stays blocked as before.
 
-- Nested worktrees count too (12 Dec 2026: 21 GB in `~/git/<project>/.local/<name>/<id>/apple/build`): `~/git/*/.local/*/*/apple/build/*` and its `dd` folders follow the same protections. The usage report lists `~/git` six levels deep.
+- Nested worktrees count too (12 Dec 2026: 21 GB in `~/git/<project>/.local/<name>/<id>/apple/build`): `~/git/*/.local/*/*/apple/build/*` and its `dd` folders follow the same protections. DerivedData kept directly in such a worktree (`~/git/*/.local/*/dd`, `~/git/*/.local/*/*/dd`) is deleted too (12 Dec 2026: 12.5 GB). The usage report lists `~/git` six levels deep.
 
 ## Triggers
 
