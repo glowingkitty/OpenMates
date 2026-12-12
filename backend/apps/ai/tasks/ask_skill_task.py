@@ -2968,7 +2968,10 @@ async def _async_process_ai_skill_ask_task(
         # Project Focus checks before the first model call reuse this request's
         # authorized rows; the main processor closes the scope before the model loop.
         from backend.core.api.app.services.focus_read_memo import open_pre_model_focus_reads
-        open_pre_model_focus_reads()
+        focus_memo = open_pre_model_focus_reads()
+        if (warm_rows := getattr(request_data, "_warm_focus_rows", None)) is not None:
+            # Rows a warm session authorized at unchanged rights epochs, for the exact live focus entry.
+            focus_memo.put(*warm_rows)
 
         stage_one_snapshot = await _time_setup_stage("stage_one_load", task_id, load_stage_one(
             cache=cache_service_instance, encryption=encryption_service_instance,

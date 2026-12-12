@@ -68,8 +68,8 @@ async def test_worker_accepts_only_the_current_personal_admitted_project_turn(mo
         current["activation_id"] = str(uuid4())
     if changed == "revision":
         current["instruction_revision"] = "new-settings-revision"
-    lookup = AsyncMock(return_value=current)
-    monkeypatch.setattr(warm_project_turn.ProjectWriteAuthorizationService, "get_active_focus", lookup)
+    lookup = AsyncMock(return_value=(current, {"project_id": focus["project_id"]}, {"id": "settings"}))
+    monkeypatch.setattr(warm_project_turn.ProjectWriteAuthorizationService, "get_active_focus_with_project", lookup)
     admission = AsyncMock(return_value={"authorized": changed != "admission"})
     monkeypatch.setattr("backend.core.api.app.services.chat_recovery_service.ChatRecoveryService.execute", admission)
 

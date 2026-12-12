@@ -30,8 +30,13 @@ async def test_runtime_retains_only_live_already_keyed_personal_sandbox(monkeypa
     live = {
         "activation_id": str(uuid4() if scenario == "changed_focus" else scope.activation_id),
         "project_id": str(scope.project_id),
+        "focus_id": "focus", "instruction_revision": "revision-1",
     }
-    monkeypatch.setattr(runtime.ProjectWriteAuthorizationService, "get_active_focus", AsyncMock(return_value=live))
+    project, settings = {"project_id": str(scope.project_id)}, {"id": "settings"}
+    monkeypatch.setattr(runtime.ProjectWriteAuthorizationService, "get_active_focus_with_project",
+                        AsyncMock(return_value=(live, project, settings)))
+    service._cache.get.return_value = dict(live)
+    monkeypatch.setattr(runtime, "read_rights_epoch", AsyncMock(return_value=("1", "2")))
     monkeypatch.setattr(runtime, "sandbox_applies_to_project", AsyncMock(return_value=scenario != "revoked"))
 
     await service._offer(scope)
@@ -39,8 +44,11 @@ async def test_runtime_retains_only_live_already_keyed_personal_sandbox(monkeypa
     if scenario == "keyed":
         service._sandbox.prepare_warm_attach.assert_awaited_once()
         service._worker.retain.assert_awaited_once()
-        retained_scope, resources = service._worker.retain.await_args.args
+        retained_scope, resources, rights = service._worker.retain.await_args.args
         assert retained_scope == scope
+        # The retained rights carry the rows this check authorized, for the exact live entry.
+        assert rights.focus_rows == (
+            runtime.focus_read_key(str(scope.owner_id), str(scope.chat_id), live), project, settings)
         assert isinstance(resources, runtime.ProjectDaemonConnections)
         await resources.aclose()
     else:

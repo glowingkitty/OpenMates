@@ -27,6 +27,7 @@ from backend.apps.ai.processing.stage_one_handoff import (
     routing_turn_is_current,
 )
 from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError, ChatRecoveryService
+from backend.core.api.app.services.focus_read_memo import focus_read_key
 from backend.core.api.app.services.project_warm_rights_epoch import (
     WarmProjectRights,
     read_rights_epoch,
@@ -215,19 +216,19 @@ async def open_verified_project_turn(
             timed("turn", routing_turn_is_current(cache, request, str(turn.task_id))),
             timed("admission", routing_admission_is_current(directus, request, str(turn.task_id))),
         ]
+        focus_key = ProjectWriteAuthorizationService._focus_key(owner, str(scope.chat_id))
         if cached:
-            checks.append(timed("focus_cached", cache.get(
-                ProjectWriteAuthorizationService._focus_key(owner, str(scope.chat_id)),
-            )))
+            checks.append(timed("focus_cached", cache.get(focus_key)))
         else:
             checks += [
-                timed("focus", ProjectWriteAuthorizationService(directus, cache).get_active_focus(
+                timed("focus", ProjectWriteAuthorizationService(directus, cache).get_active_focus_with_project(
                     user_id=owner, chat_id=str(scope.chat_id),
                 )),
                 timed("consent", sandbox_applies_to_project(
                     user_id=owner, focus=request.active_project_focus, directus_service=directus,
                 )),
                 timed("sources", directus.project.list_sources(str(scope.project_id), owner, team_id=None)),
+                timed("focus_entry", cache.get(focus_key)),
             ]
         results = await asyncio.gather(*checks, return_exceptions=True)
         for result in results:
@@ -249,14 +250,34 @@ async def open_verified_project_turn(
     if cached:
         if _personal_focus_identity(results[2]) != requested:
             return None
+        _seed_focus_rows(request, session.rights.focus_rows, owner, str(scope.chat_id), results[2])
         return request, config
-    focus, consent, sources = results[2:]
+    authorized, consent, sources, entry = results[2:]
+    focus = authorized[0] if authorized else None
     if (consent is not True or any(source.get("status") != "revoked" for source in sources)
             or _personal_focus_identity(focus) != requested):
         return None
+    rows = None
+    if (focus is not None and isinstance(entry, dict) and entry.get("project_id") == focus.get("project_id")
+            and not entry.get("team_id") and _personal_focus_identity(entry) == requested):
+        # The rows depend only on the owner, chat and Project; keying them by the
+        # whole live entry only narrows reuse to an unchanged activation.
+        rows = (focus_read_key(owner, str(scope.chat_id), entry), authorized[1], authorized[2])
+        _seed_focus_rows(request, rows, owner, str(scope.chat_id), entry)
     if epoch is not None and requested is not None:
-        session.rights = WarmProjectRights(epoch, requested)
+        session.rights = WarmProjectRights(epoch, requested, rows)
     return request, config
+
+
+def _seed_focus_rows(request: Any, rows: Any, owner: str, chat_id: str, entry: Any) -> None:
+    """Hand this turn the session's authorized focus rows for its pre-model checks.
+
+    Only for the exact live focus entry they were read for; each check still
+    re-reads the entry from Redis and repeats every check after the rows, and
+    every write authorization reads Directus fresh.
+    """
+    if rows is not None and isinstance(entry, dict) and rows[0] == focus_read_key(owner, chat_id, entry):
+        request._warm_focus_rows = rows
 
 
 @dataclass(slots=True)

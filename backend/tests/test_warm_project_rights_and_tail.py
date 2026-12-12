@@ -212,9 +212,9 @@ def warm(monkeypatch):
                            "active_project_id": focus["project_id"],
                            "active_project_activation_id": focus["activation_id"]},
     )
-    lookup = AsyncMock(return_value=dict(focus))
+    lookup = AsyncMock(return_value=(dict(focus), {"project_id": focus["project_id"]}, {"id": "settings"}))
     consent = AsyncMock(return_value=True)
-    monkeypatch.setattr(warm_project_turn.ProjectWriteAuthorizationService, "get_active_focus", lookup)
+    monkeypatch.setattr(warm_project_turn.ProjectWriteAuthorizationService, "get_active_focus_with_project", lookup)
     monkeypatch.setattr(warm_project_turn, "sandbox_applies_to_project", consent)
     # Routing classification is covered by the admission tests; these tests are about rights.
     monkeypatch.setattr(warm_project_turn, "direct_project_scope", lambda _: scope)
@@ -251,6 +251,32 @@ async def test_cached_rights_skip_directus_until_a_revocation_bump(warm):
         warm.consent.return_value = False
         await epochs.bump_project_rights(cache, str(warm.scope.project_id))
         assert await _open(warm, cache) is None
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_authorized_focus_rows_reach_a_turn_only_for_the_same_entry_and_epoch(warm):
+    from backend.core.api.app.services.focus_read_memo import focus_read_key
+
+    owner, chat = str(warm.scope.owner_id), str(warm.scope.chat_id)
+    async with FakeRedis() as redis:
+        cache = EpochCache(redis, str(warm.turn.task_id))
+        cache.get.return_value = dict(warm.focus)
+        first = await _open(warm, cache)
+        rows = (focus_read_key(owner, chat, warm.focus), {"project_id": warm.focus["project_id"]}, {"id": "settings"})
+        assert first[0]._warm_focus_rows == rows
+        cached = await _open(warm, cache)
+        assert warm.lookup.await_count == 1 and cached[0]._warm_focus_rows == rows
+        # Same identity, different live entry: the turn passes but reads the rows itself.
+        cache.get.return_value = {**warm.focus, "activated_at": 2}
+        changed = await _open(warm, cache)
+        assert changed is not None and getattr(changed[0], "_warm_focus_rows", None) is None
+        # A bump forces the full check, whose fresh rows replace the kept ones.
+        await epochs.bump_project_rights(cache, str(warm.scope.project_id))
+        warm.lookup.return_value = (dict(warm.focus), {"project_id": warm.focus["project_id"]}, {"id": "new"})
+        fresh = await _open(warm, cache)
+        assert warm.lookup.await_count == 2 and fresh[0]._warm_focus_rows[2] == {"id": "new"}
+        assert warm.session.rights.focus_rows[2] == {"id": "new"}
 
 
 # contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline

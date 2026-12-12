@@ -287,16 +287,8 @@ async def handle_chat_turn_admit(
             )
             if binding and binding.get("activation_turn_id") != payload["turn_id"]:
                 binding = None
-        elif (explicit_project is None and new_admission and payload.get("team_id") is None
-              and not queued_after_task_id and request.get("client_context_pending") is True
-              and message.get("chat_has_title") is True and message.get("role") == "user"):
-            context_ref, binding = await asyncio.gather(
-                bind_atomic_context_before_ack(admission),
-                _closed_edit_focus(
-                    directus_service, cache_service, user_id, payload["chat_id"], message.get("content"),
-                    payload.get("prepared_project_inventory_revision"),
-                ),
-            )
+        elif early_focus is not None and new_admission:
+            context_ref, binding = await asyncio.gather(bind_atomic_context_before_ack(admission), early_focus)
             turn_timeline.mark("api_admit_focus_checked", turn_id=payload["turn_id"], user_id=user_id)
             if binding:
                 admission["project_focus"] = binding
@@ -309,17 +301,34 @@ async def handle_chat_turn_admit(
             return await bind_atomic_context_before_ack(admission)
         return None
 
-    acknowledgement = await handle_chat_turn_preflight(
-        websocket=websocket, manager=manager, directus_service=directus_service,
-        user_id=user_id, user_id_hash=user_id_hash,
-        device_fingerprint_hash=device_fingerprint_hash,
-        stable_device_fingerprint_hash=stable_device_fingerprint_hash,
-        payload=payload, user_otel_attrs=user_otel_attrs,
-        atomic_before_ack=(activate_and_bind_before_ack
-                           if explicit_project is not None or request.get("client_context_pending") is True else None),
-        allow_atomic_first_personal=True,
-        server_queued_after_task_id=queued_after_task_id,
-    )
+    # The focus advice of a saved Personal edit turn does not depend on the
+    # admission, so it is read beside the durable preflight and used only
+    # after that commit; dispatch checks the live focus again either way.
+    early_focus = asyncio.create_task(_closed_edit_focus(
+        directus_service, cache_service, user_id, payload["chat_id"], message.get("content"),
+        payload.get("prepared_project_inventory_revision"),
+    )) if (explicit_project is None and payload.get("team_id") is None
+           and not queued_after_task_id and request.get("client_context_pending") is True
+           and message.get("chat_has_title") is True and message.get("role") == "user") else None
+    try:
+        acknowledgement = await handle_chat_turn_preflight(
+            websocket=websocket, manager=manager, directus_service=directus_service,
+            user_id=user_id, user_id_hash=user_id_hash,
+            device_fingerprint_hash=device_fingerprint_hash,
+            stable_device_fingerprint_hash=stable_device_fingerprint_hash,
+            payload=payload, user_otel_attrs=user_otel_attrs,
+            atomic_before_ack=(activate_and_bind_before_ack
+                               if explicit_project is not None or request.get("client_context_pending") is True
+                               else None),
+            allow_atomic_first_personal=True,
+            server_queued_after_task_id=queued_after_task_id,
+        )
+    finally:
+        if early_focus is not None:
+            # A no-op once used; otherwise the admission was not new or the
+            # preflight failed, and the unused read is stopped and collected.
+            early_focus.cancel()
+            await asyncio.gather(early_focus, return_exceptions=True)
     logger.info("Chat turn admit stage=preflight_ack_sent ms=%.1f turn_hash=%s",
                 (time.perf_counter() - admit_started) * 1000,
                 hashlib.sha256(str(payload.get("turn_id")).encode()).hexdigest()[:16])

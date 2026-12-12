@@ -25,10 +25,16 @@ WarmRightsEpoch = tuple[str, str]
 
 @dataclass(frozen=True, slots=True)
 class WarmProjectRights:
-    """Rights checked at an epoch: the verified Personal focus identity."""
+    """Rights checked at an epoch: the verified Personal focus identity.
+
+    ``focus_rows`` are the Project and settings rows the full check authorized,
+    keyed by the exact live focus entry they were read for (focus_read_key).
+    They stand for those reads only while the epochs are unchanged.
+    """
 
     epoch: WarmRightsEpoch
     focus: tuple[str, ...]
+    focus_rows: tuple[str, dict, dict] | None = None
 
 
 def _digest(value: str) -> str:

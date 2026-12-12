@@ -1,4 +1,5 @@
 """One-frame admission preserves persistence, identity and dispatch boundaries."""
+import asyncio
 import copy
 import sys
 from types import ModuleType, SimpleNamespace
@@ -219,6 +220,42 @@ async def test_saved_edit_acknowledges_only_a_live_focus_for_a_closed_edit(
         read_inventory.assert_awaited_once()
     else:
         read_inventory.assert_not_awaited()
+
+
+# contract-test: supporting surface=rest_api assertions=projects.focus.default-owned,chats.message.identity-idempotent
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["PREPARED", "ENQUEUED"])
+async def test_saved_edit_focus_advice_is_read_beside_the_commit_and_used_only_after_it(admission, monkeypatch, state):
+    # The advice read starts before the durable commit finishes, but only a
+    # newly admitted turn carries it; a replayed admission gets none.
+    from backend.core.api.app.services import client_context_continuation, project_sandbox_service
+
+    args, preflight, dispatch = admission
+    payload = args["payload"]
+    request = payload["inference_request"]
+    request.update(client_context_pending=True, client_context_request_id="55555555-5555-4555-8555-555555555555")
+    request["message"].update(content='Change the heading in index.html to "Meal plan".', role="user", chat_has_title=True)
+    args["websocket"].app = SimpleNamespace(state=SimpleNamespace())
+    binding = {"project_id": "project", "focus_id": "focus", "activation_id": "active", "team_id": None}
+    focus_read = AsyncMock(return_value=({**binding, "activated_at": 1}, {"encrypted_name": "n"}, None))
+    monkeypatch.setattr(handler, "ProjectWriteAuthorizationService",
+                        lambda *args: SimpleNamespace(get_active_focus_with_project=focus_read))
+    monkeypatch.setattr("backend.core.api.app.services.personal_send_context_snapshot.read_personal_focus_inventory",
+                        AsyncMock(return_value=None))
+    monkeypatch.setattr(client_context_continuation, "register_client_context", AsyncMock(return_value="server-binding"))
+    monkeypatch.setattr(project_sandbox_service, "prewarm_admitted_project_edit", AsyncMock())
+
+    async def commit(**kwargs):
+        await asyncio.sleep(0)
+        focus_read.assert_awaited_once()
+        committed = {"preflight_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "state": state}
+        committed["client_context_binding_ref"] = await kwargs["atomic_before_ack"](committed)
+        assert committed.get("project_focus") == (binding if state == "PREPARED" else None)
+        return committed
+
+    preflight.side_effect = commit
+    await handler.handle_chat_turn_admit(**args)
+    focus_read.assert_awaited_once()
 
 
 # contract-test: supporting surface=rest_api assertions=projects.focus.default-owned,chats.message.identity-idempotent

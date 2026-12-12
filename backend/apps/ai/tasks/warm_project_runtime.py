@@ -14,6 +14,7 @@ from backend.apps.ai.tasks.warm_project_turn import _personal_focus_identity, wa
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.project_sandbox_service import ProjectSandboxService
+from backend.core.api.app.services.focus_read_memo import focus_read_key
 from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights, read_rights_epoch
 from backend.core.api.app.services.project_warm_session_directory import (
     WarmProjectScope,
@@ -90,9 +91,12 @@ class WarmProjectRuntime:
         # Epochs first: a revoking write bumps after it commits, so the checks
         # below can only pair with an older epoch, never a newer one.
         epoch = await read_rights_epoch(self._cache, user, project)
-        focus = await ProjectWriteAuthorizationService(self._directus, self._cache).get_active_focus(
-            user_id=user, chat_id=chat,
+        authorization = ProjectWriteAuthorizationService(self._directus, self._cache)
+        authorized, entry = await asyncio.gather(
+            authorization.get_active_focus_with_project(user_id=user, chat_id=chat),
+            self._cache.get(authorization._focus_key(user, chat)),
         )
+        focus = authorized[0] if authorized else None
         if (not focus or focus.get("project_id") != project
                 or focus.get("activation_id") != str(scope.activation_id)
                 or any(focus.get(key) for key in ("team_id", "source_id", "specialist_focus_id", "specialist_focus_ids"))):
@@ -112,7 +116,10 @@ class WarmProjectRuntime:
                 )
             if attached:
                 identity = _personal_focus_identity(focus)
-                rights = WarmProjectRights(epoch, identity) if epoch is not None and identity else None
+                rows = (focus_read_key(user, chat, entry), authorized[1], authorized[2]) if (
+                    isinstance(entry, dict) and entry.get("project_id") == project
+                    and _personal_focus_identity(entry) == identity) else None
+                rights = WarmProjectRights(epoch, identity, rows) if epoch is not None and identity else None
                 retained = await self._worker.retain(scope, resources, rights)
         finally:
             if not retained:
