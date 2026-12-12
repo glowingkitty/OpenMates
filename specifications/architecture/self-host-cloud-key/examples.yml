@@ -73,6 +73,12 @@ key-suffix:
     when: A chat runs on a worker process that has not called the cloud before.
     then: The request is accepted; the worker sends the same instance identity as the process that was approved, and no new device appears.
 
+key-status:
+  - id: admin-reads-credits
+    given: A self-hosted server whose OpenMates key has 1,215 credits left; its admin is signed in on the web.
+    when: The web settings ask the server for the key status.
+    then: The answer says state ok, 1,215 credits, key hint sk-api-…7Qm2 and when it was checked; a signed-in user who is not an admin gets 403.
+
 privacy:
   - id: honest-docs
     given: An admin reads the self-hosting setup guide.

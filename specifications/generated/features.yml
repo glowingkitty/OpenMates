@@ -24380,7 +24380,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 10
+  assertions: 11
   surfaces:
     web:
       status: not_planned
@@ -24422,8 +24422,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 10
-        counted: 10
+        missing: 11
+        counted: 11
       key_tests: []
       evidence: openmates server ai key openmates; openmates server ai status
       e2e_tests: []
@@ -24450,16 +24450,17 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 2
+        not_run: 3
         missing: 8
-        counted: 10
+        counted: 11
       key_tests: []
       evidence: POST /v1/inference/chat/completions; GET /v1/api-key/status
       e2e_tests: []
       key_unit_tests:
+      - backend/tests/test_admin_openmates_key_status.py
       - backend/tests/test_ai_decide_selfhost.py
       - backend/tests/test_self_host_gemini_signatures.py
-      unit_test_files: 2
+      unit_test_files: 3
     sdk_npm:
       status: not_planned
       source: intent

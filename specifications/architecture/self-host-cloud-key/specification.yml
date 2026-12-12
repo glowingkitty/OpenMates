@@ -88,6 +88,10 @@ assertions:
     type: failure
     must: A new instance is blocked until the key owner approves it as a device; a revoked, expired or unknown key fails the step with a message telling the admin to replace the key, and an unapproved device with a message telling the admin where to approve it. The instance stores and sends only the key's bearer part (`sk-api-<bearer>`); the `.<suffix>` that unwraps the owner's account key is dropped when the key is saved and never reaches the instance's disk or the cloud. Every process of the instance (api, workers, the status helper) sends the same instance identity, so one approval covers the whole instance.
     depends_on: [models.InstanceCloudKey, examples.errors, examples.key-suffix]
+  - id: self-host-cloud-key.status.admin-visible
+    type: privacy
+    must: Admins of a self-hosted instance can read its key state, credits left and a key hint through an admin-only first-party route (`GET /v1/admin/openmates-key`, session auth, 20 requests per minute); non-admins get 403, and the answer never contains the key, only `sk-api-…` plus the bearer's last four characters.
+    depends_on: [examples.key-status]
   - id: self-host-cloud-key.privacy.wording
     type: privacy
     must: Docs, CLI and settings say that chats, files, memories, accounts and keys stay on the instance while individual model, decision and skill requests are processed by the OpenMates cloud and not stored; they never call this setup fully private.

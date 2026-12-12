@@ -116,7 +116,7 @@ specifications:
     version: 1
     status: approved
     path: architecture/self-host-cloud-key
-    fingerprint: 44c24a72be9c8611e7b2ff9cee636ac5e7bdc57c86a5af2a6a5eed6d1926221a
+    fingerprint: 04942814832d7b016fd9a40ce834c7855ce3ac8c05ffb5731401bb711ce19183
     required_applies_to:
     - rest_api
     - cli
@@ -2660,6 +2660,14 @@ assertions:
     specification_id: architecture.self-host-cloud-key
     type: failure
     fingerprint: f75e11197970fe377e1616e3c3279f7e70372dff85a6a3676646969f960b0b64
+    required_applies_to:
+    - rest_api
+    - cli
+  self-host-cloud-key.status.admin-visible:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: privacy
+    fingerprint: 9a523bfba5a9ae8e6c68422b4453d2170916e185b64043148a23352a0e54d213
     required_applies_to:
     - rest_api
     - cli

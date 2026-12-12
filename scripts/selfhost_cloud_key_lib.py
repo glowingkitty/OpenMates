@@ -96,7 +96,9 @@ class Owner:
         done = subprocess.run(["node", "--input-type=module", "-e", APPROVE_JS % _dist()], cwd=dta.ROOT, env=env,
                               capture_output=True, text=True, timeout=120, check=False)
         if done.returncode:
-            raise RuntimeError(f"owner node step failed: {redact(done.stderr)[-300:]}")
+            # Keep the error lines, not the stack frames: the message names the refusal.
+            lines = [line for line in redact(done.stderr).splitlines() if line.strip() and not line.strip().startswith("at ")]
+            raise RuntimeError(f"owner node step {action!r} failed: {' | '.join(lines)[:600]}")
         return json.loads(done.stdout.strip().splitlines()[-1])
 
     def approve(self, access: str, wait_s: int = 300) -> bool:

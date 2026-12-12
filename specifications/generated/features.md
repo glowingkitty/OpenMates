@@ -242,7 +242,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Core: watchOS chat runtime | — | planned |  | — | — | — | — | — | | | |
 | [OpenMates Server Management](#server-management) | not run 0/1 | — |  | not run 0/13 | wip | not run 0/1 | — | — | on (no flag) | on (no flag) | v0.11.0-alpha |
 | [Regional And Tiered Storage Lifecycle](#storage-lifecycle) | **FAIL** 9/29 | partial 13/29 | tested 5/5 | not run 0/29 | impl | **FAIL** 8/29 | not run 0/29 | wip | on (no flag) | on (no flag) | v0.5.0-alpha |
-| [Self-hosted instances with an OpenMates cloud API key](#self-host-cloud-key) | — | — |  | wip | — | not run 0/10 | — | — | on (no flag) | on (no flag) | unverified |
+| [Self-hosted instances with an OpenMates cloud API key](#self-host-cloud-key) | — | — |  | wip | — | not run 0/11 | — | — | on (no flag) | on (no flag) | unverified |
 | [Session Owner Consistency](#session-owner-consistency) | not run 0/6 | — |  | — | — | not run 0/6 | — | — | on (no flag) | on (no flag) | unverified |
 
 ## Internal and operations
@@ -2736,7 +2736,7 @@ Headless SDKs (npm, PyPI, Rust) with the same capabilities, local encryption and
 
 A self-hosted instance can use one OpenMates API key for model steps, Jev decisions and remote-safe app skills, billed to the key owner; own provider keys and local models stay first.
 
-- Specifications: [architecture.self-host-cloud-key](../../specifications/architecture/self-host-cloud-key/specification.yml) (approved) · 10 assertion(s)
+- Specifications: [architecture.self-host-cloud-key](../../specifications/architecture/self-host-cloud-key/specification.yml) (approved) · 11 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release unverified
 
 <details><summary>Tests per surface</summary>
@@ -2745,9 +2745,9 @@ A self-hosted instance can use one OpenMates API key for model steps, Jev decisi
 |---|---|---|---|
 | Web | — | — | — |
 | Apple | — | — | — |
-| CLI | wip | 0 pass · 0 fail · 0 not run · 10 no test | — |
+| CLI | wip | 0 pass · 0 fail · 0 not run · 11 no test | — |
 | TUI | — | — | — |
-| REST API | not run 0/10 | 0 pass · 0 fail · 2 not run · 8 no test | 2 unit test file(s), e.g. [test_ai_decide_selfhost.py](../../backend/tests/test_ai_decide_selfhost.py), [test_self_host_gemini_signatures.py](../../backend/tests/test_self_host_gemini_signatures.py) |
+| REST API | not run 0/11 | 0 pass · 0 fail · 3 not run · 8 no test | 3 unit test file(s), e.g. [test_admin_openmates_key_status.py](../../backend/tests/test_admin_openmates_key_status.py), [test_ai_decide_selfhost.py](../../backend/tests/test_ai_decide_selfhost.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 
