@@ -9,6 +9,8 @@ vi.mock('../stores/authStore', () => ({ authStore: writable({ isAuthenticated: t
 vi.mock('../stores/teamStore', () => ({ getActiveTeamContextSnapshot: () => team }));
 vi.mock('./workspaceQueryCache', () => ({ getWorkspaceCacheIdentity: () => workspace }));
 vi.mock('./projectService', () => ({ preparePersonalProjectInventory: (chatId: string) => prepare(chatId) }));
+// The Task/Plan prewarm started on the same keystrokes has its own test.
+vi.mock('./sendTaskPlanPrewarm', () => ({ composerTaskPlanTyping: vi.fn() }));
 
 import { claimPrewarmedProjectInventory, composerProjectFocusTyping, resetProjectInventoryPrewarm } from './projectInventoryPrewarm';
 

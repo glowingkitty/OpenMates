@@ -44,7 +44,9 @@ export async function attachInlineAdmitDetails(input: {
 	input.recordPhase('inline_details_begin');
 	const details = await input.details();
 	if (!details) return null;
+	input.recordPhase('inline_details_collected');
 	const packed = await sendPrepCall('inlineContext', { op: 'attach', payload: input.frame, details });
+	input.recordPhase('inline_details_packed');
 	if (!packed.payload) {
 		input.recordPhase('inline_details_too_large');
 		return null;

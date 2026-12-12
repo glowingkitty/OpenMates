@@ -2379,6 +2379,7 @@ export async function handleSend(
         // Update regular chat in IndexedDB
         if (!contextIsCurrent()) return;
         await chatDB.saveMessage(messagePayload);
+        recordSendPreparationPhase('message_local_saved');
         persistedMessageId = messagePayload.message_id;
 
         // Sub-chat sibling broadcast logic
@@ -2408,6 +2409,7 @@ export async function handleSend(
           }
         }
         existingChat = await chatDB.getChat(chatIdToUse);
+        recordSendPreparationPhase('message_local_chat_read');
         if (existingChat) {
           existingChat.messages_v = (existingChat.messages_v || 0) + 1;
           existingChat.last_edited_overall_timestamp =

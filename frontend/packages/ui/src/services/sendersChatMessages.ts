@@ -73,6 +73,7 @@ import { deactivateProjectFocus, getActiveProjectFocus, getProjectsMutationVersi
 import { collectProjectFocusRoutingCandidates, type ProjectFocusRoutingCandidate } from "./agenticProjectContextService";
 import { collectRelatedTaskSnapshots } from "./relatedTaskContext";
 import { collectAcceptedPlanContext } from "./acceptedPlanContext";
+import { claimPrewarmedTaskPlanContext } from "./sendTaskPlanPrewarm";
 import { stageTeamNotificationPreview } from "./teamNotificationPreview";
 import { assertNoOmittedTeamTurns, loadLocalSavedHistoryForSend, loadTeamAIHistory } from "./teamAIHistory";
 import { getWorkspaceCacheIdentity } from "./workspaceQueryCache";
@@ -1609,10 +1610,12 @@ async function dispatchFastPersonalTurn(input: {
 				message, chatKey, contextIdentity, phase, proposed)) !== null,
 			details: async () => {
 				if (!prepared) return null;
+				// Read while the user typed when still recent; the server checks each version.
+				const typed = claimPrewarmedTaskPlanContext(message.chat_id);
 				const [[tasks, plan, routedAccounts], projectContext] = await Promise.all([
 					Promise.all([
-						collectRelatedTaskSnapshots(null, message.chat_id),
-						collectAcceptedPlanContext({ chatId: message.chat_id, teamId: null }),
+						typed?.tasks ?? collectRelatedTaskSnapshots(null, message.chat_id),
+						typed?.plan ?? collectAcceptedPlanContext({ chatId: message.chat_id, teamId: null }),
 						postAdmissionConnectedAccounts ?? Promise.resolve(undefined),
 					]),
 					collectProjectSendContextDetails(message.chat_id, message.content ?? "", isCurrent,

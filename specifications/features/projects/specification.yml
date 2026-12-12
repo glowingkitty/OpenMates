@@ -933,7 +933,9 @@ assertions:
     built fresh for the confirmed focus. The web app reads that snapshot while the user types in a chat with an
     active Project focus (at most once per 15 seconds, handed only to the next send of the same chat and account
     scope within 20 seconds, otherwise read at click time) and carries the details inline for a focused turn whose
-    snapshot is ready at Send; the Rust core packs the frame and decides each context acknowledgement, and a phase
+    snapshot is ready at Send. The turn's related Task snapshots and accepted Plan reference are read on the same
+    keystrokes under the same rules; the server still accepts each Task and Plan only at its current version, so one
+    that changed after it was read is dropped, never used. The Rust core packs the frame and decides each context acknowledgement, and a phase
     already stored inline is never sent again.
   depends_on:
   - examples.project_agentic_coding

@@ -16,6 +16,7 @@ import { authStore } from '../stores/authStore';
 import { getActiveTeamContextSnapshot } from '../stores/teamStore';
 import { getWorkspaceCacheIdentity } from './workspaceQueryCache';
 import type { PreparedPersonalProjectInventory } from './projectService';
+import { composerTaskPlanTyping } from './sendTaskPlanPrewarm';
 
 /** A snapshot older than this is read again on the next keystroke. */
 const REFRESH_AFTER_MS = 15_000;
@@ -52,6 +53,8 @@ function matches(current: Slot | null, chatId: string, now: number, maxAgeMs: nu
  */
 export function composerProjectFocusTyping(focusedChatId: string | null, hasText: boolean): void {
 	if (!enabled()) return;
+	// The turn's Task and Plan context is readied on the same keystrokes.
+	composerTaskPlanTyping(focusedChatId, hasText);
 	if (!focusedChatId || !hasText) { slot = null; return; }
 	const now = Date.now();
 	if (matches(slot, focusedChatId, now, REFRESH_AFTER_MS)) return;
