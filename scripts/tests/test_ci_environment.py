@@ -17,6 +17,7 @@ from scripts.ci_environment import (
     POSTGRES_IMAGE,
     SCHEMA_BUNDLE_FORMAT,
     SCHEMA_RESTORE_SEMANTICS,
+    SHARED_DEV_SINK,
     SOURCE,
     apply_prepared_schema,
     ai_fixture_specs,
@@ -48,7 +49,7 @@ def test_profile_is_private_and_source_bound():
     assert profile["name"] == "openmates-ci"
     for service in profile["services"].values():
         assert service["labels"]["org.openmates.source"] == "a" * 40
-        assert service["extra_hosts"]["api.dev.openmates.org"] == "127.0.0.2"
+        assert service["extra_hosts"]["api.dev.openmates.org"] == SHARED_DEV_SINK
         assert not service.get("privileged")
         assert not service.get("env_file")
         assert all(
@@ -1148,7 +1149,9 @@ def test_verify_reads_running_worker_queues_instead_of_planned_profile(tmp_path,
     monkeypatch.setattr(runtime.sys, "argv", ["ci_environment.py", "verify"])
     monkeypatch.setenv("CI_SPECS_JSON", '["voice-call.spec.ts"]')
     monkeypatch.setenv("RUNNER_ENVIRONMENT", "github-hosted")
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [(None, None, None, None, ("127.0.0.2", 443))])
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [
+        (None, None, None, None, (SHARED_DEV_SINK, 443))
+    ])
     def reject_connection(*args, **kwargs):
         raise OSError("shared egress rejected")
     monkeypatch.setattr(socket, "create_connection", reject_connection)

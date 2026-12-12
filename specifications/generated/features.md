@@ -253,7 +253,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [AI Test User Reports And Debug Chats](#ai-test-users) | — | — |  | not run 0/5 | — | not run 0/5 | — | — | on (no flag) | on (no flag) | unverified |
 | [Automated Security Monitoring and Guarded Remediation](#security-monitoring) | — | — |  | impl | — | — | — | — | on (no flag) | on (no flag) | unverified |
 | [Cost-Safe Daily AI Inference Testing](#daily-ai-test-inference) | not run 0/2 | — |  | partial 3/10 | not run 0/1 | — | — | — | on (no flag) | on (no flag) | v0.19.0 |
-| [Daily Test Orchestration And Recovery](#test-orchestration) | — | — |  | not run 0/13 | — | — | — | — | on (no flag) | on (no flag) | unverified |
+| [Daily Test Orchestration And Recovery](#test-orchestration) | — | — |  | not run 0/14 | — | — | — | — | on (no flag) | on (no flag) | unverified |
 | [External Status Monitoring And Public Status Page](#external-status-monitoring) | — | — |  | — | — | partial 2/11 | — | — | on (no flag) | on (no flag) | unverified |
 | [Operational Monitoring And Operator Alerts](#operational-monitoring) | **live** 1/1 | — |  | not run 0/17 | — | **FAIL** 2/17 | — | — | on (no flag) | on (no flag) | untagged-main |
 | [Provider Credits and Spend Guard](#provider-spend) | not run 0/1 | — |  | ? | — | ? | — | — | on (no flag) | on (no flag) | unverified |
@@ -1355,7 +1355,7 @@ Personalised daily video and article cards inside the start-screen row (signed i
 
 Scheduled test runs with critical flows first, truthful outcomes and recovery.
 
-- Specifications: [architecture.test-orchestration](../../specifications/architecture/test-orchestration/specification.yml) (draft), [architecture.dev-run-routing](../../specifications/architecture/dev-run-routing/specification.yml) (draft), [architecture.dev-server-test-boundary](../../specifications/architecture/dev-server-test-boundary/specification.yml) (draft) · 13 assertion(s)
+- Specifications: [architecture.test-orchestration](../../specifications/architecture/test-orchestration/specification.yml) (draft), [architecture.dev-run-routing](../../specifications/architecture/dev-run-routing/specification.yml) (draft), [architecture.dev-server-test-boundary](../../specifications/architecture/dev-server-test-boundary/specification.yml) (draft) · 14 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release unverified
 
 <details><summary>Tests per surface</summary>
@@ -1364,7 +1364,7 @@ Scheduled test runs with critical flows first, truthful outcomes and recovery.
 |---|---|---|---|
 | Web | — | — | — |
 | Apple | — | — | — |
-| CLI | not run 0/13 | 0 pass · 0 fail · 13 not run · 0 no test | 4 unit test file(s), e.g. [test_daily_test_recovery.py](../../scripts/tests/test_daily_test_recovery.py), [test_dev_server_test_guard.py](../../scripts/tests/test_dev_server_test_guard.py) |
+| CLI | not run 0/14 | 0 pass · 0 fail · 14 not run · 0 no test | 5 unit test file(s), e.g. [test_daily_test_recovery.py](../../scripts/tests/test_daily_test_recovery.py), [test_dev_server_test_guard.py](../../scripts/tests/test_dev_server_test_guard.py) |
 | TUI | — | — | — |
 | REST API | — | — | — |
 | npm SDK | — | — | — |

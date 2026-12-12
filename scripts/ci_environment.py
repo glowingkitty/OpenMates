@@ -171,6 +171,7 @@ CAPACITY_WORKLOAD_SPECS = frozenset(
 SOURCE = os.environ.get(
     "OPENMATES_CI_SOURCE_ROOT", str(Path(__file__).resolve().parent.parent)
 )
+SHARED_DEV_SINK = "192.0.2.254"
 
 
 VOICE_CALL_SPEC = re.compile(r"voice-call(-[a-z0-9-]+)?\.spec\.ts")
@@ -2020,8 +2021,8 @@ def compose_profile(
         service.update(
             labels={"org.openmates.source": source_hash},
             extra_hosts={
-                "api.dev.openmates.org": "127.0.0.2",
-                "app.dev.openmates.org": "127.0.0.2",
+                "api.dev.openmates.org": SHARED_DEV_SINK,
+                "app.dev.openmates.org": SHARED_DEV_SINK,
             },
             restart="no",
             pids_limit=512,
@@ -3005,7 +3006,7 @@ def run_action(action: str):
                 item[4][0]
                 for item in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
             }
-            if addresses != {"127.0.0.2"}:
+            if addresses != {SHARED_DEV_SINK}:
                 raise RuntimeError("Shared dev DNS isolation was not installed")
             try:
                 connection = socket.create_connection((host, 443), timeout=2)

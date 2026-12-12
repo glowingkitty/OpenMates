@@ -589,6 +589,25 @@ def test_carrier_metadata_rejects_old_format_before_restore(monkeypatch):
         bundle.verify_carrier_metadata("schema:test")
 
 
+def test_schema_producer_reports_setup_failure_without_credentials(monkeypatch, capsys):
+    profile = {"services": {"cms-setup": {"environment": {"DB_PASSWORD": "private-ci-password"}}}}
+
+    def compose(*args):
+        if args[0] == "run":
+            raise subprocess.CalledProcessError(
+                7, args, output=b"Starting database setup",
+                stderr=b"Database permission denied for private-ci-password",
+            )
+
+    monkeypatch.setattr(bundle, "compose", compose)
+    with pytest.raises(subprocess.CalledProcessError):
+        bundle.start_producer(profile)
+    output = capsys.readouterr().out
+    assert "cms-setup exit 7" in output
+    assert "Database permission denied for [redacted]" in output
+    assert "private-ci-password" not in output
+
+
 def test_prepared_schema_requires_private_routing_proof_table(monkeypatch):
     calls = []
     def query(*args):

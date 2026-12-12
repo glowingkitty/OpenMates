@@ -51,6 +51,7 @@ from ci_web_search_diagnostics import capture_scope as web_search_capture_scope
 from ci_environment import (
     COMPOSE_PATH,
     PROVIDER_KEY_ALIASES,
+    SHARED_DEV_SINK,
     SOURCE,
     browser_account_count,
     browser_account_slots,
@@ -2091,7 +2092,7 @@ def warm_component_preview(specs: list[str]) -> None:
 
 def verify_shared_dev_rejected():
     for host in ("api.dev.openmates.org", "app.dev.openmates.org"):
-        if set(socket.gethostbyname_ex(host)[2]) != {"127.0.0.2"}:
+        if set(socket.gethostbyname_ex(host)[2]) != {SHARED_DEV_SINK}:
             raise RuntimeError("Shared-dev DNS was not rejected for artifact proof")
         try:
             connection = socket.create_connection((host, 443), timeout=2)
@@ -4650,6 +4651,7 @@ def main():
         "run_id": os.environ["GITHUB_RUN_ID"],
         "environment": "github-isolated",
         "harness_commit": os.environ.get("CI_HARNESS_COMMIT"),
+        "executed_test_harness_commit": os.environ.get("CI_EXECUTED_TEST_HARNESS_COMMIT") or os.environ.get("CI_HARNESS_COMMIT"),
         "runtime_profile": mode,
         "case_title": case_title,
         "coverage_scope": (

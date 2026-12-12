@@ -10,6 +10,7 @@ the workflow's source build path.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -30,6 +31,7 @@ LABEL = "org.openmates.ci.runtime-key"
 SCHEMA_FORMAT_LABEL = "org.openmates.ci.schema-bundle-format"
 SCHEMA_RESTORE_LABEL = "org.openmates.ci.schema-restore-semantics"
 MANIFEST_FORMAT_VERSION = 2
+TEMPLATE_IMAGE_DIR = Path("/opt/openmates-ci-stack")
 PINNED_BASE = re.compile(r"@sha256:[0-9a-f]{64}(?:\s|$)")
 RUNTIME_INPUTS = {
     "api": (
@@ -243,6 +245,12 @@ def restore_manifest_entry(root: Path, entry: dict, manifest_path: Path) -> dict
     if repository_digest:
         if not re.fullmatch(r"[^\s@]+@sha256:[0-9a-f]{64}", repository_digest):
             raise RuntimeError(f"Prepared {kind} repository digest is not immutable")
+        if os.environ.get("RUNNER_NAME", "").startswith("openmates-e2b-"):
+            cached = restore_template_image(
+                root, kind, expected_key, repository_digest.rsplit("@", 1)[0], required_digest=repository_digest
+            )
+            if cached is not None:
+                return cached
         docker("pull", repository_digest)
         image = repository_digest
         metadata = verify_loaded_image(root, kind, image, expected_key)
@@ -293,6 +301,10 @@ def restore(root: Path, kind: str, registry: str, *, allow_legacy: bool = False)
     repository, local = IMAGES[kind]
     expected = runtime_key(root, kind)
     base = f"{registry.rstrip('/')}/{repository}"
+    if os.environ.get("RUNNER_NAME", "").startswith("openmates-e2b-"):
+        cached = restore_template_image(root, kind, expected, base)
+        if cached is not None:
+            return cached
     pointers = [(f"{base}:runtime-{expected}", "content-key-discovery")]
     if allow_legacy:
         pointers.append((f"{base}:dev", "legacy-discovery-pointer"))
@@ -300,7 +312,16 @@ def restore(root: Path, kind: str, registry: str, *, allow_legacy: bool = False)
     for remote, source in pointers:
         pulled = docker("pull", remote, check=False)
         if pulled.returncode:
-            misses.append({"source": source, "reason": "published image unavailable"})
+            detail = getattr(pulled, "stderr", "") or ""
+            if re.search(r"too many requests|toomanyrequests|rate limit", detail, re.I):
+                reason = "registry pull rate limit"
+            elif re.search(r"token|unauthorized|authentication|403|401", detail, re.I):
+                reason = "registry refused authentication"
+            elif re.search(r"timeout|timed out|connection (reset|refused)", detail, re.I):
+                reason = "registry connection failed"
+            else:
+                reason = "published image unavailable"
+            misses.append({"source": source, "reason": reason})
             continue
         # Resolve first, then validate/tag the immutable identity. Never tag the
         # discovery pointer after inspection: another publisher may move it.
@@ -321,6 +342,28 @@ def restore(root: Path, kind: str, registry: str, *, allow_legacy: bool = False)
                 "source": source, "discovery_misses": misses, **metadata}
     return {"kind": kind, "reused": False, "expected_key": expected,
             "reason": misses[-1]["reason"], "discovery_misses": misses}
+
+
+def restore_template_image(root: Path, kind: str, expected: str, base: str,
+                           *, required_digest: str | None = None) -> dict | None:
+    directory = TEMPLATE_IMAGE_DIR
+    manifest = directory / "manifest.json"
+    if not manifest.is_file():
+        return None
+    entry = json.loads(manifest.read_text()).get(kind, {})
+    if entry.get("runtime_key") != expected:
+        return None
+    local = IMAGES[kind][1]
+    digest = entry.get("repository_digest", "")
+    if required_digest and digest != required_digest:
+        return None
+    if entry.get("local_tag") != local or not re.fullmatch(re.escape(base) + r"@sha256:[0-9a-f]{64}", digest):
+        raise RuntimeError(f"Prepared E2B template has an invalid {kind} image identity")
+    archive = directory / f"{kind}.tar"
+    docker("load", "--input", str(archive))
+    metadata = verify_loaded_image(root, kind, local, expected)
+    return {"kind": kind, "reused": True, "runtime_key": expected,
+            "repository_digest": digest, "local_tag": local, "source": "e2b-template", **metadata}
 
 
 def load_manifest(path: Path) -> dict:
@@ -379,12 +422,13 @@ def main() -> int:
             raise RuntimeError(
                 "Prepared runtime manifest is incomplete: " + ", ".join(missing)
             )
-        results = [
-            restore_manifest_entry(root, entries[kind], manifest_path) for kind in kinds
-        ]
+        def restore_kind(kind: str) -> dict:
+            return restore_manifest_entry(root, entries[kind], manifest_path)
     else:
-        results = [restore(root, kind, args.registry, allow_legacy=args.allow_legacy_discovery)
-                   for kind in kinds]
+        def restore_kind(kind: str) -> dict:
+            return restore(root, kind, args.registry, allow_legacy=args.allow_legacy_discovery)
+    with ThreadPoolExecutor(max_workers=len(kinds)) as workers:
+        results = list(workers.map(restore_kind, kinds))
     write_outputs(results)
     evidence = root / "test-results/ci-runtime-images.json"
     evidence.parent.mkdir(parents=True, exist_ok=True)

@@ -23,10 +23,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shlex
 import subprocess
 import sys
 import time
 import urllib.request
+import urllib.error
 from pathlib import Path
 
 DEPS_PREFIX = "openmates-ci-runner-"
@@ -38,6 +40,56 @@ HASH_FILES = ("pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml")
 NODE_SUPPLIER = "scripts/ci_download_node_supplier.py"
 API_URL = "https://api.e2b.app"
 ROOT = Path(__file__).resolve().parents[1]
+STACK_PATH = "/opt/openmates-ci-stack"
+STACK_REGISTRY = "ghcr.io/glowingkitty"
+STACK_KINDS = ("api", "cms", "setup", "schema")
+
+
+def published_stack(root: Path = ROOT) -> dict:
+    """Resolve the public runtime images by content key and immutable registry digest."""
+    from ci_runtime_images import IMAGES, runtime_key
+
+    images = {}
+    for kind in STACK_KINDS:
+        repository, local_tag = IMAGES[kind]
+        key = runtime_key(root, kind)
+        endpoint = f"https://ghcr.io/v2/glowingkitty/{repository}/manifests/runtime-{key}"
+        token_url = f"https://ghcr.io/token?service=ghcr.io&scope=repository:glowingkitty/{repository}:pull"
+        with urllib.request.urlopen(token_url, timeout=15) as response:
+            token = json.load(response)["token"]
+        request = urllib.request.Request(endpoint, method="HEAD", headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, "
+                      "application/vnd.docker.distribution.manifest.list.v2+json, "
+                      "application/vnd.docker.distribution.manifest.v2+json",
+        })
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                digest = response.headers.get("Docker-Content-Digest", "")
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                print(f"ci_e2b_template: {kind} is awaiting its published runtime image", flush=True)
+                return {}
+            raise
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+            raise ValueError(f"{kind} image lacks an immutable digest")
+        images[kind] = {"runtime_key": key, "repository_digest": f"{STACK_REGISTRY}/{repository}@{digest}",
+                        "local_tag": local_tag}
+    return images
+
+
+def stack_steps(images: dict) -> list[str]:
+    """Stage Docker archives without starting the Docker daemon or storing credentials."""
+    return [
+        f"mkdir -p {STACK_PATH}",
+        *[
+            "skopeo --override-os linux --override-arch amd64 copy --retry-times 2 "
+            f"docker://{entry['repository_digest']} "
+            f"docker-archive:{STACK_PATH}/{kind}.tar:{entry['local_tag']}"
+            for kind, entry in sorted(images.items())
+        ],
+        f"printf '%s\n' {shlex.quote(json.dumps(images, sort_keys=True))} > {STACK_PATH}/manifest.json",
+    ]
 
 
 def git_show(commit: str, path: str, root: Path = ROOT) -> str:
@@ -206,7 +258,42 @@ def build_deps_template(commit: str, *, force: bool = False, quiet_if_present: b
 
 def warm() -> int:
     """For a timer: build only when current origin/dev has no template yet."""
-    return build_deps_template(resolve_commit(None), quiet_if_present=True)
+    commit = resolve_commit(None)
+    code = build_deps_template(commit, quiet_if_present=True)
+    if code == 0 and resolve_commit("HEAD") == commit:
+        return build_stack_template(commit)
+    return code
+
+
+def build_stack_template(commit: str) -> int:
+    """Build a snapshot of the published stack beside the dependency-only template."""
+    from e2b import Template
+
+    import ci_e2b_runner as runner
+    import heavy_remote
+
+    images = published_stack()
+    if not images:
+        return 0
+    dependencies = source_alias(commit, runner.base_steps(), runner.RUNNER_VERSION)
+    payload = json.dumps([dependencies, stack_steps(images)], sort_keys=True)
+    alias = "openmates-ci-stack-" + hashlib.sha256(payload.encode()).hexdigest()[:12]
+    if not template_exists(alias):
+        started = time.monotonic()
+        template = Template().from_template(dependencies).set_user("root").apt_install(["skopeo"])
+        for command in stack_steps(images):
+            template = template.run_cmd(command)
+        info = Template.build(
+            template.set_user("user").set_workdir("/home/user"), name=alias,
+            cpu_count=runner.SANDBOX_CPUS, memory_mb=runner.SANDBOX_MEMORY_MB,
+            api_key=heavy_remote.e2b_api_key(),
+        )
+        print(f"ci_e2b_template: built stack {alias} {info.template_id} in {time.monotonic() - started:.0f}s")
+    pointer = runner.state_root() / "stack-template.json"
+    temporary = pointer.with_suffix(".tmp")
+    temporary.write_text(json.dumps({"alias": alias, "dependencies": dependencies}))
+    temporary.replace(pointer)
+    return 0
 
 
 if __name__ == "__main__":

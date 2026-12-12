@@ -171,7 +171,7 @@ specifications:
     version: 1
     status: draft
     path: architecture/test-orchestration
-    fingerprint: 013a87f077cd0e333500d0ec2d23abc7e3cef2bdd0e88d48815dbbe7c5734f4f
+    fingerprint: bb367ce2d622613e7c82f5a922531121e851dccc3e0168fd14009863378bc316
     required_applies_to:
     - cli
   feature.account-import:
@@ -3496,6 +3496,13 @@ assertions:
     specification_id: architecture.test-orchestration
     type: invariant
     fingerprint: bc76fcf792594e7754f4a020b31b1fe35d433e8714670c7bb419dab85790d306
+    required_applies_to:
+    - cli
+  test-orchestration.candidate.isolated-and-source-bound:
+    specification: architecture.test-orchestration@1
+    specification_id: architecture.test-orchestration
+    type: behavior
+    fingerprint: 5531f036832f421cb7edbd475f9b5f5576747284fdd690c5c6cdb2c92a1f8b43
     required_applies_to:
     - cli
   test-orchestration.notifications.non-blocking-receipts:

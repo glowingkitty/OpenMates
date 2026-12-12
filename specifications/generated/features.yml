@@ -26154,7 +26154,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 13
+  assertions: 14
   surfaces:
     web:
       status: not_planned
@@ -26195,17 +26195,18 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 13
+        not_run: 14
         missing: 0
-        counted: 13
+        counted: 14
       key_tests: []
       e2e_tests: []
       key_unit_tests:
       - scripts/tests/test_daily_test_recovery.py
       - scripts/tests/test_dev_server_test_guard.py
+      - scripts/tests/test_ci_coordinator.py
       - scripts/tests/test_ci_provider_secret.py
       - scripts/tests/test_heavy_remote_plan.py
-      unit_test_files: 4
+      unit_test_files: 5
     tui:
       status: not_planned
       source: intent

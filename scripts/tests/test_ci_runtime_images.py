@@ -147,6 +147,25 @@ def test_restore_rejects_mutable_tag_without_matching_label(tmp_path, monkeypatc
     assert not any(call[0] == "tag" for call in calls)
 
 
+def test_e2b_template_loads_only_an_exact_candidate_runtime(tmp_path, monkeypatch):
+    template = tmp_path / "template"
+    monkeypatch.setattr(runtime, "TEMPLATE_IMAGE_DIR", template)
+    monkeypatch.setenv("RUNNER_NAME", "openmates-e2b-ci-ci-test")
+    write(tmp_path, "backend/core/api/Dockerfile.selfhost", pinned("python:3.13"))
+    write(tmp_path, "backend/core/api/requirements.txt", "fastapi==1")
+    key = runtime.runtime_key(tmp_path, "api")
+    image = {"runtime_key": key, "local_tag": "openmates-ci-api:local",
+             "repository_digest": f"ghcr.io/example/openmates-api@{PIN}"}
+    write(template, "manifest.json", json.dumps({"api": image}))
+    calls = []
+    monkeypatch.setattr(runtime, "docker", lambda *args: calls.append(args))
+    monkeypatch.setattr(runtime, "verify_loaded_image", lambda *args: {})
+    assert runtime.restore(tmp_path, "api", "ghcr.io/example")["source"] == "e2b-template"
+    assert calls == [("load", "--input", str(template / "api.tar"))]
+    assert runtime.restore_template_image(tmp_path, "api", "b" * 64, "ghcr.io/example/openmates-api") is None
+    assert len(calls) == 1
+
+
 def test_manifest_archive_restore_checks_hash_key_and_standard_tag(tmp_path, monkeypatch):
     write(tmp_path, "backend/core/api/Dockerfile.selfhost", pinned("python:3.13"))
     write(tmp_path, "backend/core/api/requirements.txt", "fastapi==1")

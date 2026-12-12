@@ -547,20 +547,35 @@ def require_routing_proof_table() -> None:
         raise RuntimeError("Prepared schema is missing private chat_routing_proofs table")
 
 
+def start_producer(profile: dict) -> None:
+    """Wait for the database, then check the setup program's own exit code."""
+    for service, command in (
+        ("cms-database and cms", ("up", "-d", "--no-build", "--wait", "--wait-timeout", "120", "cms")),
+        ("cms-setup", ("run", "--rm", "--no-deps", "--pull", "never", "-T", "cms-setup")),
+    ):
+        started = time.monotonic()
+        try:
+            compose(*command)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            detail = b"\n".join(filter(None, (error.stdout, error.stderr))).decode(errors="replace")
+            for entry in profile["services"].values():
+                for key, value in entry.get("environment", {}).items():
+                    if value and re.search(r"PASSWORD|TOKEN|SECRET|KEY", key):
+                        detail = detail.replace(str(value), "[redacted]")
+            reason = f"exit {error.returncode}" if isinstance(error, subprocess.CalledProcessError) else "timed out"
+            print(f"Schema preparation {service} {reason} after {time.monotonic() - started:.1f}s", flush=True)
+            print(detail[-6000:] or "The container command emitted no output.", flush=True)
+            raise
+        print(f"Schema preparation {service} completed in {time.monotonic() - started:.1f}s", flush=True)
+
+
 def generate(output: Path = OUTPUT) -> Path:
     require_runner()
     source = run("git", "rev-parse", "HEAD").stdout.decode().strip()
-    write_profile(producer_profile(source))
+    profile = producer_profile(source)
+    write_profile(profile)
     try:
-        compose(
-            "up",
-            "-d",
-            "--no-build",
-            "--wait",
-            "--wait-timeout",
-            "600",
-            "cms-setup",
-        )
+        start_producer(profile)
         require_routing_proof_table()
         compose(
             "exec",

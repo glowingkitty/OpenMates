@@ -25,7 +25,7 @@ import time
 import tempfile
 import urllib.request
 
-from ci_environment import require_runner
+from ci_environment import SHARED_DEV_SINK, require_runner
 
 EXPRESSION = re.compile(r"\$\{\{\s*([^}]+?)\s*\}\}")
 EXPECTED_SETUP_ACTIONS = {"actions/checkout@v4", "actions/setup-node@v4", "pnpm/action-setup@v4", "actions/upload-artifact@v4"}
@@ -296,7 +296,7 @@ def expand(value: str, env: dict, source: Path, commit: str) -> str:
 
 def check_egress():
     for host in ("api.dev.openmates.org", "app.dev.openmates.org"):
-        if set(socket.gethostbyname_ex(host)[2]) != {"127.0.0.2"}:
+        if set(socket.gethostbyname_ex(host)[2]) != {SHARED_DEV_SINK}:
             raise RuntimeError("Installer shared-dev DNS isolation is missing")
         try:
             connection = socket.create_connection((host, 443), timeout=2)

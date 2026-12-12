@@ -15,6 +15,7 @@ scope:
     - Scheduled daily execution through the internal test control plane.
     - Canonical critical-test classification for billing, signup/auth, and core chat.
     - GitHub Actions request budgeting, rate-limit handling, and dispatch outcomes.
+    - Isolated candidate checks, benchmark rounds and their source-bound results.
     - Separate critical, broad-product, infrastructure, and notification health.
     - Independent provider-accepted email and Discord delivery receipts.
     - Durable campaign ownership for remaining product failures.
@@ -113,6 +114,10 @@ assertions:
     type: invariant
     must: Rate limits, unavailable accounts, unhealthy workers, deployment mismatch, notification failure, and artifact-control failures are reported independently from executed product-test failures; blocked or undispatched tests remain visible and are never counted as passed or as independent product regressions.
     depends_on: [models.DailyTestRun, examples.result_classification]
+  - id: test-orchestration.candidate.isolated-and-source-bound
+    type: behavior
+    must: A candidate job preserves queued baseline revisions and identifies the exact tested source and executed test harness. Uncredentialed unit checks use the candidate test harness. A warm E2B benchmark reuses compatible images, initializes a fresh isolated database and account, and receives its provider keys through the protected CI environment. Incompatible images use the isolated build path and setup failures report the failed stage.
+    depends_on: [examples.candidate_checks]
   - id: test-orchestration.notifications.non-blocking-receipts
     type: invariant
     must: Scheduled daily test execution starts and continues regardless of email or Discord success, then records an independent terminal outcome for both required channels; only provider acceptance counts as delivered, queue acceptance remains unconfirmed, and any missing or failed channel makes notification health incomplete without rewriting test results.
@@ -150,4 +155,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [execution_order, critical_registry, dispatch_budget, result_classification, notification_delivery, recovery_milestone, privacy_boundaries]
+  required_groups: [execution_order, critical_registry, dispatch_budget, result_classification, candidate_checks, notification_delivery, recovery_milestone, privacy_boundaries]

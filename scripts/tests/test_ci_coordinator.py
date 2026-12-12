@@ -643,7 +643,7 @@ def test_supersession_preserves_other_owners_scopes_and_running_jobs(tmp_path):
     running = queue.enqueue("owner", "b" * 40, ["x.spec.ts"])
     with queue.connect() as db:
         db.execute("UPDATE jobs SET state='running',sent=1 WHERE id=?", (running["id"],))
-    new = enqueue_submission(queue, "owner", "c" * 40, ["x.spec.ts"], "e2e")[0]
+    new = enqueue_submission(queue, "owner", "c" * 40, ["x.spec.ts"], "e2e", supersede=True)[0]
     assert queue.status(old["id"])[0]["state"] == "cancelled"
     assert queue.status(running["id"])[0]["state"] == "running"
     assert all(queue.status(job["id"])[0]["state"] == "queued" for job in (other, different, new))
@@ -1229,6 +1229,16 @@ def test_web_rust_core_supersede_keeps_flag_variants_separate(tmp_path):
     assert q.supersede_pending(newer) == 1
     states = {r["id"]: r["state"] for r in q.status()}
     assert states[rust["id"]] == "cancelled" and states[plain["id"]] == "queued"
+
+
+# contract-test: supporting surface=cli assertions=test-orchestration.candidate.isolated-and-source-bound
+def test_new_benchmark_generation_preserves_its_baseline(tmp_path):
+    queue = Queue(tmp_path / "queue.db")
+    spec = ["real-inference-warm-project-edit.spec.ts"]
+    baseline, = enqueue_submission(queue, "owner", "a" * 40, spec, "e2e")
+    candidate, = enqueue_submission(queue, "owner", "b" * 40, spec, "e2e")
+    assert baseline["id"] != candidate["id"]
+    assert {row["state"] for row in queue.status()} == {"queued"}
 
 
 def test_apple_test_lanes_need_no_separate_compile_job(tmp_path):

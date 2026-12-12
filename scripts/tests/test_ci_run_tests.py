@@ -257,7 +257,7 @@ def test_artifact_profile_rejects_application_specs_and_shared_dev(monkeypatch):
     monkeypatch.setattr(runner.socket, "gethostbyname_ex", lambda host: (host, [], ["192.0.2.1"]))
     with pytest.raises(RuntimeError, match="DNS"):
         runner.verify_artifact_profile(["security-reporting-email-proof.spec.ts"])
-    monkeypatch.setattr(runner.socket, "gethostbyname_ex", lambda host: (host, [], ["127.0.0.2"]))
+    monkeypatch.setattr(runner.socket, "gethostbyname_ex", lambda host: (host, [], [runner.SHARED_DEV_SINK]))
     monkeypatch.setattr(runner.socket, "create_connection", lambda *args, **kwargs: SimpleNamespace(close=lambda: None))
     with pytest.raises(RuntimeError, match="HTTPS"):
         runner.verify_artifact_profile(["security-reporting-email-proof.spec.ts"])

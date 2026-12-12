@@ -37,7 +37,7 @@ is containerized; the exact SvelteKit build is served by a runner-host process o
 web process does not need a second container. Tests inside one spec intentionally
 share that spec's disposable stack.
 
-The workflow checks out its trusted harness separately from the immutable subject. For a worktree candidate it checks out the reachable base in detached state, downloads a private 48-hour patch, verifies its SHA-256, reconstructs the deterministic tree and commit, and rejects any identity mismatch. No candidate branch or other Git ref is created. Old worktrees and reviewed resolved patches may predate CI tooling. The tested subject and harness commits are recorded separately. Image builds and frontend compilation use the subject checkout. Existing build caches accelerate dependencies without substituting stale application source.
+The workflow checks out its trusted bootstrap separately from the immutable subject. For a worktree candidate it checks out the reachable base in detached state, downloads a private 48-hour patch, verifies its SHA-256, reconstructs the deterministic tree and commit, and rejects any identity mismatch. No candidate branch or other Git ref is created. Image builds and frontend compilation use the subject checkout. The pytest and Vitest test drivers also run from the reconstructed commit. Receipts identify the subject, bootstrap and executed test driver. Jobs that provision protected keys keep the trusted runtime harness for provisioning and isolation.
 
 Runtime topology changes in `ci_environment.py` must reach the trusted dev
 harness before candidate checks can use them. A candidate's planned Compose
@@ -134,6 +134,23 @@ Passing several `--spec` arguments returns several request records, one per
 isolated job. Ordinary E2E rejects `--preview-url`; deployment and Vercel are not
 prerequisites for candidate verification.
 
+Run one real Project edit benchmark while iterating, using a fresh E2B runner
+and the protected CI provider keys:
+
+```sh
+python3 scripts/ci_coordinator.py submit --session SESSION --source FULL_SHA \
+  --mode e2e --runner e2b --no-prepared-builds --spec real-inference-warm-project-edit.spec.ts
+```
+
+Submit the full affected suite before deployment. An available prebuilt E2B
+template contains the API, Directus, schema initializer and sanitized schema
+images. The runner checks each image against the candidate's compatibility
+key, restores images in parallel, and creates a new database volume and
+disposable account. A template miss is visible in the runner state and image
+receipt. The hosted schema publisher and the E2B warm timer prepare the next
+template after relevant inputs change. Provider keys enter only when the
+protected job starts, through the existing Vault provisioning path.
+
 `status` reads local state only. `result` fetches and validates artifacts once, then returns the cached receipt and GitHub artifact link. Phone and laptop proofs use separate `--proof-video-profile web-phone` / `web-laptop` requests. Review and delivery requirements remain in force; an artifact link alone does not certify a video review.
 
 For a reviewed stale-base patch:
@@ -146,7 +163,7 @@ This publishes a candidate through a temporary index. It does not integrate or d
 
 ## Queue, cost and retained space
 
-One flocked reconciler dispatches at most ten active jobs by default, reserving one slot for lightweight component/unit jobs. Within explicit priority, admission balances active jobs across owners before FIFO. `OPENMATES_CI_MAX_ACTIVE` and `OPENMATES_CI_LIGHTWEIGHT_RESERVE` configure these bounds. Intent is durable before the request; ambiguous dispatches retain their slot and are reconciled rather than resent. Routine status polling is shared at 30 seconds. GitHub request reserve and backoff also apply to artifact retrieval. The coordinator exposes attention states instead of silently rerunning uncertain jobs.
+One flocked reconciler dispatches up to 20 hosted jobs by default and reserves one slot for lightweight component and unit jobs. Within explicit priority, admission balances active jobs across owners before FIFO. `OPENMATES_CI_MAX_ACTIVE` and `OPENMATES_CI_LIGHTWEIGHT_RESERVE` configure these bounds. New submissions keep queued revisions, so a candidate cannot discard its baseline. An operator can explicitly replace matching undispatched jobs with `--supersede-queued-generations`. Intent is durable before the request. Ambiguous dispatches retain their slot for reconciliation. Routine status polling is shared at 30 seconds. GitHub request reserve and backoff also apply to artifact retrieval.
 
 ### Prepare once, run independently
 

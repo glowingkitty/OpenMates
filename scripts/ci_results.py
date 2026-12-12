@@ -1364,6 +1364,7 @@ def valid_sdk_conformance_receipt(
             LIBRARY_UNIT_MANIFESTS,
             RECIPE_STAGES,
             library_unit_command,
+            valid_ignored_unit_tests,
         )
     except ModuleNotFoundError:
         from ci_sdk_conformance import (
@@ -1371,6 +1372,7 @@ def valid_sdk_conformance_receipt(
             LIBRARY_UNIT_MANIFESTS,
             RECIPE_STAGES,
             library_unit_command,
+            valid_ignored_unit_tests,
         )
     if (
         json.loads(job["specs"]) != ["sdk-conformance"]
@@ -1438,8 +1440,9 @@ def valid_sdk_conformance_receipt(
             or unit["passed"] <= 0
             or any(
                 type(unit.get(key)) is not int or unit[key] != 0
-                for key in ("failed", "ignored", "measured", "filteredOut")
+                for key in ("failed", "measured", "filteredOut")
             )
+            or not valid_ignored_unit_tests(step["stage"], unit.get("ignored"), step.get("ignoredUnitTests", []))
             or step.get("started") is not True
             or not isinstance(command, dict)
             or command.get("tool") != "cargo"
@@ -1921,6 +1924,12 @@ def _fetch_reserved(github, job: dict, root: Path) -> dict:
             raise RuntimeError(
                 "CI harness or requested proof profile identity mismatch"
             )
+        if report and "executed_test_harness_commit" in report:
+            expected_execution = (
+                job["source"] if job.get("mode") in {"pytest", "vitest"} else expected_harness_commit
+            )
+            if report["executed_test_harness_commit"] != expected_execution:
+                raise RuntimeError("CI executed test harness identity mismatch")
         if (
             job["state"] == "success"
             and job.get("mode") == "selfhost"

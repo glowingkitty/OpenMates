@@ -49,8 +49,8 @@ ACTIVE_RUN_LOOKBACK_DAYS = 70
 LIGHTWEIGHT_MODES = frozenset({"component", "pytest", "vitest", "codex", "rust-check"})
 APPLE_MODES = frozenset({"apple-core", "apple-build", "apple-unit", "apple-ui"})  # macos-26 runners, never lightweight
 # GitHub Free runs at most 5 macOS jobs at once (docs.github.com/en/actions/reference/limits).
-# Apple jobs beyond it wait here, undispatched, so owner fairness applies to them, a newer
-# candidate supersedes an older queued one (supersede_pending) and they hold no Linux slot.
+# Apple jobs beyond it wait here, undispatched, so owner fairness applies to them
+# and they hold no Linux slot.
 MAX_MACOS = 5
 APPLE_BUILD_MODES = frozenset({"apple-build", "apple-unit", "apple-ui"})
 # Build once, test many: one owner's apple-unit/apple-ui jobs on one source test the build
@@ -2042,7 +2042,7 @@ def enqueue_submission(
     candidate: dict | None = None,
     *,
     source_root: Path | None = None,
-    supersede: bool = True,
+    supersede: bool = False,
     prepared_builds: bool = False,
     capacity_configuration: dict | None = None,
     case_title: str = "",
@@ -2404,10 +2404,16 @@ def main():
         default="",
         help="what you learned and the genuinely different approach, required after 3 identical failures in a row",
     )
-    submit.add_argument(
+    generations = submit.add_mutually_exclusive_group()
+    generations.add_argument(
         "--keep-queued-generations",
         action="store_true",
-        help="Retain older matching queued checks instead of superseding them",
+        help="Retain older matching queued checks (the default)",
+    )
+    generations.add_argument(
+        "--supersede-queued-generations",
+        action="store_true",
+        help="Cancel this owner's older matching checks that have not been dispatched",
     )
     submit.add_argument("--preview-url", action="append", default=[])
     submit.add_argument(
@@ -2650,21 +2656,8 @@ def main():
             proof_profile,
             candidate,
             source_root=root,
-            supersede=not args.keep_queued_generations,
-            prepared_builds=args.prepared_builds
-            and args.mode
-            not in {
-                "backend-probe",
-                "sdk-conformance",
-                "sdk-lockfiles",
-                "rust-wasm",
-                "rust-native-dev",
-                "rust-check",
-                "apple-core",
-                "apple-build",
-                "apple-unit",
-                "apple-ui",
-            },
+            supersede=args.supersede_queued_generations,
+            prepared_builds=args.prepared_builds and args.mode in {"e2e", "visual-smoke"},
             capacity_configuration=capacity_configuration,
             case_title=args.case_title,
             runtime_seed_job=args.runtime_seed_job,

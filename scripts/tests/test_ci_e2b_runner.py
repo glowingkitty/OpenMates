@@ -234,6 +234,15 @@ def test_choose_template_on_off_and_fallback():
     assert runner.choose_template("", "sha", enabled=on)[0] == runner.TEMPLATE_ALIAS
 
 
+def test_compatible_prebuilt_stack_is_preferred(monkeypatch):
+    dependencies = "openmates-ci-runner-abcdef012345"
+    stack = "openmates-ci-stack-abcdef012345"
+    monkeypatch.setattr(runner, "read_state", lambda label: {"alias": stack, "dependencies": dependencies})
+    assert runner.choose_template("owner", "sha", alias=lambda *_: dependencies, exists=lambda _: True) == (
+        stack, "prebuilt product stack"
+    )
+
+
 def test_launch_records_template(tmp_path, env, monkeypatch):
     monkeypatch.setattr(runner, "choose_template", lambda owner, source: ("openmates-ci-runner-aaaaaaaaaaaa", "deps template"))
     seen = []
