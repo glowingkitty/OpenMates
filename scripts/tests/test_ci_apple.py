@@ -72,7 +72,11 @@ def test_keychain_cases_share_signed_simulator_products_only_with_each_other():
     guest = [ci_apple.LIVE_GUEST_SEND_SPEC]
     voice = [ci_apple.LIVE_DEV_VOICE_SPEC]
     keychain = [f"{ci_apple.KEYCHAIN_SHARING_SPEC}/testSyntheticItemIsReadableThroughExplicitSharedGroupAndHelper"]
-    for mode, specs in (("apple-ui", guest), ("apple-ui", voice), ("apple-unit", keychain)):
+    for mode, specs in (
+        ("apple-ui", guest), ("apple-ui", voice), ("apple-unit", keychain),
+        ("apple-unit", ["all"]), ("apple-unit", [ci_apple.UNIT_TARGET]),
+        ("apple-ui", ["OpenMatesUITests", ci_apple.UNIT_TARGET]),
+    ):
         plan = ci_apple.xcode_plan(mode, Path("/out"), specs)
         build = next(cmd for name, cmd, _, _ in plan if name == ci_apple.BUILD_STEP)
         assert "CODE_SIGNING_ALLOWED=YES" in build
@@ -80,6 +84,7 @@ def test_keychain_cases_share_signed_simulator_products_only_with_each_other():
     signed_build = ci_apple.build_identity("apple-ui", guest)
     assert signed_build == ci_apple.build_identity("apple-unit", keychain)
     assert signed_build == ci_apple.build_identity("apple-unit", [ci_apple.KEYCHAIN_SHARING_SPEC])
+    assert signed_build == ci_apple.build_identity("apple-unit", ["all"])
     assert signed_build != ci_apple.build_identity("apple-ui", ["OpenMatesUITests/A"])
 
 
@@ -196,8 +201,12 @@ def test_test_lanes_build_once_then_test_on_those_products(mode, specs):
     build_only = ci_apple.xcode_plan("apple-build", Path("/out"), ["all"])[-2]
     plan = [s for s in ci_apple.xcode_plan(mode, Path("/out"), specs) if s[0] != ci_apple.KEEP_RECORDINGS_STEP]
     build, test = plan[-2], plan[-1]
-    # The compile step is the build lane's, so every test job lists all Swift errors itself.
-    assert build[:2] == build_only[:2]
+    # Test lanes use the same compiler inputs, with signing when the tests need entitlements.
+    assert build[0] == build_only[0]
+    signing_prefixes = ("CODE_SIGNING_ALLOWED=", "CODE_SIGN_IDENTITY=")
+    assert [arg for arg in build[1] if not arg.startswith(signing_prefixes)] == [
+        arg for arg in build_only[1] if not arg.startswith(signing_prefixes)
+    ]
     assert test[1][:2] == ["xcodebuild", "test-without-building"]
     assert "-IDEBuildingContinueBuildingAfterErrors=YES" not in test[1]
     derived = build[1][build[1].index("-derivedDataPath") + 1]

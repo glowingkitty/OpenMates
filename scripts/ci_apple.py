@@ -409,8 +409,9 @@ def xcode_plan(
     # Ad-hoc signing supplies simulator entitlements without a distribution identity.
     signed_ui = {LIVE_GUEST_SEND_SPEC, LIVE_DEV_VOICE_SPEC, ISOLATED_VOICE_SPEC,
                  LIVE_DEV_WATCH_SPEC, LIVE_DEV_WATCH_PHONE_SPEC}
-    keychain_test = not signed_ui.isdisjoint(specs) or any(
-        spec == KEYCHAIN_SHARING_SPEC or spec.startswith(f"{KEYCHAIN_SHARING_SPEC}/") for spec in specs
+    keychain_test = not signed_ui.isdisjoint(only) or any(
+        spec in {UNIT_TARGET, KEYCHAIN_SHARING_SPEC} or spec.startswith(f"{KEYCHAIN_SHARING_SPEC}/")
+        for spec in only
     )
     signing = (
         ["CODE_SIGNING_ALLOWED=YES", "CODE_SIGN_IDENTITY=-"]
