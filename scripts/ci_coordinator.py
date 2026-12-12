@@ -561,77 +561,87 @@ class GitHub:
             or (job.get("runtime_seed") and "_runtime_seed_transport" not in job)
         ):
             job = self.prepare_dispatch(job)
-        self.request(
-            f"repos/{self.repo}/actions/workflows/{WORKFLOW}/dispatches",
-            {
-                "ref": "dev",
-                "inputs": {
-                    "checkout_ref": job.get("candidate_base") or job["source"],
-                    "source_commit": job["source"],
-                    "candidate_tree": job.get("candidate_tree", ""),
-                    "candidate_owner": job.get("candidate_owner", ""),
-                    "candidate_patch_sha256": job.get("candidate_patch_sha256", ""),
-                    "candidate_patch_url": job.get("candidate_patch_url", ""),
-                    "specs_json": job["specs"],
-                    "case_title": job.get("case_title", ""),
-                    "mode": job["mode"],
-                    **(
-                        {
-                            "runtime_seed": job["_runtime_seed_transport"],
-                            **({"prepare_cli": "true"} if job["mode"] == "e2e" else {}),
-                        }
-                        if job.get("runtime_seed")
-                        else {}
-                    ),
-                    "dispatch_token": job["token"],
-                    **(
-                        {"runner_label": e2b_registration(job)["label"]}
-                        if job.get("e2b_runner")
-                        else {}
-                    ),
-                    **(
-                        {"native_dev_transport": job["_native_dev_transport"]}
-                        if job.get("mode") == "rust-native-dev"
-                        else {}
-                    ),
-                    "proof_video_profile": job.get("proof_profile", ""),
-                    **(
-                        {"prepared_run_id": str(job["prepared_run_id"])}
-                        if job["mode"] in APPLE_SHARE_MODES and job.get("prepared_run_id")
-                        else {}
-                    ),
-                    **_speedups_input(job),
-                    **(
-                        {"web_rust_core": "true"}
-                        if job.get("web_rust_core")
-                        else {}
-                    ),
-                    **(
-                        {"capacity_configuration": job["capacity_configuration"]}
-                        if job.get("capacity_configuration")
-                        else {}
-                    ),
-                    **(
-                        {
-                            "preparation_key": job["preparation_key"],
-                            "harness_commit": job["preparation_harness_commit"],
-                            "prepared_run_id": str(job.get("prepared_run_id") or ""),
-                            "prepare_cli": "true"
-                            if job.get("prepare_cli")
-                            else "false",
-                            "prepare_upload": "true"
-                            if job.get("prepare_upload")
-                            else "false",
-                            "preparation_transport": job.get(
-                                "_preparation_transport", ""
-                            ),
-                        }
-                        if job.get("preparation_key")
-                        else {}
-                    ),
-                },
+        payload = {
+            "ref": "dev",
+            "inputs": {
+                "checkout_ref": job.get("candidate_base") or job["source"],
+                "source_commit": job["source"],
+                "candidate_tree": job.get("candidate_tree", ""),
+                "candidate_owner": job.get("candidate_owner", ""),
+                "candidate_patch_sha256": job.get("candidate_patch_sha256", ""),
+                "candidate_patch_url": job.get("candidate_patch_url", ""),
+                "specs_json": job["specs"],
+                "case_title": job.get("case_title", ""),
+                "mode": job["mode"],
+                **(
+                    {
+                        "runtime_seed": job["_runtime_seed_transport"],
+                        **({"prepare_cli": "true"} if job["mode"] == "e2e" else {}),
+                    }
+                    if job.get("runtime_seed")
+                    else {}
+                ),
+                "dispatch_token": job["token"],
+                **(
+                    {"runner_label": e2b_registration(job)["label"]}
+                    if job.get("e2b_runner")
+                    else {}
+                ),
+                **(
+                    {"native_dev_transport": job["_native_dev_transport"]}
+                    if job.get("mode") == "rust-native-dev"
+                    else {}
+                ),
+                "proof_video_profile": job.get("proof_profile", ""),
+                **(
+                    {"prepared_run_id": str(job["prepared_run_id"])}
+                    if job["mode"] in APPLE_SHARE_MODES and job.get("prepared_run_id")
+                    else {}
+                ),
+                **_speedups_input(job),
+                **(
+                    {"web_rust_core": "true"}
+                    if job.get("web_rust_core")
+                    else {}
+                ),
+                **(
+                    {"capacity_configuration": job["capacity_configuration"]}
+                    if job.get("capacity_configuration")
+                    else {}
+                ),
+                **(
+                    {
+                        "preparation_key": job["preparation_key"],
+                        "harness_commit": job["preparation_harness_commit"],
+                        "prepared_run_id": str(job.get("prepared_run_id") or ""),
+                        "prepare_cli": "true"
+                        if job.get("prepare_cli")
+                        else "false",
+                        "prepare_upload": "true"
+                        if job.get("prepare_upload")
+                        else "false",
+                        "preparation_transport": job.get(
+                            "_preparation_transport", ""
+                        ),
+                    }
+                    if job.get("preparation_key")
+                    else {}
+                ),
             },
-        )
+        }
+        connector = Path.home() / "projects/openmates-dev-mcp/apple_ci_queue.py"
+        if job["mode"] in APPLE_MODES and not job.get("e2b_runner") and connector.is_file():
+            result = subprocess.run(
+                [sys.executable, str(connector), "dispatch-exact", "openmates"],
+                input=json.dumps(payload), text=True, capture_output=True, timeout=180, check=False,
+            )
+            if result.returncode == 75:
+                return False
+            if result.returncode:
+                raise GitHubError("Shared Apple CI dispatcher did not confirm admission", time.time() + POLL_SECONDS)
+            return True
+        self.request(f"repos/{self.repo}/actions/workflows/{WORKFLOW}/dispatches", payload)
+        return True
 
     def supports_runner_label(self) -> bool:
         """True when the dispatched workflow declares the runner_label input."""
@@ -1909,7 +1919,14 @@ class Queue:
                             (now, now, job["id"]),
                         )
                         db.commit()
-                        github.dispatch(dispatch_job)
+                        if github.dispatch(dispatch_job) is False:
+                            db.execute(
+                                "UPDATE jobs SET state='queued',phase='waiting for shared Apple CI',sent=NULL,updated=? WHERE id=?",
+                                (now, job["id"]),
+                            )
+                            db.commit()
+                            pending = [item for item in pending if item["mode"] not in APPLE_MODES]
+                            continue
                         db.execute(
                             "UPDATE jobs SET state='submitted',updated=? WHERE id=?",
                             (now, job["id"]),

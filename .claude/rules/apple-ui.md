@@ -19,43 +19,12 @@ OpenMates is SwiftUI-first, not SwiftUI-only. Keep product UI composition and Sv
 
 ## Build & Run Workflow
 
-The Xcode project is at `apple/OpenMates.xcodeproj`.
-XcodeBuildMCP is configured with `simulator`, `ui-automation`, and `debugging` workflows.
-
-**Before your first build/run:** call `session_show_defaults` to verify project, scheme, and simulator.
-Use `build_run_sim` for build+run — it boots the simulator automatically.
-
-**Targets/Schemes:** `OpenMates_iOS` (iPhone/iPad), `OpenMates_macOS` (Mac). No shared schemes — Xcode auto-generates them from targets.
-
-**Manual fallback** (if MCP tools unavailable):
-```bash
-xcodebuild -project apple/OpenMates.xcodeproj -scheme OpenMates_iOS \
-  -destination 'platform=iOS Simulator,name=iPhone 17' build
-xcrun simctl install booted <path-to-.app>
-xcrun simctl launch booted org.openmates.app
-```
-
-Compile and test in one job: `apple-unit` and `apple-ui` first build the app and both test
-targets without stopping at the first error; a failed build ends the job with every Swift
-error listed (`failures` in the result, `swift-errors.txt`), a green one runs the tests on
-those products. Submit the unit and UI jobs together. `--mode apple-build --spec all` is
-the same build without tests. Fix all listed errors in one round; no static compile-review lanes.
-
-XCTest/XCUITest run first on GitHub `macos-26` (`ci_coordinator.py submit --mode
-apple-unit|apple-core`, XCUITest: `--mode apple-ui --spec
-OpenMatesUITests/<Class>[/<test>]`); the Mac is for TestFlight, device/APNs and real-account
-tests or when those modes are unavailable. Non-UI logic belongs in the Rust core
+The Xcode project is `apple/OpenMates.xcodeproj`. Submit simulator and macOS app
+checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`.
+The shared queue checks the newest main and wakes the requesting chat with the
+GitHub result. Queue releases and explicitly needed connected-device checks
+through `scripts/mac_testflight_queue.py`. Non-UI logic belongs in the Rust core
 (`.claude/rules/client-core.md`).
-
-If the active session runs on Linux, first submit
-`python3 scripts/ci_coordinator.py submit --mode apple-unit` (or `apple-core`, `apple-ui`).
-Use the redacted remote Mac wrapper `python3 scripts/apple_remote.py status` plus
-`build-ios` only to compile; the Mac is TestFlight only (no Apple tests there,
-`test-ios` and similar refuse). TestFlight goes through
-`python3 scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Record only sanitized evidence or failure
-classes such as `ssh_failed`, `project_not_found`, or `xcode_build_failed`.
-
----
 
 ## Design Token Pipeline (web → Xcode)
 

@@ -68,14 +68,15 @@ def _deployed_scripts() -> Path:
 SCRIPTS = _deployed_scripts()
 WORKER_ENV = "MAC_TESTFLIGHT_QUEUE_WORKER"
 TEST_VERBS = {"test-ios", "test-macos", "test-watch", "verify-ios-startup", "verify-macos-startup",
-              "verify-watch-startup"}
+              "verify-watch-startup", "simctl", "build-ios", "build-watch", "build-macos", "doctor"}
 UPLOAD_VERBS = {"upload-testflight-ios", "upload-testflight-macos", "upload-testflight-watch",
                 "deploy-latest-testflight"}
 PHYSICAL_APP = "openmates-physical-device"
 TEST_COMMAND = re.compile(r"\bxcodebuild\b[^\n;&|]*\b(test|test-without-building|build-for-testing)\b|"
-                          r"\bxctest\b|--tests-only|\bmac-check\b", re.I)
-REFUSAL = ("Mac simulator and unscoped Apple tests are refused. Use GitHub CI for simulators or "
-           "enqueue-device for a cable-connected iPhone or iPad.")
+                          r"\b(xctest|simctl|Simulator)\b|--tests-only|--with-tests|\bmac-check\b", re.I)
+REFUSAL = ("Build Mac simulator, macOS app and unscoped test jobs are refused. Run "
+           "python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates, or use "
+           "enqueue-device for an explicitly needed connected physical-device check.")
 ENQUEUE_REFUSAL = ("TestFlight uploads go through the global queue: run `python3 scripts/"
                    "mac_testflight_queue.py enqueue --app openmates --commit <sha>` and wait via the waiter it registers.")
 
@@ -449,6 +450,18 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
     identity = entry["chat"] or (MAINTENANCE_IDENTITY if entry["app"] == MAINTENANCE_APP else "")
     env.update({WORKER_ENV: "1", "CLAUDE_SESSION_ID": identity, "CLAUDE_CODE_SESSION_ID": identity})
     log = state_dir() / f"{entry['id']}.log"
+    operation = {
+        "openmates": "release", PHYSICAL_APP: "device", MAINTENANCE_APP: "maintenance",
+    }.get(entry["app"])
+    connector = Path.home() / "projects/openmates-dev-mcp/apple_mac_gate.py"
+    if operation and connector.is_file():
+        with os.fdopen(os.open(log, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600), "ab") as out:
+            result = subprocess.run(
+                [sys.executable, str(connector), "openmates", operation],
+                env=env, stdout=out, stderr=subprocess.STDOUT, check=False,
+            )
+        if result.returncode:
+            return result.returncode
     if entry["app"] == MAINTENANCE_APP:
         steps = maintenance_steps()
         # Every step runs: one project's cleanup failing must not skip the other's.

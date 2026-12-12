@@ -71,14 +71,18 @@ def test_work_runs_clean_step_before_build_and_stops_on_failure():
     assert q._load()[-1]["status"] == "failed"
 
 
-def test_test_verbs_refused_builds_allowed():
-    for verb in ("test-ios", "test-macos", "test-watch", "verify-ios-startup"):
+def test_simulator_jobs_refused_releases_and_device_jobs_allowed():
+    for verb in ("test-ios", "test-macos", "test-watch", "verify-ios-startup", "build-ios", "build-macos", "simctl"):
         with pytest.raises(q.QueueError, match="refused"):
             q.refuse_mac_test(verb)
     with pytest.raises(q.QueueError):
         q.refuse_mac_test("run", "xcodebuild -scheme X test")
-    q.refuse_mac_test("build-ios")
-    q.refuse_mac_test("run", "xcodebuild -scheme X build")
+    with pytest.raises(q.QueueError, match="apple_ci_queue"):
+        q.refuse_mac_test("run", "xcrun simctl boot 123")
+    with pytest.raises(q.QueueError, match="apple_ci_queue"):
+        q.refuse_mac_test("run", "xcodebuild -destination 'platform=iOS Simulator' build")
+    q.refuse_mac_test("deploy-latest-testflight")
+    q.refuse_mac_test("physical-device-op")
 
 
 def test_physical_operations_share_fifo_with_upload_and_cannot_be_impersonated(monkeypatch):

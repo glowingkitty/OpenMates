@@ -360,7 +360,8 @@ def core_plan(root: Path, results: Path) -> list[Step]:
 
 def xcode_plan(
     mode: str, results: Path, specs: list[str], *, benchmark: bool = False, xctestrun: Path | None = None,
-    destination_override: str | None = None,
+    destination_override: str | None = None, scheme_override: str | None = None,
+    batch: bool = False,
 ) -> list[Step]:
     """Ordered steps for the Xcode lanes: generated inputs, then the build or the selected tests.
 
@@ -377,7 +378,7 @@ def xcode_plan(
     mac_startup = startup_platform == "macOS"
     allowance = STARTUP_TEST_ALLOWANCE_SECONDS if startup_platform else TEST_ALLOWANCE_SECONDS
     watch = mode == "apple-ui" and is_watch_ui(specs)
-    scheme = "OpenMates_macOS" if mac_startup else WATCH_SCHEME if watch else "OpenMates_iOS"
+    scheme = scheme_override or ("OpenMates_macOS" if mac_startup else WATCH_SCHEME if watch else "OpenMates_iOS")
     destination = destination_override or (
         "platform=macOS" if mac_startup
         else watch_destination() if watch
@@ -392,7 +393,7 @@ def xcode_plan(
         "-clonedSourcePackagesDirPath", str(results / "SourcePackages"),
         "-skipPackagePluginValidation", "-skipMacroValidation",
     ]
-    if mac_startup:
+    if mac_startup or destination == "platform=macOS":
         shared += ["-configuration", "Debug"]
     # The script phases (OpenMatesCore, LocalModelBridge) run cargo and read repository
     # files, which Xcode's script sandbox denies; the TestFlight build passes the same override.
@@ -431,7 +432,7 @@ def xcode_plan(
     ]
     steps: list[Step] = [] if xctestrun else [(BUILD_STEP, build, {}, "")]
     products = results / "DerivedData" / "Build" / "Products"
-    if mac_startup:
+    if mac_startup or (batch and not build_only and destination == "platform=macOS"):
         steps.append((
             SIGN_MAC_STARTUP_STEP,
             [
@@ -441,7 +442,7 @@ def xcode_plan(
             {},
             "",
         ))
-    recorded = mode == "apple-ui" and len(only) <= MAX_RECORDED_UI_SPECS
+    recorded = not batch and mode == "apple-ui" and len(only) <= MAX_RECORDED_UI_SPECS
     if recorded:
         steps.append((
             KEEP_RECORDINGS_STEP,
@@ -449,7 +450,7 @@ def xcode_plan(
             {},
             "",
         ))
-    if build_only:
+    if build_only and not batch:
         # The macOS app shares most sources but has its own platform branches; the build lane
         # compiles it too, so macOS-only errors arrive in the same round as the iOS ones.
         steps.append((
@@ -983,6 +984,74 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     execute(root, out, results, mode, specs, plan, private, credentials)
 
 
+
+def run_batch(root: Path, results: list[dict], mode: str, devices: list[dict]) -> None:
+    """Run the connector's device list on one hosted runner using the existing Xcode plans."""
+    if mode not in XCODE_MODES or not devices:
+        raise ValueError("Apple batch requires a build, unit or UI lane and configured devices")
+    output = root / "test-results" / mode
+    built = {}
+    failed = set()
+    prepared = False
+    for device in devices:
+        target = device.get("unit" if mode == "apple-unit" else "ui")
+        platform_mode = mode if target else "apple-build"
+        name, scheme, destination = (device[key] for key in ("name", "scheme", "destination"))
+        if not re.fullmatch(r"[a-z0-9-]+", name):
+            raise ValueError(f"Invalid Apple batch destination name: {name}")
+        # iPhone and iPad share the same built simulator products.
+        platform = destination.split(",", 1)[0]
+        build_key = (scheme, platform)
+        if build_key in failed or (platform_mode == "apple-build" and build_key in built):
+            continue
+        build_out = built.get(build_key, output / name)
+        out = output / name
+        rows = out / "rows"
+        rows.mkdir(parents=True, exist_ok=True)
+        os.environ["RUST_CI_RESULTS"] = str(rows)
+        if platform == "platform=watchOS Simulator":
+            inventory = json.loads(subprocess.check_output(
+                ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
+            ))
+            simulator = pick_simulator(inventory, "watchOS", destination.split("name=", 1)[1])
+            if not simulator:
+                raise ValueError(f"Required Watch simulator unavailable: {destination}")
+            destination = f"{platform},id={simulator}"
+        specs = [target or ALL]
+        if mode == "apple-ui" and device.get("unit"):
+            specs.append(device["unit"])
+        plan = xcode_plan(platform_mode, build_out, specs, scheme_override=scheme,
+                          destination_override=destination, batch=True)
+        # Both generated-input steps are shared by all simulator and macOS builds.
+        preparation_steps = plan[:2]
+        build_step = plan[2:3]
+        tests = plan[3:]
+        if not prepared:
+            if execute(root, out, results, mode, specs, preparation_steps, False, {}):
+                return
+            prepared = True
+        if build_key not in built:
+            if execute(root, out, results, mode, specs, build_step, False, {}):
+                failed.add(build_key)
+                continue
+            if results[-1]["exit_code"]:
+                failed.add(build_key)
+                continue
+            built[build_key] = build_out
+        if tests:
+            test = tests[-1][1]
+            test[test.index("-resultBundlePath") + 1] = str(out / RESULT_BUNDLES[mode])
+            if mode == "apple-ui":
+                # Ordinary hosted runs use fixture state. Explicit private runs
+                # continue to own real accounts, paired Watch and performance proof.
+                skips = [*SERVER_TALKING_SPECS, LIVE_DEV_VOICE_SPEC, LIVE_DEV_WATCH_SPEC,
+                         LIVE_DEV_WATCH_PHONE_SPEC, *STARTUP_BENCHMARK_SPECS, *MAC_STARTUP_BENCHMARK_SPECS]
+                if name == "iphone":
+                    skips.extend(IPAD_UI_SPECS)
+                test.extend(f"-skip-testing:{spec}" for spec in sorted(skips) if spec.startswith(target + "/"))
+            execute(root, out, results, mode, specs, tests, False, {})
+
+
 def execute(
     root: Path, out: Path, results: list[dict], mode: str, specs: list[str],
     plan: list[Step], private: bool, credentials: dict[str, str],
@@ -1058,7 +1127,13 @@ def main() -> None:
     results: list[dict] = []
     error = None
     try:
-        run(root, results, mode, json.loads(os.environ["CI_SPECS_JSON"]))
+        selection = json.loads(os.environ["CI_SPECS_JSON"])
+        if isinstance(selection, dict):
+            if set(selection) != {"devices"} or os.environ.get("CI_APPLE_PROOF_PROFILE"):
+                raise ValueError("Invalid shared Apple CI device selection")
+            run_batch(root, results, mode, selection["devices"])
+        else:
+            run(root, results, mode, selection)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         error = str(exc)  # reported in the result payload, never swallowed
     if os.environ.get("CI_APPLE_PHASE") == "build":

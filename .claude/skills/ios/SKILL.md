@@ -281,43 +281,18 @@ keep personal-account clips private. A missing successful-run recording is a
 remaining visual-proof gap. Do not record unrelated tests or rerun a passing
 test solely to repair an export/upload.
 
-### Step 8: Verification order (CI first, Mac for exceptions)
+### Step 8: Apple verification
 
-First submit `python3 scripts/ci_coordinator.py submit --mode apple-core` (core
-lanes), `--mode apple-unit` (XCTest) or `--mode apple-ui --spec
-OpenMatesUITests/<Class>[/<test>]` (XCUITest) and wait for it. Use the Mac only as
-the follow-up for TestFlight only (owner, Nov 2026: no Apple tests run on the Mac;
-`test-*`/`verify-*-startup` verbs refuse). Enqueue a TestFlight build with
-`python3 scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>` and end
-the turn: a waiter wakes the chat (one global queue shared with the host's other Apple projects, newest commit per
-app wins, clean checkout and disk pre-flight before each build).
-Submit one round's Apple jobs for one source within 60 seconds of each other (the
-coordinator collects the round that long): the first Xcode job builds and the other unit/UI jobs
-test its products instead of compiling again. At most 5 Apple jobs run at once (GitHub
-Free's macOS limit); the rest wait in the coordinator, and resubmitting the same check
-on a newer source replaces the older queued one. Never use the Mac as a CI runner.
+Request the newest main build and unit check with
+`python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`.
+The shared queue wakes the chat with the exact source SHA and GitHub run. Use
+`--lane build` for compile-only. Use the existing isolated coordinator for
+source-bound tests and private evidence. Its Apple dispatch shares the same
+hosted macOS queue.
 
-#### Remote Mac CLI verification loop
-
-When XcodeBuildMCP is unavailable but SSH to a trusted Mac is available and the
-CI modes above cannot cover the check:
-
-1. Run `python3 scripts/apple_remote.py status`.
-2. Run `python3 scripts/apple_remote.py doctor` to verify Xcode, simulator, checkout, scheme, and Watch-test readiness with sanitized output.
-3. Confirm the remote Mac has a clean checkout or only the current session's expected changes.
-4. Run `git pull --ff-only` in the remote checkout only when it is clean.
-5. Build with `python3 scripts/apple_remote.py build-ios --simulator "iPhone 17"`, `build-macos`, or `build-watch` depending on the affected surface.
-6. For targeted tests, use `test-ios --only-testing "OpenMatesTests/<TestName>"`, `test-ios --only-testing "OpenMatesUITests/<TestName>"`, or `test-macos --only-testing "OpenMatesMacUITests/<TestName>"`.
-7. For startup/crash/log-status/screenshot-status evidence, use `verify-ios-startup`, `verify-macos-startup`, or `verify-watch-startup` instead of hand-rolled `simctl` steps. Add `verify-ios-startup --fresh-install` only when first-run or clean-container state is required. The startup verifiers clean temporary artifacts by default; use a targeted native UI test artifact for durable visual evidence.
-8. Current Watch unit tests live under the iOS unit-test target. Use `test-ios --only-testing "OpenMatesTests/<WatchTestName>"` unless `doctor` reports a dedicated Watch test scheme.
-9. After verification, run `python3 scripts/apple_remote.py cleanup` for any simulator booted by this session unless the operator asks to keep it running.
-10. Clean up only temporary artifacts created by the current session, such as copied screenshots or throwaway build logs. Do not delete unrelated DerivedData, caches, or local checkout changes.
-11. Keep private connection details out of repo files and final summaries; refer to the remote host only generically.
-
-12. For visual or interaction parity, capture a simulator screenshot after the
-   app reaches the changed state and record where the artifact lives. If the
-   screenshot cannot be captured, report the sanitized blocker and do not claim
-   visual parity complete.
+The build Mac handles TestFlight/App Store releases and explicitly needed
+physical-device checks through `scripts/mac_testflight_queue.py`. Use the
+result waiter and keep private device, signing and account evidence private.
 
 ### Reminders
 

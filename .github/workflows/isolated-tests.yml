@@ -1771,20 +1771,25 @@ jobs:
             subject/test-results/apple-unit/rows/
             subject/test-results/apple-ui/rows/
             subject/test-results/apple-unit/OpenMatesTests.xcresult
+            subject/test-results/apple-build/*/rows/
+            subject/test-results/apple-unit/*/rows/
+            subject/test-results/apple-ui/*/rows/
+            subject/test-results/apple-unit/*/OpenMatesTests.xcresult
           if-no-files-found: error
       - name: Export UI test screenshots and recordings
         if: >-
           always() && inputs.mode == 'apple-ui' && env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
         timeout-minutes: 10
         run: |
-          bundle=test-results/apple-ui/OpenMatesUITests.xcresult
-          test -d "$bundle" || { echo "::notice::No UI result bundle to export"; exit 0; }
-          # Evidence only: an export problem must not change the test verdict.
-          xcrun xcresulttool export attachments --path "$bundle" --output-path test-results/apple-ui/attachments \
-            || echo "::warning::UI attachment export failed"
-          xcrun xcresulttool get test-results summary --path "$bundle" > test-results/apple-ui/summary.json \
-            || echo "::warning::UI result summary export failed"
-          ls test-results/apple-ui/attachments 2>/dev/null | head -50
+          root=test-results/apple-ui
+          for bundle in "$root"/OpenMatesUITests.xcresult "$root"/*/OpenMatesUITests.xcresult; do
+            test -d "$bundle" || continue
+            output="$(dirname "$bundle")"
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "$output/attachments" \
+              || echo "::warning::UI attachment export failed"
+            xcrun xcresulttool get test-results summary --path "$bundle" > "$output/summary.json" \
+              || echo "::warning::UI result summary export failed"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: >-
           always() && inputs.mode == 'apple-ui' && env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
@@ -1796,6 +1801,9 @@ jobs:
             subject/test-results/apple-ui/attachments/
             subject/test-results/apple-ui/summary.json
             subject/test-results/apple-ui/OpenMatesUITests.xcresult
+            subject/test-results/apple-ui/*/attachments/
+            subject/test-results/apple-ui/*/summary.json
+            subject/test-results/apple-ui/*/OpenMatesUITests.xcresult
           if-no-files-found: warn
       - name: Encrypt private Apple evidence
         if: always() && env.CI_APPLE_PUBLIC_EVIDENCE == 'false'
