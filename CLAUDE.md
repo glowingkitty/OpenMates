@@ -34,6 +34,9 @@ when a skill or this file points to it.
    --message "why + verification"`. Scoped dev deploys are authorized for
    assigned implementation work. Never run raw `git commit/push/stash`,
    create branches (only `dev` and `main` exist) or rewrite history.
+   The shared pre-push hook and GitHub rules allow pushes only to `dev` and
+   `main`. Integrate tested work through `sessions.py deploy` and use the
+   managed worktree cleanup after the work is merged.
    An owner deploy freeze (`python3 scripts/deploy_freeze.py status`) refuses
    every deploy and push to dev until he clears it; keep work committed in the
    worktree or parked meanwhile and never ask him to lift it.
