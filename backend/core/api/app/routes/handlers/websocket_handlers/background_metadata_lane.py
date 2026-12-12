@@ -30,7 +30,10 @@ logger = logging.getLogger(__name__)
 
 # Durable chat metadata writes that run on the lane, in the order received:
 # the previous turn's post-processing result and a recovered metadata job.
-LANE_FRAMES = frozenset({"update_post_processing_metadata", "metadata_job_persist"})
+# Wrapped embed key writes (``store_embed_keys``) arrive after each turn and
+# take one to three seconds; admission reads only the wrappers carried inside
+# its own message, never these rows, so the next turn's frames may pass them.
+LANE_FRAMES = frozenset({"update_post_processing_metadata", "metadata_job_persist", "store_embed_keys"})
 # Read-only (or independent per-user preference) frames that never touch chat
 # versions or chat metadata. The warmups only fill read caches. The lifecycle
 # and active-chat frames change presence, foreground state and the last-opened

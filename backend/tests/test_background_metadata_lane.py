@@ -125,3 +125,32 @@ async def test_turn_frames_pass_a_running_metadata_write():
     assert not follow.done()
     release.set()
     await asyncio.wait_for(follow, timeout=1)
+
+
+@pytest.mark.asyncio
+async def test_embed_key_writes_join_the_lane_and_the_next_turn_passes_them():
+    from backend.core.api.app.routes.handlers.websocket_handlers.background_metadata_lane import (
+        LANE_FRAMES, TURN_FRAMES,
+    )
+
+    assert "store_embed_keys" in LANE_FRAMES
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def slow_keys():
+        await release.wait()
+        order.append("keys_written")
+
+    lane = BackgroundMetadataLane(_never_fails)
+    lane.submit(slow_keys)
+    for frame in TURN_FRAMES:
+        await asyncio.wait_for(lane.before(frame), timeout=0.1)
+    order.append("turn_admitted")
+    # An embed diff for the same embeds still waits for the keys.
+    diff = asyncio.ensure_future(lane.before("store_embed_diff"))
+    await asyncio.sleep(0)
+    assert not diff.done()
+    release.set()
+    await asyncio.wait_for(diff, timeout=1)
+    order.append("diff_handled")
+    assert order == ["turn_admitted", "keys_written", "diff_handled"]

@@ -5365,17 +5365,19 @@ async def websocket_endpoint(
                     )
                     continue
                 # Handle storing wrapped embed keys in Directus embed_keys collection (zero-knowledge)
-                # This implements the wrapped key architecture for offline sharing and cross-chat access
-                await handle_store_embed_keys(
+                # This implements the wrapped key architecture for offline sharing and cross-chat access.
+                # On the background lane: the next turn's frames pass it, every other frame waits.
+                keys_payload = payload
+                metadata_lane.submit(lambda keys_payload=keys_payload: handle_store_embed_keys(
                     websocket=websocket,
                     manager=manager,
                     cache_service=cache_service,
                     directus_service=directus_service,
                     user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
+                    payload=keys_payload,
                     user_otel_attrs=user_otel_attrs,
-                )
+                ))
             elif message_type == "store_embed_diff":
                 if not permits_canonical_embed_write(
                     supports_receipts=supports_canonical_embed_receipts,
