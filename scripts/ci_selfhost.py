@@ -34,6 +34,15 @@ EXPECTED_SETUP_ACTIONS = {"actions/checkout@v4", "actions/setup-node@v4", "pnpm/
 EXPECTED_SETUP_ACTION_NAMES = {action.split("@", 1)[0] for action in EXPECTED_SETUP_ACTIONS}
 
 
+def npm_global_bin(env: dict) -> str:
+    """The folder `npm install -g` links binaries into on this runner."""
+    prefix = subprocess.run(["npm", "prefix", "-g"], env=env, text=True, capture_output=True,
+                            check=True, timeout=60).stdout.strip()
+    if not prefix.startswith("/"):
+        raise RuntimeError("npm global prefix is not an absolute path")
+    return str(Path(prefix) / "bin")
+
+
 def is_expected_setup_action(uses: str) -> bool:
     """True for a known setup action, by tag or pinned to a full commit SHA."""
     name, _, ref = uses.partition("@")
@@ -403,6 +412,9 @@ def run(source: Path, results: list, target=None):
     output = source / "test-results"
     private = output / "ci-private"
     env = {**os.environ, "GITHUB_WORKSPACE": str(source), "GITHUB_SHA": commit}
+    # actions/setup-node is skipped here but puts npm's global bin on PATH in a
+    # real workflow; `npm install -g` steps need it to find the installed CLI.
+    env["PATH"] = npm_global_bin(env) + os.pathsep + env.get("PATH", "")
     for key, value in workflow.get("env", {}).items():
         env[key] = expand(value, env, source, commit)
     native = admit_cleanup(source, workflow.get("env", {}), env)
