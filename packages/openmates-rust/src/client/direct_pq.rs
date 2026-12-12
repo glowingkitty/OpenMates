@@ -294,3 +294,7 @@ pub(crate) fn pq_identity_for_tests(record: &Value, plaintext: &[u8]) -> String 
 #[cfg(test)]
 #[path = "direct_pq_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "direct_pq_flow_bench_tests.rs"]
+mod flow_bench_tests;

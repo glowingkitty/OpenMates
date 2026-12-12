@@ -434,9 +434,61 @@ on web, CLI and Apple are still open (below).
   X-Wing identity from the account record, and sends `pq-envelopes-v2`.
   Requires `cryptography>=47` (first release with ML-KEM).
 
-Still open (tracked in the Task): web and Apple receivers through the
-core; the web (wasm) v2 reader; isolated E2E for cross-device
-pairing and for rotation with old and new clients; before/after numbers on
-web, CLI and Apple; the production backup switch; the independent security
-review; the P2 items.
+- **Receivers through the core (11 Dec 2026).** The web receiver (wasm in
+  the auth Worker, `browser_pair_receiver.rs`) and the Apple receiver
+  (UniFFI, `pair_receiver.rs`) now run the receiving side in the core and
+  offer the X-Wing key, so every first-party receiver pairs as v3 against a
+  v3 approver. The old TypeScript (`@repo/pairing-crypto`) and Swift receiver
+  crypto is deleted.
+- **Rotation with old and new clients (11 Dec 2026).** Isolated E2E
+  (`teams-key-rotation-mixed-fleet.spec.ts` and
+  `teams-key-rotation-old-client-first.spec.ts`, one rotation each): the
+  owner's new CLI rotates after removing a member; one member runs the
+  released alpha.2 CLI (v1 only) and the new CLI side by side. Whichever
+  claims first (the new CLI through OMTK2, or the old one through OMTK1), each
+  reads the other's writes, the owner's web app reads the old client's write
+  and the removed member is denied every chat.
+  This found two bugs, both fixed: the server refused the rotating owner's
+  own master-wrapped copy when it had no OMTK2 copy, and the core opened
+  Team chats only with the current Team key, so chats from before a rotation
+  became unreadable (`client/team_key_chain.rs` now uses the previous-key
+  chain by the wrapper's epoch). The released alpha.2 keeps that second bug,
+  so it cannot open chats older than a rotation; an update fixes it.
+- **Hardening from the review.** A rotation upload from a client that sends
+  `pq-envelopes-v2` must carry an OMTK2 copy for every enrolled member other
+  than the uploader, even before the cut-over, and the server refuses an
+  OMTK2 copy whose outer key ID is not the member's registered key ID.
 
+Whole-flow timings (11 Dec 2026, isolated CI):
+
+| Flow | Before | After | Added |
+|---|---|---|---|
+| CLI cold read (12 pairs, alpha.2 vs new) | 724 ms | 681 ms | none measurable |
+| CLI Team chat read | 1585 ms | 1578 ms | none measurable |
+| CLI Team write and read back | 5054 ms | 4869 ms | none measurable |
+| CLI Direct chat message | 8411 ms | 8376 ms | none measurable |
+| Apple pairing, approver side (v2 vs v3) | 17.05 ms | 18.39 ms | 1.6 ms in total |
+| Native Direct chat open/send (core bench) | | | 0.85 ms |
+| Native Team rotation, 50 members | | | 15.5 ms |
+| Native hybrid TLS handshake | | | 0.25 ms |
+| Web (wasm), every PQ step | | | under 50 ms each |
+
+The CLI medians swing by up to ±250 ms between CI runs, because of server
+response times: both CLIs make the same requests, and per-request offsets
+show the new CLI starting each one no later than alpha.2. No flow adds
+measurable time.
+
+**Independent security review (11 Dec 2026).** A reviewer that had not
+seen the work read the changes. Verdict: pass with findings, none critical.
+The X-Wing combiner, the envelope bindings, pairing v3, TLS, the watchOS
+path and rotation authorization were confirmed. Two medium findings were
+fixed (classical-only rotation copies from v2 clients, unchecked OMTK2 key
+ID). Two medium findings are tracked: the web page still receives the
+decrypted pairing bundle (existing architecture, TASK-4056), and a relay
+can force pairing v2 until the 2027-03-31 cut-over (TASK-1551). The `ring`
+crate is absent from every client build.
+
+Still open (tracked in the Task): the production backup switch (waits for
+the owner's go); the web app has no Team key rotation or claim yet (only the
+native clients rotate); the P2 items (chat-recovery envelopes, Project
+remote-access handshakes, push preview sealing).

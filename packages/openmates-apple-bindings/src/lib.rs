@@ -18,6 +18,7 @@ uniffi::setup_scaffolding!();
 mod chat_crypto;
 mod core;
 mod error;
+mod pair_receiver;
 mod pairing;
 mod view_account;
 mod view_adopt;

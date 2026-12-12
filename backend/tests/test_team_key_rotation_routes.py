@@ -86,3 +86,16 @@ async def test_post_key_rotation_refuses_a_plain_member() -> None:
     _directus, methods = await _removed_bob()
     response = _client(methods, "carol").post("/v1/teams/team-1/key-rotation", json=_upload("alice", "carol"))
     assert response.status_code == 403
+
+
+# contract-test: supporting surface=rest_api assertions=teams.direct-chat.post-quantum-envelopes
+@pytest.mark.asyncio
+async def test_capability_header_makes_omtk1_only_for_pq_member_a_409() -> None:
+    directus, methods = await _removed_bob()
+    directus.rows["account_chat_keys"].append({"id": "k-carol", "hashed_user_id": hash_id("carol"), "pq_key_id": "f" * 64})
+    client = _client(methods, "alice")
+    response = client.post("/v1/teams/team-1/key-rotation", json=_upload("alice", "carol"),
+                           headers={"X-OpenMates-Client-Capabilities": "pq-envelopes-v2"})
+    assert response.status_code == 409 and response.json()["detail"] == "PQ_ENVELOPE_REQUIRED"
+    assert directus.rows["teams"][0]["rotation_pending"] is True
+

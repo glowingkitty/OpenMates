@@ -31,9 +31,22 @@ pub(crate) async fn connect(
                 return result.map(|stream| (stream, ()));
             }
         }
-        tokio_tungstenite::connect_async_tls_with_config(request, config, disable_nagle, connector())
-            .await
-            .map(|(stream, _)| (stream, ()))
+        #[cfg(not(all(target_os = "watchos", target_pointer_width = "32")))]
+        let connected = tokio_tungstenite::connect_async_tls_with_config(
+            request,
+            config,
+            disable_nagle,
+            connector(),
+        )
+        .await;
+        // arm64_32 Watch: tokio-tungstenite is built without TLS there, so the
+        // TLS entry point does not exist. The plain entry point refuses `wss`
+        // with tungstenite's typed TLS-not-enabled error; it never downgrades
+        // to `ws`.
+        #[cfg(all(target_os = "watchos", target_pointer_width = "32"))]
+        let connected =
+            tokio_tungstenite::connect_async_with_config(request, config, disable_nagle).await;
+        connected.map(|(stream, _)| (stream, ()))
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -45,13 +58,9 @@ pub(crate) async fn connect(
 }
 
 /// The hybrid post-quantum rustls config for `wss` (src/tls.rs); never the
-/// library's implicit default. The arm64_32 Watch has no TLS: `None` keeps
-/// tungstenite's typed TLS-not-enabled error for `wss`.
+/// library's implicit default. The arm64_32 Watch has no TLS and does not use
+/// a connector (see `connect`).
 #[cfg(all(not(target_arch = "wasm32"), not(all(target_os = "watchos", target_pointer_width = "32"))))]
 fn connector() -> Option<tokio_tungstenite::Connector> {
     Some(tokio_tungstenite::Connector::Rustls(crate::tls::websocket_config()))
-}
-#[cfg(all(target_os = "watchos", target_pointer_width = "32"))]
-fn connector() -> Option<tokio_tungstenite::Connector> {
-    None
 }

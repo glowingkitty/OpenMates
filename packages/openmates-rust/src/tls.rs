@@ -69,3 +69,7 @@ pub fn client_builder() -> reqwest::ClientBuilder {
 #[cfg(test)]
 #[path = "tls_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tls_flow_bench_tests.rs"]
+mod flow_bench_tests;

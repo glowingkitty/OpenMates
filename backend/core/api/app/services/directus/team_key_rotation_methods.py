@@ -30,7 +30,8 @@ class TeamKeyRotationError(ValueError):
 
 
 class PqEnvelopeRequiredError(TeamKeyRotationError):
-    """After the cut-over a pq-enrolled member needs an OMTK2 copy (HTTP 409 PQ_ENVELOPE_REQUIRED)."""
+    """A pq-enrolled member needs an OMTK2 copy (HTTP 409 PQ_ENVELOPE_REQUIRED): after the
+    cut-over, and before it for an uploader that declared the v2 capability."""
 
 
 SEALED_V1 = "OMTK1."
@@ -101,8 +102,13 @@ class TeamKeyRotationMethods:
             ],
         }
 
-    async def apply(self, team_id: str, actor_user_id: str, upload: dict[str, Any]) -> int:
-        """Validate and store one rotated key set; returns the new epoch."""
+    async def apply(self, team_id: str, actor_user_id: str, upload: dict[str, Any], pq_client: bool = False) -> int:
+        """Validate and store one rotated key set; returns the new epoch.
+
+        `pq_client` is True when the uploader sent the `pq-envelopes-v2`
+        capability: such a client always seals OMTK2 for X-Wing-enrolled members,
+        so an OMTK1-only copy for one of them is refused even before the cut-over.
+        """
         await self.team.require_team_role(team_id, actor_user_id, ROTATION_ROLES)
         team = await self._team_row(team_id)
         if not team.get("rotation_pending"):
@@ -129,7 +135,7 @@ class TeamKeyRotationMethods:
             by_user[user_hash] = {"v1": cipher, "v2": cipher_v2}
         if set(by_user) != members:
             raise TeamKeyRotationError("Wrappers must cover exactly the current active members")
-        await self._check_pq_wrappers(by_user)
+        await self._check_pq_wrappers(by_user, hash_id(actor_user_id), pq_client)
         existing_projects = await self._project_wrappers(team_id)
         project_uploads = upload.get("project_key_wrappers")
         if not isinstance(project_uploads, list):
@@ -172,20 +178,37 @@ class TeamKeyRotationMethods:
             raise RuntimeError("Team key rotation transaction returned an invalid epoch")
         return current + 1
 
-    async def _check_pq_wrappers(self, by_user: dict[str, dict[str, Any]]) -> None:
-        """OMTK2 only for pq-enrolled members; after the cut-over OMTK1-only is refused for them."""
+    async def _check_pq_wrappers(
+        self, by_user: dict[str, dict[str, Any]], actor_hash: str, pq_client: bool = False
+    ) -> None:
+        """OMTK2 only for pq-enrolled members and only to their registered X-Wing key.
+
+        OMTK1-only is refused for an enrolled member after the cut-over, and
+        before it when the uploader declared the v2 capability (a v2 client never
+        needs to send a classical-only copy, so one is a downgrade). The uploader's
+        own copy is wrapped with its master key, not sealed, so it needs no OMTK2.
+        """
         from backend.core.api.app.services.direct_chat_key_service import get_account_key_by_hash
         passed = pq.cutoff_passed()
         for user_hash, copies in by_user.items():
-            if not passed and copies["v2"] is None:
+            if user_hash == actor_hash and copies["v2"] is None:
                 if copies["v1"] is None:
                     raise TeamKeyRotationError("Invalid or duplicate Team key wrapper")
                 continue
-            enrolled = bool((await get_account_key_by_hash(self.directus, user_hash) or {}).get("pq_key_id"))
+            if not passed and not pq_client and copies["v2"] is None:
+                if copies["v1"] is None:
+                    raise TeamKeyRotationError("Invalid or duplicate Team key wrapper")
+                continue
+            registered = (await get_account_key_by_hash(self.directus, user_hash) or {}).get("pq_key_id")
+            enrolled = bool(registered)
             if copies["v2"] is not None and not enrolled:
                 raise TeamKeyRotationError("OMTK2 wrapper for a member without a post-quantum key")
-            if passed and enrolled and copies["v2"] is None:
+            if copies["v2"] is not None and pq.envelope_key_id(copies["v2"], "OMTK2.") != registered:
+                raise TeamKeyRotationError("OMTK2 wrapper is not sealed to the member's post-quantum key")
+            if (passed or pq_client) and enrolled and copies["v2"] is None:
                 raise PqEnvelopeRequiredError(pq.PQ_ENVELOPE_REQUIRED)
+            if copies["v1"] is None and copies["v2"] is None:
+                raise TeamKeyRotationError("Invalid or duplicate Team key wrapper")
             if copies["v1"] is None and not passed:
                 raise TeamKeyRotationError("encrypted_team_key is required before the cut-over")
 

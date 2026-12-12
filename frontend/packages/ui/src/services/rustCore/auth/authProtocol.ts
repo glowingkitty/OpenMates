@@ -29,6 +29,7 @@ export interface PasswordLoginInput {
 export type RecoveryLoginInput = Omit<PasswordLoginInput, 'codeType'>;
 
 import type { PairApproverCall } from './pairApproverOps';
+import type { PairReceiverCall } from './pairReceiverOps';
 import type { DirectChatCall } from './directChatOps';
 
 export type AuthCall =
@@ -43,6 +44,7 @@ export type AuthCall =
 	| { op: 'accept_logout_frame'; frame: string; ownTabId: string }
 	| { op: 'flow'; name: string; args: string }
 	| ({ op: 'pair_approver' } & PairApproverCall)
+	| ({ op: 'pair_receiver' } & PairReceiverCall)
 	| ({ op: 'direct_chat' } & DirectChatCall);
 
 /** page → worker */

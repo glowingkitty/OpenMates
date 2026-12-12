@@ -229,6 +229,7 @@ mod send_reserved_ids;
 mod sync;
 mod sync_windows;
 mod sync_capability;
+mod team_key_chain;
 mod project_source_name_read;
 mod settings_read;
 mod plaintext;
@@ -756,6 +757,8 @@ pub struct Client {
     direct_identity: Option<direct::DirectIdentity>,
     team_key: Option<(String, Key)>,
     team_wrapped_key: Option<(String, String)>,
+    /// Earlier keys of the cached Team (`team_key_chain`); zeroized on drop.
+    team_previous_keys: Option<(String, Vec<(u64, Key)>)>,
     pair: Option<pair::PairState>,
     active_chat: Option<String>,
     // Identifiers only: volatile transcripts never enter the durable caches.
@@ -928,6 +931,7 @@ impl Client {
             direct_identity: None,
             team_key: None,
             team_wrapped_key: None,
+            team_previous_keys: None,
             pair: None,
             active_chat: None,
             ephemeral_chats: Default::default(),
@@ -1244,6 +1248,7 @@ impl Client {
         self.direct_identity = None;
         self.team_key = None;
         self.team_wrapped_key = None;
+        self.team_previous_keys = None;
         self.credentials_changed();
         Ok(())
     }
@@ -1463,6 +1468,7 @@ impl Client {
         self.direct_identity = None;
         self.team_key = None;
         self.team_wrapped_key = None;
+        self.team_previous_keys = None;
         self.invalidate_task_watches();
         self.generation = self.generation.wrapping_add(1);
     }

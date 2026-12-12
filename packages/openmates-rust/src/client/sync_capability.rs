@@ -256,6 +256,7 @@ impl Client {
         };
         if let Some((id, key)) = &self.team_key
             && *id == team
+            && self.team_chain_loaded(&team)
         {
             return Ok(MasterCapability::from_native(key.clone()));
         }
@@ -275,6 +276,7 @@ impl Client {
         let bytes = master.decrypt_bytes(&encrypted).await?;
         scope.check(self)?;
         let key = key_from_bytes(&bytes)?;
+        self.remember_team_chain(&team, row, &key)?;
         self.team_wrapped_key = Some((team.clone(), encrypted));
         self.team_key = Some((team, key.clone()));
         Ok(MasterCapability::from_native(key))

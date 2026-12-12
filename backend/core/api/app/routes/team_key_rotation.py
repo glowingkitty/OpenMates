@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.core.api.app.models.user import User
 from backend.core.api.app.routes.teams import _current_user, _handle_team_error
+from backend.core.api.app.services import pq_envelope_service as pq
 from backend.core.api.app.services.directus.team_key_rotation_methods import (
     TeamKeyRotationError,
     TeamKeyRotationMethods,
@@ -76,7 +77,9 @@ async def upload_team_key_rotation(
     current_user: User = Depends(_current_user),
 ) -> dict[str, Any]:
     try:
-        epoch = await _rotation(request).apply(team_id, current_user.id, body.model_dump())
+        epoch = await _rotation(request).apply(
+            team_id, current_user.id, body.model_dump(), pq_client=pq.request_has_pq_capability(request)
+        )
     except TeamKeyRotationError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - converted by the Teams typed handler

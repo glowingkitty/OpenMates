@@ -403,62 +403,6 @@ final class WatchPairLoginRuntimeTests: XCTestCase {
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session
-    func testPairV2ContextAndAEADRejectTamperedContextOrCiphertext() throws {
-        let context = try PairV2Context(
-            token: "ABC123", sessionID: "test-session",
-            receiverTokenHash: String(repeating: "a", count: 64),
-            authorizerUserID: "test-user", autoLogoutMinutes: 30
-        )
-        XCTAssertEqual(context.string,
-            "[\"openmates-pair\",2,\"ABC123\",\"test-session\",\"" + String(repeating: "a", count: 64) + "\",\"test-user\",30]")
-        let slashContext = try PairV2Context(
-            token: "ABC123", sessionID: "test/session",
-            receiverTokenHash: String(repeating: "a", count: 64),
-            authorizerUserID: "test-user", autoLogoutMinutes: 30
-        )
-        XCTAssertTrue(slashContext.string.contains("\"test/session\""))
-        XCTAssertThrowsError(try PairV2Crypto.decode("AB"))
-        let sessionKey = PairV2Crypto.encode(Data((0..<64).map(UInt8.init)))
-        let plaintext = Data(#"{"protocol_version":2,"user_id":"test-user"}"#.utf8)
-        // Sealing lives in the Rust core (PairApprover); the receiver opens the fixed fixture below.
-        let sealed = (
-            ciphertext: "0o_xVxo6DVOCSns-o9es-LmKyGPYrNnI8412JjkQsGSUOgKX0YEYJslzyidYhQAYMFUxEfY6DQR41Eby",
-            iv: "AAECAwQFBgcICQoL"
-        )
-        XCTAssertEqual(try PairV2Crypto.open(
-            ciphertext: sealed.ciphertext, iv: sealed.iv,
-            sessionKey: sessionKey, context: context
-        ), plaintext)
-        // Fixed WebCrypto fixture generated with @repo/pairing-crypto's HKDF,
-        // AES-GCM layout, and context AAD (synthetic test material only).
-        XCTAssertEqual(try PairV2Crypto.open(
-            ciphertext: "0o_xVxo6DVOCSns-o9es-LmKyGPYrNnI8412JjkQsGSUOgKX0YEYJslzyidYhQAYMFUxEfY6DQR41Eby",
-            iv: "AAECAwQFBgcICQoL",
-            sessionKey: sessionKey, context: context
-        ), plaintext)
-        let wrongContext = try PairV2Context(
-            token: context.token, sessionID: context.sessionID,
-            receiverTokenHash: context.receiverTokenHash,
-            authorizerUserID: context.authorizerUserID, autoLogoutMinutes: 60
-        )
-        XCTAssertThrowsError(try PairV2Crypto.open(
-            ciphertext: sealed.ciphertext, iv: sealed.iv,
-            sessionKey: sessionKey, context: wrongContext
-        ))
-        let wrongSessionKey = PairV2Crypto.encode(Data(repeating: 0x5a, count: 64))
-        XCTAssertThrowsError(try PairV2Crypto.open(
-            ciphertext: sealed.ciphertext, iv: sealed.iv,
-            sessionKey: wrongSessionKey, context: context
-        ))
-        var tampered = try PairV2Crypto.decode(sealed.ciphertext)
-        tampered[0] ^= 1
-        XCTAssertThrowsError(try PairV2Crypto.open(
-            ciphertext: PairV2Crypto.encode(tampered), iv: sealed.iv,
-            sessionKey: sessionKey, context: context
-        ))
-    }
-
-    // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session
     func testApproverNegotiatesV2WithoutOfferedKeyAndRefusesMalformedKey() throws {
         let fields = PairContextFieldsRecord(
             token: "ABC123", sessionId: "test-session",
@@ -475,14 +419,18 @@ final class WatchPairLoginRuntimeTests: XCTestCase {
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-watch.pairing.private-session
-    func testPairV2BundleRequiresEncryptedAccountBindingAndCanonicalPIN() throws {
+    func testReceiverSessionOffersXWingKeyAndRefusesOutOfOrderSteps() throws {
         XCTAssertTrue(PairLoginRuntime.isValidPIN("ABCD36"))
         XCTAssertFalse(PairLoginRuntime.isValidPIN("ÅBCD36"))
         XCTAssertFalse(PairLoginRuntime.isValidPIN("ABCD37"))
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let missingBinding = Data(#"{"protocol_version":2,"master_key_exported":"x","grant_secret":"y","user_email_salt":"z","hashed_email":"h","user_id":"u"}"#.utf8)
-        XCTAssertThrowsError(try decoder.decode(PairV2Bundle.self, from: missingBinding))
+        let receiver = PairReceiverSession()
+        XCTAssertNotNil(receiver.offerPublicKey())
+        receiver.dropOffer()
+        XCTAssertNil(receiver.offerPublicKey())
+        // Steps before the PIN, or a bundle without the matching version, are refused by the core.
+        XCTAssertThrowsError(try receiver.receiveResponse(ke2: "AAAA", version: 2))
+        XCTAssertThrowsError(try receiver.decryptBundle(
+            encryptedBundle: "AAAA", iv: "AAAA", pqCt: nil, version: 3))
     }
 }
 

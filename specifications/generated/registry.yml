@@ -1146,7 +1146,7 @@ specifications:
     version: 4
     status: draft
     path: features/teams
-    fingerprint: 82e186ffe80e4b50824542583a6e4da816eb160b0ba5cb4a826a2401bf3192fd
+    fingerprint: d92212583f98b3968c781cc88809cfb97d95a1a93eb688bf98784f3ac976d88f
     required_applies_to:
     - rest_api
     - cli
@@ -16429,7 +16429,7 @@ assertions:
     specification: feature.teams@4
     specification_id: feature.teams
     type: security
-    fingerprint: 7630404ae85c8f763e7bf19ad98e9af6e7c153cf4c226198c9a04a2f15e34a9c
+    fingerprint: 5c247a501317cb0755c9c791c84146938e10776b04ad97e458346092955f57b6
     required_applies_to:
     - rest_api
     - cli

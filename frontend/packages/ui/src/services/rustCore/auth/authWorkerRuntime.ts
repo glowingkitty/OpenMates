@@ -6,6 +6,7 @@
  */
 import { runFlowOp } from './flowOps';
 import { createPairApproverHost } from './pairApproverOps';
+import { createPairReceiverHost } from './pairReceiverOps';
 import { createDirectChatHost } from './directChatOps';
 import { AUTH_PROTOCOL_VERSION, isAuthHttpRequest, type AuthCall, type AuthHttpReply, type AuthToWorker } from './authProtocol';
 
@@ -58,6 +59,7 @@ function refusal(error: unknown): string {
 export function installAuthWorker(scope: AuthWorkerScope, binding: RustWebAuthBinding): () => void {
 	let disposed = false;
 	const pairApprovers = createPairApproverHost(binding);
+	const pairReceivers = createPairReceiverHost(binding);
 	const directChat = createDirectChatHost(binding);
 	const replies = new Map<number, { resolve(reply: AuthHttpReply): void; reject(error: string): void }>();
 	const post = (message: Record<string, unknown>) => scope.postMessage({ v: AUTH_PROTOCOL_VERSION, ...message });
@@ -112,6 +114,7 @@ export function installAuthWorker(scope: AuthWorkerScope, binding: RustWebAuthBi
 			case 'accept_logout_frame': return binding.web_auth_accept_logout_frame(call.frame, call.ownTabId);
 			case 'flow': return runFlowOp(binding, call.name, call.args);
 			case 'pair_approver': return pairApprovers.run(call);
+			case 'pair_receiver': return pairReceivers.run(call);
 			case 'direct_chat': return directChat.run(call);
 		}
 	}
@@ -138,6 +141,7 @@ export function installAuthWorker(scope: AuthWorkerScope, binding: RustWebAuthBi
 		if (disposed) return;
 		disposed = true;
 		pairApprovers.dispose();
+		pairReceivers.dispose();
 		directChat.dispose();
 		for (const waiting of replies.values()) waiting.reject('cancelled');
 		replies.clear();

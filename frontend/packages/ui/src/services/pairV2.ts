@@ -34,6 +34,10 @@ export interface PairPoll extends Partial<PairInfo> {
   receiver_finish?: string;
   encrypted_bundle?: string;
   iv?: string;
+  /** Version the approver chose (receiver poll); absent means v2. */
+  negotiated_protocol_version?: number;
+  /** X-Wing ciphertext of a v3 bundle; only the receiver ever sees it. */
+  pq_ct?: string;
 }
 
 export interface PairAccountCheck {

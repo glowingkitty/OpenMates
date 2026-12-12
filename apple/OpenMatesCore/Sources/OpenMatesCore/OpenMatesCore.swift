@@ -4321,6 +4321,263 @@ public func FfiConverterTypePairApprover_lower(_ value: PairApprover) -> UInt64 
 
 
 /**
+ * One receiver pairing attempt held by the core.
+ */
+public protocol PairReceiverSessionProtocol: AnyObject, Sendable {
+    
+    /**
+     * Drop and zeroize every secret.
+     */
+    func abort() 
+    
+    /**
+     * Open the approver's bundle for the negotiated version. v3 needs `pq_ct`;
+     * v2 must not carry one. Single use: closes the attempt.
+     *
+     * # Errors
+     * `Crypto` for tampering, a version mismatch or a missing/unexpected `pq_ct`.
+     */
+    func decryptBundle(encryptedBundle: String, iv: String, pqCt: String?, version: UInt8) throws  -> PairReceiverBundleRecord
+    
+    /**
+     * Forget the offer (the server refused the unknown field: pairing runs as
+     * v2 exactly as before).
+     */
+    func dropOffer() 
+    
+    /**
+     * The X-Wing public key to send as `receiver_pq_public_key`; `None` after
+     * `drop_offer`.
+     */
+    func offerPublicKey()  -> String?
+    
+    /**
+     * Verify KE2 under the version the approver chose (2 when the relay sent
+     * none) and return KE3. A failure closes the attempt.
+     *
+     * # Errors
+     * `Crypto` for a wrong PIN, message or version.
+     */
+    func receiveResponse(ke2: String, version: UInt8) throws  -> String
+    
+    /**
+     * Build the receiver for the approved context and PIN and return KE1.
+     *
+     * # Errors
+     * `Invalid` for an invalid context, `Crypto` for an invalid PIN.
+     */
+    func start(fields: PairContextFieldsRecord, pin: String) throws  -> String
+    
+}
+/**
+ * One receiver pairing attempt held by the core.
+ */
+open class PairReceiverSession: PairReceiverSessionProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_openmates_apple_bindings_fn_clone_pairreceiversession(self.handle, $0) }
+    }
+    /**
+     * Start an attempt with a fresh X-Wing offer.
+     */
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_constructor_pairreceiversession_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_openmates_apple_bindings_fn_free_pairreceiversession(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Drop and zeroize every secret.
+     */
+open func abort()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_abort(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Open the approver's bundle for the negotiated version. v3 needs `pq_ct`;
+     * v2 must not carry one. Single use: closes the attempt.
+     *
+     * # Errors
+     * `Crypto` for tampering, a version mismatch or a missing/unexpected `pq_ct`.
+     */
+open func decryptBundle(encryptedBundle: String, iv: String, pqCt: String?, version: UInt8)throws  -> PairReceiverBundleRecord  {
+    return try  FfiConverterTypePairReceiverBundleRecord_lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_decrypt_bundle(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(encryptedBundle),
+        FfiConverterString.lower(iv),
+        FfiConverterOptionString.lower(pqCt),
+        FfiConverterUInt8.lower(version),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Forget the offer (the server refused the unknown field: pairing runs as
+     * v2 exactly as before).
+     */
+open func dropOffer()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_drop_offer(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The X-Wing public key to send as `receiver_pq_public_key`; `None` after
+     * `drop_offer`.
+     */
+open func offerPublicKey() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_offer_public_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Verify KE2 under the version the approver chose (2 when the relay sent
+     * none) and return KE3. A failure closes the attempt.
+     *
+     * # Errors
+     * `Crypto` for a wrong PIN, message or version.
+     */
+open func receiveResponse(ke2: String, version: UInt8)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_receive_response(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ke2),
+        FfiConverterUInt8.lower(version),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Build the receiver for the approved context and PIN and return KE1.
+     *
+     * # Errors
+     * `Invalid` for an invalid context, `Crypto` for an invalid PIN.
+     */
+open func start(fields: PairContextFieldsRecord, pin: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_openmates_apple_bindings_fn_method_pairreceiversession_start(
+            self.uniffiCloneHandle(),
+        FfiConverterTypePairContextFieldsRecord_lower(fields),
+        FfiConverterString.lower(pin),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairReceiverSession: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PairReceiverSession
+
+    public static func lift(_ handle: UInt64) throws -> PairReceiverSession {
+        return PairReceiverSession(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PairReceiverSession) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairReceiverSession {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PairReceiverSession, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairReceiverSession_lift(_ handle: UInt64) throws -> PairReceiverSession {
+    return try FfiConverterTypePairReceiverSession.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairReceiverSession_lower(_ value: PairReceiverSession) -> UInt64 {
+    return FfiConverterTypePairReceiverSession.lower(value)
+}
+
+
+
+
+
+
+/**
  * Per-embed ordering of relayed states: decides which state a device applies.
  * Create one per signed-in session and keep it next to the remote view model.
  */
@@ -15169,6 +15426,125 @@ public func FfiConverterTypePairContextFieldsRecord_lift(_ buf: RustBuffer) thro
 #endif
 public func FfiConverterTypePairContextFieldsRecord_lower(_ value: PairContextFieldsRecord) -> RustBuffer {
     return FfiConverterTypePairContextFieldsRecord.lower(value)
+}
+
+
+/**
+ * The decrypted account bundle of a finished pairing (secret fields).
+ */
+public struct PairReceiverBundleRecord: Equatable, Hashable {
+    /**
+     * Protocol version the bundle was sealed for (2 or 3).
+     */
+    public var protocolVersion: UInt8
+    /**
+     * Base64 master key.
+     */
+    public var masterKeyExported: String
+    /**
+     * Grant secret (base64url) to post to the relay's complete step.
+     */
+    public var grantSecret: String
+    /**
+     * The account's `user_email_salt`.
+     */
+    public var userEmailSalt: String
+    /**
+     * The account's `hashed_email`.
+     */
+    public var hashedEmail: String
+    /**
+     * Approving account's user id.
+     */
+    public var userId: String
+    /**
+     * `encrypted_email_with_master_key` envelope of the account context.
+     */
+    public var encryptedEmailWithMasterKey: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Protocol version the bundle was sealed for (2 or 3).
+         */protocolVersion: UInt8, 
+        /**
+         * Base64 master key.
+         */masterKeyExported: String, 
+        /**
+         * Grant secret (base64url) to post to the relay's complete step.
+         */grantSecret: String, 
+        /**
+         * The account's `user_email_salt`.
+         */userEmailSalt: String, 
+        /**
+         * The account's `hashed_email`.
+         */hashedEmail: String, 
+        /**
+         * Approving account's user id.
+         */userId: String, 
+        /**
+         * `encrypted_email_with_master_key` envelope of the account context.
+         */encryptedEmailWithMasterKey: String?) {
+        self.protocolVersion = protocolVersion
+        self.masterKeyExported = masterKeyExported
+        self.grantSecret = grantSecret
+        self.userEmailSalt = userEmailSalt
+        self.hashedEmail = hashedEmail
+        self.userId = userId
+        self.encryptedEmailWithMasterKey = encryptedEmailWithMasterKey
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PairReceiverBundleRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairReceiverBundleRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairReceiverBundleRecord {
+        return
+            try PairReceiverBundleRecord(
+                protocolVersion: FfiConverterUInt8.read(from: &buf), 
+                masterKeyExported: FfiConverterString.read(from: &buf), 
+                grantSecret: FfiConverterString.read(from: &buf), 
+                userEmailSalt: FfiConverterString.read(from: &buf), 
+                hashedEmail: FfiConverterString.read(from: &buf), 
+                userId: FfiConverterString.read(from: &buf), 
+                encryptedEmailWithMasterKey: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairReceiverBundleRecord, into buf: inout [UInt8]) {
+        FfiConverterUInt8.write(value.protocolVersion, into: &buf)
+        FfiConverterString.write(value.masterKeyExported, into: &buf)
+        FfiConverterString.write(value.grantSecret, into: &buf)
+        FfiConverterString.write(value.userEmailSalt, into: &buf)
+        FfiConverterString.write(value.hashedEmail, into: &buf)
+        FfiConverterString.write(value.userId, into: &buf)
+        FfiConverterOptionString.write(value.encryptedEmailWithMasterKey, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairReceiverBundleRecord_lift(_ buf: RustBuffer) throws -> PairReceiverBundleRecord {
+    return try FfiConverterTypePairReceiverBundleRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairReceiverBundleRecord_lower(_ value: PairReceiverBundleRecord) -> RustBuffer {
+    return FfiConverterTypePairReceiverBundleRecord.lower(value)
 }
 
 
@@ -33734,6 +34110,24 @@ private let initializationResult: InitializationResult = {
     if (uniffi_openmates_apple_bindings_checksum_method_openmatescore_sleep_cancellable() != 14192) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_abort() != 26354) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_decrypt_bundle() != 17446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_drop_offer() != 3656) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_offer_public_key() != 30090) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_receive_response() != 13382) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_method_pairreceiversession_start() != 57365) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_openmates_apple_bindings_checksum_method_pairapprover_abort() != 45116) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -34197,6 +34591,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_constructor_openmatescore_new() != 12194) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_openmates_apple_bindings_checksum_constructor_pairreceiversession_new() != 23616) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_openmates_apple_bindings_checksum_constructor_pairapprover_new() != 9904) {

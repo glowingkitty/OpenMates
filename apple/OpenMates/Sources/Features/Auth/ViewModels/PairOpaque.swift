@@ -1,5 +1,6 @@
-// Ephemeral native OPAQUE binding for pair login and password-v2 key
-// derivation. Both run in the shared Rust client core (UniFFI bindings in
+// Password-v2 key derivation and pairing wire encoding helpers. The receiver
+// side of pair login (OPAQUE, X-Wing offer, bundle decryption) is the core's
+// PairReceiverSession; Swift only relays wire values. Password-v2 runs in the shared Rust client core (UniFFI bindings in
 // apple/OpenMatesCore, crate packages/openmates-apple-bindings); Swift only
 // passes values through. No setup, record, PIN, or session key is persisted or
 // sent to the relay.
@@ -19,20 +20,6 @@ enum PairOpaqueError: Error {
 /// their UI already handle; the core error is never shown or logged with values.
 /// All calls are synchronous and CPU-bound; call them off the main actor.
 enum PairOpaque {
-    static func clientLoginStart(pin: String) throws -> ClientLoginStartRecord {
-        try mapped { try startClientLogin(password: pin) }
-    }
-
-    static func clientLoginFinish(
-        pin: String, state: String, loginResponse: String, identifiers: OpaqueIdentifiersRecord
-    ) throws -> ClientLoginFinishRecord {
-        try mapped {
-            try finishClientLogin(
-                password: pin, clientLoginState: state,
-                loginResponse: loginResponse, identifiers: identifiers)
-        }
-    }
-
     static func passwordV2Keys(password: String, salt: Data) throws -> PasswordV2KeysRecord {
         try mapped { try derivePasswordV2(password: password, salt: salt) }
     }
@@ -75,56 +62,6 @@ struct PasswordV2Keys {
     }
 }
 
-struct PairV2Context: Equatable {
-    let token: String
-    let sessionID: String
-    let receiverTokenHash: String
-    let authorizerUserID: String
-    let autoLogoutMinutes: Int?
-    let bytes: Data
-    let string: String
-
-    init(token: String, sessionID: String, receiverTokenHash: String,
-         authorizerUserID: String, autoLogoutMinutes: Int?) throws {
-        func validASCII(_ value: String, max: Int) -> Bool {
-            !value.isEmpty && value.utf8.count <= max &&
-                value.utf8.allSatisfy { (0x21...0x7e).contains($0) }
-        }
-        guard token.range(of: "^[A-Z0-9]{6}$", options: .regularExpression) != nil,
-              validASCII(sessionID, max: 128),
-              receiverTokenHash.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil,
-              validASCII(authorizerUserID, max: 128),
-              autoLogoutMinutes.map { [30, 60, 240, 480, 1440].contains($0) } ?? true else {
-            throw PairOpaqueError.invalidExchange
-        }
-        let fields: [Any] = [
-            "openmates-pair", 2, token, sessionID,
-            receiverTokenHash, authorizerUserID,
-            autoLogoutMinutes.map { $0 as Any } ?? NSNull()
-        ]
-        let encoded = try JSONSerialization.data(withJSONObject: fields, options: [.withoutEscapingSlashes])
-        guard encoded.count <= 512, let context = String(data: encoded, encoding: .utf8) else {
-            throw PairOpaqueError.invalidExchange
-        }
-        self.token = token
-        self.sessionID = sessionID
-        self.receiverTokenHash = receiverTokenHash
-        self.authorizerUserID = authorizerUserID
-        self.autoLogoutMinutes = autoLogoutMinutes
-        self.bytes = encoded
-        self.string = context
-    }
-
-    var identifiers: OpaqueIdentifiersRecord {
-        OpaqueIdentifiersRecord(
-            client: "openmates-pair-v2/client/\(string)",
-            server: "openmates-pair-v2/server/\(string)"
-        )
-    }
-
-    var userIdentifier: String { string }
-}
-
 enum PairV2Crypto {
     static func encode(_ data: Data) -> String {
         data.base64EncodedString()
@@ -149,34 +86,5 @@ enum PairV2Crypto {
 
     static func hash(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
-    static func key(sessionKey: String, context: PairV2Context) throws -> SymmetricKey {
-        let input = try decode(sessionKey)
-        guard input.count == 64 else { throw PairOpaqueError.invalidExchange }
-        let salt = Data(SHA256.hash(data: context.bytes))
-        return HKDF<SHA256>.deriveKey(
-            inputKeyMaterial: SymmetricKey(data: input),
-            salt: salt,
-            info: Data("openmates-pair-v2/bundle".utf8),
-            outputByteCount: 32
-        )
-    }
-
-    static func open(ciphertext: String, iv: String, sessionKey: String, context: PairV2Context) throws -> Data {
-        guard ciphertext.utf8.count <= 65_536, iv.utf8.count <= 64 else {
-            throw PairOpaqueError.invalidExchange
-        }
-        let sealedData = try decode(ciphertext)
-        let nonceData = try decode(iv)
-        guard sealedData.count >= 16, nonceData.count == 12 else {
-            throw PairOpaqueError.invalidExchange
-        }
-        let box = try AES.GCM.SealedBox(
-            nonce: AES.GCM.Nonce(data: nonceData),
-            ciphertext: sealedData.dropLast(16),
-            tag: sealedData.suffix(16)
-        )
-        return try AES.GCM.open(box, using: key(sessionKey: sessionKey, context: context), authenticating: context.bytes)
     }
 }

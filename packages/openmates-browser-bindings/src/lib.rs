@@ -41,6 +41,7 @@ pub use browser_web_crypto::*;
 #[cfg(target_arch = "wasm32")] pub mod browser_toon;
 #[cfg(target_arch = "wasm32")] pub mod browser_auth_flow;
 #[cfg(target_arch = "wasm32")] pub mod browser_pair_approver;
+#[cfg(target_arch = "wasm32")] pub mod browser_pair_receiver;
 #[cfg(target_arch = "wasm32")] pub mod browser_direct_chat;
 
 #[cfg(target_arch = "wasm32")]

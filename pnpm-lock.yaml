@@ -492,9 +492,6 @@ importers:
       '@opentelemetry/sdk-trace-web':
         specifier: ^2.8.0
         version: 2.8.0(@opentelemetry/api@1.9.1)
-      '@repo/pairing-crypto':
-        specifier: workspace:*
-        version: link:../pairing-crypto
       '@repo/public-site':
         specifier: workspace:*
         version: link:../public-site

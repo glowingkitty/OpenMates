@@ -15,6 +15,9 @@ client generation without touching the global auth path.
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
 import re
 import time
 from datetime import datetime, timezone
@@ -27,6 +30,7 @@ LEGACY_READER_WINDOW_SECONDS = 30 * 24 * 3600
 LEGACY_WRITE_THROTTLE_SECONDS = 3600
 PQ_ENVELOPE_REQUIRED = "PQ_ENVELOPE_REQUIRED"
 MAX_ENVELOPE_CHARS = 4096
+KEM_ID = "xwing-d11"
 
 OMDM2_RE = re.compile(r"^OMDM2\.[A-Za-z0-9_-]{16,}$")
 OMTK2_RE = re.compile(r"^OMTK2\.[A-Za-z0-9_-]{16,}$")
@@ -48,6 +52,27 @@ def valid_omdm2(value: Any) -> bool:
 
 def valid_omtk2(value: Any) -> bool:
     return isinstance(value, str) and len(value) <= MAX_ENVELOPE_CHARS and bool(OMTK2_RE.fullmatch(value))
+
+
+def envelope_key_id(value: Any, prefix: str) -> str | None:
+    """The recipient X-Wing key id named in a v2 envelope's outer header, or None.
+
+    Mirrors `pq_seal::envelope_key_id` in the Rust core: the body after the
+    prefix is base64url (no padding) JSON with `v` 2, `kem` xwing-d11 and a
+    64-hex `key_id`. The server cannot open the envelope; it only checks that
+    it is addressed to the recipient's registered key.
+    """
+    if not isinstance(value, str) or len(value) > MAX_ENVELOPE_CHARS or not value.startswith(prefix):
+        return None
+    body = value[len(prefix):]
+    try:
+        outer = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    except (ValueError, binascii.Error):
+        return None
+    if not isinstance(outer, dict) or outer.get("v") != 2 or outer.get("kem") != KEM_ID:
+        return None
+    key_id = outer.get("key_id")
+    return key_id if isinstance(key_id, str) and PQ_KEY_ID_RE.fullmatch(key_id) else None
 
 
 def parse_capabilities(header_value: str | None) -> set[str]:
