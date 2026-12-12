@@ -906,7 +906,9 @@ assertions:
     session checks the user's rights (focus, consent, Project sources) once when it opens and keeps them; each edit
     repeats only cheap checks (the focus binding, the routing admission, the durable claim and the file's revision).
     Any change to those rights (consent, focus, Project settings, sources, archive, delete, move) invalidates the kept
-    rights at once, so the next edit is fully checked again. After-turn work (billing, follow-up suggestions) never
+    rights at once, so the next edit is fully checked again. A Personal Project's source list is kept the same way (at
+    most 5 minutes, never for Team Projects, read fresh when the change counters cannot be read), while each source's
+    live connection is still checked on every edit. After-turn work (billing, follow-up suggestions) never
     keeps the warm session busy for the next edit. The live credit check of a warm edit is the same check as for any
     turn; it runs beside the read-only setup and is awaited before any model call (Jev or a URL safety check), so a
     refused turn never reaches the model or main processing. On the same socket, a sent turn's own context frames are handled

@@ -167,14 +167,17 @@ async def private_focus_candidates(request: Any, directus: Any, cache: Any) -> l
         request._private_focus_candidates_discovery_complete = True
         return []
     result = []
-    complete = True
-    for item in getattr(request, "project_focus_catalog", [])[:20]:
-        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
-            complete = False
-            continue
-        identifier = f"project-focus:{project['project_id']}:{item['id']}"
-        # Only the selected body's ready revision is usable by the activation tool.
-        definition = await private_focus_document(request, identifier, directus, cache, require_accepted=False)
+    catalog = getattr(request, "project_focus_catalog", [])[:20]
+    valid = [item for item in catalog if isinstance(item, dict) and isinstance(item.get("id"), str)]
+    complete = len(valid) == len(catalog)
+    identifiers = [f"project-focus:{project['project_id']}:{item['id']}" for item in valid]
+    # Only the selected body's ready revision is usable by the activation tool.
+    # Each check is an independent read-only validation; they run together.
+    definitions = await asyncio.gather(*(
+        private_focus_document(request, identifier, directus, cache, require_accepted=False)
+        for identifier in identifiers
+    ))
+    for item, identifier, definition in zip(valid, identifiers, definitions):
         if definition and item.get("revision") == definition["item_revision"]:
             result.append({"id": identifier, "title": str(item.get("title", ""))[:200],
                            "summary": str(item.get("summary", ""))[:640]})

@@ -197,11 +197,14 @@ def closed_warm_target_path(request: Any, focus: dict | None) -> str | None:
 
 
 async def _warm_read_has_live_scope(request: Any, focus: dict, service: ProjectSandboxService) -> bool:
+    from backend.core.api.app.services.project_source_rows_memo import list_sources_for_turn
+
     current, sources, eligible = await asyncio.gather(
         ProjectWriteAuthorizationService(service.directus, service.cache).get_active_focus(
             user_id=request.user_id, chat_id=request.chat_id,
         ),
-        service.directus.project.list_sources(focus["project_id"], request.user_id, team_id=None),
+        list_sources_for_turn(service.directus, service.cache, project_id=focus["project_id"],
+                              user_id=request.user_id, team_id=None),
         sandbox_applies_to_project(user_id=request.user_id, focus=focus, directus_service=service.directus,
                                    turn_reads=turn_consent_reads(request)),
     )

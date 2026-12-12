@@ -5259,9 +5259,12 @@ async def handle_main_processing(
                 ProjectRemoteAccessService,
             )
 
-            source_rows = await directus_service.project.list_sources(
-                active_project_focus["project_id"],
-                request_data.user_id,
+            from backend.core.api.app.services.project_source_rows_memo import list_sources_for_turn
+
+            source_rows = await list_sources_for_turn(
+                directus_service, cache_service,
+                project_id=active_project_focus["project_id"],
+                user_id=request_data.user_id,
                 team_id=active_project_focus.get("team_id"),
             )
             hosted_project_scope_verified = not any(source.get("status") != "revoked" for source in source_rows)
