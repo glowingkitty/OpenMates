@@ -24,6 +24,7 @@ from _apple_repository_policy import POLICY_VERSION, AUTHORITY, SUPERSEDED_STOP,
 
 STATE_PATH = Path.home() / '.local/state/openmates/apple-no-delete.sqlite3'
 STOP_EXIT_CODE = 77
+MAC_XCODE_LOCK = ('/usr/bin/lockf', '-k', '-t', '7200', '/tmp/openmates-apple-xcode.lock')
 SAFE_COMMANDS = frozenset({'true', '/usr/bin/true', '/usr/bin/uname -s', '/bin/df -h'})
 STOP_MESSAGE = (
     'MAC_NO_DELETE_STOP: End this task immediately. Do not try another command, '
@@ -67,7 +68,7 @@ def physical_device_command():
     helper = Path(__file__).with_name('_apple_physical_device.py').read_text()
     policy = Path(__file__).with_name('_apple_repository_policy.py').read_text()
     helper = helper.replace('POLICY_CODE = None', 'POLICY_CODE = ' + repr(policy))
-    return shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
+    return shlex.join([*MAC_XCODE_LOCK, '/usr/bin/python3', '-I', '-B', '-c', helper])
 
 
 def reminders_command():
@@ -105,7 +106,7 @@ def release_command():
     volume = Path(__file__).with_name('_apple_data_volume.py').read_text()
     helper = helper.replace('VOLUME_CODE = None', 'VOLUME_CODE = ' + _packed(volume))
     helper = helper.replace('SCRIPTS = None', 'SCRIPTS = ' + repr(apple_remote.release_scripts()))
-    command = shlex.join(['/usr/bin/python3', '-I', '-B', '-c', helper])
+    command = shlex.join([*MAC_XCODE_LOCK, '/usr/bin/python3', '-I', '-B', '-c', helper])
     if len(command.encode()) >= MAX_COMMAND_BYTES:
         raise RuntimeError(f'release helper command is {len(command)} bytes; ssh allows < {MAX_COMMAND_BYTES}')
     return command

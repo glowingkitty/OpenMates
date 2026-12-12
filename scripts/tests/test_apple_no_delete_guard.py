@@ -237,6 +237,9 @@ def test_deploy_latest_testflight_admitted_only_in_queue_worker(guard, monkeypat
 
 def test_release_command_admitted_exactly_and_tampering_refused(guard):
     command = guard.release_command()
+    import shlex
+    assert tuple(shlex.split(command)[:5]) == guard.MAC_XCODE_LOCK
+    assert tuple(shlex.split(guard.physical_device_command())[:5]) == guard.MAC_XCODE_LOCK
     guard.require_safe_command(command)
     with pytest.raises((guard.MacDeletionStop, guard.UnsupportedRemoteOperation)):
         guard.require_safe_command(command.replace('main', 'maim', 1))
