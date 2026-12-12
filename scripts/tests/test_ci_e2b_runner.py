@@ -244,8 +244,8 @@ def test_compatible_prebuilt_stack_is_preferred(monkeypatch):
     )
 
 
-@pytest.mark.parametrize("snapshot_ok", [True, False])
-def test_image_store_snapshot_is_filesystem_only_and_retains_archive_fallback(monkeypatch, snapshot_ok):
+@pytest.mark.parametrize("failure_phase", [None, "snapshot", "restore"])
+def test_image_store_snapshot_verifies_fresh_docker_state_and_keeps_fallback(monkeypatch, failure_phase):
     class SandboxUnavailable(Exception):
         pass
 
@@ -253,12 +253,17 @@ def test_image_store_snapshot_is_filesystem_only_and_retains_archive_fallback(mo
 
     def create_snapshot(**options):
         calls.append(options)
-        if not snapshot_ok:
+        if failure_phase == "snapshot":
             raise SandboxUnavailable
         return SimpleNamespace(snapshot_id="stack-snapshot")
 
+    def run(command, **options):
+        calls.append((command, options))
+        if command == tpl.VERIFY_DOCKER_STORE and failure_phase == "restore":
+            raise SandboxUnavailable
+
     sandbox = SimpleNamespace(
-        commands=SimpleNamespace(run=lambda command, **options: calls.append((command, options))),
+        commands=SimpleNamespace(run=run),
         create_snapshot=create_snapshot,
         kill=lambda: calls.append("killed"),
     )
@@ -269,11 +274,14 @@ def test_image_store_snapshot_is_filesystem_only_and_retains_archive_fallback(mo
     monkeypatch.setattr(runner.e2b_dev_capacity, "try_acquire", lambda _: nullcontext())
     monkeypatch.setattr(runner.e2b_dev_capacity, "budget_exhausted", lambda: None)
     monkeypatch.setattr(runner.e2b_dev_capacity, "record_spend", lambda *args: calls.append("charged"))
-    assert tpl.snapshot_docker_store("archive", "warm") == ("warm" if snapshot_ok else "archive")
-    assert calls == [
-        (tpl.LOAD_DOCKER_STORE, {"user": "root", "timeout": 240}),
+    assert tpl.snapshot_docker_store("archive", "warm") == ("warm" if failure_phase is None else "archive")
+    expected = [
+        (tpl.LOAD_DOCKER_STORE, {"user": "root", "timeout": 360}),
         {"name": "warm", "mode": "filesystem"}, "killed", "charged",
     ]
+    if failure_phase != "snapshot":
+        expected[3:3] = [(tpl.VERIFY_DOCKER_STORE, {"user": "root", "timeout": 40}), "killed"]
+    assert calls == expected
 
 
 def test_launch_records_template(tmp_path, env, monkeypatch):

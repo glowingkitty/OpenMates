@@ -43,22 +43,73 @@ ROOT = Path(__file__).resolve().parents[1]
 STACK_PATH = "/opt/openmates-ci-stack"
 STACK_REGISTRY = "ghcr.io/glowingkitty"
 STACK_KINDS = ("api", "cms", "setup", "schema")
-LOAD_DOCKER_STORE = """
-set -eu
-if ! docker info >/dev/null 2>&1; then
-    dockerd --registry-mirror=https://mirror.gcr.io >/tmp/openmates-template-dockerd.log 2>&1 &
-    pid=$!
-    trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
-    for attempt in $(seq 1 20); do
-        docker info >/dev/null 2>&1 && break
-        if ! kill -0 "$pid"; then tail -20 /tmp/openmates-template-dockerd.log >&2; exit 1; fi
-        sleep 1
-    done
+DOCKER_STORE_ROOT = "/opt/openmates-ci-docker-data"
+DOCKER_STORE_MARKER = STACK_PATH + "/loaded-docker-store"
+DOCKER_COMMAND = "dockerd --registry-mirror=https://mirror.gcr.io"
+DOCKER_STORE_COMMAND = (
+    f"{DOCKER_COMMAND} --feature containerd-snapshotter=false --storage-driver=overlay2 "
+    f"--data-root {DOCKER_STORE_ROOT}"
+)
+STOP_DOCKER = """
+if [ "$(ps -p 1 -o comm=)" = systemd ]; then
+    systemctl stop docker.socket docker.service
 fi
-for archive in /opt/openmates-ci-stack/*.tar; do
+pkill -TERM -x dockerd || true
+for attempt in $(seq 1 15); do
+    ! pgrep -x dockerd >/dev/null && break
+    sleep 1
+done
+if pgrep -x dockerd >/dev/null; then
+    echo "The existing Docker daemon did not stop" >&2
+    exit 1
+fi
+"""
+START_RUNNER_DOCKER = f"""
+set -eu
+if [ -f {DOCKER_STORE_MARKER} ]; then
+    {STOP_DOCKER}
+    nohup {DOCKER_STORE_COMMAND} </dev/null >/var/log/dockerd.log 2>&1 &
+elif ! pgrep -x dockerd >/dev/null; then
+    nohup {DOCKER_COMMAND} </dev/null >/var/log/dockerd.log 2>&1 &
+fi
+"""
+WAIT_FOR_DOCKER_STORE = f"""
+for attempt in $(seq 1 20); do
+    root=$(docker info --format '{{{{.DockerRootDir}}}}' 2>/dev/null || true)
+    [ "$root" = "{DOCKER_STORE_ROOT}" ] && break
+    sleep 1
+done
+if [ "$root" != "{DOCKER_STORE_ROOT}" ]; then
+    echo "Docker did not start with the dedicated image store" >&2
+    exit 1
+fi
+"""
+LOAD_DOCKER_STORE = f"""
+set -eu
+{STOP_DOCKER}
+export DOCKER_HOST=unix:///run/openmates-ci-docker.sock
+{DOCKER_STORE_COMMAND} --host "$DOCKER_HOST" --exec-root /run/openmates-ci-docker \
+    --pidfile /run/openmates-ci-docker.pid --bridge none --iptables=false >/var/log/dockerd.log 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+{WAIT_FOR_DOCKER_STORE}
+for archive in {STACK_PATH}/*.tar; do
     docker load --input "$archive"
 done
+kill "$pid"
+wait "$pid" || [ "$?" -eq 143 ]
+trap - EXIT
+touch {DOCKER_STORE_MARKER}
 sync
+"""
+VERIFY_DOCKER_STORE = f"""
+set -eu
+{START_RUNNER_DOCKER}
+{WAIT_FOR_DOCKER_STORE}
+tags=$(jq -er '.[].local_tag' {STACK_PATH}/manifest.json)
+for tag in $tags; do
+    docker image inspect "$tag" >/dev/null
+done
 """
 
 
@@ -296,7 +347,7 @@ def build_stack_template(commit: str) -> int:
     steps = stack_steps(images)
     payload = json.dumps([dependencies, steps], sort_keys=True)
     archive_alias = "openmates-ci-stack-" + hashlib.sha256(payload.encode()).hexdigest()[:12]
-    snapshot_payload = json.dumps([archive_alias, LOAD_DOCKER_STORE, "filesystem"])
+    snapshot_payload = json.dumps([archive_alias, LOAD_DOCKER_STORE, VERIFY_DOCKER_STORE, "filesystem"])
     snapshot_alias = "openmates-ci-stack-" + hashlib.sha256(snapshot_payload.encode()).hexdigest()[:12]
     if not template_exists(archive_alias):
         started = time.monotonic()
@@ -309,7 +360,11 @@ def build_stack_template(commit: str) -> int:
             api_key=heavy_remote.e2b_api_key(),
         )
         print(f"ci_e2b_template: built stack {archive_alias} {info.template_id} in {time.monotonic() - started:.0f}s")
-    alias = snapshot_alias if template_exists(snapshot_alias) else snapshot_docker_store(archive_alias, snapshot_alias)
+    previous = runner.read_state("stack-template")
+    if previous.get("alias") == snapshot_alias and template_exists(snapshot_alias):
+        alias = snapshot_alias
+    else:
+        alias = snapshot_docker_store(archive_alias, snapshot_alias, existing=template_exists(snapshot_alias))
     pointer = runner.state_root() / "stack-template.json"
     temporary = pointer.with_suffix(".tmp")
     temporary.write_text(json.dumps({"alias": alias, "dependencies": dependencies}))
@@ -317,7 +372,7 @@ def build_stack_template(commit: str) -> int:
     return 0
 
 
-def snapshot_docker_store(archive_alias: str, snapshot_alias: str) -> str:
+def snapshot_docker_store(archive_alias: str, snapshot_alias: str, *, existing: bool = False) -> str:
     """Create a filesystem-only snapshot after importing the public image archives."""
     from e2b import CommandExitException, SandboxException, TimeoutException
 
@@ -331,17 +386,33 @@ def snapshot_docker_store(archive_alias: str, snapshot_alias: str) -> str:
     started = time.monotonic()
     with slot:
         sandbox = None
+        billed = False
+        phase = "loading"
         try:
             if reason := capacity.budget_exhausted():
                 print(f"ci_e2b_template: {reason}; keeping the archive template")
                 return archive_alias
-            sandbox = runner.create_e2b_sandbox(10, "ci-image-store-build", archive_alias)
-            sandbox.commands.run(LOAD_DOCKER_STORE, user="root", timeout=240)
-            snapshot = sandbox.create_snapshot(name=snapshot_alias, mode="filesystem")
-            print(f"ci_e2b_template: loaded Docker snapshot {snapshot.snapshot_id} in {time.monotonic() - started:.1f}s")
+            if not existing:
+                sandbox = runner.create_e2b_sandbox(10, "ci-image-store-build", archive_alias)
+                billed = True
+                sandbox.commands.run(LOAD_DOCKER_STORE, user="root", timeout=360)
+                sandbox.create_snapshot(name=snapshot_alias, mode="filesystem")
+                sandbox.kill()
+                sandbox = None
+            phase = "checking a fresh sandbox"
+            sandbox = runner.create_e2b_sandbox(3, "ci-image-store-verify", snapshot_alias)
+            billed = True
+            sandbox.commands.run(VERIFY_DOCKER_STORE, user="root", timeout=40)
+            print(f"ci_e2b_template: loaded and verified Docker snapshot {snapshot_alias} in {time.monotonic() - started:.1f}s")
             return snapshot_alias
         except (CommandExitException, SandboxException, TimeoutException, OSError) as error:
-            print(f"ci_e2b_template: Docker store snapshot failed ({type(error).__name__}); keeping the archive template",
+            detail = type(error).__name__
+            if isinstance(error, CommandExitException):
+                detail = f"exit {getattr(error, 'exit_code', '?')}"
+                if message := getattr(error, "stderr", "").strip():
+                    # The template builder only sees public image archives.
+                    detail += f": {message.splitlines()[-1][:160]}"
+            print(f"ci_e2b_template: Docker store snapshot failed while {phase} ({detail}); keeping the archive template",
                   file=sys.stderr)
             return archive_alias
         finally:
@@ -349,7 +420,8 @@ def snapshot_docker_store(archive_alias: str, snapshot_alias: str) -> str:
                 try:
                     sandbox.kill()
                 except SandboxException:
-                    print("ci_e2b_template: builder sandbox will expire automatically", file=sys.stderr)
+                    print("ci_e2b_template: temporary sandbox will expire automatically", file=sys.stderr)
+            if billed:
                 capacity.record_spend(time.monotonic() - started, runner.SANDBOX_CPUS, runner.SANDBOX_MEMORY_MB)
 
 

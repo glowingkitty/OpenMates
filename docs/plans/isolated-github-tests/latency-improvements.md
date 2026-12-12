@@ -310,3 +310,16 @@ The run used the real Project edit spec and passed on dev revision
 A filesystem-only snapshot pilot booted a fresh E2B sandbox, started Docker
 and verified all four loaded images in 11.8s. That probe measured image
 readiness without running the Project browser benchmark.
+
+A second browser run passed in **10m46s** (48971057198, `5578846f6825`).
+Coordinator admission took 4.9s and runner scheduling took 34s. Archived
+images restored in 52s, web and CLI builds took 2m27s, the private stack
+started in 1m06s, and browser checks took 3m20s. The same candidate's
+independent native CLI check passed in **15m33s** (48971040548).
+
+The browser run selected a filesystem snapshot but its Docker image index was
+empty after boot, so the runner restored archives. A follow-up sandbox probe
+used a dedicated Docker data root and verified that all four loaded images
+survived a fresh boot. That probe took 17.8s from the sandbox request to the
+image check. The warmer requires a clean restore before advertising a
+preloaded snapshot.

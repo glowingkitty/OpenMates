@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -282,9 +283,8 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                                                          template)
         sandbox.files.write("/home/user/.jit", jit)
         del jit
-        sandbox.commands.run("chmod 600 /home/user/.jit && (pgrep -x dockerd >/dev/null || sudo -n sh -c "
-                             "'nohup dockerd --registry-mirror=https://mirror.gcr.io "
-                             ">/var/log/dockerd.log 2>&1 &')", timeout=60)
+        docker_start = shlex.quote(ci_e2b_template.START_RUNNER_DOCKER)
+        sandbox.commands.run(f"chmod 600 /home/user/.jit && sudo -n sh -c {docker_start}", timeout=60)
         sandbox.commands.run(runner_script(), background=True, timeout=0)
         write_state(label, state="ready", sandbox_id=sandbox.sandbox_id, started=time.time())
         deadline = started + from_args.timeout_minutes * 60

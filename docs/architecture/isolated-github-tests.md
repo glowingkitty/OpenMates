@@ -144,10 +144,11 @@ python3 scripts/ci_coordinator.py submit --session SESSION --source FULL_SHA \
 
 Submit the full affected suite before deployment. An available prebuilt E2B
 template contains the API, Directus, schema initializer and sanitized schema
-images. Where filesystem snapshots are available, the images are already
-loaded into Docker. The runner checks each image against the candidate's
-compatibility key, loads any missing archives in parallel, and creates a new database volume and
-disposable account. A template miss is visible in the runner state and image
+images. A filesystem snapshot keeps the images in a dedicated Docker store.
+The warmer opens a second sandbox and verifies all image tags before making
+the snapshot available to jobs. The runner checks each image against the
+candidate's compatibility key, loads any missing archives in parallel, and
+creates a new database volume and disposable account. A template miss is visible in the runner state and image
 receipt. The hosted schema publisher and the E2B warm timer prepare the next
 template after relevant inputs change. Provider keys enter only when the
 protected job starts, through the existing Vault provisioning path.
