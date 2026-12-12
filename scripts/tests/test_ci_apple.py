@@ -367,6 +367,84 @@ def test_private_voice_logs_go_only_into_encrypted_evidence(monkeypatch, tmp_pat
     assert (tmp_path / "private-samples/voice-call.log").read_text() == "native_call_notice_entered\n"
 
 
+@pytest.mark.parametrize("marks,expected", [
+    (["1275"], 1275), (["2000"], 2000), (["2001"], None), ([], None), (["871", "1210"], None),
+])
+def test_isolated_voice_requires_one_played_buffer_below_the_ceiling(tmp_path, marks, expected):
+    log = tmp_path / "voice-call.log"
+    log.write_text("".join(f"isolated_voice_first_non_silent_buffer_played_ms={mark}\n" for mark in marks))
+    if expected is None:
+        with pytest.raises(ValueError, match="within 2,000 ms"):
+            ci_apple.verify_isolated_voice_playback(log)
+    else:
+        assert ci_apple.verify_isolated_voice_playback(log) == expected
+
+
+def test_isolated_voice_uses_only_synthetic_credentials_before_the_build(monkeypatch, tmp_path):
+    specs = [ci_apple.ISOLATED_VOICE_SPEC]
+    with pytest.raises(ValueError, match="requires private evidence"):
+        ci_apple.run(tmp_path, [], "apple-ui", specs)
+    monkeypatch.setenv("CI_APPLE_PRIVATE_ISOLATED_VOICE", "1")
+    monkeypatch.setenv("CI_APPLE_BACKEND_DOMAIN", "api.dev.openmates.org")
+    with pytest.raises(ValueError, match="source-bound backend ticket"):
+        ci_apple.run(tmp_path, [], "apple-ui", specs)
+    monkeypatch.delenv("CI_APPLE_BACKEND_DOMAIN")
+    for key in ci_apple.DEV_CREDENTIAL_KEYS:
+        monkeypatch.setenv(key, key)
+    source = "e" * 40
+    host = "8000-sandboxtest.e2b.app"
+    monkeypatch.setenv("CI_APPLE_ISOLATED_SOURCE", source)
+    ticket_field = "OPENMATES_ISOLATED_VOICE_TICKET"
+    ticket = dict(source=source, host=host, selector=specs[0], expires_at=int(ci_apple.time.time()) + 600,
+                  email="ci-voice@example.com", password="test-pw", otp_key="otp-key",
+                  traffic_token="fixture")
+    monkeypatch.setenv(ticket_field, ci_apple.json.dumps({**ticket, "source": "f" * 40}))
+    with pytest.raises(ValueError, match="exact source and selector"):
+        ci_apple.run(tmp_path, [], "apple-ui", specs)
+    monkeypatch.setenv(ticket_field, ci_apple.json.dumps(ticket))
+    devices = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-6": [{"name": ci_apple.SIMULATOR, "udid": "PHONE"}],
+    }}
+    monkeypatch.setattr(ci_apple.subprocess, "check_output", lambda *_, **__: ci_apple.json.dumps(devices))
+    monkeypatch.setattr(ci_apple, "isolated_voice_pcm", lambda _: "cGNt")
+    calls = []
+
+    def execute(_root, _out, _results, _mode, _specs, plan, private, credentials):
+        assert private
+        assert all(key not in ci_apple.os.environ for key in (*ci_apple.DEV_CREDENTIAL_KEYS, ticket_field))
+        assert "CODE_SIGNING_ALLOWED=YES" in next(argv for _, argv, _, _ in plan if "build-for-testing" in argv)
+        assert credentials == {
+            **dict(zip(ci_apple.DEV_CREDENTIAL_KEYS, (ticket["email"], ticket["password"], ticket["otp_key"]))),
+            ci_apple.ISOLATED_VOICE_INGRESS_KEY: ticket["traffic_token"],
+            "OPENMATES_ISOLATED_VOICE_HOST": host,
+            "OPENMATES_TEST_VOICE_PCM": "cGNt",
+        }
+        calls.append(True)
+        return False
+
+    monkeypatch.setattr(ci_apple, "execute", execute)
+    ci_apple.run(tmp_path, [], "apple-ui", specs)
+    assert calls == [True]
+
+
+@pytest.mark.parametrize("changes", [
+    {"expires_at": 999}, {"expires_at": 9_000}, {"selector": "arbitrary-test"},
+    {"host": "api.dev.openmates.org"}, {"host": "8000-sandboxtest.e2b.app.example.com"},
+    {"email": "someone@example.com"}, {"password": None},
+])
+def test_isolated_voice_rejects_tickets_outside_the_run_scope(changes):
+    source = "e" * 40
+    valid_ticket = dict(
+        source=source, host="8000-sandboxtest.e2b.app", selector=ci_apple.ISOLATED_VOICE_SPEC,
+        expires_at=1_900, email="ci-voice@example.com", password="test-pw",
+        otp_key="otp-key", traffic_token="fixture",
+    )
+    with pytest.raises(ValueError, match="exact source and selector"):
+        ci_apple.parse_isolated_voice_ticket(
+            ci_apple.json.dumps({**valid_ticket, **changes}), now=1_000, source=source,
+        )
+
+
 def test_paired_watch_rejects_public_execution_and_uses_only_the_reserved_test_credentials(monkeypatch, tmp_path):
     with pytest.raises(ValueError, match="requires private paired"):
         ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_WATCH_SPEC])

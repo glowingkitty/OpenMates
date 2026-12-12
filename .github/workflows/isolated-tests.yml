@@ -1467,6 +1467,7 @@ jobs:
     # apple-build, apple-unit and apple-ui share the Xcode steps (every `inputs.mode != 'apple-core'` step).
     if: github.event_name == 'workflow_dispatch' && inputs.personal_devtest_surface == '' && startsWith(inputs.mode, 'apple-')
     runs-on: macos-26
+    environment: ${{ startsWith(inputs.proof_video_profile, 'apple-isolated-voice:') && 'apple-isolated-voice' || '' }}
     concurrency:
       group: ${{ (startsWith(inputs.proof_video_profile, 'apple-dev-voice:') || startsWith(inputs.proof_video_profile, 'apple-dev-watch:')) && 'apple-dev-voice-account' || format('apple-{0}', github.run_id) }}
       cancel-in-progress: false
@@ -1482,7 +1483,8 @@ jobs:
       CI_HARNESS_COMMIT: ${{ inputs.harness_commit || github.sha }}
       CI_SPECS_JSON: ${{ inputs.specs_json }}
       CI_APPLE_PROOF_PROFILE: ${{ inputs.proof_video_profile }}
-      CI_APPLE_PUBLIC_EVIDENCE: ${{ (startsWith(inputs.proof_video_profile, 'apple-startup:') || startsWith(inputs.proof_video_profile, 'apple-dev-voice:') || startsWith(inputs.proof_video_profile, 'apple-dev-watch:')) && 'false' || 'true' }}
+      APPLE_ISOLATED_VOICE_CONTRACT: '1'
+      CI_APPLE_PUBLIC_EVIDENCE: ${{ (startsWith(inputs.proof_video_profile, 'apple-startup:') || startsWith(inputs.proof_video_profile, 'apple-dev-voice:') || startsWith(inputs.proof_video_profile, 'apple-dev-watch:') || startsWith(inputs.proof_video_profile, 'apple-isolated-voice:')) && 'false' || 'true' }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -1673,6 +1675,19 @@ jobs:
             apple-dev-voice:*) test "$CI_SPECS_JSON" = '["OpenMatesUITests/NativeVoiceCallControlsUITests/testSignedInWelcomeCallReachesProviderReadyAndHangsUp"]' ;;
             apple-dev-watch:*) test "$CI_SPECS_JSON" = '["OpenMatesWatchUITests/WatchLiveNotificationUITests/testPairsWithNativePhoneApprovalOnDev"]' ;;
           esac
+      - name: Verify candidate source and scope for isolated Apple voice
+        if: startsWith(inputs.proof_video_profile, 'apple-isolated-voice:')
+        env:
+          CI_APPLE_SOURCE: ${{ inputs.source_commit }}
+          CI_APPLE_CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/dev
+          test "$CI_APPLE_PUBLIC_EVIDENCE" = false
+          test "$CI_SPECS_JSON" = '["OpenMatesUITests/NativeVoiceCallControlsUITests/testIsolatedSignedInCallPlaysSpokenReply"]'
+          test -n "$CI_APPLE_CANDIDATE_TREE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CI_APPLE_CANDIDATE_TREE"
+          test "$(git rev-parse HEAD)" = "$CI_APPLE_SOURCE"
+          test "$(git -C ../tooling rev-parse HEAD)" = "$GITHUB_SHA"
       # Build once, test many (ci_coordinator.py, ci_apple.py): one owner's other unit/UI jobs
       # on the same source test the first job's build products instead of compiling it again.
       # `prepared_run_id` names that producer run; ci_apple.py verifies source and build
@@ -1743,6 +1758,15 @@ jobs:
           OPENMATES_TEST_ACCOUNT_EMAIL: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_EMAIL }}
           OPENMATES_TEST_ACCOUNT_PASSWORD: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_PASSWORD }}
           OPENMATES_TEST_ACCOUNT_OTP_KEY: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_OTP_KEY }}
+      - name: Run private signed-in iPhone voice on the isolated candidate backend
+        if: startsWith(inputs.proof_video_profile, 'apple-isolated-voice:')
+        timeout-minutes: 110
+        run: python3 ../tooling/scripts/ci_apple.py
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tooling/scripts
+          CI_APPLE_PRIVATE_ISOLATED_VOICE: '1'
+          CI_APPLE_ISOLATED_SOURCE: ${{ inputs.source_commit }}
+          OPENMATES_ISOLATED_VOICE_TICKET: ${{ secrets.OPENMATES_ISOLATED_VOICE_TICKET }}
       - name: Run private paired iPhone and Watch test on dev
         if: startsWith(inputs.proof_video_profile, 'apple-dev-watch:')
         timeout-minutes: 110
@@ -1871,7 +1895,7 @@ jobs:
             "$RUNNER_TEMP/apple-evidence-recipient.pem"
           if test -s "$output/summary.json"; then
             expected=2
-            case "$CI_APPLE_PROOF_PROFILE" in apple-dev-voice:*|apple-dev-watch:*) expected=1 ;; esac
+            case "$CI_APPLE_PROOF_PROFILE" in apple-dev-voice:*|apple-dev-watch:*|apple-isolated-voice:*) expected=1 ;; esac
             python3 -c 'import json,sys; result=json.load(open(sys.argv[1])); expected=int(sys.argv[2]); assert result["totalTestCount"] == expected and result["passedTests"] == expected, "Every selected Apple test must pass without skips"' "$output/summary.json" "$expected"
             if [[ "$CI_APPLE_PROOF_PROFILE" == apple-dev-watch:* ]]; then
               python3 -c 'import json,sys; result=json.load(open(sys.argv[1])); assert result["totalTestCount"] == result["passedTests"] == 1, "The Watch test must pass without skips"' "$output/watch/summary.json"
@@ -1897,6 +1921,13 @@ jobs:
         if: always() && startsWith(inputs.proof_video_profile, 'apple-dev-watch:')
         with:
           name: apple-dev-watch-encrypted-evidence
+          retention-days: 1
+          path: ${{ runner.temp }}/apple-evidence.cms
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && startsWith(inputs.proof_video_profile, 'apple-isolated-voice:')
+        with:
+          name: apple-isolated-voice-encrypted-evidence
           retention-days: 1
           path: ${{ runner.temp }}/apple-evidence.cms
           if-no-files-found: warn

@@ -48,6 +48,7 @@ Every step records a result row through ci_rust_checks so the coordinator and
 
 from __future__ import annotations
 
+import base64
 from contextlib import ExitStack, contextmanager
 import functools
 import json
@@ -57,6 +58,7 @@ import shutil
 import subprocess
 import sys
 import time
+import wave
 from pathlib import Path
 
 ALL = "all"
@@ -105,6 +107,9 @@ LIVE_DEV_VOICE_SPEC = (
     "OpenMatesUITests/NativeVoiceCallControlsUITests/"
     "testSignedInWelcomeCallReachesProviderReadyAndHangsUp"
 )
+ISOLATED_VOICE_SPEC = (
+    "OpenMatesUITests/NativeVoiceCallControlsUITests/testIsolatedSignedInCallPlaysSpokenReply"
+)
 LIVE_DEV_WATCH_SPEC = (
     "OpenMatesWatchUITests/WatchLiveNotificationUITests/testPairsWithNativePhoneApprovalOnDev"
 )
@@ -131,6 +136,9 @@ PERSONAL_CREDENTIAL_KEYS = tuple(
 DEV_CREDENTIAL_KEYS = tuple(
     f"OPENMATES_TEST_ACCOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
 )
+ISOLATED_VOICE_HOST = re.compile(r"[0-9]{2,5}-[a-z0-9]{8,40}\.e2b\.app")
+# The only credential readable by the candidate besides its synthetic login.
+ISOLATED_VOICE_INGRESS_KEY = "OPENMATES_ISOLATED_VOICE_TRAFFIC_TOKEN"
 # Release optimisation for the Apple performance benchmarks (the Release defaults).
 OPTIMIZED_BENCHMARK_SETTINGS = (
     "SWIFT_OPTIMIZATION_LEVEL=-O",
@@ -399,7 +407,8 @@ def xcode_plan(
     # files, which Xcode's script sandbox denies; the TestFlight build passes the same override.
     # These simulator cases must exercise the app's normal Keychain group.
     # Ad-hoc signing supplies simulator entitlements without a distribution identity.
-    signed_ui = {LIVE_GUEST_SEND_SPEC, LIVE_DEV_VOICE_SPEC, LIVE_DEV_WATCH_SPEC, LIVE_DEV_WATCH_PHONE_SPEC}
+    signed_ui = {LIVE_GUEST_SEND_SPEC, LIVE_DEV_VOICE_SPEC, ISOLATED_VOICE_SPEC,
+                 LIVE_DEV_WATCH_SPEC, LIVE_DEV_WATCH_PHONE_SPEC}
     keychain_test = not signed_ui.isdisjoint(specs) or any(
         spec == KEYCHAIN_SHARING_SPEC or spec.startswith(f"{KEYCHAIN_SHARING_SPEC}/") for spec in specs
     )
@@ -716,6 +725,61 @@ def run_private_apple_test(
             collect_app_samples(samples)
 
 
+def isolated_voice_pcm(output: Path) -> str:
+    """Create one deterministic spoken greeting for the simulator input adapter."""
+    fixture = output / "voice-stimulus.wav"
+    subprocess.run(
+        ["say", "-v", "Samantha", "--file-format=WAVE", "--data-format=LEI16@16000",
+         "-o", str(fixture), "How are you today?"], check=True, timeout=30,
+    )
+    with wave.open(str(fixture), "rb") as wav:
+        if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (16_000, 1, 2):
+            raise ValueError("Isolated voice fixture requires mono 16 kHz PCM16")
+        frames = wav.readframes(wav.getnframes())
+    audible = [
+        offset for offset in range(0, len(frames), 2)
+        if abs(int.from_bytes(frames[offset:offset + 2], "little", signed=True)) >= 120
+    ]
+    if not audible or audible[-1] - audible[0] > 79_998:
+        raise ValueError("Isolated voice fixture requires a short audible greeting")
+    return base64.b64encode(frames[audible[0]:audible[-1] + 2]).decode("ascii")
+
+
+def parse_isolated_voice_ticket(raw: str, *, source: str, now: float) -> tuple[str, dict[str, str]]:
+    """Admit a short-lived backend ticket for this exact synthetic iPhone run."""
+    try:
+        ticket = json.loads(raw)
+        if (not isinstance(ticket, dict) or set(ticket) != {
+                "source", "selector", "expires_at", "host", "email", "password", "otp_key", "traffic_token",
+        } or not re.fullmatch(r"[a-f0-9]{40}", source)
+                or ticket["source"] != source or ticket["selector"] != ISOLATED_VOICE_SPEC
+                or type(ticket["expires_at"]) is not int or not now + 120 <= ticket["expires_at"] <= now + 7200):
+            raise ValueError
+        host = ticket["host"]
+        if not isinstance(host, str) or not ISOLATED_VOICE_HOST.fullmatch(host):
+            raise ValueError
+        credentials = {
+            **{name: ticket[field] for name, field in zip(DEV_CREDENTIAL_KEYS, ("email", "password", "otp_key"))},
+            ISOLATED_VOICE_INGRESS_KEY: ticket["traffic_token"],
+        }
+        if any(not isinstance(value, str) or not re.fullmatch(r"[!-~]{1,2048}", value)
+               for value in credentials.values()):
+            raise ValueError
+        if not re.fullmatch(r"ci-[a-z0-9-]+@example\.com", credentials[DEV_CREDENTIAL_KEYS[0]]):
+            raise ValueError
+        return host, credentials
+    except (ValueError, KeyError):
+        raise ValueError("Invalid isolated voice ticket for the exact source and selector") from None
+
+
+def verify_isolated_voice_playback(log: Path) -> int:
+    """Enforce the per-sample ceiling against a completed non-silent audio buffer."""
+    marks = re.findall(r"isolated_voice_first_non_silent_buffer_played_ms=(-?\d+)\b", log.read_text())
+    if len(marks) != 1 or not 0 < int(marks[0]) <= 2_000:
+        raise ValueError("The isolated voice sample must play non-silent audio within 2,000 ms")
+    return int(marks[0])
+
+
 def run_paired_watch_tests(root: Path, phone_command: list[str], watch_command: list[str],
                            output: Path, ready_file: Path, phone_log) -> int:
     """Keep the phone approval test active while starting the Watch receiver."""
@@ -886,33 +950,50 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     specs = validate_specs(mode, specs)
     benchmark = os.environ.get("CI_APPLE_PRIVATE_STARTUP") == "1"
     live_dev = os.environ.get("CI_APPLE_PRIVATE_DEV_VOICE") == "1"
+    isolated_voice = os.environ.get("CI_APPLE_PRIVATE_ISOLATED_VOICE") == "1"
     paired = os.environ.get("CI_APPLE_PRIVATE_DEV_WATCH") == "1"
     personal = {key: os.environ.pop(key, "") for key in PERSONAL_CREDENTIAL_KEYS}
     dev = {key: os.environ.pop(key, "") for key in DEV_CREDENTIAL_KEYS}
+    raw_ticket = os.environ.pop("OPENMATES_ISOLATED_VOICE_TICKET", "")
     if live_dev and (benchmark or paired or mode != "apple-ui" or specs != [LIVE_DEV_VOICE_SPEC]):
         raise ValueError("Private Apple dev voice requires its exact iPhone selector")
     if LIVE_DEV_VOICE_SPEC in specs and not live_dev:
         raise ValueError("The signed-in voice selector requires private dev evidence")
+    backend = os.environ.get("CI_APPLE_BACKEND_DOMAIN", "")
+    if isolated_voice and (benchmark or paired or live_dev or mode != "apple-ui"
+                           or specs != [ISOLATED_VOICE_SPEC] or backend):
+        raise ValueError("Isolated voice requires an exact iPhone selector and a source-bound backend ticket")
+    if ISOLATED_VOICE_SPEC in specs and not isolated_voice:
+        raise ValueError("Isolated voice requires private evidence")
     if paired and (benchmark or mode != "apple-ui" or specs != [LIVE_DEV_WATCH_SPEC]):
         raise ValueError("Private Apple dev Watch pairing requires its exact Watch selector")
     if not {LIVE_DEV_WATCH_PHONE_SPEC, LIVE_DEV_WATCH_SPEC}.isdisjoint(specs) and not paired:
         raise ValueError("Live pairing requires private paired-simulator evidence")
     credentials = personal if benchmark else dev if live_dev or paired else {}
+    if isolated_voice:
+        backend, credentials = parse_isolated_voice_ticket(
+            raw_ticket, source=os.environ.get("CI_APPLE_ISOLATED_SOURCE", ""), now=time.time(),
+        )
+    del raw_ticket
     benchmark_platform = startup_benchmark_platform(specs)
     if benchmark and (mode != "apple-ui" or benchmark_platform is None):
         raise ValueError("Private Apple startup runs require both exact benchmark selectors for one platform")
     if benchmark_platform == "macOS" and not benchmark:
         raise ValueError("The macOS startup benchmark requires private evidence")
-    private = benchmark or live_dev or paired
+    private = benchmark or live_dev or paired or isolated_voice
     if private and not all(credentials.values()):
         raise ValueError("The private Apple lane requires repository test credentials")
 
-    backend = os.environ.get("CI_APPLE_BACKEND_DOMAIN", "")
     if backend:
         os.environ["TEST_RUNNER_OPENMATES_SERVER_DOMAIN"] = backend
     specs, skipped_specs = split_server_specs(specs, private, backend)
     out = root / "test-results" / mode
     out.mkdir(parents=True, exist_ok=True)
+    if isolated_voice:
+        credentials.update({
+            "OPENMATES_ISOLATED_VOICE_HOST": backend,
+            "OPENMATES_TEST_VOICE_PCM": isolated_voice_pcm(out),
+        })
     for spec in skipped_specs:
         print(f"::notice title=skipped::{spec}: {NO_CI_BACKEND_SKIP}", flush=True)
         results.append({
@@ -948,7 +1029,7 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
         plan = core_plan(root, out)
     else:
         destination = None
-        if live_dev:
+        if live_dev or isolated_voice:
             inventory = json.loads(subprocess.check_output(
                 ["xcrun", "simctl", "list", "devices", "available", "-j"], text=True
             ))
@@ -1072,13 +1153,21 @@ def execute(
             continue
         if private and command[:2] == ["xcodebuild", "test-without-building"]:
             started = time.monotonic()
-            code = run_private_apple_test(
-                root, command, out, credentials, capture_voice_diagnostics=specs == [LIVE_DEV_VOICE_SPEC],
-            )
+            capture_voice = specs in ([LIVE_DEV_VOICE_SPEC], [ISOLATED_VOICE_SPEC])
+            code = run_private_apple_test(root, command, out, credentials, capture_voice_diagnostics=capture_voice)
+            diagnostics = []
+            if code == 0 and specs == [ISOLATED_VOICE_SPEC]:
+                try:
+                    played_ms = verify_isolated_voice_playback(out / "private-samples/voice-call.log")
+                except (ValueError, OSError) as exc:
+                    code = 1
+                    diagnostics.append(exc.strerror if isinstance(exc, OSError) else str(exc))
+                else:
+                    print(f"Isolated voice first non-silent buffer played by {played_ms} ms", flush=True)
             results.append({
                 "suite": f"{mode}:private Apple test", "target": specs[0],
                 "command": "xcodebuild test-without-building", "exit_code": code,
-                "seconds": round(time.monotonic() - started, 1), "diagnostics": 0, "failures": [],
+                "seconds": round(time.monotonic() - started, 1), "diagnostics": len(diagnostics), "failures": diagnostics,
             })
             return False
         saved = {key: os.environ.get(key) for key in extra_env}
