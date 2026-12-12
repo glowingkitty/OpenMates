@@ -55,6 +55,7 @@ READY_WAIT_SECONDS = 20
 NO_JOB_SECONDS = 600
 POLL_SECONDS = 5
 MEMORY_POLL_SECONDS = 15
+PROBE_TIMEOUT_GRACE_SECONDS = 120
 DEADLINE_EXTRA_MINUTES = 15
 VENV_PYTHON = Path.home() / ".cache" / "openmates" / "heavy-remote" / "venv" / "bin" / "python"
 SCRIPT = Path(__file__).resolve()
@@ -232,6 +233,14 @@ def sandbox_errors() -> tuple[type[BaseException], ...]:
     return (OSError, RuntimeError, SandboxException, TimeoutException)
 
 
+def monitoring_timeouts() -> tuple[type[BaseException], ...]:
+    try:
+        from e2b import TimeoutException
+    except ImportError:
+        return (TimeoutError,)
+    return (TimeoutError, TimeoutException)
+
+
 def choose_template(owner: str, source: str, *, enabled=None, exists=None, alias=None) -> tuple[str, str]:
     """(template alias, reason): the dependency template for `source` when the owner has 'e2b-template' on
     and it exists, else the plain template exactly as before."""
@@ -276,6 +285,7 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
     sandbox = None
     final = "failed"
     peak_mb = 0
+    probe_timeouts = 0
     try:
         template, why = choose_template(getattr(args, "owner", ""), getattr(args, "source", ""))
         write_state(label, template=template, template_reason=why)
@@ -290,9 +300,21 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
         deadline = started + from_args.timeout_minutes * 60
         worker_seen = False
         next_mem = started
+        last_probe = now()
         while True:
             sleep(POLL_SECONDS)
-            probe = parse_probe(sandbox.commands.run(PROBE, timeout=30).stdout)
+            try:
+                probe = parse_probe(sandbox.commands.run(PROBE, timeout=30).stdout)
+            except monitoring_timeouts():
+                probe_timeouts += 1
+                current = now()
+                if current < deadline and current - last_probe < PROBE_TIMEOUT_GRACE_SECONDS:
+                    continue
+                final = "timeout"
+                reason = "deadline passed" if current >= deadline else "runner monitoring timed out repeatedly"
+                write_state(label, reason=reason)
+                break
+            last_probe = now()
             peak_mb = max(peak_mb, probe["used_mb"])
             worker_seen = worker_seen or probe["worker"]
             if now() >= next_mem:
@@ -328,7 +350,8 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
         cost = e2b_dev_capacity.record_spend(seconds, SANDBOX_CPUS, SANDBOX_MEMORY_MB) if sandbox is not None else 0.0
         slot.release()
         state = write_state(label, state=final, seconds=round(seconds, 1), cost_usd=round(cost, 4),
-                            peak_memory_mb=peak_mb, oom_kills=oom_kills, ended=time.time())
+                            peak_memory_mb=peak_mb, oom_kills=oom_kills,
+                            monitor_probe_timeouts=probe_timeouts, ended=time.time())
         report_memory(label, state)
     return 0 if final == "done" else 1
 

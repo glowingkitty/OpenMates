@@ -36,7 +36,10 @@ class FakeSandbox:
 
     def _run(self, cmd, **_kw):
         if cmd == runner.PROBE:
-            return SimpleNamespace(stdout=self.probes.pop(0) if self.probes else "run noworker 100")
+            probe = self.probes.pop(0) if self.probes else "run noworker 100"
+            if isinstance(probe, Exception):
+                raise probe
+            return SimpleNamespace(stdout=probe)
         return SimpleNamespace(stdout="")
 
     def kill(self):
@@ -137,6 +140,23 @@ def test_launch_cleans_up(tmp_path, env, probes, final):
     assert not (tmp_path / "x.cfg").exists()
     if final == "done":
         assert state["peak_memory_mb"] == 1200
+
+
+@pytest.mark.parametrize("probes,final,timeouts", [
+    (["run worker 900", TimeoutError(), "exit worker 1200"], "done", 1),
+    (["run worker 900", TimeoutError(), TimeoutError()], "timeout", 2),
+])
+def test_monitoring_timeout_grace(tmp_path, env, probes, final, timeouts):
+    box = FakeSandbox(probes)
+    clock = Clock()
+    code = runner.run_launch(launch_args(tmp_path, timeout_minutes=10),
+                             create_sandbox=lambda *_: box, now=clock.now, sleep=clock.sleep)
+    state = runner.read_state("openmates-e2b-t")
+    assert state["state"] == final and state["monitor_probe_timeouts"] == timeouts
+    assert (code == 0) == (final == "done")
+    if final == "timeout":
+        assert state["reason"] == "runner monitoring timed out repeatedly"
+    assert box.killed and env["deleted"] == [7] and env["slot"].released
 
 
 def test_launch_no_slot_fails_and_deletes_registration(tmp_path, env, monkeypatch):

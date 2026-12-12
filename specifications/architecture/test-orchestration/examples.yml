@@ -53,6 +53,10 @@ candidate_checks:
     given: A prebuilt E2B template has compatible images for a Project benchmark.
     when: The engineer submits that benchmark to the E2B runner.
     then: The warmer checks the preloaded images after starting a fresh sandbox. Trusted bootstrap code verifies image compatibility, creates fresh application state and configures the protected provider keys. The candidate test driver exercises the same Project benchmark and reports preparation, startup and check timings.
+  - id: e2b-probe-timeout-keeps-the-running-job
+    given: A sandbox is running an isolated CLI test and one monitoring request times out.
+    when: A later monitor request succeeds within the grace period.
+    then: The launcher leaves the running job in place and records one monitoring timeout in its runner status.
 
 notification_delivery:
   - id: email-failure-cannot-stop-tests

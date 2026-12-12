@@ -162,6 +162,10 @@ or Rust/WASM packages it uses. Inspect those phases separately from Docker
 image reuse, backend startup, and the benchmark checks in the result timing.
 Explicit E2B jobs wait for E2B capacity and the GitHub request budget. They
 can dispatch while a hosted-runner capacity scan is unavailable.
+The host monitor retries timed-out sandbox probes for up to two minutes
+since its last successful probe, within the overall workflow deadline.
+The runner status records how many probes timed out and why monitoring
+ended when it could not recover.
 
 `status` reads local state only. `result` fetches and validates artifacts once, then returns the cached receipt and GitHub artifact link. Phone and laptop proofs use separate `--proof-video-profile web-phone` / `web-laptop` requests. Review and delivery requirements remain in force; an artifact link alone does not certify a video review.
 
