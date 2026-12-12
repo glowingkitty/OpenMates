@@ -246,6 +246,7 @@ async def handle_chat_turn_admit(
             logger.warning("Active-task hint unavailable for durable queue proof", exc_info=True)
 
     async def activate_and_bind_before_ack(admission: dict[str, Any]) -> str | None:
+        turn_timeline.mark("api_admit_atomic_start", turn_id=payload["turn_id"], user_id=user_id)
         binding = None
         if explicit_project is not None and admission.get("state") == "LEGACY":
             logger.warning("Project focus admission refused reason=legacy_admission")
@@ -296,6 +297,7 @@ async def handle_chat_turn_admit(
                     payload.get("prepared_project_inventory_revision"),
                 ),
             )
+            turn_timeline.mark("api_admit_focus_checked", turn_id=payload["turn_id"], user_id=user_id)
             if binding:
                 admission["project_focus"] = binding
             return context_ref

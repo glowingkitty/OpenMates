@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 KEY_PREFIX = "turn_timeline:v1:"
 TTL_SECONDS = 900
-MAX_MARKS = 96
+MAX_MARKS = 192
 OWNER_FIELD = "_owner"
 # A message id whose turn has its own id points at that turn (clients such as the
 # Rust core use separate turn and message ids; a benchmark knows the message id).

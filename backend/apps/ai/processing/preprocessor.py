@@ -29,6 +29,7 @@ from backend.apps.ai.utils.mate_utils import load_mates_config, MateConfig
 from backend.apps.ai.skills.ask_skill import AskSkillRequest, AskSkillDefaultConfig
 from pydantic import BaseModel, Field # For PreprocessingResult model
 from backend.shared.python_schemas.app_metadata_schemas import AppYAML  # For type hinting
+from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.provider_health import is_provider_healthy, map_provider_name_to_id
 from backend.shared.python_utils.independent_chat_reply import is_independent_reply
 from backend.shared.app_packages.loader import is_installed_provider
@@ -2746,6 +2747,7 @@ async def handle_preprocessing(
     # Build the preprocessing-only projection before expensive URL sanitization.
     # The main processor continues to receive request_data.message_history unchanged.
     voice_heard_context = _voice_delivery_context(request_data)
+    turn_timeline.mark("worker_pp_credit_done")
     try:
         routing_ledger = await load_skill_ledger(cache_service, request_data)
     except Exception as ledger_error:
@@ -2756,6 +2758,7 @@ async def handle_preprocessing(
         )
         routing_ledger = RoutingLedgerSnapshot(available=False, prompt_rows=())
 
+    turn_timeline.mark("worker_pp_ledger_done")
     summary_version = request_data.current_chat_summary_v
     metadata_version = request_data.current_chat_metadata_v
     summary_is_fresh = bool(request_data.current_chat_summary) and summary_version is not None and (
@@ -2781,6 +2784,7 @@ async def handle_preprocessing(
         len(routing_ledger.prompt_rows),
     )
 
+    turn_timeline.mark("worker_pp_projection_done")
     # Sanitize user messages in the projected history.
     # SECURITY: This sanitization protects against ASCII smuggling attacks
     # which use invisible Unicode characters to embed hidden instructions.
@@ -2806,6 +2810,7 @@ async def handle_preprocessing(
             allowed_source_urls=extract_urls_from_text(text),
         )
 
+    turn_timeline.mark("worker_pp_sanitized")
     _url_started = time.monotonic()
     safeguarded = await sanitize_texts_parallel(
         [item[2] for item in pending_url_checks], _safeguard_one,
@@ -2818,6 +2823,7 @@ async def handle_preprocessing(
         logger.info("PREPROCESS_TIMING step=url_safeguard ms=%.1f messages=%d",
                     (time.monotonic() - _url_started) * 1000, len(pending_url_checks))
 
+    turn_timeline.mark("worker_pp_url_safeguard_done")
     # Compatibility histories can still be large. The bounded path is normally a
     # few recent messages, but both paths retain an explicit provider safety margin.
     from backend.apps.ai.utils.llm_utils import truncate_message_history_to_token_budget
@@ -2831,6 +2837,7 @@ async def handle_preprocessing(
         sanitized_message_history,
         max_tokens=PREPROCESSING_MAX_HISTORY_TOKENS,
     )
+    turn_timeline.mark("worker_pp_truncated")
     if latest_projected_user is not None and latest_projected_user not in sanitized_message_history:
         logger.warning(
             "%s Latest user message exceeds the preprocessing context budget; failing visibly instead of dropping it.",
@@ -2853,6 +2860,7 @@ async def handle_preprocessing(
     project_candidates_validated = False
     early_routing: Optional[Dict[str, Any]] = None
     first_stage_started_at = time.monotonic()
+    turn_timeline.mark("worker_pp_routing_gate")
     from backend.apps.ai.processing.project_edit_prefetch import WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path
     from backend.apps.ai.processing.project_file_tools import declines_project_file_work
     warm_project_edit = (
@@ -3137,6 +3145,7 @@ async def handle_preprocessing(
         # Fallback to disk loading
         all_mates = load_mates_config()
 
+    turn_timeline.mark("worker_pp_mates_loaded")
     if not all_mates:
         logger.critical(f"{log_prefix} CRITICAL: No mates were loaded from cache or disk. Cannot proceed with mate selection or determine available categories.")
         return PreprocessingResult(
@@ -3316,6 +3325,7 @@ async def handle_preprocessing(
     available_focus_modes_list: List[str] = []
     available_focus_mode_ids: List[str] = []
 
+    turn_timeline.mark("worker_pp_skills_provider_health_done")
     from backend.core.api.app.services.project_focus_request_service import (
         explicitly_named_project_focus_ids, validated_project_candidates,
     )
@@ -3327,6 +3337,7 @@ async def handle_preprocessing(
     except Exception:
         logger.warning("%s Project candidate discovery failed closed", log_prefix)
         request_data.project_focus_candidates = []
+    turn_timeline.mark("worker_pp_candidates_validated")
     if (not suppress_implicit_project_focus
             and "project_file_jobs" in (request_data.client_capabilities or [])):
         for candidate in request_data.project_focus_candidates:
@@ -3378,6 +3389,7 @@ async def handle_preprocessing(
     if not is_first_message:
         previous_category = await _resolve_previous_category(request_data, cache_service, log_prefix)
 
+    turn_timeline.mark("worker_pp_previous_category_done")
     topic_areas = _build_topic_areas_list()
 
     decision_model = getattr(skill_config.default_llms, "decision_model", None)
@@ -3487,6 +3499,7 @@ async def handle_preprocessing(
             logger.info("%s preprocess_stage1_done elapsed_ms=%.1f selected_apps=%d",
                         log_prefix, (time.monotonic() - first_stage_started_at) * 1000,
                         len(selected_app_ids or []))
+    turn_timeline.mark("worker_pp_stage1_done")
     if stage_one_only:
         request_data._stage_one_routing = early_routing
         return PreprocessingResult(can_proceed=True, routing_only=True)
@@ -3516,6 +3529,7 @@ async def handle_preprocessing(
                 pending_project_create=project_create.as_dict(),
             )
 
+    turn_timeline.mark("worker_pp_project_create_done")
     # Private details can arrive while Stage one resolves and publishes the Mate.
     # Missing details must never be silently reinterpreted as an empty context.
     if not details_awaited_early:
@@ -3523,6 +3537,7 @@ async def handle_preprocessing(
             cache_service=cache_service, request=request_data, phase="details",
             encryption_service=encryption_service,
         )
+    turn_timeline.mark("worker_pp_details_done")
     second_stage_started_at = time.monotonic()
     simple_context_fast_path = bool(
         decision_model and early_model_selection is not None
@@ -3534,6 +3549,7 @@ async def handle_preprocessing(
         # active summary mutation before any detailed Jev or fallback provider call.
         await before_related_summary_read()
         related_summary_hook_completed = True
+    turn_timeline.mark("worker_pp_summary_hook_done")
     from backend.apps.ai.processing.agentic_context import private_focus_candidates
     discover_workflows = (decision_model and not simple_context_fast_path
                           and (request_data.user_preferences or {}).get("workflow_ai") is not True)
@@ -3543,6 +3559,7 @@ async def handle_preprocessing(
         project_catalog, workflow_catalog = await discover_warm_project_metadata(
             request_data, directus_service, cache_service, log_prefix,
         )
+    turn_timeline.mark("worker_pp_warm_metadata_done")
     if not simple_context_fast_path:
         try:
             if project_catalog is None:
@@ -3559,6 +3576,7 @@ async def handle_preprocessing(
         except Exception:
             logger.warning("%s Private Project Focus catalog unavailable", log_prefix)
 
+    turn_timeline.mark("worker_pp_focus_catalog_done")
     related_work_candidates: List[Dict[str, Any]] = []
     related_discovery_complete = False
     early_decisions_for_context = (early_routing or {}).get("early_decisions") or {}
@@ -3601,6 +3619,7 @@ async def handle_preprocessing(
                 )
                 related_work_candidates = [row.as_context() for row in candidates]
                 related_discovery_complete = True
+    turn_timeline.mark("worker_pp_related_done")
     initial_workflow_metadata: List[Dict[str, Any]] = []
     if discover_workflows:
         from backend.apps.ai.processing.context_preselection import discover_rule_metadata, discover_workflow_metadata
@@ -3610,6 +3629,7 @@ async def handle_preprocessing(
             workflow_catalog if workflow_catalog is not None
             else await discover_workflow_metadata(request_data, cache_service)
         )
+    turn_timeline.mark("worker_pp_workflow_meta_done")
     llm_call_result: Optional[LLMPreprocessingCallResult] = None
     if simple_context_fast_path:
         try:
@@ -3630,6 +3650,7 @@ async def handle_preprocessing(
                 candidate_discovery_complete=True,
                 related_discovery_complete=True,
             )
+            turn_timeline.mark("worker_pp_decision_done")
             llm_call_result = LLMPreprocessingCallResult(
                 arguments=decision_arguments,
                 raw_provider_response_summary={"model_id": decision_model, "provider": "openrouter",
@@ -3665,6 +3686,7 @@ async def handle_preprocessing(
             logger.info(f"{log_prefix} Firing Jev bounded preprocessing decisions via {decision_model}.")
             from backend.apps.ai.processing.agentic_context import fresh_project
             authorized_project = await fresh_project(request_data, directus_service, cache_service)
+            turn_timeline.mark("worker_pp_fresh_project_done")
             available_app_ids = list(discovered_apps_metadata or {})
             forced_app_ids: List[str] = []
             if user_overrides:
@@ -3697,6 +3719,7 @@ async def handle_preprocessing(
                     request_data, directus_service, cache_service, app_ids,
                 )
 
+            turn_timeline.mark("worker_pp_decision_start")
             jev_decision = decide_preprocessing_with_jev(
                 model_id=decision_model,
                 telemetry_task_id=f"{request_data.chat_id}_{request_data.message_id}",
@@ -3764,6 +3787,7 @@ async def handle_preprocessing(
                 decision_arguments = sticky_arguments
                 logger.info("%s preprocess_stage2_sticky reason=warm_project_edit", log_prefix)
             else:
+                turn_timeline.mark("worker_pp_decision_await")
                 decision_arguments = await jev_decision
                 if warm_project_edit:
                     warm_edit_safety.remember(request_data, warm_model_key, decision_arguments)
@@ -3840,6 +3864,7 @@ async def handle_preprocessing(
             f"length={len(str(combined_raw_response_summary))})"
         )
 
+    turn_timeline.mark("worker_pp_pre_safety")
     harmful_or_illegal_val, misuse_risk_val, safety_rejection = await _request_safety_rejection(
         llm_analysis_args, request_purpose_val, skill_config=skill_config, request_data=request_data,
         sanitized_message_history=sanitized_message_history, user_system_language=user_system_language,
@@ -3849,6 +3874,7 @@ async def handle_preprocessing(
     if safety_rejection is not None:
         return safety_rejection
 
+    turn_timeline.mark("worker_pp_safety_done")
     model_selection = early_model_selection or await _select_main_model(
         llm_analysis_args, request_data, skill_config, user_overrides, log_prefix,
     )
@@ -3857,6 +3883,7 @@ async def handle_preprocessing(
             can_proceed=False, rejection_reason="no_available_ai_model",
             error_message="No permitted AI model is available for this request. Review your model settings and try again.",
         )
+    turn_timeline.mark("worker_pp_model_selected")
     complexity_val = model_selection["complexity_val"]
     task_area_val = model_selection["task_area_val"]
     # The validated decision is separate from model routing in either pass.
@@ -4701,6 +4728,7 @@ async def handle_preprocessing(
         )
         validated_relevant_skills = guarded_relevant_skills
 
+    turn_timeline.mark("worker_pp_pre_disclaimer")
     # --- Determine if hardcoded disclaimer injection is required ---
     # This is a HARDCODED safety mechanism for legal compliance.
     # We do NOT rely on LLM instructions to include disclaimers for sensitive topics.
@@ -4731,6 +4759,7 @@ async def handle_preprocessing(
                 f"disclaimer was shown recently, skipping"
             )
 
+    turn_timeline.mark("worker_pp_disclaimer_done")
     # Current model availability and subscription allowances can change faster than
     # our provider catalogue. Make live lookup available for model conversations.
     if (
@@ -4831,6 +4860,7 @@ async def handle_preprocessing(
         f"(UI fallback '{user_system_language}')."
     )
 
+    turn_timeline.mark("worker_pp_pre_step_emit")
     # Emit title_generated immediately with the core preprocessing title. The frontend
     # listens to this event to display the chat title banner.
     if preprocessing_stream_channel and cache_service:
@@ -5012,4 +5042,5 @@ async def handle_preprocessing(
             # Streaming events are non-fatal — log and continue
             logger.warning(f"{log_prefix} Error emitting preprocessing step events (non-fatal): {e_stream}", exc_info=True)
 
+    turn_timeline.mark("worker_pp_steps_emitted")
     return final_result

@@ -4206,6 +4206,7 @@ class _WarmSetupTimer:
         logger.info("%s [project_edit] stage=setup_%s elapsed_ms=%.1f", self._log_prefix, stage,
                     (now - self._last) * 1000)
         self._last = now
+        turn_timeline.mark(f"worker_main_setup_{stage}")
 
 async def _warm_safety_block(request_data: Any, preprocessing_results: Any, log_prefix: str) -> tuple[str | None, str | None]:
     """Await this turn's own Jev verdict when its routing was the previous warm turn's.
@@ -4275,6 +4276,7 @@ async def handle_main_processing(
     Handles the main processing of an AI skill request after preprocessing.
     This function is an async generator, yielding chunks of the final assistant response.
     """
+    turn_timeline.mark("worker_main_entered")
     log_prefix = f"[Celery Task ID: {task_id}, ChatID: {request_data.chat_id}] MainProcessor:"
     logger.info(f"{log_prefix} Starting main processing.")
     validate_required_answer_instructions(base_instructions)
@@ -4312,6 +4314,7 @@ async def handle_main_processing(
     # Keep the normal stream lifecycle so the card is persisted and cancellation
     # and the original-turn continuation retain their existing atomic fences.
     pending_project_focus_id = getattr(preprocessing_results, "pending_project_focus_id", None)
+    turn_timeline.mark("worker_main_prelude_start")
     pending_project_catalog_id = getattr(preprocessing_results, "pending_project_catalog_id", None)
     if pending_project_catalog_id:
         from backend.apps.ai.processing.project_focus_orchestration import request_project_focus_catalog
@@ -4546,6 +4549,7 @@ async def handle_main_processing(
 
     # Missing or forged child ancestry fails closed at maximum depth.
     chat_depth = resolve_sub_chat_depth(request_data)
+    turn_timeline.mark("worker_main_pre_root_state")
     root_primary_read_required = False
     if (chat_depth == 0 and request_data.active_focus_id == "web-research"
             and request_data.is_sub_chat_continuation and request_data.orchestration_id):
@@ -4572,6 +4576,7 @@ async def handle_main_processing(
     # If user sends a new message without responding to the permission dialog,
     # we auto-interpret this as a rejection of the previous request.
     # This ensures we only process the NEW message, not both.
+    turn_timeline.mark("worker_main_pre_pending_memories")
     if cache_service:
         try:
             pending_context = await cache_service.get_pending_app_settings_memories_request(request_data.chat_id)
@@ -4803,6 +4808,7 @@ async def handle_main_processing(
         raise ValueError(error_msg)
 
     wikipedia_reference_context = ""
+    turn_timeline.mark("worker_main_pre_wikipedia")
     wikipedia_references = getattr(user_overrides, "wikipedia_references", None) or []
     if wikipedia_references:
         try:
@@ -5139,6 +5145,7 @@ async def handle_main_processing(
         user_requested_skills_only = False
     from backend.apps.ai.processing import warm_edit_safety as _warm_edit_safety
 
+    turn_timeline.mark("worker_main_pre_setup_timer")
     _warm_setup_timer = _WarmSetupTimer(log_prefix) if _warm_edit_safety.has_gate(request_data) else None
     # Independent reads: spawned chats and this turn's cross-chat write refusal.
     # They only need the request, so they run while the Project focus and sources
@@ -5331,6 +5338,7 @@ async def handle_main_processing(
         carried_created_project_reference, created_project_activation_reference,
         continues_user_turn, focus_modes_after_project_creation,
     )
+    turn_timeline.mark("worker_main_pre_project_reference")
     created_project_reference = await created_project_activation_reference(
         task_id=task_id, request_data=request_data, active_project_focus=active_project_focus,
         cache_service=cache_service, directus_service=directus_service,
@@ -5352,10 +5360,12 @@ async def handle_main_processing(
     continuation_message_id = getattr(request_data, "continuation_message_id", None)
     # Only a continuation or same-turn resume rewrites an existing reply; a
     # reply's first stream has nothing earlier to carry.
+    turn_timeline.mark("worker_main_created_reference_done")
     carried_references = await load_reply_references(
         cache_service, user_id=request_data.user_id, chat_id=request_data.chat_id,
         message_id=continuation_message_id or task_id,
     ) if (continuation_message_id or getattr(request_data, "is_async_skill_continuation", False)) else []
+    turn_timeline.mark("worker_main_carried_references_done")
     for carried_reference in carried_references:
         carried_embed_ids.add(carried_reference["embed_id"])
         yield reference_block(carried_reference)
@@ -5369,6 +5379,7 @@ async def handle_main_processing(
         task_id=task_id, log_prefix=log_prefix,
     ):
         yield f"```json\n{outcome_reference}\n```\n\n"
+    turn_timeline.mark("worker_main_outcome_references_done")
     reference_preview = getattr(request_data, "project_file_reference_preview", None)
     if reference_preview is not None:
         # A continuation may publish only the result of its freshly authorized
@@ -5416,6 +5427,7 @@ async def handle_main_processing(
 
     # Cloud Project chats write files as reply code fences that become the Project files.
     project_code_fences = bool(active_project_focus) and await project_code_fence_read
+    turn_timeline.mark("worker_main_code_fence_read_done")
     request_data.project_code_fences = project_code_fences
     if active_project_focus:
         project_instruction_focus = parse_project_phase_focus(
@@ -5830,6 +5842,7 @@ async def handle_main_processing(
         prompt_parts.append(base_instructions.get("base_task_embed_instruction", ""))
     # Inject diff editing instruction when diffable embeds (code/document/sheet) exist in history.
     # This teaches the LLM to output unified diffs instead of regenerating full content.
+    turn_timeline.mark("worker_main_pre_diffable_embeds")
     _has_diffable_embeds = await _diffable_embeds_for_main_prompt(
         task_id, request_data,
         cache_service=cache_service,
@@ -5837,6 +5850,7 @@ async def handle_main_processing(
         log_prefix=log_prefix,
     )
     mark_project_reference_setup("diffable_embeds")
+    turn_timeline.mark("worker_main_diffable_embeds_done")
     if _has_diffable_embeds:
         prompt_parts.append(base_instructions.get("base_diff_editing_instruction", ""))
         logger.debug(f"{log_prefix} [DIFF_PROMPT] Injected diff editing instruction (diffable embeds in history)")
@@ -5937,6 +5951,7 @@ async def handle_main_processing(
             restore_state(active_focus_definition, focus_id=request_data.active_focus_id,
                 chat_id=request_data.chat_id, saved=phase_state_in.get(request_data.active_focus_id)),
             redis=phase_redis, owner_id=request_data.user_id)
+        turn_timeline.mark("worker_prompt_build_start")
         await catalog_runtime.load()
         focus_phase_runtimes.append(catalog_runtime)
         active_focus_prompt_text = phase_prompt(active_focus_definition, catalog_runtime.state)
@@ -5961,6 +5976,7 @@ async def handle_main_processing(
         additional_focus = await agentic_context.supplemental_project_focus_prompt(
             request_data, active_project_focus, directus_service, cache_service,
         )
+        turn_timeline.mark("worker_focus_prompt_ready")
         if additional_focus:
             prompt_parts.insert(2 if layer_precedence_section else 1, additional_focus)
     mark_project_reference_setup("catalog_focus")
@@ -6016,10 +6032,12 @@ async def handle_main_processing(
     # answer without its own pdf.search / pdf.read turns (feature.pdf-processing).
     from backend.apps.ai.processing.pdf_prefetch import build_pdf_prefetch_section
 
+    turn_timeline.mark("worker_main_pre_pdf_prefetch")
     pdf_prefetch_section = await build_pdf_prefetch_section(
         request_data=request_data, user_vault_key_id=user_vault_key_id, cache_service=cache_service,
         encryption_service=encryption_service, secrets_manager=secrets_manager, log_prefix=log_prefix,
     )
+    turn_timeline.mark("worker_main_pdf_prefetch_done")
     if pdf_prefetch_section:
         prompt_parts.append(pdf_prefetch_section)
 
@@ -6234,6 +6252,7 @@ async def handle_main_processing(
     }
     private_candidates = {item["id"]: item for item in await agentic_context.private_focus_candidates(
         request_data, directus_service, cache_service)} if agentic_context.first_party(request_data) else {}
+    turn_timeline.mark("worker_main_private_focus_candidates_done")
     mark_project_reference_setup("private_focus_candidates")
     relevant_focus_modes = [focus for focus in relevant_focus_modes
         if not focus.startswith("project-focus:") or focus in private_candidates]
@@ -6565,6 +6584,7 @@ async def handle_main_processing(
         for tool in available_tools_for_llm
     ):
         await create_orchestration_root(directus_service, request_data)
+        turn_timeline.mark("worker_main_orchestration_root_done")
     
     if chat_depth > 0 and not getattr(request_data, "is_anonymous", False) and (request_data.user_preferences or {}).get("apps_enabled") is not False:
         available_tools_for_llm.append(ask_user_input_tool)
@@ -6788,6 +6808,7 @@ async def handle_main_processing(
             warm_optimistic = not literal_route and _optimistic_warm_fence_edit(request_data, preprocessing_results)
             if not warm_optimistic:
                 warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
+                turn_timeline.mark("worker_main_warm_safety_done")
                 if warm_block is not None:
                     yield warm_block
                     return
@@ -7492,6 +7513,7 @@ async def handle_main_processing(
         nonlocal active_project_focus, project_phase_prompt_section, active_focus_prompt_section
         if agentic_context.first_party(request_data):
             fresh = await agentic_context.fresh_project(request_data, directus_service, cache_service)
+            turn_timeline.mark("worker_agentic_fresh_project_done")
             old_identity = (active_project_focus or {}).get("activation_id")
             fresh_identity = (fresh or {}).get("activation_id")
             if old_identity != fresh_identity or (fresh or {}).get("instruction") != (active_project_focus or {}).get("instruction"):
@@ -7526,6 +7548,7 @@ async def handle_main_processing(
                     tuple((r.state.focus_id, r.state.phase_id) for r in focus_phase_runtimes))
         if identity == last_context_identity:
             return True
+        turn_timeline.mark("worker_agentic_pre_load")
         eligible = sorted(set(discovered_apps_metadata) if assigned_app_ids is None
                           else set(discovered_apps_metadata).intersection(assigned_app_ids))
         section, guides = await _load_main_agentic_context(
@@ -7553,6 +7576,7 @@ async def handle_main_processing(
     if not await refresh_agentic_context(initial=True):
         yield "Project Focus changed while preparing this edit. Send it again from the active Project."
         return
+    turn_timeline.mark("worker_main_agentic_context_done")
     mark_project_reference_setup("agentic_context")
 
     steer_boundary_ready = False
@@ -8548,6 +8572,7 @@ async def handle_main_processing(
         iteration_normalized_usage_by_attempt: Dict[str, Any] = {}
         iteration_native_output: Optional[NativeCacheProviderOutput] = None
         native_terminal_ready = False
+        turn_timeline.mark("worker_pre_model_stream")
         project_inference_started = time.monotonic() if active_project_focus else None
         project_model_timing = ProjectModelTiming() if active_project_focus else None
         if warm_optimistic and warm_held is None and llm_stream is not None:

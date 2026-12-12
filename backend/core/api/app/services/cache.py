@@ -28,6 +28,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Parsed static configuration (apps metadata, mates) keyed by cache key, valid only
+# while the raw cached text is identical. Never used for user data.
+_STATIC_PARSE_MEMO: Dict[str, tuple] = {}
+
 # Cache key for discovered apps metadata
 DISCOVERED_APPS_METADATA_CACHE_KEY = "discovered_apps_metadata_v1"
 
@@ -148,6 +152,12 @@ class CacheService(
                 metadata_json = metadata_json.decode('utf-8')
                 logger.debug(f"Decoded bytes response from cache to string (length: {len(metadata_json)})")
 
+            # Static config: reuse the parsed result while the cached text is
+            # byte-identical, so any republish invalidates it automatically.
+            memo = _STATIC_PARSE_MEMO.get(DISCOVERED_APPS_METADATA_CACHE_KEY)
+            if memo is not None and isinstance(metadata_json, str) and memo[0] == metadata_json:
+                return dict(memo[1])
+
             # Check if the data is already a dictionary
             if isinstance(metadata_json, dict):
                 raw_metadata = metadata_json
@@ -189,6 +199,8 @@ class CacheService(
                     f"Consider clearing the cache key '{DISCOVERED_APPS_METADATA_CACHE_KEY}' to force re-discovery."
                 )
             
+            if discovered_apps_metadata and not invalid_apps and isinstance(metadata_json, str):
+                _STATIC_PARSE_MEMO[DISCOVERED_APPS_METADATA_CACHE_KEY] = (metadata_json, discovered_apps_metadata)
             return discovered_apps_metadata if discovered_apps_metadata else None
         except json.JSONDecodeError as jde:
             logger.error(f"Failed to parse discovered_apps_metadata from cache (JSONDecodeError) for key '{DISCOVERED_APPS_METADATA_CACHE_KEY}': {jde}", exc_info=True)
@@ -288,6 +300,10 @@ class CacheService(
                 configs_json = configs_json.decode('utf-8')
                 logger.debug(f"Decoded bytes response from cache to string (length: {len(configs_json)})")
 
+            memo = _STATIC_PARSE_MEMO.get(MATES_CONFIGS_CACHE_KEY)
+            if memo is not None and isinstance(configs_json, str) and memo[0] == configs_json:
+                return list(memo[1])
+
             # Parse JSON
             if isinstance(configs_json, list):
                 raw_configs = configs_json
@@ -326,6 +342,8 @@ class CacheService(
                     f"Consider clearing the cache key '{MATES_CONFIGS_CACHE_KEY}' to force re-loading from disk."
                 )
             
+            if mates_configs and not invalid_mates and isinstance(configs_json, str):
+                _STATIC_PARSE_MEMO[MATES_CONFIGS_CACHE_KEY] = (configs_json, mates_configs)
             return mates_configs if mates_configs else None
         except json.JSONDecodeError as jde:
             logger.error(f"Failed to parse mates_configs from cache (JSONDecodeError) for key '{MATES_CONFIGS_CACHE_KEY}': {jde}", exc_info=True)

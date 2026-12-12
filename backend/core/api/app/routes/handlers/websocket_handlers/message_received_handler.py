@@ -15,6 +15,7 @@ import json
 import hashlib # Import hashlib for hashing user_id
 import uuid
 import time # Import time for performance timing
+from backend.shared.python_utils import turn_timeline
 import os
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
@@ -727,11 +728,15 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     6. Broadcasts the new message to other connected devices of the same user.
     """
     # Performance timing: Track total processing time
+    def _mark_recv(name: str) -> None:
+        turn_timeline.mark(name, turn_id=client_context_turn_id or message_id_for_log, user_id=user_id)
+
     handler_start_time = time.time()
     # Extract message_id safely for logging (before message_payload_from_client is assigned)
     message_payload_temp = payload.get("message")
     message_id_for_log = message_payload_temp.get("message_id") if isinstance(message_payload_temp, dict) else "unknown"
     logger.info(f"[PERF] Message handler started for user_id={user_id}, chat_id={payload.get('chat_id')}, message_id={message_id_for_log}")
+    _mark_recv("api_recv_start")
 
     # --- OpenTelemetry span creation via ws_span_helper (migrated from inline) ---
     # ws_span_helper extracts W3C traceparent from payload automatically.
@@ -917,6 +922,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 read_chat_metadata(),
                 return_exceptions=True,
             )
+            _mark_recv("api_recv_epoch_metadata_read")
             try:
                 # Admission cannot trust Redis because a stale epoch zero would bypass cutover.
                 if isinstance(epoch_result, BaseException):
@@ -1015,6 +1021,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         chat_id, user_id,
                         **({'authoritative_metadata': ownership_metadata} if ownership_metadata else {}),
                     )
+                    _mark_recv("api_recv_ownership_checked")
                     if not is_owner:
                         logger.warning(
                             f"User {user_id} attempted to send message to chat {chat_id} they don't own. "
@@ -1133,6 +1140,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 )
                 return
 
+        _mark_recv("api_recv_embeds_stored")
         if protocol_epoch >= 1 and team_should_trigger_ai and recovery_enqueue_result is None:
             # The commitment canonicalizer replaces live Project focus with null.
             inference_request = _recovery_inference_request(
@@ -1431,10 +1439,13 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 queued_turn_pending_key,
             )
 
-            prior_latest_user_turn = await cache_service.get(
-                async_skill_latest_user_turn_key(user_id, chat_id),
+            # Two independent pure cache reads; the write below depends on both.
+            prior_latest_user_turn, active_ai_task = await asyncio.gather(
+                cache_service.get(async_skill_latest_user_turn_key(user_id, chat_id)),
+                cache_service.get_active_ai_task(chat_id),
             )
-            if await cache_service.get_active_ai_task(chat_id):
+            _mark_recv("api_recv_latest_turn_read")
+            if active_ai_task:
                 latest_turn_deferred = True
                 await cache_service.set(
                     queued_turn_pending_key(user_id, chat_id, message_id), QUEUED_TURN_PENDING,
@@ -1484,6 +1495,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 logger.error(f"Failed to delete new chat suggestion for user {user_id}: {e_suggestion_delete}", exc_info=True)
                 # Non-critical error - continue with message processing
 
+        _mark_recv("api_recv_suggestion_handled")
         # Prepare message for cache (content remains plain for cache)
         # Ensure client_timestamp_unix is derived as an integer.
         client_timestamp_unix: int
@@ -1504,6 +1516,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         # SERVER-SIDE ENCRYPTION: Encrypt content with encryption_key_user_server (Vault)
         # This allows server to cache and access for AI while maintaining security
         # Get user's vault_key_id (try cache first, fallback to Directus)
+        _mark_recv("api_recv_pre_persist")
         vault_key_start = time.time()
         user_vault_key_id = await cache_service.get_user_vault_key_id(user_id)
         
@@ -1650,6 +1663,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             # Save to cache first
             # This also updates chat versions (messages_v, last_edited_overall_timestamp)
             # and returns the new versions.
+            _mark_recv("api_recv_message_encrypted")
             cache_save_start = time.time()
             version_update_result = await cache_service.save_chat_message_and_update_versions(
                 user_id=user_id,
@@ -1677,6 +1691,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             
             logger.debug(f"Saved encrypted message {message_id} to cache for chat {chat_id} by user {user_id}. New messages_v: {new_messages_v}")
 
+        _mark_recv("api_recv_message_cached")
         # A separate submission retains the composer draft on every device.
         await clear_sent_message_draft(
             cache_service=cache_service, manager=manager, user_id=user_id,
@@ -2000,6 +2015,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         else:
             logger.debug(f"Skipping broadcast for incognito chat {chat_id} - incognito chats are not synced to other devices")
 
+        _mark_recv("api_recv_origin_confirmed")
         # --- BEGIN AI SKILL INVOCATION ---
         logger.debug(f"Preparing to invoke AI for chat {chat_id} after user message {message_id}")
         
@@ -2637,19 +2653,35 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
 
         benchmark_metadata = _sanitize_benchmark_metadata(payload.get("benchmark_metadata"))
         
+        _mark_recv("api_recv_history_ready")
         # 3. Construct AskSkillRequest payload
         # mate_id is set to None here; the AI app's preprocessor will select the appropriate mate.
         # If the user could explicitly select a mate for a chat, that pre-selected mate_id would be passed here.
         
         # Get user's timezone and system language for AI context
         # Fetch user data once from cache to avoid multiple cache lookups
-        if preference_read_task is not None:
-            user_data_for_prefs, cached_user_data_for_prefs, directus_preference_data = await preference_read_task
-            preference_read_task = None
-        else:
-            user_data_for_prefs, cached_user_data_for_prefs, directus_preference_data = (
-                await _read_ai_preference_fields(cache_service, directus_service, user_id)
-            )
+        # The preference read and the server-side Project focus read are
+        # independent pure reads; neither uses the other's result and the
+        # focus check below still runs after both complete.
+        async def _await_preference_fields():
+            if preference_read_task is not None:
+                return await preference_read_task
+            return await _read_ai_preference_fields(cache_service, directus_service, user_id)
+
+        (
+            (user_data_for_prefs, cached_user_data_for_prefs, directus_preference_data),
+            (current_project, active_project_focus),
+        ) = await asyncio.gather(
+            _await_preference_fields(),
+            _active_project_context(
+                directus_service=directus_service,
+                cache_service=cache_service,
+                user_id=user_id,
+                chat_id=chat_id,
+            ),
+        )
+        preference_read_task = None
+        _mark_recv("api_recv_prefs_and_focus_read")
         if directus_preference_data is not None:
             if directus_preference_data:
                 user_data_for_prefs = {
@@ -2729,12 +2761,6 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             mentioned_settings_memories_cleartext = None
             logger.warning("mentioned_settings_memories_cleartext is not a dict, ignoring")
         client_capabilities = server_client_capabilities(manager, user_id, device_fingerprint_hash)
-        current_project, active_project_focus = await _active_project_context(
-            directus_service=directus_service,
-            cache_service=cache_service,
-            user_id=user_id,
-            chat_id=chat_id,
-        )
         requested_activation = payload.get("explicit_project_activation")
         if requested_activation is not None and (
             not isinstance(requested_activation, dict)
@@ -2768,6 +2794,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         current_chat_metadata_v_from_client = _optional_int(message_payload_from_client.get("current_chat_metadata_v"))
         auto_speak_response_from_client = message_payload_from_client.get("auto_speak_response") is True
         assistant_speech_lazy_dispatch = message_payload_from_client.get("assistant_speech_lazy_dispatch") is True
+        _mark_recv("api_recv_prefs_read")
         from backend.shared.python_utils.voice_call_admission import admit_voice_call_turn
         voice_delivery = await admit_voice_call_turn(
             cache_service, message=message_payload_from_client, websocket_scope=websocket.scope,
@@ -2898,6 +2925,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             recovery_public_key=(payload.get("recovery_public_key") if recovery_enqueue_result else None),
             chat_key_version=(payload.get("chat_key_version") if recovery_enqueue_result else None),
         )
+        _mark_recv("api_recv_request_built")
         logger.debug(f"Constructed AskSkillRequest with {len(message_history_for_ai)} messages in history")
 
         # This shared typed/dictation/call boundary follows scope, content
@@ -3310,6 +3338,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             fresh_task_claim_id = candidate_id
         if is_incognito:
             ai_request_payload.volatile_dispatch_task_id = fresh_task_claim_id
+        _mark_recv("api_recv_queue_checked")
         if not is_incognito and protocol_epoch == 0:
             legacy_task_identity = hashlib.sha256(
                 f"{user_id}:{chat_id}:{message_id}".encode()
@@ -3403,6 +3432,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 )
             if role == "user" and latest_turn_deferred:
                 await cache_service.delete(queued_turn_pending_key(user_id, chat_id, message_id))
+            _mark_recv("api_recv_admission_done")
             request_payload = ai_request_payload.model_dump()
             logger.debug(f"Dispatching ai.ask in-process for chat {chat_id}, message {message_id}")
             if recovery_enqueue_result:
@@ -3462,6 +3492,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                     ),
                 ):
                     broker_invoked = True
+                    _mark_recv("api_recv_pre_dispatch")
                     response_data = await get_global_registry().dispatch_skill(
                         "ai", "ask", request_payload,
                     )

@@ -3386,6 +3386,7 @@ async def _async_process_ai_skill_ask_task(
 
     logger.info("[Task ID: %s] [PRE_MAIN] stage=user_cache elapsed_ms=%.1f",
                 task_id, (time.monotonic() - user_cache_started) * 1000)
+    turn_timeline.mark("worker_user_cache_read")
 
     skip_chat_enrichment = independent_reply or fixed_active_input_reply
     delayed_first_turn_summary = not skip_chat_enrichment and _can_overlap_first_turn_reads(
@@ -3426,6 +3427,7 @@ async def _async_process_ai_skill_ask_task(
         async with _overlap_preparation(_load_available_mates(cache_service_instance)) as mates_task:
             base_instructions = await load_validated_base_instructions(cache_service_instance)
             all_mates_configs = await mates_task
+        turn_timeline.mark("worker_cfg_mates_instructions_done")
 
         # --- Load discovered_apps_metadata from cache (with fallback to API) ---
         # CRITICAL: Without discovered_apps_metadata, the LLM has NO tools available (no web search, etc.)
@@ -3483,11 +3485,14 @@ async def _async_process_ai_skill_ask_task(
 
         logger.info("[Task ID: %s] [PRE_MAIN] stage=configs elapsed_ms=%.1f",
                     task_id, (time.monotonic() - configs_started) * 1000)
+        turn_timeline.mark("worker_configs_loaded")
 
         if artifact_task:
             await artifact_task
+        turn_timeline.mark("worker_cfg_artifact_joined")
         if active_summary_task:
             await active_summary_task
+        turn_timeline.mark("worker_cfg_summary_joined")
 
     # Parse app settings/memories metadata from client
     # CLIENT IS THE SOURCE OF TRUTH - only the client can decrypt this data
@@ -3724,6 +3729,7 @@ async def _async_process_ai_skill_ask_task(
             finally:
                 logger.info("[Task ID: %s] [PRE_MAIN] stage=%s elapsed_ms=%.1f",
                             task_id, stage, (time.monotonic() - started) * 1000)
+                turn_timeline.mark(f"worker_{stage}")
 
         async def publish_early_typing(routing: Dict[str, Any]) -> None:
             if request_data.is_external or not cache_service_instance or typing_lifecycle.started:
@@ -3821,6 +3827,7 @@ async def _async_process_ai_skill_ask_task(
                 cache_service=cache_service_instance, request=request_data, phase="routing",
                 encryption_service=encryption_service_instance,
             )
+            turn_timeline.mark("worker_routing_context_phase_done")
 
             if attach_task is not None:
                 admitted_focus = request_data.active_project_focus
@@ -3875,7 +3882,9 @@ async def _async_process_ai_skill_ask_task(
                 load_preprocessing_resume, load_turn_model_override, store_preprocessing_resume,
                 store_turn_model_override,
             )
+            turn_timeline.mark("worker_pre_resume")
             resume = await load_preprocessing_resume(cache_service_instance, request_data)
+            turn_timeline.mark("worker_resume_loaded")
             if request_data.same_turn_batch_id and (not resume or resume[2]):
                 raise RequiredRecoveryOutputError(
                     "Same-turn routing snapshot expired; refusing to reroute the original tool turn"
@@ -3990,7 +3999,9 @@ async def _async_process_ai_skill_ask_task(
                     if summary_task:
                         await summary_task
 
+                turn_timeline.mark("worker_pre_voice_dispatch")
                 await voice_dispatch_or_text(cache_service_instance, request_data)
+                turn_timeline.mark("worker_voice_dispatched")
                 # The call turn is accepted: confirm before slow routing starts.
                 # Only a Mate chosen by the user or the request may speak now. A
                 # chat that is still being created has no Mate yet, so a neutral
@@ -4017,6 +4028,7 @@ async def _async_process_ai_skill_ask_task(
                         task_id=task_id, request_data=request_data,
                         cache_service=cache_service_instance, log_prefix=f"[Task ID: {task_id}] ",
                     )
+                turn_timeline.mark("worker_preprocess_start")
                 with ai_phase_span("preprocess"):
                     _log_team_ai_pipeline_stage(request_data, task_id, "preprocess", "started")
                     try:
@@ -4039,6 +4051,7 @@ async def _async_process_ai_skill_ask_task(
                             before_related_summary_read=before_related_summary_read if summary_task else None,
                             on_metadata_context_ready=None if independent_reply else start_early_metadata,
                         )
+                        turn_timeline.mark("worker_preprocess_done")
                         if summary_task:
                             if _can_defer_summary_join(
                                 request_data, preprocessing_result, stage_one_snapshot, user_overrides,
@@ -4595,6 +4608,7 @@ async def _async_process_ai_skill_ask_task(
             )
             voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)
             request_data._verified_live_voice_dispatch = voice_binding is not None
+            turn_timeline.mark("worker_main_start")
             with ai_phase_span("main"):
                 _log_team_ai_pipeline_stage(request_data, task_id, "main", "started")
                 pending_summary = next(iter(_owned_summary_tasks.get() or []), None)
