@@ -2126,6 +2126,7 @@ with export_options_path.open("wb") as handle:
 common_auth_args = auth_args()
 archive_cmd = [
     "xcodebuild",
+    "-jobs", "2",
     "-project",
     "apple/OpenMates.xcodeproj",
     "-scheme",
@@ -2320,7 +2321,12 @@ archive_path = pathlib.Path(derived) / archive_filename
 
 def fail(label, result):
     print(f"release_archive_preflight={label}")
-    for line in (result.stdout + result.stderr).replace(derived, "<macos-peer-tmp>").splitlines()[-120:]:
+    lines = (result.stdout + "\n" + result.stderr).replace(derived, "<macos-peer-tmp>").splitlines()
+    tail = lines[-120:]
+    for line in lines[:-120]:
+        if any(marker in line.lower() for marker in ("error:", "fatal error", "signal ", "killed", "stack dump")):
+            print(line)
+    for line in tail:
         print(line)
     sys.exit(result.returncode or 1)
 
@@ -2380,7 +2386,7 @@ def assert_ios_archive_watch_thinned_size():
 
 try:
     archive_cmd = [
-        "xcodebuild", "-project", "apple/OpenMates.xcodeproj", "-scheme", scheme_name,
+        "xcodebuild", "-jobs", "2", "-project", "apple/OpenMates.xcodeproj", "-scheme", scheme_name,
         "-configuration", "Release", "-destination", archive_destination,
         "-derivedDataPath", str(pathlib.Path(derived) / "DerivedData"),
         "-archivePath", str(archive_path),
