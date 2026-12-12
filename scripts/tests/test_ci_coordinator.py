@@ -299,6 +299,50 @@ def test_candidate_identity_is_persisted_and_dispatched_from_base(tmp_path, monk
     assert inputs["candidate_patch_sha256"] == "e" * 64
 
 
+def test_isolated_apple_voice_only_admits_the_same_session_candidate(tmp_path):
+    import base64
+
+    from scripts.ci_coordinator import APPLE_ISOLATED_VOICE_PROFILE_PREFIX, APPLE_ISOLATED_VOICE_SPEC
+
+    queue = Queue(tmp_path / "queue.db")
+    source = "c" * 40
+    candidate = {
+        "source": source, "base": "b" * 40, "tree": "d" * 40,
+        "session": "owner", "patch_sha256": "e" * 64,
+        "patch_url": "https://nbg1.your-objectstorage.com/private.patch?signature=test",
+        "artifact_expires_at": (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)).isoformat(),
+    }
+    certificate = b"-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n"
+    profile = APPLE_ISOLATED_VOICE_PROFILE_PREFIX + base64.b64encode(certificate).decode()
+    job = queue.enqueue("owner", source, [APPLE_ISOLATED_VOICE_SPEC], mode="apple-ui",
+                        proof_profile=profile, candidate=candidate)
+    assert job["candidate_tree"] == candidate["tree"]
+    assert job["proof_profile"] == profile
+    with pytest.raises(ValueError, match="unreleased candidate"):
+        queue.enqueue("owner", source, [APPLE_ISOLATED_VOICE_SPEC], mode="apple-ui", proof_profile=profile)
+    with pytest.raises(ValueError, match="queue owner and source"):
+        queue.enqueue("other", source, [APPLE_ISOLATED_VOICE_SPEC], mode="apple-ui",
+                      proof_profile=profile, candidate=candidate)
+    with pytest.raises(ValueError, match="private profile"):
+        queue.enqueue("owner", source, [APPLE_ISOLATED_VOICE_SPEC], mode="apple-ui", candidate=candidate)
+    with pytest.raises(ValueError, match="exact test"):
+        queue.enqueue("owner", source, [APPLE_ISOLATED_VOICE_SPEC, "OpenMatesUITests/OtherTests"],
+                      mode="apple-ui", proof_profile=profile, candidate=candidate)
+
+
+def test_isolated_apple_voice_dispatch_requires_private_workflow_contract():
+    import base64
+
+    github = GitHub.__new__(GitHub)
+    github.repo = "example/repo"
+    yaml = "jobs: {apple: {env: {APPLE_ISOLATED_VOICE_CONTRACT: '1', CI_APPLE_PUBLIC_EVIDENCE: 'true'}}}"
+    github.request = lambda endpoint: {"content": base64.b64encode(yaml.encode()).decode()}
+    with pytest.raises(ValueError, match="private isolated Apple voice"):
+        github.require_isolated_apple_voice_workflow()
+    yaml = yaml.replace("'true'", "'contains(inputs.proof_video_profile, apple-isolated-voice: ) == false'")
+    github.require_isolated_apple_voice_workflow()
+
+
 def test_text_receipts_expose_retained_evidence_and_upload_action(tmp_path, capsys):
     from scripts.ci_coordinator import print_receipt
     from scripts.ci_results import attach_visual_evidence

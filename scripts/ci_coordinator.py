@@ -127,6 +127,10 @@ def runner_class(job: dict) -> str:
 
 APPLE_STARTUP_PROFILE_PREFIX = "apple-startup:"
 APPLE_DEV_VOICE_PROFILE_PREFIX = "apple-dev-voice:"
+APPLE_ISOLATED_VOICE_PROFILE_PREFIX = "apple-isolated-voice:"
+APPLE_ISOLATED_VOICE_SPEC = (
+    "OpenMatesUITests/NativeVoiceCallControlsUITests/testIsolatedSignedInCallPlaysSpokenReply"
+)
 APPLE_DEV_WATCH_PROFILE_PREFIX = "apple-dev-watch:"
 APPLE_STARTUP_CERTIFICATE = re.compile(
     rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?"
@@ -181,11 +185,11 @@ def valid_apple_dev_voice_profile(profile: str, mode: str, specs: list[str]) -> 
 
 
 def require_owner_receipt(receipt: str) -> None:
-    """Refuse a Personal DevTest Apple profile (dev backend, personal account) without the owner's receipt."""
+    """Require the owner's authenticated receipt for private Apple evidence profiles."""
     import owner_message
 
     if not receipt:
-        raise SystemExit("Personal DevTest Apple profiles use dev and the personal account: pass --owner-receipt")
+        raise SystemExit("Private Apple evidence requires --owner-receipt")
     chat = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     try:
         verified, text = owner_message.check(owner_message.ask_broker(receipt), chat)
@@ -501,9 +505,26 @@ class GitHub:
         )
         return any(not item.get("expired") for item in listing.get("artifacts", []))
 
+    def require_isolated_apple_voice_workflow(self) -> None:
+        """Refuse dispatch until the private workflow advertises its evidence contract."""
+        content = self.request(f"repos/{self.repo}/contents/.github/workflows/{WORKFLOW}?ref=dev")
+        import yaml
+
+        workflow = yaml.safe_load(base64.b64decode(content["content"]))
+        env = workflow["jobs"]["apple"]["env"]
+        if (env.get("APPLE_ISOLATED_VOICE_CONTRACT") != "1"
+                or APPLE_ISOLATED_VOICE_PROFILE_PREFIX not in env.get("CI_APPLE_PUBLIC_EVIDENCE", "")):
+            raise ValueError("The workflow has not enabled private isolated Apple voice evidence")
+
     def prepare_dispatch(self, job: dict) -> dict:
         """Resolve private capabilities before recording any remote send intent."""
         prepared = dict(job)
+        if job.get("proof_profile", "").startswith(APPLE_ISOLATED_VOICE_PROFILE_PREFIX):
+            connector = Path.home() / "projects/openmates-dev-mcp/apple_ci_queue.py"
+            if not connector.is_file():
+                raise ValueError("Isolated Apple voice requires shared macOS admission")
+            self.require_isolated_apple_voice_workflow()
+            prepared["_isolated_apple_voice_ready"] = True
         if job.get("mode") == "rust-native-dev":
             try:
                 from scripts.ci_native_dev import dispatch_ticket
@@ -559,6 +580,8 @@ class GitHub:
             )
             or (job.get("preparation_key") and "_preparation_transport" not in job)
             or (job.get("runtime_seed") and "_runtime_seed_transport" not in job)
+            or (job.get("proof_profile", "").startswith(APPLE_ISOLATED_VOICE_PROFILE_PREFIX)
+                and not job.get("_isolated_apple_voice_ready"))
         ):
             job = self.prepare_dispatch(job)
         payload = {
@@ -857,6 +880,10 @@ class Queue:
         elif proof_profile.startswith(APPLE_DEV_VOICE_PROFILE_PREFIX):
             if candidate or not valid_apple_dev_voice_profile(proof_profile, mode, specs):
                 raise ValueError("Private Apple dev voice requires a published source, its exact test and a public evidence certificate")
+        elif proof_profile.startswith(APPLE_ISOLATED_VOICE_PROFILE_PREFIX):
+            if (not candidate or specs != [APPLE_ISOLATED_VOICE_SPEC]
+                    or not valid_apple_evidence_profile(proof_profile, mode, APPLE_ISOLATED_VOICE_PROFILE_PREFIX)):
+                raise ValueError("Isolated Apple voice requires its exact test, an unreleased candidate and a public evidence certificate")
         elif proof_profile.startswith(APPLE_DEV_WATCH_PROFILE_PREFIX):
             if candidate or not valid_apple_dev_watch_profile(proof_profile, mode, specs):
                 raise ValueError("Private Apple dev Watch pairing requires a published source, its exact test and a public evidence certificate")
@@ -864,6 +891,8 @@ class Queue:
             proof_profile and mode not in ("component", "e2e", "artifact")
         ):
             raise ValueError("Invalid proof video profile")
+        if APPLE_ISOLATED_VOICE_SPEC in specs and not proof_profile.startswith(APPLE_ISOLATED_VOICE_PROFILE_PREFIX):
+            raise ValueError("The isolated Apple voice selector requires its private profile")
         candidate = candidate or {}
         candidate_values = {
             "candidate_base": "",
@@ -2441,6 +2470,11 @@ def main():
         help="Public PEM certificate for the signed-in iPhone voice call test on dev (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
     )
     evidence_profile.add_argument(
+        "--apple-isolated-voice-evidence-recipient",
+        type=Path,
+        help="Public PEM for the isolated signed-in iPhone voice playback candidate; requires --owner-receipt",
+    )
+    evidence_profile.add_argument(
         "--apple-dev-watch-evidence-recipient",
         type=Path,
         help="Public PEM certificate for native iPhone and Watch pairing on dev (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
@@ -2594,12 +2628,16 @@ def main():
                 timeout_seconds=args.capacity_timeout_seconds,
             )
         proof_profile = args.proof_video_profile
-        if any(getattr(args, f"apple_{n}_evidence_recipient") is not None for n in ("startup", "dev_voice", "dev_watch")):
+        if any(getattr(args, f"apple_{n}_evidence_recipient") is not None for n in ("startup", "dev_voice", "dev_watch", "isolated_voice")):
             require_owner_receipt(args.owner_receipt)
         if args.apple_startup_evidence_recipient is not None:
             proof_profile = apple_startup_profile(args.apple_startup_evidence_recipient)
         if args.apple_dev_voice_evidence_recipient is not None:
             proof_profile = apple_startup_profile(args.apple_dev_voice_evidence_recipient, APPLE_DEV_VOICE_PROFILE_PREFIX)
+        if args.apple_isolated_voice_evidence_recipient is not None:
+            proof_profile = apple_startup_profile(
+                args.apple_isolated_voice_evidence_recipient, APPLE_ISOLATED_VOICE_PROFILE_PREFIX,
+            )
         if args.apple_dev_watch_evidence_recipient is not None:
             proof_profile = apple_startup_profile(args.apple_dev_watch_evidence_recipient, APPLE_DEV_WATCH_PROFILE_PREFIX)
         receipts = enqueue_submission(
