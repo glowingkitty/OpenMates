@@ -125,25 +125,22 @@ def test_real_inference_override_is_logged_and_still_load_gated(tmp_path: Path) 
 
 @pytest.mark.parametrize("command", [
     "pytest backend/tests/test_mock_replay.py",
-    "python3 scripts/heavy_slot.py run -- python3 -m pytest scripts/tests",
     "python3 scripts/heavy_slot.py run --local -- bash -lc 'python3 -m pytest scripts/tests'",
     "python3 -m pytest scripts/tests",
     "/home/superdev/.venv/bin/python3.12 -I -m pytest backend/tests/test_mock_replay.py",
     "OPENMATES_ALLOW_LOCAL_HEAVY=real-inference python -m pytest backend/tests",
 ])
-def test_pytest_always_points_to_isolated_ci(tmp_path: Path, command: str) -> None:
+def test_host_pytest_points_to_an_isolated_runner(tmp_path: Path, command: str) -> None:
     result = run_bash_guard(command, fake_host_env(tmp_path, overloaded=False))
     assert result.returncode == 2
-    assert "Pytest runs on isolated CI" in json.loads(result.stderr)["reason"]
+    assert "Run pytest on an isolated runner" in json.loads(result.stderr)["reason"]
 
 
 @pytest.mark.parametrize("command", [
-    ["pytest", "backend/tests"],
-    ["python3", "-m", "pytest", "scripts/tests"],
-    ["bash", "-lc", "python3 -m pytest backend/tests"],
+    "python3 scripts/e2b_repo_run.py --repo . --sandbox-root /work/src -- python3 -m pytest scripts/tests",
+    "python3 scripts/heavy_slot.py run -- python3 -m pytest scripts/tests",
+    "python3 scripts/ci_coordinator.py submit --mode pytest --runner e2b",
 ])
-def test_heavy_slot_never_falls_back_to_local_pytest(monkeypatch, command) -> None:
-    import heavy_slot
-
-    monkeypatch.setattr(heavy_slot, "try_remote", lambda *args: pytest.fail("pytest used the host wrapper"))
-    assert heavy_slot.run(command, timeout=1) == heavy_slot.EXIT_UNAVAILABLE
+def test_isolated_pytest_launcher_passes_the_bash_hook(tmp_path: Path, command: str) -> None:
+    result = run_bash_guard(command, fake_host_env(tmp_path, overloaded=False))
+    assert result.returncode == 0, result.stderr

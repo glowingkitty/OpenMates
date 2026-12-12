@@ -8,6 +8,11 @@ boundary:
   - id: ci-submit-passes
     given: A chat submits tests/real-inference-events-question.spec.ts with ci_coordinator.py submit --mode e2e --proof-video-profile web-phone.
     then: The guard allows it; the job runs on its own isolated stack with the CI keys.
+  - id: pytest-launcher-isolation
+    assertion_ids: [dev-server-test-boundary.device-lane-and-ci-allowed]
+    given: An engineer selects a pytest file during implementation.
+    when: They try to run it with local Python and then submit the same file through the E2B launcher.
+    then: The guard refuses the local command and allows the launcher. If E2B is unavailable the launcher exits with an error without executing pytest on the host.
   - id: deploy-just-to-test-refused
     given: A chat deploys with the message "deploy only to test the bench on dev".
     then: The guard refuses the deploy; an ordinary deploy message ("e2e green in CI job 1a2b") passes.

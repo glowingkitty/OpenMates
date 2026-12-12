@@ -65,7 +65,7 @@ specifications:
     version: 2
     status: draft
     path: architecture/dev-server-test-boundary
-    fingerprint: 15ec68568abb6c1c620d322b0bfa4e20f6f09e9d6de92a8a91577910a0c1b1d2
+    fingerprint: 75262a90de1ea92744e8e1858402394474ecc78f2268c8483c345b1104dfb379
     required_applies_to:
     - cli
   architecture.drafts:
@@ -2055,35 +2055,35 @@ assertions:
     specification: architecture.dev-server-test-boundary@2
     specification_id: architecture.dev-server-test-boundary
     type: invariant
-    fingerprint: a913188e88dab4102295d620da5f3d6df41d1d474dea16a2586951fd29490f47
+    fingerprint: ebdc69c5f6dbee5eee523b93d0201f48251b925bd74ec004234bdace2c7e155e
     required_applies_to:
     - cli
   dev-server-test-boundary.device-lane-and-ci-allowed:
     specification: architecture.dev-server-test-boundary@2
     specification_id: architecture.dev-server-test-boundary
     type: behavior
-    fingerprint: b505db08774f975790d88256758f5f3b1ee2ca68a7c869e3e2c861c8b8be850e
+    fingerprint: 4a9c7a542e0017e056c057ef5546f62e168b69549603c1d02225d2f71b85eb9e
     required_applies_to:
     - cli
   dev-server-test-boundary.deploy-only-to-test-refused:
     specification: architecture.dev-server-test-boundary@2
     specification_id: architecture.dev-server-test-boundary
     type: behavior
-    fingerprint: ccf754224d355837441564b2b7f2bdae430742c43971d319a0548ccc236d2c0c
+    fingerprint: fe680133dad715c42cf2d7a95bd4f13b1d75c5539868f6abc9db264db60eefa4
     required_applies_to:
     - cli
   dev-server-test-boundary.owner-receipt-exception:
     specification: architecture.dev-server-test-boundary@2
     specification_id: architecture.dev-server-test-boundary
     type: security
-    fingerprint: 7b8b6dab37677c43fd373c43bafd5ce908af330b5c3d4ceb7b3182081b83b552
+    fingerprint: a21f586ae3d51ed3609fb4b4196287b31721787560162dffc52cd1cfeeaab144
     required_applies_to:
     - cli
   dev-server-test-boundary.provider-keys-from-dev:
     specification: architecture.dev-server-test-boundary@2
     specification_id: architecture.dev-server-test-boundary
     type: security
-    fingerprint: 3212de334fd83b3405138c491539be952ed3cf2311c585e9e86f5be85595f5c2
+    fingerprint: e0a716a55cb375c6102d5e093b5ca934f8329b716fd5f0a22dee7d2fb956561d
     required_applies_to:
     - cli
   drafts.access.first-party-encrypted:

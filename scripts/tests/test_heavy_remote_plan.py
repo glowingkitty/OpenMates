@@ -23,6 +23,8 @@ ROOT = Path("/w/repo")
 
 @pytest.mark.parametrize("argv", [
     ["cargo", "test", "-p", "openmates-sdk"],
+    ["python3", "-m", "pytest", "backend/tests/test_focus_mode_routing.py"],
+    ["bash", "-c", "cd /w/repo && python3 -m pytest -q backend/tests 2>&1 | tail -10"],
     ["cargo", "check", "-p", "openmates"],
     ["cargo", "clippy", "--all-targets"],
     ["npx", "vitest", "run", "src/a.test.ts"],

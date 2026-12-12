@@ -29,7 +29,7 @@ assertions:
     depends_on: [examples.boundary]
   - id: dev-server-test-boundary.device-lane-and-ci-allowed
     type: behavior
-    must: Isolated CI submissions without dev targets, physical-device queue commands, read-only inspection that is not a test, and ordinary deploys pass the guard unchanged.
+    must: Isolated CI submissions and E2B launcher commands without dev targets, physical-device queue commands, read-only inspection that is not a test, and ordinary deploys pass the guard unchanged. Pytest invoked directly on the host is refused. Pytest through the heavy-slot launcher fails if it cannot run in E2B.
     depends_on: [examples.boundary]
   - id: dev-server-test-boundary.deploy-only-to-test-refused
     type: behavior

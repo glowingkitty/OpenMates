@@ -53,6 +53,9 @@ paths:
 - Locally in the worktree: lint, `tsc`, `cargo
   fmt/metadata/tree`. Pytest runs in E2B or isolated GitHub CI. Use
   the E2B repository runner for `scripts/` tooling tests.
+  `heavy_slot.py run -- python3 -m pytest ...` also routes standalone pytest
+  to E2B and fails if E2B is unavailable. Use the CI coordinator for tests
+  that need its prepared stack or protected keys.
 - Builds, unit tests and benchmarks (`cargo build/test/check/clippy/run/bench`,
   `rustc`, `wasm-pack`, vitest, `svelte-check` (several GB per run),
   `vite`/`svelte-kit`/`pnpm build`, local
@@ -90,7 +93,7 @@ paths:
     cap fits in free memory, in a systemd scope at low priority.
   Prefer isolated GitHub CI (`ci_coordinator.py submit --mode
   rust-check|rust-wasm|rust-native-dev|vitest|pytest`) for full suites.
-- Product REST/WebSocket, CLI/SDK and browser E2E: isolated GitHub CI only (one
+- Product REST/WebSocket, CLI/SDK and browser E2E: isolated GitHub CI or its E2B runner (one
   browser spec per job, disposable backend, fresh accounts). Specs marked
   `reason=isolated_component_preview` use the Vite-only component profile.
   e2e and component jobs build the web app with the Rust client core ON (as

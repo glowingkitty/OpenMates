@@ -9,6 +9,7 @@ from __future__ import annotations
 import fcntl
 import os
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
@@ -123,3 +124,37 @@ def test_overload_blocks_remote_browser_before_launch(monkeypatch):
     monkeypatch.setattr(heavy_slot.host_load_guard, "gate", lambda _: "host overloaded")
     monkeypatch.setattr(heavy_slot, "try_remote", lambda *args: pytest.fail("launched a browser"))
     assert heavy_slot.run(["npx", "playwright", "test"], 60) == heavy_slot.EXIT_UNAVAILABLE
+
+
+@pytest.mark.parametrize("command", [
+    ["python3", "-m", "pytest", "backend/tests"],
+    ["bash", "-c", "python3 -m pytest backend/tests && echo done"],
+])
+def test_pytest_requires_remote_execution(command, monkeypatch):
+    seen = []
+
+    def remote(argv, timeout, local, run_timeout, *, required):
+        seen.append((argv, required))
+        return 3
+
+    monkeypatch.setattr(heavy_slot, "try_remote", remote)
+    monkeypatch.setattr(heavy_slot, "admit", lambda *args: pytest.fail("pytest used a host slot"))
+    assert heavy_slot.run(command, 60) == 3
+    assert seen == [(command, True)]
+
+
+@pytest.mark.parametrize("scenario", ["disabled", "budget", "no_plan", "lost_sandbox"])
+def test_pytest_cannot_fall_back_to_host(scenario, monkeypatch):
+    command = ["python3", "-m", "pytest", "backend/tests"]
+    monkeypatch.setattr(heavy_slot, "command_root", lambda *args: None if scenario == "no_plan" else Path.cwd())
+    monkeypatch.setattr(heavy_slot.host_load_guard, "canonical_root", Path.cwd)
+    monkeypatch.setattr(heavy_slot, "remote_disabled_reason", lambda local: "--local" if local else None)
+    monkeypatch.setattr(heavy_slot.e2b_dev_capacity, "budget_exhausted",
+                        lambda: "E2B daily budget reached" if scenario == "budget" else None)
+    slot = nullcontext()
+    slot.index = 0
+    monkeypatch.setattr(heavy_slot.e2b_dev_capacity, "acquire", lambda *args, **kwargs: slot)
+    monkeypatch.setattr(heavy_slot.subprocess, "call", lambda *args: heavy_slot.REMOTE_EXIT_UNAVAILABLE)
+    monkeypatch.setattr(heavy_slot.host_load_guard, "append_event", lambda *args: None)
+    monkeypatch.setattr(heavy_slot, "admit", lambda *args: pytest.fail("pytest used a host slot"))
+    assert heavy_slot.run(command, 60, local=scenario == "disabled") == heavy_slot.EXIT_UNAVAILABLE

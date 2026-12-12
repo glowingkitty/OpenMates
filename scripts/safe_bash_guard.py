@@ -67,8 +67,10 @@ def heavy_local_reason(command: str, args: list[str], full_command: str) -> str 
     if heavy_local_guard.pytest_invocation(command, args) and reason:
         return f"BLOCKED: {reason}"
     if "--" in args:
-        prefix, wrapped = args[:args.index("--")], args[args.index("--") + 1:]
-        if (any(Path(arg).name == "heavy_slot.py" for arg in [command, *prefix])
+        separator = args.index("--")
+        launcher, wrapped = args[:separator], args[separator + 1:]
+        if ("--local" in launcher
+                and any(Path(arg).name == "heavy_slot.py" for arg in [command, *launcher])
                 and heavy_local_guard.pytest_command(wrapped)):
             return f"BLOCKED: {heavy_local_guard.PYTEST_CI_HINT}"
     if reason is None and command not in LOAD_GATED_BINARIES:

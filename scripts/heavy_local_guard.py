@@ -115,26 +115,47 @@ def _script_path_reason(path: str) -> str | None:
 def pytest_invocation(command: str, args: list[str]) -> bool:
     """Recognize pytest executables and Python module invocations."""
     tool = Path(command).name
-    return (tool in {"pytest", "py.test"}
-            or bool(re.fullmatch(r"python(?:\d+(?:\.\d+)?)?", tool)
-                    and any(a == "-m" and b == "pytest" for a, b in zip(args, args[1:]))))
+    if tool in {"pytest", "py.test"}:
+        return True
+    if not re.fullmatch(r"python(?:\d+(?:\.\d+)?)?", tool):
+        return False
+    options = iter(args)
+    for arg in options:
+        if arg == "--" or not arg.startswith("-") or arg == "-":
+            break
+        if arg == "--check-hash-based-pycs":
+            next(options, None)
+            continue
+        if arg.startswith("--"):
+            continue
+        for offset, option in enumerate(arg[1:], 2):
+            if option == "m":
+                return (arg[offset:] or next(options, "")) == "pytest"
+            if option == "c":
+                return False
+            if option in {"W", "X"}:
+                if not arg[offset:]:
+                    next(options, None)
+                break
+    return False
 
 
 def pytest_command(argv: list[str]) -> bool:
     """Recognize pytest in a wrapper command or an inline shell payload."""
-    if not argv:
-        return False
-    if pytest_invocation(argv[0], argv[1:]):
+    # Import lazily because the Bash guard imports this module for its classifier.
+    from safe_bash_guard import SHELL_EXECUTABLES, segments, shell_command_payload, tokenize, unwrap_invocation
+
+    executable, args = unwrap_invocation(argv)
+    if pytest_invocation(executable, args):
         return True
-    if Path(argv[0]).name not in {"bash", "sh", "dash", "zsh"}:
-        return False
-    return any(re.search(r"(?:^|[\s/])(?:pytest|py\.test)(?:\s|$)", arg)
-               for index, arg in enumerate(argv[1:], 1)
-               if re.fullmatch(r"-[a-z]*c", argv[index - 1]))
+    if executable in SHELL_EXECUTABLES and (payload := shell_command_payload(args)):
+        return any(pytest_command(segment) for segment in segments(tokenize(payload)))
+    return False
 
 
-PYTEST_CI_HINT = ("Pytest runs on isolated CI. For product tests use sessions.py ci-source and "
-                  "ci_coordinator.py submit --mode pytest. For tooling tests use an E2B repository run.")
+PYTEST_CI_HINT = ("Run pytest on an isolated runner. Use e2b_repo_run.py or heavy_slot.py run "
+                  "for standalone checks, or ci_coordinator.py submit --mode pytest "
+                  "for the product test environment. Pytest cannot fall back to the dev host.")
 
 
 def heavy_reason(command: str, args: list[str]) -> str | None:

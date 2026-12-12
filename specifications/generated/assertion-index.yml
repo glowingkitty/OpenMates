@@ -9729,22 +9729,22 @@ assertions:
     supporting_tests:
     - &id1224
       path: scripts/tests/test_heavy_remote_plan.py
-      line: 202
+      line: 204
       name: test_playwright_proof_reads_env_named_tmp_folders_in_the_sandbox
       surface: cli
     - &id1225
       path: scripts/tests/test_heavy_remote_plan.py
-      line: 238
+      line: 240
       name: test_eligible_run_goes_to_e2b_without_waiting_for_host_memory
       surface: cli
     - &id1226
       path: scripts/tests/test_heavy_remote_plan.py
-      line: 248
+      line: 250
       name: test_every_fallback_to_the_host_is_logged
       surface: cli
     - &id1227
       path: scripts/tests/test_heavy_remote_plan.py
-      line: 260
+      line: 262
       name: test_real_browser_proof_harness_routes_playwright_through_e2b
       surface: cli
     tests:
@@ -9763,17 +9763,17 @@ assertions:
     current_direct_proof: false
   dev-server-test-boundary.tests-run-isolated:
     specification: architecture.dev-server-test-boundary@2
-    fingerprint: a913188e88dab4102295d620da5f3d6df41d1d474dea16a2586951fd29490f47
+    fingerprint: ebdc69c5f6dbee5eee523b93d0201f48251b925bd74ec004234bdace2c7e155e
     direct_tests: []
     supporting_tests:
     - &id1228
       path: scripts/tests/test_dev_server_test_guard.py
-      line: 63
+      line: 65
       name: test_dev_server_test_commands_are_blocked
       surface: cli
     - &id1229
       path: scripts/tests/test_dev_server_test_guard.py
-      line: 102
+      line: 104
       name: test_bash_hook_refuses_dev_target_and_allows_ci
       surface: cli
     tests:
@@ -9788,12 +9788,12 @@ assertions:
     current_direct_proof: false
   dev-server-test-boundary.device-lane-and-ci-allowed:
     specification: architecture.dev-server-test-boundary@2
-    fingerprint: b505db08774f975790d88256758f5f3b1ee2ca68a7c869e3e2c861c8b8be850e
+    fingerprint: 4a9c7a542e0017e056c057ef5546f62e168b69549603c1d02225d2f71b85eb9e
     direct_tests: []
     supporting_tests:
     - &id1230
       path: scripts/tests/test_dev_server_test_guard.py
-      line: 71
+      line: 73
       name: test_ci_device_and_read_only_commands_pass
       surface: cli
     tests:
@@ -9806,12 +9806,12 @@ assertions:
     current_direct_proof: false
   dev-server-test-boundary.deploy-only-to-test-refused:
     specification: architecture.dev-server-test-boundary@2
-    fingerprint: ccf754224d355837441564b2b7f2bdae430742c43971d319a0548ccc236d2c0c
+    fingerprint: fe680133dad715c42cf2d7a95bd4f13b1d75c5539868f6abc9db264db60eefa4
     direct_tests: []
     supporting_tests:
     - &id1231
       path: scripts/tests/test_dev_server_test_guard.py
-      line: 63
+      line: 65
       name: test_dev_server_test_commands_are_blocked
       surface: cli
     tests:
@@ -9824,17 +9824,17 @@ assertions:
     current_direct_proof: false
   dev-server-test-boundary.owner-receipt-exception:
     specification: architecture.dev-server-test-boundary@2
-    fingerprint: 7b8b6dab37677c43fd373c43bafd5ce908af330b5c3d4ceb7b3182081b83b552
+    fingerprint: a21f586ae3d51ed3609fb4b4196287b31721787560162dffc52cd1cfeeaab144
     direct_tests: []
     supporting_tests:
     - &id1232
       path: scripts/tests/test_dev_server_test_guard.py
-      line: 76
+      line: 78
       name: test_verified_owner_receipt_allows_and_logs
       surface: cli
     - &id1233
       path: scripts/tests/test_dev_server_test_guard.py
-      line: 93
+      line: 95
       name: test_unverified_receipt_is_refused
       surface: cli
     tests:
@@ -9849,7 +9849,7 @@ assertions:
     current_direct_proof: false
   dev-server-test-boundary.provider-keys-from-dev:
     specification: architecture.dev-server-test-boundary@2
-    fingerprint: 3212de334fd83b3405138c491539be952ed3cf2311c585e9e86f5be85595f5c2
+    fingerprint: e0a716a55cb375c6102d5e093b5ca934f8329b716fd5f0a22dee7d2fb956561d
     direct_tests: []
     supporting_tests:
     - &id1234

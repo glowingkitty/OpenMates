@@ -8,6 +8,7 @@ Remote kinds (everything else stays on the local heavy slot):
 - cargo: `cargo test|check|clippy|build` for the host target. `cargo build`
   copies the top-level files of `target/{debug,release}` it produced back.
 - vitest: `vitest` without snapshot updates.
+- pytest: direct pytest or Python module invocations. These never fall back to the host.
 - node: the translation build (`build:translations`, `build-translations.js`),
   `svelte-check` and `svelte-kit sync`.
 - playwright: `playwright test` / `@playwright/test/cli.js test`. Its config and
@@ -38,6 +39,8 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from heavy_local_guard import pytest_invocation
+
 REMOTE_ROOT = "/home/user/repo"
 CARGO_REMOTE_SUBCOMMANDS = frozenset({"test", "check", "clippy", "build"})
 VITEST_UPDATE_FLAGS = frozenset({"-u", "--update"})
@@ -59,7 +62,7 @@ ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 class RemoteCommand:
     """A command accepted for a remote run, already mapped into the sandbox."""
 
-    kind: str  # "cargo", "vitest", "node" or "playwright"
+    kind: str  # "cargo", "vitest", "node", "playwright" or "pytest"
     shell: str  # bash -c payload run in the sandbox
     cwd: str  # sandbox working directory
     external_dirs: tuple[str, ...] = ()  # /tmp folders mirrored in and copied back
@@ -111,6 +114,8 @@ def command_kind(argv: list[str]) -> str | None:
     if not argv:
         return None
     tool = os.path.basename(argv[0])
+    if pytest_invocation(tool, argv[1:]):
+        return "pytest"
     if tool == "cargo":
         return _cargo_kind(argv)
     if tool in {"npx", "pnpm", "npm", "node", "vitest", "svelte-check"}:

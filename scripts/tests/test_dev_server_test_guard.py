@@ -32,6 +32,7 @@ BLOCKED = [
     "PLAYWRIGHT_TEST_BASE_URL=https://app.dev.openmates.org npx playwright test tests/a.spec.ts",
     "env OPENMATES_API_URL=https://api.dev.openmates.org pnpm exec vitest run",
     "python3 scripts/heavy_slot.py run -- npx playwright test --base-url https://app.dev.openmates.org",
+    "python3 scripts/e2b_repo_run.py --repo . --sandbox-root /work/src -- pytest --base-url https://app.dev.openmates.org",
     "bash -c 'OPENMATES_PROOF_REAL_DEV=1 python3 scripts/some_proof.py'",
     "python3 scripts/some_proof.py --personal-dev-test-account",
     "python3 scripts/ci_coordinator.py submit --session S --source X --mode apple-ui "
@@ -55,6 +56,7 @@ ALLOWED = [
     "python3 scripts/agentic_cloud_project_web_real_test.py --help",
     "sed -n 1,40p scripts/agentic_cloud_project_web_real_test.py",
     "npx playwright test tests/a.spec.ts",
+    "python3 scripts/e2b_repo_run.py --repo . --sandbox-root /work/src -- pytest backend/tests/test_focus_mode_routing.py",
 ]
 
 

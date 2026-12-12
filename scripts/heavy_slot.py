@@ -13,7 +13,7 @@ a local slot: it goes to E2B right away. Only when the remote run is unavailable
 heavy_slot say so and run the command locally; each such fallback is logged as a
 `heavy_remote_fallback` event in the host-load-guard log. `--local`,
 OPENMATES_HEAVY_REMOTE=0 or the file REMOTE_DISABLED_FILE force local runs
-(also logged).
+(also logged). Pytest requires E2B and never takes the local fallback.
 
 Browser proofs against the dev stack (scripts/design_embroidery_web_real_test.py
 and the real tests built on it) run remote too: the account lease and draft
@@ -109,7 +109,7 @@ BROWSER_PATTERN = re.compile(r"\bplaywright(/test/cli\.js)? test\b")
 HEAVY_PATTERN = re.compile(r"\b(cargo|rustc|wasm-pack|docker|svelte-check|vite|svelte-kit|xcodebuild)\b"
                            r"|build-xcframework|pnpm (run )?build\b|npm run build(?!:translations)")
 # Remote kinds that wait in the E2B queue instead of falling back to the local queue.
-QUEUE_REMOTE_KINDS = frozenset({"cargo", "vitest", "playwright"})
+QUEUE_REMOTE_KINDS = frozenset({"cargo", "vitest", "playwright", "pytest"})
 SETTLE_SECONDS = 180
 CARGO_JOBS = "4"
 DEFAULT_TIMEOUT_SECONDS = 3600
@@ -362,7 +362,8 @@ def fallback(reason: str, command: str, kind: str, announce: bool = True) -> Non
     )
 
 
-def try_remote(command: list[str], timeout: float, local: bool, run_timeout: float | None = None) -> int | None:
+def try_remote(command: list[str], timeout: float, local: bool, run_timeout: float | None = None,
+               *, required: bool = False) -> int | None:
     """Run the command in E2B when eligible; None means run it locally.
 
     `timeout` bounds the wait for an E2B slot, `run_timeout` (default: `timeout`) the run."""
@@ -372,19 +373,28 @@ def try_remote(command: list[str], timeout: float, local: bool, run_timeout: flo
                                               remote_dirs())
                if root else None)
     if planned is None:
+        if required:
+            say("command could not be prepared for E2B")
+            return EXIT_UNAVAILABLE
         if remote_dirs():
             say("OPENMATES_HEAVY_REMOTE_DIRS is set but this command cannot run in E2B; running locally")
         return None
     label = " ".join(command)
     disabled = remote_disabled_reason(local)
     if disabled:
+        if required:
+            say(f"E2B is required but disabled ({disabled})")
+            return EXIT_UNAVAILABLE
         fallback(f"remote run disabled ({disabled})", label, planned.kind, announce=not local)
         return None
     over_budget = e2b_dev_capacity.budget_exhausted()
     if over_budget:
+        if required:
+            say(over_budget)
+            return EXIT_UNAVAILABLE
         fallback(over_budget, label, planned.kind)
         return None
-    if planned.kind in QUEUE_REMOTE_KINDS:
+    if required or planned.kind in QUEUE_REMOTE_KINDS:
         slot = e2b_dev_capacity.acquire(label, timeout, announce=say)
         if slot is None:
             say(f"gave up after {timeout:.0f}s in the E2B queue")
@@ -410,6 +420,8 @@ def try_remote(command: list[str], timeout: float, local: bool, run_timeout: flo
          "session": os.environ.get("CLAUDE_CODE_SESSION_ID", "")},
     )
     if code == REMOTE_EXIT_UNAVAILABLE:
+        if required:
+            return EXIT_UNAVAILABLE
         fallback("remote run unavailable (reason above)", label, planned.kind)
         return None
     return code
@@ -420,8 +432,7 @@ def run(command: list[str], timeout: float, local: bool = False, run_timeout: fl
         say("missing command after --")
         return 2
     if heavy_local_guard.pytest_command(command):
-        say(heavy_local_guard.PYTEST_CI_HINT)
-        return EXIT_UNAVAILABLE
+        return try_remote(command, timeout, local, run_timeout, required=True)
     cls = command_class(command)
     if cls == "browser" and (reason := host_load_guard.gate("starting a CI browser")):
         say(reason)
