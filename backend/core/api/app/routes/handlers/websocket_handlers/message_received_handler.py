@@ -317,6 +317,24 @@ async def _active_project_context(
     return current_project, focus
 
 
+def _can_prefetch_saved_personal_turn(
+    *, payload: dict[str, Any], message: dict[str, Any], metadata: dict[str, Any] | None,
+    chat_id: str, user_id: str, protocol_epoch: int, is_incognito: bool, is_team_chat: bool,
+) -> bool:
+    """An admitted user turn in the caller's own saved Personal chat may read ahead."""
+    return (
+        protocol_epoch >= 1
+        and isinstance(payload.get("preflight_id"), str) and bool(payload["preflight_id"])
+        and not is_incognito and not is_team_chat and not payload.get("is_fork")
+        and message.get("role") == "user"
+        and isinstance(metadata, dict)
+        and metadata.get("id") == chat_id
+        and metadata.get("hashed_user_id") == hash_id(user_id)
+        and not metadata.get("hashed_team_id")
+        and isinstance(metadata.get("messages_v"), int) and metadata["messages_v"] > 0
+    )
+
+
 def _can_prefetch_first_personal_turn(
     *, payload: dict[str, Any], message: dict[str, Any], metadata: dict[str, Any] | None,
     chat_id: str, user_id: str, protocol_epoch: int, is_incognito: bool, is_team_chat: bool,
@@ -742,6 +760,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     # ws_span_helper extracts W3C traceparent from payload automatically.
     _otel_span, _otel_token = None, None
     preference_read_task: asyncio.Task | None = None
+    focus_read_task: asyncio.Task | None = None
     dispatched_task_id: str | None = None
     try:
         from backend.shared.python_utils.tracing.ws_span_helper import start_ws_handler_span
@@ -1073,6 +1092,20 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             preference_read_task = asyncio.create_task(
                 _read_ai_preference_fields(cache_service, directus_service, user_id)
             )
+        elif _can_prefetch_saved_personal_turn(
+            payload=payload, message=message_payload_from_client, metadata=chat_metadata_from_db,
+            chat_id=chat_id, user_id=user_id, protocol_epoch=protocol_epoch,
+            is_incognito=is_incognito, is_team_chat=is_team_chat,
+        ):
+            # A saved Personal chat's turn: both pure reads start once ownership is
+            # checked and run beside the durable enqueue; the request still waits for both.
+            preference_read_task = asyncio.create_task(
+                _read_ai_preference_fields(cache_service, directus_service, user_id)
+            )
+            focus_read_task = asyncio.create_task(_active_project_context(
+                directus_service=directus_service, cache_service=cache_service,
+                user_id=user_id, chat_id=chat_id,
+            ))
 
         if is_team_chat and not team_should_trigger_ai:
             try:
@@ -2673,7 +2706,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             (current_project, active_project_focus),
         ) = await asyncio.gather(
             _await_preference_fields(),
-            _active_project_context(
+            focus_read_task if focus_read_task is not None else _active_project_context(
                 directus_service=directus_service,
                 cache_service=cache_service,
                 user_id=user_id,
@@ -2681,6 +2714,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             ),
         )
         preference_read_task = None
+        focus_read_task = None
         _mark_recv("api_recv_prefs_and_focus_read")
         if directus_preference_data is not None:
             if directus_preference_data:
@@ -3678,10 +3712,11 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
         failure_identity = f"{payload.get('chat_id')}:{payload.get('message_id')}" if isinstance(payload, dict) and payload.get("message_id") else ""
         await notify_chat_failure(failure_identity, stage="dispatch", category="unexpected_error")
     finally:
-        if preference_read_task is not None:
-            if not preference_read_task.done():
-                preference_read_task.cancel()
-            await asyncio.gather(preference_read_task, return_exceptions=True)
+        for unused_read in (preference_read_task, focus_read_task):
+            if unused_read is not None:
+                if not unused_read.done():
+                    unused_read.cancel()
+                await asyncio.gather(unused_read, return_exceptions=True)
         # End the OTel span and detach context via ws_span_helper
         if _otel_span is not None:
             try:

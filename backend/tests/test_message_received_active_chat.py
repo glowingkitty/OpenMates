@@ -1318,6 +1318,70 @@ def test_first_turn_prefetch_is_cancelled_when_enqueue_rejects(monkeypatch):
     assert manager.calls == [("send_personal_message", "error", "user-123", "device-123")]
 
 
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+def test_saved_personal_turn_reads_ahead_beside_enqueue_and_cancels_on_refusal(monkeypatch):
+    from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
+
+    started = {"preferences": asyncio.Event(), "focus": asyncio.Event()}
+    cancelled = {"preferences": asyncio.Event(), "focus": asyncio.Event()}
+
+    def held(name):
+        async def read(*_args, **_kwargs):
+            started[name].set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled[name].set()
+        return read
+
+    async def rejected_enqueue(**_kwargs):
+        # Both reads are already running while the durable enqueue is in flight.
+        await asyncio.wait_for(asyncio.gather(*(event.wait() for event in started.values())), timeout=1)
+        raise message_received_handler.ChatRecoveryProtocolError(409, "preflight_conflict")
+
+    manager = FakeManager()
+    directus = SimpleNamespace(chat=SimpleNamespace(
+        get_chat_metadata=AsyncMock(return_value={
+            "id": "chat-123", "hashed_user_id": hash_id("user-123"),
+            "chat_visibility": None, "messages_v": 4,
+        }),
+        check_chat_ownership=AsyncMock(return_value=True),
+    ))
+    monkeypatch.setattr(message_received_handler, "ChatRecoveryCutoverController",
+                        lambda *_args: SimpleNamespace(get_epoch=AsyncMock(return_value=1)))
+    monkeypatch.setattr(message_received_handler, "_read_ai_preference_fields", held("preferences"))
+    monkeypatch.setattr(message_received_handler, "_active_project_context", held("focus"))
+    monkeypatch.setattr(message_received_handler, "enqueue_chat_turn", rejected_enqueue)
+
+    asyncio.run(asyncio.wait_for(message_received_handler.handle_message_received(
+        websocket=FakeWebSocket(), manager=manager, cache_service=SimpleNamespace(),
+        directus_service=directus, encryption_service=SimpleNamespace(),
+        user_id="user-123", device_fingerprint_hash="device-123",
+        payload={
+            "chat_id": "chat-123", "protocol_version": 1, "preflight_id": "p",
+            "message": {"message_id": "msg-123", "role": "user", "content": "make it bold",
+                        "created_at": 1_700_000_000},
+        },
+    ), timeout=3))
+    assert all(event.is_set() for event in cancelled.values())
+    assert manager.calls == [("send_personal_message", "error", "user-123", "device-123")]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.parametrize("change", [
+    {"hashed_user_id": "someone-else"}, {"hashed_team_id": "team-hash"}, {"messages_v": 0},
+])
+def test_saved_personal_read_ahead_requires_the_callers_own_saved_chat(change):
+    from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
+
+    own = {"id": "chat-123", "hashed_user_id": hash_id("user-123"), "chat_visibility": None, "messages_v": 4}
+    arguments = dict(payload={"preflight_id": "p"}, message={"role": "user"}, chat_id="chat-123",
+                     user_id="user-123", protocol_epoch=1, is_incognito=False, is_team_chat=False)
+    assert message_received_handler._can_prefetch_saved_personal_turn(metadata=own, **arguments)
+    assert not message_received_handler._can_prefetch_saved_personal_turn(
+        metadata={**own, **change}, **arguments)
+
+
 def test_incognito_send_skips_durable_cutover_lookup(monkeypatch):
     from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
 
