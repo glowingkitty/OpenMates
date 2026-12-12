@@ -5265,23 +5265,32 @@ async def handle_main_processing(
                 team_id=active_project_focus.get("team_id"),
             )
             hosted_project_scope_verified = not any(source.get("status") != "revoked" for source in source_rows)
-            connected_source_ids: set[str] = set()
             remote_access = ProjectRemoteAccessService(cache_service)
-            for source in source_rows:
-                source_id = source.get("source_id")
-                if source.get("status") == "revoked" or not isinstance(source_id, str) or not source_id:
-                    continue
+            live_source_ids = [
+                source.get("source_id") for source in source_rows
+                if source.get("status") != "revoked" and isinstance(source.get("source_id"), str)
+                and source.get("source_id")
+            ]
+            binding_checked_at = int(time.time())
+
+            async def source_is_connected(source_id: str) -> bool:
                 try:
                     await remote_access.get_active_binding(
                         request_data.user_id,
                         active_project_focus["project_id"],
                         source_id,
                         team_id=active_project_focus.get("team_id"),
-                        now=int(time.time()),
+                        now=binding_checked_at,
                     )
-                    connected_source_ids.add(source_id)
+                    return True
                 except ProjectRemoteAccessError:
-                    pass
+                    return False
+
+            # Independent read-only checks of each source's live binding.
+            connected = await asyncio.gather(*(source_is_connected(sid) for sid in live_source_ids))
+            connected_source_ids: set[str] = {
+                sid for sid, is_connected in zip(live_source_ids, connected) if is_connected
+            }
             active_project_sources = build_project_source_routing_context(
                 source_rows,
                 connected_source_ids=connected_source_ids,
@@ -6765,6 +6774,7 @@ async def handle_main_processing(
             prefetch_named_edit, with_exact_replacement,
         )
         async def read_edit_target(history):
+            turn_timeline.mark("worker_main_edit_target_start")
             return await prefetch_named_edit(
                 history=history, request_data=request_data, focus=active_project_focus,
                 cache_service=cache_service, directus_service=directus_service,
@@ -6786,7 +6796,9 @@ async def handle_main_processing(
             async with asyncio.TaskGroup() as reads:
                 target_result = reads.create_task(read_edit_target(projected_history))
                 related_result = reads.create_task(read_related())
+            turn_timeline.mark("worker_main_target_and_related_read")
             current_focus = await agentic_context.fresh_project(request_data, directus_service, cache_service)
+            turn_timeline.mark("worker_main_edit_focus_rechecked")
             if edit_activation is None or _project_activation(current_focus) != edit_activation:
                 yield "Project Focus changed while preparing this edit. Send it again from the active Project."
                 return
@@ -6796,6 +6808,7 @@ async def handle_main_processing(
             logger.info("%s [project_edit] stage=related_and_target_prefetch_join", log_prefix)
         else:
             prefetched_edit = await read_edit_target(current_message_history)
+        turn_timeline.mark("worker_main_edit_target_ready")
         if prefetched_edit is not None:
             from backend.apps.ai.processing.project_edit_prefetch import (
                 FENCE_PREFETCH_INSTRUCTIONS, literal_edit_candidate,
@@ -6880,6 +6893,7 @@ async def handle_main_processing(
             except Exception as exc:
                 native_prior_reason = "decrypt_failed"
                 logger.info("%s Native history cold reset after decrypt failure (%s)", log_prefix, type(exc).__name__)
+    turn_timeline.mark("worker_main_native_prior_read")
     native_state: Optional[Dict[str, Any]] = None
     native_main_cursor: Optional[int] = None
     native_main_snapshot: Optional[List[Dict[str, Any]]] = None
@@ -7482,6 +7496,7 @@ async def handle_main_processing(
                     event["project_id"] = active_project_focus["project_id"]
         return {"__focus_phases_updated__": True, "states": states}
 
+    turn_timeline.mark("worker_main_pre_focus_phases")
     if focus_phase_runtimes:
         if not getattr(request_data, "is_focus_mode_continuation", False):
             await evaluate_active_phases("user", f"{request_data.message_id}:user", current_message_history)
@@ -7573,6 +7588,7 @@ async def handle_main_processing(
 
         return True
 
+    turn_timeline.mark("worker_main_pre_agentic_refresh")
     if not await refresh_agentic_context(initial=True):
         yield "Project Focus changed while preparing this edit. Send it again from the active Project."
         return

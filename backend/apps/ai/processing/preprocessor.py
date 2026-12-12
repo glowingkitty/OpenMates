@@ -103,6 +103,7 @@ from backend.apps.ai.utils.utility_model_fallbacks import UTILITY_TRANSLATION_MO
 from backend.core.api.app.utils.text_sanitization import sanitize_text_simple
 from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.apps.ai.processing.parallel_url_safeguard import sanitize_texts_parallel
+from backend.apps.ai.processing.concurrent_credit import ConcurrentCredit
 from backend.shared.python_utils.url_normalizer import (
     extract_urls_from_text,
     sanitize_text_urls_with_safety_check,
@@ -2627,7 +2628,36 @@ async def _request_safety_rejection(
     return harmful_or_illegal_val, misuse_risk_val, None
 
 
-async def handle_preprocessing(
+async def handle_preprocessing(*args: Any, **kwargs: Any) -> PreprocessingResult:
+    """Preprocess a turn; a warm Project edit's credit check runs beside the setup.
+
+    See ``concurrent_credit``: the check is joined before any model call and
+    again here, so a refused turn never reaches main processing.
+    """
+    credit = ConcurrentCredit()
+    try:
+        result = await _handle_preprocessing(*args, _credit=credit, **kwargs)
+        rejection = await credit.settle()
+    finally:
+        credit.cancel()
+    return rejection if rejection is not None else result
+
+
+def _warm_project_edit_turn(
+    request_data: AskSkillRequest, *, stage_one_only: bool,
+    selected_app_ids: Optional[List[str]], discovered_apps_metadata: Optional[Dict[str, Any]],
+) -> bool:
+    """A warm edit in a focused Project chat (the sentence patterns of project_edit_prefetch)."""
+    from backend.apps.ai.processing.project_edit_prefetch import WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path
+
+    return bool(
+        not stage_one_only and selected_app_ids is None and request_data.active_project_focus
+        and "code" in (discovered_apps_metadata or {})
+        and warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)) is not None
+    )
+
+
+async def _handle_preprocessing(
     request_data: AskSkillRequest,
     base_instructions: Dict[str, Any],
     skill_config: AskSkillDefaultConfig,
@@ -2647,6 +2677,8 @@ async def handle_preprocessing(
     routing_scope_validated: bool = False,
     before_related_summary_read: Optional[Callable[[], Awaitable[None]]] = None,
     on_metadata_context_ready: Optional[Callable[[List[Dict[str, Any]], str], None]] = None,
+    *,
+    _credit: ConcurrentCredit,
 ) -> PreprocessingResult:
     """
     Handles the preprocessing of an AI skill request.
@@ -2718,9 +2750,16 @@ async def handle_preprocessing(
                 request_data, cache_service, directus_service, encryption_service,
             )
     elif not stage_one_credit_admission_fresh(precomputed_stage_one):
-        credit_rejection = await check_preprocessing_credits(
-            request_data, cache_service, directus_service, encryption_service,
-        )
+        if _warm_project_edit_turn(request_data, stage_one_only=stage_one_only, selected_app_ids=selected_app_ids,
+                                   discovered_apps_metadata=discovered_apps_metadata):
+            _credit.start(check_preprocessing_credits(
+                request_data, cache_service, directus_service, encryption_service,
+            ))
+            credit_rejection = None
+        else:
+            credit_rejection = await check_preprocessing_credits(
+                request_data, cache_service, directus_service, encryption_service,
+            )
     else:
         # Stage one passed the same live check moments ago; billing still
         # settles against the real balance when the turn completes.
@@ -2811,6 +2850,10 @@ async def handle_preprocessing(
         )
 
     turn_timeline.mark("worker_pp_sanitized")
+    if _credit.pending and any(extract_urls_from_text(item[2]) for item in pending_url_checks):
+        credit_rejection = await _credit.settle()
+        if credit_rejection is not None:
+            return credit_rejection
     _url_started = time.monotonic()
     safeguarded = await sanitize_texts_parallel(
         [item[2] for item in pending_url_checks], _safeguard_one,
@@ -2861,12 +2904,10 @@ async def handle_preprocessing(
     early_routing: Optional[Dict[str, Any]] = None
     first_stage_started_at = time.monotonic()
     turn_timeline.mark("worker_pp_routing_gate")
-    from backend.apps.ai.processing.project_edit_prefetch import WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path
     from backend.apps.ai.processing.project_file_tools import declines_project_file_work
-    warm_project_edit = (
-        not stage_one_only and selected_app_ids is None and request_data.active_project_focus
-        and "code" in (discovered_apps_metadata or {})
-        and warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)) is not None
+    warm_project_edit = _warm_project_edit_turn(
+        request_data, stage_one_only=stage_one_only, selected_app_ids=selected_app_ids,
+        discovered_apps_metadata=discovered_apps_metadata,
     )
     if warm_project_edit:
         # The detailed pass still evaluates the public safety and model decisions.
@@ -3719,6 +3760,9 @@ async def handle_preprocessing(
                     request_data, directus_service, cache_service, app_ids,
                 )
 
+            credit_rejection = await _credit.settle()
+            if credit_rejection is not None:
+                return credit_rejection
             turn_timeline.mark("worker_pp_decision_start")
             jev_decision = decide_preprocessing_with_jev(
                 model_id=decision_model,
