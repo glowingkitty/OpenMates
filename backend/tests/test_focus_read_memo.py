@@ -20,6 +20,17 @@ from backend.tests.test_project_write_authorization import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _no_redis_rights_bump(monkeypatch):
+    """Activating a focus bumps the warm-rights epoch; that Redis counter is covered in test_warm_project_rights_and_tail."""
+    from backend.core.api.app.services import project_warm_rights_epoch
+
+    async def bump(cache, user_id):
+        return None
+
+    monkeypatch.setattr(project_warm_rights_epoch, "bump_user_rights", bump)
+
+
 def _reads(directus) -> int:
     return directus.project.get_project_settings.await_count
 
@@ -118,3 +129,55 @@ async def test_without_a_scope_checks_behave_as_before():
 
     await _in_own_request(check)
     assert _reads(directus) == 2
+
+
+@pytest.mark.asyncio
+async def test_checks_started_together_share_one_read():
+    directus = personal_directus({"value": project_settings()})
+    service = ProjectWriteAuthorizationService(directus, MemoryCache())
+    await activate(service)
+    directus.project.get_project_settings.reset_mock()
+
+    async def turn():
+        open_pre_model_focus_reads()
+        found = await asyncio.gather(*(
+            service.get_active_focus(user_id="user-1", chat_id="chat-a") for _ in range(4)
+        ))
+        assert all(found)
+        return _reads(directus)
+
+    assert await _in_own_request(turn) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_refused_shared_read_is_not_reused():
+    directus = personal_directus({"value": project_settings()})
+    service = ProjectWriteAuthorizationService(directus, MemoryCache())
+    await activate(service)
+    directus.project.get_project_settings.reset_mock()
+    directus.project.get_project_settings.side_effect = RuntimeError("settings unavailable")
+
+    async def turn():
+        open_pre_model_focus_reads()
+        return await asyncio.gather(*(
+            service.get_active_focus(user_id="user-1", chat_id="chat-a") for _ in range(3)
+        ), return_exceptions=True)
+
+    results = await _in_own_request(turn)
+    # Nothing is shared from a failed read: every check fails on its own read.
+    assert all(isinstance(result, RuntimeError) for result in results)
+    assert _reads(directus) == 3
+
+
+@pytest.mark.asyncio
+async def test_closing_the_scope_releases_waiting_checks():
+    async def turn():
+        memo = open_pre_model_focus_reads()
+        assert memo.join_read("key") is None
+        waiting = memo.join_read("key")
+        assert waiting is not None and not waiting.done()
+        close_pre_model_focus_reads()
+        return waiting
+
+    waiting = await _in_own_request(turn)
+    assert waiting.done() and waiting.result() is False

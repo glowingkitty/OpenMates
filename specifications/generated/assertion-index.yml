@@ -178274,7 +178274,7 @@ assertions:
     current_direct_proof: false
   projects.agentic.warm-edit-pipeline:
     specification: feature.projects@2
-    fingerprint: eb45c1f1765c4124a632cf8abf96c7246e27c791a209334c909820c2e918c2c1
+    fingerprint: b1d482ad6a1c7cc5e53ed1f228bd43f653237c08e52c88fe794e012e16b870c0
     direct_tests: []
     supporting_tests:
     - &id22505

@@ -16,6 +16,7 @@ inherited it.
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 from contextvars import ContextVar
@@ -27,7 +28,28 @@ class FocusReadMemo:
 
     def __init__(self) -> None:
         self._rows: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+        self._reading: dict[str, asyncio.Future] = {}
         self.closed = False
+
+    def join_read(self, key: str) -> asyncio.Future | None:
+        """The read already in flight for this key, or None after making the caller its reader.
+
+        Checks that start together share one set of Directus reads. A reader
+        must call finish_read(key) on every exit path; a waiter whose future
+        resolves False (refused, failed or cancelled read) reads for itself.
+        """
+        if self.closed:
+            return None
+        running = self._reading.get(key)
+        if running is not None and not running.done():
+            return running
+        self._reading[key] = asyncio.get_running_loop().create_future()
+        return None
+
+    def finish_read(self, key: str) -> None:
+        running = self._reading.pop(key, None)
+        if running is not None and not running.done():
+            running.set_result(key in self._rows)
 
     def get(self, key: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
         if self.closed:
@@ -42,6 +64,10 @@ class FocusReadMemo:
     def close(self) -> None:
         self.closed = True
         self._rows.clear()
+        for running in self._reading.values():
+            if not running.done():
+                running.set_result(False)
+        self._reading.clear()
 
 
 _CURRENT: ContextVar[FocusReadMemo | None] = ContextVar("project_focus_read_memo", default=None)

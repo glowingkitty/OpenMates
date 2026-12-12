@@ -261,6 +261,14 @@ class ProjectWriteAuthorizationService:
         memo = current_focus_read_memo()
         memo_key = focus_read_key(user_id, chat_id, binding) if memo is not None else ""
         remembered = memo.get(memo_key) if memo is not None else None
+        reader = False
+        if remembered is None and memo is not None:
+            # A check started at the same moment shares that check's reads.
+            running = memo.join_read(memo_key)
+            if running is None:
+                reader = True
+            elif await asyncio.shield(running):
+                remembered = memo.get(memo_key)
         if remembered is not None:
             project, settings = remembered
         else:
@@ -281,8 +289,12 @@ class ProjectWriteAuthorizationService:
                 settings = access_results[2]
             except ProjectWriteAuthorizationError:
                 return None
-            if memo is not None and isinstance(project, dict) and isinstance(settings, dict):
-                memo.put(memo_key, project, settings)
+            else:
+                if memo is not None and isinstance(project, dict) and isinstance(settings, dict):
+                    memo.put(memo_key, project, settings)
+            finally:
+                if reader:
+                    memo.finish_read(memo_key)
         if not settings or settings.get("default_focus_id_hash") != binding.get("focus_id_hash"):
             return None
         if binding.get("instruction_revision") != _focus_instruction_revision(settings):
