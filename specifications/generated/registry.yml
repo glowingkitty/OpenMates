@@ -171,7 +171,7 @@ specifications:
     version: 1
     status: draft
     path: architecture/test-orchestration
-    fingerprint: 8e4d4147e4774b22d0c62f94976209ca84a563e3e8001f5a067e82a8f67f2e89
+    fingerprint: 36d8444bd45a303564c88b5f4db3ff079a85b4590a38287162692e58aaaac5a9
     required_applies_to:
     - cli
   feature.account-import:
@@ -3517,7 +3517,14 @@ assertions:
     specification: architecture.test-orchestration@1
     specification_id: architecture.test-orchestration
     type: behavior
-    fingerprint: 3c3a4fd4b17ce161ff14325d61f65003f0c161d4578af64792a6496c25596076
+    fingerprint: f2c5014967c1c9c98a346f66a2ca5f835186b283715250535a54c1fa03658952
+    required_applies_to:
+    - cli
+  test-orchestration.results.sdk-matrix-diagnostics:
+    specification: architecture.test-orchestration@1
+    specification_id: architecture.test-orchestration
+    type: failure
+    fingerprint: 01eb2a3befbf2d5ccf1ab28dcadbd1960a6bafa865c5d27c223cb9ab7874124e
     required_applies_to:
     - cli
   test-orchestration.notifications.non-blocking-receipts:

@@ -30327,7 +30327,7 @@ assertions:
     current_direct_proof: false
   test-orchestration.candidate.isolated-and-source-bound:
     specification: architecture.test-orchestration@1
-    fingerprint: 3c3a4fd4b17ce161ff14325d61f65003f0c161d4578af64792a6496c25596076
+    fingerprint: f2c5014967c1c9c98a346f66a2ca5f835186b283715250535a54c1fa03658952
     direct_tests: []
     supporting_tests:
     - &id3845
@@ -30342,6 +30342,14 @@ assertions:
         direct_tests: []
         supporting_tests:
         - *id3845
+    current_direct_proof: false
+  test-orchestration.results.sdk-matrix-diagnostics:
+    specification: architecture.test-orchestration@1
+    fingerprint: 01eb2a3befbf2d5ccf1ab28dcadbd1960a6bafa865c5d27c223cb9ab7874124e
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
     current_direct_proof: false
   test-orchestration.notifications.non-blocking-receipts:
     specification: architecture.test-orchestration@1

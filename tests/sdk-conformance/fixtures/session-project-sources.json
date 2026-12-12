@@ -1706,7 +1706,7 @@
           "id": "team-key-epoch-refused-before-write",
           "team": true,
           "mode": "cases",
-          "required_assertions": "Current Project Teamwrapper epoch1 exact; epoch2 refuses before source write.",
+          "required_assertions": "An invalid epoch-zero Team wrapper is refused before a source write.",
           "cases": [
             {
               "operation": "create",
@@ -1747,7 +1747,7 @@
                 "last_indexed_at": 3
               },
               "expected_error": "forbidden",
-              "fault": "team-epoch2",
+              "fault": "invalid-team-epoch",
               "zero_transport": false,
               "expected_mutation_attempts": 0
             }
@@ -2520,11 +2520,11 @@
           "id": "name-only-list-team-key-epoch-guard",
           "team": true,
           "mode": "read",
-          "required_assertions": "Same canonical Project and Team epoch1 key; epoch2 rejects before source GET; no Personal fallback.",
+          "required_assertions": "A valid rotated Team wrapper opens the Project; epoch zero is rejected before resolving the Team key or fetching sources.",
           "cases": [
             {
               "operation": "list-names",
-              "fault": null,
+              "fault": "rotated-team-key",
               "response": {
                 "sources": [
                   {
@@ -2691,7 +2691,7 @@
             },
             {
               "operation": "list-names",
-              "fault": "team-epoch2",
+              "fault": "invalid-team-epoch",
               "response": {
                 "sources": [
                   {
@@ -2854,7 +2854,7 @@
               "expected_mutation_attempts": 0,
               "expected_read_attempts": 0,
               "expected_project_attempts": 1,
-              "expected_team_attempts": 1
+              "expected_team_attempts": 0
             }
           ]
         },

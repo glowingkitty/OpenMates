@@ -25,6 +25,16 @@ ROOT = Path(__file__).resolve().parents[1]
 LANGUAGES = ("rust", "npm", "python")
 MATRIX = "config/sdk-capabilities.json"
 SCHEMA = "config/sdk-capabilities.schema.json"
+
+
+class MatrixValidationError(ValueError):
+    """A closed diagnostic code and an explanation for the isolated runner."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
 RUNNERS = {
     "npm": ["node", "tests/sdk-conformance/runners/npm.mjs"],
     "python": [sys.executable, "tests/sdk-conformance/runners/python.py"],
@@ -484,6 +494,10 @@ def validate_matrix(matrix: dict, inventory: dict, root: Path = ROOT) -> list[st
                     "packages/openmates-rust/examples/sdk-conformance.rs",
                     "packages/openmates-rust/src/client/cached_view_tests.rs",
                     "packages/openmates-rust/src/client/browser_local_read_glue_tests.rs",
+                    "packages/openmates-rust/src/crypto/pq_seal_tests.rs",
+                    "packages/openmates-rust/src/crypto/recovery_pq/tests.rs",
+                    "packages/openmates-rust/src/crypto/xwing_tests.rs",
+                    "packages/openmates-rust/src/tls_tests.rs",
                     "frontend/packages/openmates-tui-native/src/runtime_live_tests.rs",
                     "frontend/packages/openmates-tui-native/src/runtime_store.rs",
                     "packages/openmates-rust/examples/sdk-api-key-history-conformance.rs",
@@ -534,8 +548,9 @@ def validate_matrix(matrix: dict, inventory: dict, root: Path = ROOT) -> list[st
                     ".ts",
                     ".mjs",
                 }:
-                    raise ValueError(
-                        "Conformance evidence must be executable test code: " + evidence
+                    raise MatrixValidationError(
+                        "matrix_evidence_not_executable",
+                        "Conformance evidence must be executable test code: " + evidence,
                     )
             if support["status"] != "implemented":
                 gaps.append(
@@ -553,8 +568,9 @@ def validate_matrix(matrix: dict, inventory: dict, root: Path = ROOT) -> list[st
         missing = set(actual) - covered[language]
         stale = covered[language] - set(actual)
         if missing or stale:
-            raise ValueError(
-                f"Public API inventory drift for {language}: unclassified={sorted(missing)}, removed={sorted(stale)}"
+            raise MatrixValidationError(
+                f"matrix_{language}_inventory_drift",
+                f"Public API inventory drift for {language}: unclassified={sorted(missing)}, removed={sorted(stale)}",
             )
     return gaps
 

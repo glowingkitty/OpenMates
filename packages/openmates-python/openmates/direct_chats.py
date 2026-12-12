@@ -26,6 +26,17 @@ from .pq_crypto import (
     XWING_SEED_LEN, PqCryptoError, pq_key_id, pq_open, pq_seal, xwing_public_key,
 )
 
+# Qualified names covered by the SDK capability matrix.
+_SDK_PUBLIC_EXPORTS = [
+    "PqIdentity",
+    "open_direct_chat_key_v2",
+    "open_team_key_v2",
+    "recover_pq_identity",
+    "resolve_direct_chat_key",
+    "seal_direct_chat_key_v2",
+    "seal_team_key_v2",
+]
+
 _PREFIX = "OMDM1."
 _MAX_ENVELOPE_LENGTH = 2048
 _MAX_PAYLOAD_BYTES = 768

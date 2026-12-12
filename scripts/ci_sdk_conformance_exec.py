@@ -284,12 +284,26 @@ class Driver:
                             )
                 except (ValueError, TypeError):
                     pass
-            self.failure = {
-                "code": str(error)
+                if not failed_ids and identity["capability"] == "session.project-source-authoring.v1":
+                    markers = re.findall(
+                        rb"(?m)^source_case_failed:([a-z0-9-]{1,80})(?::[A-Za-z0-9_]{1,64})?$",
+                        outputs["stderr"],
+                    )
+                    failed_ids = sorted({name.decode("ascii") for name in markers} & set(identity["vectors"]))
+            code = (
+                str(error)
                 if isinstance(error, Refused)
                 else "driver_deadline"
                 if isinstance(error, subprocess.TimeoutExpired)
-                else "driver_unclassified",
+                else "driver_unclassified"
+            )
+            if code == "driver_failed" and identity and identity["capability"] == "session.settings-reminders-read":
+                for line in outputs["stderr"].splitlines():
+                    if line.startswith(b"reminders_gate_failed:") and len(line) < 70 and line.isascii():
+                        code = line.removeprefix(b"reminders_gate_failed:").decode("ascii")
+                        break
+            self.failure = {
+                "code": code,
                 "adapter": {
                     key: identity[key] for key in ("capability", "language", "vectors")
                 }
@@ -809,10 +823,17 @@ def execute(root, destination, deadline):
                 "expectedPlan": plan,
             },
         )
-    except Exception:
+    except Exception as error:
+        failure = driver.failure or {"code": "trusted_" + phase + "_failed"}
+        if phase == "matrix" and isinstance(error, namespace.get("MatrixValidationError", ())):
+            failure = {"code": error.code}
+        elif phase == "matrix" and isinstance(error, namespace["jsonschema"].ValidationError):
+            failure = {"code": "matrix_schema_invalid"}
+        elif phase == "matrix" and isinstance(error, Refused) and str(error) == "independent_gap_set":
+            failure = {"code": "matrix_gap_set_mismatch"}
         write(
             destination.with_name("driver-failure.json"),
-            driver.failure or {"code": "trusted_" + phase + "_failed"},
+            failure,
         )
         export_timings()
         if pool is not None:

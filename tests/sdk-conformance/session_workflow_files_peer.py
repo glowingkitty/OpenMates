@@ -166,6 +166,7 @@ class WorkflowFilesPeer:
         assert set(plain) == {
             "requesting_client_id",
             "requester_handshake",
+            "requester_pq",
             "operation",
             "arguments",
         }
@@ -241,7 +242,7 @@ class WorkflowFilesPeer:
             "keyEpoch": 1,
         }
         source = IndependentPeer(self.key, identity, "source")
-        source.accept(plain["requester_handshake"])
+        answer = source.accept_hybrid(plain["requester_handshake"], plain["requester_pq"])
         mode = self.v.get("mode")
         result = {"status": mode if mode in {"queued", "conflict"} else "completed"}
         if mode in {"tuple-ack", "bad-after-hash"}:
@@ -260,7 +261,11 @@ class WorkflowFilesPeer:
         )
         self.results[body["request_id"]] = (
             body["requesting_client_id"],
-            json.dumps({"source_handshake": source.handshake, "envelope": envelope}),
+            json.dumps({
+                "source_handshake": source.handshake,
+                "source_pq": answer,
+                "envelope": envelope,
+            }),
         )
         self.mutations.append(deepcopy(mutation))
         return {"source_session_id": s["source_session_id"], "key_epoch": 1}

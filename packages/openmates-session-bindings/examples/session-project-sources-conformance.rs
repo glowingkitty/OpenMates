@@ -379,6 +379,9 @@ async fn run_vector(root: &Path, fixture: &Path, suite: &Value, vector: &Value) 
                         expected[k] = v.clone();
                     }
                 }
+                // This synthetic source has no bound host. The response still
+                // includes the optional host field, which is absent from input DTOs.
+                expected["host_device_hash"] = Value::Null;
                 require!(
                     decoded == expected,
                     "full exact source metadata/name/capabilities DTO"

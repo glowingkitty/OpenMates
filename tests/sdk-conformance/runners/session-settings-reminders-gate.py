@@ -18,6 +18,16 @@ ROOT = Path(__file__).resolve().parents[3]
 CAPABILITY = "session.settings-reminders-read"
 SOURCE = "tests/sdk-conformance/fixtures/session-settings-reminders-read.json"
 SOURCE_SHA256 = "78885103ff46073bb19c0dc9f7b10373f84e06889f0440cf5888c79c0be7ea18"
+
+
+class GateFailure(ValueError):
+    """A closed failure code safe to report outside the runner."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
 COMMANDS = {
     "rust": [
         "cargo",
@@ -100,6 +110,7 @@ def validate_observed(result, language, ids):
 
 OWNER_CANCELLED = False
 STREAM_LIMIT = 64 * 1024
+RUST_STDERR_LIMIT = 128 * 1024
 
 
 def cancel_owner(_signal, _frame):
@@ -108,12 +119,11 @@ def cancel_owner(_signal, _frame):
     OWNER_CANCELLED = True
 
 
-def run_owned(
-    command, root, *, timeout=480, stream_limit=STREAM_LIMIT, cancelled=lambda: False
-):
+def run_owned(command, root, *, timeout=480, stream_limit=STREAM_LIMIT,
+              stderr_limit=None, cancelled=lambda: False):
     """Bound both streams and retire only this new group before reaping its leader."""
     if cancelled():
-        raise ValueError("reminders owner cancelled")
+        raise GateFailure("reminders_cancelled", "reminders owner cancelled")
     child = subprocess.Popen(
         command,
         cwd=root,
@@ -124,6 +134,7 @@ def run_owned(
     )
     stdout = bytearray()
     sizes = {"stdout": 0, "stderr": 0}
+    limits = {"stdout": stream_limit, "stderr": stream_limit if stderr_limit is None else stderr_limit}
     deadline = time.monotonic() + timeout
     exited_at = None
     try:
@@ -133,9 +144,9 @@ def run_owned(
             while True:
                 now = time.monotonic()
                 if cancelled():
-                    raise ValueError("reminders owner cancelled")
+                    raise GateFailure("reminders_cancelled", "reminders owner cancelled")
                 if now >= deadline:
-                    raise ValueError("reminders library runner deadline")
+                    raise GateFailure("reminders_deadline", "reminders library runner deadline")
                 # WNOWAIT keeps our leader PID reserved until owned-group cleanup.
                 ended = os.waitid(
                     os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT
@@ -145,15 +156,15 @@ def run_owned(
                         break
                     exited_at = now if exited_at is None else exited_at
                     if now - exited_at >= 0.25:
-                        raise ValueError("reminders descendant retained output pipes")
+                        raise GateFailure("reminders_retained_pipes", "reminders descendant retained output pipes")
                 for key, _ in streams.select(min(0.05, max(0, deadline - now))):
                     chunk = os.read(key.fd, 4096)
                     if not chunk:
                         streams.unregister(key.fileobj)
                         continue
                     sizes[key.data] += len(chunk)
-                    if sizes[key.data] > stream_limit:
-                        raise ValueError("reminders library output limit")
+                    if sizes[key.data] > limits[key.data]:
+                        raise GateFailure(f"reminders_{key.data}_limit", "reminders library output limit")
                     if key.data == "stdout":
                         stdout.extend(chunk)
                     # stderr is counted and discarded; private output never becomes a receipt.
@@ -189,11 +200,14 @@ def execute(fixture, capability, language, root=ROOT):
         "--capability",
         CAPABILITY,
     ]
-    returncode, output = run_owned(command, root, cancelled=lambda: OWNER_CANCELLED)
+    returncode, output = run_owned(
+        command, root, cancelled=lambda: OWNER_CANCELLED,
+        stderr_limit=RUST_STDERR_LIMIT if language == "rust" else STREAM_LIMIT,
+    )
     if returncode:
-        raise ValueError("actual reminders library runner failed: " + language)
+        raise GateFailure("reminders_child_failed", "actual reminders library runner failed: " + language)
     if OWNER_CANCELLED:
-        raise ValueError("reminders owner cancelled")
+        raise GateFailure("reminders_cancelled", "reminders owner cancelled")
     observed = validate_observed(json.loads(output), language, ids)
     # Bind the standard gate receipt to its projection while retaining raw-source identity.
     observed["canonicalFixtureSha256"] = observed["fixtureSha256"]
@@ -223,6 +237,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except GateFailure as error:
+        print(f"reminders_gate_failed:{error.code}", file=sys.stderr)
+        raise SystemExit(1)
     except Exception:
         print("Reminders library gate failed", file=sys.stderr)
         raise SystemExit(1)

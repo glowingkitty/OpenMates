@@ -43,6 +43,10 @@ def capability(**languages):
 def test_real_matrix_validates_against_schema_and_lists_honest_gaps():
     matrix = json.loads((ROOT / gate.MATRIX).read_text())
     gaps = lane.matrix_gaps(matrix)
+    declared = {language: sorted({api for row in matrix["capabilities"]
+                                 for api in row["languages"][language]["api"]})
+                for language in LANGUAGES}
+    assert gate.validate_matrix(matrix, declared, ROOT) == gaps
     # Every non-implemented language row is an open gap with its own reasons.
     expected = sum(1 for row in matrix["capabilities"] for language in LANGUAGES
                    if row["languages"][language]["status"] != "implemented")
@@ -57,8 +61,9 @@ def test_real_matrix_validates_against_schema_and_lists_honest_gaps():
 def test_untracked_or_removed_public_api_is_refused():
     row = capability(npm=support(api=["Client.known"]))
     inventory = {"rust": [], "npm": ["Client.known", "Client.added"], "python": []}
-    with pytest.raises(ValueError, match=r"unclassified=\['Client.added'\]"):
+    with pytest.raises(gate.MatrixValidationError, match=r"unclassified=\['Client.added'\]") as drift:
         gate.validate_matrix(matrix_with(row), inventory, ROOT)
+    assert drift.value.code == "matrix_npm_inventory_drift"
     inventory = {"rust": [], "npm": [], "python": []}
     with pytest.raises(ValueError, match=r"removed=\['Client.known'\]"):
         gate.validate_matrix(matrix_with(row), inventory, ROOT)
@@ -81,8 +86,9 @@ def test_missing_or_non_test_evidence_is_refused():
     with pytest.raises(ValueError, match="Missing or non-repository evidence"):
         gate.validate_matrix(matrix_with(row), {"rust": [], "npm": [], "python": []}, ROOT)
     row = capability(npm=support(evidence=["scripts/build_sdk_native.py"]))
-    with pytest.raises(ValueError, match="executable test code"):
+    with pytest.raises(gate.MatrixValidationError, match="executable test code") as refusal:
         gate.validate_matrix(matrix_with(row), {"rust": [], "npm": [], "python": []}, ROOT)
+    assert refusal.value.code == "matrix_evidence_not_executable"
 
 
 def test_result_must_cover_exact_vectors_fixture_and_language():

@@ -164,6 +164,17 @@ class OwnedProcessTests(unittest.TestCase):
         self.assertEqual(code, 7)
         self.assertEqual(output, b"")
 
+    def test_rust_compiler_stream_can_grow_without_widening_result_limit(self):
+        limit = API["RUST_STDERR_LIMIT"]
+        code, output = self.inert(
+            "import sys; sys.stderr.write('x' * 65711); print('result')",
+            stderr_limit=limit,
+        )
+        self.assertEqual((code, output), (0, b"result\n"))
+        with self.assertRaises(API["GateFailure"]) as refused:
+            self.inert("print('x' * 65536)", stderr_limit=limit)
+        self.assertEqual(refused.exception.code, "reminders_stdout_limit")
+
     def test_timeout_kills_descendant_and_preserves_unrelated_process(self):
         unrelated = subprocess.Popen(
             [sys.executable, "-c", "import time;time.sleep(30)"],

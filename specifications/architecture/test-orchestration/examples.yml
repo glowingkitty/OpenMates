@@ -41,6 +41,10 @@ result_classification:
     expect: {parent_incidents: 1, blocked_dependants: 3, passed_dependants: 0}
 
 candidate_checks:
+  - id: sdk-matrix-points-to-the-validation-error
+    given: The npm SDK exports an API that is absent from the capability matrix.
+    when: The isolated cross-SDK gate compares the matrix with the discovered public API.
+    then: The gate fails before running the language adapters and includes matrix_npm_inventory_drift in the run receipt.
   - id: benchmark-keeps-its-queued-baseline
     given: The baseline for a Project edit benchmark is queued while the hosted runners are busy.
     when: An engineer submits the same benchmark for a newer revision.

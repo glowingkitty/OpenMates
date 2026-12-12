@@ -118,6 +118,10 @@ assertions:
     type: behavior
     must: A candidate job preserves queued baseline revisions and identifies the exact tested source and executed test harness. Unit checks and standard real-inference test drivers use the candidate harness. The trusted runtime harness provisions credentials and verifies isolation. A warm E2B benchmark reuses compatible images, initializes a fresh isolated database and account, and receives its provider keys through the protected CI environment. Incompatible images use the isolated build path and setup failures report the failed stage.
     depends_on: [examples.candidate_checks]
+  - id: test-orchestration.results.sdk-matrix-diagnostics
+    type: failure
+    must: The cross-SDK matrix gate examines the package root and the explicit public exports of the Python Direct chat and post-quantum crypto modules. When the gate rejects executable evidence, schema, gap accounting, or public API inventory, the run receipt gives the validation reason using a bounded code. Inventory drift also identifies the language. The reminders adapter bounds result and compiler streams independently and reports deadline, cleanup and output-limit failures using closed codes.
+    depends_on: [examples.candidate_checks]
   - id: test-orchestration.notifications.non-blocking-receipts
     type: invariant
     must: Scheduled daily test execution starts and continues regardless of email or Discord success, then records an independent terminal outcome for both required channels; only provider acceptance counts as delivered, queue acceptance remains unconfirmed, and any missing or failed channel makes notification health incomplete without rewriting test results.

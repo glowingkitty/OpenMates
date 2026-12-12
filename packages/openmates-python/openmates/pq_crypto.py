@@ -24,6 +24,21 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+# Qualified names covered by the SDK capability matrix.
+_SDK_PUBLIC_EXPORTS = [
+    "KEM_ID",
+    "MAX_ENVELOPE_LENGTH",
+    "PqCryptoError",
+    "pq_envelope_key_id",
+    "pq_key_id",
+    "pq_open",
+    "pq_seal",
+    "xwing_decapsulate",
+    "xwing_encapsulate",
+    "xwing_generate_seed",
+    "xwing_public_key",
+]
+
 XWING_SEED_LEN = 32
 XWING_PUBLIC_KEY_LEN = 1216
 XWING_CIPHERTEXT_LEN = 1120

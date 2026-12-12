@@ -323,3 +323,33 @@ used a dedicated Docker data root and verified that all four loaded images
 survived a fresh boot. That probe took 17.8s from the sandbox request to the
 image check. The warmer requires a clean restore before advertising a
 preloaded snapshot.
+
+On dev revision `8f38e46881d0`, all four runtime images were read directly
+from the live template's Docker store. The browser benchmark passed and
+verified that shared dev DNS and HTTPS were unreachable. The runner also
+verified cleanup. The browser run completed in **13m55s** from submission
+(48981058165), with these measured phases:
+
+| Phase | Wall time |
+| --- | ---: |
+| Coordinator admission and runner scheduling | 30s |
+| Runtime image reuse | 1s |
+| Build browser Rust/WASM package | 3m22s |
+| Build web app | 1m44s |
+| Build CLI | 42s |
+| Backend startup | 1m31s |
+| Selected benchmark checks | 3m23s |
+
+The other time went to runner setup, dependency installation, evidence
+capture and cleanup. The native CLI check ran separately and passed in
+**16m45s** (48981038971). The Project edits worktree's own browser benchmark
+passed in **11m15s** from GitHub creation to completion (48981564894).
+The template removes the Docker image build and restore from warm runs.
+Candidate client builds still account for several minutes of each round.
+
+A repeat on deployed revision `f98b48d4f33a` confirmed an exact Rust/WASM
+package cache hit and skipped the 3m22s Rust build. The round passed in
+**11m35s** from submission (48984736569). Admission and runner scheduling
+took 45s in total, the four template images took 1s, web and CLI builds took
+2m30s, backend startup took 1m43s, and the benchmark checks took 3m19s.
+Both shared dev isolation checks and cleanup passed.

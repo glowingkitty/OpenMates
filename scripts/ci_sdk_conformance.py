@@ -81,7 +81,8 @@ LOCKS = ("Cargo.lock", "Cargo.toml")
 TOOLING_INPUTS = ('frontend/apps/web_app/tests/helpers', 'frontend/packages/openmates-tui-native', 'frontend/apps/web_app/package.json', 'frontend/apps/web_app/tests/cli-rust-request-performance.spec.ts', 'frontend/apps/web_app/tests/cli-rust-tui-proof.spec.ts', 'scripts/ci_coverage_manifest.json', 'scripts/ci_environment.py', 'scripts/ci_run_tests.py', 'scripts/cli_video_capture.py', 'scripts/pty_terminal_queries.py', 'scripts/tests/test_ci_native_private_profile.py', 'scripts/tests/test_sdk_conformance_gate.py')
 INPUTS = ("packages/openmates-rust", "packages/openmates-session-bindings", "packages/openmates-python",
           "packages/openmates-browser-bindings", "packages/third_party",
-          "frontend/packages/openmates-cli", "backend/apps", "backend/tests/fixtures/encryption_compatibility/legacy_layouts.json", "tests/sdk-conformance", "config/sdk-capabilities.json",
+          "frontend/packages/openmates-cli", "backend/apps", "backend/shared/python_utils/xwing.py",
+          "backend/tests/fixtures/encryption_compatibility/legacy_layouts.json", "tests/sdk-conformance", "config/sdk-capabilities.json",
           "config/sdk-capabilities.schema.json", "scripts/check_sdk_conformance.py", "scripts/build_sdk_native.py", "scripts/check_packaged_sdk_v1.py",
           "scripts/sdk_rust_inventory.py", "scripts/generate_sdk_app_skills.py", "scripts/generate_rust_sdk_apps.py",
           "pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", ".pnpmfile.cjs", ".pnpmfile.mjs", ".cargo", "rust-toolchain.toml",
@@ -1030,7 +1031,11 @@ def failure_diagnostics(private, root, stage, inputs, plan):
         allowed = {"driver_deadline", "driver_output_bound", "driver_failed", "driver_vector_result",
                    "driver_unclassified", "trusted_gate_validation_failed", "reviewed_program_changed", "reviewed_contract_changed",
                    "driver_contract", "driver_count", "driver_order", "driver_cancelled", "driver_prefetch_mismatch", "trusted_generated_failed", "trusted_inventory_failed",
-                   "trusted_matrix_failed", "trusted_adapters_failed"}
+                   "trusted_matrix_failed", "trusted_adapters_failed", "matrix_evidence_not_executable",
+                   "matrix_rust_inventory_drift", "matrix_npm_inventory_drift", "matrix_python_inventory_drift",
+                   "matrix_schema_invalid", "matrix_gap_set_mismatch", "reminders_stdout_limit",
+                   "reminders_stderr_limit", "reminders_cancelled", "reminders_deadline",
+                   "reminders_retained_pipes", "reminders_child_failed"}
         report["driverCode"] = driver.get("code") if driver.get("code") in allowed else "unclassified"
         identity = driver.get("adapter")
         if isinstance(identity, dict):

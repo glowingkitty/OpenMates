@@ -148,10 +148,18 @@ images. A filesystem snapshot keeps the images in a dedicated Docker store.
 The warmer opens a second sandbox and verifies all image tags before making
 the snapshot available to jobs. The runner checks each image against the
 candidate's compatibility key, loads any missing archives in parallel, and
-creates a new database volume and disposable account. A template miss is visible in the runner state and image
-receipt. The hosted schema publisher and the E2B warm timer prepare the next
-template after relevant inputs change. Provider keys enter only when the
-protected job starts, through the existing Vault provisioning path.
+creates a new database volume and disposable account. A template miss is
+visible in the runner state and image receipt. The hosted schema publisher and
+the E2B warm timer prepare the next template after relevant inputs change.
+If an older candidate falls back to fresh schema initialization, refresh the
+worktree onto current dev and publish a new candidate before iterating. If
+the candidate itself changes schema inputs, it needs compatible preparation.
+Provider keys enter only when the protected job starts, through the existing
+Vault provisioning path.
+
+The focused benchmark still builds the candidate's browser client and any CLI
+or Rust/WASM packages it uses. Inspect those phases separately from Docker
+image reuse, backend startup, and the benchmark checks in the result timing.
 Explicit E2B jobs wait for E2B capacity and the GitHub request budget. They
 can dispatch while a hosted-runner capacity scan is unavailable.
 
