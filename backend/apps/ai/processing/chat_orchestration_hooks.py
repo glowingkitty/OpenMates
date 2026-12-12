@@ -6,6 +6,7 @@ large pipeline modules only gain a few call sites. Spec:
 ``specifications/features/chat-orchestration/specification.yml``.
 """
 
+import asyncio
 import json
 import logging
 from typing import Any, Optional, Set, Tuple
@@ -72,6 +73,23 @@ async def orchestration_skill_additions(
             skills.update(SPAWNED_CHAT_SKILLS)
             parts.append(SPAWNED_CHATS_INSTRUCTION)
     return skills, ("\n\n".join(parts) if parts else None)
+
+
+def start_early_orchestration_reads(request_data: Any, cache_service: Any, encryption_service: Any,
+                                    directus_service: Any) -> None:
+    """Start a claimed warm edit's two orchestration reads right after its durable claim.
+
+    Both only read state keyed by the request's chat, user and message; main
+    processing joins this result instead of reading again.
+    """
+    reads = asyncio.ensure_future(asyncio.gather(
+        orchestration_skill_additions(cache_service=cache_service, encryption_service=encryption_service,
+                                      request_data=request_data, directus_service=directus_service),
+        orchestration_blocked_skills(cache_service=cache_service, request_data=request_data),
+    ))
+    # A turn that stops before main processing never joins it; collect its outcome.
+    reads.add_done_callback(lambda done: done.cancelled() or done.exception())
+    object.__setattr__(request_data, "_early_orchestration_reads", reads)
 
 
 async def orchestration_blocked_skills(*, cache_service: Any, request_data: Any) -> Tuple[Set[str], Optional[str]]:

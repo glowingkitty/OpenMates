@@ -2939,6 +2939,9 @@ async def _async_process_ai_skill_ask_task(
                 from backend.apps.ai.processing.preprocessor import start_early_credit_check
                 start_early_credit_check(request_data, cache_service_instance, directus_service_instance,
                                          encryption_service_instance)
+                from backend.apps.ai.processing.chat_orchestration_hooks import start_early_orchestration_reads
+                start_early_orchestration_reads(request_data, cache_service_instance, encryption_service_instance,
+                                                directus_service_instance)
 
         from backend.shared.python_utils.voice_call_admission import voice_dispatch_or_text
         voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)

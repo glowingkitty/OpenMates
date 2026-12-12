@@ -5150,13 +5150,18 @@ async def handle_main_processing(
     # Independent reads: spawned chats and this turn's cross-chat write refusal.
     # They only need the request, so they run while the Project focus and sources
     # below are read, and are joined (with their effect applied) right after.
-    orchestration_reads = asyncio.gather(
-        orchestration_skill_additions(
-            cache_service=cache_service, encryption_service=encryption_service,
-            request_data=request_data, directus_service=directus_service,
-        ),
-        orchestration_blocked_skills(cache_service=cache_service, request_data=request_data),
-    )
+    # A claimed warm edit started both reads at its durable claim; take that result once.
+    orchestration_reads = getattr(request_data, "_early_orchestration_reads", None)
+    if orchestration_reads is not None:
+        object.__setattr__(request_data, "_early_orchestration_reads", None)
+    else:
+        orchestration_reads = asyncio.gather(
+            orchestration_skill_additions(
+                cache_service=cache_service, encryption_service=encryption_service,
+                request_data=request_data, directus_service=directus_service,
+            ),
+            orchestration_blocked_skills(cache_service=cache_service, request_data=request_data),
+        )
 
     async def join_orchestration_reads() -> None:
         nonlocal preselected_skills, selected_app_ids
