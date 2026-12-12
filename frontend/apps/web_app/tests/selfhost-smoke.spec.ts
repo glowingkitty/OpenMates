@@ -152,6 +152,7 @@ test('self-host update completes setup before target email consumers run', async
  }
 });
 
+// contract-test: supporting surface=gui.web assertions=self-host-cloud-key.settings.balance-page
 // contract-test: supporting surface=cli assertions=server-management.update.safety-sequence
 test('self-hosted install starts, signs up a user, and promotes admin', async ({ page, request, browser }) => {
 	test.slow();
@@ -377,7 +378,6 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
  await page.goto(getE2EDebugUrl('/'));
  const rePromotedSession = await waitForAdminStatus(page, true);
  expect(rePromotedSession.json.user?.id).toBe(userId);
-
  // The account created above must remain accessible from fresh devices. The
  // first new browser encrypts a canary with the unwrapped account key; after
  // logout, a second new browser must independently unwrap and decrypt it.
@@ -387,7 +387,8 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
  }, SELFHOST_API_URL);
  expect(originalLogout, 'signup browser logout should succeed').toBe(true);
 
- const firstContext = await browser.newContext();
+ // playwright-determinism: allow (a fresh device with no stored state is the point of this check; it records its own proof video)
+ const firstContext = await browser.newContext({ recordVideo: { dir: test.info().outputPath('fresh-admin-login-video') } });
  let encryptedCanary = '';
  try {
   const firstPage = await firstContext.newPage();
@@ -398,6 +399,24 @@ test('self-hosted install starts, signs up a user, and promotes admin', async ({
   const firstSession = await getBrowserSession(firstPage);
   expect(firstSession.json.success).toBe(true);
   expect(firstSession.json.user?.id).toBe(userId);
+  // The admin sees the OpenMates API key page under Settings > Server. This
+  // keyless CI install has no OpenMates key, so the real admin route reports
+  // "Not set up" and the page offers to create a key, never showing a key hint.
+  await firstPage.getByTestId('profile-container').click();
+  await expect(firstPage.getByTestId('settings-menu')).toBeVisible({ timeout: 15000 });
+  await firstPage.getByRole('menuitem', { name: /server/i }).click();
+  await firstPage.getByTestId('openmates-key-settings-item').click();
+  const keyMenu = firstPage.locator('[data-testid="settings-menu"][data-active-view="server/openmates-key"]');
+  await expect(keyMenu).toBeVisible({ timeout: 15000 });
+  const keyPage = keyMenu.getByTestId('openmates-key-page');
+  await expect(keyPage).toBeVisible({ timeout: 30000 });
+  await expect(keyPage).toContainText('OpenMates API key');
+  await expect(keyPage).toContainText('Not set up');
+  await expect(keyPage.getByTestId('openmates-key-command')).toHaveText('openmates server ai key openmates');
+  await expect(keyPage.getByTestId('openmates-key-action')).toContainText('Create a key on openmates.org');
+  await expect(keyPage).toContainText('Chats, files, memories, accounts and keys stay on this server');
+  await expect(keyPage).not.toContainText('sk-api-');
+  await test.info().attach('openmates-key-page-not-set-up', { body: await keyPage.screenshot(), contentType: 'image/png' });
   encryptedCanary = await firstPage.evaluate(async () => {
    const key = await new Promise<CryptoKey>((resolve, reject) => {
     const dbRequest = indexedDB.open('openmates_crypto');

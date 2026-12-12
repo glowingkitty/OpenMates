@@ -20,6 +20,7 @@ changes to the documentation (to keep the documentation up to date).
     import SettingsSafetyReviews from './server/SettingsSafetyReviews.svelte';
     import SettingsAnonymousFreeUsageBudget from './server/SettingsAnonymousFreeUsageBudget.svelte';
     import SettingsTests from './server/SettingsTests.svelte';
+    import SettingsOpenMatesKey from './server/SettingsOpenMatesKey.svelte';
 
     let { isSelfHosted = false }: { isSelfHosted?: boolean } = $props();
 
@@ -151,6 +152,23 @@ changes to the documentation (to keep the documentation up to date).
         scrollToTop();
     }
 
+    function showOpenMatesKey(event = null) {
+        if (event) event.stopPropagation();
+
+        currentView = 'openmatesKey';
+        childComponent = SettingsOpenMatesKey;
+
+        dispatch('openSettings', {
+            settingsPath: 'server/openmates-key',
+            direction: 'forward',
+            icon: 'coins',
+            title: $text('settings.server.openmates_key.title'),
+            translationKey: 'settings.server.openmates_key.title'
+        });
+
+        scrollToTop();
+    }
+
     function scrollToTop() {
         // Find settings content element and scroll to top
         const settingsContent = document.querySelector('.settings-content-wrapper');
@@ -186,6 +204,15 @@ changes to the documentation (to keep the documentation up to date).
         onClick={() => showStatsSettings()}
         data-testid="server-stats-settings-item"
     />
+    {#if isSelfHosted}
+        <SettingsItem
+            icon="coins"
+            title={$text('settings.server.openmates_key.title')}
+            subtitleTop={$text('settings.server.openmates_key.subtitle')}
+            onClick={() => showOpenMatesKey()}
+            data-testid="openmates-key-settings-item"
+        />
+    {/if}
     {#if !isSelfHosted}
         <SettingsItem
             icon="gift_cards"
@@ -243,6 +270,11 @@ changes to the documentation (to keep the documentation up to date).
         on:back={handleBack}
     />
 {:else if currentView === 'anonymousFreeUsage' && childComponent}
+    {@const Component = childComponent}
+    <Component
+        on:back={handleBack}
+    />
+{:else if currentView === 'openmatesKey' && childComponent}
     {@const Component = childComponent}
     <Component
         on:back={handleBack}

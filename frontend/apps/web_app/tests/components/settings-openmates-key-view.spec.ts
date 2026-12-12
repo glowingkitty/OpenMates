@@ -6,19 +6,19 @@ import { waitForComponentPreview } from '../helpers/component-preview';
 // Proposal review for the self-hosted "OpenMates API key" settings page (owner request 12 Dec):
 // each key state renders its status, balance and single fix, from fixture data only, at phone width.
 const base =
-  '/dev/preview/ui-proposals/selfhost-openmates-key-balance/After?theme=light&background=%23dbeafe&width=390&chrome=0';
+  '/dev/preview/settings/server/SettingsOpenMatesKeyView?theme=light&background=%23dbeafe&width=390&chrome=0';
 
-const states = [
-  { variant: 'connected', status: 'Connected', balance: '1,215', text: 'Buy credits on openmates.org' },
+const states: { variant: string; status: string; balance: string | null; text: string; opens?: string }[] = [
+  { variant: 'connected', status: 'Connected', balance: '1,215', text: 'Buy credits on openmates.org', opens: 'billing/buy-credits' },
   { variant: 'lowBalance', status: 'Connected', balance: '240', text: 'Credits are running low' },
   { variant: 'waitingForApproval', status: 'Waiting for approval', balance: null, text: 'Approve this server' },
   { variant: 'keyRejected', status: 'Key rejected', balance: null, text: 'openmates server ai key openmates' },
-  { variant: 'notSetUp', status: 'Not set up', balance: null, text: 'Create a key on openmates.org' }
+  { variant: 'notSetUp', status: 'Not set up', balance: null, text: 'Create a key on openmates.org', opens: 'developers/api-keys' }
 ];
 
 for (const state of states) {
-  // contract-test: tooling
-  test(`OpenMates key page proposal shows the ${state.variant} state`, async ({ page }, testInfo) => {
+  // contract-test: direct surface=gui.web assertions=self-host-cloud-key.settings.balance-page
+  test(`OpenMates key settings page shows the ${state.variant} state`, async ({ page }, testInfo) => {
     // The preview shell loads server status on its own; the page itself must not query any key status.
     const keyRequests: string[] = [];
     page.on('request', (request) => {
@@ -54,6 +54,12 @@ for (const state of states) {
       // The command stays readable: not a dark block hiding dark text.
       await expect(command.first()).not.toHaveCSS('background-color', 'rgb(0, 0, 0)');
       await expect(command.first()).toBeVisible();
+    }
+    if (state.opens) {
+      // The one action opens the matching page of the official web app in a new tab.
+      const popup = page.waitForEvent('popup');
+      await card.getByTestId('openmates-key-action').click();
+      expect((await popup).url()).toContain(`openmates.org/#settings/${state.opens}`);
     }
     const box = await card.boundingBox();
     expect(box?.width ?? 0).toBeLessThanOrEqual(390);

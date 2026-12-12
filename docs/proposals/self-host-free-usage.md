@@ -430,9 +430,9 @@ card payment.
    Recommendation: yes.
 2. **Free usage model:** per-account credit grants and gift codes (bounded,
    abuse-resistant) instead of an anonymous per-instance allowance?
-   Recommendation: grants and gift codes. Needed figures: grant size and global
-   monthly cap (suggested 300 credits per account per month, cap 300 USD per
-   month).
+   Recommendation: grants and gift codes. Decided (Marco, 12 Dec 2026): no new
+   grant or gift-code system; self-hosters redeem an existing gift card on their
+   openmates.org account and the API key uses those credits.
 3. **Cloud transport:** delegate the whole turn to the cloud (cheaper, cloud
    quality), or add a single-call inference scope so local pipelines stay in
    control? Recommendation: whole turn first.

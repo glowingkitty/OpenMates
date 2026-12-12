@@ -98,6 +98,7 @@ const STATIC_SETTINGS_ROUTES = new Set([
   "server/stats",
   "server/gift-cards",
   "server/tests",
+  "server/openmates-key",
   "logs",
 ]);
 

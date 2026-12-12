@@ -316,7 +316,7 @@
     },
     "browser_component_contract": {
       "specs": [
-        "components/selfhost-openmates-key-balance-proposal.spec.ts",
+        "components/settings-openmates-key-view.spec.ts",
         "components/chat-recommendations-components.spec.ts",
         "components/context-entry-assistant-memory.spec.ts",
         "components/message-input-url-conversion.spec.ts",

@@ -19087,6 +19087,71 @@
           "text": "Genel sunucu kullanımını ve büyüme metriklerini görüntüle"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "OpenMates API anahtarı"
+        },
+        "subtitle": {
+          "text": "Bu sunucunun kullandığı anahtarın kalan kredileri ve durumu"
+        },
+        "credits_left": {
+          "text": "Bu anahtarda kalan krediler"
+        },
+        "status": {
+          "text": "Durum"
+        },
+        "key": {
+          "text": "Anahtar"
+        },
+        "checked": {
+          "text": "Kontrol edildi"
+        },
+        "status_ok": {
+          "text": "Bağlı"
+        },
+        "status_not_configured": {
+          "text": "Kurulmadı"
+        },
+        "status_device_not_approved": {
+          "text": "Onay bekleniyor"
+        },
+        "status_invalid_key": {
+          "text": "Anahtar reddedildi"
+        },
+        "status_unavailable": {
+          "text": "Buluta ulaşılamıyor"
+        },
+        "low_balance": {
+          "text": "Krediler azalıyor. Bittiğinde, kendi sağlayıcı anahtarın olmayan yapay zeka yanıtları, openmates.org'da kredi ekleyene kadar durur."
+        },
+        "approve_device": {
+          "text": "Bu sunucuyu openmates.org > Ayarlar > Geliştiriciler > Cihazlar bölümünde onayla, sonra tekrar kontrol et."
+        },
+        "key_rejected": {
+          "text": "OpenMates API anahtarı reddedildi (iptal edilmiş, süresi dolmuş veya geçersiz). {command} ile değiştir."
+        },
+        "not_configured": {
+          "text": "OpenMates API anahtarı ayarlanmadı. openmates.org > Ayarlar > Geliştiriciler > API anahtarları bölümünde bir tane oluştur ve {command} ile ekle. Kendi sağlayıcı anahtarların ve yerel modeller onsuz da çalışmaya devam eder."
+        },
+        "unavailable": {
+          "text": "OpenMates bulutuna ulaşılamadı. Anahtar gerektiren yapay zeka istekleri, bulut yeniden erişilebilir olana kadar başarısız olur."
+        },
+        "privacy": {
+          "text": "Kendi sağlayıcı anahtarı olmayan yapay zeka istekleri, kararlar ve uygulama becerileri OpenMates bulutuna gider ve bu anahtarın sahibine ücretlendirilir. Sohbetler, dosyalar, anılar, hesaplar ve anahtarlar bu sunucuda kalır; her istek OpenMates tarafından işlenir ve saklanmaz."
+        },
+        "buy_credits": {
+          "text": "openmates.org'da kredi satın al"
+        },
+        "create_key": {
+          "text": "openmates.org'da anahtar oluştur"
+        },
+        "loading": {
+          "text": "OpenMates API anahtarı kontrol ediliyor…"
+        },
+        "load_error": {
+          "text": "Anahtar durumu yüklenemedi."
+        }
+      },
       "gift_cards": {
         "text": "Hediye Kartları",
         "title": {

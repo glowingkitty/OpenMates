@@ -98,14 +98,26 @@ class Owner:
         if done.returncode:
             # Keep the error lines, not the stack frames: the message names the refusal.
             lines = [line for line in redact(done.stderr).splitlines() if line.strip() and not line.strip().startswith("at ")]
+            # Node prints the source excerpt before the message: lead with the Error line.
+            lines.sort(key=lambda line: not line.lstrip().startswith("Error"))
             raise RuntimeError(f"owner node step {action!r} failed: {' | '.join(lines)[:600]}")
         return json.loads(done.stdout.strip().splitlines()[-1])
 
     def approve(self, access: str, wait_s: int = 300) -> bool:
         end = time.time() + wait_s
+        relogged = False
         while time.time() < end:
-            if self.node("approve", access).get("found"):
-                return True
+            try:
+                if self.node("approve", access).get("found"):
+                    return True
+            except RuntimeError as exc:
+                # Approving a device needs a strong login from the last 5 minutes
+                # (STRONG_PROOF_SECONDS); the self-host start can take longer, so log in again once.
+                if "HTTP 401" not in str(exc) or self.relogin is None or relogged:
+                    raise
+                self.relogin()
+                relogged = True
+                continue
             time.sleep(5)
         return False
 
@@ -263,11 +275,15 @@ def _run_box(box, res, owner: Owner, out_dir: Path, before: int, chat_script: st
     math = redact(box.run(f"cat {CK}/chat-math.txt", 30)[1])
     # An answer counts only when the turn finished: the skill embed alone is not an answer.
     math_answer = math.split("```")[-1]
-    res.check("391" in math_answer and CHAT_ERROR not in math,
+    # Each answer is printed once: the streamed text is never repeated after the turn ends.
+    res.check("391" in math_answer and CHAT_ERROR not in math and math.count("391") == math_answer.count("391"),
               "6a. chat '17 times 23' answers 391 via the cloud key", math_answer.strip()[-200:])
     search = redact(box.run(f"cat {CK}/chat-search.txt", 30)[1])
     search_answer = search.split("```")[-1]
-    res.check(ok_chats and '"skill_id": "search"' in search and "Berlin" in search_answer
+    # The embed reference may be spaced or compact JSON.
+    search_lines = [line for line in search.splitlines() if len(line) > 40 and "```" not in line and '"type"' not in line]
+    res.check(ok_chats and re.search(r'"skill_id":\s*"search"', search) is not None and "Berlin" in search_answer
+              and all(search.count(line) == 1 for line in search_lines)
               and CHAT_ERROR not in search,
               "6b. web-search chat runs the search skill and answers about Berlin", search_answer.strip()[-200:])
     _, logs = box.run("for c in $(docker ps --format '{{.Names}}' | grep -E '^(api|.*worker)'); do docker logs $c 2>&1 | "

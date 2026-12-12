@@ -92,6 +92,10 @@ assertions:
     type: privacy
     must: Admins of a self-hosted instance can read its key state, credits left and a key hint through an admin-only first-party route (`GET /v1/admin/openmates-key`, session auth, 20 requests per minute); non-admins get 403, and the answer never contains the key, only `sk-api-…` plus the bearer's last four characters.
     depends_on: [examples.key-status]
+  - id: self-host-cloud-key.settings.balance-page
+    type: behavior
+    must: On a self-hosted server, admins find "OpenMates API key" under Settings > Server (absent on the official cloud). It shows the credits left as a balance when the key works, a status row (Connected, Not set up, Waiting for approval, Key rejected, Cloud not reachable), the key hint and when it was checked, exactly one fix per state (low-balance warning below 500 credits, approve the device, replace the key with `openmates server ai key openmates`, create a key, cloud unreachable), the privacy note, and one button that opens openmates.org to buy credits (working key) or create a key (none set). Approved by Marco on 12 Dec 2026 (/dev/preview/compare/selfhost-openmates-key-balance).
+    depends_on: [examples.key-status]
   - id: self-host-cloud-key.privacy.wording
     type: privacy
     must: Docs, CLI and settings say that chats, files, memories, accounts and keys stay on the instance while individual model, decision and skill requests are processed by the OpenMates cloud and not stored; they never call this setup fully private.
@@ -112,10 +116,10 @@ applies_to:
       npm: {required: false}
       pip: {required: false}
   gui:
-    required: false
-    role: Self-host admin settings may show the cloud balance and device state after UI approval.
+    required: true
+    role: Self-host admin settings page "OpenMates API key" with the credits left, key state and the one fix per state (web; approved 12 Dec 2026).
     implementations:
-      web: {required: false}
+      web: {required: true}
       apple: {required: false}
     exceptions: []
 

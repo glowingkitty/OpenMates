@@ -19087,6 +19087,71 @@
           "text": "Xem mức sử dụng máy chủ toàn cục và chỉ số tăng trưởng"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "Khóa API OpenMates"
+        },
+        "subtitle": {
+          "text": "Số tín dụng còn lại và trạng thái của khóa mà máy chủ này dùng"
+        },
+        "credits_left": {
+          "text": "Tín dụng còn lại trên khóa này"
+        },
+        "status": {
+          "text": "Trạng thái"
+        },
+        "key": {
+          "text": "Khóa"
+        },
+        "checked": {
+          "text": "Đã kiểm tra"
+        },
+        "status_ok": {
+          "text": "Đã kết nối"
+        },
+        "status_not_configured": {
+          "text": "Chưa thiết lập"
+        },
+        "status_device_not_approved": {
+          "text": "Đang chờ phê duyệt"
+        },
+        "status_invalid_key": {
+          "text": "Khóa bị từ chối"
+        },
+        "status_unavailable": {
+          "text": "Không thể truy cập đám mây"
+        },
+        "low_balance": {
+          "text": "Tín dụng sắp hết. Khi hết, các câu trả lời AI không dùng khóa nhà cung cấp riêng sẽ dừng cho đến khi bạn nạp thêm tín dụng trên openmates.org."
+        },
+        "approve_device": {
+          "text": "Hãy phê duyệt máy chủ này tại openmates.org > Cài đặt > Nhà phát triển > Thiết bị, rồi kiểm tra lại."
+        },
+        "key_rejected": {
+          "text": "Khóa API OpenMates bị từ chối (đã thu hồi, hết hạn hoặc không hợp lệ). Hãy thay thế bằng {command}."
+        },
+        "not_configured": {
+          "text": "Chưa thiết lập khóa API OpenMates. Hãy tạo một khóa tại openmates.org > Cài đặt > Nhà phát triển > Khóa API và thêm bằng {command}. Khóa nhà cung cấp riêng và mô hình cục bộ của bạn vẫn hoạt động mà không cần nó."
+        },
+        "unavailable": {
+          "text": "Không thể truy cập đám mây OpenMates. Các yêu cầu AI cần khóa sẽ thất bại cho đến khi truy cập lại được."
+        },
+        "privacy": {
+          "text": "Các yêu cầu AI, quyết định và kỹ năng ứng dụng không dùng khóa nhà cung cấp riêng sẽ được gửi đến đám mây OpenMates và tính phí cho chủ sở hữu khóa này. Cuộc trò chuyện, tệp, ký ức, tài khoản và khóa vẫn nằm trên máy chủ này; mỗi yêu cầu được OpenMates xử lý và không được lưu trữ."
+        },
+        "buy_credits": {
+          "text": "Mua tín dụng trên openmates.org"
+        },
+        "create_key": {
+          "text": "Tạo khóa trên openmates.org"
+        },
+        "loading": {
+          "text": "Đang kiểm tra khóa API OpenMates…"
+        },
+        "load_error": {
+          "text": "Không thể tải trạng thái khóa."
+        }
+      },
       "gift_cards": {
         "text": "Thẻ Quà Tặng",
         "title": {

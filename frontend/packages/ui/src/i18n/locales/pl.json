@@ -19087,6 +19087,71 @@
           "text": "Zobacz globalne użycie serwera i metryki wzrostu"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "Klucz API OpenMates"
+        },
+        "subtitle": {
+          "text": "Pozostałe kredyty i status klucza używanego przez ten serwer"
+        },
+        "credits_left": {
+          "text": "Pozostałe kredyty na tym kluczu"
+        },
+        "status": {
+          "text": "Status"
+        },
+        "key": {
+          "text": "Klucz"
+        },
+        "checked": {
+          "text": "Sprawdzono"
+        },
+        "status_ok": {
+          "text": "Połączono"
+        },
+        "status_not_configured": {
+          "text": "Nie skonfigurowano"
+        },
+        "status_device_not_approved": {
+          "text": "Oczekuje na zatwierdzenie"
+        },
+        "status_invalid_key": {
+          "text": "Klucz odrzucony"
+        },
+        "status_unavailable": {
+          "text": "Chmura niedostępna"
+        },
+        "low_balance": {
+          "text": "Kredyty się kończą. Gdy się skończą, odpowiedzi AI bez własnego klucza dostawcy przestaną działać, dopóki nie dodasz kredytów na openmates.org."
+        },
+        "approve_device": {
+          "text": "Zatwierdź ten serwer w openmates.org > Ustawienia > Deweloperzy > Urządzenia, a potem sprawdź ponownie."
+        },
+        "key_rejected": {
+          "text": "Klucz API OpenMates został odrzucony (unieważniony, wygasły lub nieprawidłowy). Zastąp go za pomocą {command}."
+        },
+        "not_configured": {
+          "text": "Nie ustawiono klucza API OpenMates. Utwórz go w openmates.org > Ustawienia > Deweloperzy > Klucze API i dodaj za pomocą {command}. Twoje własne klucze dostawców i modele lokalne działają także bez niego."
+        },
+        "unavailable": {
+          "text": "Nie można połączyć się z chmurą OpenMates. Zapytania AI wymagające klucza będą kończyć się błędem, dopóki chmura nie będzie ponownie dostępna."
+        },
+        "privacy": {
+          "text": "Zapytania AI, decyzje i umiejętności aplikacji bez własnego klucza dostawcy trafiają do chmury OpenMates, a kosztami obciążany jest właściciel tego klucza. Czaty, pliki, wspomnienia, konta i klucze pozostają na tym serwerze; każde zapytanie jest przetwarzane przez OpenMates i nie jest przechowywane."
+        },
+        "buy_credits": {
+          "text": "Kup kredyty na openmates.org"
+        },
+        "create_key": {
+          "text": "Utwórz klucz na openmates.org"
+        },
+        "loading": {
+          "text": "Sprawdzanie klucza API OpenMates…"
+        },
+        "load_error": {
+          "text": "Nie udało się wczytać statusu klucza."
+        }
+      },
       "gift_cards": {
         "text": "Karty Podarunkowe",
         "title": {

@@ -19087,6 +19087,71 @@
           "text": "查看全局服务器使用情况和增长指标"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "OpenMates API 密钥"
+        },
+        "subtitle": {
+          "text": "此服务器所用密钥的剩余额度和状态"
+        },
+        "credits_left": {
+          "text": "此密钥的剩余额度"
+        },
+        "status": {
+          "text": "状态"
+        },
+        "key": {
+          "text": "密钥"
+        },
+        "checked": {
+          "text": "检查时间"
+        },
+        "status_ok": {
+          "text": "已连接"
+        },
+        "status_not_configured": {
+          "text": "未设置"
+        },
+        "status_device_not_approved": {
+          "text": "等待批准"
+        },
+        "status_invalid_key": {
+          "text": "密钥被拒绝"
+        },
+        "status_unavailable": {
+          "text": "无法连接云端"
+        },
+        "low_balance": {
+          "text": "额度快用完了。用完后，没有自己服务商密钥的 AI 回答将停止，直到你在 openmates.org 充值。"
+        },
+        "approve_device": {
+          "text": "请在 openmates.org > 设置 > 开发者 > 设备 中批准此服务器，然后再次检查。"
+        },
+        "key_rejected": {
+          "text": "OpenMates API 密钥被拒绝（已撤销、已过期或无效）。请使用 {command} 替换它。"
+        },
+        "not_configured": {
+          "text": "尚未设置 OpenMates API 密钥。请在 openmates.org > 设置 > 开发者 > API 密钥 中创建，并用 {command} 添加。没有它，你自己的服务商密钥和本地模型仍可正常使用。"
+        },
+        "unavailable": {
+          "text": "无法连接 OpenMates 云端。在恢复连接之前，需要该密钥的 AI 请求会失败。"
+        },
+        "privacy": {
+          "text": "没有自己服务商密钥的 AI 请求、决策和应用技能会发送到 OpenMates 云端，并向此密钥的所有者计费。聊天、文件、记忆、账户和密钥都保留在此服务器上；每个请求由 OpenMates 处理，不会被存储。"
+        },
+        "buy_credits": {
+          "text": "在 openmates.org 购买额度"
+        },
+        "create_key": {
+          "text": "在 openmates.org 创建密钥"
+        },
+        "loading": {
+          "text": "正在检查 OpenMates API 密钥…"
+        },
+        "load_error": {
+          "text": "无法加载密钥状态。"
+        }
+      },
       "gift_cards": {
         "text": "礼品卡",
         "title": {

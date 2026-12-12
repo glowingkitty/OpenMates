@@ -27,6 +27,7 @@ import json
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -76,9 +77,15 @@ def worker_mode(box: Box) -> str:
 
 
 def source_tarball() -> Path:
+    """The CLI sources as they are in this worktree, uncommitted edits included (not `git archive HEAD`)."""
     path = Path(tempfile.mkdtemp()) / "native-src.tar.gz"
-    subprocess.run(["git", "archive", "--format=tar.gz", "-o", str(path), "HEAD", "Cargo.toml", "Cargo.lock",
-                    "packages", "frontend/packages/openmates-tui-native"], cwd=ROOT, check=True)
+    listed = subprocess.run(["git", "ls-files", "-z", "--", "Cargo.toml", "Cargo.lock", "packages",
+                             "frontend/packages/openmates-tui-native"], cwd=ROOT, check=True,
+                            capture_output=True).stdout.decode().split("\0")
+    with tarfile.open(path, "w:gz") as archive:
+        for name in filter(None, listed):
+            if (ROOT / name).is_file():  # a tracked file deleted in the worktree is left out
+                archive.add(ROOT / name, arcname=name, recursive=False)
     return path
 
 

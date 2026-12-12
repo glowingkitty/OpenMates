@@ -67,7 +67,7 @@ When asking for help, bring the output of `openmates server check --path ~/openm
 
 **"Approve this server in openmates.org > Settings > Developers > Devices".** The key works, but this server is a new device for it. Approve it there; the next message works.
 
-**"Not enough OpenMates credits".** The account balance or the key's budget is used up. Buy credits or redeem a gift code on openmates.org, or raise the key's budget.
+**"Not enough OpenMates credits".** The account balance or the key's budget is used up. Buy credits or redeem a gift card on your openmates.org account, or raise the key's budget.
 
 **I changed a key but nothing changed.** Run `openmates server start --path ~/openmates` after editing keys; it recreates the containers that read them.
 

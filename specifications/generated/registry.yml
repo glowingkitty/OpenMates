@@ -116,10 +116,11 @@ specifications:
     version: 1
     status: approved
     path: architecture/self-host-cloud-key
-    fingerprint: 04942814832d7b016fd9a40ce834c7855ce3ac8c05ffb5731401bb711ce19183
+    fingerprint: c6557b58f90bacf6fb439e71aa90e0398e752924f38c905bd5442712bcb29ade
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   architecture.server-management:
     version: 2
     status: approved
@@ -2599,6 +2600,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.routing.single-call:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2607,6 +2609,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.routing.tool-turn-signatures:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2615,6 +2618,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.routing.official-cloud-unchanged:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2623,6 +2627,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.decisions.decide-endpoint:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2631,6 +2636,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.skills.remote-safe:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2639,6 +2645,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.billing.prepaid-ceiling:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2647,6 +2654,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.abuse.per-key-limits:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2655,6 +2663,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.auth.device-and-revocation:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2663,14 +2672,25 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   self-host-cloud-key.status.admin-visible:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
     type: privacy
-    fingerprint: 9a523bfba5a9ae8e6c68422b4453d2170916e185b64043148a23352a0e54d213
+    fingerprint: a6479ec2c722c5f6a2968900d639dc7f024942d8b3c3184d36c7606ed7a61556
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
+  self-host-cloud-key.settings.balance-page:
+    specification: architecture.self-host-cloud-key@1
+    specification_id: architecture.self-host-cloud-key
+    type: behavior
+    fingerprint: 858afb3b88a861d30a9c0c7f9a1844463b2939602b399c09f1c7731420cb2800
+    required_applies_to:
+    - rest_api
+    - cli
+    - gui.web
   self-host-cloud-key.privacy.wording:
     specification: architecture.self-host-cloud-key@1
     specification_id: architecture.self-host-cloud-key
@@ -2679,6 +2699,7 @@ assertions:
     required_applies_to:
     - rest_api
     - cli
+    - gui.web
   server-management.cli.host-control-plane:
     specification: architecture.server-management@2
     specification_id: architecture.server-management

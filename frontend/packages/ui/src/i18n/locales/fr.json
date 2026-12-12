@@ -19114,6 +19114,71 @@
           "text": "Voir l'utilisation globale du serveur et les métriques de croissance"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "Clé API OpenMates"
+        },
+        "subtitle": {
+          "text": "Crédits restants et statut de la clé utilisée par ce serveur"
+        },
+        "credits_left": {
+          "text": "Crédits restants sur cette clé"
+        },
+        "status": {
+          "text": "Statut"
+        },
+        "key": {
+          "text": "Clé"
+        },
+        "checked": {
+          "text": "Vérifié"
+        },
+        "status_ok": {
+          "text": "Connecté"
+        },
+        "status_not_configured": {
+          "text": "Non configuré"
+        },
+        "status_device_not_approved": {
+          "text": "En attente d'approbation"
+        },
+        "status_invalid_key": {
+          "text": "Clé refusée"
+        },
+        "status_unavailable": {
+          "text": "Cloud injoignable"
+        },
+        "low_balance": {
+          "text": "Les crédits s'épuisent. Une fois à zéro, les réponses de l'IA sans clé de fournisseur personnelle s'arrêtent jusqu'à ce que tu ajoutes des crédits sur openmates.org."
+        },
+        "approve_device": {
+          "text": "Approuve ce serveur dans openmates.org > Paramètres > Développeurs > Appareils, puis vérifie à nouveau."
+        },
+        "key_rejected": {
+          "text": "La clé API OpenMates a été refusée (révoquée, expirée ou invalide). Remplace-la avec {command}."
+        },
+        "not_configured": {
+          "text": "Aucune clé API OpenMates n'est configurée. Crée-en une dans openmates.org > Paramètres > Développeurs > Clés API et ajoute-la avec {command}. Tes propres clés de fournisseur et les modèles locaux fonctionnent sans elle."
+        },
+        "unavailable": {
+          "text": "Le cloud OpenMates est injoignable. Les requêtes d'IA qui nécessitent la clé échouent tant qu'il n'est pas de nouveau accessible."
+        },
+        "privacy": {
+          "text": "Les requêtes d'IA, décisions et compétences d'apps sans clé de fournisseur personnelle passent par le cloud OpenMates et sont facturées au propriétaire de cette clé. Les chats, fichiers, souvenirs, comptes et clés restent sur ce serveur ; chaque requête est traitée par OpenMates et n'est pas stockée."
+        },
+        "buy_credits": {
+          "text": "Acheter des crédits sur openmates.org"
+        },
+        "create_key": {
+          "text": "Créer une clé sur openmates.org"
+        },
+        "loading": {
+          "text": "Vérification de la clé API OpenMates…"
+        },
+        "load_error": {
+          "text": "Impossible de charger le statut de la clé."
+        }
+      },
       "gift_cards": {
         "text": "Cartes Cadeaux",
         "title": {

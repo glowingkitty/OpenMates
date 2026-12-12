@@ -4,9 +4,9 @@
 mod ephemeral_tests;
 mod files;
 mod questions;
-pub(crate) use files::send_with_files;
 use super::{CliError, CliOutput, Invocation, terminal_text};
 use crate::{client::Client, error::Error, model::StreamUpdate};
+pub(crate) use files::send_with_files;
 use openmates_sdk::client::{SendConsentPolicy, SendOptions, SendOutcome, SendStatus};
 use std::io::{self, Write};
 use tokio::sync::mpsc;
@@ -28,6 +28,65 @@ pub(super) fn incognito_history(invocation: &Invocation) -> Result<CliOutput, Cl
     }
 }
 
+/// Byte offsets and characters of the answer prose. Whitespace, fenced
+/// ```json embed-reference blocks and Markdown link syntax are skipped: the
+/// persisted final chunk re-serialises embed references (compact JSON, fewer
+/// fields) and may drop link targets, while the prose stays the same.
+fn prose_chars(text: &str) -> Vec<(usize, char)> {
+    let mut prose = Vec::new();
+    let mut rest = 0;
+    while rest < text.len() {
+        let (fence, after) = match text[rest..].find("```json") {
+            Some(start) => {
+                let open = rest + start;
+                let body = open + "```json".len();
+                let close = text[body..]
+                    .find("```")
+                    .map_or(text.len(), |end| body + end + 3);
+                (open, close)
+            }
+            None => (text.len(), text.len()),
+        };
+        let segment = &text[rest..fence];
+        let mut chars = segment.char_indices().peekable();
+        while let Some((index, c)) = chars.next() {
+            // A Markdown link may lose its target in the persisted answer:
+            // compare only the link text, never `[`, `]` or `(url)`.
+            if c == ']' && chars.peek().is_some_and(|(_, next)| *next == '(') {
+                for (_, skipped) in chars.by_ref() {
+                    if skipped == ')' {
+                        break;
+                    }
+                }
+                continue;
+            }
+            if c == '[' || c == ']' || c.is_whitespace() {
+                continue;
+            }
+            prose.push((rest + index, c));
+        }
+        rest = after;
+    }
+    prose
+}
+
+/// The part of `current` after the answer already printed as `previous`, when
+/// both have the same prose up to that point (see [`prose_chars`]); `None` for a
+/// real rewrite that must be printed again.
+fn whitespace_insensitive_tail<'a>(previous: &str, current: &'a str) -> Option<&'a str> {
+    let wanted = prose_chars(previous);
+    let have = prose_chars(current);
+    if wanted.is_empty() || have.len() < wanted.len() {
+        return None;
+    }
+    if wanted.iter().zip(&have).any(|((_, a), (_, b))| a != b) {
+        return None;
+    }
+    let (index, last) = have[wanted.len() - 1];
+    let end = index + last.len_utf8();
+    Some(&current[end..])
+}
+
 #[derive(Default)]
 struct Presentation {
     previous: Zeroizing<String>,
@@ -42,11 +101,21 @@ struct Presentation {
 }
 impl Presentation {
     fn content(&mut self, current: &str, writer: &mut impl Write) {
+        // The final answer can repeat the streamed text with only whitespace
+        // changed (an embed reference re-serialised as compact JSON); that is
+        // still the same answer, so only its new tail is printed.
+        let reformatted = (!current.starts_with(self.previous.as_str()))
+            .then(|| whitespace_insensitive_tail(self.previous.as_str(), current))
+            .flatten();
         let delta = current
             .strip_prefix(self.previous.as_str())
+            .or(reformatted)
             .unwrap_or(current);
         if !delta.is_empty() && !self.io_failed {
-            let prefix = if self.written && !current.starts_with(self.previous.as_str()) {
+            let prefix = if self.written
+                && reformatted.is_none()
+                && !current.starts_with(self.previous.as_str())
+            {
                 "\n"
             } else {
                 ""
@@ -58,6 +127,19 @@ impl Presentation {
         }
         self.previous.clear();
         self.previous.push_str(current);
+    }
+    /// Reconciles the final persisted answer with what was already streamed.
+    /// The persisted text can differ from the stream (embed references are
+    /// rewritten into blocks); a diverged final text must never be printed a
+    /// second time, so it is only written when it extends the streamed text or
+    /// nothing was streamed.
+    fn settle(&mut self, final_text: &str, writer: &mut impl Write) {
+        if !self.written
+            || final_text.starts_with(self.previous.as_str())
+            || whitespace_insensitive_tail(self.previous.as_str(), final_text).is_some()
+        {
+            self.content(final_text, writer);
+        }
     }
     fn event(
         &mut self,
@@ -81,7 +163,7 @@ impl Presentation {
             StreamUpdate::Completed { content, .. }
                 if !json && self.expects_reply && !content.is_empty() =>
             {
-                self.content(&content, stdout)
+                self.settle(&content, stdout)
             }
             StreamUpdate::Consent { request_id, items } => {
                 let subchats = !items.is_empty()
@@ -168,7 +250,7 @@ impl Presentation {
             return CliOutput::json(&outcome_json(outcome)?);
         }
         if outcome.message_id.is_some() && !outcome.assistant.is_empty() {
-            self.content(&outcome.assistant, stdout);
+            self.settle(&outcome.assistant, stdout);
         }
         if self.io_failed {
             return Err(Error::Io.into());
@@ -714,6 +796,69 @@ mod tests {
         serde_json::from_value(json!({"status":status,"chatId":"chat","messageId":"assistant","userMessageId":"human","assistant":assistant,"category":"science","modelName":"observed automatic model","mateName":"Scarlett","followUpSuggestions":["Next 界"],"suggestedFollowupMessage":null,"taskProposals":[{"title":"Review only"}],"taskUpdateProposals":[],"taskEvents":[{"event_id":"event","task_id":"task","event_type":"blocked"}],"pendingTaskUpdateJobs":[{"job_id":"pending","revision":2}],"subChatEvents":[{"type":"sub_chat_progress","payload":{"status":"running"}}],"appSettingsMemoryRequests":[{"requestId":"request","requestedKeys":["app-category"],"approvedKeys":[],"entryCount":0}],"tokenUsage":{"promptTokens":4,"completionTokens":2},"promptBudget":{"systemPromptTokens":1}})).unwrap()
     }
     // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity
+    #[test]
+    fn persisted_answer_rewritten_around_an_embed_is_not_printed_twice() {
+        let mut state = Presentation::default();
+        let mut out = Vec::new();
+        state.content("The answer is 391.", &mut out);
+        state.content("The answer is 391.\n\nMore detail.", &mut out);
+        let persisted =
+            "The answer is 391.\n```json\n{\"type\":\"app_skill_use\"}\n```\n\nMore detail.";
+        state.settle(persisted, &mut out);
+        let finished = outcome("completed", persisted);
+        assert!(state.finish_outcome(&finished, false, &mut out).is_ok());
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text.matches("The answer is 391.").count(), 1);
+        assert_eq!(text.matches("More detail.").count(), 1);
+    }
+    // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity
+    #[test]
+    fn final_answer_with_only_reformatted_embed_json_is_not_printed_twice() {
+        let mut state = Presentation::default();
+        let mut out = Vec::new();
+        let streamed = "```json\n{\"type\": \"app_skill_use\", \"app_id\": \"math\"}\n```\n\n17 × 23 = **391**.";
+        state.content(streamed, &mut out);
+        let compact =
+            "```json\n{\"type\":\"app_skill_use\",\"app_id\":\"math\"}\n```\n\n17 × 23 = **391**.";
+        state.content(compact, &mut out);
+        state.settle(compact, &mut out);
+        let finished = outcome("completed", compact);
+        assert!(state.finish_outcome(&finished, false, &mut out).is_ok());
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text.matches("**391**").count(), 1, "{text}");
+        assert_eq!(whitespace_insensitive_tail("a b", "ab c"), Some(" c"));
+        assert_eq!(whitespace_insensitive_tail("a b", "ax"), None);
+    }
+    // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity
+    #[test]
+    fn final_answer_whose_embed_reference_lost_fields_is_not_printed_twice() {
+        let mut state = Presentation::default();
+        let mut out = Vec::new();
+        let streamed = "```json\n{\"type\": \"app_skill_use\", \"skill_id\": \"search\",\n\"query\": \"Berlin population\", \"provider\": \"Brave\"}\n```\n\nBerlin had **3,917,196 residents**.";
+        state.content(streamed, &mut out);
+        let persisted = "```json\n{\"type\":\"app_skill_use\",\"skill_id\":\"search\"}\n```\n\nBerlin had **3,917,196 residents**. Source below.";
+        state.content(persisted, &mut out);
+        let finished = outcome("completed", persisted);
+        assert!(state.finish_outcome(&finished, false, &mut out).is_ok());
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text.matches("3,917,196").count(), 1, "{text}");
+        assert_eq!(text.matches("Source below.").count(), 1, "{text}");
+    }
+    // contract-test: supporting surface=cli assertions=cli.surface.semantic-parity
+    #[test]
+    fn final_answer_without_a_link_target_is_not_printed_twice_but_a_withdrawal_is_shown() {
+        let mut state = Presentation::default();
+        let mut out = Vec::new();
+        state.content(
+            "Ask the [statistics office](https://example.org/stats) (German).",
+            &mut out,
+        );
+        state.content("Ask the statistics office (German).", &mut out);
+        state.content("This answer was withdrawn.", &mut out);
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text.matches("statistics office").count(), 1, "{text}");
+        assert!(text.ends_with("\nThis answer was withdrawn."), "{text}");
+    }
     #[test]
     fn parsed_saved_new_and_send_accept_scope_without_losing_timeout_or_admitting_unported_options()
     {

@@ -19087,6 +19087,71 @@
           "text": "Bekijk wereldwijd servergebruik en groeistatistieken"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "OpenMates API-sleutel"
+        },
+        "subtitle": {
+          "text": "Resterende credits en status van de sleutel die deze server gebruikt"
+        },
+        "credits_left": {
+          "text": "Resterende credits op deze sleutel"
+        },
+        "status": {
+          "text": "Status"
+        },
+        "key": {
+          "text": "Sleutel"
+        },
+        "checked": {
+          "text": "Gecontroleerd"
+        },
+        "status_ok": {
+          "text": "Verbonden"
+        },
+        "status_not_configured": {
+          "text": "Niet ingesteld"
+        },
+        "status_device_not_approved": {
+          "text": "Wacht op goedkeuring"
+        },
+        "status_invalid_key": {
+          "text": "Sleutel geweigerd"
+        },
+        "status_unavailable": {
+          "text": "Cloud niet bereikbaar"
+        },
+        "low_balance": {
+          "text": "De credits raken op. Als ze op zijn, stoppen AI-antwoorden zonder eigen provider-sleutel totdat je credits toevoegt op openmates.org."
+        },
+        "approve_device": {
+          "text": "Keur deze server goed in openmates.org > Instellingen > Ontwikkelaars > Apparaten en controleer dan opnieuw."
+        },
+        "key_rejected": {
+          "text": "De OpenMates API-sleutel is geweigerd (ingetrokken, verlopen of ongeldig). Vervang hem met {command}."
+        },
+        "not_configured": {
+          "text": "Er is geen OpenMates API-sleutel ingesteld. Maak er een aan in openmates.org > Instellingen > Ontwikkelaars > API-sleutels en voeg hem toe met {command}. Je eigen provider-sleutels en lokale modellen blijven ook zonder werken."
+        },
+        "unavailable": {
+          "text": "De OpenMates-cloud is niet bereikbaar. AI-verzoeken die de sleutel nodig hebben mislukken totdat hij weer bereikbaar is."
+        },
+        "privacy": {
+          "text": "AI-verzoeken, beslissingen en app-vaardigheden zonder eigen provider-sleutel gaan naar de OpenMates-cloud en worden in rekening gebracht bij de eigenaar van deze sleutel. Chats, bestanden, herinneringen, accounts en sleutels blijven op deze server; elk verzoek wordt door OpenMates verwerkt en niet opgeslagen."
+        },
+        "buy_credits": {
+          "text": "Credits kopen op openmates.org"
+        },
+        "create_key": {
+          "text": "Sleutel maken op openmates.org"
+        },
+        "loading": {
+          "text": "OpenMates API-sleutel controleren…"
+        },
+        "load_error": {
+          "text": "De sleutelstatus kon niet worden geladen."
+        }
+      },
       "gift_cards": {
         "text": "Cadeaukaarten",
         "title": {

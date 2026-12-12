@@ -24751,6 +24751,71 @@
           "text": "View global server usage and growth metrics"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "OpenMates API key"
+        },
+        "subtitle": {
+          "text": "Credits left and status of the key this server uses"
+        },
+        "credits_left": {
+          "text": "Credits left on this key"
+        },
+        "status": {
+          "text": "Status"
+        },
+        "key": {
+          "text": "Key"
+        },
+        "checked": {
+          "text": "Checked"
+        },
+        "status_ok": {
+          "text": "Connected"
+        },
+        "status_not_configured": {
+          "text": "Not set up"
+        },
+        "status_device_not_approved": {
+          "text": "Waiting for approval"
+        },
+        "status_invalid_key": {
+          "text": "Key rejected"
+        },
+        "status_unavailable": {
+          "text": "Cloud not reachable"
+        },
+        "low_balance": {
+          "text": "Credits are running low. When they run out, AI answers without their own provider key stop until you add credits on openmates.org."
+        },
+        "approve_device": {
+          "text": "Approve this server in openmates.org > Settings > Developers > Devices, then check again."
+        },
+        "key_rejected": {
+          "text": "The OpenMates API key was rejected (revoked, expired or invalid). Replace it with {command}."
+        },
+        "not_configured": {
+          "text": "No OpenMates API key is set. Create one in openmates.org > Settings > Developers > API keys and add it with {command}. Your own provider keys and local models keep working without it."
+        },
+        "unavailable": {
+          "text": "The OpenMates cloud could not be reached. AI requests that need the key fail until it is reachable again."
+        },
+        "privacy": {
+          "text": "AI requests, decisions and app skills without their own provider key go to the OpenMates cloud and are charged to this key's owner. Chats, files, memories, accounts and keys stay on this server; each request is processed by OpenMates and not stored."
+        },
+        "buy_credits": {
+          "text": "Buy credits on openmates.org"
+        },
+        "create_key": {
+          "text": "Create a key on openmates.org"
+        },
+        "loading": {
+          "text": "Checking the OpenMates API key…"
+        },
+        "load_error": {
+          "text": "The key status could not be loaded."
+        }
+      },
       "gift_cards": {
         "text": "Gift Cards",
         "title": {

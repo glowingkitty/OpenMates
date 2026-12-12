@@ -19087,6 +19087,71 @@
           "text": "サーバー全体の使用状況と成長指標を表示"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "OpenMates APIキー"
+        },
+        "subtitle": {
+          "text": "このサーバーが使うキーの残りクレジットとステータス"
+        },
+        "credits_left": {
+          "text": "このキーの残りクレジット"
+        },
+        "status": {
+          "text": "ステータス"
+        },
+        "key": {
+          "text": "キー"
+        },
+        "checked": {
+          "text": "確認日時"
+        },
+        "status_ok": {
+          "text": "接続済み"
+        },
+        "status_not_configured": {
+          "text": "未設定"
+        },
+        "status_device_not_approved": {
+          "text": "承認待ち"
+        },
+        "status_invalid_key": {
+          "text": "キーが拒否されました"
+        },
+        "status_unavailable": {
+          "text": "クラウドに接続できません"
+        },
+        "low_balance": {
+          "text": "クレジットが残りわずかです。なくなると、独自のプロバイダーキーを使わないAIの回答は、openmates.org でクレジットを追加するまで停止します。"
+        },
+        "approve_device": {
+          "text": "openmates.org > 設定 > 開発者 > デバイス でこのサーバーを承認してから、もう一度確認してください。"
+        },
+        "key_rejected": {
+          "text": "OpenMates APIキーが拒否されました（失効、期限切れ、または無効）。{command} で置き換えてください。"
+        },
+        "not_configured": {
+          "text": "OpenMates APIキーが設定されていません。openmates.org > 設定 > 開発者 > APIキー で作成し、{command} で追加してください。独自のプロバイダーキーとローカルモデルは、これがなくても動作します。"
+        },
+        "unavailable": {
+          "text": "OpenMates クラウドに接続できませんでした。キーが必要なAIリクエストは、再び接続できるまで失敗します。"
+        },
+        "privacy": {
+          "text": "独自のプロバイダーキーを使わないAIリクエスト、判断、アプリスキルは OpenMates クラウドに送信され、このキーの所有者に課金されます。チャット、ファイル、メモリー、アカウント、キーはこのサーバーに残ります。各リクエストは OpenMates で処理され、保存されません。"
+        },
+        "buy_credits": {
+          "text": "openmates.org でクレジットを購入"
+        },
+        "create_key": {
+          "text": "openmates.org でキーを作成"
+        },
+        "loading": {
+          "text": "OpenMates APIキーを確認中…"
+        },
+        "load_error": {
+          "text": "キーのステータスを読み込めませんでした。"
+        }
+      },
       "gift_cards": {
         "text": "ギフトカード",
         "title": {

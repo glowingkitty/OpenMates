@@ -12,9 +12,9 @@ summary:
       live: 4
       partial: 21
       failing: 54
-      not_run: 16
+      not_run: 17
       implemented: 19
-      not_planned: 20
+      not_planned: 19
     apple:
       tested: 12
       partial: 38
@@ -24382,20 +24382,22 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 11
+  assertions: 12
   surfaces:
     web:
-      status: not_planned
-      source: intent
+      status: not_run
+      source: tests
       intent: not_planned
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
-        missing: 0
-        counted: 0
+        not_run: 1
+        missing: 11
+        counted: 12
+      conflict: marked not_planned, but tests on web exist
       key_tests: []
-      e2e_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/components/settings-openmates-key-view.spec.ts
       key_unit_tests: []
       unit_test_files: 0
     apple:
@@ -24424,8 +24426,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 11
-        counted: 11
+        missing: 12
+        counted: 12
       key_tests: []
       evidence: openmates server ai key openmates; openmates server ai status
       e2e_tests: []
@@ -24453,8 +24455,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 8
-        counted: 11
+        missing: 9
+        counted: 12
       key_tests: []
       evidence: POST /v1/inference/chat/completions; GET /v1/api-key/status
       e2e_tests: []

@@ -116,15 +116,13 @@ cloud `ai.ask` pipeline, and calling it per step would nest pipelines.
   `ai:decide` and the remote-safe skills; monthly budget 3,000 credits (~3 USD,
   ~80-100 messages).
 
-### Free usage (proposed numbers, not built yet)
+### Free credits
 
-Free usage is only ever credits on an openmates.org account, never anonymous or
-IP based (a venue shares one IP).
-
-- **Gift codes** (exist today): workshop code of 1,500 credits per attendee
-  (~40 messages); 100 attendees = at most 150 USD.
-- **Starter grant** (needs a grant mechanism): 300 credits per verified account
-  per month, global cap 300,000 credits (300 USD) per month, central off switch.
+There is no separate grant or gift-code system for self-hosters (Marco, 12 Dec
+2026). A self-hoster redeems an existing OpenMates gift card on their
+openmates.org account (admins generate them with a credit value), and the
+instance's API key spends those credits like bought ones. Never anonymous or IP
+based.
 
 ## Privacy
 

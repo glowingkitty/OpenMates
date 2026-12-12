@@ -19087,6 +19087,71 @@
           "text": "Visa global serveranvändning och tillväxtmått"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "API-nyckel för OpenMates"
+        },
+        "subtitle": {
+          "text": "Återstående krediter och status för nyckeln som den här servern använder"
+        },
+        "credits_left": {
+          "text": "Återstående krediter på den här nyckeln"
+        },
+        "status": {
+          "text": "Status"
+        },
+        "key": {
+          "text": "Nyckel"
+        },
+        "checked": {
+          "text": "Kontrollerad"
+        },
+        "status_ok": {
+          "text": "Ansluten"
+        },
+        "status_not_configured": {
+          "text": "Inte konfigurerad"
+        },
+        "status_device_not_approved": {
+          "text": "Väntar på godkännande"
+        },
+        "status_invalid_key": {
+          "text": "Nyckeln avvisades"
+        },
+        "status_unavailable": {
+          "text": "Molnet kan inte nås"
+        },
+        "low_balance": {
+          "text": "Krediterna håller på att ta slut. När de är slut slutar AI-svar utan egen leverantörsnyckel fungera tills du lägger till krediter på openmates.org."
+        },
+        "approve_device": {
+          "text": "Godkänn den här servern i openmates.org > Inställningar > Utvecklare > Enheter och kontrollera sedan igen."
+        },
+        "key_rejected": {
+          "text": "API-nyckeln för OpenMates avvisades (återkallad, utgången eller ogiltig). Byt ut den med {command}."
+        },
+        "not_configured": {
+          "text": "Ingen API-nyckel för OpenMates är konfigurerad. Skapa en i openmates.org > Inställningar > Utvecklare > API-nycklar och lägg till den med {command}. Dina egna leverantörsnycklar och lokala modeller fungerar även utan den."
+        },
+        "unavailable": {
+          "text": "OpenMates-molnet kunde inte nås. AI-förfrågningar som behöver nyckeln misslyckas tills det går att nå det igen."
+        },
+        "privacy": {
+          "text": "AI-förfrågningar, beslut och appfärdigheter utan egen leverantörsnyckel skickas till OpenMates-molnet och debiteras ägaren av den här nyckeln. Chattar, filer, minnen, konton och nycklar stannar på den här servern; varje förfrågan behandlas av OpenMates och lagras inte."
+        },
+        "buy_credits": {
+          "text": "Köp krediter på openmates.org"
+        },
+        "create_key": {
+          "text": "Skapa en nyckel på openmates.org"
+        },
+        "loading": {
+          "text": "Kontrollerar API-nyckeln för OpenMates…"
+        },
+        "load_error": {
+          "text": "Nyckelstatusen kunde inte läsas in."
+        }
+      },
       "gift_cards": {
         "text": "Presentkort",
         "title": {

@@ -19087,6 +19087,71 @@
           "text": "Zobrazit globální využití serveru a metriky růstu"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "Klíč API OpenMates"
+        },
+        "subtitle": {
+          "text": "Zbývající kredity a stav klíče, který tento server používá"
+        },
+        "credits_left": {
+          "text": "Zbývající kredity na tomto klíči"
+        },
+        "status": {
+          "text": "Stav"
+        },
+        "key": {
+          "text": "Klíč"
+        },
+        "checked": {
+          "text": "Zkontrolováno"
+        },
+        "status_ok": {
+          "text": "Připojeno"
+        },
+        "status_not_configured": {
+          "text": "Nenastaveno"
+        },
+        "status_device_not_approved": {
+          "text": "Čeká na schválení"
+        },
+        "status_invalid_key": {
+          "text": "Klíč odmítnut"
+        },
+        "status_unavailable": {
+          "text": "Cloud není dostupný"
+        },
+        "low_balance": {
+          "text": "Kredity docházejí. Až dojdou, odpovědi AI bez vlastního klíče poskytovatele přestanou fungovat, dokud nepřidáš kredity na openmates.org."
+        },
+        "approve_device": {
+          "text": "Schval tento server v openmates.org > Nastavení > Vývojáři > Zařízení a pak zkontroluj znovu."
+        },
+        "key_rejected": {
+          "text": "Klíč API OpenMates byl odmítnut (zrušen, vypršel nebo je neplatný). Nahraď ho pomocí {command}."
+        },
+        "not_configured": {
+          "text": "Není nastaven žádný klíč API OpenMates. Vytvoř ho v openmates.org > Nastavení > Vývojáři > Klíče API a přidej ho pomocí {command}. Tvé vlastní klíče poskytovatelů a lokální modely fungují i bez něj."
+        },
+        "unavailable": {
+          "text": "Cloud OpenMates není dostupný. Požadavky AI, které potřebují klíč, selžou, dokud nebude opět dostupný."
+        },
+        "privacy": {
+          "text": "Požadavky AI, rozhodnutí a dovednosti aplikací bez vlastního klíče poskytovatele jdou do cloudu OpenMates a účtují se majiteli tohoto klíče. Chaty, soubory, vzpomínky, účty a klíče zůstávají na tomto serveru; každý požadavek zpracuje OpenMates a neukládá se."
+        },
+        "buy_credits": {
+          "text": "Koupit kredity na openmates.org"
+        },
+        "create_key": {
+          "text": "Vytvořit klíč na openmates.org"
+        },
+        "loading": {
+          "text": "Kontrola klíče API OpenMates…"
+        },
+        "load_error": {
+          "text": "Stav klíče se nepodařilo načíst."
+        }
+      },
       "gift_cards": {
         "text": "Dárkové karty",
         "title": {

@@ -19114,6 +19114,71 @@
           "text": "Visualizza utilizzo globale del server e metriche di crescita"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "Chiave API di OpenMates"
+        },
+        "subtitle": {
+          "text": "Crediti rimasti e stato della chiave usata da questo server"
+        },
+        "credits_left": {
+          "text": "Crediti rimasti su questa chiave"
+        },
+        "status": {
+          "text": "Stato"
+        },
+        "key": {
+          "text": "Chiave"
+        },
+        "checked": {
+          "text": "Controllato"
+        },
+        "status_ok": {
+          "text": "Connesso"
+        },
+        "status_not_configured": {
+          "text": "Non configurato"
+        },
+        "status_device_not_approved": {
+          "text": "In attesa di approvazione"
+        },
+        "status_invalid_key": {
+          "text": "Chiave rifiutata"
+        },
+        "status_unavailable": {
+          "text": "Cloud non raggiungibile"
+        },
+        "low_balance": {
+          "text": "I crediti stanno per finire. Quando si esauriscono, le risposte dell'IA senza una chiave provider propria si interrompono finché non aggiungi crediti su openmates.org."
+        },
+        "approve_device": {
+          "text": "Approva questo server in openmates.org > Impostazioni > Sviluppatori > Dispositivi, poi controlla di nuovo."
+        },
+        "key_rejected": {
+          "text": "La chiave API di OpenMates è stata rifiutata (revocata, scaduta o non valida). Sostituiscila con {command}."
+        },
+        "not_configured": {
+          "text": "Nessuna chiave API di OpenMates configurata. Creane una in openmates.org > Impostazioni > Sviluppatori > Chiavi API e aggiungila con {command}. Le tue chiavi provider e i modelli locali continuano a funzionare anche senza."
+        },
+        "unavailable": {
+          "text": "Impossibile raggiungere il cloud di OpenMates. Le richieste IA che richiedono la chiave falliscono finché non torna raggiungibile."
+        },
+        "privacy": {
+          "text": "Le richieste IA, le decisioni e le competenze delle app senza una chiave provider propria vanno al cloud di OpenMates e vengono addebitate al proprietario di questa chiave. Chat, file, memorie, account e chiavi restano su questo server; ogni richiesta viene elaborata da OpenMates e non viene memorizzata."
+        },
+        "buy_credits": {
+          "text": "Acquista crediti su openmates.org"
+        },
+        "create_key": {
+          "text": "Crea una chiave su openmates.org"
+        },
+        "loading": {
+          "text": "Controllo della chiave API di OpenMates…"
+        },
+        "load_error": {
+          "text": "Impossibile caricare lo stato della chiave."
+        }
+      },
       "gift_cards": {
         "text": "Buoni Regalo",
         "title": {

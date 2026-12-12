@@ -127,6 +127,7 @@ import SettingsGiftCardGenerator from "./server/SettingsGiftCardGenerator.svelte
 import SettingsFreeTestingCreditsBudget from "./server/SettingsFreeTestingCreditsBudget.svelte";
 import SettingsAnonymousFreeUsageBudget from "./server/SettingsAnonymousFreeUsageBudget.svelte";
 import SettingsTests from "./server/SettingsTests.svelte";
+import SettingsOpenMatesKey from "./server/SettingsOpenMatesKey.svelte";
 import SettingsLogs from "./SettingsLogs.svelte";
 import SettingsSafetyReviews from "./server/SettingsSafetyReviews.svelte";
 
@@ -266,6 +267,7 @@ export const baseSettingsViews: Record<string, Component<any>> = {
   "server/free-testing-credits": SettingsFreeTestingCreditsBudget,
   "server/anonymous-free-usage": SettingsAnonymousFreeUsageBudget,
   "server/tests": SettingsTests,
+  "server/openmates-key": SettingsOpenMatesKey,
   "server/safety-reviews": SettingsSafetyReviews,
   // Admin logs viewer
   logs: SettingsLogs,

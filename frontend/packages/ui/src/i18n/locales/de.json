@@ -23763,6 +23763,71 @@
           "text": "Globale Servernutzung und Wachstumsmetriken ansehen"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "OpenMates-API-Schlüssel"
+        },
+        "subtitle": {
+          "text": "Verbleibende Credits und Status des Schlüssels dieses Servers"
+        },
+        "credits_left": {
+          "text": "Verbleibende Credits auf diesem Schlüssel"
+        },
+        "status": {
+          "text": "Status"
+        },
+        "key": {
+          "text": "Schlüssel"
+        },
+        "checked": {
+          "text": "Geprüft"
+        },
+        "status_ok": {
+          "text": "Verbunden"
+        },
+        "status_not_configured": {
+          "text": "Nicht eingerichtet"
+        },
+        "status_device_not_approved": {
+          "text": "Wartet auf Freigabe"
+        },
+        "status_invalid_key": {
+          "text": "Schlüssel abgelehnt"
+        },
+        "status_unavailable": {
+          "text": "Cloud nicht erreichbar"
+        },
+        "low_balance": {
+          "text": "Die Credits werden knapp. Sind sie aufgebraucht, funktionieren KI-Antworten ohne eigenen Anbieter-Schlüssel erst wieder, wenn du auf openmates.org Credits hinzufügst."
+        },
+        "approve_device": {
+          "text": "Gib diesen Server unter openmates.org > Einstellungen > Entwickler > Geräte frei und prüfe dann erneut."
+        },
+        "key_rejected": {
+          "text": "Der OpenMates-API-Schlüssel wurde abgelehnt (widerrufen, abgelaufen oder ungültig). Ersetze ihn mit {command}."
+        },
+        "not_configured": {
+          "text": "Es ist kein OpenMates-API-Schlüssel eingerichtet. Erstelle einen unter openmates.org > Einstellungen > Entwickler > API-Schlüssel und füge ihn mit {command} hinzu. Eigene Anbieter-Schlüssel und lokale Modelle funktionieren auch ohne ihn."
+        },
+        "unavailable": {
+          "text": "Die OpenMates-Cloud ist nicht erreichbar. KI-Anfragen, die den Schlüssel brauchen, schlagen fehl, bis sie wieder erreichbar ist."
+        },
+        "privacy": {
+          "text": "KI-Anfragen, Entscheidungen und App-Skills ohne eigenen Anbieter-Schlüssel gehen an die OpenMates-Cloud und werden dem Inhaber dieses Schlüssels berechnet. Chats, Dateien, Erinnerungen, Konten und Schlüssel bleiben auf diesem Server; jede Anfrage wird von OpenMates verarbeitet und nicht gespeichert."
+        },
+        "buy_credits": {
+          "text": "Credits auf openmates.org kaufen"
+        },
+        "create_key": {
+          "text": "Schlüssel auf openmates.org erstellen"
+        },
+        "loading": {
+          "text": "OpenMates-API-Schlüssel wird geprüft…"
+        },
+        "load_error": {
+          "text": "Der Schlüsselstatus konnte nicht geladen werden."
+        }
+      },
       "gift_cards": {
         "text": "Geschenkkarten",
         "title": {

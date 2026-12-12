@@ -114,7 +114,7 @@ What stays on your server and what does not:
 
 Setup:
 
-1. Sign up at openmates.org and buy credits or redeem a gift code.
+1. Sign up at openmates.org and buy credits or redeem a gift card on your account.
 2. Settings > Developers > API keys: create a key with the scopes `ai:inference`, `ai:decide` and the app skills you want (for example `web:search`), and set a monthly budget, for example 3,000 credits.
 3. Save it on the server and approve the server when asked:
 

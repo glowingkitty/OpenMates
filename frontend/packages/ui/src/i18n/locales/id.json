@@ -19087,6 +19087,71 @@
           "text": "Lihat penggunaan server global dan metrik pertumbuhan"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "Kunci API OpenMates"
+        },
+        "subtitle": {
+          "text": "Sisa kredit dan status kunci yang dipakai server ini"
+        },
+        "credits_left": {
+          "text": "Sisa kredit pada kunci ini"
+        },
+        "status": {
+          "text": "Status"
+        },
+        "key": {
+          "text": "Kunci"
+        },
+        "checked": {
+          "text": "Diperiksa"
+        },
+        "status_ok": {
+          "text": "Terhubung"
+        },
+        "status_not_configured": {
+          "text": "Belum diatur"
+        },
+        "status_device_not_approved": {
+          "text": "Menunggu persetujuan"
+        },
+        "status_invalid_key": {
+          "text": "Kunci ditolak"
+        },
+        "status_unavailable": {
+          "text": "Cloud tidak dapat dijangkau"
+        },
+        "low_balance": {
+          "text": "Kredit hampir habis. Jika habis, jawaban AI tanpa kunci penyedia sendiri akan berhenti sampai kamu menambah kredit di openmates.org."
+        },
+        "approve_device": {
+          "text": "Setujui server ini di openmates.org > Pengaturan > Pengembang > Perangkat, lalu periksa lagi."
+        },
+        "key_rejected": {
+          "text": "Kunci API OpenMates ditolak (dicabut, kedaluwarsa, atau tidak valid). Ganti dengan {command}."
+        },
+        "not_configured": {
+          "text": "Kunci API OpenMates belum diatur. Buat di openmates.org > Pengaturan > Pengembang > Kunci API lalu tambahkan dengan {command}. Kunci penyedia milikmu dan model lokal tetap berfungsi tanpa kunci ini."
+        },
+        "unavailable": {
+          "text": "Cloud OpenMates tidak dapat dijangkau. Permintaan AI yang memerlukan kunci akan gagal sampai cloud dapat dijangkau lagi."
+        },
+        "privacy": {
+          "text": "Permintaan AI, keputusan, dan skill aplikasi tanpa kunci penyedia sendiri dikirim ke cloud OpenMates dan ditagihkan ke pemilik kunci ini. Chat, file, memori, akun, dan kunci tetap berada di server ini; setiap permintaan diproses oleh OpenMates dan tidak disimpan."
+        },
+        "buy_credits": {
+          "text": "Beli kredit di openmates.org"
+        },
+        "create_key": {
+          "text": "Buat kunci di openmates.org"
+        },
+        "loading": {
+          "text": "Memeriksa kunci API OpenMates…"
+        },
+        "load_error": {
+          "text": "Status kunci tidak dapat dimuat."
+        }
+      },
       "gift_cards": {
         "text": "Kartu Hadiah",
         "title": {

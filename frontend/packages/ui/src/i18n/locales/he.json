@@ -19087,6 +19087,71 @@
           "text": "הצג שימוש גלובלי בשרת ומדדי צמיחה"
         }
       },
+      "openmates_key": {
+        "title": {
+          "text": "מפתח API של OpenMates"
+        },
+        "subtitle": {
+          "text": "הקרדיטים שנותרו והסטטוס של המפתח שהשרת הזה משתמש בו"
+        },
+        "credits_left": {
+          "text": "הקרדיטים שנותרו במפתח הזה"
+        },
+        "status": {
+          "text": "סטטוס"
+        },
+        "key": {
+          "text": "מפתח"
+        },
+        "checked": {
+          "text": "נבדק"
+        },
+        "status_ok": {
+          "text": "מחובר"
+        },
+        "status_not_configured": {
+          "text": "לא הוגדר"
+        },
+        "status_device_not_approved": {
+          "text": "ממתין לאישור"
+        },
+        "status_invalid_key": {
+          "text": "המפתח נדחה"
+        },
+        "status_unavailable": {
+          "text": "לא ניתן להגיע לענן"
+        },
+        "low_balance": {
+          "text": "הקרדיטים אוזלים. כשייגמרו, תשובות AI ללא מפתח ספק משלך יפסיקו לעבוד עד שתוסיף קרדיטים ב-openmates.org."
+        },
+        "approve_device": {
+          "text": "אשר את השרת הזה ב-openmates.org > הגדרות > מפתחים > מכשירים, ואז בדוק שוב."
+        },
+        "key_rejected": {
+          "text": "מפתח ה-API של OpenMates נדחה (בוטל, פג תוקף או לא תקין). החלף אותו באמצעות {command}."
+        },
+        "not_configured": {
+          "text": "לא הוגדר מפתח API של OpenMates. צור אחד ב-openmates.org > הגדרות > מפתחים > מפתחות API והוסף אותו באמצעות {command}. מפתחות הספק שלך והמודלים המקומיים ממשיכים לעבוד גם בלעדיו."
+        },
+        "unavailable": {
+          "text": "לא ניתן להגיע לענן של OpenMates. בקשות AI שזקוקות למפתח ייכשלו עד שהוא יהיה זמין שוב."
+        },
+        "privacy": {
+          "text": "בקשות AI, החלטות ויכולות אפליקציה ללא מפתח ספק משלך נשלחות לענן של OpenMates ומחויבות לבעלים של המפתח הזה. צ'אטים, קבצים, זיכרונות, חשבונות ומפתחות נשארים בשרת הזה; כל בקשה מעובדת על ידי OpenMates ואינה נשמרת."
+        },
+        "buy_credits": {
+          "text": "קנה קרדיטים ב-openmates.org"
+        },
+        "create_key": {
+          "text": "צור מפתח ב-openmates.org"
+        },
+        "loading": {
+          "text": "בודק את מפתח ה-API של OpenMates…"
+        },
+        "load_error": {
+          "text": "לא ניתן היה לטעון את סטטוס המפתח."
+        }
+      },
       "gift_cards": {
         "text": "כרטיסי מתנה",
         "title": {
