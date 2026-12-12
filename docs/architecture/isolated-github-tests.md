@@ -150,6 +150,8 @@ disposable account. A template miss is visible in the runner state and image
 receipt. The hosted schema publisher and the E2B warm timer prepare the next
 template after relevant inputs change. Provider keys enter only when the
 protected job starts, through the existing Vault provisioning path.
+Explicit E2B jobs wait for E2B capacity and the GitHub request budget. They
+can dispatch while a hosted-runner capacity scan is unavailable.
 
 `status` reads local state only. `result` fetches and validates artifacts once, then returns the cached receipt and GitHub artifact link. Phone and laptop proofs use separate `--proof-video-profile web-phone` / `web-laptop` requests. Review and delivery requirements remain in force; an artifact link alone does not certify a video review.
 
@@ -207,9 +209,9 @@ accounts and containers. Only immutable build output is shared.
 Preparation failure blocks dependent tests without crediting coverage. Missing
 or incompatible consumer artifacts report an explicit cold fallback. Component
 tests bypass preparation, application builds, CLI and backend startup entirely.
-Queued superseded generations of the same owner's exact test selection are
-retired; running jobs and other owners are untouched. Producers may finish even
-if a consumer is superseded, avoiding races with another attaching consumer.
+The explicit supersession option retires older, matching, undispatched
+generations for one owner. Running jobs and other owners keep their place.
+Producers can finish and serve another consumer.
 
 Status distinguishes preparation wait, admission queue, GitHub queue and the
 active runner step. Result receipts retain actual step durations and total

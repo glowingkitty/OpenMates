@@ -43,8 +43,10 @@ DAILY_MAX_ACTIVE = 6  # Hosted slots the daily batch may hold at once (daytime).
 # the noon digest; at 6 slots the 03:00 batch ran into the next working day.
 DAILY_NIGHT_MAX_ACTIVE = 14
 DAILY_NIGHT_HOURS_UTC = range(3, 7)  # 03:00-06:59 UTC
-OCCUPANCY_CACHE_SECONDS = 120
-MAX_OCCUPANCY_REQUESTS = 80
+OCCUPANCY_CACHE_SECONDS = 180
+# The scan needs one request per repository plus additional pages for active
+# jobs. Sixty active repositories can exceed 80 during ordinary parallel CI.
+MAX_OCCUPANCY_REQUESTS = 128
 ACTIVE_RUN_LOOKBACK_DAYS = 70
 LIGHTWEIGHT_MODES = frozenset({"component", "pytest", "vitest", "codex", "rust-check"})
 APPLE_MODES = frozenset({"apple-core", "apple-build", "apple-unit", "apple-ui"})  # macos-26 runners, never lightweight
@@ -1806,8 +1808,8 @@ class Queue:
                     db.commit()
                     if any(job["mode"] in {"component", "e2e", "visual-smoke"} for job in pending):
                         if host_load_guard.gate("dispatching CI browsers"):
-                            pending = [job for job in pending
-                                       if job["mode"] not in {"component", "e2e", "visual-smoke"}]
+                            pending = [job for job in pending if job.get("force_e2b")
+                                       or job["mode"] not in {"component", "e2e", "visual-smoke"}]
                     active_jobs = [job for job in current if job["id"] in reservations]
                     local = {"hosted": 0, "selfhosted": 0, "e2b": 0}
                     for job in active_jobs:
@@ -1817,7 +1819,16 @@ class Queue:
                         for job in active_jobs
                         if job["mode"] in APPLE_MODES and runner_class(job) == "hosted"
                     )
-                    # One owner-wide snapshot per two minutes avoids per-caller polling.
+                    owners = {}
+                    for job in active_jobs:
+                        owners[job["owner"]] = owners.get(job["owner"], 0) + reservations[job["id"]]
+                    priority = self.metadata(db, "prerequisite_request", "")
+                    last_owner = self.metadata(db, "last_admitted_owner", "")
+                    forced = [job for job in pending if job.get("force_e2b")]
+                    if forced:
+                        self.overflow_to_e2b(db, github, forced, now, owners, priority, last_owner)
+                        pending = [job for job in pending if not job.get("force_e2b")]
+                    # The shared snapshot avoids polling once per caller.
                     # A failed or stale discovery never grants new slots.
                     snapshot = json.loads(self.metadata(db, "account_occupancy", "{}"))
                     if pending and (
@@ -1843,26 +1854,18 @@ class Queue:
                     # The next admission always refreshes absent/stale occupancy.
                     external = {kind: snapshot.get(kind, 0) for kind in local}
                     macos += int(snapshot.get("macos", 0) or 0)
-                    owners = {}
-                    for job in active_jobs:
-                        owners[job["owner"]] = (
-                            owners.get(job["owner"], 0) + reservations[job["id"]]
-                        )
                     daily_hosted = sum(
                         reservations[job["id"]]
                         for job in active_jobs
                         if job["owner"] == DAILY_OWNER
                         and runner_class(job) == "hosted"
                     )
-                    priority = self.metadata(db, "prerequisite_request", "")
-                    last_owner = self.metadata(db, "last_admitted_owner", "")
                     # One writer owns capacity and owner fairness across all callers.
                     while pending:
                         eligible = [
                             job
                             for job in pending
-                            if not job.get("force_e2b")
-                            and local[runner_class(job)] + external[runner_class(job)]
+                            if local[runner_class(job)] + external[runner_class(job)]
                             < (
                                 self.max_selfhosted
                                 if runner_class(job) == "selfhosted"
@@ -2361,8 +2364,12 @@ def wait_for_jobs(
 
 def loop_brake_evidence(queue, root, owner, mode, targets):
     """Fetch the few missing receipts needed to distinguish repeats from new failures."""
-    from ci_results import fetch
-    import ci_triage_gate
+    try:
+        from scripts import ci_triage_gate
+        from scripts.ci_results import fetch
+    except ModuleNotFoundError:
+        import ci_triage_gate
+        from ci_results import fetch
 
     candidates = ci_triage_gate.evidence_candidates(queue.path, owner, mode, targets)
     for key in sorted(candidates):
@@ -2756,8 +2763,10 @@ def main():
             print_receipt(receipts[0], as_json=args.json)
         else:
             print_set_summary(args.ids, states, receipts, as_json=args.json)
-        import ci_triage_gate
-
+        try:
+            from scripts import ci_triage_gate
+        except ModuleNotFoundError:
+            import ci_triage_gate
         brakes, capped = {}, {}
         for row in rows:
             if row["state"] == "failure":

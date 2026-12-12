@@ -550,7 +550,9 @@ def require_routing_proof_table() -> None:
 def start_producer(profile: dict) -> None:
     """Wait for the database, then check the setup program's own exit code."""
     for service, command in (
-        ("cms-database and cms", ("up", "-d", "--no-build", "--wait", "--wait-timeout", "120", "cms")),
+        ("cms-database", ("up", "-d", "--no-build", "--wait", "--wait-timeout", "120", "cms-database")),
+        # Directus health includes the indexes that cms-setup creates.
+        ("cms", ("up", "-d", "--no-build", "--no-deps", "cms")),
         ("cms-setup", ("run", "--rm", "--no-deps", "--pull", "never", "-T", "cms-setup")),
     ):
         started = time.monotonic()
@@ -558,13 +560,18 @@ def start_producer(profile: dict) -> None:
             compose(*command)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             detail = b"\n".join(filter(None, (error.stdout, error.stderr))).decode(errors="replace")
+            try:
+                logs = compose("logs", "--no-color", "--tail", "25", "cms-database", "cms").stdout
+                detail += "\n" + logs.decode(errors="replace")
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as log_error:
+                detail += f"\nCould not retrieve container logs ({type(log_error).__name__})."
             for entry in profile["services"].values():
                 for key, value in entry.get("environment", {}).items():
                     if value and re.search(r"PASSWORD|TOKEN|SECRET|KEY", key):
                         detail = detail.replace(str(value), "[redacted]")
             reason = f"exit {error.returncode}" if isinstance(error, subprocess.CalledProcessError) else "timed out"
             print(f"Schema preparation {service} {reason} after {time.monotonic() - started:.1f}s", flush=True)
-            print(detail[-6000:] or "The container command emitted no output.", flush=True)
+            print(detail[-8000:] if detail.strip() else "The container command emitted no output.", flush=True)
             raise
         print(f"Schema preparation {service} completed in {time.monotonic() - started:.1f}s", flush=True)
 

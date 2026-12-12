@@ -1411,6 +1411,7 @@ def test_forced_e2b_runs_regardless_of_hosted_capacity(tmp_path, monkeypatch):
     q = Queue(tmp_path / "queue.db", max_active=5, lightweight_reserve=0)
     q.enqueue("dev", "a" * 40, ["z.spec.ts"], mode="e2e", force_e2b=True)
     remote = E2BRemote()
+    remote.account_occupancy = lambda _: pytest.fail("explicit E2B waited for hosted occupancy")
     q.tick(remote, 100)
     assert len(remote.sent) == 1 and json_label(remote.sent[0])
     with pytest.raises(ValueError):
