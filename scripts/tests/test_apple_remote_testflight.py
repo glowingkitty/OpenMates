@@ -56,6 +56,56 @@ def test_testflight_profiles_are_prepared_before_archive() -> None:
     assert 'archive_without_signing = False' in script
 
 
+def test_profile_backup_and_restore_can_cross_the_release_volume(tmp_path, monkeypatch) -> None:
+    import errno
+    import os
+    import pathlib
+    import plistlib
+    import shutil
+    import tempfile
+    from types import SimpleNamespace
+
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    home = tmp_path / "home"
+    release_tmp = tmp_path / "release-tmp"
+    release_tmp.mkdir()
+    profiles = home / "Library" / "MobileDevice" / "Provisioning Profiles"
+    profiles.mkdir(parents=True)
+    profile = profiles / "app.mobileprovision"
+    profile_bytes = plistlib.dumps({"Entitlements": {"application-identifier": "TEAM.org.openmates.app"}})
+    profile.write_bytes(profile_bytes)
+    monkeypatch.setattr(pathlib.Path, "home", lambda: home)
+    monkeypatch.setattr(tempfile, "tempdir", str(release_tmp))
+
+    def cross_device(*_args):
+        raise OSError(errno.EXDEV, "Cross-device link")
+
+    monkeypatch.setattr(os, "rename", cross_device)
+    monkeypatch.setattr(os, "replace", cross_device)
+    namespace = {
+        "pathlib": pathlib, "tempfile": tempfile, "plistlib": plistlib, "shutil": shutil,
+        "os": SimpleNamespace(walk=os.walk), "profile_extension": "mobileprovision",
+        "subprocess": SimpleNamespace(run=lambda command, **_: SimpleNamespace(
+            returncode=0, stdout=Path(command[-1]).read_bytes())),
+        "provisioning_profile_dirs": lambda: [profiles],
+        "decoded_profile": lambda path: plistlib.loads(path.read_bytes()),
+        "profile_bundle_identifier": lambda _: "org.openmates.app",
+        "BUNDLE_IDS": ("org.openmates.app",),
+    }
+    for function in ("clean_openmates_provisioning_profiles", "restore_latest_openmates_profile_backup"):
+        start = script.index(f"def {function}():")
+        exec(script[start:script.index("\ndef ", start + 1)], namespace)
+
+    namespace["clean_openmates_provisioning_profiles"]()
+    assert not profile.exists()
+    backup, = release_tmp.glob("openmates-profiles-backup-*/*.mobileprovision")
+    assert backup.read_bytes() == profile_bytes
+
+    namespace["restore_latest_openmates_profile_backup"]()
+    assert profile.read_bytes() == profile_bytes
+    assert not backup.exists()
+
+
 def test_ios_archive_entitlements_are_checked_before_upload() -> None:
     apple_remote = load_apple_remote()
     script = apple_remote.TESTFLIGHT_IOS_SCRIPT

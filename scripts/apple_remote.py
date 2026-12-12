@@ -1800,7 +1800,8 @@ def clean_openmates_provisioning_profiles():
                 continue
             target = backup_dir / profile.name
             try:
-                profile.replace(target)
+                # The release TMPDIR can be on a different volume from the Xcode profiles.
+                shutil.move(profile, target)
             except FileNotFoundError:
                 continue
             moved += 1
@@ -1928,7 +1929,7 @@ def restore_latest_openmates_profile_backup():
                 continue
             target = target_dir / profile_path.name
             if not target.exists():
-                profile_path.replace(target)
+                shutil.move(profile_path, target)
                 restored += 1
             restored_identifiers.add(identifier)
         if all(identifier in restored_identifiers for identifier in BUNDLE_IDS):
