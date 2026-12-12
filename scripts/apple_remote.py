@@ -2156,6 +2156,8 @@ if build_keychain_path and not archive_without_signing:
     archive_cmd.insert(-1, f"OTHER_CODE_SIGN_FLAGS=--keychain {build_keychain_path}")
 if requested_build_number:
     archive_cmd.insert(-1, f"CURRENT_PROJECT_VERSION={requested_build_number}")
+if target_platform == "macos":
+    archive_cmd.insert(-1, f"OPENMATES_ONNX_DERIVED_DATA={pathlib.Path(derived).resolve() / 'DerivedData'}")
 if target_platform == "watchos":
     watch_profile = profile_names.get("org.openmates.app.watch")
     if not watch_profile:
@@ -2396,6 +2398,8 @@ try:
         "ENABLE_USER_SCRIPT_SANDBOXING=NO",
         "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "archive",
     ]
+    if target_platform == "macos":
+        archive_cmd.insert(-1, f"OPENMATES_ONNX_DERIVED_DATA={pathlib.Path(derived).resolve() / 'DerivedData'}")
     result = subprocess.run(archive_cmd, capture_output=True, text=True, timeout=ARCHIVE_TIMEOUT_SECONDS)
     if result.returncode != 0:
         fail("archive_failed", result)

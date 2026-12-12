@@ -91,3 +91,19 @@ def test_processed_framework_rejects_source_symlink(tmp_path):
     with pytest.raises(ValueError, match="redirects"):
         normalizer.scoped_paths({"BUILT_PRODUCTS_DIR": str(tmp_path / "products"),
                                  "DERIVED_FILE_DIR": str(tmp_path / "derived")}, tmp_path)
+
+
+def test_release_volume_limits_output_to_one_derived_data_build(tmp_path):
+    repo = tmp_path / "checkout"
+    derived = tmp_path / "external volume" / "openmates-release-preflight-test" / "DerivedData"
+    products = derived / "Build" / "Intermediates.noindex" / "BuildProductsPath" / "Release"
+    state = derived / "Build" / "Intermediates.noindex" / "DerivedSources"
+    binary = products / "onnxruntime.framework/Versions/A/onnxruntime"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"static")
+    environment = {"OPENMATES_ONNX_DERIVED_DATA": str(derived), "BUILT_PRODUCTS_DIR": str(products),
+                   "DERIVED_FILE_DIR": str(state)}
+    assert normalizer.scoped_paths(environment, repo) == (binary, state / "onnx-macos-normalization")
+    for outside in (derived.parent / "other", derived / "SourcePackages" / "artifacts"):
+        with pytest.raises(ValueError):
+            normalizer.scoped_paths({**environment, "DERIVED_FILE_DIR": str(outside)}, repo)
