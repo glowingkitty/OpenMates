@@ -1895,7 +1895,9 @@ jobs:
           "$openssl_bin" cms -encrypt -binary -aes-256-gcm -outform DER \
             -in "$RUNNER_TEMP/apple-evidence.tar.gz" -out "$RUNNER_TEMP/apple-evidence.cms" \
             "$RUNNER_TEMP/apple-evidence-recipient.pem"
-          if test -s "$output/summary.json"; then
+          if [[ "$CI_APPLE_PROOF_PROFILE" == apple-isolated-voice:* ]] && test -s "$output/private-samples/voice-matrix.json"; then
+            python3 -c 'import json,sys; rows=json.load(open(sys.argv[1]))["samples"]; expected={(case,sample) for case in ("simple","search","coding","overview") for sample in range(1,4)}; assert len(rows)==len(expected) and {(row["case"],row["sample"]) for row in rows}==expected and all(row["exit"]==0 for row in rows), "Every signed-in Apple voice sample must play and pass"' "$output/private-samples/voice-matrix.json"
+          elif test -s "$output/summary.json"; then
             expected=2
             case "$CI_APPLE_PROOF_PROFILE" in apple-dev-voice:*|apple-dev-watch:*|apple-isolated-voice:*) expected=1 ;; esac
             python3 -c 'import json,sys; result=json.load(open(sys.argv[1])); expected=int(sys.argv[2]); assert result["totalTestCount"] == expected and result["passedTests"] == expected, "Every selected Apple test must pass without skips"' "$output/summary.json" "$expected"

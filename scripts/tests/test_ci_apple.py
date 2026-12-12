@@ -389,6 +389,47 @@ def test_isolated_voice_requires_one_played_buffer_below_the_ceiling(tmp_path, m
         assert ci_apple.verify_isolated_voice_playback(log) == expected
 
 
+@pytest.mark.parametrize("mode,exit_code", [("fast", 1), ("baseline", 0)])
+def test_isolated_voice_matrix_keeps_all_twelve_samples_and_their_private_scope(
+    monkeypatch, tmp_path, mode, exit_code,
+):
+    coding = [f"00000000-0000-4000-8000-{index:012d}" for index in range(1, 4)]
+    overview = [f"00000000-0000-4000-8000-{index:012d}" for index in range(4, 7)]
+    matrix = {"mode": mode, "saved_chats": {"coding": coding, "overview": overview}}
+    with pytest.raises(ValueError, match="distinct"):
+        ci_apple.validate_isolated_voice_matrix({"mode": mode, "saved_chats": {"coding": coding, "overview": coding}})
+    monkeypatch.setattr(ci_apple, "isolated_voice_pcm", lambda _, scenario: scenario + "-pcm")
+    seen = []
+
+    def run_sample(_root, command, folder, settings, *, capture_voice_diagnostics):
+        assert capture_voice_diagnostics
+        assert command[command.index("-resultBundlePath") + 1] == str(folder / "OpenMatesUITests.xcresult")
+        name = settings["OPENMATES_ISOLATED_VOICE_CASE"]
+        assert settings["OPENMATES_TEST_VOICE_PCM"] == name + "-pcm"
+        index = int(folder.name)
+        expected = matrix["saved_chats"].get(name, [None] * 3)[index - 1]
+        assert settings.get("OPENMATES_ISOLATED_VOICE_CHAT_ID") == expected
+        seen.append((name, index))
+        logs = folder / "private-samples"
+        logs.mkdir()
+        milliseconds = 2_001 if len(seen) == 1 else 1_477
+        (logs / "voice-call.log").write_text(
+            f"isolated_voice_first_non_silent_buffer_played_ms={milliseconds}\n"
+            "isolated_voice_last_buffer_played_ms=9562\n",
+        )
+        return 0
+
+    monkeypatch.setattr(ci_apple, "run_private_apple_test", run_sample)
+    assert ci_apple.run_isolated_voice_matrix(
+        tmp_path, ["xcodebuild", "test-without-building", "-resultBundlePath", "unused"],
+        tmp_path, {}, ci_apple.json.dumps(matrix),
+    ) == exit_code
+    result = ci_apple.json.loads((tmp_path / "private-samples/voice-matrix.json").read_text())
+    assert len(result["samples"]) == 12
+    assert result["samples"][0]["first_ms"] == 2_001
+    assert result["samples"][0]["last_ms"] == 9_562
+
+
 def test_isolated_voice_uses_only_synthetic_credentials_before_the_build(monkeypatch, tmp_path):
     specs = [ci_apple.ISOLATED_VOICE_SPEC]
     with pytest.raises(ValueError, match="requires private evidence"):

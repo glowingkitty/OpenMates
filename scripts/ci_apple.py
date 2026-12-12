@@ -726,12 +726,22 @@ def run_private_apple_test(
             collect_app_samples(samples)
 
 
-def isolated_voice_pcm(output: Path) -> str:
-    """Create one deterministic spoken greeting for the simulator input adapter."""
+ISOLATED_VOICE_CASES = {
+    "simple": "How are you today?",
+    "search": "Find the official website of Berlin Zoo.",
+    "coding": "Create menu dot H T M L with a blue Dinner heading.",
+    "overview": "Give me an overview of my chats.",
+}
+ISOLATED_VOICE_SAMPLES = 3
+
+
+def isolated_voice_pcm(output: Path, scenario: str = "simple") -> str:
+    """Create a short spoken fixture for the authenticated simulator microphone path."""
     fixture = output / "voice-stimulus.wav"
+    speed = ["-r", "255"] if scenario != "simple" else []
     subprocess.run(
-        ["say", "-v", "Samantha", "--file-format=WAVE", "--data-format=LEI16@16000",
-         "-o", str(fixture), "How are you today?"], check=True, timeout=30,
+        ["say", "-v", "Samantha", *speed, "--file-format=WAVE", "--data-format=LEI16@16000",
+         "-o", str(fixture), ISOLATED_VOICE_CASES[scenario]], check=True, timeout=30,
     )
     with wave.open(str(fixture), "rb") as wav:
         if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (16_000, 1, 2):
@@ -742,15 +752,35 @@ def isolated_voice_pcm(output: Path) -> str:
         if abs(int.from_bytes(frames[offset:offset + 2], "little", signed=True)) >= 120
     ]
     if not audible or audible[-1] - audible[0] > 79_998:
-        raise ValueError("Isolated voice fixture requires a short audible greeting")
+        raise ValueError("Isolated voice fixture requires short audible speech")
     return base64.b64encode(frames[audible[0]:audible[-1] + 2]).decode("ascii")
+
+
+def validate_isolated_voice_matrix(matrix: object) -> dict:
+    """Allow only the four fixed cases and six distinct authorized fixture chat IDs."""
+    if not isinstance(matrix, dict) or set(matrix) != {"mode", "saved_chats"} or matrix["mode"] not in ("fast", "baseline"):
+        raise ValueError("Invalid isolated voice matrix")
+    saved = matrix["saved_chats"]
+    if not isinstance(saved, dict) or set(saved) != {"coding", "overview"}:
+        raise ValueError("Invalid isolated voice Project fixtures")
+    all_ids = []
+    for chat_ids in saved.values():
+        if (not isinstance(chat_ids, list) or len(chat_ids) != ISOLATED_VOICE_SAMPLES
+                or any(not isinstance(chat_id, str) or not re.fullmatch(
+                    r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", chat_id,
+                ) for chat_id in chat_ids)):
+            raise ValueError("Invalid isolated voice Project chat IDs")
+        all_ids.extend(chat_ids)
+    if len(set(all_ids)) != len(all_ids):
+        raise ValueError("Isolated voice samples require distinct Project chats")
+    return matrix
 
 
 def parse_isolated_voice_ticket(raw: str, *, source: str, now: float) -> tuple[str, dict[str, str]]:
     """Admit a short-lived backend ticket for this exact synthetic iPhone run."""
     try:
         ticket = json.loads(raw)
-        if (not isinstance(ticket, dict) or set(ticket) != {
+        if (not isinstance(ticket, dict) or set(ticket) - {"matrix"} != {
                 "source", "selector", "expires_at", "host", "email", "password", "otp_key", "traffic_token",
         } or not re.fullmatch(r"[a-f0-9]{40}", source)
                 or ticket["source"] != source or ticket["selector"] != ISOLATED_VOICE_SPEC
@@ -768,6 +798,10 @@ def parse_isolated_voice_ticket(raw: str, *, source: str, now: float) -> tuple[s
             raise ValueError
         if not re.fullmatch(r"ci-[a-z0-9-]+@example\.com", credentials[DEV_CREDENTIAL_KEYS[0]]):
             raise ValueError
+        if "matrix" in ticket:
+            credentials["OPENMATES_ISOLATED_VOICE_MATRIX"] = json.dumps(
+                validate_isolated_voice_matrix(ticket["matrix"]), separators=(",", ":"),
+            )
         return host, credentials
     except (ValueError, KeyError):
         raise ValueError("Invalid isolated voice ticket for the exact source and selector") from None
@@ -779,6 +813,51 @@ def verify_isolated_voice_playback(log: Path) -> int:
     if len(marks) != 1 or not 0 < int(marks[0]) <= 2_000:
         raise ValueError("The isolated voice sample must play non-silent audio within 2,000 ms")
     return int(marks[0])
+
+
+def isolated_voice_matrix_timing(log: Path) -> tuple[int, int]:
+    """Collect both a real rendered onset and the completed stream for a sample."""
+    contents = log.read_text()
+    first = re.findall(r"isolated_voice_first_non_silent_buffer_played_ms=(-?\d+)\b", contents)
+    last = re.findall(r"isolated_voice_last_buffer_played_ms=(-?\d+)\b", contents)
+    if len(first) != 1 or len(last) != 1 or not 0 < int(first[0]) <= int(last[0]):
+        raise ValueError("Expected one complete rendered voice response")
+    return int(first[0]), int(last[0])
+
+
+def run_isolated_voice_matrix(
+    root: Path, command: list[str], output: Path, credentials: dict[str, str], raw_matrix: str,
+) -> int:
+    """Use one compiled candidate with a separate private XCTest result per sample."""
+    matrix = validate_isolated_voice_matrix(json.loads(raw_matrix))
+    results = []
+    private_output = output / "private-samples"
+    private_output.mkdir(parents=True, exist_ok=True)
+    (output / "private-xcode.log").write_text("See each isolated sample's private XCTest log and result bundle.\n")
+    for scenario in ISOLATED_VOICE_CASES:
+        fixture_output = private_output / scenario
+        fixture_output.mkdir()
+        pcm = isolated_voice_pcm(fixture_output, scenario)
+        for index in range(ISOLATED_VOICE_SAMPLES):
+            folder = fixture_output / str(index + 1)
+            folder.mkdir()
+            settings = {**credentials, "OPENMATES_TEST_VOICE_PCM": pcm,
+                        "OPENMATES_ISOLATED_VOICE_CASE": scenario}
+            if scenario in matrix["saved_chats"]:
+                settings["OPENMATES_ISOLATED_VOICE_CHAT_ID"] = matrix["saved_chats"][scenario][index]
+            sample_command = command.copy()
+            sample_command[sample_command.index("-resultBundlePath") + 1] = str(folder / "OpenMatesUITests.xcresult")
+            code = run_private_apple_test(root, sample_command, folder, settings, capture_voice_diagnostics=True)
+            first = last = None
+            try:
+                first, last = isolated_voice_matrix_timing(folder / "private-samples/voice-call.log")
+            except (OSError, ValueError):
+                code = code or 1
+            if matrix["mode"] == "fast" and first is not None and first > 2_000:
+                code = code or 1
+            results.append({"case": scenario, "sample": index + 1, "first_ms": first, "last_ms": last, "exit": code})
+    (private_output / "voice-matrix.json").write_text(json.dumps({"mode": matrix["mode"], "samples": results}))
+    return int(any(row["exit"] for row in results))
 
 
 def run_paired_watch_tests(root: Path, phone_command: list[str], watch_command: list[str],
@@ -991,10 +1070,9 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
     out = root / "test-results" / mode
     out.mkdir(parents=True, exist_ok=True)
     if isolated_voice:
-        credentials.update({
-            "OPENMATES_ISOLATED_VOICE_HOST": backend,
-            "OPENMATES_TEST_VOICE_PCM": isolated_voice_pcm(out),
-        })
+        credentials["OPENMATES_ISOLATED_VOICE_HOST"] = backend
+        if "OPENMATES_ISOLATED_VOICE_MATRIX" not in credentials:
+            credentials["OPENMATES_TEST_VOICE_PCM"] = isolated_voice_pcm(out)
     for spec in skipped_specs:
         print(f"::notice title=skipped::{spec}: {NO_CI_BACKEND_SKIP}", flush=True)
         results.append({
@@ -1155,9 +1233,14 @@ def execute(
         if private and command[:2] == ["xcodebuild", "test-without-building"]:
             started = time.monotonic()
             capture_voice = specs in ([LIVE_DEV_VOICE_SPEC], [ISOLATED_VOICE_SPEC])
-            code = run_private_apple_test(root, command, out, credentials, capture_voice_diagnostics=capture_voice)
+            voice_matrix = credentials.get("OPENMATES_ISOLATED_VOICE_MATRIX") if specs == [ISOLATED_VOICE_SPEC] else None
+            if voice_matrix is not None:
+                scope = {key: value for key, value in credentials.items() if key != "OPENMATES_ISOLATED_VOICE_MATRIX"}
+                code = run_isolated_voice_matrix(root, command, out, scope, voice_matrix)
+            else:
+                code = run_private_apple_test(root, command, out, credentials, capture_voice_diagnostics=capture_voice)
             diagnostics = []
-            if code == 0 and specs == [ISOLATED_VOICE_SPEC]:
+            if code == 0 and specs == [ISOLATED_VOICE_SPEC] and voice_matrix is None:
                 try:
                     played_ms = verify_isolated_voice_playback(out / "private-samples/voice-call.log")
                 except (ValueError, OSError) as exc:
