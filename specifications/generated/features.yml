@@ -16984,7 +16984,7 @@ features:
     - platform:projects
     dev: enabled
     prod: enabled
-  assertions: 87
+  assertions: 88
   surfaces:
     web:
       status: failing
@@ -16994,8 +16994,8 @@ features:
         passing: 24
         failing: 14
         not_run: 19
-        missing: 30
-        counted: 87
+        missing: 31
+        counted: 88
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_multiple_project_jobs_dispatch_only_first
@@ -17080,8 +17080,8 @@ features:
         passing: 17
         failing: 2
         not_run: 3
-        missing: 65
-        counted: 87
+        missing: 66
+        counted: 88
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       key_tests: []
@@ -17116,8 +17116,8 @@ features:
         passing: 21
         failing: 0
         not_run: 17
-        missing: 49
-        counted: 87
+        missing: 50
+        counted: 88
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -17166,8 +17166,8 @@ features:
         passing: 35
         failing: 0
         not_run: 20
-        missing: 32
-        counted: 87
+        missing: 33
+        counted: 88
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
@@ -17186,8 +17186,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 81
-        counted: 87
+        missing: 82
+        counted: 88
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17203,8 +17203,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 82
-        counted: 87
+        missing: 83
+        counted: 88
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17832,6 +17832,7 @@ features:
     - projects.agentic.warm-edit-pipeline
     - projects.checks.lazy-materialization
     - projects.history.native-commits
+    - projects.remote-access.post-quantum-handshake
     - projects.remote-access.task-sync
     - projects.sources.chat-worktrees
     - projects.workspace.contract-plan-task-check-chain
@@ -17844,8 +17845,8 @@ features:
           passing: 3
           failing: 0
           not_run: 7
-          missing: 5
-          counted: 15
+          missing: 6
+          counted: 16
       apple:
         status: partial
         source: tests
@@ -17854,8 +17855,8 @@ features:
           passing: 3
           failing: 0
           not_run: 2
-          missing: 10
-          counted: 15
+          missing: 11
+          counted: 16
       cli:
         status: partial
         source: tests
@@ -17864,8 +17865,8 @@ features:
           passing: 1
           failing: 0
           not_run: 2
-          missing: 12
-          counted: 15
+          missing: 13
+          counted: 16
       tui:
         status: unverified
         source: intent
@@ -17884,8 +17885,8 @@ features:
           passing: 5
           failing: 0
           not_run: 5
-          missing: 5
-          counted: 15
+          missing: 6
+          counted: 16
       sdk_npm:
         status: unverified
         source: intent
@@ -17894,8 +17895,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 15
-          counted: 15
+          missing: 16
+          counted: 16
       sdk_pypi:
         status: unverified
         source: intent
@@ -17904,8 +17905,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 15
-          counted: 15
+          missing: 16
+          counted: 16
   - id: tile-presentation
     name: Project tile description, icon and category
     description: Encrypted one-line description, icon and category gradient on Project tiles; set at assistant creation and

@@ -172,3 +172,44 @@ contract:
     (session seen in 30 days without capability pq-envelopes-v2). Until then
     both stay. After 2027-03-31 new v1 writes for pq-enrolled recipients are
     refused with 409 PQ_ENVELOPE_REQUIRED.
+  remote_access_d7: >
+    Owner step 7 (receipt 78e06d4bc95718b8). Core remote_access_crypto::pq.
+    The requester adds "requester_pq" {version 3, encapsulationKey (X-Wing pk),
+    authenticationTag} to the Project-key encrypted bootstrap (the relay can
+    neither read nor strip it); tag = HMAC(Project key, transcript("PQ-OFFER",
+    [requester X25519 pk, ek])). A source that supports it verifies the tag,
+    encapsulates and adds "source_pq" {version 3, ciphertext, authenticationTag}
+    beside source_handshake; tag over ("PQ-ANSWER", [requester pk, source pk,
+    SHA-256(ek), ct]). Session key = HKDF-SHA256(ikm = classical session key ||
+    ss, salt "openmates:project-remote-access-pq:v1", info = SHA-256(transcript
+    ("PQ-TRANSCRIPT", [requester pk, source pk, SHA-256(ek), SHA-256(ct)]))),
+    derived before any message. Handshake/Identity keep deny_unknown_fields, so
+    the new data rides in sibling fields. A forged offer drops the request; a
+    source without an offer serves classically, and a requester without an
+    answer accepts a classical session, only until 2027-04-01T00:00:00Z.
+    Sandbox grant v2: SandboxKeyRequest gains optional sandbox_pq_public_key
+    (standard base64, 1216 bytes, advertised by /v1/hello and relayed unchanged);
+    the device seals the grant JSON (v 2) with pq_seal prefix "OMSG2", binding =
+    JSON [sandbox_id, job_id, project_id]; under the relay's 4096-char cap. A
+    sandbox accepts a v1 crypto_box grant only inside the window. Web
+    (projectRemoteAccessCrypto.ts) and Apple (ProjectRemoteBridgeCrypto.swift)
+    still run the classical handshake in shell code and become hybrid when they
+    move onto the core (client-core lanes).
+  recovery_d6: >
+    Chat-recovery v3 (owner step 7). A v3 client derives, beside the X25519
+    recovery key, an X-Wing seed = HKDF-SHA256(chat key, salt =
+    SHA-256("openmates:chat-recovery-pq:v3"), info = len-prefixed chat_id ||
+    key_version) and sends its public key as recovery_pq_public_key (unpadded
+    base64url, 1216 bytes) next to recovery_public_key, plus the client
+    capability `pq-recovery-v3`. The server seals hybrid only when both hold:
+    the turn carried a valid recovery_pq_public_key, and the account had no
+    session without `pq-recovery-v3` in the last 30 days (tracked like the
+    pq-envelopes-v2 legacy reader, at WebSocket connect). Otherwise it seals
+    exactly as today, so a web or Apple device that cannot open v3 never
+    meets one (no recovery loss). Envelopes keep their field set per version:
+    payload v3 and output v4 = {"v","ct","nonce","ciphertext"} with ct the
+    1120-byte X-Wing ciphertext and key = HKDF-SHA256(ikm = ss, salt =
+    SHA-256(version label || ct), info = SHA-256(the unchanged v1/v2 AAD)).
+    Server X-Wing: backend/shared/python_utils/xwing.py, checked against the
+    draft vectors. Web and Apple open v3 once their recovery moves onto the
+    core; until then accounts using them stay on classical recovery.

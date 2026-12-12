@@ -97,14 +97,18 @@ class FakeProject:
 @pytest.fixture
 def world(monkeypatch):
     state = SimpleNamespace(created=0, killed=[], calls=[], has_key=False, hydrated=None, scoped=False,
-                            running={}, charges=[], checkpoint_format=None)
+                            running={}, charges=[], checkpoint_format=None, pq_key=None)
+
+    def keys() -> dict:
+        # An older sandbox has no X-Wing key; a hybrid one also sends `sandbox_pq_public_key`.
+        return {"sandbox_public_key": "pk", **({"sandbox_pq_public_key": state.pq_key} if state.pq_key else {})}
 
     def daemon(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         body = json.loads(request.content) if request.content else None
         state.calls.append((path, body))
         if path == "/v1/hello":
-            return httpx.Response(200, json={"sandbox_public_key": "pk", "has_key": state.has_key, "hydrated": state.hydrated})
+            return httpx.Response(200, json={**keys(), "has_key": state.has_key, "hydrated": state.hydrated})
         if path == "/v1/checkpoint":
             return httpx.Response(200, json={"ciphertext": "YWFh" * 22})
         if path == "/v1/restore-manifest":
@@ -137,7 +141,7 @@ def world(monkeypatch):
         state.has_key = False
         if state.created > 1:
             state.hydrated = False
-        return conn, {"sandbox_public_key": "pk", "has_key": False, "checkpoint_format": state.checkpoint_format}
+        return conn, {**keys(), "has_key": False, "checkpoint_format": state.checkpoint_format}
 
     async def kill(sandbox_id, secrets_manager=None):
         state.killed.append(sandbox_id)
@@ -188,9 +192,21 @@ async def test_ensure_ready_creates_requests_key_relays_syncs_and_baselines(worl
     request = json.loads(next(m for c, m in cache.redis.published if c.startswith("user_cache_events:")))
     assert request["event_type"] == "send_project_sandbox_key_request"
     assert request["payload"]["expires_at"] > time.time()
+    assert "sandbox_pq_public_key" not in request["payload"]
     # reuse: same live sandbox, no second create
     again = await service.ensure_ready(**KWARGS)
     assert again.sandbox_id == "sb1" and world.created == 1
+
+
+# contract-test: supporting surface=rest_api assertions=projects.keys.sandbox-sealed-handover
+@pytest.mark.asyncio
+async def test_key_request_carries_the_sandbox_post_quantum_key_when_offered(world):
+    world.pq_key = "pq-public-key"
+    service, cache = make_service(world, {"kind": "grant", "sealed_grant": SEALED})
+    await service.ensure_ready(**KWARGS)
+    request = json.loads(next(m for c, m in cache.redis.published if c.startswith("user_cache_events:")))
+    assert request["payload"]["sandbox_pq_public_key"] == "pq-public-key"
+    assert request["payload"]["sandbox_public_key"] == "pk"
 
 
 # contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.keys.sandbox-sealed-handover

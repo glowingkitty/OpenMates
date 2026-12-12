@@ -14,6 +14,7 @@ fn request(pair: &SandboxKeyPair) -> SandboxKeyRequest {
         chat_id: "c1".into(),
         sandbox_public_key: pair.public_key_b64(),
         expires_at: NOW + 600,
+        sandbox_pq_public_key: None,
     }
 }
 fn binding() -> SandboxBinding {
@@ -160,5 +161,54 @@ fn bad_inputs_refused() {
     assert!(seal_project_key_grant(&request(&pair), &[1u8; 31], NOW).is_err());
     let mut req = request(&pair);
     req.job_id.clear();
+    assert!(seal_project_key_grant(&req, &KEY, NOW).is_err());
+}
+
+// contract-test: direct surface=sdks.rust assertions=projects.keys.sandbox-sealed-handover
+#[test]
+fn hybrid_grant_opens_only_in_the_bound_sandbox() {
+    let pair = SandboxKeyPair::generate();
+    let mut req = request(&pair);
+    req.sandbox_pq_public_key = Some(pair.pq_public_key_b64());
+    let sealed = seal_project_key_grant(&req, &KEY, NOW).unwrap();
+    assert!(sealed.starts_with(GRANT_PREFIX));
+    assert!(sealed.len() <= 4096, "relay cap");
+    assert_eq!(
+        *pair.open_grant(&sealed, &binding(), NOW).unwrap(),
+        KEY.to_vec()
+    );
+    let mut other = binding();
+    other.job_id = "j2".into();
+    assert!(pair.open_grant(&sealed, &other, NOW).is_err());
+    assert!(
+        SandboxKeyPair::generate()
+            .open_grant(&sealed, &binding(), NOW)
+            .is_err()
+    );
+}
+
+// contract-test: direct surface=sdks.rust assertions=projects.keys.sandbox-sealed-handover
+#[test]
+fn classical_grant_is_refused_after_the_compatibility_window() {
+    let pair = SandboxKeyPair::generate();
+    let late = crate::remote_access_crypto::CLASSICAL_ACCEPTED_UNTIL + 1;
+    let mut req = request(&pair);
+    req.expires_at = late + 600;
+    let sealed = seal_project_key_grant(&req, &KEY, late).unwrap();
+    assert!(pair.open_grant(&sealed, &binding(), late).is_err());
+    req.sandbox_pq_public_key = Some(pair.pq_public_key_b64());
+    let hybrid = seal_project_key_grant(&req, &KEY, late).unwrap();
+    assert_eq!(
+        *pair.open_grant(&hybrid, &binding(), late).unwrap(),
+        KEY.to_vec()
+    );
+}
+
+// contract-test: direct surface=sdks.rust assertions=projects.keys.sandbox-sealed-handover
+#[test]
+fn malformed_post_quantum_key_is_refused() {
+    let pair = SandboxKeyPair::generate();
+    let mut req = request(&pair);
+    req.sandbox_pq_public_key = Some(STANDARD.encode([1u8; 32]));
     assert!(seal_project_key_grant(&req, &KEY, NOW).is_err());
 }

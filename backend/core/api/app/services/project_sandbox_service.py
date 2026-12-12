@@ -430,6 +430,14 @@ class ProjectSandboxService:
         redis = await self.cache.client
         if not redis:
             raise ProjectSandboxUnavailable("no_device")
+        request = {
+            "request_id": request_id, "job_id": record["job_id"], "sandbox_id": record["sandbox_id"],
+            "project_id": project_id, "chat_id": chat_id,
+            "sandbox_public_key": hello["sandbox_public_key"], "expires_at": expires_at}
+        # Hybrid X-Wing grant key (post-quantum D7); an older sandbox has none and
+        # the device then seals a classical v1 grant.
+        if isinstance(hello.get("sandbox_pq_public_key"), str):
+            request["sandbox_pq_public_key"] = hello["sandbox_pq_public_key"]
         await self.cache.set(KEY_REQUEST_PREFIX + request_id, {
             "user_id": user_id, "job_id": record["job_id"], "sandbox_id": record["sandbox_id"],
             "chat_id": chat_id, "project_id": project_id}, ttl=KEY_REQUEST_TTL_SECONDS)
@@ -438,10 +446,7 @@ class ProjectSandboxService:
         try:
             await redis.publish(f"user_cache_events:{user_id}", json.dumps({
                 "event_type": KEY_REQUEST_EVENT,
-                "payload": {
-                    "request_id": request_id, "job_id": record["job_id"], "sandbox_id": record["sandbox_id"],
-                    "project_id": project_id, "chat_id": chat_id,
-                    "sandbox_public_key": hello["sandbox_public_key"], "expires_at": expires_at},
+                "payload": request,
             }))
             answer = await self._wait_for_answer(pubsub)
         finally:

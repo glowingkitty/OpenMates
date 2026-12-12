@@ -109,6 +109,7 @@ fn key_request(public_key: &str, job: &str) -> SandboxKeyRequest {
             .unwrap()
             .as_secs() as i64
             + 600,
+        sandbox_pq_public_key: None,
     }
 }
 

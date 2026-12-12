@@ -562,7 +562,10 @@ assertions:
     inside the sealed grant. The OpenMates server only relays the sealed grant, which it cannot open, and never stores, logs
     or traces it. The sandbox refuses a grant whose binding or expiry does not match, keeps the key in memory only, and the
     key is gone when the sandbox is killed. The server moves only ciphertext into the sandbox and commits only revisions the
-    sandbox encrypted; Project keys and files stay client-encrypted at rest.
+    sandbox encrypted; Project keys and files stay client-encrypted at rest. A sandbox that also offers a fresh in-memory
+    X-Wing (X25519 + ML-KEM-768) public key receives a hybrid grant sealed to that key with the same binding, which stays
+    secret while either X25519 or ML-KEM-768 holds; the server relays that key unchanged. A device without post-quantum
+    support still seals to X25519, and a sandbox accepts such a classical grant only until 2027-03-31.
   depends_on:
   - models.ProjectKeyWrapper
   - examples.project_key_wrappers
@@ -759,6 +762,16 @@ assertions:
     existing outbound connection to private account-scoped device caches. Atomic data and cursor commits preserve all Tasks,
     replay changes and removals after reconnect, and clear revoked scope. Cache views shorten only descriptions and the latest
     activity; server storage does not gain decrypted private content.
+  depends_on:
+  - examples.project_task_sync
+- id: projects.remote-access.post-quantum-handshake
+  type: privacy
+  must: A requesting device that supports it adds a fresh X-Wing (X25519 + ML-KEM-768) offer, authenticated with the Project
+    key and bound to its classical handshake, inside the Project-key encrypted request the server cannot read or change. A
+    source host that supports it verifies the offer, encapsulates to it and returns an authenticated answer, and both sides
+    derive the remote-access session key from the X25519 secret and the X-Wing shared secret, so recorded traffic stays
+    secret while either holds. A forged offer or answer fails closed without diagnostics, and a requester that offered never
+    falls back to a classical session after 2027-03-31; until then older requesters and sources keep the classical session.
   depends_on:
   - examples.project_task_sync
 - id: projects.focus.auto-selection-setting

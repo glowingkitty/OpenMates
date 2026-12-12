@@ -12,6 +12,8 @@
 //! - every other answer is `{"source_handshake":..., "envelope":...}` where the
 //!   envelope seals `{"ok":true,"result":...}` or `{"ok":false,"error":code}`
 //!   with the authenticated remote-access session key;
+//!   plus `"source_pq"` (the X-Wing answer) when the bootstrap carried a
+//!   `requester_pq` offer; the session key is then hybrid (plan D7);
 //! - an invalid or mismatched bootstrap is dropped without any completion so
 //!   no plaintext diagnostic reaches the relay.
 
@@ -25,7 +27,7 @@ use crate::client::{
     Client, SourceHostAdapter, SourceHostOperation, SourceHostRequest, SourceHostSession,
 };
 use crate::error::Result;
-use crate::remote_access_crypto::Handshake;
+use crate::remote_access_crypto::{Handshake, PqOffer, classical_allowed};
 use crate::work::ProjectSourceCapability;
 use hmac::{Hmac, Mac};
 use reqwest::Method;
@@ -233,11 +235,33 @@ pub(crate) async fn handle(
         host.abandon(request);
         return Ok(Handled::Dropped);
     };
+    // Hybrid X-Wing offer (plan D7). A malformed offer is a forged request;
+    // a requester without one is served classically only inside the window.
+    let offer = match bootstrap.get("requester_pq") {
+        None => None,
+        Some(value) => match PqOffer::from_json(value.to_string().as_bytes()) {
+            Ok(offer) => Some(offer),
+            Err(_) => {
+                host.abandon(request);
+                return Ok(Handled::Dropped);
+            }
+        },
+    };
+    if offer.is_none() && !classical_allowed(crate::remote_access_crypto::pq::unix_now()) {
+        host.abandon(request);
+        return Ok(Handled::Dropped);
+    }
     let state = host.source_handshake(&request)?;
     let source_handshake = state.handshake()?;
-    let Ok(mut crypto) = state.finish(&requester) else {
-        // A requester handshake that fails authentication is a forged or stale
-        // request: fail closed without diagnostics.
+    let finished = match &offer {
+        Some(offer) => state
+            .finish_hybrid(&requester, offer)
+            .map(|(crypto, answer)| (crypto, Some(answer))),
+        None => state.finish(&requester).map(|crypto| (crypto, None)),
+    };
+    let Ok((mut crypto, source_pq)) = finished else {
+        // A requester handshake or offer that fails authentication is a forged
+        // or stale request: fail closed without diagnostics.
         host.abandon(request);
         return Ok(Handled::Dropped);
     };
@@ -271,7 +295,11 @@ pub(crate) async fn handle(
         .and_then(|v| v["error"].as_str().map(str::to_owned))
         .unwrap_or_else(|| "ok".to_owned());
     let envelope = crypto.seal(response.as_bytes())?;
-    let payload = json!({"source_handshake": source_handshake, "envelope": envelope}).to_string();
+    let mut payload = json!({"source_handshake": source_handshake, "envelope": envelope});
+    if let Some(answer) = source_pq {
+        payload["source_pq"] = serde_json::to_value(answer)?;
+    }
+    let payload = payload.to_string();
     host.complete(request, payload, cancel).await?;
     let summary = format!("{operation} {code}");
     Ok(match created_source {

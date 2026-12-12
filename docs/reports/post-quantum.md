@@ -478,6 +478,19 @@ response times: both CLIs make the same requests, and per-request offsets
 show the new CLI starting each one no later than alpha.2. No flow adds
 measurable time.
 
+Since 12 Dec 2026 the CLI timing check gates on CPU time, which server
+response times do not affect: each flow must add under 50 ms of CLI CPU
+time (user plus system, measured per command). Wall clock time is still
+measured, and a flow fails if it is more than 100 ms and 25 % slower than
+alpha.2. Run of 12 Dec (isolated CI, medians, before → after):
+
+| Flow | Wall clock | CPU time | Added CPU |
+|---|---|---|---|
+| CLI cold read | 577 → 581 ms | 28 → 29 ms | 1 ms |
+| CLI Team chat read | 1299 → 1221 ms | 31 → 30 ms | none |
+| CLI Team write and read back | 3648 → 3566 ms | 68 → 66 ms | none |
+| CLI Direct chat message | 6024 → 5948 ms | 45 → 47 ms | 2 ms |
+
 **Independent security review (11 Dec 2026).** A reviewer that had not
 seen the work read the changes. Verdict: pass with findings, none critical.
 The X-Wing combiner, the envelope bindings, pairing v3, TLS, the watchOS
@@ -488,7 +501,19 @@ decrypted pairing bundle (existing architecture, TASK-4056), and a relay
 can force pairing v2 until the 2027-03-31 cut-over (TASK-1551). The `ring`
 crate is absent from every client build.
 
-Still open (tracked in the Task): the production backup switch (waits for
-the owner's go); the web app has no Team key rotation or claim yet (only the
-native clients rotate); the P2 items (chat-recovery envelopes, Project
-remote-access handshakes, push preview sealing).
+- **Project remote access and sandbox (D7, 12 Dec 2026).** In the core,
+  a requester adds an X-Wing offer, authenticated with the Project key and
+  bound to its X25519 handshake, inside the Project-key encrypted request, so
+  the relay cannot read or strip it. A source that supports it encapsulates
+  and returns an authenticated answer. The session key mixes the X25519 and
+  X-Wing secrets. A forged offer or answer fails closed. Until 2027-03-31
+  older requesters and sources keep the classical session. The hosted
+  sandbox also advertises an X-Wing key, and the device then seals the
+  Project key grant as an X-Wing envelope with the same binding. CLI and TUI
+  requesters and the native source host are hybrid now; web and Apple still
+  run their own handshake code and become hybrid when it moves into the core.
+
+Still open (tracked in the Task): the production backup switch (ships with
+the next dev to main release); the web app has no Team key rotation or claim
+yet (only the native clients rotate); web and Apple remote access onto the
+core; chat-recovery envelopes (D6) and push preview sealing (D8).

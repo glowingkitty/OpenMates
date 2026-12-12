@@ -71,6 +71,8 @@ impl MediaTextPlan {
 pub struct Host {
     cfg: HostConfig,
     public_key: String,
+    /// X-Wing public key for hybrid v2 grants (plan post-quantum-hybrid D7).
+    pq_public_key: String,
     state: Mutex<State>,
 }
 
@@ -102,6 +104,7 @@ impl Host {
         let keypair = SandboxKeyPair::generate();
         Self {
             public_key: keypair.public_key_b64(),
+            pq_public_key: keypair.pq_public_key_b64(),
             state: Mutex::new(State {
                 keypair: Some(keypair),
                 tree: None,
@@ -173,6 +176,7 @@ impl Host {
         match path {
             "/v1/hello" => Ok(json!({
                 "sandbox_public_key": self.public_key,
+                "sandbox_pq_public_key": self.pq_public_key,
                 "sandbox_id": self.cfg.sandbox_id,
                 "job_id": self.cfg.job_id,
                 "project_id": self.cfg.project_id,

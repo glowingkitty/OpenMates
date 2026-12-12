@@ -229,6 +229,27 @@ impl SourceHostHandshake {
             fence: self.fence,
         })
     }
+    /// Finish with the requester's X-Wing offer (plan D7): returns the hybrid
+    /// session and the `source_pq` answer for the result payload.
+    ///
+    /// # Errors
+    /// Fence errors, or `Error::Crypto` for a forged or mismatched offer.
+    pub fn finish_hybrid(
+        self,
+        remote: &crate::remote_access_crypto::Handshake,
+        offer: &crate::remote_access_crypto::PqOffer,
+    ) -> Result<(SourceHostRemoteCrypto, crate::remote_access_crypto::PqAnswer)> {
+        self.fence.check()?;
+        let (state, answer) = self.state.finish_hybrid(remote, offer)?;
+        self.fence.check()?;
+        Ok((
+            SourceHostRemoteCrypto {
+                state,
+                fence: self.fence,
+            },
+            answer,
+        ))
+    }
 }
 impl SourceHostRemoteCrypto {
     pub fn seal(&mut self, plaintext: &[u8]) -> Result<crate::remote_access_crypto::Envelope> {

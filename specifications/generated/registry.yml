@@ -1033,7 +1033,7 @@ specifications:
     version: 2
     status: approved
     path: features/projects
-    fingerprint: c58d09e63a711e60e80d43311c598c37e390e261563ab763419f238412afd30a
+    fingerprint: af7c49889e3fab446cf72fcbb996819648a79a1cf54e130fc8e7e33944057ba8
     required_applies_to:
     - rest_api
     - cli
@@ -14222,7 +14222,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: privacy
-    fingerprint: 5fde4fa7a1b0575792870267e4684ed9de471c613509871d110d9b48cad9008e
+    fingerprint: 4b8505f70d6887799d64e3129f38ee8d8a329b4632f8bfcd7e30f124e2553a75
     required_applies_to:
     - rest_api
     - cli
@@ -14475,6 +14475,18 @@ assertions:
     specification_id: feature.projects
     type: behavior
     fingerprint: 7c2626dc407fbe2b6bd6cb0eefc0d19d51ccc3dc91e1de38d56bba891dc11d09
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.remote-access.post-quantum-handshake:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: privacy
+    fingerprint: a29b8b4f8d3b48842bbf6e53c0ea14b907c8c3b26d0ed49c711007e2d8438682
     required_applies_to:
     - rest_api
     - cli
