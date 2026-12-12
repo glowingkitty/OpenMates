@@ -21,9 +21,9 @@ current `dev` code. Live OpenRouter data was read the same day.
 **Recommendation:** make **option 3 (OpenMates API key)** the default
 "no provider account needed" path, and fund the workshop by handing out
 **gift card codes** that attendees redeem on openmates.org. Keep the existing
-**own OpenRouter key** path as the sovereignty-first alternative, and add
-**option 1 (free OpenRouter models)** only as a clearly labelled
-"try it, low quality, may train on your prompts" fallback. Option 2 is option 3
+**own OpenRouter key** path as the sovereignty-first alternative. Option 1
+(free OpenRouter models) is rejected: Marco decided on 12 Dec 2026 that
+OpenMates offers no free models, not even as an opt-in trial. Option 2 is option 3
 with a free starter allowance attached to the account, so it should be built as
 a credit grant on top of option 3, not as a separate anonymous channel.
 
@@ -86,6 +86,8 @@ a credit grant on top of option 3, not as a separate anonymous channel.
   options changes that boundary; they only change who that party is.
 
 ## Option 1: free OpenRouter models
+
+> Rejected (Marco, 12 Dec 2026): no free models. Kept only as the analysis behind that decision.
 
 ### What exists today (live, 2026-12-04)
 
@@ -435,8 +437,8 @@ card payment.
    quality), or add a single-call inference scope so local pipelines stay in
    control? Recommendation: whole turn first.
 4. **Free OpenRouter models:** offer them at all, given that every current free
-   provider may log or train on prompts? Recommendation: only as an opt-in trial
-   mode with the warning, never as a default.
+   provider may log or train on prompts? Decided (Marco, 12 Dec 2026): no.
+   OpenMates offers no free models, not even as an opt-in trial.
 5. **40C3 budget:** fund gift codes for attendees (≈100 USD for 100 people × 30
    messages), and is option 3 a workshop goal or a stretch?
    Recommendation: stretch; the OpenRouter-key path stays the workshop default.

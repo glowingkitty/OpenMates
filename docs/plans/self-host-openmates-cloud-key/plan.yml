@@ -24,7 +24,7 @@ scope:
   out:
   - Whole-turn delegation to the cloud ai.ask pipeline (trade-off in docs/architecture/ai/self-host-openmates-cloud-key.md).
   - A monthly starter credit grant mechanism; numbers are proposed in the design doc and it is built only after Marco confirms them.
-  - Free OpenRouter trial mode (follow-up; opt-in with a training-data warning only).
+  - Free models of any kind, including a free OpenRouter trial (Marco, 12 Dec 2026: no free models; not built).
   - Production release; dev only, Marco is told before production.
 decisions:
 - One cloud call per model step through the existing self-host route-rewrite seam, not whole-turn delegation (design doc has the trade-off).
