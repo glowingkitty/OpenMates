@@ -10,6 +10,10 @@ first step that may cost money or show a result:
 - before the Jev decision starts,
 - and when preprocessing returns, whatever path it took.
 
+A claimed warm edit starts the check right after its durable claim
+(``preprocessor.start_early_credit_check``); preprocessing then joins that same
+check instead of starting a second one, and cancels it if no path joined it.
+
 A rejection found at any join replaces the preprocessing result, so main
 processing never starts for a turn the check refused. An unexpected error of
 the check propagates exactly as before.

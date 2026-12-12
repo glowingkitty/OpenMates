@@ -2933,6 +2933,12 @@ async def _async_process_ai_skill_ask_task(
             early_recovery_claim = await warm_claim.execute(directus_service_instance, request_data, task_id)
             if not early_recovery_claim.get("claimed"):
                 return _recovery_unclaimed_result(early_recovery_claim)
+            if direct_project_claim is not None:
+                # A claimed warm edit starts its live credit check now, beside the setup;
+                # preprocessing joins this one check instead of starting its own.
+                from backend.apps.ai.processing.preprocessor import start_early_credit_check
+                start_early_credit_check(request_data, cache_service_instance, directus_service_instance,
+                                         encryption_service_instance)
 
         from backend.shared.python_utils.voice_call_admission import voice_dispatch_or_text
         voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)

@@ -107,3 +107,45 @@ def test_the_check_starts_once_and_settles_once():
         assert not credit.pending
 
     asyncio.run(run())
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+def test_a_check_started_at_the_claim_is_the_one_preprocessing_joins_or_it_is_cancelled(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+
+    async def counted(*_args):
+        calls.append("check")
+        await asyncio.sleep(0.01)
+        return REFUSED
+
+    monkeypatch.setattr(preprocessor, "check_preprocessing_credits", counted)
+
+    async def joins(*_args, request_data, _credit, **_kwargs):
+        _credit.start(preprocessor._credit_check(request_data, None, None, None))
+        return ALLOWED
+
+    async def skips(*_args, request_data, _credit, **_kwargs):
+        return ALLOWED
+
+    async def run(body):
+        monkeypatch.setattr(preprocessor, "_handle_preprocessing", body)
+        request = SimpleNamespace()
+        preprocessor.start_early_credit_check(request, None, None, None)
+        early = request._early_credit_check
+        result = await preprocessor.handle_preprocessing(request_data=request)
+        return result, early, request
+
+    result, early, request = asyncio.run(run(joins))
+    # One check for the turn, started at the claim, still gating the result.
+    assert result is REFUSED and calls == ["check"] and early.done() and request._early_credit_check is None
+    calls.clear()
+
+    async def unjoined():
+        result, early, request = await run(skips)
+        await asyncio.sleep(0)
+        return result, early, request
+
+    result, early, request = asyncio.run(unjoined())
+    assert result is ALLOWED and early.cancelled() and request._early_credit_check is None

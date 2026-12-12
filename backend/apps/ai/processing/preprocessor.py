@@ -1842,6 +1842,38 @@ def stage_one_credit_admission_fresh(precomputed_stage_one: Optional[Dict[str, A
     return 0 <= age <= STAGE_ONE_CREDIT_ADMISSION_MAX_AGE_SECONDS
 
 
+def start_early_credit_check(request_data: Any, cache_service: Any, directus_service: Any,
+                             encryption_service: Any) -> None:
+    """Start a claimed warm edit's live credit check before preprocessing reaches it.
+
+    Only the timing moves: the same check runs once per turn, and preprocessing
+    joins it wherever it would have run its own (see _credit_check).
+    """
+    object.__setattr__(request_data, "_early_credit_check", asyncio.ensure_future(check_preprocessing_credits(
+        request_data, cache_service, directus_service, encryption_service,
+    )))
+
+
+def _credit_check(request_data: Any, cache_service: Any, directus_service: Any, encryption_service: Any):
+    """The turn's started credit check if there is one (taken once), else a new one."""
+    early = getattr(request_data, "_early_credit_check", None)
+    if early is not None:
+        object.__setattr__(request_data, "_early_credit_check", None)
+        return early
+    return check_preprocessing_credits(request_data, cache_service, directus_service, encryption_service)
+
+
+def _drop_early_credit_check(request_data: Any) -> None:
+    """Cancel a started check that no path joined (its result is never used)."""
+    early = getattr(request_data, "_early_credit_check", None)
+    if early is not None:
+        object.__setattr__(request_data, "_early_credit_check", None)
+        if early.done() and not early.cancelled():
+            early.exception()  # collected: no path used this result
+        else:
+            early.cancel()
+
+
 async def check_preprocessing_credits(
     request_data: AskSkillRequest,
     cache_service: CacheService,
@@ -2640,6 +2672,7 @@ async def handle_preprocessing(*args: Any, **kwargs: Any) -> PreprocessingResult
         rejection = await credit.settle()
     finally:
         credit.cancel()
+        _drop_early_credit_check(kwargs.get("request_data"))
     return rejection if rejection is not None else result
 
 
@@ -2730,7 +2763,7 @@ async def _handle_preprocessing(
             from backend.core.api.app.services.project_focus_request_service import validated_project_candidates
             started = time.monotonic()
             credit_rejection, project_validation = await asyncio.gather(
-                check_preprocessing_credits(
+                _credit_check(
                     request_data, cache_service, directus_service, encryption_service,
                 ),
                 validated_project_candidates(
@@ -2746,18 +2779,18 @@ async def _handle_preprocessing(
             if credit_rejection is not None:
                 return credit_rejection
         else:
-            credit_rejection = await check_preprocessing_credits(
+            credit_rejection = await _credit_check(
                 request_data, cache_service, directus_service, encryption_service,
             )
     elif not stage_one_credit_admission_fresh(precomputed_stage_one):
         if _warm_project_edit_turn(request_data, stage_one_only=stage_one_only, selected_app_ids=selected_app_ids,
                                    discovered_apps_metadata=discovered_apps_metadata):
-            _credit.start(check_preprocessing_credits(
+            _credit.start(_credit_check(
                 request_data, cache_service, directus_service, encryption_service,
             ))
             credit_rejection = None
         else:
-            credit_rejection = await check_preprocessing_credits(
+            credit_rejection = await _credit_check(
                 request_data, cache_service, directus_service, encryption_service,
             )
     else:
