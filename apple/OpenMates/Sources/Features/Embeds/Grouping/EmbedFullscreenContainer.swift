@@ -714,10 +714,12 @@ struct EmbedFullscreenContainer: View {
 
     /// Reads the chat's active focus once per embed, never inside `body`.
     private func refreshOpenInProject() {
+        #if DEBUG
         if DevPreviewEmbedVersions.enabled, isCodeEmbed {
             openInProjectURL = URL(string: "https://\(ServerConfiguration.current.selectedDomain)/#project-id=\(DevPreviewEmbedVersions.projectId)")
             return
         }
+        #endif
         guard isCodeEmbed, let embed = currentEmbed, let chatId, !chatId.isEmpty else { openInProjectURL = nil; return }
         openInProjectURL = DeepLinkHandler.projectFileURL(
             activeFocusID: OfflineStore.shared.loadChat(id: chatId)?.activeFocusId,
