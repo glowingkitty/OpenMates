@@ -1444,7 +1444,13 @@ pub async fn execute_cancellable(
             };
             let mut c = installation(&flags, &state)?;
             overlay::supported_action(&c, &action)?;
-            let _lock = fs::Lock::acquire(&c.install_path)?;
+            // The runtime monitor timers run every minute; holding the
+            // operation lock there made start/stop/check fail at random.
+            let _lock = if monitoring::observer(&action) {
+                None
+            } else {
+                Some(fs::Lock::acquire(&c.install_path)?)
+            };
             if boolean(&flags, "with-overrides") {
                 if c.server_role != "core" {
                     return Err(Error::Invalid(
@@ -2029,7 +2035,11 @@ mod tests {
         assert!(fs::write(&target, b"changed", 0o600).is_err());
         assert_eq!(fs::read(&file, 32).unwrap(), b"secret");
         let _lock = fs::Lock::acquire(root.path()).unwrap();
-        assert!(matches!(fs::Lock::acquire(root.path()), Err(Error::Locked)));
+        assert!(matches!(
+            fs::Lock::acquire(root.path()),
+            Err(Error::Invalid(fs::SERVER_BUSY))
+        ));
+        assert!(fs::Lock::busy(root.path()).unwrap());
     }
     #[test]
     fn selfhost_contract_environment_preserves_optional_api_override() {

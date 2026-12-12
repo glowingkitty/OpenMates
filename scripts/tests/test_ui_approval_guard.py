@@ -174,3 +174,13 @@ def test_helper_builds_one_ask_push_with_link_and_trailers():
                      "--trailer", "UI-Approval-Preview: /dev/preview/compare/folder-card"]
     markers = guard.parse_markers("\n".join(flags[1::2]))
     assert markers.receipts == (RECEIPT,) and markers.previews == ("/dev/preview/compare/folder-card",)
+
+
+# contract-test: tooling
+def test_helper_adds_a_related_decision_to_the_same_ask():
+    args = argparse.Namespace(slug="folder-card", summary="Coding chats reuse the folder card", attach=["a.png"],
+                              apple_screenshot=[], dry_run=True, extra="Also: gift codes of 1,500 credits?")
+    details = ui_approval.request_command(args)
+    details = details[details.index("--details") + 1]
+    assert details.index("dev/preview/compare/folder-card") < details.index("gift codes of 1,500 credits")
+

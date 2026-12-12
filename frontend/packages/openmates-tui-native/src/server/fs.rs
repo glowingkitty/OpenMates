@@ -367,6 +367,13 @@ pub(super) fn publish(
     }
     result
 }
+/// Refusal shown when another server command holds the operation lock. It
+/// names the server folder lock, never the CLI credential store, and the one
+/// manual recovery for a marker left by a crashed command.
+pub(super) const SERVER_BUSY: &str = "Another OpenMates server command is running on this folder. Wait for it to finish and try again. If none is running, delete .openmates/server-update.lock in the server folder.";
+/// Exclusive per-folder server operation lock (native flock plus the legacy
+/// `server-update.lock` marker). Every mutating server command holds it; the
+/// read-only runtime monitor never does (see `monitoring::observer`).
 pub(super) struct Lock {
     native: File,
     dir: File,
@@ -392,7 +399,7 @@ impl Lock {
         {
             return Err(Error::Io);
         }
-        fs2::FileExt::try_lock_exclusive(&file).map_err(|_| Error::Locked)?;
+        fs2::FileExt::try_lock_exclusive(&file).map_err(|_| Error::Invalid(SERVER_BUSY))?;
         // The legacy updater uses this same exclusive-create marker. Holding
         // both mechanisms prevents a native update from racing its refresh.
         // Stale markers require deliberate operator reconciliation.
@@ -405,7 +412,7 @@ impl Lock {
             )
             .map_err(|e| {
                 if e == rustix::io::Errno::EXIST {
-                    Error::Locked
+                    Error::Invalid(SERVER_BUSY)
                 } else {
                     Error::Io
                 }
@@ -420,6 +427,21 @@ impl Lock {
             dir,
             token,
         })
+    }
+}
+impl Lock {
+    /// Whether a server command currently holds the operation lock. Probes by
+    /// taking and immediately releasing it, so an observer can skip a run
+    /// instead of blocking `start`, `stop` or `update`.
+    ///
+    /// # Errors
+    /// I/O or ownership failures of the lock files other than contention.
+    pub(super) fn busy(root: &Path) -> Result<bool> {
+        match Self::acquire(root) {
+            Ok(_probe) => Ok(false),
+            Err(Error::Invalid(SERVER_BUSY)) => Ok(true),
+            Err(error) => Err(error),
+        }
     }
 }
 impl Drop for Lock {

@@ -1,4 +1,7 @@
 //! Durable per-check incidents, independent watchdog and systemd unit planning.
+//! The timer-driven monitor is an observer: it never takes the server
+//! operation lock, skips a run while a server command holds it, and
+//! serializes its own state writes with a separate monitoring lock.
 use super::*;
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -300,9 +303,55 @@ fn units(c: &Configuration, executable: &Path) -> Result<Vec<(String, String)>> 
     }
     Ok(files)
 }
+/// Actions that only observe the server and so run without the operation
+/// lock: the systemd monitor/watchdog (`monitoring run`) and `monitoring status`.
+pub(super) fn observer(action: &str) -> bool {
+    matches!(action, "monitoring run" | "monitoring status")
+}
+/// Lock for the runtime-health state file, so the monitor, the watchdog and
+/// `verify` never interleave their read-modify-write of incident state.
+/// `None` means another monitoring run holds it.
+fn state_lock(c: &Configuration) -> Result<Option<fs::HostLock>> {
+    let state = path(c);
+    fs::directory(state.parent().ok_or(Error::Io)?, true)?;
+    match fs::HostLock::acquire(&state) {
+        Ok(lock) => Ok(Some(lock)),
+        Err(Error::Locked) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+fn skipped(c: &Configuration, reason: &str) -> Value {
+    json!({"role":c.server_role,"status":"skipped","reason":reason})
+}
+/// Runs one timer tick: skip while a server command or another monitoring
+/// run is active, otherwise verify (or run the watchdog) under the state lock.
+fn timer_run(c: &Configuration, flags: &Flags) -> Result<Value> {
+    if fs::Lock::busy(&c.install_path)? {
+        return Ok(skipped(c, "server_operation_in_progress"));
+    }
+    let Some(_state) = state_lock(c)? else {
+        return Ok(skipped(c, "monitoring_in_progress"));
+    };
+    if boolean(flags, "watchdog") {
+        return watchdog(c);
+    }
+    let output = verification(c)?;
+    if output["status"] != "passed" {
+        return Err(Error::Invalid(
+            "Runtime monitor found required check failures; durable incident state was saved.",
+        ));
+    }
+    Ok(output)
+}
 pub(super) fn execute(action: &str, c: &Configuration, flags: &Flags) -> Result<Value> {
     match action {
-        "verify" | "monitoring run" if !boolean(flags, "watchdog") => {
+        "monitoring run" => timer_run(c, flags),
+        "verify" => {
+            let Some(_state) = state_lock(c)? else {
+                return Err(Error::Invalid(
+                    "A runtime check is already running. Try again in a minute.",
+                ));
+            };
             let output = verification(c)?;
             if output["status"] != "passed" {
                 return Err(Error::Invalid(
@@ -311,7 +360,6 @@ pub(super) fn execute(action: &str, c: &Configuration, flags: &Flags) -> Result<
             }
             Ok(output)
         }
-        "monitoring run" => watchdog(c),
         "monitoring status" => {
             let state = read(c)?;
             let stale = elapsed(state.aggregate.last_check_at.as_deref(), now())
@@ -382,6 +430,9 @@ pub(super) fn execute(action: &str, c: &Configuration, flags: &Flags) -> Result<
         )),
     }
 }
+#[cfg(test)]
+#[path = "monitoring_lock_tests.rs"]
+mod lock_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

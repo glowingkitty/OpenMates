@@ -24502,7 +24502,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 12
+  assertions: 13
   surfaces:
     web:
       status: not_run
@@ -24546,8 +24546,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 6
-        counted: 12
+        missing: 7
+        counted: 13
       key_tests: []
       evidence: .github/workflows/selfhost-smoke-rust.yml (image-mode Lite and Standard memory guards, layout switch and update)
       e2e_tests:

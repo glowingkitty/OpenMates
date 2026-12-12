@@ -15693,6 +15693,14 @@ assertions:
         - *id1924
         supporting_tests: []
     current_direct_proof: false
+  server-management.monitoring.never-blocks-operations:
+    specification: architecture.server-management@2
+    fingerprint: c1b95210fd2f071a2487adb92211c447ccb217ab1ed692b7139f3eac0e5d53d6
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
   server-management.backup.restore-verifiable:
     specification: architecture.server-management@2
     fingerprint: 317e650fb267528ce949aa5d15268fe434ec0ba6a4270e89e7a1d4034a45d159

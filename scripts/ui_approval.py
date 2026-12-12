@@ -66,6 +66,9 @@ def request_command(args: argparse.Namespace) -> list[str]:
         "Reply through the connector with approve, or with what to change. "
         "Nothing of this reaches the product before your approval (UI approval rule)."
     )
+    if getattr(args, "extra", ""):
+        # A related decision asked in the same push (owner: one question, not one per step).
+        details += "\n\n" + args.extra.strip()
     cmd = [sys.executable, str(ROOT / "scripts/agent_question.py"), "ask", "--question", question,
            "--recommendation", "approve if it matches your intent", "--details", details]
     for path in [*args.attach, *args.apple_screenshot]:
@@ -89,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     req.add_argument("--summary", required=True, help="what changes, a few words")
     req.add_argument("--attach", action="append", default=[], help="screenshot of the compare page (repeatable)")
     req.add_argument("--apple-screenshot", action="append", default=[], help="simulator screenshot of the Apple version")
+    req.add_argument("--extra", default="", help="a related decision for the same push, shown below the link")
     req.add_argument("--dry-run", action="store_true")
     req.add_argument("--skip-dev-check", action="store_true", help="tests only")
     tr = sub.add_parser("trailers")

@@ -240,7 +240,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Core: projects, tasks, workflows, team workspace context | planned | planned |  | wip | impl | — | — | — | | | |
 | &nbsp;&nbsp;↳ Core: anonymous chats, public examples, free usage | planned | planned |  | wip | impl | — | — | — | | | |
 | &nbsp;&nbsp;↳ Core: watchOS chat runtime | — | planned |  | — | — | — | — | — | | | |
-| [OpenMates Server Management](#server-management) | not run 0/1 | — |  | not run 0/12 | wip | not run 0/1 | — | — | on (no flag) | on (no flag) | v0.11.0-alpha |
+| [OpenMates Server Management](#server-management) | not run 0/1 | — |  | not run 0/13 | wip | not run 0/1 | — | — | on (no flag) | on (no flag) | v0.11.0-alpha |
 | [Regional And Tiered Storage Lifecycle](#storage-lifecycle) | **FAIL** 9/29 | partial 13/29 | tested 5/5 | not run 0/29 | impl | **FAIL** 8/29 | not run 0/29 | wip | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Self-hosted instances with an OpenMates cloud API key](#self-host-cloud-key) | — | — |  | wip | — | not run 0/10 | — | — | on (no flag) | on (no flag) | unverified |
 | [Session Owner Consistency](#session-owner-consistency) | not run 0/6 | — |  | — | — | not run 0/6 | — | — | on (no flag) | on (no flag) | unverified |
@@ -2329,7 +2329,7 @@ Discover what OpenMates can do for you.
 
 The CLI installs, configures, updates, backs up and restores OpenMates servers.
 
-- Specifications: [architecture.server-management](../../specifications/architecture/server-management/specification.yml) (approved) · 12 assertion(s)
+- Specifications: [architecture.server-management](../../specifications/architecture/server-management/specification.yml) (approved) · 13 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release v0.11.0-alpha
 - Check intent: Web: marked not_planned, but tests on web exist
 
@@ -2339,7 +2339,7 @@ The CLI installs, configures, updates, backs up and restores OpenMates servers.
 |---|---|---|---|
 | Web | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | [selfhost-workshop-flows.spec.ts](../../frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts) |
 | Apple | — | — | — |
-| CLI | not run 0/12 | 0 pass · 0 fail · 6 not run · 6 no test | [selfhost-smoke.spec.ts](../../frontend/apps/web_app/tests/selfhost-smoke.spec.ts)<br>[selfhost-workshop-flows.spec.ts](../../frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts)<br>3 unit test file(s), e.g. [server.test.ts](../../frontend/packages/openmates-cli/tests/server.test.ts), [serverCaddyUpdate.test.ts](../../frontend/packages/openmates-cli/tests/serverCaddyUpdate.test.ts) |
+| CLI | not run 0/13 | 0 pass · 0 fail · 6 not run · 7 no test | [selfhost-smoke.spec.ts](../../frontend/apps/web_app/tests/selfhost-smoke.spec.ts)<br>[selfhost-workshop-flows.spec.ts](../../frontend/apps/web_app/tests/selfhost-workshop-flows.spec.ts)<br>3 unit test file(s), e.g. [server.test.ts](../../frontend/packages/openmates-cli/tests/server.test.ts), [serverCaddyUpdate.test.ts](../../frontend/packages/openmates-cli/tests/serverCaddyUpdate.test.ts) |
 | TUI | wip | — | — |
 | REST API | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [test_admin_sidecar_updates.py](../../backend/tests/test_admin_sidecar_updates.py) |
 | npm SDK | — | — | — |

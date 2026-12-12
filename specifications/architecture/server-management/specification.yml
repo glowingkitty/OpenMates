@@ -127,6 +127,10 @@ assertions:
     type: invariant
     must: Only one update process may mutate an installation across all roles; lock ownership cannot be stolen automatically, command failures release the owning lock, and a stale lock requires explicit operator verification and removal.
     depends_on: [examples.update_locking]
+  - id: server-management.monitoring.never-blocks-operations
+    type: invariant
+    must: The runtime monitor and watchdog timers only observe the server; they never take the installation lock, skip their run while a server command holds it, serialize their own incident state with a separate monitoring lock, and a refused server command names the busy server folder rather than the CLI credential store.
+    depends_on: [examples.monitoring_locking]
   - id: server-management.backup.restore-verifiable
     type: behavior
     must: Backup and restore cover documented product-critical state, produce checksum manifests, support optional observability data, rotate one latest pre-update artifact per role, and fail visibly rather than claiming success for incomplete artifacts.

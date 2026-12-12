@@ -79,6 +79,16 @@ update_locking:
     given: {lock_owner_process: absent, lock_file: present}
     expect: {automatic_takeover: false, explicit_operator_removal_required: true}
 
+monitoring_locking:
+  - id: start-while-monitor-runs
+    given: A freshly installed self-hosted server whose runtime monitor timer has just started a health check.
+    when: The admin runs `openmates server check` or `openmates server start`.
+    then: The command runs normally, and the monitor's run is unaffected or skipped for that minute.
+  - id: monitor-during-update
+    given: An update is running and holds the server folder lock.
+    when: The monitor timer fires.
+    then: The monitor skips this run with reason server_operation_in_progress and writes no incident; a second server command is refused with "Another OpenMates server command is running on this folder".
+
 backup_restore:
   - id: pre-update-backup-rotates
     given: {role: core, existing_latest_pre_update: present, data_bearing_update: true}

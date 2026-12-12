@@ -135,18 +135,20 @@ def recorded_script(chat_setup: str, set_env_line: str, wait_health: str) -> str
     """The in-box steps 4 to 8 as one script; waits for host markers between phases."""
     sync = lambda name: f'touch {CK}/{name}.ready; while [ ! -f {CK}/{name}.go ]; do sleep 2; done'  # noqa: E731
     return f"""cd /root; export PATH=/root/.local/bin:$PATH
-# Known bug (tracked separately): the runtime-monitor timer holds the server operation lock on a fresh
-# install, so server commands fail with Locked. Pause it for this proof and resume it at the end.
-systemctl stop openmates-core-runtime-monitor.timer openmates-core-runtime-monitor.service openmates-core-runtime-watchdog.timer openmates-core-runtime-watchdog.service 2>/dev/null
-# Children of a stopped monitor run can hold the server lock for a few seconds (the CLI then fails
-# with Locked, worded as a credential-store error); retry only that error, up to a minute.
-unlocked() {{ for i in $(seq 1 20); do out=$("$@" 2>&1); grep -qE 'Unlock the existing credential store|already in use by another native client' <<<"$out" || {{ echo "$out"; return; }}; sleep 3; done; echo "$out"; }}
+# The runtime monitor runs every minute and must never block server commands (TASK-702):
+# start one monitor run and run `server check` while it is still going.
+echo '$ openmates server check (while the runtime monitor runs)'
+systemctl start --no-block openmates-core-runtime-monitor.service 2>/dev/null; sleep 1
+openmates server check --path /root/openmates > {CK}/check-during-monitor.txt 2>&1; echo "exit=$?" >> {CK}/check-during-monitor.txt
+tail -4 {CK}/check-during-monitor.txt
+# Two CLI commands can briefly share the local client store; retry only that refusal.
+unlocked() {{ for i in $(seq 1 20); do out=$("$@" 2>&1); grep -q 'already in use by another native client' <<<"$out" || {{ echo "$out"; return; }}; sleep 3; done; echo "$out"; }}
 echo '$ openmates server ai key openmates --key <saved key> --path /root/openmates --no-wait'
-unlocked openmates server ai key openmates --key "$(cat {CK}/key)" --path /root/openmates --no-wait | grep -v 'sk-api' | tee {CK}/key-saved.txt
+openmates server ai key openmates --key "$(cat {CK}/key)" --path /root/openmates --no-wait | grep -v 'sk-api' | tee {CK}/key-saved.txt
 rm -f {CK}/key
 {set_env_line}
 set_env_line {CLOUD_URL_ENV} {API_URL}
-echo '$ openmates server start'; unlocked openmates server start --path /root/openmates | tail -5 | tee {CK}/restart.txt
+echo '$ openmates server start'; openmates server start --path /root/openmates | tail -5 | tee {CK}/restart.txt
 {wait_health}
 echo '$ openmates server ai status (registers this server as a device)'; openmates server ai status --path /root/openmates 2>&1 | tail -12
 {sync("approve")}
@@ -158,7 +160,6 @@ touch {CK}/chats.done
 {sync("revoke")}
 echo '$ openmates chats new "What is 2 plus 2?" (key revoked)'; {CHAT_ASK.format(q="What is 2 plus 2?")} | tee {CK}/chat-revoked.txt
 echo '$ openmates server ai status'; openmates server ai status --path /root/openmates 2>&1 | tail -12 | tee {CK}/status-revoked.txt
-systemctl start openmates-core-runtime-monitor.timer openmates-core-runtime-watchdog.timer 2>/dev/null
 touch {CK}/finished
 """
 
@@ -246,6 +247,9 @@ def _run_box(box, res, owner: Owner, out_dir: Path, before: int, chat_script: st
     box.run(f"nohup script -q -f -T {CK}/timing -m classic -c 'bash {CK}/steps.sh' {CK}/typescript >/dev/null 2>&1 &", 30)
     ready = _wait_marker(box, "approve.ready", 900)
     saved = box.run(f"cat {CK}/key-saved.txt {CK}/restart.txt", 30)[1]
+    during = box.run(f"cat {CK}/check-during-monitor.txt", 30)[1]
+    res.check("exit=0" in during and "server command is running" not in during and "credential store" not in during,
+              "4a. `server check` succeeds while the runtime monitor runs (no lock refusal)", redact(during.strip()[-200:]))
     if not res.check(ready and "Saved your OpenMates API key" in saved,
                      "4. key saved, cloud URL set, restarted, device registered", redact(saved.strip()[-300:])):
         return

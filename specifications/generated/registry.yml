@@ -124,7 +124,7 @@ specifications:
     version: 2
     status: approved
     path: architecture/server-management
-    fingerprint: 10aae7ca8edfcc74553b2f60d512cc20aff00c773eded3c342e090fb03ccc1b5
+    fingerprint: b41f0a3615238709f6e649368e0969eb6475598346342ae8a14c575ec39e78b4
     required_applies_to:
     - cli
   architecture.session-owner-consistency:
@@ -2732,6 +2732,13 @@ assertions:
     specification_id: architecture.server-management
     type: invariant
     fingerprint: a0f693db1117bf21d5209f6f86235d5a5e870764326fd3df1eab70215f9dca5d
+    required_applies_to:
+    - cli
+  server-management.monitoring.never-blocks-operations:
+    specification: architecture.server-management@2
+    specification_id: architecture.server-management
+    type: invariant
+    fingerprint: c1b95210fd2f071a2487adb92211c447ccb217ab1ed692b7139f3eac0e5d53d6
     required_applies_to:
     - cli
   server-management.backup.restore-verifiable:
