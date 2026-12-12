@@ -1161,3 +1161,18 @@ def test_unwrap_pasted_keeps_plain_text_and_strips_the_wrapper():
     assert lc.unwrap_pasted("hello") == "hello"
     assert lc.unwrap_pasted('\n<pasted_content id="x">\n[chat lifecycle] hi\n</pasted_content>\n') == "[chat lifecycle] hi"
     assert lc.unwrap_pasted("<task-notification>x") == "<task-notification>x"
+
+
+# contract-test: tooling
+def test_active_slot_policy_stops_only_quiet_chats_and_never_uses_cap_victims():
+    config = dict(CONFIG, active_slot_policy=True)
+    idle = chat()
+    busy = chat(session_id="chat-b", status="busy")
+    pending = lc.claude_chat_waiters.Waiter("chat-c", "background", "build", "external build",
+                                         NOW - 60, NOW + 7200)
+    waiting = chat(session_id="chat-c", waiters=[pending])
+    assert lc.admission_limit(config) == 20
+    assert lc.decide(idle, NOW, config, "other").action == "stop"
+    assert not lc.decide(busy, NOW, config, "other").close
+    assert not lc.decide(waiting, NOW, config, "other").close
+    assert lc.cap_victims([idle, busy, waiting] * 10, NOW, config, "other", room=1) == []

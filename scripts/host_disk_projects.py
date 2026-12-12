@@ -49,6 +49,7 @@ HOUR = 3600
 GIB = 1 << 30
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import disk_policy  # noqa: E402 - sibling module, path set just above
+import worktree_expiry_policy  # noqa: E402 - sibling module, path set just above
 
 # Every number here comes from the dev-host policy rule "project-worktrees"
 # (config/disk-policy/dev-host.json); a project may extend it with <repo>/.disk-policy.json.
@@ -426,7 +427,9 @@ def run(*, apply: bool = False, emergency: bool | None = None, projects: Path | 
         if rows:
             repos.append((repo, rows))
     idle_since = {wt["path"]: newest_mtime(wt["path"]) for _, rows in repos for wt in rows if wt["path"].is_dir()}
-    all_wts = [wt for _, rows in repos for wt in rows if wt["path"] in idle_since]
+    waiting = worktree_expiry_policy.waiting_checkouts(projects / "OpenMates")
+    all_wts = [wt for _, rows in repos for wt in rows if wt["path"] in idle_since
+               and not any(_within(path, wt["path"]) for path in waiting)]
     strays = find_stray_servers(procs, all_wts, idle_since, now, os.getpgrp())
     stopped = {s["pgid"] for s in strays}
     dead_pids = {p["pid"] for p in procs if p["pgid"] in stopped}
@@ -440,7 +443,7 @@ def run(*, apply: bool = False, emergency: bool | None = None, projects: Path | 
                 stray["error"] = type(error).__name__
         report["dev_servers"].append(stray)
         report["counts"]["dev_servers_stopped"] += stray["stopped"] if apply else 1
-    live = [path for pid, path in used if pid not in dead_pids]
+    live = [path for pid, path in used if pid not in dead_pids] + list(waiting)
     for repo, rows in repos:
         info = {"tier1": [], "tier2": [], "skipped": [], "size": 0, "budget": 0, "tier1_bytes": 0, "tier2_bytes": 0}
         report["projects"][repo.name] = info

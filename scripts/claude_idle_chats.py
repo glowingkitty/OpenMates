@@ -216,6 +216,8 @@ def admission_limit(config: dict, *, production: bool = False) -> int:
 
     Until 2026-11-28 this was min(max_running=20, 16 CPUs) - 1 = 15, which is why start_chat
     said "admission limit 15" while the process cap said 20."""
+    if config.get("active_slot_policy"):
+        return 20
     limit = min(int(config["max_working"]), os.cpu_count() or 1)
     return limit + 1 if production else limit
 
@@ -352,6 +354,8 @@ def decide(chat: Chat, now: float, config: dict, own_session_id: str, idle_minut
     if idle_minutes is not None:
         return Decision("stop", f"idle {idle / 60:.0f} min, host short on memory; reopens in "
                         f"{claude_chat_continue.REOPEN_MINUTES:.0f} min to continue", reopen=True)
+    if config.get("active_slot_policy"):
+        return Decision("stop", f"idle {idle / 60:.0f} min; a message reopens it")
     return Decision("continue", f"idle {idle / 60:.0f} min without ✅, question or waiter: woken to continue")
 
 
@@ -362,6 +366,8 @@ def closable(chat: Chat) -> bool:
 
 def cap_victims(chats: list[Chat], now: float, config: dict, own_session_id: str, room: int = 0) -> list[Chat]:
     """Chats to suspend so that at most max_running - room processes run; longest idle first."""
+    if config.get("active_slot_policy"):
+        return []  # Admission never interrupts another chat to make room.
     excess = len(chats) + room - int(config["max_running"])
     if excess <= 0:
         return []
@@ -1506,7 +1512,7 @@ FINISH_GRACE_MINUTES = 60.0
 
 
 def guard_unfinished(plan: list[tuple[Chat, Decision]], directory: Path, now: float, *, pressure: bool,
-                     dry_run: bool, finder=None) -> tuple[list[tuple[Chat, Decision]], list[dict]]:
+                     dry_run: bool, finder=None, stop_idle=False) -> tuple[list[tuple[Chat, Decision]], list[dict]]:
     """Before a chat with unfinished worktree work is stopped: wake it once to finish.
 
     Every such worktree is snapshotted first (worktree_wip, refs/openmates/wip/<session>).
@@ -1538,15 +1544,16 @@ def guard_unfinished(plan: list[tuple[Chat, Decision]], directory: Path, now: fl
         trees = [worktree_wip.snapshot(entry, "lifecycle").get("tree", "") for entry in entries]
         key = f"{chat.session_id}:{'+'.join(trees)}"
         woken_at = _iso(marks[key]) if key in marks else 0.0
-        if not pressure and woken_at and now - woken_at < FINISH_GRACE_MINUTES * 60:
+        if not pressure and not stop_idle and woken_at and now - woken_at < FINISH_GRACE_MINUTES * 60:
             continue  # woken to finish; give it the grace period
-        if (not pressure and not woken_at and not waiting_on_billing(chat) and chat.kind == "pane"
+        if (not pressure and not stop_idle and not woken_at and not waiting_on_billing(chat) and chat.kind == "pane"
                 and wake(chat, worktree_wip.finish_prompt(entries))):
             marks[key] = _utc(now)
             log_event(directory, {"event": "woken_to_finish", "session_id": chat.session_id,
                                   "title": chat.title or chat.name, "worktrees": [e["session_id"] for e in entries]})
             continue
-        why = ("host short on memory" if pressure else "no reply within the grace period" if woken_at
+        why = ("idle stop" if stop_idle else "host short on memory" if pressure else
+               "no reply within the grace period" if woken_at
                else "cannot be woken here (no zellij pane)" if chat.kind != "pane" else "wake failed")
         flagged += [{"session_id": chat.session_id, "title": chat.title or chat.name, "worktree": e["session_id"],
                      "files": len(e["files"]), "wip_ref": worktree_wip.wip_ref(e["session_id"]), "why": why}
@@ -1642,8 +1649,10 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0, *, tidy: bo
         for entry in ([] if UNREADABLE in waiters else
                       codex_chats.reap(pushed, config["idle_stop_minutes"], set(waiters), now,
                                        can_suspend=lambda cid, pid: codex_can_suspend(cid, pid, directory, config),
-                                       ready={cid for cid, items in waiters.items() if any(w.ready for w in items)},
-                                       idle_suspend_minutes=float(config["codex_idle_suspend_minutes"]),
+                                       ready={cid for cid, items in waiters.items()
+                                              if config.get("active_slot_policy") or any(w.ready for w in items)},
+                                       idle_suspend_minutes=float(config["idle_stop_minutes"] if config.get("active_slot_policy")
+                                                                  else config["codex_idle_suspend_minutes"]),
                                        reset_at=codex_chats.usage_reset_at)):
             log_event(directory, {"event": "codex_stopped", "session_id": entry["chat_id"], "why": entry["why"]})
             chat_id = entry["chat_id"]
@@ -1686,13 +1695,22 @@ def run_cycle(args: argparse.Namespace, config: dict, room: int = 0, *, tidy: bo
         if registry.get(chat.session_id, {}).get("reason") != BILLING_QUESTION:
             plan.append((chat, Decision("stop", f"over the cap of {config['max_running']} running chats")))
     plan, flagged = guard_unfinished(plan, directory, now, pressure=bool(getattr(args, "pressure", False)),
-                                     dry_run=args.dry_run)
+                                     dry_run=args.dry_run, stop_idle=config.get("active_slot_policy", False))
+    fresh = {}
+    if plan and config.get("active_slot_policy") and not args.dry_run:
+        fresh_waiters = gather_waiters(time.time())
+        fresh = {row.session_id: row for row in live_chats(args.claude_home, config, fresh_waiters)}
     failed, stopped, archived = 0, set(), set()
     for chat, decision in plan:
         label = f"{chat.title or chat.name} ({chat.session_id[:8]}, pid {chat.pid})"
         if args.dry_run:
             print(f"would stop {label}: {decision.reason}")
             continue
+        if config.get("active_slot_policy"):
+            current = fresh.get(chat.session_id)
+            if (not current or current.pid != chat.pid or current.process_start != chat.process_start
+                    or current.last_activity > chat.last_activity or hard_blocker(current, own, time.time())):
+                continue
         exited = decision.action == "archive" and exit_cleanly(chat)
         ok = exited or stop(chat)
         failed += 0 if ok else 1
@@ -1790,9 +1808,11 @@ def wake_waiting(waiters: dict[str, list], left: list[Chat], registry: dict[str,
         return outcome
 
     live_codex = codex_chats.live()
-    free = admission_limit(config, production=True) - len(slot_holders(left, now, config, directory, live_codex)[0])
+    shared = config.get("active_slot_policy")
+    free = (20 if shared else admission_limit(config, production=True)
+            - len(slot_holders(left, now, config, directory, live_codex)[0]))
     reserved = int(config["free_slots"])
-    room = max(0, min(int(config["wake_batch"]), free - max(1, reserved)))
+    room = int(config["wake_batch"]) if shared else max(0, min(int(config["wake_batch"]), free - max(1, reserved)))
     owner_waits = {chat.session_id for chat in left if chat.protected or waiting_on_billing(chat)}
     owner_waits.update(chat_id for chat_id, entry in registry.items() if entry.get("reason") == BILLING_QUESTION)
     owner_waits.update(worktree_wip.owner_paused_chats())

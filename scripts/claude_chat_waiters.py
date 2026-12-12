@@ -747,6 +747,7 @@ def status_entries(waiters: dict[str, list[Waiter]], live: dict, registry: dict[
             "running": running, "waits_on": [w.label(now) for w in items],
             "kinds": sorted({w.kind for w in items}), "since": _utc(min(w.since for w in items)),
             "stalled": any(w.late(now) for w in items), "ready": any(w.ready for w in items),
+            "ready_at": max((w.ready_at for w in items if w.ready and w.ready_at), default=0),
             "timed_out": any(w.stalled(now) and not w.late(now) for w in items)})
     return entries
 

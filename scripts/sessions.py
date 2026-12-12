@@ -4322,6 +4322,8 @@ def _refresh_reconciliation_candidate(
     # Their acquisition paths also refresh session.last_active, so the timestamp
     # is the authoritative liveness signal here. Treating the marker alone as
     # activity makes stale orphaned worktrees impossible to reconcile.
+    if _expiry_policy().chat_has_waiter(str(session.get("agent_task_id") or ""), CONTROL_PLANE_ROOT):
+        return {**fresh, "classification": "recent_active", "reason_code": "waiting_chat"}
     return _classify_worktree_candidate(fresh, target_ref, idle_hours, approved_obsolete)
 
 
@@ -4985,6 +4987,8 @@ def _hard_expiry_record_is_live(
     session = current if isinstance(current, dict) else (
         record.get("session") if isinstance(record.get("session"), dict) else {}
     )
+    if _expiry_policy().chat_has_waiter(str(session.get("agent_task_id") or ""), CONTROL_PLANE_ROOT):
+        return True
     if any(
         isinstance(lease, dict) and str(lease.get("session_id") or "") == session_id
         and _edit_lease_is_active(lease)
