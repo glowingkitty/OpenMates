@@ -149,9 +149,11 @@ client can only send a path, Codex can open the original with its image viewer.
 
 The shared sender checks eligibility before posting and again before retrying a
 queued push. A completion push (✅) requires the full result to be live and
-verified, each linked Task to be Done, and no open work or waits. The sender
-checks live Task status, registered waiters, active CI, background commands
-and results, and available workspace state. The chat supplies a private
+verified, with no open work or waits. The sender checks registered waiters,
+active CI, background commands and results, and available workspace state.
+OpenMates also checks that the linked Tasks are Done. A checkout configured
+for Git-based completion instead verifies that the chat's supplied
+`--merged-revision` is on the configured remote-tracking branch. The chat supplies a private
 verification note and attaches required visual evidence. If a browser check is
 still running, the helper returns an error to the chat and sends nothing.
 

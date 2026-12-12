@@ -111,3 +111,69 @@ def test_queued_completion_is_rechecked_before_network(state, monkeypatch):
     policy.claude_chat_waiters.add(lifecycle, CHAT, "background", "The next requested check")
     assert sender.flush(root, 2, post=lambda **_: pytest.fail("posted")) == []
     assert not sender.marker_path(root, CHAT).exists()
+
+
+@pytest.fixture
+def git_project(state, tmp_path, monkeypatch):
+    import subprocess
+
+    root, _ = state
+    project = tmp_path / "private-project"
+    project.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", str(project), *args], text=True).strip()
+
+    git("init", "--quiet")
+    git("config", "user.email", "test@example.org")
+    git("config", "user.name", "Test")
+    git("commit", "--quiet", "--allow-empty", "-m", "Finished work")
+    merged = git("rev-parse", "HEAD")
+    git("update-ref", "refs/remotes/origin/main", merged)
+    git("commit", "--quiet", "--allow-empty", "-m", "Unmerged work")
+    unmerged = git("rev-parse", "HEAD")
+    config = root / policy.PROJECTS
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({str(project): "origin/main"}))
+    monkeypatch.setattr(policy, "chat_workspace", lambda _: project / ".local/removed-worktree")
+    monkeypatch.setattr(policy, "linked_tasks", lambda *_: pytest.fail("queried OpenMates Tasks"))
+    return merged, unmerged
+
+
+def test_git_project_completion_checks_merged_revision_and_proof(state, git_project, capsys):
+    merged, unmerged = git_project
+    assert done("--dry-run", "--merged-revision", merged) == 1
+    assert "--verification" in capsys.readouterr().err
+    assert_refused(capsys, "Use --merged-revision", extra=["--dry-run"])
+    assert_refused(capsys, "supplied commit is not on origin/main",
+                   extra=["--dry-run", "--merged-revision", unmerged])
+    assert done("--dry-run", "--verification", "Tests passed.", "--merged-revision", merged) == 0
+    assert "✅ Delivery settings:" in capsys.readouterr().out
+
+
+def test_git_project_completion_still_checks_waits(state, git_project, capsys):
+    _, lifecycle = state
+    policy.claude_chat_waiters.add(lifecycle, CHAT, "background", "Release verification")
+    assert_refused(capsys, "still has a registered wait",
+                   extra=["--dry-run", "--merged-revision", git_project[0], "--force"])
+
+
+def test_git_project_queued_completion_rechecks_merged_commit(state, git_project, monkeypatch):
+    root, _ = state
+    merged, unmerged = git_project
+    for revision in (merged, unmerged):
+        sender.enqueue(root, {"message": "✅ Delivery settings: Delivery settings are ready.",
+                              "title": "Delivery settings", "kind": "done", "chat_id": CHAT, "due": 1,
+                              "verification": "Tests passed.", "merged_revision": revision,
+                              "asks": "Delivery settings are ready."})
+    monkeypatch.setattr(sender, "webhook", lambda _: "https://example.org/hook")
+    posted = []
+    assert len(sender.flush(root, 2, post=lambda **kw: posted.append(kw) or {"id": "test"})) == 1
+    assert len(posted) == 1
+
+
+def test_unknown_workspace_cannot_replace_openmates_task_with_git_revision(state, git_project, capsys, monkeypatch):
+    monkeypatch.setattr(policy, "chat_workspace", lambda _: None)
+    monkeypatch.setattr(policy, "linked_tasks", lambda _: [])
+    assert_refused(capsys, "Link the Task to this chat",
+                   extra=["--dry-run", "--merged-revision", git_project[0]])

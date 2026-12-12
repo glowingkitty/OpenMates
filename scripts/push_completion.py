@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -122,17 +123,80 @@ def check_background(chat_id: str, now: float) -> None:
             raise Incomplete("A background agent is still working.")
 
 
-def require_done(root: Path, chat_id: str, now: float, task_id: str, verification: str) -> None:
-    """Use live Task status and persisted lifecycle records, never a cached completion claim."""
+PROJECTS = Path("logs/agent-questions/project-completion.json")
+
+
+def chat_workspace(chat_id: str) -> Path | None:
+    """Resolve the launch workspace independently of the caller's current directory."""
+    from chat_coordinator_observe import transcript
+    from codex_chats import UUID_RE, load
+
+    if not UUID_RE.fullmatch(chat_id):
+        return None
+    record = load(chat_id) or {}
+    cwd = record.get("cwd")
+    if not cwd:
+        cwd = next((row["cwd"] for row in reversed(transcript(chat_id, {}, {})) if row.get("cwd")), "")
+    return Path(cwd).resolve() if cwd and Path(cwd).is_absolute() else None
+
+
+def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=5)
+
+
+def project_workspace(root: Path, chat_id: str) -> tuple[Path, Path, str] | None:
+    """Only locally configured repositories may use branch-based completion."""
+    try:
+        config = json.loads((root / PROJECTS).read_text())
+    except FileNotFoundError:
+        return None
+    if not config or not (workspace := chat_workspace(chat_id)):
+        return None
+    paths = {Path(path).resolve(): ref for path, ref in config.items()}
+    for project, ref in paths.items():
+        if workspace.is_relative_to(project):
+            return project, workspace, ref
+    if workspace.is_dir():
+        common = git(workspace, "rev-parse", "--path-format=absolute", "--git-common-dir")
+        if common.returncode == 0:
+            project = Path(common.stdout.strip()).resolve().parent
+            if project in paths:
+                return project, workspace, paths[project]
+    return None
+
+
+def check_merged_project(project: Path, workspace: Path, ref: str, revision: str) -> None:
+    if not re.fullmatch(r"[a-fA-F0-9]{7,40}", revision):
+        raise Incomplete("Use --merged-revision with the commit that contains the finished work.")
+    if git(project, "merge-base", "--is-ancestor", revision, ref).returncode:
+        raise Incomplete(f"The supplied commit is not on {ref}. Check the merged revision and refresh the remote branch.")
+    # Shared checkouts can contain other people's changes. Check only this chat's own worktree.
+    if workspace != project and workspace.is_dir():
+        status = git(workspace, "status", "--porcelain")
+        status.check_returncode()
+        if status.stdout.strip():
+            raise Incomplete("This chat still has unsaved or undeployed workspace changes.")
+        unmerged = git(workspace, "cherry", ref, "HEAD")
+        unmerged.check_returncode()
+        if any(line.startswith("+ ") for line in unmerged.stdout.splitlines()):
+            raise Incomplete("This chat still has commits waiting to be merged.")
+
+
+def require_done(root: Path, chat_id: str, now: float, task_id: str, verification: str,
+                 merged_revision: str = "") -> None:
+    """Check current lifecycle state and the project’s completion signal."""
     if not chat_id:
         raise Incomplete("This push has no chat identity.")
     try:
         if waits := pending_waits(root, chat_id, now):
             raise Incomplete(f"This chat still has a registered wait or active check ({waits[0]}).")
         check_background(chat_id, now)
-        check_workspace(root, chat_id)
         if not verification.strip():
             raise Incomplete("Use --verification to record where the result is live and how you checked it.")
+        if project := project_workspace(root, chat_id):
+            check_merged_project(*project, merged_revision)
+            return
+        check_workspace(root, chat_id)
         tasks = linked_tasks(chat_id)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         raise Incomplete("Could not verify the chat's work or Task status. Try again once those checks are available.") from error

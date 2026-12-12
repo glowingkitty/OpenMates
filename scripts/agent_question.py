@@ -460,7 +460,8 @@ def _flush(root, now, post, sleep, post_files) -> list[str]:
                 if entry.get("paused") or " Paused until " in body:
                     raise QuestionError("This old queued completion described a pause.")
                 require_completion(root, entry["chat_id"], now, entry.get("task", ""),
-                                   entry.get("verification", ""), since=entry.get("queued_at", 0))
+                                   entry.get("verification", ""), since=entry.get("queued_at", 0),
+                                   merged_revision=entry.get("merged_revision", ""))
             context = entry.get("context") or chat_push_context(
                 root, entry["chat_id"], entry.get("title", ""), entry.get("task", ""))
             rendered = render_chat_push(entry["kind"], body, context)
@@ -587,11 +588,12 @@ def validate_rendered(kind: str, body: str) -> None:
             raise QuestionError("Rewrite the ask as a short decision with a recommendation.")
 
 
-def require_completion(root: Path, chat_id: str, now: float, task: str, verification: str, *, since: float = 0) -> None:
+def require_completion(root: Path, chat_id: str, now: float, task: str, verification: str, *,
+                       since: float = 0, merged_revision: str = "") -> None:
     try:
         if since and push_completion.new_prompt_since(chat_id, since):
             raise push_completion.Incomplete("This chat received a new request after queuing the push.")
-        push_completion.require_done(root, chat_id, now, task, verification)
+        push_completion.require_done(root, chat_id, now, task, verification, merged_revision)
     except push_completion.Incomplete as error:
         raise QuestionError(f"Completion push refused. {error}") from error
 
@@ -611,6 +613,7 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     kind = ICONS[args.command]
     text = args.question if kind == ASK else args.summary
     verification = scrub(getattr(args, "verification", None) or "")[:400]
+    merged_revision = getattr(args, "merged_revision", None) or ""
     recommendation = getattr(args, "recommendation", None) or ""
     context = chat_push_context(root, chat_id, os.environ.get("CLAUDE_CHAT_TITLE", ""), args.task or "")
     title = context["title"]
@@ -625,7 +628,7 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
                                                            log=not args.dry_run):
             raise QuestionError(push_decision_guard.ROUTINE_REFUSAL.format(reply=reply))
     if kind == DONE:
-        require_completion(root, chat_id, now, args.task or "", verification)
+        require_completion(root, chat_id, now, args.task or "", verification, merged_revision=merged_revision)
     if kind == PARKED:
         if not (getattr(args, "why_notify", None) or "").strip():
             raise QuestionError("Use --why-notify to say why Marco needs to hear about this pause.")
@@ -675,7 +678,7 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
     held = dict(message=queued_message + message[len(rendered):],
                 context=context, paused=paused, chat_id=chat_id, kind=args.command, title=title, asks=text,
                 recommendation=recommendation, options=getattr(args, "option", None) or [], task=args.task or "",
-                links=links, queued_at=now, urgent=urgent, verification=verification)
+                links=links, queued_at=now, urgent=urgent, verification=verification, merged_revision=merged_revision)
     if not args.force and not urgent and recently_sent(root, chat_id, now, kind):
         # Never dropped (owner, 23 Nov): held until the 20 minutes are over, then flush sends it.
         last = json.loads(marker_path(root, chat_id).read_text(encoding="utf-8"))
@@ -787,6 +790,7 @@ def main(argv: list[str] | None = None) -> int:
     done_parser.add_argument("--summary", required=True, help="one short sentence, under 110 characters: the result, no ids or markdown")
     done_parser.add_argument("--paused-until", help=argparse.SUPPRESS)
     done_parser.add_argument("--verification", help="where the result is live and how it was verified (private)")
+    done_parser.add_argument("--merged-revision", help="merged commit for a project that tracks completion in Git")
     parked_parser = sub.add_parser("parked", help="⏸️ work has stopped and Marco would want to know")
     parked_parser.add_argument("--summary", required=True, help="one short sentence about the blocker")
     parked_parser.add_argument("--why-notify", required=True, help="why Marco needs to hear about this pause")
