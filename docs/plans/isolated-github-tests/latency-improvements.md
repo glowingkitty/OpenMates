@@ -298,3 +298,15 @@ time from preparation dispatch to browser completion was **23m36s**.
 Baseline logs are GitHub runs 48955445719 and 48956744427. Another round timed
 out in schema preparation after ten minutes (48960832677). The tooling now
 reports database startup and initializer execution separately.
+
+The first E2B round with compatible prebuilt image archives completed in
+**11m01s from submission**, compared with **24m02s** from submission for the
+hosted baseline. E2B admission took 12s and runner scheduling took 17s.
+Image restoration took 1m24s, web and CLI builds took 2m11s, the stack took
+1m06s to start, browser setup took 2s, and the benchmark checks took 2m51s.
+The run used the real Project edit spec and passed on dev revision
+`9659f41e54b0` (GitHub run 48967696345).
+
+A filesystem-only snapshot pilot booted a fresh E2B sandbox, started Docker
+and verified all four loaded images in 11.8s. That probe measured image
+readiness without running the Project browser benchmark.

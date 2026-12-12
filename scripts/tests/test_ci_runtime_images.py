@@ -159,9 +159,15 @@ def test_e2b_template_loads_only_an_exact_candidate_runtime(tmp_path, monkeypatc
     write(template, "manifest.json", json.dumps({"api": image}))
     calls = []
     monkeypatch.setattr(runtime, "docker", lambda *args: calls.append(args))
-    monkeypatch.setattr(runtime, "verify_loaded_image", lambda *args: {})
+    def verify(*args):
+        if not calls:
+            raise RuntimeError("image not present")
+        return {}
+
+    monkeypatch.setattr(runtime, "verify_loaded_image", verify)
     assert runtime.restore(tmp_path, "api", "ghcr.io/example")["source"] == "e2b-template"
     assert calls == [("load", "--input", str(template / "api.tar"))]
+    assert runtime.restore(tmp_path, "api", "ghcr.io/example")["source"] == "e2b-template-image-store"
     assert runtime.restore_template_image(tmp_path, "api", "b" * 64, "ghcr.io/example/openmates-api") is None
     assert len(calls) == 1
 

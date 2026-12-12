@@ -110,6 +110,22 @@ def test_terminal_real_inference_evidence_uses_executing_workflow_after_dev_adva
         assert ci_results.expected_job_harness_commit(other, workflow) == producer
 
 
+@pytest.mark.parametrize(("mode", "specs", "candidate_driver"), [
+    ("pytest", ["backend/tests/test_project_edit_prompt_cache_prefix.py"], True),
+    ("vitest", [], True),
+    ("e2e", ["real-inference-cli-project-inline-context.spec.ts"], True),
+    ("e2e", ["real-inference-web-voice-processing.spec.ts"], False),
+    ("e2e", ["real-inference-tui-chat-processing.spec.ts"], False),
+    ("e2e", ["web-essential-startup-performance.spec.ts"], False),
+])
+def test_candidate_driver_preserves_reviewed_proof_lanes(mode, specs, candidate_driver):
+    source, bootstrap = "a" * 40, "b" * 40
+    job = {"mode": mode, "specs": json.dumps(specs), "source": source}
+    commits = ci_results.test_driver_commits(job, bootstrap)
+    assert (source in commits) is candidate_driver
+    assert "c" * 40 not in commits
+
+
 def test_timings_separate_preparation_admission_and_actual_github_work():
     from scripts.ci_results import timings
     result = timings(

@@ -37,7 +37,7 @@ is containerized; the exact SvelteKit build is served by a runner-host process o
 web process does not need a second container. Tests inside one spec intentionally
 share that spec's disposable stack.
 
-The workflow checks out its trusted bootstrap separately from the immutable subject. For a worktree candidate it checks out the reachable base in detached state, downloads a private 48-hour patch, verifies its SHA-256, reconstructs the deterministic tree and commit, and rejects any identity mismatch. No candidate branch or other Git ref is created. Image builds and frontend compilation use the subject checkout. The pytest and Vitest test drivers also run from the reconstructed commit. Receipts identify the subject, bootstrap and executed test driver. Jobs that provision protected keys keep the trusted runtime harness for provisioning and isolation.
+The workflow checks out its trusted bootstrap separately from the immutable subject. For a worktree candidate it checks out the reachable base in detached state, downloads a private 48-hour patch, verifies its SHA-256, reconstructs the deterministic tree and commit, and rejects any identity mismatch. No candidate branch or other Git ref is created. Image builds and frontend compilation use the subject checkout. The pytest, Vitest and standard real-inference test drivers also run from the reconstructed commit, including the recovery-epoch rules used by Project tests. Receipts identify the subject, bootstrap and executed test driver. The trusted runtime harness provisions protected keys and verifies isolation. The separately reviewed Codex proof lanes use their trusted driver.
 
 Runtime topology changes in `ci_environment.py` must reach the trusted dev
 harness before candidate checks can use them. A candidate's planned Compose
@@ -144,8 +144,9 @@ python3 scripts/ci_coordinator.py submit --session SESSION --source FULL_SHA \
 
 Submit the full affected suite before deployment. An available prebuilt E2B
 template contains the API, Directus, schema initializer and sanitized schema
-images. The runner checks each image against the candidate's compatibility
-key, restores images in parallel, and creates a new database volume and
+images. Where filesystem snapshots are available, the images are already
+loaded into Docker. The runner checks each image against the candidate's
+compatibility key, loads any missing archives in parallel, and creates a new database volume and
 disposable account. A template miss is visible in the runner state and image
 receipt. The hosted schema publisher and the E2B warm timer prepare the next
 template after relevant inputs change. Provider keys enter only when the

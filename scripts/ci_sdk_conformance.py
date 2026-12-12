@@ -33,7 +33,7 @@ LIBRARY_UNIT_MANIFESTS = {"sdk-library-units": "packages/openmates-rust/Cargo.to
 ISOLATED_UNIT_EXCEPTIONS = {
     "sdk-library-units": frozenset({
         "tls::tests::live_handshake_with_openmates_negotiates_the_hybrid_group",
-        "client::direct_pq::tests::timing_probe_seal_open_and_v1",
+        "client::direct::pq::tests::timing_probe_seal_open_and_v1",
     }),
 }
 

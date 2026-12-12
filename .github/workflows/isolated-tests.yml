@@ -1274,9 +1274,11 @@ jobs:
           tooling_snapshot(sys.argv[1])
           PAIRED_TOOLING
             env -u PYTHONHOME -u PYTHONSTARTUP -u PYTHONINSPECT PYTHONPATH="$PWD/../tooling/scripts" PYTHONPYCACHEPREFIX="$(mktemp -d)" /usr/bin/python3 ../tooling/scripts/ci_run_tests.py
-          elif [[ "$CI_TEST_MODE" == pytest || "$CI_TEST_MODE" == vitest ]]; then
+          elif [[ "$CI_TEST_MODE" == pytest || "$CI_TEST_MODE" == vitest ||
+                  ( "$CI_TEST_MODE" == e2e && "$CI_SPECS_JSON" == '["real-inference-'* &&
+                    "$CI_CODEX_REAL_INFERENCE" != 1 && "$CI_CODEX_WEB_VOICE" != 1 ) ]]; then
             test "$(git rev-parse HEAD)" = "$BUILD_COMMIT_SHA"
-            echo "Unit test harness source $BUILD_COMMIT_SHA (bootstrap $CI_HARNESS_COMMIT)"
+            echo "Test harness source $BUILD_COMMIT_SHA (bootstrap $CI_HARNESS_COMMIT)"
             CI_EXECUTED_TEST_HARNESS_COMMIT="$BUILD_COMMIT_SHA" python3 scripts/ci_run_tests.py
           else
             python3 ../tooling/scripts/ci_run_tests.py

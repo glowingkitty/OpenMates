@@ -48,7 +48,7 @@ candidate_checks:
   - id: warm-project-benchmark-uses-fresh-state
     given: A prebuilt E2B template has compatible images for a Project benchmark.
     when: The engineer submits that benchmark to the E2B runner.
-    then: The runner loads the compatible images, creates fresh application state, obtains dev provider keys through the protected CI environment, and reports preparation, startup and check timings.
+    then: Trusted bootstrap code loads the compatible images, creates fresh application state and configures the protected provider keys. The candidate test driver exercises the same Project benchmark and reports preparation, startup and check timings.
 
 notification_delivery:
   - id: email-failure-cannot-stop-tests

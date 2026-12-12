@@ -116,7 +116,7 @@ assertions:
     depends_on: [models.DailyTestRun, examples.result_classification]
   - id: test-orchestration.candidate.isolated-and-source-bound
     type: behavior
-    must: A candidate job preserves queued baseline revisions and identifies the exact tested source and executed test harness. Uncredentialed unit checks use the candidate test harness. A warm E2B benchmark reuses compatible images, initializes a fresh isolated database and account, and receives its provider keys through the protected CI environment. Incompatible images use the isolated build path and setup failures report the failed stage.
+    must: A candidate job preserves queued baseline revisions and identifies the exact tested source and executed test harness. Unit checks and standard real-inference test drivers use the candidate harness. The trusted runtime harness provisions credentials and verifies isolation. A warm E2B benchmark reuses compatible images, initializes a fresh isolated database and account, and receives its provider keys through the protected CI environment. Incompatible images use the isolated build path and setup failures report the failed stage.
     depends_on: [examples.candidate_checks]
   - id: test-orchestration.notifications.non-blocking-receipts
     type: invariant

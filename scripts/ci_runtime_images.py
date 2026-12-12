@@ -359,11 +359,16 @@ def restore_template_image(root: Path, kind: str, expected: str, base: str,
         return None
     if entry.get("local_tag") != local or not re.fullmatch(re.escape(base) + r"@sha256:[0-9a-f]{64}", digest):
         raise RuntimeError(f"Prepared E2B template has an invalid {kind} image identity")
-    archive = directory / f"{kind}.tar"
-    docker("load", "--input", str(archive))
-    metadata = verify_loaded_image(root, kind, local, expected)
+    try:
+        metadata = verify_loaded_image(root, kind, local, expected)
+        source = "e2b-template-image-store"
+    except (subprocess.CalledProcessError, RuntimeError):
+        archive = directory / f"{kind}.tar"
+        docker("load", "--input", str(archive))
+        metadata = verify_loaded_image(root, kind, local, expected)
+        source = "e2b-template"
     return {"kind": kind, "reused": True, "runtime_key": expected,
-            "repository_digest": digest, "local_tag": local, "source": "e2b-template", **metadata}
+            "repository_digest": digest, "local_tag": local, "source": source, **metadata}
 
 
 def load_manifest(path: Path) -> dict:

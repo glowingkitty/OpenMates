@@ -618,9 +618,12 @@ def test_unit_stage_requires_positive_actual_cargo_summary_shape(tmp_path, summa
             commands.run(stage, command)
 
 
-def test_reviewed_non_unit_checks_are_the_only_expected_ignores(tmp_path):
+@pytest.mark.parametrize("ignored", [
+    "tls::tests::live_handshake_with_openmates_negotiates_the_hybrid_group",
+    "client::direct::pq::tests::timing_probe_seal_open_and_v1",
+])
+def test_reviewed_non_unit_checks_are_the_only_expected_ignores(tmp_path, ignored):
     stage = "sdk-library-units"
-    ignored = "tls::tests::live_handshake_with_openmates_negotiates_the_hybrid_group"
     output = (
         f"test {ignored} ... ignored, live network handshake\n"
         "test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out"

@@ -30302,7 +30302,7 @@ assertions:
     current_direct_proof: false
   test-orchestration.candidate.isolated-and-source-bound:
     specification: architecture.test-orchestration@1
-    fingerprint: 5531f036832f421cb7edbd475f9b5f5576747284fdd690c5c6cdb2c92a1f8b43
+    fingerprint: f7fb0fe391149d692f83a249242f94dd0bc00e0bad7c334014a177d6b0e305f9
     direct_tests: []
     supporting_tests:
     - &id3843

@@ -121,6 +121,18 @@ def expected_job_harness_commit(job: dict, workflow_commit: str) -> str:
     return job.get("preparation_harness_commit") or workflow_commit
 
 
+def test_driver_commits(job: dict, bootstrap: str) -> set[str]:
+    """Admit candidate drivers only on unit or standard real-inference lanes."""
+    mode = job.get("mode")
+    if mode in {"pytest", "vitest"}:
+        return {job["source"]}
+    specs = json.loads(job["specs"]) if mode == "e2e" else []
+    if len(specs) == 1 and specs[0].startswith("real-inference-") and not dedicated_codex_profile(job):
+        # Older workflow receipts recorded only the trusted driver.
+        return {job["source"], bootstrap}
+    return {bootstrap}
+
+
 def green_e2e_source_and_egress_verified(
     environment: dict,
     job: dict,
@@ -1925,10 +1937,7 @@ def _fetch_reserved(github, job: dict, root: Path) -> dict:
                 "CI harness or requested proof profile identity mismatch"
             )
         if report and "executed_test_harness_commit" in report:
-            expected_execution = (
-                job["source"] if job.get("mode") in {"pytest", "vitest"} else expected_harness_commit
-            )
-            if report["executed_test_harness_commit"] != expected_execution:
+            if report["executed_test_harness_commit"] not in test_driver_commits(job, expected_harness_commit):
                 raise RuntimeError("CI executed test harness identity mismatch")
         if (
             job["state"] == "success"

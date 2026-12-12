@@ -43,6 +43,23 @@ ROOT = Path(__file__).resolve().parents[1]
 STACK_PATH = "/opt/openmates-ci-stack"
 STACK_REGISTRY = "ghcr.io/glowingkitty"
 STACK_KINDS = ("api", "cms", "setup", "schema")
+LOAD_DOCKER_STORE = """
+set -eu
+if ! docker info >/dev/null 2>&1; then
+    dockerd --registry-mirror=https://mirror.gcr.io >/tmp/openmates-template-dockerd.log 2>&1 &
+    pid=$!
+    trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+    for attempt in $(seq 1 20); do
+        docker info >/dev/null 2>&1 && break
+        if ! kill -0 "$pid"; then tail -20 /tmp/openmates-template-dockerd.log >&2; exit 1; fi
+        sleep 1
+    done
+fi
+for archive in /opt/openmates-ci-stack/*.tar; do
+    docker load --input "$archive"
+done
+sync
+"""
 
 
 def published_stack(root: Path = ROOT) -> dict:
@@ -276,24 +293,64 @@ def build_stack_template(commit: str) -> int:
     if not images:
         return 0
     dependencies = source_alias(commit, runner.base_steps(), runner.RUNNER_VERSION)
-    payload = json.dumps([dependencies, stack_steps(images)], sort_keys=True)
-    alias = "openmates-ci-stack-" + hashlib.sha256(payload.encode()).hexdigest()[:12]
-    if not template_exists(alias):
+    steps = stack_steps(images)
+    payload = json.dumps([dependencies, steps], sort_keys=True)
+    archive_alias = "openmates-ci-stack-" + hashlib.sha256(payload.encode()).hexdigest()[:12]
+    snapshot_payload = json.dumps([archive_alias, LOAD_DOCKER_STORE, "filesystem"])
+    snapshot_alias = "openmates-ci-stack-" + hashlib.sha256(snapshot_payload.encode()).hexdigest()[:12]
+    if not template_exists(archive_alias):
         started = time.monotonic()
         template = Template().from_template(dependencies).set_user("root").apt_install(["skopeo"])
-        for command in stack_steps(images):
+        for command in steps:
             template = template.run_cmd(command)
         info = Template.build(
-            template.set_user("user").set_workdir("/home/user"), name=alias,
+            template.set_user("user").set_workdir("/home/user"), name=archive_alias,
             cpu_count=runner.SANDBOX_CPUS, memory_mb=runner.SANDBOX_MEMORY_MB,
             api_key=heavy_remote.e2b_api_key(),
         )
-        print(f"ci_e2b_template: built stack {alias} {info.template_id} in {time.monotonic() - started:.0f}s")
+        print(f"ci_e2b_template: built stack {archive_alias} {info.template_id} in {time.monotonic() - started:.0f}s")
+    alias = snapshot_alias if template_exists(snapshot_alias) else snapshot_docker_store(archive_alias, snapshot_alias)
     pointer = runner.state_root() / "stack-template.json"
     temporary = pointer.with_suffix(".tmp")
     temporary.write_text(json.dumps({"alias": alias, "dependencies": dependencies}))
     temporary.replace(pointer)
     return 0
+
+
+def snapshot_docker_store(archive_alias: str, snapshot_alias: str) -> str:
+    """Create a filesystem-only snapshot after importing the public image archives."""
+    from e2b import CommandExitException, SandboxException, TimeoutException
+
+    import ci_e2b_runner as runner
+    import e2b_dev_capacity as capacity
+
+    slot = capacity.try_acquire(f"CI stack template {snapshot_alias}")
+    if slot is None:
+        print("ci_e2b_template: E2B capacity is full; keeping the archive template")
+        return archive_alias
+    started = time.monotonic()
+    with slot:
+        sandbox = None
+        try:
+            if reason := capacity.budget_exhausted():
+                print(f"ci_e2b_template: {reason}; keeping the archive template")
+                return archive_alias
+            sandbox = runner.create_e2b_sandbox(10, "ci-image-store-build", archive_alias)
+            sandbox.commands.run(LOAD_DOCKER_STORE, user="root", timeout=240)
+            snapshot = sandbox.create_snapshot(name=snapshot_alias, mode="filesystem")
+            print(f"ci_e2b_template: loaded Docker snapshot {snapshot.snapshot_id} in {time.monotonic() - started:.1f}s")
+            return snapshot_alias
+        except (CommandExitException, SandboxException, TimeoutException, OSError) as error:
+            print(f"ci_e2b_template: Docker store snapshot failed ({type(error).__name__}); keeping the archive template",
+                  file=sys.stderr)
+            return archive_alias
+        finally:
+            if sandbox is not None:
+                try:
+                    sandbox.kill()
+                except SandboxException:
+                    print("ci_e2b_template: builder sandbox will expire automatically", file=sys.stderr)
+                capacity.record_spend(time.monotonic() - started, runner.SANDBOX_CPUS, runner.SANDBOX_MEMORY_MB)
 
 
 if __name__ == "__main__":
