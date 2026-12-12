@@ -30,6 +30,17 @@ export class ServerCapabilityGate {
       && this.capabilities?.has('chat_turn_context_selection_details_v2') === true;
   }
 
+  supportsProjectActivation(): boolean {
+    return this.supportsImmediateChatAdmission()
+      && this.capabilities?.has('chat_turn_project_activation_v1') === true;
+  }
+
+  /** A focused turn's context may travel inside `chat_turn_admit`. */
+  supportsInlineAdmitContext(): boolean {
+    return this.supportsSelectionDetailsV2()
+      && this.capabilities?.has('chat_turn_admit_inline_context_v1') === true;
+  }
+
   supportsContextFailure(): boolean {
     return this.supportsImmediateChatAdmission()
       && this.capabilities?.has('chat_turn_context_failure_v1') === true;

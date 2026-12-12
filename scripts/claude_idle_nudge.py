@@ -162,8 +162,8 @@ def message_text(idle_minutes: int, finished: list[str]) -> str:
     return (f"Automatic check: this chat has been idle for {idle_minutes} minutes and nothing is running "
             f"for it. If work is still owed (finished CI jobs: {', '.join(finished[:8]) or 'none'}), "
             "continue it now. If you are blocked on a decision from the user, send it with "
-            "scripts/agent_question.py ask and stop; if the work is finished, send "
-            "scripts/agent_question.py done once and stop. Push text: one short sentence (done under 110 "
+            "scripts/agent_question.py ask and stop; when the whole task is deployed, verified and marked done, "
+            "send scripts/agent_question.py done --summary ... --verification ... once and stop. Push text: one short sentence (done under 110 "
             "characters, ask with recommendation under 120), plain words, no ids, no details. After UI changes or "
             "end-to-end runs add --attach <screenshot or video> (a push without it is refused).")
 

@@ -1,0 +1,1 @@
+import{a as e,i as t,t as n}from"./zFzSDMxJ.js";function r(e){for(let t of[`name`,`doctor_name`,`practice_name`,`clinician_or_practice`])if(typeof e[t]==`string`&&e[t].trim())return e[t]}function i(r,i,a){let o=n(r,i),s=t(r,i,a),c=e(r,i,a);return{...o,timeLabel:c,label:[s,c,i].filter(Boolean).join(` · `)||r||``}}export{i as n,r as t};

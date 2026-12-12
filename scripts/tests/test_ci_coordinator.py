@@ -236,6 +236,29 @@ def test_private_apple_startup_profile_is_limited_to_the_exact_read_only_tests(t
         queue.enqueue("owner", source, selectors, mode="apple-ui", proof_profile="apple-startup:invalid?")
 
 
+@pytest.mark.parametrize(("profile_name", "attribute"), [
+    ("apple-dev-voice", "LIVE_DEV_VOICE_SPEC"),
+    ("apple-dev-watch", "LIVE_DEV_WATCH_SPEC"),
+])
+def test_private_apple_dev_profile_accepts_only_its_published_test(tmp_path, profile_name, attribute):
+    import base64
+
+    from scripts import ci_apple
+
+    queue = Queue(tmp_path / "queue.db")
+    source = "a" * 40
+    certificate = b"-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n"
+    profile = profile_name + ":" + base64.b64encode(certificate).decode("ascii")
+    options = {"mode": "apple-ui", "proof_profile": profile}
+    selector = getattr(ci_apple, attribute)
+
+    assert queue.enqueue("owner", source, [selector], **options)["proof_profile"] == profile
+    with pytest.raises(ValueError, match="Private Apple dev"):
+        queue.enqueue("owner", source, [selector], candidate={"source": source}, **options)
+    with pytest.raises(ValueError, match="Private Apple dev"):
+        queue.enqueue("owner", source, [selector.rsplit("/", 1)[0]], **options)
+
+
 def test_owned_prerequisite_runs_first_without_exceeding_four_slots(tmp_path):
     import pytest
     queue = Queue(tmp_path / "queue.db", max_active=4, lightweight_reserve=0)
@@ -274,6 +297,50 @@ def test_candidate_identity_is_persisted_and_dispatched_from_base(tmp_path, monk
     assert inputs["checkout_ref"] == "b" * 40
     assert inputs["source_commit"] == "c" * 40
     assert inputs["candidate_patch_sha256"] == "e" * 64
+
+
+def test_isolated_apple_voice_only_admits_the_same_session_candidate(tmp_path):
+    import base64
+
+    from scripts.ci_coordinator import APPLE_ISOLATED_VOICE_PROFILE_PREFIX, APPLE_ISOLATED_VOICE_SPEC
+
+    queue = Queue(tmp_path / "queue.db")
+    source = "c" * 40
+    candidate = {
+        "source": source, "base": "b" * 40, "tree": "d" * 40,
+        "session": "owner", "patch_sha256": "e" * 64,
+        "patch_url": "https://nbg1.your-objectstorage.com/private.patch?signature=test",
+        "artifact_expires_at": (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)).isoformat(),
+    }
+    certificate = b"-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n"
+    profile = APPLE_ISOLATED_VOICE_PROFILE_PREFIX + base64.b64encode(certificate).decode()
+    job = queue.enqueue("owner", source, [APPLE_ISOLATED_VOICE_SPEC], mode="apple-ui",
+                        proof_profile=profile, candidate=candidate)
+    assert job["candidate_tree"] == candidate["tree"]
+    assert job["proof_profile"] == profile
+    with pytest.raises(ValueError, match="unreleased candidate"):
+        queue.enqueue("owner", source, [APPLE_ISOLATED_VOICE_SPEC], mode="apple-ui", proof_profile=profile)
+    with pytest.raises(ValueError, match="queue owner and source"):
+        queue.enqueue("other", source, [APPLE_ISOLATED_VOICE_SPEC], mode="apple-ui",
+                      proof_profile=profile, candidate=candidate)
+    with pytest.raises(ValueError, match="private profile"):
+        queue.enqueue("owner", source, [APPLE_ISOLATED_VOICE_SPEC], mode="apple-ui", candidate=candidate)
+    with pytest.raises(ValueError, match="exact test"):
+        queue.enqueue("owner", source, [APPLE_ISOLATED_VOICE_SPEC, "OpenMatesUITests/OtherTests"],
+                      mode="apple-ui", proof_profile=profile, candidate=candidate)
+
+
+def test_isolated_apple_voice_dispatch_requires_private_workflow_contract():
+    import base64
+
+    github = GitHub.__new__(GitHub)
+    github.repo = "example/repo"
+    yaml = "jobs: {apple: {env: {APPLE_ISOLATED_VOICE_CONTRACT: '1', CI_APPLE_PUBLIC_EVIDENCE: 'true'}}}"
+    github.request = lambda endpoint: {"content": base64.b64encode(yaml.encode()).decode()}
+    with pytest.raises(ValueError, match="private isolated Apple voice"):
+        github.require_isolated_apple_voice_workflow()
+    yaml = yaml.replace("'true'", "'contains(inputs.proof_video_profile, apple-isolated-voice: ) == false'")
+    github.require_isolated_apple_voice_workflow()
 
 
 def test_text_receipts_expose_retained_evidence_and_upload_action(tmp_path, capsys):
@@ -576,7 +643,7 @@ def test_supersession_preserves_other_owners_scopes_and_running_jobs(tmp_path):
     running = queue.enqueue("owner", "b" * 40, ["x.spec.ts"])
     with queue.connect() as db:
         db.execute("UPDATE jobs SET state='running',sent=1 WHERE id=?", (running["id"],))
-    new = enqueue_submission(queue, "owner", "c" * 40, ["x.spec.ts"], "e2e")[0]
+    new = enqueue_submission(queue, "owner", "c" * 40, ["x.spec.ts"], "e2e", supersede=True)[0]
     assert queue.status(old["id"])[0]["state"] == "cancelled"
     assert queue.status(running["id"])[0]["state"] == "running"
     assert all(queue.status(job["id"])[0]["state"] == "queued" for job in (other, different, new))
@@ -1164,6 +1231,16 @@ def test_web_rust_core_supersede_keeps_flag_variants_separate(tmp_path):
     assert states[rust["id"]] == "cancelled" and states[plain["id"]] == "queued"
 
 
+# contract-test: supporting surface=cli assertions=test-orchestration.candidate.isolated-and-source-bound
+def test_new_benchmark_generation_preserves_its_baseline(tmp_path):
+    queue = Queue(tmp_path / "queue.db")
+    spec = ["real-inference-warm-project-edit.spec.ts"]
+    baseline, = enqueue_submission(queue, "owner", "a" * 40, spec, "e2e")
+    candidate, = enqueue_submission(queue, "owner", "b" * 40, spec, "e2e")
+    assert baseline["id"] != candidate["id"]
+    assert {row["state"] for row in queue.status()} == {"queued"}
+
+
 def test_apple_test_lanes_need_no_separate_compile_job(tmp_path):
     # Each Apple test job compiles first (all Swift errors listed) and tests on that build.
     queue = Queue(tmp_path / "queue.db")
@@ -1334,6 +1411,7 @@ def test_forced_e2b_runs_regardless_of_hosted_capacity(tmp_path, monkeypatch):
     q = Queue(tmp_path / "queue.db", max_active=5, lightweight_reserve=0)
     q.enqueue("dev", "a" * 40, ["z.spec.ts"], mode="e2e", force_e2b=True)
     remote = E2BRemote()
+    remote.account_occupancy = lambda _: pytest.fail("explicit E2B waited for hosted occupancy")
     q.tick(remote, 100)
     assert len(remote.sent) == 1 and json_label(remote.sent[0])
     with pytest.raises(ValueError):

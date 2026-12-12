@@ -4,15 +4,13 @@ Everything returned here that is not generic text is sealed to the device key
 (iOS/macOS notification service extension decrypts it); APNs, FCM and push
 services only ever see the generic alert and ciphertext.
 
-Layout (owner decision, 27 Nov: the chat and the answer are what matter, not
-which Mate answered):
+Layout:
 
 * title: the chat title (one bold line on the iOS lock screen and in macOS
   Notification Center).
-* body: the first lines of the answer as plain text (its line breaks kept), as
-  many as the 4096-byte APNs payload allows; the last line that only partly
-  fits is cut at a word boundary with an ellipsis. iOS shows the first lines
-  collapsed and the whole body when expanded.
+* body: the Mate's localized name, if known, followed by the first lines of
+  the answer as plain text. The 4096-byte APNs limit determines how much fits.
+  The last partly fitting line is cut at a word boundary with an ellipsis.
 
 The user's `push_notification_preferences` switches:
 
@@ -33,6 +31,7 @@ from backend.core.api.app.services.notification_email_preferences import (
     push_chat_title_enabled,
     push_preview_enabled,
 )
+from backend.core.api.app.services.translations import TranslationService
 
 GENERIC_PUSH_TITLE = "OpenMates"
 CHAT_TITLE_CHARS = 120
@@ -73,6 +72,7 @@ def truncate_at_word(text: str, limit: int) -> str:
 
 def compose_push_content(
     *, preferences: Any, chat_title: Optional[str], preview_text: str, hidden: bool,
+    mate_category: Optional[str] = None, language: str = "en",
 ) -> PushContent:
     """Return what to seal, or the generic text when nothing is allowed."""
     if hidden:
@@ -80,5 +80,10 @@ def compose_push_content(
     title = " ".join((chat_title or "").split())
     sealed_title = truncate_at_word(title, CHAT_TITLE_CHARS) if title and push_chat_title_enabled(preferences) else None
     body = preview_text.strip() if push_preview_enabled(preferences) and preview_text else ""
+    if body and mate_category:
+        key = f"mates.{mate_category}"
+        name = TranslationService().get_nested_translation(key, language)
+        if isinstance(name, str) and name.strip() and name != key:
+            body = "\n".join((" ".join(name.split()), body))
     body = truncate_at_word(body, EXCERPT_CHARS)
     return PushContent(sealed_title or GENERIC_PUSH_TITLE, body, sealed_title, None)

@@ -1671,12 +1671,7 @@ final class NativeProjectAuthoringClient: ObservableObject {
               value["project_id"] as? String == job.projectID, value["chat_id"] as? String == job.chatID else { throw ProjectsWorkspaceError.invalidResponse }
         job.value = value; jobs[recommendationID] = job
         if job.status == "needs_binding_save" { try await save(recommendationID) }
-        else if job.status == "needs_save" {
-            let active = try await activeFocus(chatID: job.chatID, projectID: job.projectID, fence: job.fence)
-            let project = try await service.getProject(accountID: job.fence.accountID, projectID: job.projectID,
-                teamID: active["team_id"] as? String, fence: job.fence)
-            if try await service.settings(project: project, fence: job.fence).writeMode == .applyAndShow { try await save(recommendationID) }
-        }
+
     }
 
     private func updateMetadata(_ metadata: [String: Any], item: [String: Any], project: ProjectWorkspaceProject,
@@ -1713,6 +1708,7 @@ final class NativeProjectAuthoringClient: ObservableObject {
             acknowledgment = ["project_item_id": id, "saved_item_revision": Self.itemRevision(saved), "workflow_version_id": version]
             suffix = "/workflow-saved"
         } else {
+            guard approved else { throw ProjectsWorkspaceError.invalidContext }
             acknowledgment = try await saveFocus(job: job, draft: draft, project: project, items: items, focus: focus, approved: approved)
             suffix = "/saved"
         }
@@ -1851,61 +1847,6 @@ final class NativeProjectAuthoringClient: ObservableObject {
         }
         let previous = lines(old, marker: "-"), next = lines(next, marker: "+")
         return (["--- a/" + path, "+++ b/" + path, "@@ -\(previous.0 == 0 ? 0 : 1),\(previous.0) +\(next.0 == 0 ? 0 : 1),\(next.0) @@"] + previous.1 + next.1 + [""]).joined(separator: "\n")
-    }
-}
-
-// ─── Web source ─────────────────────────────────────────────────────
-// Svelte: frontend/packages/ui/src/components/AgentContextMessage.svelte
-// CSS: .context-message, .actions — custom neutral receipt controls, generated tokens.
-// ────────────────────────────────────────────────────────────────────
-struct NativeProjectAuthoringJobView: View {
-    let job: NativeProjectAuthoringJob
-    @ObservedObject var client: NativeProjectAuthoringClient
-    @State private var saving = false
-    @State private var failed = false
-    @State private var expanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: .spacing3) {
-            if job.status == "ready" {
-                Text(L("notifications.project_authoring.ready"))
-                Button(L("notifications.project_authoring.view")) {
-                    let resultID = job.value["result_id"] as? String ?? ""
-                    let destination = job.value["kind"] as? String == "workflow" ? "workflows/" + resultID : "projects/" + job.projectID
-                    if let url = URL(string: "openmates://" + destination) {
-                        NotificationCenter.default.post(name: .deepLinkReceived, object: nil, userInfo: ["url": url])
-                    }
-                }.buttonStyle(.plain).foregroundStyle(Color.buttonPrimary)
-                    .accessibilityIdentifier("project-authoring-ready-link")
-            } else if job.status == "needs_save", let markdown = job.draft?["markdown"] as? String {
-                Button { expanded.toggle() } label: {
-                    HStack { Text(L("rules.review_draft")); Image(systemName: expanded ? "chevron.up" : "chevron.down") }
-                }.buttonStyle(.plain).accessibilityIdentifier("project-authoring-review-draft")
-                    .accessibilityValue(L(expanded ? "rules.expanded" : "rules.collapsed"))
-                if expanded {
-                    Text(job.draft?["path"] as? String ?? "").font(.omSmall.monospaced())
-                    ScrollView(.vertical) { Text(markdown).font(.omSmall).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                        .frame(maxHeight: 320).accessibilityIdentifier("project-authoring-generated-file")
-                }
-                Button(AppStrings.projectApproveWrite) {
-                    guard !saving else { return }; saving = true; failed = false
-                    Task { @MainActor in
-                        defer { saving = false }
-                        do { try await client.save(job.recommendationID, approved: true) } catch { failed = true }
-                    }
-                }.buttonStyle(OMPrimaryButtonStyle()).disabled(saving).accessibilityIdentifier("project-authoring-save")
-            } else if job.status == "needs_input", let question = job.draft?["question"] as? String {
-                Text(question)
-            } else if ["failed", "conflict", "partial"].contains(job.status) {
-                Text(L("rules.authoring_failed")).foregroundStyle(Color.error)
-            } else {
-                Text(L("rules.job_" + (["running", "pending_file", "needs_binding_save"].contains(job.status) ? job.status : "running")))
-                Button(L("common.refresh")) { Task { try? await client.refresh(job.recommendationID) } }
-                    .buttonStyle(.plain).accessibilityIdentifier("project-authoring-refresh")
-            }
-            if failed { Text(L("rules.authoring_save_failed")).foregroundStyle(Color.error).accessibilityIdentifier("project-authoring-save-error") }
-        }
-        .font(.omSmall).accessibilityIdentifier("project-authoring-job")
     }
 }
 

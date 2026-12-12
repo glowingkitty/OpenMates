@@ -11,8 +11,7 @@ caps CPU/memory per run. Product E2E suites still use isolated GitHub CI.
 (including package-script bodies) before its other checks.
 
 Allowed directly: `cargo fmt|metadata|tree|...` (see CARGO_LIGHT), `rustfmt`,
-version and help flags, pytest (light script/unit tests; still refused while the
-host is overloaded). `svelte-check` is heavy (several GB per run); eslint and
+version and help flags. Pytest runs on isolated E2B or GitHub CI. `svelte-check` is heavy (several GB per run); eslint and
 single-file checks stay direct. Legacy override for real-AI-inference runs on dev:
 prefix the command with `OPENMATES_ALLOW_LOCAL_HEAVY=real-inference`; every use
 is appended to logs/host-load-guard/events.jsonl and is still refused while
@@ -113,10 +112,58 @@ def _script_path_reason(path: str) -> str | None:
     return None
 
 
+def pytest_invocation(command: str, args: list[str]) -> bool:
+    """Recognize pytest executables and Python module invocations."""
+    tool = Path(command).name
+    if tool in {"pytest", "py.test"}:
+        return True
+    if not re.fullmatch(r"python(?:\d+(?:\.\d+)?)?", tool):
+        return False
+    options = iter(args)
+    for arg in options:
+        if arg == "--" or not arg.startswith("-") or arg == "-":
+            break
+        if arg == "--check-hash-based-pycs":
+            next(options, None)
+            continue
+        if arg.startswith("--"):
+            continue
+        for offset, option in enumerate(arg[1:], 2):
+            if option == "m":
+                return (arg[offset:] or next(options, "")) == "pytest"
+            if option == "c":
+                return False
+            if option in {"W", "X"}:
+                if not arg[offset:]:
+                    next(options, None)
+                break
+    return False
+
+
+def pytest_command(argv: list[str]) -> bool:
+    """Recognize pytest in a wrapper command or an inline shell payload."""
+    # Import lazily because the Bash guard imports this module for its classifier.
+    from safe_bash_guard import SHELL_EXECUTABLES, segments, shell_command_payload, tokenize, unwrap_invocation
+
+    executable, args = unwrap_invocation(argv)
+    if pytest_invocation(executable, args):
+        return True
+    if executable in SHELL_EXECUTABLES and (payload := shell_command_payload(args)):
+        return any(pytest_command(segment) for segment in segments(tokenize(payload)))
+    return False
+
+
+PYTEST_CI_HINT = ("Run pytest on an isolated runner. Use e2b_repo_run.py or heavy_slot.py run "
+                  "for standalone checks, or ci_coordinator.py submit --mode pytest "
+                  "for the product test environment. Pytest cannot fall back to the dev host.")
+
+
 def heavy_reason(command: str, args: list[str]) -> str | None:
     """Return why `command args` is heavy local work, or None when allowed."""
     if not command or _info_only(args):
         return None
+    if pytest_invocation(command, args):
+        return PYTEST_CI_HINT
     if command == "cargo":
         return _cargo_reason(args)
     if command in RUST_COMPILERS:

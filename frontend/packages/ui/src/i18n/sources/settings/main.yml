@@ -3012,6 +3012,31 @@ developers_devices_access_type_sdk:
   he: SDK
   verified_by_human: []
 
+developers_devices_access_type_selfhost:
+  context: API key device access type for a self-hosted OpenMates server using a cloud API key
+  en: Self-hosted server
+  de: Selbst gehosteter Server
+  zh: 自托管服务器
+  es: Servidor autoalojado
+  fr: Serveur auto-hébergé
+  pt: Servidor auto-hospedado
+  ru: Собственный сервер
+  ja: セルフホストサーバー
+  ko: 자체 호스팅 서버
+  it: Server self-hosted
+  tr: Kendi barındırılan sunucu
+  vi: Máy chủ tự lưu trữ
+  id: Server yang di-host sendiri
+  pl: Serwer własny
+  nl: Zelf gehoste server
+  ar: خادم مستضاف ذاتيًا
+  hi: स्व-होस्टेड सर्वर
+  th: เซิร์ฟเวอร์ที่โฮสต์เอง
+  cs: Vlastní server
+  sv: Egen server
+  he: Self-hosted server
+  verified_by_human: []
+
 developers_devices_access_type_pip:
   context: pip access type
   en: pip Package

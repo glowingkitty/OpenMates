@@ -1,7 +1,6 @@
 """Times the per-sentence and per-turn voice gates in isolation (dev api container, synthetic text).
 
 completion: the AI end-of-turn check on finished and unfinished sentences.
-safety:     the per-clause speech safety check (deterministic + Groq safeguard), trusted narration.
 tts_cold:   ElevenLabs realtime: connect + first audio for one clause on a new socket.
 tts_warm:   first audio for one clause on an already open socket (what prewarm gives).
 Env: REPEATS.
@@ -19,7 +18,6 @@ from backend.shared.python_utils.voice_turn_completion import (
     classify_voice_turn_completion,
     prewarm_voice_turn_completion,
 )
-from backend.apps.audio.skills.speak_skill import classify_audio_speech_safety
 from backend.apps.audio.assistant_speech.voice_profiles import (
     ASSISTANT_VOICE_PROVIDER_IDS,
 )
@@ -92,23 +90,6 @@ async def main():
                     "finished": text in DONE,
                     "ms": (time.perf_counter() - t) * 1000,
                     "verdict": verdict,
-                }
-            )
-        for text in CLAUSES:
-            t = time.perf_counter()
-            d = await classify_audio_speech_safety(
-                text=text,
-                voice="george",
-                accent="en_us",
-                style="natural",
-                secrets_manager=sm,
-                trusted_narration=True,
-            )
-            rows.append(
-                {
-                    "gate": "safety",
-                    "ms": (time.perf_counter() - t) * 1000,
-                    "approved": d.approved,
                 }
             )
         for warm in (False, True):

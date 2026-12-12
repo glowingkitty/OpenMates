@@ -940,6 +940,8 @@ async fn nested_team_denial(steps: Vec<(&'static str, String, u16, Value)>, cach
     client.set_team(Some(OTHER)).unwrap();
     if cached_key {
         client.team_key = Some((OTHER.into(), zeroize::Zeroizing::new([8; 32])));
+        // A cached Team key whose previous-key chain this process already loaded.
+        client.team_previous_keys = client.team_key.as_ref().map(|(team, _)| (team.clone(), Vec::new()));
     }
     client.history.insert(
         CHAT.into(),

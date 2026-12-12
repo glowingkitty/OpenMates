@@ -137,18 +137,9 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
     /// any refresh cookie precedence over that query token, so automatic cookie
     /// aliases must not shadow it. Nil/empty tokens retain legacy cookie auth.
     func connectionRequest(profile: ServerProfile, sessionID: String, token: String?, origin: String) -> URLRequest? {
-        guard let url = connectionURL(profile: profile, sessionID: sessionID, token: token) else { return nil }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 30
-        request.setValue(origin, forHTTPHeaderField: "Origin")
-        APIClient.nativeClientHeaders.forEach { key, value in
-            request.setValue(value, forHTTPHeaderField: key)
-        }
-        if let token, !token.isEmpty {
-            request.httpShouldHandleCookies = false
-            request.setValue(nil, forHTTPHeaderField: "Cookie")
-        }
-        return request
+        canonicalStorageConfiguration.socketRequest(profile: profile, sessionID: sessionID, token: token, origin: origin,
+            headers: APIClient.nativeClientHeaders,
+            additionalCapabilities: metadataRecoveryCoordinator == nil ? [] : ["chat_metadata_recovery"])
     }
 
     func configureSyncStateProvider(_ provider: @escaping () -> SyncClientState) {
@@ -761,17 +752,34 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
             if didOpenCurrentSocket { return true }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        // The ping answers only when the socket opens or URLSession gives up
+        // (60 s by default). Bound the whole open to the core's 10 s handshake
+        // deadline so a stalled TCP/TLS connect enters the retry path instead
+        // of holding the state at `.connecting` and blocking every connect().
+        return await Self.awaitOpenProbe(connectingTask, timeout: Self.socketOpenProbeTimeout)
+    }
+
+    /// Pings the not-yet-open task and answers whether it opened; after
+    /// `timeout` the stalled task is cancelled and the answer is `false`.
+    static func awaitOpenProbe(_ connectingTask: URLSessionWebSocketTask, timeout: Duration) async -> Bool {
+        let once = SocketOpenProbeResult()
         return await withCheckedContinuation { continuation in
             connectingTask.sendPing { error in
-                if let error {
-                    Self.recordSocketFailure("socket_open_probe_failed", error: error)
-                    continuation.resume(returning: false)
-                } else {
-                    continuation.resume(returning: true)
-                }
+                if let error { Self.recordSocketFailure("socket_open_probe_failed", error: error) }
+                if once.claim() { continuation.resume(returning: error == nil) }
+            }
+            Task {
+                try? await Task.sleep(for: timeout)
+                guard once.claim() else { return }
+                NativeDiagnostics.event("socket_open_timeout", category: "network", level: .warning)
+                connectingTask.cancel(with: .goingAway, reason: nil)
+                continuation.resume(returning: false)
             }
         }
     }
+
+    /// The ping probe's share of the 10 s open deadline (3 s polling before it).
+    static let socketOpenProbeTimeout: Duration = .seconds(7)
 
     // MARK: - Receive loop
 
@@ -841,6 +849,13 @@ final class WebSocketManager: NSObject, ObservableObject, URLSessionWebSocketDel
     // MARK: - Message routing
 
     private func routeMessage(_ msg: WSInboundParsed, raw: Data) {
+        if msg.type == "system_message_confirmed",
+           let id = msg.stringField("message_id"),
+           id.hasPrefix("00000000-voice-call-") || id.hasPrefix("ffffffff-voice-call-") {
+            NativeDiagnostics.event("native_call_notice_socket_received", category: "voice_call",
+                flags: ["chat_id_present": msg.stringField("chat_id") != nil],
+                counts: ["receipt_waiters": messageWaiters.values.filter { $0.types.contains(msg.type) }.count])
+        }
         if CoreLiveItems.routes(msg.type) {
             CoreLiveItems.shared.receive(type: msg.type, raw: raw)
             return
@@ -3061,3 +3076,16 @@ final class NativeStartupSyncTrace: @unchecked Sendable {
     }
 }
 #endif
+
+/// Resumes a socket-open probe exactly once: the ping reply or the deadline,
+/// whichever comes first.
+private final class SocketOpenProbeResult: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+    func claim() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if claimed { return false }
+        claimed = true
+        return true
+    }
+}

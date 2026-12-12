@@ -36,7 +36,7 @@ vi.mock("../../directChatService", () => ({
   unwrapTeamOrDirectChatKey: (
     teamId: string, _chatId: string, encryptedKey: string, visibility?: string | null,
   ) => {
-    if (!teamId || visibility === "direct" || encryptedKey.startsWith("OMDM1.")) {
+    if (!teamId || visibility === "direct" || /^OMDM[12]\./.test(encryptedKey)) {
       throw new Error("Direct envelopes require participant-bound validation");
     }
     return mockUnwrapTeamChatKey(teamId, encryptedKey);

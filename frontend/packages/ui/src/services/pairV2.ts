@@ -14,6 +14,9 @@ export interface PairInfo {
   token?: string;
   session_id: string;
   receiver_token_hash: string;
+  /** Receiver's X-Wing public key; present when the relay offers pairing v3. */
+  receiver_pq_public_key?: string;
+  receiver_pq_key_id?: string;
   authorizer_user_id?: string;
   authorizer_device_name?: string | null;
   auto_logout_minutes?: PairLifetime;
@@ -31,6 +34,10 @@ export interface PairPoll extends Partial<PairInfo> {
   receiver_finish?: string;
   encrypted_bundle?: string;
   iv?: string;
+  /** Version the approver chose (receiver poll); absent means v2. */
+  negotiated_protocol_version?: number;
+  /** X-Wing ciphertext of a v3 bundle; only the receiver ever sees it. */
+  pq_ct?: string;
 }
 
 export interface PairAccountCheck {

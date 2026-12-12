@@ -79,6 +79,8 @@ class NativeDeviceRegisterRequest(BaseModel):
     platform: str = "apns"
     environment: Optional[str] = None
     notification_public_key: Optional[str] = None
+    # Optional X-Wing key for hybrid preview sealing (plan post-quantum-hybrid D8).
+    notification_pq_public_key: Optional[str] = None
     encryption_version: Optional[str] = None
     device_id: Optional[str] = None
     alerts_enabled: Optional[bool] = None
@@ -356,6 +358,13 @@ async def register_native_device(
         ):
             raise HTTPException(status_code=400, detail="Invalid notification reply registration")
 
+    pq_key = getattr(body, "notification_pq_public_key", None)
+    if pq_key is not None:
+        from backend.core.api.app.services.push_notification_service import valid_notification_pq_public_key
+
+        if not valid_notification_pq_public_key(pq_key):
+            raise HTTPException(status_code=400, detail="Invalid notification post-quantum key")
+
     target = {
         "type": "apns",
         "token": token,
@@ -363,6 +372,7 @@ async def register_native_device(
         "topic": topic,
         "environment": body.environment,
         "notification_public_key": body.notification_public_key,
+        **({"notification_pq_public_key": pq_key} if pq_key is not None else {}),
         "encryption_version": body.encryption_version,
         "device_id": (body.device_id or "").strip() or None,
         "preview_enabled": getattr(body, "preview_enabled", None) is not False,

@@ -209,7 +209,7 @@ impl Backend<'_> {
         }
         if row["encrypted_team_key"]
             .as_str()
-            .is_some_and(|w| w.starts_with("OMTK1."))
+            .is_some_and(|w| w.starts_with("OMTK1.") || w.starts_with("OMTK2."))
         {
             return Err(Error::Invalid(
                 "This Team key was rotated; open the Team once in a signed-in client to claim it.",

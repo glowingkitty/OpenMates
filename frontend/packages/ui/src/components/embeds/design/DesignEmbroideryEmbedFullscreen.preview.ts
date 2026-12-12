@@ -47,5 +47,17 @@ export const variants = {
     thread_changes: 4,
     notes: [...FOX_RESULT.notes, { code: 'border_added', mm: 3, text: 'Border of 3 mm added for sewing on' }],
   }),
+  applique: fixture({
+    ...FOX_RESULT, border_mm: 3, applique: true, thread_changes: 1, stitch_count: 4440, estimated_minutes: 10,
+    threads: [
+      { colour_hex: '#2e6bd6', name: 'Madeira 1076', stitch_count: 2240, estimated_minutes: 5, thread_length_m: 6.9, stage: 'tack_down' },
+      { colour_hex: '#000000', name: 'Madeira 1000', stitch_count: 2200, estimated_minutes: 5, thread_length_m: 7.1, stage: 'satin_edge' },
+    ],
+    notes: [
+      { code: 'applique_added', mm: 3, text: 'Appliqué: a tack-down line, a stop, then a 3 mm satin edge' },
+      { code: 'applique_prepare', text: 'Before sewing, lay the fabric flat over the whole outline on the stabilizer' },
+      { code: 'applique_trim', mm: 1, text: 'At the stop trim the fabric within 1 mm outside the tack-down' },
+    ],
+  }),
   noNotes: fixture({ ...FOX_RESULT, notes: [] }),
 };

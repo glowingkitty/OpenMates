@@ -54,6 +54,10 @@ pub use browser::{
 #[doc(hidden)]
 pub use browser::{OriginalHintRefreshAdmission,OriginalHintRefreshBatch,OriginalHintRowSeed,OriginalHintRowMetadataAdmission,OriginalHintRowMetadataPublication,OriginalHintMetadataApplied,OriginalHintDraftInventoryPrerequisite,OriginalHintDraftInventoryTicket,UntrustedDraftInventoryPageData,UntrustedDraftInventoryRereadData,OwnedOriginalHintWindowPreparation,OwnedOriginalHintWindowCompletion,OriginalHintWindowBatch,OwnedBrowserReadDriver,OwnedBrowserReadStep,OwnedBrowserReadPhase,OwnedBrowserReadIO,OwnedBrowserReadPublication,OwnedBrowserMetadataContinuation,OwnedBrowserReadControl,OwnedBrowserMetadataPublication,OriginalHintRecoveryHandoff,OwnedBrowserReadTerminalObserver,OwnedBrowserReadTerminal,BrowserOriginalHintRecoveryDriver,BrowserOriginalHintRecoveryStep,BrowserOriginalHintRecoveryApply,BrowserOriginalHintRecoveryIo,BrowserOriginalHintRecoveryResume,BrowserOriginalHintRecoveryControl,BrowserOriginalHintRecoveryAdoption,BrowserOriginalHintRecoveryProgress,BrowserOriginalHintRecoveryPendingPersistence,BrowserOriginalHintRecoveryDeferred,BrowserOriginalHintRecoveryCheckpointPreparation,BrowserOriginalHintRecoveryCheckpointCrypto,BrowserOriginalHintRecoveryCheckpointWrite,BrowserOriginalHintRecoveryPersistenceFailure};
 mod consent;
+mod consent_stored;
+mod stored_memory_request;
+pub use consent_stored::PendingMemoryRequest;
+pub use stored_memory_request::{HistoryRow, STORED_MEMORY_REQUEST_TTL_SECS, StoredMemoryRequest, pending_memory_request};
 mod code_run_status;
 mod e2b_consent;
 mod e2b_consent_steps;
@@ -66,9 +70,15 @@ mod context;
 mod project_memories;
 mod project_memory_request;
 mod send_project_binding;
+mod send_inline_context;
+#[cfg(test)]
+mod send_inline_context_tests;
 mod design_scene;
 mod direct;
-pub(crate) use direct::{previous_team_keys, refuse_sealed_team_key};
+pub(crate) use direct::{new_pq_identity, pq_capability, previous_team_keys, refuse_sealed_team_key};
+pub use direct::{DirectChatKeys, NewDirectChat, UpgradePlan};
+#[cfg(test)]
+pub(crate) use direct::pq_identity_for_tests;
 mod docs;
 mod browser_draft;
 mod browser_draft_offline;
@@ -83,7 +93,14 @@ mod draft_cached;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use draft_cached::DraftFingerprint;
 mod embed;
+pub mod chat_selector;
 pub mod chat_files;
+/// Encrypted embed file listing and download (`chats files --download`).
+pub mod chat_file_download;
+/// Whole-chat export for `chats download` (yml, md, code, transcripts, files).
+pub mod chat_export;
+/// Shared rules of `apps design embroidery` (settings, prompt, results).
+pub mod design_embroidery;
 pub mod assistant_speech;
 pub mod embed_version;
 pub mod embed_write;
@@ -197,8 +214,11 @@ mod send;
 pub(crate) use send::refusal_trace::note_caller as note_protocol_caller;
 /// Pure "this resent turn already completed" match, shared with the web outbox decision.
 pub(crate) use send::finished_turn::finished_assistant_id as finished_turn_assistant_id;
+pub(crate) use send_inline_context::{admit_with_inline_phases, inline_ack_step, InlineAck};
 // Composer attachments and caller PII mappings of a turn (native shells).
 mod send_attachments;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod file_attachment;
 mod send_observations;
 mod send_options;
 mod voice_turn_public;
@@ -209,6 +229,7 @@ mod send_reserved_ids;
 mod sync;
 mod sync_windows;
 mod sync_capability;
+mod team_key_chain;
 mod project_source_name_read;
 mod settings_read;
 mod plaintext;
@@ -271,6 +292,8 @@ pub mod voice_call_media;
 mod toon;
 pub(crate) mod transport;
 #[cfg(not(target_arch = "wasm32"))] pub mod upload;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod media_transcription;
 #[cfg(target_arch = "wasm32")]
 #[path = "client/upload_wasm.rs"]
 pub mod upload;
@@ -297,6 +320,11 @@ pub use send_options::{
 };
 /// Ids a shell reserves for its next turn (`SendOptions::reserved_ids`).
 pub use send_reserved_ids::ReservedTurnIds;
+/// Receipt from the first-party HTTPS admission phase.
+pub use send::personal_http::PersonalHttpTurnAdmission;
+/// Platform HTTPS executor and wire records for a native shell.
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::platform::http::{NativeHttpExecutor, NativeHttpRequest, NativeHttpResponse};
 /// The split saved turn (admission on the actor, stream beside it).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use send::split::{AdmittedTurn, ClientLease, LeasedClient};
@@ -729,6 +757,8 @@ pub struct Client {
     direct_identity: Option<direct::DirectIdentity>,
     team_key: Option<(String, Key)>,
     team_wrapped_key: Option<(String, String)>,
+    /// Earlier keys of the cached Team (`team_key_chain`); zeroized on drop.
+    team_previous_keys: Option<(String, Vec<(u64, Key)>)>,
     pair: Option<pair::PairState>,
     active_chat: Option<String>,
     // Identifiers only: volatile transcripts never enter the durable caches.
@@ -782,6 +812,22 @@ impl Client {
     /// This never reads environment variables, files, keyrings or CLI profiles.
     pub fn new(api_url: &str, session: Option<Session>) -> Result<Self> {
         Self::with_options(api_url, session, ClientOptions::default())
+    }
+    /// Use the app's HTTPS stack for this client's configured API origin.
+    /// The caller must install the port before exposing the client to the app.
+    ///
+    /// # Errors
+    /// Refuses a non-HTTPS API origin.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn with_native_http_executor(
+        mut self,
+        executor: std::sync::Arc<dyn NativeHttpExecutor>,
+    ) -> Result<Self> {
+        if self.base.scheme() != "https" {
+            return Err(Error::Forbidden);
+        }
+        self.http.set_port(self.base.origin(), executor);
+        Ok(self)
     }
     pub fn with_options(
         api_url: &str,
@@ -885,6 +931,7 @@ impl Client {
             direct_identity: None,
             team_key: None,
             team_wrapped_key: None,
+            team_previous_keys: None,
             pair: None,
             active_chat: None,
             ephemeral_chats: Default::default(),
@@ -908,6 +955,8 @@ impl Client {
     }
     pub fn reset(&mut self, api: &str, session: Option<Session>) -> Result<()> {
         let mut next = Self::with_options(api, session, self.options.clone())?;
+        #[cfg(not(target_arch = "wasm32"))]
+        next.http.restore_port(&self.http, next.base.origin())?;
         next.credential_revision = self.credential_revision;
         next.startup_opened_policy_enabled = self.startup_opened_policy_enabled;
         next.credential_updates = self.credential_updates.take();
@@ -1076,6 +1125,12 @@ impl Client {
             session,
         })
     }
+    /// Whether the current credential revision is durably acknowledged, the
+    /// admission every cached publication (list, chat open) checks first.
+    #[cfg(test)]
+    pub(crate) fn credentials_acknowledged(&self) -> bool {
+        self.credential_ack != 0 && self.credential_ack == self.credential_revision
+    }
     /// Call only after the exact snapshot has been persisted successfully.
     pub fn acknowledge_credentials(&mut self, revision: u64) -> Result<()> {
         if self.browser_cookies(){return Err(Error::Forbidden);}
@@ -1193,6 +1248,7 @@ impl Client {
         self.direct_identity = None;
         self.team_key = None;
         self.team_wrapped_key = None;
+        self.team_previous_keys = None;
         self.credentials_changed();
         Ok(())
     }
@@ -1412,6 +1468,7 @@ impl Client {
         self.direct_identity = None;
         self.team_key = None;
         self.team_wrapped_key = None;
+        self.team_previous_keys = None;
         self.invalidate_task_watches();
         self.generation = self.generation.wrapping_add(1);
     }

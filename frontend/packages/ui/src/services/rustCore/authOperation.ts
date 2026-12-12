@@ -12,6 +12,8 @@
 import { getApiEndpoint } from '../../config/api';
 import { readOriginalFirstSessionCheck } from './originalFirstSessionSource';
 import type { RustAuthClient } from './auth/authClient';
+import type { DirectChatCall } from './auth/directChatOps';
+import type { PairReceiverCall } from './auth/pairReceiverOps';
 import { authFlowActive, primeSignupPath } from './auth/flowPush';
 import { PAGE_ORIGIN_PLACEHOLDER, type AuthHttpReply, type AuthHttpRequest, type PasswordLoginResult } from './auth/authProtocol';
 
@@ -125,6 +127,18 @@ export function prewarmRustAuth(): void {
 	if (window.location.hash.startsWith('#signup/')) void primeSignupPath(window.location.hash.substring(1));
 	void core().catch(() => undefined);
 	retire(); // Warm-up does not hold the Worker: it closes after the idle time unless an operation starts.
+}
+
+/**
+ * One Direct-chat key operation in the shared Rust core (enrolment bodies, identity unlock,
+ * chat-key open, seal, verify, upgrade plan). Rust refusals arrive as the fixed code `direct_chat`.
+ */
+export async function callRustDirectChat<T>(call: DirectChatCall): Promise<T> {
+	try {
+		return await (await core()).call<T>({ op: 'direct_chat', ...call });
+	} finally {
+		retire();
+	}
 }
 
 // ------------------------------------------------------------------ login ---
@@ -363,4 +377,146 @@ export async function rustAuthFlow<T>(name: string, args: Record<string, unknown
 	} finally {
 		retire();
 	}
+}
+
+// ------------------------------------------------------------ pair approver ---
+
+export interface RustPairApproverFields {
+	token: string;
+	session_id: string;
+	receiver_token_hash: string;
+	authorizer_user_id: string;
+	auto_logout_minutes: number | null;
+}
+export interface RustPairApproverBundle {
+	master_key_exported: string;
+	user_email_salt: string;
+	hashed_email: string;
+	user_id: string;
+	account_context?: Record<string, string>;
+}
+export interface RustPairApproverSeal {
+	protocol_version: 2 | 3;
+	encrypted_bundle: string;
+	iv: string;
+	pq_ct: string | null;
+	grant_hash: string;
+}
+/** One approver exchange; secrets stay in the shared Worker, this holds an integer handle. */
+export interface RustPairApprover {
+	readonly pin: string;
+	readonly protocolVersion: 2 | 3;
+	receiveRequest(ke1: string): Promise<string>;
+	verifyFinish(ke3: string): Promise<void>;
+	seal(bundle: RustPairApproverBundle): Promise<RustPairApproverSeal>;
+	abort(): Promise<void>;
+}
+
+/**
+ * Starts a pairing approver in the Rust core (OPAQUE server role, context v2/v3,
+ * bundle sealing). `receiverPqPublicKey` selects v3. The Worker is held until
+ * the exchange is sealed or aborted, so its OPAQUE state survives the idle close.
+ */
+export async function openRustPairApprover(fields: RustPairApproverFields, receiverPqPublicKey: string | null): Promise<RustPairApprover> {
+	const worker = await core(); // Held (not retired) until the exchange ends.
+	let handle: number;
+	let pin: string;
+	let protocolVersion: 2 | 3;
+	try {
+		({ handle, pin, protocolVersion } = await worker.call<{ handle: number; pin: string; protocolVersion: 2 | 3 }>(
+			{ op: 'pair_approver', action: 'open', args: JSON.stringify(fields), pqKey: receiverPqPublicKey }));
+	} catch (error) {
+		retire();
+		throw error;
+	}
+	let open = true;
+	const release = () => { if (open) { open = false; retire(); } };
+	const step = async <T>(action: 'request' | 'finish' | 'seal', args: string): Promise<T> => {
+		if (!open) throw new Error('Pairing exchange closed');
+		try {
+			const value = await worker.call<T>({ op: 'pair_approver', action, handle, args });
+			if (action === 'seal') release();
+			return value;
+		} catch (error) {
+			release(); // Rust closes a failed exchange.
+			throw error;
+		}
+	};
+	return {
+		pin, protocolVersion,
+		receiveRequest: (ke1) => step<string>('request', ke1),
+		verifyFinish: async (ke3) => { await step<boolean>('finish', ke3); },
+		seal: (bundle) => step<RustPairApproverSeal>('seal', JSON.stringify(bundle)),
+		abort: async () => {
+			if (!open) return;
+			try { await worker.call({ op: 'pair_approver', action: 'abort', handle }); } catch { /* Worker already gone: nothing left to zeroize. */ } finally { release(); }
+		},
+	};
+}
+
+export type RustPairReceiverFields = RustPairApproverFields;
+/** Decrypted pairing bundle; the page needs it to store the paired session. Never log it. */
+export interface RustPairBundle {
+	protocol_version: 2 | 3;
+	master_key_exported: string;
+	grant_secret: string;
+	user_email_salt: string;
+	hashed_email: string;
+	user_id: string;
+	account_context?: Record<string, string>;
+}
+/** One receiver exchange; OPAQUE state and the X-Wing seed stay in the shared Worker. */
+export interface RustPairReceiver {
+	/** Receiver capability (bearer for receiver requests) and its hash for initiate. */
+	readonly secret: string;
+	readonly hash: string;
+	/** X-Wing public key to post at initiate, or null when no offer is made. */
+	readonly pqPublicKey: string | null;
+	/** The relay refused the offer (server predates v3): continue as v2. */
+	declineOffer(): Promise<void>;
+	start(fields: RustPairReceiverFields, pin: string): Promise<string>;
+	respond(ke2: string, negotiated: number | null): Promise<string>;
+	decrypt(encrypted: string, iv: string, pqCt: string | null, negotiated: number | null): Promise<RustPairBundle>;
+	abort(): Promise<void>;
+}
+
+/**
+ * Starts a pairing receiver in the Rust core (OPAQUE client role, X-Wing offer for
+ * pairing v3, bundle decryption). The Worker is held until the exchange is
+ * decrypted or aborted, so its state survives the idle close.
+ */
+export async function openRustPairReceiver(offerPq = true): Promise<RustPairReceiver> {
+	const worker = await core(); // Held (not retired) until the exchange ends.
+	let opened: { handle: number; secret: string; hash: string; pqPublicKey: string | null };
+	try {
+		opened = await worker.call<typeof opened>({ op: 'pair_receiver', action: 'open', offerPq });
+	} catch (error) {
+		retire();
+		throw error;
+	}
+	const { handle } = opened;
+	let open = true;
+	const release = () => { if (open) { open = false; retire(); } };
+	const step = async <T>(call: PairReceiverCall, last = false): Promise<T> => {
+		if (!open) throw new Error('Pairing exchange closed');
+		try {
+			const value = await worker.call<T>({ op: 'pair_receiver', ...call });
+			if (last) release();
+			return value;
+		} catch (error) {
+			release(); // Rust closes a failed exchange.
+			throw error;
+		}
+	};
+	return {
+		secret: opened.secret, hash: opened.hash, pqPublicKey: opened.pqPublicKey,
+		declineOffer: async () => { await step<boolean>({ action: 'decline', handle }); },
+		start: (fields, pin) => step<string>({ action: 'start', handle, fields: JSON.stringify(fields), pin }),
+		respond: (ke2, negotiated) => step<string>({ action: 'respond', handle, ke2, negotiated }),
+		decrypt: (encrypted, iv, pqCt, negotiated) => step<RustPairBundle>({ action: 'decrypt', handle, encrypted, iv, pqCt, negotiated }, true),
+		abort: async () => {
+			if (!open) return;
+			try { await worker.call({ op: 'pair_receiver', action: 'abort', handle }); } catch { /* Worker already gone: nothing left to zeroize. */ } finally { release(); }
+		},
+	};
 }

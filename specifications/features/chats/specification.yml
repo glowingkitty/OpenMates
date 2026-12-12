@@ -240,7 +240,7 @@ assertions:
   depends_on: [examples.independent_metadata]
 - id: chats.send.immediate-admission
   type: behavior
-  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Required private context may arrive in correlated phases, missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. Team human-only messages do not start AI.
+  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Required private context may arrive in correlated phases, missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. On the server a turn's admission and context frames never wait for the previous turn's client-encrypted post-processing metadata write on the same connection; that write runs beside the turn with all its checks, and every other chat frame still waits for it. Team human-only messages do not start AI.
   depends_on: [examples.immediate_admission]
 - id: chats.titles.first-message-fallback
   type: behavior
@@ -291,6 +291,17 @@ assertions:
   - models.ChatKeyReadiness
   - models.CompletionRecoveryJob
   - examples.recovery_takeover
+- id: chats.completion.post-quantum-recovery
+  type: privacy
+  must: A client that supports hybrid recovery derives, beside its X25519 recovery key, an X-Wing (X25519 + ML-KEM-768)
+    recovery key from the chat key and sends its public key with the turn. The server seals completion payloads (v3) and
+    unattended outputs (v4) to that key only when every device of the account seen in the last 30 days can open them;
+    otherwise it seals the classical v1/v2 envelope as before, so no device loses a recovery it could open today. A
+    hybrid envelope keeps the v1/v2 identity binding, stays secret while either X25519 or ML-KEM-768 holds, and is stored
+    and validated beside the classical versions. Readers ship first, so core clients open v3/v4 and announce
+    `pq-recovery-v3` before any server seals a hybrid envelope, so enabling hybrid sealing never strands a payload.
+  depends_on:
+  - models.CompletionRecoveryJob
 - id: chats.completion.lease-fenced
   type: invariant
   must: Recovery request ids, lease generations, stable message ids, and authoritative chat versions fence stale
@@ -378,6 +389,19 @@ assertions:
   depends_on:
   - models.AssistantRenderDocument
   - models.ChatStreamDelivery
+  - examples.assistant_rendering
+- id: chats.rendering.apple-shared-web-cards
+  type: behavior
+  must: The Apple app (iOS, iPadOS, macOS) draws the cards inside a message (code and diff cards, the Project
+    file cards, focus-mode activation, app-skill cards, search and event cards) with the same web components as the web
+    app, bundled in the app and working offline, in one shared pre-warmed web view. The app decrypts natively and
+    gives the renderer only the decrypted data the cards display; keys, tokens and account network stay native, and
+    the renderer loads nothing but its bundle and the image proxy cards already use. Cards sit inside native bubbles
+    at their content size, and scrolling runs no web work. The path ships behind a flag, on in dev builds, with the
+    native cards kept until the web path is proven on device; a card that the web renderer cannot draw falls back to
+    the native card, never to an empty card.
+  depends_on:
+  - models.AssistantRenderDocument
   - examples.assistant_rendering
 - id: chats.rendering.skill-failure-banner
   type: behavior

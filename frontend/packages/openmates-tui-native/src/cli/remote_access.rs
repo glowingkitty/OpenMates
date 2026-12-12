@@ -10,7 +10,7 @@ use crate::client::Client;
 use crate::error::Error;
 use openmates_sdk::source_host::{
     AttachContext, AttachError, CredentialSync, ProjectChoice, SourceHostEvent, SourceHostRun, attach_root,
-    hosting_candidates, npm_state_dir, prepare_source, resolve_roots, run_source_host,
+    hosting_candidates, load_new_projects_dir, npm_state_dir, prepare_source, resolve_roots, run_source_host,
     selectable_projects, stored_attachments,
 };
 use openmates_sdk::work::ProjectWriteMode;
@@ -26,6 +26,7 @@ const FLAGS: &[&str] = &[
     "task-cache",
     "enable-commands",
     "publish-landed",
+    "creation-only",
     "personal",
     "team",
     "team-id",
@@ -295,8 +296,19 @@ pub(super) async fn execute(
         .flat_map(|value| value.split('\n'))
         .map(str::to_owned)
         .collect();
-    let cwd = std::env::current_dir().map_err(|_| CliError::Client(Error::Io))?;
-    let roots = resolve_roots(&paths, &cwd, &state_dir).map_err(|e| CliError::Invalid(e.message))?;
+    let creation_only = i.boolean("creation-only");
+    let roots = if creation_only {
+        if !paths.is_empty() || i.has("project") {
+            return Err(CliError::Invalid("--creation-only cannot attach an existing Project or path.".into()));
+        }
+        if !load_new_projects_dir(&state_dir).is_ok_and(|folder| folder.is_some()) {
+            return Err(CliError::Invalid("Configure a destination with remote-access new-projects-folder set.".into()));
+        }
+        Vec::new()
+    } else {
+        let cwd = std::env::current_dir().map_err(|_| CliError::Client(Error::Io))?;
+        resolve_roots(&paths, &cwd, &state_dir).map_err(|e| CliError::Invalid(e.message))?
+    };
     let discovery = hosting_candidates(&roots, !paths.is_empty()).map_err(|e| CliError::Invalid(e.message))?;
     let context = AttachContext { team_id, state_dir: state_dir.clone() };
     let (mut attachments, unresolved) =
@@ -321,7 +333,7 @@ pub(super) async fn execute(
         let mode = choose_write_mode(i, &label).await?;
         attachments.push(attach_root(client, &context, &root, &choice, mode).await.map_err(attach_error)?);
     }
-    if attachments.is_empty() {
+    if attachments.is_empty() && !creation_only {
         return Err(CliError::Invalid("No Project folders were approved for remote access.".into()));
     }
     let mut sources = Vec::with_capacity(attachments.len());
@@ -355,6 +367,7 @@ pub(super) async fn execute(
     loop {
         let run = SourceHostRun {
             sources: sources.clone(),
+            team_id: context.team_id.clone(),
             source_session_id: source_session_id.clone(),
             confirmed_takeover,
             state_dir: state_dir.clone(),

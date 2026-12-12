@@ -22,6 +22,8 @@ import time
 import base64
 from typing import Callable, Optional
 
+from backend.core.api.app.services.push_subscription_targets import apns_uses_sandbox, push_delivery_targets
+
 logger = logging.getLogger(__name__)
 
 # Vault path where VAPID keys are stored
@@ -37,10 +39,52 @@ APNS_CHAT_MESSAGE_TITLE = "OpenMates"
 APNS_CHAT_MESSAGE_BODY = "New message received"
 APNS_ENCRYPTION_VERSION = "x25519-aesgcm-v1"
 APNS_ENCRYPTION_INFO = b"openmates-apns-notification-v1"
+# Hybrid X-Wing preview sealing (plan post-quantum-hybrid D8): used only for a
+# device that registered `notification_pq_public_key`, so a device that cannot
+# open it never receives it. The classical key stays registered for reply
+# binding and as the fallback when the hybrid key is absent or invalid.
+APNS_PQ_ENCRYPTION_VERSION = "xwing-aesgcm-v2"
+APNS_PQ_ENCRYPTION_INFO = b"openmates-apns-notification-v2"
 
 
 APNS_MAX_PAYLOAD_BYTES = 4096
 WEB_PUSH_EXCERPT_CHARS = 600
+
+
+def valid_notification_pq_public_key(value: object) -> bool:
+    """True for an unpadded base64url X-Wing public key (1216 bytes)."""
+    from backend.shared.python_utils import xwing
+
+    if not isinstance(value, str) or not value or "=" in value:
+        return False
+    try:
+        return len(_decode_base64url(value)) == xwing.PUBLIC_KEY_LEN and _encode_base64url(_decode_base64url(value)) == value
+    except (ValueError, TypeError):
+        return False
+
+
+def seal_notification_pq(plaintext: bytes, public_key_b64: str) -> dict:
+    """Seal an APNs preview to a device X-Wing key (version xwing-aesgcm-v2).
+
+    AES-256-GCM key = HKDF-SHA256(X-Wing secret, info "openmates-apns-notification-v2");
+    the X-Wing secret already binds the ciphertext and the recipient key. Stays
+    secret while either X25519 or ML-KEM-768 holds.
+    """
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    from backend.shared.python_utils import xwing
+
+    shared_secret, ct = xwing.encapsulate(_decode_base64url(public_key_b64))
+    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=APNS_PQ_ENCRYPTION_INFO).derive(shared_secret)
+    nonce = os.urandom(12)
+    return {
+        "version": APNS_PQ_ENCRYPTION_VERSION,
+        "ct": _encode_base64url(ct),
+        "nonce": _encode_base64url(nonce),
+        "ciphertext": _encode_base64url(AESGCM(key).encrypt(nonce, plaintext, None)),
+    }
 
 
 def notification_preview_text(content: str, lang: str = "en") -> str:
@@ -465,9 +509,7 @@ class PushNotificationService:
             return False
 
         any_success = False
-        for target in targets:
-            if not isinstance(target, dict):
-                continue
+        for target in push_delivery_targets(targets):
             try:
                 target_success = self.send_push_notification(
                     subscription_json=json.dumps(target),
@@ -557,12 +599,7 @@ class PushNotificationService:
             return False
         private_key = private_key.replace("\\n", "\n")
 
-        environment = str(subscription_info.get("environment") or "").strip().lower()
-        use_sandbox = (
-            environment == "sandbox"
-            if environment in {"sandbox", "production"}
-            else os.getenv("APNS_USE_SANDBOX", "false").lower() == "true"
-        )
+        use_sandbox = apns_uses_sandbox(subscription_info)
         host = "api.sandbox.push.apple.com" if use_sandbox else "api.push.apple.com"
         alert_title = APNS_CHAT_MESSAGE_TITLE if category == APNS_CHAT_CATEGORY else title
         alert_body = generic_chat_body(language) if category == APNS_CHAT_CATEGORY else body
@@ -652,7 +689,15 @@ class PushNotificationService:
                     headers=headers,
                 )
             if 200 <= response.status_code < 300:
-                logger.info("[PushNotificationService] APNs notification accepted")
+                sealed = "encrypted_notification" in payload
+                logger.info(
+                    "[PushNotificationService] APNs notification accepted platform=%s sandbox=%s "
+                    "preview_requested=%s has_preview_key=%s compatible_preview_version=%s sealed=%s",
+                    platform, use_sandbox, bool(body or encrypted_title),
+                    bool(subscription_info.get("notification_public_key")),
+                    (subscription_info.get("encryption_version") or APNS_ENCRYPTION_VERSION) == APNS_ENCRYPTION_VERSION,
+                    sealed,
+                )
                 if on_apns_result:
                     on_apns_result("accepted")
                 return True
@@ -716,6 +761,9 @@ class PushNotificationService:
                 content,
                 separators=(",", ":"), ensure_ascii=False,
             ).encode("utf-8")
+            pq_public_key = subscription_info.get("notification_pq_public_key")
+            if valid_notification_pq_public_key(pq_public_key):
+                return seal_notification_pq(plaintext, pq_public_key)
             ciphertext = AESGCM(key).encrypt(nonce, plaintext, None)
             ephemeral_public_key = ephemeral_private_key.public_key().public_bytes(
                 encoding=serialization.Encoding.Raw,

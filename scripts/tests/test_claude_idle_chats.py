@@ -394,11 +394,11 @@ def test_stalled_pane_chat_is_woken_exactly_once_per_task_set(tmp_path, monkeypa
 
 def test_stalled_wake_clears_a_typed_input_line_first_and_logs_failures(tmp_path, monkeypatch):
     calls: list = []
-    screens = iter(["❯ half typed\n", "❯ \n", "❯ \n"])
+    screens = ["❯ half typed\n", "❯ \n", "❯ \n"]
 
     def fake(session, *args):
         calls.append(args)
-        text = next(screens) if args[0] == "dump-screen" else ""
+        text = (screens.pop(0) if len(screens) > 1 else screens[0]) if args[0] == "dump-screen" else ""
         return type("Result", (), {"returncode": 0, "stdout": text, "stderr": ""})()
 
     monkeypatch.setattr(lc, "zellij", fake)
@@ -559,10 +559,11 @@ class FakeZellij:
     """zellij(session, *args) stand-in: list-panes --json / list-tabs per session, records closes."""
 
     def __init__(self, panes: dict[str, list[dict]], tabs: dict[str, list[int]]):
-        self.panes, self.tabs, self.closed = panes, tabs, []
+        self.panes, self.tabs, self.closed, self.timeouts = panes, tabs, [], {}
 
-    def __call__(self, session, *args):
+    def __call__(self, session, *args, timeout=30):
         import subprocess
+        self.timeouts[args[0]] = timeout
         if args[0] == "list-panes":
             return subprocess.CompletedProcess(args, 0, json.dumps(self.panes.get(session, [])), "")
         if args[0] == "list-tabs":
@@ -751,7 +752,7 @@ def test_zellij_cleanup_timeout_does_not_abort_chat_admission(tmp_path):
 
     calls = []
 
-    def unresponsive_listing(session, *args):
+    def unresponsive_listing(session, *args, timeout=30):
         calls.append((session, args[0]))
         raise subprocess.TimeoutExpired(args, 30)
 
@@ -771,7 +772,8 @@ def test_admission_reserves_last_slot_for_production(monkeypatch):
     monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW, "working"))
     requests = []
 
-    def reap(args, config, room):
+    def reap(args, config, room, *, tidy=True):
+        assert tidy is False
         requests.append(room)
         return [], 0
 
@@ -826,7 +828,7 @@ def test_admission_counts_only_chats_at_work_and_lists_them(tmp_path, monkeypatc
         (NOW - 10, "working") if cid == "codex-working" else (NOW - 90 * 60, "idle")))
     monkeypatch.setattr(lc, "_children", lambda pid: [])
     left = at_work + idle
-    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room: (left, 0))
+    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room, *, tidy=True: (left, 0))
     holding, not_counted = lc.slot_holders(left, NOW, CONFIG, tmp_path)
     assert sorted(row["session_id"] for row in holding) == ["busy", "ci", "codex-working", "recent"]
     assert len(not_counted) == 15
@@ -842,11 +844,14 @@ def test_admission_counts_only_chats_at_work_and_lists_them(tmp_path, monkeypatc
 
 
 def test_codex_chat_with_a_pending_message_holds_its_slot(tmp_path, monkeypatch):
-    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - HOUR, "idle"))
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - 10 * 60, "idle"))
     monkeypatch.setattr(lc, "_children", lambda pid: [])
     assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == ""
     (tmp_path / "connector-deliveries.json").write_text(json.dumps({"c": {}}))
     assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == "a message or background process is pending"
+    # Owner, 2026-12-04: "pending" with no activity for more than 15 min holds no slot.
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - HOUR, "idle"))
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == ""
 
 
 def test_codex_chats_that_reported_done_are_archived_without_a_reopen():
@@ -896,8 +901,8 @@ def test_a_chat_whose_commands_really_work_keeps_its_slot(monkeypatch):
 def test_waiting_chat_with_work_due_or_a_question_keeps_its_slot(monkeypatch):
     monkeypatch.setattr(lc, "command_usage", lambda pid: (0.0, 10.0))
     ready = waiters.Waiter("chat-a", "ci", "ci:1", "CI job 1 (success)", NOW - HOUR, NOW + HOUR, ready=True)
-    assert lc.slot_reason(chat(waiters=[ready]), NOW, CONFIG).startswith("waits on ci")
-    asked = chat(status="shell", children=[*MCP, CI_WAIT], last_speaker="user")
+    assert lc.slot_reason(chat(waiters=[ready], last_activity=NOW - 60), NOW, CONFIG).startswith("waits on ci")
+    asked = chat(status="shell", children=[*MCP, CI_WAIT], last_speaker="user", last_activity=NOW - 60)
     assert lc.slot_reason(asked, NOW, CONFIG)
     permission = chat(status="waiting", waiting_for="permission", children=[*MCP, CI_WAIT])
     # Owner, 2026-11-29: a chat at a dialog waits on someone and holds no slot; it is never stopped.
@@ -938,7 +943,7 @@ def test_full_house_queues_until_a_finished_chat_is_archived_then_admits(tmp_pat
     working = [chat(session_id=f"w{n}", pid=100 + n, status="busy") for n in range(9)]
     finishing = chat(session_id="done", pid=200, status="busy")
     left = working + [finishing]
-    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room: (left, 0))
+    monkeypatch.setattr(lc, "run_cycle", lambda args, config, room, *, tidy=True: (left, 0))
     assert lc.main(["admit"]) == lc.EXIT_NO_ROOM  # 10 of 10: the new chat is queued
 
     finished = chat(session_id="done", pid=200, pushed_done="done", last_activity=NOW)
@@ -972,7 +977,9 @@ def test_only_chats_at_work_hold_slots_owner_2026_11_29(monkeypatch):
     stopped_old = waiters.Waiter("gone", "timer", "reg:g", "g", NOW - 27 * HOUR, NOW - 26 * HOUR, ready=True,
                                  ready_at=NOW - 26 * HOUR)
     found = {"done": [old], "busy": [working_old], "gone": [stopped_old]}
-    assert lc.slot_reason(finished, NOW, CONFIG), "before the fix the stale timer held a slot"
+    # Since 2026-12-04 a chat silent for 26 h holds no slot anyway (stale_slot_minutes); the timer
+    # itself still counted as open work before drop_spent_timers.
+    assert lc.slot_reason(finished, NOW, CONFIG) == "" and finished.waiters == [old]
     dropped = lc.drop_spent_timers(found, [finished, unfinished], {"gone": {"state": "done"}}, NOW, CONFIG)
     assert sorted(chat_id for chat_id, _ in dropped) == ["done", "gone"]
     assert found == {"busy": [working_old]} and finished.waiters == []
@@ -992,3 +999,165 @@ def test_only_chats_at_work_hold_slots_owner_2026_11_29(monkeypatch):
     assert lc.slot_reason(waiting, NOW, CONFIG), "a busy build holds its slot"
     thinking = chat(session_id="think", status="busy", last_activity=NOW)
     assert lc.slot_reason(thinking, NOW, CONFIG), "a turn without a command is at work"
+
+
+def test_pane_listing_gets_time_to_recover_a_large_session(tmp_path):
+    """2026-12-04: listing 378 tabs took 76 s; the 30 s limit skipped the tidy every cycle, so dead tabs piled up."""
+    fake = FakeZellij({"claude": [term(1, 0)]}, {"claude": [0]})
+    lc.close_dead_panes(["claude"], tmp_path, NOW, {"claude": {"1"}}, fake)
+    assert fake.timeouts["list-panes"] >= 120
+
+
+def test_admission_never_runs_the_zellij_tidy(tmp_path, monkeypatch):
+    """2026-12-04: admit ran the tidy, whose 34 s pane listing used up every connector start's budget."""
+    monkeypatch.setenv("OPENMATES_CHAT_LIFECYCLE_DIR", str(tmp_path))
+    tidied = []
+    monkeypatch.setattr(lc, "close_dead_panes", lambda *a, **k: tidied.append(a) or [])
+    monkeypatch.setattr(lc.host_load_guard, "gate", lambda *a, **k: "")
+    seen = {}
+
+    def cycle(args, config, room=0, *, tidy=True):
+        seen["tidy"] = tidy
+        return [], 0
+
+    monkeypatch.setattr(lc, "run_cycle", cycle)
+    monkeypatch.setattr(lc, "slot_holders", lambda *a, **k: ([], []))
+    lc.main(["admit"])
+    assert seen == {"tidy": False} and not tidied
+
+
+def test_a_chat_silent_for_15_minutes_with_quiet_commands_holds_no_slot(monkeypatch):
+    """Owner, 2026-12-04: 0ecd047f held a slot for 60 min inside `ci_coordinator.py wait` on a stalled
+    job whose waiter was already ready. Only a model turn or a command really running holds a slot."""
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.0, 40.0))
+    ready = waiters.Waiter("chat-a", "ci", "ci:1", "CI rust-check job 1 (running) overdue", NOW - HOUR, NOW,
+                           ready=True)
+    stalled = chat(status="shell", children=[*MCP, CI_WAIT], waiters=[ready], last_activity=NOW - 60 * 60)
+    assert lc.slot_reason(stalled, NOW, CONFIG) == ""
+    due = chat(waiters=[ready], last_activity=NOW - 20 * 60)  # woken result never taken: stuck, not work
+    assert lc.slot_reason(due, NOW, CONFIG) == ""
+    fresh = chat(status="shell", children=[*MCP, CI_WAIT], waiters=[ready], last_activity=NOW - 5 * 60)
+    assert lc.slot_reason(fresh, NOW, CONFIG), "within 15 min the ready result is about to be read"
+    thinking = chat(status="busy", last_activity=NOW - 40 * 60)
+    assert lc.slot_reason(thinking, NOW, CONFIG), "a model turn always holds its slot"
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.8, 900.0))
+    building = chat(status="shell", children=[*MCP, "/bin/bash -c cargo test"], last_activity=NOW - 40 * 60)
+    assert lc.slot_reason(building, NOW, CONFIG), "a command really running holds its slot"
+    agent = chat(agents=["lane-worker"], last_activity=NOW - 40 * 60)
+    assert lc.slot_reason(agent, NOW, CONFIG)
+
+
+VITE = "node /usr/local/bin/pnpm --dir frontend exec vite --host 127.0.0.1 --port 5189 --strictPort"
+CODEX_HOST = "/opt/codex/vendor/bin/codex-code-mode-host --listen grpc+stdio://"
+
+
+def test_stuck_pending_codex_chat_with_a_forgotten_dev_server_is_freed_and_stopped(tmp_path, monkeypatch):
+    """Owner, 2026-12-04: 189fe8b5 and 2e9d64a0 held slots for 37 h as "a message or background process is
+    pending" because a vite dev server they started kept running. They hold no slot after 15 quiet minutes
+    and the lifecycle may stop them; a busy command still holds the slot."""
+    monkeypatch.setattr(lc, "_children", lambda pid: [CODEX_HOST, VITE])
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.0002, 315.0))
+    monkeypatch.setattr(lc.time, "time", lambda: NOW)
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - 10 * 60, "idle"))
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == "a message or background process is pending"
+    assert not lc.codex_can_suspend("c", 1, tmp_path, CONFIG)
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - 37 * HOUR, "idle"))
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == ""
+    assert lc.codex_can_suspend("c", 1, tmp_path, CONFIG), "a stuck pending chat is cleared"
+    monkeypatch.setattr(lc, "command_usage", lambda pid: (0.7, 900.0))
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == "a background command is running"
+    assert not lc.codex_can_suspend("c", 1, tmp_path, CONFIG)
+
+
+def test_codex_turn_that_never_finished_and_went_silent_holds_no_slot(tmp_path, monkeypatch):
+    monkeypatch.setattr(lc, "_children", lambda pid: [])
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - 2 * HOUR, ""))
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == ""
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - 60, ""))
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == "no finished turn yet"
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - 2 * HOUR, "working"))
+    assert lc.codex_slot_reason("c", 1, NOW, CONFIG, tmp_path) == "turn running"
+
+
+def test_codex_chat_with_a_pending_owner_message_keyed_by_receipt_is_not_stopped(tmp_path, monkeypatch):
+    """Connector deliveries are keyed "<chat>:<receipt>" since 2026-12; a pending one keeps the chat alive."""
+    monkeypatch.setattr(lc, "_children", lambda pid: [])
+    monkeypatch.setattr(lc.codex_chats, "turn_activity", lambda _: (NOW - HOUR, "idle"))
+    path = tmp_path / "connector-deliveries.json"
+    path.write_text(json.dumps({"c:8c76401d90e86451": {"state": "pending"}}))
+    assert not lc.codex_can_suspend("c", 1, tmp_path, CONFIG)
+    path.write_text(json.dumps({"c:8c76401d90e86451": {"state": "delivered"}}))
+    assert lc.codex_can_suspend("c", 1, tmp_path, CONFIG)
+
+
+def test_wake_types_over_claudes_grey_suggestion(tmp_path, monkeypatch):
+    """2026-12-04: d87d24c3 and c6c5b663 missed finished waits for over an hour: the box showed only
+    Claude's suggestion, which Ctrl+U cannot clear and preserve_input took for a draft."""
+    import claude_chat_inputs
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    suggestion = BOX.format("fix the pre-existing web-core failures too")
+    for preserve in (True, False):
+        calls.clear()
+        # the probe letter replaces the suggestion; then the wake is typed and leaves the box
+        monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [suggestion, suggestion, BOX.format("q"),
+                                                                  suggestion, BOX.format("")]))
+        assert lc.wake(chat(pane_id="7", zellij_session="claude"), "[chat lifecycle] A wait of this chat is over",
+                       preserve_input=preserve)
+        assert ("write", "--pane-id", "terminal_7", "21") not in calls  # never Ctrl+U
+        assert ("write-chars", "--pane-id", "terminal_7", claude_chat_inputs.PROBE) in calls
+    # a real draft (the letter is appended) is still kept
+    calls.clear()
+    draft = BOX.format("half typed")
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [draft, draft, BOX.format("half typedq"), draft]))
+    assert not lc.wake(chat(pane_id="7", zellij_session="claude"), "wake", preserve_input=True)
+
+
+# --- a wake counts only once the transcript has it (TASK-352, 2026-12-05) ---
+
+def _wake_transcript(tmp_path, *records) -> str:
+    path = tmp_path / "wake.jsonl"
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+    return str(path)
+
+
+def _stamp(at: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(at)) + ".000Z"
+
+
+@pytest.mark.parametrize("shape", ["prompt", "wrapped", "queued"])
+def test_wake_is_confirmed_by_the_transcript_in_every_shape(tmp_path, monkeypatch, shape):
+    text = "[chat lifecycle] A wait of this chat is over, so it was woken: CI pytest job 4a7874ae finished"
+    later = _stamp(time.time() + 5)
+    record = {
+        "prompt": {"type": "user", "timestamp": later, "message": {"content": text}},
+        "wrapped": {"type": "user", "timestamp": later,
+                    "message": {"content": f'\n\n<pasted_content id="b12d">\n{text}\n</pasted_content>\n'}},
+        "queued": {"type": "attachment", "timestamp": later, "attachment": {"type": "queued_command", "prompt": text}},
+    }[shape]
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [BOX.format(""), BOX.format("")]))
+    woken = chat(pane_id="7", zellij_session="claude", transcript=_wake_transcript(tmp_path, record))
+    assert lc.wake(woken, text)
+
+
+def test_wake_that_left_the_box_but_never_reached_the_transcript_is_not_delivered(tmp_path, monkeypatch):
+    text = "[chat lifecycle] A wait of this chat is over, so it was woken: CI pytest job 4a7874ae finished"
+    old = {"type": "user", "timestamp": _stamp(time.time() - 3600), "message": {"content": text}}
+    calls: list = []
+    monkeypatch.setattr(lc, "_sleep", lambda seconds: None)
+    monkeypatch.setattr(lc, "state_dir", lambda: tmp_path)
+    monkeypatch.setattr(lc, "zellij", scripted_zellij(calls, [BOX.format(""), BOX.format("")]))
+    woken = chat(pane_id="7", zellij_session="claude", transcript=_wake_transcript(tmp_path, old))
+    assert not lc.wake(woken, text)  # an older copy of the same text proves nothing
+    events = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
+    assert events[-1]["event"] == "wake_unconfirmed" and "no record" in events[-1]["reason"]
+
+
+def test_unwrap_pasted_keeps_plain_text_and_strips_the_wrapper():
+    assert lc.unwrap_pasted("hello") == "hello"
+    assert lc.unwrap_pasted('\n<pasted_content id="x">\n[chat lifecycle] hi\n</pasted_content>\n') == "[chat lifecycle] hi"
+    assert lc.unwrap_pasted("<task-notification>x") == "<task-notification>x"

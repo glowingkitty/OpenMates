@@ -527,12 +527,7 @@ final class AnonymousFreeUsageService: ObservableObject {
     }
 
     private static func unixSeconds(from isoString: String) -> Int {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: isoString) {
-            return Int(date.timeIntervalSince1970)
-        }
-        return Int((ISO8601DateFormatter().date(from: isoString) ?? Date()).timeIntervalSince1970)
+        Int((ISODate.parse(isoString) ?? Date()).timeIntervalSince1970)
     }
 
     private static func isoString(from date: Date) -> String {

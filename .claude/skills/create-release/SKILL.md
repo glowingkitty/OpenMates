@@ -18,7 +18,7 @@ argument-hint: "[tag]"
 
 ### Step 1 — Determine Version
 
-Current phase: **`0.x`, under active development**. Product UI shows short product lines such as `v0.35`; release tags and package/image artifacts use exact prerelease-train versions such as `v0.35.0-alpha.0`, `v0.35.0-alpha.1`, and `v0.35.0-alpha.2`. Check the latest tag:
+Current phase: **`0.x`, under active development**. Product UI shows short product lines such as `v0.36`; release tags and package/image artifacts use exact prerelease-train versions such as `v0.36.0-alpha.0`, `v0.36.0-alpha.1`, and `v0.36.0-alpha.2`. Check the latest tag:
 ```bash
 gh release list --limit 3
 ```
@@ -26,9 +26,9 @@ gh release list --limit 3
 Version bump decision:
 | Change type | Bump | Example |
 |-------------|------|---------|
-| New features | Minor product line | v0.35 → v0.35 |
-| Bug fixes / repeated dev publishes | Prerelease artifact | v0.35.0-alpha.0 → v0.35.0-alpha.1 |
-| Breaking changes | Major | v0.35 → v1.0 |
+| New features | Minor product line | v0.36 → v0.36 |
+| Bug fixes / repeated dev publishes | Prerelease artifact | v0.36.0-alpha.0 → v0.36.0-alpha.1 |
+| Breaking changes | Major | v0.36 → v1.0 |
 
 ### Step 2 — Write Release Notes
 

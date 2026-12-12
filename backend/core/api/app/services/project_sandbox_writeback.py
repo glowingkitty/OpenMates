@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
+import base64
+import binascii
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
 from fastapi import HTTPException
+from redis.exceptions import RedisError
 
 from backend.apps.ai.assistant_live_changes import live_collaboration_enabled
 from backend.core.api.app.services.live_items.relay import publish_project_editor_event
@@ -15,7 +20,7 @@ from backend.core.api.app.services.embed_version_transaction_service import (
     EmbedVersionTransactionError,
     EmbedVersionTransactionService,
 )
-from backend.core.api.app.services.project_sandbox_service import ProjectSandboxHandle
+from backend.core.api.app.services.project_sandbox_service import ProjectSandboxHandle, log_project_edit_stage
 from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
     ProjectWriteAuthorizationService,
@@ -27,6 +32,9 @@ logger = logging.getLogger(__name__)
 
 MAX_MERGE_ATTEMPTS = 3
 COMMITTED_EVENT = "send_embed_revision_committed"
+PENDING_PREVIEW_EVENT = "embed_assistant_project_preview"
+RESOLVED_PREVIEW_EVENT = "embed_assistant_project_preview_resolved"
+MAX_PREVIEW_CIPHERTEXT_CHARS = 128 * 1024
 Publisher = Callable[[str, dict], Awaitable[None]]
 HeadLoader = Callable[..., Awaitable[dict]]
 
@@ -39,10 +47,12 @@ class WritebackResult:
     merged: list[str] = field(default_factory=list)
     conflicts: list[dict[str, str]] = field(default_factory=list)
     rejected: list[dict[str, str]] = field(default_factory=list)
+    committed_merges: list[str] = field(default_factory=list)
 
     def summary(self) -> dict[str, Any]:
         return {"committed": self.committed, "merged": self.merged,
-                "conflicts": self.conflicts, "rejected": self.rejected}
+                "conflicts": self.conflicts, "rejected": self.rejected,
+                **({"committed_merges": self.committed_merges} if self.committed_merges else {})}
 
 
 def cache_event_publisher(cache_service: Any, user_id: str) -> Publisher:
@@ -150,6 +160,73 @@ async def _apply_item_transaction(handle, rev, path, kind, transaction, result, 
                         project_id=project_id, operation_id=op_id, kind=kind, tell_daemon=False)
 
 
+def _preview_frame(payload: dict) -> tuple[dict | None, str]:
+    """Project only a bounded ciphertext head; the reason names the gate (content-free)."""
+    head = payload.get("head")
+    if not isinstance(head, dict) or not isinstance(head.get("encrypted_content"), str):
+        return None, "no_head_ciphertext"
+    encrypted = head["encrypted_content"]
+    revision = payload.get("expected_revision")
+    if type(revision) is not int or revision < 1:
+        return None, "bad_revision"
+    if len(encrypted) > MAX_PREVIEW_CIPHERTEXT_CHARS:
+        return None, "too_big"
+    try:
+        # A Personal revision carries the existing AES-GCM combined ciphertext.
+        # Keep malformed values away from an editor even when the commit rejects them.
+        if len(base64.b64decode(encrypted, validate=True)) <= 28:
+            return None, "ciphertext_too_short"
+    except (ValueError, binascii.Error):
+        return None, "bad_base64"
+    return {
+        "embed_id": payload["embed_id"], "project_id": payload["project_id"],
+        "operation_id": payload["operation_id"], "base_revision": revision,
+        "proposed_revision": revision + 1, "encrypted_content": encrypted,
+    }, "emitted"
+
+
+def _log_preview(trace_id: str, outcome: str) -> None:
+    """One content-free line per preview decision: no text, keys or ciphertext."""
+    logger.info("[project_edit] trace=%s preview=%s", trace_id, outcome)
+
+
+async def _publish_preview(cache_service: Any, user_id: str, event: str, payload: dict) -> None:
+    """A missing live preview cannot stop the authoritative commit."""
+    try:
+        async with asyncio.timeout(.1):
+            await publish_project_editor_event(cache_service, user_id, event, payload)
+    except (TimeoutError, RedisError) as exc:
+        logger.info("Project editor preview delivery failed (%s)", type(exc).__name__)
+
+
+async def _commit_with_pending_preview(
+    transactions: EmbedVersionTransactionService, payload: dict, *,
+    user_id: str, cache_service: Any, preview: dict | None,
+) -> dict:
+    """Resolve the ephemeral preview independently of the durable transaction outcome."""
+    if preview is not None:
+        await _publish_preview(cache_service, user_id, PENDING_PREVIEW_EVENT, preview)
+    outcome = None
+    started = time.monotonic()
+    try:
+        outcome = await transactions.commit_sandbox_revision(payload, user_id=user_id)
+        log_project_edit_stage(payload["operation_id"], "durable_transaction", started)
+        return outcome
+    except EmbedVersionTransactionError:
+        outcome = {"status": "failed"}
+        raise
+    finally:
+        if preview is not None:
+            resolved = {key: preview[key] for key in ("embed_id", "project_id", "operation_id")}
+            if outcome is None:
+                resolved["status"] = "unconfirmed"
+            elif outcome.get("status") == "committed":
+                resolved.update(status="saved", current_revision=outcome["current_revision"])
+            else:
+                resolved["status"] = "superseded" if outcome.get("status") == "conflict" else "failed"
+            await _publish_preview(cache_service, user_id, RESOLVED_PREVIEW_EVENT, resolved)
+
+
 async def _commit_one(handle, rev, path, embed_id, kind, transaction, result, *, user_id, chat_id,
                       project_id, team_id, operation_id, directus_service, authorization, transactions, cache_service,
                       publish, head_loader) -> None:
@@ -167,14 +244,32 @@ async def _commit_one(handle, rev, path, embed_id, kind, transaction, result, *,
         else:
             payload.pop("team_id", None)
         try:
+            started = time.monotonic()
             await _authorize(authorization, user_id=user_id, chat_id=chat_id, project_id=project_id,
                              team_id=team_id, operation_id=op_id, digest=digest)
-            live_edit = kind == "update" and live_collaboration_enabled(ConfigManager())
-            if live_edit:
+            log_project_edit_stage(op_id, "write_authorization", started)
+            config = ConfigManager() if kind == "update" else None
+            live_edit = config is not None and live_collaboration_enabled(config)
+            preview = None
+            if not live_edit:
+                _log_preview(op_id, "skipped:not_live_edit")
+            else:
                 await publish_project_editor_event(cache_service, user_id, "embed_assistant_editing", {
                     "embed_id": embed_id, "scope": [], "mate_name": "Assistant",
                 })
-            outcome = await transactions.commit_sandbox_revision(payload, user_id=user_id)
+                flags = config.get_backend_config().get("feature_flags") or {}
+                if team_id:
+                    _log_preview(op_id, "skipped:team_project")
+                elif merged:
+                    _log_preview(op_id, "skipped:merged")
+                elif flags.get("project_pending_save_preview") is not True:
+                    _log_preview(op_id, "skipped:flag_off")
+                else:
+                    preview, reason = _preview_frame(payload)
+                    _log_preview(op_id, reason if preview else f"skipped:{reason}")
+            outcome = await _commit_with_pending_preview(
+                transactions, payload, user_id=user_id, cache_service=cache_service, preview=preview,
+            )
         except (ProjectWriteAuthorizationError, EmbedVersionTransactionError) as exc:
             logger.warning("Sandbox write-back rejected: code=%s", exc.code)
             result.rejected.append({"path": path, "code": exc.code})
@@ -185,7 +280,12 @@ async def _commit_one(handle, rev, path, embed_id, kind, transaction, result, *,
                     "embed_id": embed_id, "project_id": project_id, "operation_id": op_id,
                     "current_revision": outcome["current_revision"],
                 })
-            (result.merged if merged else result.committed).append(path)
+            if merged:
+                result.merged.append(path)
+                # Unlike a no-op merge, this has a durable transaction receipt.
+                result.committed_merges.append(path)
+            else:
+                result.committed.append(path)
             await _after_commit(handle, publish, path, embed_id, outcome.get("current_revision"),
                                 chat_id=chat_id, project_id=project_id, operation_id=op_id,
                                 kind="update" if merged else kind)
@@ -227,14 +327,20 @@ async def _load_head(head_loader, directus_service, user_id, project_id, embed_i
 
 async def _after_commit(handle, publish, path, embed_id, version, *, chat_id, project_id, operation_id,
                         kind, tell_daemon: bool = True) -> None:
-    if tell_daemon and version is not None:
-        try:
-            await handle.client.call("/v1/committed",
-                                     {"path": path, "embed_id": embed_id, "version_number": version})
-        except ProjectSandboxError as exc:
-            logger.warning("Sandbox daemon did not take the committed base: %s", exc.code)
-    # No path and no content: the client decrypts the embed itself. `project_id` lets the
-    # device pick the Project key and show the applied change in the chat.
-    await publish(COMMITTED_EVENT, {
-        "embed_id": embed_id, "current_revision": version, "operation_id": operation_id,
-        "chat_id": chat_id, "project_id": project_id, "kind": kind, "source": "project_sandbox"})
+    # Storage has already committed. Let the client show the verified revision while
+    # the sandbox updates its next-edit base. The receipt contains no file content.
+    try:
+        started = time.monotonic()
+        await publish(COMMITTED_EVENT, {
+            "embed_id": embed_id, "current_revision": version, "operation_id": operation_id,
+            "chat_id": chat_id, "project_id": project_id, "kind": kind, "source": "project_sandbox"})
+        log_project_edit_stage(operation_id, "client_publish", started)
+    finally:
+        if tell_daemon and version is not None:
+            started = time.monotonic()
+            try:
+                await handle.client.call("/v1/committed",
+                                         {"path": path, "embed_id": embed_id, "version_number": version})
+            except ProjectSandboxError as exc:
+                logger.warning("Sandbox daemon did not take the committed base: %s", exc.code)
+            log_project_edit_stage(operation_id, "daemon_ack", started)

@@ -29,6 +29,11 @@ try:
 except ImportError:
     import host_load_guard
 
+try:
+    from scripts.ci_worker_benchmark import BENCHMARK_CASES
+except ModuleNotFoundError:
+    from ci_worker_benchmark import BENCHMARK_CASES
+
 POLL_SECONDS = 30
 MAX_ACTIVE = 20  # Confirmed GitHub Free hosted-job entitlement.
 MAX_SELFHOSTED = 1
@@ -38,14 +43,16 @@ DAILY_MAX_ACTIVE = 6  # Hosted slots the daily batch may hold at once (daytime).
 # the noon digest; at 6 slots the 03:00 batch ran into the next working day.
 DAILY_NIGHT_MAX_ACTIVE = 14
 DAILY_NIGHT_HOURS_UTC = range(3, 7)  # 03:00-06:59 UTC
-OCCUPANCY_CACHE_SECONDS = 120
-MAX_OCCUPANCY_REQUESTS = 80
+OCCUPANCY_CACHE_SECONDS = 180
+# The scan needs one request per repository plus additional pages for active
+# jobs. Sixty active repositories can exceed 80 during ordinary parallel CI.
+MAX_OCCUPANCY_REQUESTS = 128
 ACTIVE_RUN_LOOKBACK_DAYS = 70
 LIGHTWEIGHT_MODES = frozenset({"component", "pytest", "vitest", "codex", "rust-check"})
 APPLE_MODES = frozenset({"apple-core", "apple-build", "apple-unit", "apple-ui"})  # macos-26 runners, never lightweight
 # GitHub Free runs at most 5 macOS jobs at once (docs.github.com/en/actions/reference/limits).
-# Apple jobs beyond it wait here, undispatched, so owner fairness applies to them, a newer
-# candidate supersedes an older queued one (supersede_pending) and they hold no Linux slot.
+# Apple jobs beyond it wait here, undispatched, so owner fairness applies to them
+# and they hold no Linux slot.
 MAX_MACOS = 5
 APPLE_BUILD_MODES = frozenset({"apple-build", "apple-unit", "apple-ui"})
 # Build once, test many: one owner's apple-unit/apple-ui jobs on one source test the build
@@ -74,6 +81,7 @@ APPROVED_RECOVERY_CASES = frozenset(
         ("cli-recovery-discovery.spec.ts", RECOVERY_FAILURE_CASE_TITLE),
         ("storage-recovery-replay.spec.ts", COMPOSITE_RECOVERY_CASE_TITLE),
         ("voice-call.spec.ts", VOICE_CLEANUP_CASE_TITLE),
+        *BENCHMARK_CASES,
         (
             "startup-sync-contract.spec.ts",
             "authenticated startup observes HTTP-cache cold fill and two same-route warm reloads",
@@ -120,17 +128,23 @@ def runner_class(job: dict) -> str:
 
 
 APPLE_STARTUP_PROFILE_PREFIX = "apple-startup:"
+APPLE_DEV_VOICE_PROFILE_PREFIX = "apple-dev-voice:"
+APPLE_ISOLATED_VOICE_PROFILE_PREFIX = "apple-isolated-voice:"
+APPLE_ISOLATED_VOICE_SPEC = (
+    "OpenMatesUITests/NativeVoiceCallControlsUITests/testIsolatedSignedInCallPlaysSpokenReply"
+)
+APPLE_DEV_WATCH_PROFILE_PREFIX = "apple-dev-watch:"
 APPLE_STARTUP_CERTIFICATE = re.compile(
     rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?"
 )
 
 
-def apple_startup_profile(recipient: Path) -> str:
+def apple_startup_profile(recipient: Path, prefix: str = APPLE_STARTUP_PROFILE_PREFIX) -> str:
     """Encode only a public PEM certificate, never a private evidence key."""
     with recipient.open("rb") as source:
         certificate = source.read(8193)
     if len(certificate) > 8192 or not APPLE_STARTUP_CERTIFICATE.fullmatch(certificate):
-        raise ValueError("Apple startup evidence requires a single public PEM certificate")
+        raise ValueError("Private Apple evidence requires a single public PEM certificate")
     valid = subprocess.run(
         ["openssl", "x509", "-checkend", "0", "-noout"],
         input=certificate,
@@ -139,25 +153,60 @@ def apple_startup_profile(recipient: Path) -> str:
         check=False,
     )
     if valid.returncode != 0:
-        raise ValueError("Apple startup evidence recipient is invalid or expired")
-    return APPLE_STARTUP_PROFILE_PREFIX + base64.b64encode(certificate).decode("ascii")
+        raise ValueError("Private Apple evidence recipient is invalid or expired")
+    return prefix + base64.b64encode(certificate).decode("ascii")
+
+
+def valid_apple_evidence_profile(profile: str, mode: str, prefix: str) -> bool:
+    if mode != "apple-ui" or not profile.startswith(prefix) or len(profile) > 11000:
+        return False
+    try:
+        certificate = base64.b64decode(profile.removeprefix(prefix), validate=True)
+    except (binascii.Error, ValueError):
+        return False
+    return APPLE_STARTUP_CERTIFICATE.fullmatch(certificate) is not None
 
 
 def valid_apple_startup_profile(profile: str, mode: str, specs: list[str]) -> bool:
-    if mode != "apple-ui" or len(profile) > 11000:
-        return False
-    try:
-        certificate = base64.b64decode(profile.removeprefix(APPLE_STARTUP_PROFILE_PREFIX), validate=True)
-    except (binascii.Error, ValueError):
-        return False
     try:
         from scripts.ci_apple import startup_benchmark_platform
     except ModuleNotFoundError:
         from ci_apple import startup_benchmark_platform
     return (
-        APPLE_STARTUP_CERTIFICATE.fullmatch(certificate) is not None
+        valid_apple_evidence_profile(profile, mode, APPLE_STARTUP_PROFILE_PREFIX)
         and startup_benchmark_platform(specs) is not None
     )
+
+
+def valid_apple_dev_voice_profile(profile: str, mode: str, specs: list[str]) -> bool:
+    try:
+        from scripts.ci_apple import LIVE_DEV_VOICE_SPEC
+    except ModuleNotFoundError:
+        from ci_apple import LIVE_DEV_VOICE_SPEC
+    return specs == [LIVE_DEV_VOICE_SPEC] and valid_apple_evidence_profile(profile, mode, APPLE_DEV_VOICE_PROFILE_PREFIX)
+
+
+def require_owner_receipt(receipt: str) -> None:
+    """Require the owner's authenticated receipt for private Apple evidence profiles."""
+    import owner_message
+
+    if not receipt:
+        raise SystemExit("Private Apple evidence requires --owner-receipt")
+    chat = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    try:
+        verified, text = owner_message.check(owner_message.ask_broker(receipt), chat)
+    except (OSError, ValueError) as err:
+        raise SystemExit(f"owner receipt not verified: {err}")
+    if not verified:
+        raise SystemExit(text)
+
+
+def valid_apple_dev_watch_profile(profile: str, mode: str, specs: list[str]) -> bool:
+    try:
+        from scripts.ci_apple import LIVE_DEV_WATCH_SPEC
+    except ModuleNotFoundError:
+        from ci_apple import LIVE_DEV_WATCH_SPEC
+    return specs == [LIVE_DEV_WATCH_SPEC] and valid_apple_evidence_profile(profile, mode, APPLE_DEV_WATCH_PROFILE_PREFIX)
 
 
 def canonical_root(root: Path) -> Path:
@@ -458,9 +507,26 @@ class GitHub:
         )
         return any(not item.get("expired") for item in listing.get("artifacts", []))
 
+    def require_isolated_apple_voice_workflow(self) -> None:
+        """Refuse dispatch until the private workflow advertises its evidence contract."""
+        content = self.request(f"repos/{self.repo}/contents/.github/workflows/{WORKFLOW}?ref=dev")
+        import yaml
+
+        workflow = yaml.safe_load(base64.b64decode(content["content"]))
+        env = workflow["jobs"]["apple"]["env"]
+        if (env.get("APPLE_ISOLATED_VOICE_CONTRACT") != "1"
+                or APPLE_ISOLATED_VOICE_PROFILE_PREFIX not in env.get("CI_APPLE_PUBLIC_EVIDENCE", "")):
+            raise ValueError("The workflow has not enabled private isolated Apple voice evidence")
+
     def prepare_dispatch(self, job: dict) -> dict:
         """Resolve private capabilities before recording any remote send intent."""
         prepared = dict(job)
+        if job.get("proof_profile", "").startswith(APPLE_ISOLATED_VOICE_PROFILE_PREFIX):
+            connector = Path.home() / "projects/openmates-dev-mcp/apple_ci_queue.py"
+            if not connector.is_file():
+                raise ValueError("Isolated Apple voice requires shared macOS admission")
+            self.require_isolated_apple_voice_workflow()
+            prepared["_isolated_apple_voice_ready"] = True
         if job.get("mode") == "rust-native-dev":
             try:
                 from scripts.ci_native_dev import dispatch_ticket
@@ -516,79 +582,91 @@ class GitHub:
             )
             or (job.get("preparation_key") and "_preparation_transport" not in job)
             or (job.get("runtime_seed") and "_runtime_seed_transport" not in job)
+            or (job.get("proof_profile", "").startswith(APPLE_ISOLATED_VOICE_PROFILE_PREFIX)
+                and not job.get("_isolated_apple_voice_ready"))
         ):
             job = self.prepare_dispatch(job)
-        self.request(
-            f"repos/{self.repo}/actions/workflows/{WORKFLOW}/dispatches",
-            {
-                "ref": "dev",
-                "inputs": {
-                    "checkout_ref": job.get("candidate_base") or job["source"],
-                    "source_commit": job["source"],
-                    "candidate_tree": job.get("candidate_tree", ""),
-                    "candidate_owner": job.get("candidate_owner", ""),
-                    "candidate_patch_sha256": job.get("candidate_patch_sha256", ""),
-                    "candidate_patch_url": job.get("candidate_patch_url", ""),
-                    "specs_json": job["specs"],
-                    "case_title": job.get("case_title", ""),
-                    "mode": job["mode"],
-                    **(
-                        {
-                            "runtime_seed": job["_runtime_seed_transport"],
-                            **({"prepare_cli": "true"} if job["mode"] == "e2e" else {}),
-                        }
-                        if job.get("runtime_seed")
-                        else {}
-                    ),
-                    "dispatch_token": job["token"],
-                    **(
-                        {"runner_label": e2b_registration(job)["label"]}
-                        if job.get("e2b_runner")
-                        else {}
-                    ),
-                    **(
-                        {"native_dev_transport": job["_native_dev_transport"]}
-                        if job.get("mode") == "rust-native-dev"
-                        else {}
-                    ),
-                    "proof_video_profile": job.get("proof_profile", ""),
-                    **(
-                        {"prepared_run_id": str(job["prepared_run_id"])}
-                        if job["mode"] in APPLE_SHARE_MODES and job.get("prepared_run_id")
-                        else {}
-                    ),
-                    **_speedups_input(job),
-                    **(
-                        {"web_rust_core": "true"}
-                        if job.get("web_rust_core")
-                        else {}
-                    ),
-                    **(
-                        {"capacity_configuration": job["capacity_configuration"]}
-                        if job.get("capacity_configuration")
-                        else {}
-                    ),
-                    **(
-                        {
-                            "preparation_key": job["preparation_key"],
-                            "harness_commit": job["preparation_harness_commit"],
-                            "prepared_run_id": str(job.get("prepared_run_id") or ""),
-                            "prepare_cli": "true"
-                            if job.get("prepare_cli")
-                            else "false",
-                            "prepare_upload": "true"
-                            if job.get("prepare_upload")
-                            else "false",
-                            "preparation_transport": job.get(
-                                "_preparation_transport", ""
-                            ),
-                        }
-                        if job.get("preparation_key")
-                        else {}
-                    ),
-                },
+        payload = {
+            "ref": "dev",
+            "inputs": {
+                "checkout_ref": job.get("candidate_base") or job["source"],
+                "source_commit": job["source"],
+                "candidate_tree": job.get("candidate_tree", ""),
+                "candidate_owner": job.get("candidate_owner", ""),
+                "candidate_patch_sha256": job.get("candidate_patch_sha256", ""),
+                "candidate_patch_url": job.get("candidate_patch_url", ""),
+                "specs_json": job["specs"],
+                "case_title": job.get("case_title", ""),
+                "mode": job["mode"],
+                **(
+                    {
+                        "runtime_seed": job["_runtime_seed_transport"],
+                        **({"prepare_cli": "true"} if job["mode"] == "e2e" else {}),
+                    }
+                    if job.get("runtime_seed")
+                    else {}
+                ),
+                "dispatch_token": job["token"],
+                **(
+                    {"runner_label": e2b_registration(job)["label"]}
+                    if job.get("e2b_runner")
+                    else {}
+                ),
+                **(
+                    {"native_dev_transport": job["_native_dev_transport"]}
+                    if job.get("mode") == "rust-native-dev"
+                    else {}
+                ),
+                "proof_video_profile": job.get("proof_profile", ""),
+                **(
+                    {"prepared_run_id": str(job["prepared_run_id"])}
+                    if job["mode"] in APPLE_SHARE_MODES and job.get("prepared_run_id")
+                    else {}
+                ),
+                **_speedups_input(job),
+                **(
+                    {"web_rust_core": "true"}
+                    if job.get("web_rust_core")
+                    else {}
+                ),
+                **(
+                    {"capacity_configuration": job["capacity_configuration"]}
+                    if job.get("capacity_configuration")
+                    else {}
+                ),
+                **(
+                    {
+                        "preparation_key": job["preparation_key"],
+                        "harness_commit": job["preparation_harness_commit"],
+                        "prepared_run_id": str(job.get("prepared_run_id") or ""),
+                        "prepare_cli": "true"
+                        if job.get("prepare_cli")
+                        else "false",
+                        "prepare_upload": "true"
+                        if job.get("prepare_upload")
+                        else "false",
+                        "preparation_transport": job.get(
+                            "_preparation_transport", ""
+                        ),
+                    }
+                    if job.get("preparation_key")
+                    else {}
+                ),
             },
-        )
+        }
+        connector = Path.home() / "projects/openmates-dev-mcp/apple_ci_queue.py"
+        if job["mode"] in APPLE_MODES and not job.get("e2b_runner") and connector.is_file():
+            result = subprocess.run(
+                [sys.executable, str(connector), "dispatch-exact", "openmates"],
+                input=json.dumps(payload), text=True, capture_output=True, timeout=180, check=False,
+            )
+            if result.returncode == 75:
+                return False
+            if result.returncode:
+                raise GitHubError("Shared Apple CI dispatcher did not confirm admission", time.time() + POLL_SECONDS)
+            return True
+        self.request(f"repos/{self.repo}/actions/workflows/{WORKFLOW}/dispatches", payload)
+        return True
 
     def supports_runner_label(self) -> bool:
         """True when the dispatched workflow declares the runner_label input."""
@@ -801,10 +879,22 @@ class Queue:
         if proof_profile.startswith(APPLE_STARTUP_PROFILE_PREFIX):
             if not valid_apple_startup_profile(proof_profile, mode, specs):
                 raise ValueError("Private Apple startup requires the exact tests and a public evidence certificate")
+        elif proof_profile.startswith(APPLE_DEV_VOICE_PROFILE_PREFIX):
+            if candidate or not valid_apple_dev_voice_profile(proof_profile, mode, specs):
+                raise ValueError("Private Apple dev voice requires a published source, its exact test and a public evidence certificate")
+        elif proof_profile.startswith(APPLE_ISOLATED_VOICE_PROFILE_PREFIX):
+            if (not candidate or specs != [APPLE_ISOLATED_VOICE_SPEC]
+                    or not valid_apple_evidence_profile(proof_profile, mode, APPLE_ISOLATED_VOICE_PROFILE_PREFIX)):
+                raise ValueError("Isolated Apple voice requires its exact test, an unreleased candidate and a public evidence certificate")
+        elif proof_profile.startswith(APPLE_DEV_WATCH_PROFILE_PREFIX):
+            if candidate or not valid_apple_dev_watch_profile(proof_profile, mode, specs):
+                raise ValueError("Private Apple dev Watch pairing requires a published source, its exact test and a public evidence certificate")
         elif proof_profile not in ("", "web-phone", "web-laptop") or (
             proof_profile and mode not in ("component", "e2e", "artifact")
         ):
             raise ValueError("Invalid proof video profile")
+        if APPLE_ISOLATED_VOICE_SPEC in specs and not proof_profile.startswith(APPLE_ISOLATED_VOICE_PROFILE_PREFIX):
+            raise ValueError("The isolated Apple voice selector requires its private profile")
         candidate = candidate or {}
         candidate_values = {
             "candidate_base": "",
@@ -1718,8 +1808,8 @@ class Queue:
                     db.commit()
                     if any(job["mode"] in {"component", "e2e", "visual-smoke"} for job in pending):
                         if host_load_guard.gate("dispatching CI browsers"):
-                            pending = [job for job in pending
-                                       if job["mode"] not in {"component", "e2e", "visual-smoke"}]
+                            pending = [job for job in pending if job.get("force_e2b")
+                                       or job["mode"] not in {"component", "e2e", "visual-smoke"}]
                     active_jobs = [job for job in current if job["id"] in reservations]
                     local = {"hosted": 0, "selfhosted": 0, "e2b": 0}
                     for job in active_jobs:
@@ -1729,7 +1819,16 @@ class Queue:
                         for job in active_jobs
                         if job["mode"] in APPLE_MODES and runner_class(job) == "hosted"
                     )
-                    # One owner-wide snapshot per two minutes avoids per-caller polling.
+                    owners = {}
+                    for job in active_jobs:
+                        owners[job["owner"]] = owners.get(job["owner"], 0) + reservations[job["id"]]
+                    priority = self.metadata(db, "prerequisite_request", "")
+                    last_owner = self.metadata(db, "last_admitted_owner", "")
+                    forced = [job for job in pending if job.get("force_e2b")]
+                    if forced:
+                        self.overflow_to_e2b(db, github, forced, now, owners, priority, last_owner)
+                        pending = [job for job in pending if not job.get("force_e2b")]
+                    # The shared snapshot avoids polling once per caller.
                     # A failed or stale discovery never grants new slots.
                     snapshot = json.loads(self.metadata(db, "account_occupancy", "{}"))
                     if pending and (
@@ -1755,26 +1854,18 @@ class Queue:
                     # The next admission always refreshes absent/stale occupancy.
                     external = {kind: snapshot.get(kind, 0) for kind in local}
                     macos += int(snapshot.get("macos", 0) or 0)
-                    owners = {}
-                    for job in active_jobs:
-                        owners[job["owner"]] = (
-                            owners.get(job["owner"], 0) + reservations[job["id"]]
-                        )
                     daily_hosted = sum(
                         reservations[job["id"]]
                         for job in active_jobs
                         if job["owner"] == DAILY_OWNER
                         and runner_class(job) == "hosted"
                     )
-                    priority = self.metadata(db, "prerequisite_request", "")
-                    last_owner = self.metadata(db, "last_admitted_owner", "")
                     # One writer owns capacity and owner fairness across all callers.
                     while pending:
                         eligible = [
                             job
                             for job in pending
-                            if not job.get("force_e2b")
-                            and local[runner_class(job)] + external[runner_class(job)]
+                            if local[runner_class(job)] + external[runner_class(job)]
                             < (
                                 self.max_selfhosted
                                 if runner_class(job) == "selfhosted"
@@ -1860,7 +1951,14 @@ class Queue:
                             (now, now, job["id"]),
                         )
                         db.commit()
-                        github.dispatch(dispatch_job)
+                        if github.dispatch(dispatch_job) is False:
+                            db.execute(
+                                "UPDATE jobs SET state='queued',phase='waiting for shared Apple CI',sent=NULL,updated=? WHERE id=?",
+                                (now, job["id"]),
+                            )
+                            db.commit()
+                            pending = [item for item in pending if item["mode"] not in APPLE_MODES]
+                            continue
                         db.execute(
                             "UPDATE jobs SET state='submitted',updated=? WHERE id=?",
                             (now, job["id"]),
@@ -1947,7 +2045,7 @@ def enqueue_submission(
     candidate: dict | None = None,
     *,
     source_root: Path | None = None,
-    supersede: bool = True,
+    supersede: bool = False,
     prepared_builds: bool = False,
     capacity_configuration: dict | None = None,
     case_title: str = "",
@@ -2266,8 +2364,12 @@ def wait_for_jobs(
 
 def loop_brake_evidence(queue, root, owner, mode, targets):
     """Fetch the few missing receipts needed to distinguish repeats from new failures."""
-    from ci_results import fetch
-    import ci_triage_gate
+    try:
+        from scripts import ci_triage_gate
+        from scripts.ci_results import fetch
+    except ModuleNotFoundError:
+        import ci_triage_gate
+        from ci_results import fetch
 
     candidates = ci_triage_gate.evidence_candidates(queue.path, owner, mode, targets)
     for key in sorted(candidates):
@@ -2300,14 +2402,25 @@ def main():
         help="dev-connector receipt of the owner's answer, required at the cost cap (10 failed attempts of a target)",
     )
     submit.add_argument(
+        "--owner-receipt",
+        default="",
+        help="dev-connector receipt of the owner's approval; required by the Apple evidence-recipient profiles, which use dev and the personal account",
+    )
+    submit.add_argument(
         "--new-approach",
         default="",
         help="what you learned and the genuinely different approach, required after 3 identical failures in a row",
     )
-    submit.add_argument(
+    generations = submit.add_mutually_exclusive_group()
+    generations.add_argument(
         "--keep-queued-generations",
         action="store_true",
-        help="Retain older matching queued checks instead of superseding them",
+        help="Retain older matching queued checks (the default)",
+    )
+    generations.add_argument(
+        "--supersede-queued-generations",
+        action="store_true",
+        help="Cancel this owner's older matching checks that have not been dispatched",
     )
     submit.add_argument("--preview-url", action="append", default=[])
     submit.add_argument(
@@ -2362,7 +2475,22 @@ def main():
     evidence_profile.add_argument(
         "--apple-startup-evidence-recipient",
         type=Path,
-        help="Public PEM certificate for the private Personal DevTest startup benchmark",
+        help="Public PEM certificate for the private Personal DevTest startup benchmark (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
+    )
+    evidence_profile.add_argument(
+        "--apple-dev-voice-evidence-recipient",
+        type=Path,
+        help="Public PEM certificate for the signed-in iPhone voice call test on dev (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
+    )
+    evidence_profile.add_argument(
+        "--apple-isolated-voice-evidence-recipient",
+        type=Path,
+        help="Public PEM for the isolated signed-in iPhone voice playback candidate; requires --owner-receipt",
+    )
+    evidence_profile.add_argument(
+        "--apple-dev-watch-evidence-recipient",
+        type=Path,
+        help="Public PEM certificate for native iPhone and Watch pairing on dev (signs in to dev with the personal account: needs the owner's approval, pass --owner-receipt)",
     )
     submit.add_argument(
         "--web-rust-core",
@@ -2513,8 +2641,18 @@ def main():
                 timeout_seconds=args.capacity_timeout_seconds,
             )
         proof_profile = args.proof_video_profile
+        if any(getattr(args, f"apple_{n}_evidence_recipient") is not None for n in ("startup", "dev_voice", "dev_watch", "isolated_voice")):
+            require_owner_receipt(args.owner_receipt)
         if args.apple_startup_evidence_recipient is not None:
             proof_profile = apple_startup_profile(args.apple_startup_evidence_recipient)
+        if args.apple_dev_voice_evidence_recipient is not None:
+            proof_profile = apple_startup_profile(args.apple_dev_voice_evidence_recipient, APPLE_DEV_VOICE_PROFILE_PREFIX)
+        if args.apple_isolated_voice_evidence_recipient is not None:
+            proof_profile = apple_startup_profile(
+                args.apple_isolated_voice_evidence_recipient, APPLE_ISOLATED_VOICE_PROFILE_PREFIX,
+            )
+        if args.apple_dev_watch_evidence_recipient is not None:
+            proof_profile = apple_startup_profile(args.apple_dev_watch_evidence_recipient, APPLE_DEV_WATCH_PROFILE_PREFIX)
         receipts = enqueue_submission(
             queue,
             args.session,
@@ -2525,21 +2663,8 @@ def main():
             proof_profile,
             candidate,
             source_root=root,
-            supersede=not args.keep_queued_generations,
-            prepared_builds=args.prepared_builds
-            and args.mode
-            not in {
-                "backend-probe",
-                "sdk-conformance",
-                "sdk-lockfiles",
-                "rust-wasm",
-                "rust-native-dev",
-                "rust-check",
-                "apple-core",
-                "apple-build",
-                "apple-unit",
-                "apple-ui",
-            },
+            supersede=args.supersede_queued_generations,
+            prepared_builds=args.prepared_builds and args.mode in {"e2e", "visual-smoke"},
             capacity_configuration=capacity_configuration,
             case_title=args.case_title,
             runtime_seed_job=args.runtime_seed_job,
@@ -2638,8 +2763,10 @@ def main():
             print_receipt(receipts[0], as_json=args.json)
         else:
             print_set_summary(args.ids, states, receipts, as_json=args.json)
-        import ci_triage_gate
-
+        try:
+            from scripts import ci_triage_gate
+        except ModuleNotFoundError:
+            import ci_triage_gate
         brakes, capped = {}, {}
         for row in rows:
             if row["state"] == "failure":

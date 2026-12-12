@@ -301,6 +301,53 @@ async fn source_handshake_reuses_sdk_identity_bound_crypto_and_replay_protection
     })
     .await
 }
+// contract-test: direct surface=sdks.rust assertions=projects.remote-access.post-quantum-handshake,sdk.encryption.local-only
+#[tokio::test]
+async fn source_handshake_answers_a_post_quantum_offer_with_a_hybrid_session() {
+    bounded(async {
+        use crate::remote_access_crypto::{HandshakeState, Identity, Role};
+        let (mut client, mut host, mut peer) = pair().await;
+        peer.send("project_remote_access_request", request("r1"))
+            .await;
+        let read = next_read(&mut host).await;
+        let handle = client.finish_source_host_read(&host, read).unwrap();
+        let source = host.source_handshake(&handle).unwrap();
+        let requester = HandshakeState::new(
+            &[8; 32],
+            Identity {
+                owner_id: "host".into(),
+                context_type: None,
+                context_id: None,
+                project_id: PROJECT.into(),
+                source_id: "source".into(),
+                source_session_id: "source-session".into(),
+                requesting_client_id: "requester".into(),
+                host_member_id: None,
+                host_device_id: None,
+                requester_member_id: None,
+                requester_device_id: None,
+                key_epoch: 1,
+            },
+            Role::Requester,
+        )
+        .unwrap();
+        let offer = requester.post_quantum_offer().unwrap();
+        let source_handshake = source.handshake().unwrap();
+        let requester_handshake = requester.handshake();
+        let (mut source, answer) = source
+            .finish_hybrid(&requester_handshake, &offer.offer())
+            .unwrap();
+        let mut requester = requester
+            .finish_requester(&source_handshake, offer, Some(&answer), 1_800_000_000)
+            .unwrap();
+        let envelope = requester.seal("r1", b"opaque operation").unwrap();
+        assert_eq!(&*source.open(&envelope).unwrap(), b"opaque operation");
+        let response = source.seal(b"opaque result").unwrap();
+        assert_eq!(&*requester.open("r1", &response).unwrap(), b"opaque result");
+        host.close();
+    })
+    .await
+}
 // contract-test: supporting surface=sdks.rust assertions=sdk.library.explicit-headless,sdk.encryption.local-only,auth.session.authoritative-enforcement,auth.session.isolation
 #[tokio::test]
 async fn reset_fences_old_host_and_late_logout_never_clears_new_identity() {

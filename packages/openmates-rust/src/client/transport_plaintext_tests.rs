@@ -21,13 +21,14 @@ fn source() -> (PlaintextJson, Arc<AtomicBool>) {
 
 #[test]
 fn guarded_http_request_matches_existing_json_bytes_and_content_type() {
-    let client = reqwest::Client::new();
+    let client = crate::tls::client_builder().build().expect("test client");
     let (source, probe) = source();
     let expected = client
         .post("https://api.example.com/v1/context/select")
         .json(&source.value)
         .build()
         .unwrap();
+    let client = crate::platform::http::client().unwrap();
     let actual = plaintext_request(
         client
             .post("https://api.example.com/v1/context/select")
@@ -67,7 +68,7 @@ fn guarded_http_request_matches_existing_json_bytes_and_content_type() {
 
 #[test]
 fn unpolled_http_send_and_invalid_builder_drop_guarded_body() {
-    let client = reqwest::Client::new();
+    let client = crate::platform::http::client().unwrap();
     let (source, probe) = source();
     let request = plaintext_request(
         client.post("https://api.example.com/v1/context/select"),

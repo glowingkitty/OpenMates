@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required — Project behavior is verified in the component preview and Files browser flow. -->
 <script lang="ts">
 import { storageArchiveFetch } from "../config/api";
   import { memoryResponseMappings } from '../services/rustCore/memory/memoryResponseMappings';
@@ -21,7 +22,7 @@ import { storageArchiveFetch } from "../config/api";
   import AgentContextMessage from './AgentContextMessage.svelte';
   import { parseAgentContextEvent, type ProjectAuthoringRecommendation } from '../utils/agentContextEvents';
   import { associateLoadedMemories } from '../utils/associateLoadedMemories';
-  import { projectAuthoringJobs, saveProjectAuthoring } from '../services/projectAuthoringClientService';
+  import { projectAuthoringJobs } from '../services/projectAuthoringClientService';
   import FollowUpSuggestions from './FollowUpSuggestions.svelte';
   import ChatRecommendations from './ChatRecommendations.svelte';
   import ContextEntryEventNotice from './ContextEntryEventNotice.svelte';
@@ -93,6 +94,8 @@ import { storageArchiveFetch } from "../config/api";
   import AppSettingsMemoriesPermissionDialog from './AppSettingsMemoriesPermissionDialog.svelte';
   import ConnectedAccountPermissionDialog from './ConnectedAccountPermissionDialog.svelte';
   import ProjectFileApprovalCard from './projects/ProjectFileApprovalCard.svelte';
+  import ProjectCreationLocationNotice from './projects/ProjectCreationLocationNotice.svelte';
+  import { projectCreationLocations } from '../stores/projectCreationLocations';
   import ProjectCreatedEvent from './projects/ProjectCreatedEvent.svelte';
   import { readProjectCreatedEvent } from './projects/projectCreatedEvent';
   import RemoteCommandReviewCard from './projects/RemoteCommandReviewCard.svelte';
@@ -1228,6 +1231,9 @@ import { storageArchiveFetch } from "../config/api";
   let displayMessages = $derived.by(() => {
     return candidateDisplayMessages.filter(msg => {
       if (msg.role === 'system') {
+        // Recommendations consume these receipts at the bottom of the chat.
+        const contextEvent = parseAgentContextEvent(msg.original_message?.content ?? msg.content);
+        if (contextEvent?.type === 'project_authoring_recommendation' || contextEvent?.type === 'project_authoring_recommendations') return false;
         // The answer is shown inside its e2b_upload_consent_request card, never as a bubble.
         if (isE2bConsentResponseContent(msg.original_message?.content)) return false;
         if (loadedMemoryAssociation.attachedReceiptIds.has(msg.id)) return false;
@@ -2101,24 +2107,25 @@ import { storageArchiveFetch } from "../config/api";
     !isCurrentlyStreaming
   );
 
-  // Open Project focus suggestions of this chat, shown in the Recommendations card
-  // (the history keeps only their job progress). Started or expired ones drop out.
+  // The bottom Recommendations card presents compact Focus suggestions.
   let projectFocusRecommendations = $derived.by((): ProjectAuthoringRecommendation[] => {
     if (!ownedRecommendationsView || !currentChatId) return [];
     const started = new Set(Object.values($projectAuthoringJobs).map((job) => job.recommendation_id));
     const now = Date.now() / 1000;
-    const open: ProjectAuthoringRecommendation[] = [];
+    const recommendations = new Map<string, ProjectAuthoringRecommendation>();
     for (const msg of candidateDisplayMessages) {
       if (msg.role !== 'system') continue;
       const event = parseAgentContextEvent(msg.original_message?.content ?? msg.content);
       const entries = event?.type === 'project_authoring_recommendation' ? [event]
         : event?.type === 'project_authoring_recommendations' ? event.recommendations : [];
       for (const entry of entries) {
-        if (entry.kind === 'focus' && entry.chat_id === currentChatId && !started.has(entry.recommendation_id)
-          && (entry.expires_at === undefined || entry.expires_at > now)) open.push(entry);
+        if (entry.kind === 'focus' && entry.chat_id === currentChatId &&
+          (started.has(entry.recommendation_id) || entry.expires_at === undefined || entry.expires_at > now)) {
+          recommendations.set(entry.recommendation_id, entry);
+        }
       }
     }
-    return open;
+    return [...recommendations.values()];
   });
 
   let showRecommendationsInHistory = $derived(
@@ -3597,7 +3604,7 @@ import { storageArchiveFetch } from "../config/api";
                       in:fade={{ duration: 0 }}
                       animate:flip={{ duration: (msg.status === 'streaming' || msg.status === 'processing') ? 0 : 250 }}>
                     {#if agentContext}
-                      <AgentContextMessage event={agentContext} onAuthoring={startContextAuthoring} jobs={Object.values($projectAuthoringJobs)} onSaveJob={saveProjectAuthoring} focusInRecommendationsCard={ownedRecommendationsView} />
+                      <AgentContextMessage event={agentContext} />
                     {:else if msg.role === 'system' && contextEntryEvents[msg.id]}
                       <div class="context-entry-row">
                         <SystemMessageNotice testId="context-entry-notice">
@@ -3628,7 +3635,7 @@ import { storageArchiveFetch } from "../config/api";
                       {@const createdProject = readProjectCreatedEvent(msg.original_message?.content ?? msg.content)}
                       {#if createdProject}
                         <div class="context-entry-row">
-                          <ProjectCreatedEvent chatId={msg.original_message?.chat_id ?? currentChatId ?? ''} projectId={createdProject.projectId} projectName={createdProject.projectName} />
+                          <ProjectCreatedEvent chatId={msg.original_message?.chat_id ?? currentChatId ?? ''} projectId={createdProject.projectId} projectName={createdProject.projectName} location={createdProject.location} />
                         </div>
                       {/if}
                     {/if}
@@ -3765,6 +3772,11 @@ import { storageArchiveFetch } from "../config/api";
                 </div>
             {/if}
 
+            {#each Object.values($projectCreationLocations).filter((entry) => entry.chatId === currentChatId) as entry (entry.requestId)}
+                <div class="permission-dialog-wrapper">
+                    <ProjectCreationLocationNotice {entry} />
+                </div>
+            {/each}
             {#each pendingProjectFileApprovals as entry (entry.id)}
                 <div class="permission-dialog-wrapper">
                     <ProjectFileApprovalCard {entry} onDecision={resolveProjectFileApproval} />
@@ -3788,8 +3800,10 @@ import { storageArchiveFetch } from "../config/api";
                  Visible without requiring the user to focus the message input first. -->
             {#if showRecommendationsInHistory && currentChatId && !timelineSection}
                 <div class="recommendations-wrapper" in:fade={{ duration: 200 }}>
-                    <ChatRecommendations chatId={currentChatId} category={chatCategory ?? null}
-                      projectFocus={projectFocusRecommendations} onProjectAuthoring={startContextAuthoring} />
+                    {#key currentChatId}
+                        <ChatRecommendations chatId={currentChatId} category={chatCategory ?? null}
+                          projectFocus={projectFocusRecommendations} onProjectAuthoring={startContextAuthoring} />
+                    {/key}
                 </div>
             {/if}
 
@@ -3905,10 +3919,10 @@ import { storageArchiveFetch } from "../config/api";
     /* Fade the bottom edge — always visible to indicate more content below.
        Top fade is suppressed when at the top (.is-at-top) so the banner is not clipped. */
     mask-image: linear-gradient(to bottom, 
-        rgba(0, 0, 0, 0) 0%, 
-        rgba(0, 0, 0, 1) 30px, 
-        rgba(0, 0, 0, 1) calc(100% - 30px), 
-        rgba(0, 0, 0, 0) 100%
+        transparent 0%,
+        black 30px,
+        black calc(100% - 30px),
+        transparent 100%
     );
   }
 
@@ -3922,7 +3936,7 @@ import { storageArchiveFetch } from "../config/api";
   .debug-history-copy-btn {
     all: unset;
     cursor: pointer;
-    font-size: 0.75rem;
+    font-size: var(--font-size-xxs);
     color: var(--color-primary);
     flex-shrink: 0;
   }
@@ -3937,13 +3951,13 @@ import { storageArchiveFetch } from "../config/api";
     margin-left: 2.25rem;
     margin-right: 0.75rem;
     padding: 0.75rem;
-    border-radius: 0.75rem;
+    border-radius: var(--radius-5);
     border: 1px solid var(--color-grey-30);
     background: var(--color-grey-10);
   }
 
   .debug-history-title {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     font-weight: 600;
     color: var(--color-font-secondary);
   }
@@ -3953,14 +3967,14 @@ import { storageArchiveFetch } from "../config/api";
   }
 
   .debug-history-loading {
-    font-size: 0.8rem;
+    font-size: var(--font-size-xs);
     color: var(--color-font-secondary);
   }
 
   .debug-history-pre {
     margin: 0;
     font-family: monospace;
-    font-size: 0.78rem;
+    font-size: var(--font-size-xs);
     line-height: 1.45;
     white-space: pre-wrap;
     word-break: break-word;
@@ -3976,16 +3990,16 @@ import { storageArchiveFetch } from "../config/api";
   /* When scrolled to the top, remove the top gradient so the banner edges aren't faded */
   .chat-history-container.is-at-top {
     mask-image: linear-gradient(to bottom, 
-        rgba(0, 0, 0, 1) 0%, 
-        rgba(0, 0, 0, 1) calc(100% - 30px), 
-        rgba(0, 0, 0, 0) 100%
+        black 0%,
+        black calc(100% - 30px),
+        transparent 100%
     );
   }
 
   .chat-history-container.has-call-strip {
     mask-image: linear-gradient(to bottom,
-      rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) calc(100% - 30px),
-      rgba(0, 0, 0, 0) 100%);
+      black 0%, black calc(100% - 30px),
+      transparent 100%);
   }
 
   .call-header-end { height: 1px; margin-top: -1px; pointer-events: none; }
@@ -4320,15 +4334,15 @@ import { storageArchiveFetch } from "../config/api";
     font-size: var(--font-size-xxs);
     font-weight: 500;
     color: var(--color-grey-60, #888);
-    background: var(--color-grey-10, rgba(255, 255, 255, 0.05));
-    border: 1px solid var(--color-grey-20, rgba(255, 255, 255, 0.08));
+    background: var(--color-grey-10);
+    border: 1px solid var(--color-grey-20);
     border-radius: var(--radius-8);
     cursor: pointer;
     transition: background-color var(--duration-fast) var(--easing-default), color var(--duration-fast) var(--easing-default);
   }
 
   .forgotten-messages-btn:hover {
-    background: var(--color-grey-20, rgba(255, 255, 255, 0.08));
+    background: var(--color-grey-20);
     color: var(--color-grey-80, #ccc);
   }
 

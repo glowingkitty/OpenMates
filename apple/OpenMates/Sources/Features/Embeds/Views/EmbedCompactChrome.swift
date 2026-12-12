@@ -17,6 +17,8 @@
 // ────────────────────────────────────────────────────────────────────
 // Specification: specifications/features/shared-embed-fullscreen/specification.yml
 // Assertions: shared-embed-fullscreen.content, shared-embed-fullscreen.article, shared-embed-fullscreen.menu, shared-embed-fullscreen.followup
+// Specification: specifications/features/projects/specification.yml
+// Assertions: projects.agentic.card-opens-project-file
 
 import SwiftUI
 
@@ -152,6 +154,8 @@ struct EmbedCompactTopBar: View {
     /// Ordered More entries (web compact More: report, share, PII, Enhance, type actions).
     let menuActions: [EmbedChromeAction]
     let edit: EmbedChromeAction?
+    /// Web `EmbedTopBar` round "Open in Project" button beside Close (bars of 560pt and wider; More entry below).
+    var project: EmbedChromeAction? = nil
     @Binding var moreOpen: Bool
     let onClose: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -185,6 +189,14 @@ struct EmbedCompactTopBar: View {
             HStack(spacing: .spacing4) {
                 if !menuActions.isEmpty { moreButton }
                 if let edit { editButton(edit) }
+                if let project {
+                    EmbedHeaderActionPill(icon: project.icon, label: project.label, showsLabel: false, headerFrame: .zero,
+                                          active: false, inMenu: false) {
+                        moreOpen = false
+                        project.perform()
+                    }
+                    .accessibilityIdentifier(EmbedCompactMoreMenu.identifier(for: project.id))
+                }
                 EmbedHeaderActionPill(icon: "close", label: AppStrings.close, showsLabel: false, headerFrame: .zero,
                                       active: false, inMenu: false) {
                     moreOpen = false
@@ -252,6 +264,7 @@ struct EmbedCompactMoreMenu: View {
     static func identifier(for id: String) -> String {
         switch id {
         case "next", "previous": return "embed-\(id)"
+        case "open-in-project": return "embed-open-in-project"
         default: return id.hasPrefix("hosting-view-") ? id : "embed-\(id)-button"
         }
     }
@@ -286,12 +299,12 @@ struct EmbedContentTextEditingKey: PreferenceKey {
 }
 
 /// EmbedFollowupComposer: the sticky "Ask a follow-up" input at the bottom of
-/// every content fullscreen. Sending hands the text plus a reference to this
-/// embed to the chat composer, which runs the normal PII-checked send.
+/// every content fullscreen. The host submits the selected embed with the question.
 struct EmbedFollowupComposer: View {
     let embedID: String
-    let onSubmit: (String) -> Void
+    let onSubmit: (String) async -> Bool
     @State private var text = ""
+    @State private var submitting = false
 
     var body: some View {
         WorkspacePromptComposerView(
@@ -299,16 +312,19 @@ struct EmbedFollowupComposer: View {
             placeholder: AppStrings.embedFollowupPlaceholder,
             submitLabel: AppStrings.send,
             submittingLabel: AppStrings.sendingMessage,
-            disabled: false, submitting: false,
+            disabled: submitting, submitting: submitting,
             identifier: "embed-followup-composer",
             inputIdentifier: "embed-followup-input",
             submitIdentifier: "embed-followup-submit",
             micIdentifier: "embed-followup-mic",
             onSubmit: { value in
                 let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else { return }
-                text = ""
-                onSubmit(trimmed)
+                guard !trimmed.isEmpty, !submitting else { return }
+                submitting = true
+                Task { @MainActor in
+                    defer { submitting = false }
+                    if await onSubmit(trimmed) { text = "" }
+                }
             },
             onMic: {}
         )
@@ -317,18 +333,24 @@ struct EmbedFollowupComposer: View {
         .onChange(of: embedID) { _, _ in text = "" }
     }
 
-    /// Message markdown for a follow-up: the question, then a reference-only
-    /// embed block (web `appsRequestContextDocument` with `embedReference`).
-    static func message(text: String, embed: EmbedRecord) -> String {
-        let reference: [String: Any] = ["type": embed.type, "embed_id": embed.id, "reference_only": true]
-        guard let data = try? JSONSerialization.data(withJSONObject: reference, options: [.sortedKeys]),
-              let json = String(data: data, encoding: .utf8) else { return text }
-        return "\(text)\n```json\n\(json)\n```"
+}
+
+extension EmbedRecord {
+    /// An existing stored reference carries no plaintext or duplicate embed bundle.
+    @MainActor var fullscreenFollowupReference: ComposerPendingEmbed? {
+        guard status == .finished, UUID(uuidString: id) != nil,
+              !isAppSkillUse, !type.hasPrefix("app:") else { return nil }
+        let kind = EmbedType.normalized(rawValue: type)?.rawValue ?? type
+        return ComposerPendingEmbed(id: id, type: kind, referenceType: kind, status: status.rawValue,
+            content: nil, textPreview: nil, record: self, localData: nil, filename: "",
+            size: 0, piiMappings: [], storageDisposition: .existingStoredReference(.current))
     }
 }
 
 extension AppStrings {
     static var embedAddToCalendar: String { LocalizationManager.shared.text("calendar_event.add") }
+    /// Web `embeds.open_in_project` (CodeEmbedFullscreen header CTA).
+    static var embedOpenInProject: String { LocalizationManager.shared.text("embeds.open_in_project") }
 }
 
 /// Source action shown under the compact bar for non-article content
@@ -352,5 +374,24 @@ struct EmbedCompactCTAButton: View {
         .help(Text(cta.title))
         .accessibilityLabel(cta.title)
         .accessibilityIdentifier(cta.accessibilityIdentifier ?? "embed-header-cta")
+    }
+}
+
+enum EmbedHeaderActionPolicy {
+    static func usesMore(width: CGFloat, actionCount: Int, hasShare: Bool = true) -> Bool {
+        actionCount + (hasShare && width < 460 ? 1 : 0) >= 2
+    }
+    static func reportShowsLabel(width: CGFloat) -> Bool { width >= 640 }
+    /// Web `EmbedTopBar` `PROJECT_ACTION_MIN_WIDTH`: below 560 Open in Project is an entry in More.
+    static func projectActionBesideClose(width: CGFloat) -> Bool { width >= 560 }
+    static func menuWidth(toolbar: CGRect, anchor: CGRect) -> CGFloat {
+        guard !toolbar.isEmpty, !anchor.isEmpty else { return 0 }
+        // The toolbar includes its16pt outer padding; HeaderActionMenu's root
+        // starts inside that padding. Reserve its8pt shadow clearance before
+        // compensating for the left-anchored1.08 hover transform.
+        return max(0, (toolbar.maxX - 16 - anchor.minX - 8) / 1.08)
+    }
+    static func overlaps(control: CGRect, header: CGRect) -> Bool {
+        !header.isEmpty && control.intersects(header) && control.intersection(header).width > 0 && control.intersection(header).height > 0
     }
 }

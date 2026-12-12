@@ -8,8 +8,10 @@
   import { text } from '../../i18n/translations';
   import SystemMessageNotice from '../SystemMessageNotice.svelte';
 
-  let { projectName, undone = false, undoing = false, failed = false, onOpen, onUndo }: {
+  let { projectName, location, machineName, undone = false, undoing = false, failed = false, onOpen, onUndo }: {
     projectName: string;
+    location?: 'cloud' | 'machine';
+    machineName?: string | null;
     undone?: boolean;
     undoing?: boolean;
     failed?: boolean;
@@ -28,6 +30,9 @@
       <span data-testid="project-created-status">{$text('projects.created_project_undone')}</span>
     {:else}
       <span>{parts[0]}<button type="button" class="event-link" data-testid="project-created-name" onclick={onOpen}>{projectName}</button>{parts[1] ?? ''}</span>
+      {#if location}
+        <span data-testid="project-created-location"> · {machineName ?? $text(location === 'cloud' ? 'projects.location_cloud' : 'projects.location_machine')}</span>
+      {/if}
       {#if onUndo}
         <button type="button" class="event-link undo" data-testid="project-created-undo" disabled={undoing}
           aria-busy={undoing} onclick={onUndo}>{$text('projects.created_project_undo')}</button>

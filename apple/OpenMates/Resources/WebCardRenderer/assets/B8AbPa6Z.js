@@ -1,0 +1,1 @@
+import{n as e}from"./DsF7k-Jl.js";var t,n=({ImperativeState:class{constructor(e){this.init=e,this.records=this.init()}reset(){this.records=this.init()}static#e=t=()=>(e(this,`ImperativeState`),this)}}.ImperativeState,t());export{n as t};

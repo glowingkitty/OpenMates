@@ -185,6 +185,8 @@ actor NativeVoiceCallController {
     }
     private func fail(_ error: NativeVoiceCallError, token: UUID) async {
         guard generation == token else { return }
+        NativeDiagnostics.event("native_call_failure_\(error.rawValue)", category: "voice_call",
+            flags: ["provider_ready": state.callID != nil, "draining_startup": drainingStartup])
         // A microphone the system removed for good ends like a hangup (web endBecauseMicrophoneLost).
         await finish(error: error, sendHangup: error == .endedInBackground)
     }

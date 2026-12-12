@@ -92,9 +92,9 @@ export default {
       }
       const timingEnabled = env.CHAT_RECOVERY_ADMISSION_TIMING_ENABLED !== 'false';
       const timing = timingEnabled && operation === 'verify_routing_admission' ? createAdmissionTimer()
-        : timingEnabled && operation === 'admit_first_personal'
+        : timingEnabled && (operation === 'admit_first_personal' || operation === 'prepare_preflight')
           ? createAdmissionTimer(() => performance.now(), FIRST_PERSONAL_PHASES, handlerStarted) : null;
-      if (operation === 'admit_first_personal') timing?.enter('validation');
+      if (operation === 'admit_first_personal' || operation === 'prepare_preflight') timing?.enter('validation');
       let failed = true;
       try {
         const data = await executeOperation(database, operation, req.body?.data, new Date(), timing);
@@ -112,7 +112,8 @@ export default {
       } finally {
         if (timing) {
           try { logger.info(timing.finish(failed), operation === 'admit_first_personal'
-            ? 'First Personal admission timing' : 'Routing admission timing'); } catch { /* observability only */ }
+            ? 'First Personal admission timing' : operation === 'prepare_preflight'
+              ? 'Saved chat admission timing' : 'Routing admission timing'); } catch { /* observability only */ }
         }
       }
     });

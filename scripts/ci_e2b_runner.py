@@ -237,10 +237,17 @@ def choose_template(owner: str, source: str, *, enabled=None, exists=None, alias
     if not owner or not source:
         return TEMPLATE_ALIAS, "plain: no owner/source"
     try:
+        name = (alias or ci_e2b_template.source_alias)(source, base_steps(), RUNNER_VERSION)
+        stack = read_state("stack-template")
+        stack_alias = stack.get("alias", "")
+        available = exists or ci_e2b_template.template_exists
+        if (stack.get("dependencies") == name
+                and re.fullmatch(r"openmates-ci-stack-[0-9a-f]{12}", stack_alias)
+                and available(stack_alias)):
+            return stack_alias, "prebuilt product stack"
         if "e2b-template" not in (enabled or ci_speedups.enabled)(owner):
             return TEMPLATE_ALIAS, "plain: e2b-template off"
-        name = (alias or ci_e2b_template.source_alias)(source, base_steps(), RUNNER_VERSION)
-        if (exists or ci_e2b_template.template_exists)(name):
+        if available(name):
             return name, "deps template"
         return TEMPLATE_ALIAS, f"plain: {name} not built"
     except sandbox_errors() + (ValueError, subprocess.SubprocessError, ImportError) as exc:
@@ -275,8 +282,9 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                                                          template)
         sandbox.files.write("/home/user/.jit", jit)
         del jit
-        sandbox.commands.run("chmod 600 /home/user/.jit; (pgrep -x dockerd >/dev/null || sudo -n sh -c "
-                             "'nohup dockerd >/var/log/dockerd.log 2>&1 &') >/dev/null 2>&1; true", timeout=60)
+        sandbox.commands.run("chmod 600 /home/user/.jit && (pgrep -x dockerd >/dev/null || sudo -n sh -c "
+                             "'nohup dockerd --registry-mirror=https://mirror.gcr.io "
+                             ">/var/log/dockerd.log 2>&1 &')", timeout=60)
         sandbox.commands.run(runner_script(), background=True, timeout=0)
         write_state(label, state="ready", sandbox_id=sandbox.sandbox_id, started=time.time())
         deadline = started + from_args.timeout_minutes * 60
@@ -440,6 +448,7 @@ def main(argv: list[str]) -> int:
     template = sub.add_parser("template")
     template.add_argument("--deps", action="store_true", help="build the dependency-hash template instead")
     template.add_argument("--commit", help="with --deps: commit to hash (default origin/dev)")
+    template.add_argument("--stack", action="store_true", help="bake published stack images for the checked-out dev commit")
     sub.add_parser("warm", help="build the dependency template for origin/dev only when missing (timer)")
     sub.add_parser("memory", help="finished runs by peak memory against the 8 GB sandbox limit")
     launch = sub.add_parser("launch")
@@ -462,6 +471,11 @@ def main(argv: list[str]) -> int:
     if args.cmd == "warm":
         return ci_e2b_template.warm()
     if args.cmd == "template":
+        if args.stack:
+            commit = ci_e2b_template.resolve_commit(args.commit)
+            if ci_e2b_template.resolve_commit("HEAD") != commit:
+                parser.error("--stack requires the checked-out source to match the requested commit")
+            return ci_e2b_template.build_stack_template(commit)
         if args.deps:
             return ci_e2b_template.build_deps_template(ci_e2b_template.resolve_commit(args.commit))
         return build_template()

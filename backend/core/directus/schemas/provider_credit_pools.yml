@@ -1,0 +1,14 @@
+# Internal supplier credit metadata. Never store provider credentials here.
+provider_credit_pools:
+  type: collection
+  fields:
+    id: {type: string, length: 64, primary: true}
+    budget_microusd: {type: bigInteger, nullable: true}
+    tracked_commitment_microusd: {type: bigInteger, default: 0, required: true}
+    balance_source: {type: string, length: 32, nullable: true}
+    grant_microusd: {type: bigInteger, required: true}
+    remaining_microusd: {type: bigInteger, required: true}
+    expires_at: {type: datetime, required: true}
+    renewal_day: {type: integer, required: true}
+    monthly_grant_microusd: {type: bigInteger, nullable: true}
+    allow_paid: {type: boolean, default: false, required: true}

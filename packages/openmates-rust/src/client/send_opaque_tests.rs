@@ -50,6 +50,8 @@ fn client(mode: &str, team: bool) -> Client {
     }
     if team {
         c.team_key = Some((CHAT.into(), zeroize::Zeroizing::new([7; 32])));
+        // A cached Team key whose previous-key chain this process already loaded.
+        c.team_previous_keys = c.team_key.as_ref().map(|(team, _)| (team.clone(), Vec::new()));
     }
     c
 }

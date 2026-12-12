@@ -1,4 +1,7 @@
 //! Durable per-check incidents, independent watchdog and systemd unit planning.
+//! The timer-driven monitor is an observer: it never takes the server
+//! operation lock, skips a run while a server command holds it, and
+//! serializes its own state writes with a separate monitoring lock.
 use super::*;
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -253,6 +256,18 @@ pub(super) fn systemd_quote(path: &Path) -> Result<String> {
             .replace('$', "$$")
     ))
 }
+/// Path for systemd path settings such as `WorkingDirectory=`. Unlike command
+/// lines these take the raw path: systemd rejects quotes there ("path is not
+/// absolute") and expands only `%` specifiers.
+pub(super) fn systemd_path(path: &Path) -> Result<String> {
+    let text = path.to_str().ok_or(Error::Io)?;
+    if text.contains(['\n', '\r', '\0']) || !text.starts_with('/') {
+        return Err(Error::Invalid(
+            "Systemd paths must be absolute and cannot contain control characters.",
+        ));
+    }
+    Ok(text.replace('%', "%%"))
+}
 fn units(c: &Configuration, executable: &Path) -> Result<Vec<(String, String)>> {
     use std::os::unix::fs::MetadataExt;
     let owner = std::fs::metadata(&c.install_path)
@@ -260,6 +275,7 @@ fn units(c: &Configuration, executable: &Path) -> Result<Vec<(String, String)>> 
         .unwrap_or_else(|_| rustix::process::geteuid().as_raw());
     let executable = systemd_quote(executable)?;
     let working = systemd_quote(&c.install_path)?;
+    let directory = systemd_path(&c.install_path)?;
     let mut files = vec![];
     for watchdog in [false, true] {
         let kind = if watchdog {
@@ -270,7 +286,7 @@ fn units(c: &Configuration, executable: &Path) -> Result<Vec<(String, String)>> 
         let service = format!("openmates-{}-{kind}.service", c.server_role);
         let timer = format!("openmates-{}-{kind}.timer", c.server_role);
         let unit = format!(
-            "[Unit]\nDescription=OpenMates {} {kind}\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nUser={owner}\nWorkingDirectory={working}\nExecStart={executable} server monitoring run --path {working} --role {}{}\n",
+            "[Unit]\nDescription=OpenMates {} {kind}\nAfter=docker.service network-online.target\nWants=network-online.target\n\n[Service]\nType=oneshot\nUser={owner}\nWorkingDirectory={directory}\nExecStart={executable} server monitoring run --path {working} --role {}{}\n",
             c.server_role,
             c.server_role,
             if watchdog { " --watchdog" } else { "" }
@@ -287,9 +303,55 @@ fn units(c: &Configuration, executable: &Path) -> Result<Vec<(String, String)>> 
     }
     Ok(files)
 }
+/// Actions that only observe the server and so run without the operation
+/// lock: the systemd monitor/watchdog (`monitoring run`) and `monitoring status`.
+pub(super) fn observer(action: &str) -> bool {
+    matches!(action, "monitoring run" | "monitoring status")
+}
+/// Lock for the runtime-health state file, so the monitor, the watchdog and
+/// `verify` never interleave their read-modify-write of incident state.
+/// `None` means another monitoring run holds it.
+fn state_lock(c: &Configuration) -> Result<Option<fs::HostLock>> {
+    let state = path(c);
+    fs::directory(state.parent().ok_or(Error::Io)?, true)?;
+    match fs::HostLock::acquire(&state) {
+        Ok(lock) => Ok(Some(lock)),
+        Err(Error::Locked) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+fn skipped(c: &Configuration, reason: &str) -> Value {
+    json!({"role":c.server_role,"status":"skipped","reason":reason})
+}
+/// Runs one timer tick: skip while a server command or another monitoring
+/// run is active, otherwise verify (or run the watchdog) under the state lock.
+fn timer_run(c: &Configuration, flags: &Flags) -> Result<Value> {
+    if fs::Lock::busy(&c.install_path)? {
+        return Ok(skipped(c, "server_operation_in_progress"));
+    }
+    let Some(_state) = state_lock(c)? else {
+        return Ok(skipped(c, "monitoring_in_progress"));
+    };
+    if boolean(flags, "watchdog") {
+        return watchdog(c);
+    }
+    let output = verification(c)?;
+    if output["status"] != "passed" {
+        return Err(Error::Invalid(
+            "Runtime monitor found required check failures; durable incident state was saved.",
+        ));
+    }
+    Ok(output)
+}
 pub(super) fn execute(action: &str, c: &Configuration, flags: &Flags) -> Result<Value> {
     match action {
-        "verify" | "monitoring run" if !boolean(flags, "watchdog") => {
+        "monitoring run" => timer_run(c, flags),
+        "verify" => {
+            let Some(_state) = state_lock(c)? else {
+                return Err(Error::Invalid(
+                    "A runtime check is already running. Try again in a minute.",
+                ));
+            };
             let output = verification(c)?;
             if output["status"] != "passed" {
                 return Err(Error::Invalid(
@@ -298,7 +360,6 @@ pub(super) fn execute(action: &str, c: &Configuration, flags: &Flags) -> Result<
             }
             Ok(output)
         }
-        "monitoring run" => watchdog(c),
         "monitoring status" => {
             let state = read(c)?;
             let stale = elapsed(state.aggregate.last_check_at.as_deref(), now())
@@ -370,6 +431,9 @@ pub(super) fn execute(action: &str, c: &Configuration, flags: &Flags) -> Result<
     }
 }
 #[cfg(test)]
+#[path = "monitoring_lock_tests.rs"]
+mod lock_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
@@ -406,7 +470,14 @@ mod tests {
                 .contains("--path \"/srv/open mates/%%user\" --role core")
         );
         assert!(files[2].1.contains("--watchdog"));
+        // systemd refuses a quoted WorkingDirectory= ("path is not absolute").
+        assert!(
+            files[0]
+                .1
+                .contains("\nWorkingDirectory=/srv/open mates/%%user\n")
+        );
         assert!(systemd_quote(Path::new("/unsafe\npath")).is_err());
+        assert!(systemd_path(Path::new("relative/path")).is_err());
     }
     #[test]
     fn timestamps_and_journal_dedup_do_not_use_future_elapsed() {

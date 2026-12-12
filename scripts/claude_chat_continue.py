@@ -33,7 +33,7 @@ REOPEN_MINUTES = 30.0  # a chat stopped under memory pressure is reopened this l
 CONTINUE_PROMPT = (
     "(Chat lifecycle) Your last turn ended without a ✅ done push, a question to Marco or a registered "
     "waiter, so this chat would sit idle. Continue with your next step now. When everything is finished, "
-    "send the done push (python3 scripts/agent_question.py done --summary ...); when you need Marco, ask "
+    "send the done push (python3 scripts/agent_question.py done --summary ... --verification ...); when you need Marco, ask "
     "(python3 scripts/agent_question.py ask ...); when you wait on something else, register a waiter "
     "(python3 scripts/claude_chat_waiters.py add ...).")
 REOPEN_MESSAGE = ("the host was short on memory, so the chat lifecycle stopped this chat in the middle of its "

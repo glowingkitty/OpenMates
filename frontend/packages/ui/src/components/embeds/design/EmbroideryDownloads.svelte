@@ -98,7 +98,16 @@
   h4 { margin: 0 0 var(--spacing-4); font-size: var(--font-size-small); color: var(--color-font-secondary); }
   .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: var(--spacing-4); }
   .item { display: flex; flex-direction: column; gap: var(--spacing-2); min-width: 0; }
+  /* The global button rule (min-width 112px, margin-right 10px, 25px/30px padding, drop shadow) would
+     make the format buttons spill over their grid cells and overlap; the embed styles its own buttons. */
   .download {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    padding: 0 var(--spacing-4);
+    filter: none;
     min-height: 44px;
     border: 0;
     border-radius: var(--radius-4);
@@ -113,7 +122,7 @@
   .download.primary { display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-4); min-height: 52px; width: 100%; font-size: var(--font-size-p); }
   .download.primary .clickable-icon { width: 20px; height: 20px; background: var(--color-font-button); }
   .or { margin: 0 0 var(--spacing-4); font-size: var(--font-size-small); color: var(--color-font-secondary); }
-  .buttons .download { background: var(--color-grey-20); color: var(--color-font-primary); }
+  .buttons .download { background: var(--color-grey-0); border: 1px solid var(--color-grey-25); color: var(--color-font-primary); }
   .buttons .download.failed { background: var(--color-error); color: var(--color-font-button); }
   .download:hover:not(:disabled) { opacity: 0.9; }
   .download:disabled { opacity: 0.6; cursor: progress; }

@@ -23,6 +23,11 @@ import tempfile
 import time
 import zipfile
 
+try:
+    from scripts import ci_worker_benchmark
+except ModuleNotFoundError:
+    import ci_worker_benchmark
+
 RESERVE = 10 * 1024**3  # the host's one hard floor (resource_budget.MIN_FREE)
 # Admission accounting for one CI result download: 1,480 runs used a median of
 # 1.6 MB and at most 124 MB; the archive limits below still bound the worst case.
@@ -116,6 +121,18 @@ def expected_job_harness_commit(job: dict, workflow_commit: str) -> str:
     return job.get("preparation_harness_commit") or workflow_commit
 
 
+def test_driver_commits(job: dict, bootstrap: str) -> set[str]:
+    """Admit candidate drivers only on unit or standard real-inference lanes."""
+    mode = job.get("mode")
+    if mode in {"pytest", "vitest"}:
+        return {job["source"]}
+    specs = json.loads(job["specs"]) if mode == "e2e" else []
+    if len(specs) == 1 and specs[0].startswith("real-inference-") and not dedicated_codex_profile(job):
+        # Older workflow receipts recorded only the trusted driver.
+        return {job["source"], bootstrap}
+    return {bootstrap}
+
+
 def green_e2e_source_and_egress_verified(
     environment: dict,
     job: dict,
@@ -136,13 +153,32 @@ def green_e2e_source_and_egress_verified(
         or environment.get("harness_commit") != expected_harness_commit
     ):
         return False
+    title = job.get("case_title", "")
+    benchmark_mode = ci_worker_benchmark.CASES.get(title) or ci_worker_benchmark.TEXT_CASES.get(title)
     if protected_profile == "codex-real-web-voice" and (
         environment.get("real_inference_profile") != protected_profile
         or environment.get("provider_egress") != "real-inference-allowlist"
         or environment.get("real_inference_providers") != ["elevenlabs", "inception_labs", "mistral_ai", "typesafe"]
-        or environment["services"].get("speech-worker", {}).get("running") is not True
+        or (
+            benchmark_mode is None
+            and environment["services"].get("speech-worker", {}).get("running") is not True
+        )
     ):
         return False
+    if benchmark_mode:
+        services = environment.get("services", {})
+        workers = ci_worker_benchmark.layout(benchmark_mode)
+        if (
+            protected_profile != "codex-real-web-voice"
+            or environment.get("worker_benchmark_profile") != benchmark_mode
+            or {name for name, service in services.items() if "queues" in service} != set(workers)
+            or any(
+                services[name].get("running") is not True
+                or services[name].get("queues") != sorted(queues.split(","))
+                for name, (queues, _, _) in workers.items()
+            )
+        ):
+            return False
     if job.get("mode") == "e2e" and selected == ["cli-memory-readiness.spec.ts"]:
         # Exact harmless Node-only lane: real private services, no web renderer.
         # Complete fixture assertions and run-bound cleanup remain required below.
@@ -1340,6 +1376,7 @@ def valid_sdk_conformance_receipt(
             LIBRARY_UNIT_MANIFESTS,
             RECIPE_STAGES,
             library_unit_command,
+            valid_ignored_unit_tests,
         )
     except ModuleNotFoundError:
         from ci_sdk_conformance import (
@@ -1347,6 +1384,7 @@ def valid_sdk_conformance_receipt(
             LIBRARY_UNIT_MANIFESTS,
             RECIPE_STAGES,
             library_unit_command,
+            valid_ignored_unit_tests,
         )
     if (
         json.loads(job["specs"]) != ["sdk-conformance"]
@@ -1414,8 +1452,9 @@ def valid_sdk_conformance_receipt(
             or unit["passed"] <= 0
             or any(
                 type(unit.get(key)) is not int or unit[key] != 0
-                for key in ("failed", "ignored", "measured", "filteredOut")
+                for key in ("failed", "measured", "filteredOut")
             )
+            or not valid_ignored_unit_tests(step["stage"], unit.get("ignored"), step.get("ignoredUnitTests", []))
             or step.get("started") is not True
             or not isinstance(command, dict)
             or command.get("tool") != "cargo"
@@ -1897,6 +1936,9 @@ def _fetch_reserved(github, job: dict, root: Path) -> dict:
             raise RuntimeError(
                 "CI harness or requested proof profile identity mismatch"
             )
+        if report and "executed_test_harness_commit" in report:
+            if report["executed_test_harness_commit"] not in test_driver_commits(job, expected_harness_commit):
+                raise RuntimeError("CI executed test harness identity mismatch")
         if (
             job["state"] == "success"
             and job.get("mode") == "selfhost"

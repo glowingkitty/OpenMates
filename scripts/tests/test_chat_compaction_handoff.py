@@ -15,7 +15,10 @@ import chat_compaction_handoff as h  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def no_host_usage_state(tmp_path, monkeypatch):
+    import claude_weekly_model
+
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage-guard"))
+    monkeypatch.setattr(claude_weekly_model, "current", lambda **_: claude_weekly_model.load())
 
 
 NOTE = """## Done

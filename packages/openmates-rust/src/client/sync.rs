@@ -39,6 +39,8 @@ impl ChatSyncPolicy {
 pub(super) struct SelectedChatKeyCiphertext<'a> {
     pub(super) ciphertext: &'a str,
     pub(super) ambiguous: bool,
+    /// `team_key_epoch` of the selected Team wrapper (see `team_key_chain`).
+    pub(super) team_key_epoch: Option<u64>,
 }
 /// Opaque proof of one authenticated personal chat sync and recovery discovery.
 /// The returned chat list may cover only the recent window.
@@ -228,6 +230,7 @@ impl Client {
         };
         if let Some((id, key)) = &self.team_key
             && *id == team
+            && self.team_chain_loaded(&team)
         {
             return Ok(key.clone());
         }
@@ -244,6 +247,7 @@ impl Client {
             None => required(row, "encrypted_team_key")?.to_owned(),
         };
         let key = key_from_bytes(&crypto::decrypt_bytes(&wrapped, &master)?)?;
+        self.remember_team_chain(&team, row, &key)?;
         self.team_wrapped_key = Some((team.clone(), wrapped));
         self.team_key = Some((team, key.clone()));
         Ok(key)
@@ -256,7 +260,7 @@ impl Client {
             return self.direct_chat_key(details);
         }
         let selected = self.chat_key_ciphertext(details, false)?;
-        key_from_bytes(&crypto::decrypt_bytes(selected.ciphertext, wrapping)?)
+        self.open_team_chat_key(selected.ciphertext, selected.team_key_epoch, wrapping)
     }
     pub(super) fn chat_key_ciphertext<'a>(
         &'a self,
@@ -325,12 +329,12 @@ impl Client {
             });
         // Object keys never alias the account master key. Draft rendering has
         // its own display-only decryption path and cannot expose a share key.
-        let encrypted = if let Some(w) = wrappers.next() {
-            required(w, "encrypted_chat_key")?
+        let (encrypted, team_key_epoch) = if let Some(w) = wrappers.next() {
+            (required(w, "encrypted_chat_key")?, w["team_key_epoch"].as_u64())
         } else if team.is_some() {
             return Err(Error::Forbidden);
         } else {
-            required(details, "encrypted_chat_key")?
+            (required(details, "encrypted_chat_key")?, None)
         };
         // Reads retain their first-match semantics. A saved send additionally
         // refuses conflicting ciphertext candidates rather than selecting a
@@ -342,6 +346,7 @@ impl Client {
         Ok(SelectedChatKeyCiphertext {
             ciphertext: encrypted,
             ambiguous,
+            team_key_epoch,
         })
     }
     pub(super) fn chat_item(&self, row: &Value, key: &[u8; 32]) -> Result<Item> {

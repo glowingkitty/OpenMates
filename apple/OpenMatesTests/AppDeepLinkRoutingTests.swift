@@ -840,6 +840,50 @@ final class AppDeepLinkRoutingTests: XCTestCase {
             }
         }
     }
+
+    // contract-test: supporting surface=gui.apple assertions=projects.agentic.focus-visible-and-project-link,projects.agentic.card-opens-project-file
+    func testProjectHashLinkOpensProjectAndSafeFileInApp() throws {
+        let domain = ServerConfiguration.current.selectedDomain
+        let id = "66666666-6666-4666-8666-666666666666"
+        let projectURL = try XCTUnwrap(URL(string: "https://\(domain)/#project-id=\(id)"))
+        XCTAssertTrue(DeepLinkHandler.shouldInterceptAppURL(projectURL, selectedDomain: domain))
+        let handler = DeepLinkHandler()
+        handler.handle(url: projectURL)
+        XCTAssertEqual(handler.pendingProjectID, id)
+        XCTAssertNil(handler.pendingProjectFilePath)
+
+        handler.handle(url: try XCTUnwrap(URL(string: "https://\(domain)/#project-id=\(id)&project-file=src%2Fapp.js")))
+        XCTAssertEqual(handler.pendingProjectID, id)
+        XCTAssertEqual(handler.pendingProjectFilePath, "src/app.js")
+
+        for unsafe in ["..%2Fsecret", "%2Fetc%2Fpasswd", "a%2F%2Fb"] {
+            handler.handle(url: try XCTUnwrap(URL(string: "https://\(domain)/#project-id=\(id)&project-file=\(unsafe)")))
+            XCTAssertEqual(handler.pendingProjectID, id, "An unsafe file path still opens the Project")
+            XCTAssertNil(handler.pendingProjectFilePath, unsafe)
+        }
+
+        handler.handle(url: try XCTUnwrap(URL(string: "https://\(domain)/#project-id=not-a-uuid&project-file=a.js")))
+        XCTAssertNil(handler.pendingProjectID)
+        XCTAssertNil(handler.pendingProjectFilePath)
+        XCTAssertFalse(DeepLinkHandler.shouldInterceptAppURL(
+            try XCTUnwrap(URL(string: "https://example.org/#project-id=\(id)")), selectedDomain: domain))
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=projects.agentic.card-opens-project-file
+    func testCodeFullscreenOpenInProjectLinkNeedsProjectFocusAndSafePath() throws {
+        let id = "77777777-7777-4777-8777-777777777777", domain = ServerConfiguration.current.selectedDomain
+        let url = try XCTUnwrap(DeepLinkHandler.projectFileURL(activeFocusID: "project-\(id)",
+            filename: " web app/index.html ", selectedDomain: domain))
+        XCTAssertEqual(url.absoluteString, "https://\(domain)/#project-id=\(id)&project-file=web%20app%2Findex.html")
+        let handler = DeepLinkHandler()
+        handler.handle(url: url)
+        XCTAssertEqual(handler.pendingProjectFilePath, "web app/index.html")
+        XCTAssertNil(DeepLinkHandler.projectFileURL(activeFocusID: "web-research", filename: "a.js", selectedDomain: domain))
+        XCTAssertNil(DeepLinkHandler.projectFileURL(activeFocusID: nil, filename: "a.js", selectedDomain: domain))
+        for unsafe in ["../a.js", "/etc/passwd", "a//b.js", "", nil] as [String?] {
+            XCTAssertNil(DeepLinkHandler.projectFileURL(activeFocusID: "project-\(id)", filename: unsafe, selectedDomain: domain))
+        }
+    }
 }
 
 /// Holds a single synthetic exchange so authority changes precede its response.

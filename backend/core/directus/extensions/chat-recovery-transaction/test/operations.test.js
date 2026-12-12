@@ -1389,6 +1389,39 @@ test('claim_inference atomically claims once and suppresses duplicate delivery',
   assert.equal(duplicate.state, 'RUNNING');
 });
 
+test('direct inference claim checks the immutable turn tuple before changing outbox state', async () => {
+  const chatId = '018f4444-4444-7444-8444-444444444444';
+  const database = fakeDatabase({
+    chat_turn_preflights: [{
+      id: PREFLIGHT_ID, inference_task_id: TASK_ID, state: 'ENQUEUED',
+      expires_at: '2030-01-01T00:00:00.000Z', hashed_user_id: OWNER,
+      chat_id: chatId, turn_id: TURN_ID, outbox_id: OUTBOX_ID,
+    }],
+    chat_inference_outbox: [{
+      id: OUTBOX_ID, preflight_id: PREFLIGHT_ID, inference_task_id: TASK_ID,
+      hashed_user_id: OWNER, chat_id: chatId, turn_id: TURN_ID, state: 'PENDING',
+    }],
+  });
+  const now = new Date('2029-01-01T00:00:00.000Z');
+  const body = {
+    protocol_version: 1, inference_task_id: TASK_ID,
+    expected_preflight_id: PREFLIGHT_ID, expected_chat_id: chatId, expected_owner_hash: OWNER,
+    expected_turn_id: TURN_ID, expected_outbox_id: OUTBOX_ID,
+  };
+  await assert.rejects(executeOperation(database, 'claim_inference', {
+    ...body, expected_outbox_id: chatId,
+  }, now), /inference_claim_scope_mismatch/);
+  await assert.rejects(executeOperation(database, 'claim_inference', {
+    protocol_version: 1, inference_task_id: TASK_ID, expected_outbox_id: OUTBOX_ID,
+  }, now), /invalid_preflight_id/);
+  assert.equal(database.rows.chat_turn_preflights[0].state, 'ENQUEUED');
+  assert.equal(database.rows.chat_inference_outbox[0].state, 'PENDING');
+  assert.equal((await executeOperation(database, 'claim_inference', body, now)).claimed, true);
+  assert.equal((await executeOperation(database, 'claim_inference', {
+    protocol_version: 1, inference_task_id: TASK_ID,
+  }, now)).claimed, false);
+});
+
 test('same-turn skill pause authorizes one bounded successor delivery', async () => {
   const secondDelivery = '018f8888-8888-7888-8888-888888888888';
   const database = fakeDatabase({ chat_turn_preflights: [{
@@ -2623,6 +2656,38 @@ test('persist_terminal atomically commits ciphertext and erases recovery materia
     state: 'TERMINAL', sealed_payload: null, sealed_payload_digest: null,
     lease_token_digest: null, lease_holder_hash: null, lease_expires_at: null,
   });
+});
+
+test('scoped personal recovery binds the chat, turn and originating device', async () => {
+  const seed = leasedSeed();
+  seed.chat_turn_preflights[0].device_hash = 'device-a';
+  const database = fakeDatabase(seed);
+  const now = new Date('2029-01-01T00:00:00Z');
+  const scope = {
+    protocol_version: 1, job_id: JOB_ID, hashed_user_id: OWNER, device_hash: 'device-a',
+    personal_chat_id: CHAT_ID, personal_turn_id: TURN_ID,
+  };
+  await assert.rejects(executeOperation(database, 'lease_job', {
+    ...scope, personal_chat_id: TURN_ID,
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  await assert.rejects(executeOperation(database, 'lease_job', {
+    ...scope, device_hash: 'device-b',
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'AVAILABLE');
+
+  const lease = await executeOperation(database, 'lease_job', scope, now);
+  const completion = {
+    ...scope, lease_generation: lease.lease_generation, lease_token: lease.lease_token,
+    expected_messages_v: 1, encrypted_assistant_message: assistantMessage(),
+  };
+  await assert.rejects(executeOperation(database, 'persist_terminal', {
+    ...completion, personal_turn_id: CHAT_ID,
+  }, now), (error) => error.code === 'recovery_job_not_found');
+  assert.equal(database.rows.messages.length, 1);
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'LEASED');
+  const result = await executeOperation(database, 'persist_terminal', completion, now);
+  assert.equal(result.committed_messages_v, 2);
+  assert.equal(database.rows.chat_completion_recovery_jobs[0].state, 'TERMINAL');
 });
 
 test('persist_terminal completes idempotently when another path already stored the assistant message', async () => {

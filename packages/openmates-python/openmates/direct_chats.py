@@ -1,4 +1,4 @@
-"""Authenticated OMDM1 Team direct-chat key envelopes shared with web and CLI.
+"""Authenticated OMDM1 (and v2 OMDM2/OMTK2) Team direct-chat key envelopes shared with web and CLI.
 
 Each envelope uses a fresh ephemeral X25519 key and XSalsa20-Poly1305 nonce.
 The boxed payload binds Team, chat, recipient hash, and recipient key ID, so a
@@ -10,7 +10,7 @@ browser/Node implementation. Team wrapping keys never enter this module.
 from __future__ import annotations
 
 import base64
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import hmac
 import json
@@ -21,6 +21,10 @@ from nacl.bindings import crypto_scalarmult
 from nacl.exceptions import CryptoError
 from nacl.public import Box, PrivateKey, PublicKey
 from nacl.utils import random as nacl_random
+
+from .pq_crypto import (
+    XWING_SEED_LEN, PqCryptoError, pq_key_id, pq_open, pq_seal, xwing_public_key,
+)
 
 _PREFIX = "OMDM1."
 _MAX_ENVELOPE_LENGTH = 2048
@@ -204,3 +208,141 @@ def open_direct_chat_key(envelope: str, expected: DirectChatIdentity,
             or payload["key_id"] != expected.key_id):
         raise ValueError("Direct-chat key binding mismatch")
     return _nonzero_key(_decode(payload["key"], field="chat key", length=32), "chat key")
+
+
+# --- v2 (X-Wing hybrid) envelopes: OMDM2 Direct-chat keys, OMTK2 Team keys ---
+
+DIRECT_V2_PREFIX = "OMDM2."
+TEAM_V2_PREFIX = "OMTK2."
+PQ_ALGORITHM = "xwing-d11"
+_DIRECT_V2_FIELDS = {"v", "team_id", "chat_id", "recipient_hash", "key_id", "key"}
+_TEAM_V2_FIELDS = {"v", "team_id", "team_key_epoch", "recipient_hash", "key_id", "key"}
+
+@dataclass(frozen=True, slots=True)
+class PqIdentity:
+    """The account X-Wing identity: key ID and 32-byte seed (seed hidden from repr)."""
+
+    key_id: str
+    seed: bytes = field(repr=False)
+
+def recover_pq_identity(record: Mapping[str, object], seed_text: str | None) -> PqIdentity | None:
+    """Verify a decrypted ``pq_encrypted_seed`` against the account record.
+
+    Returns None when the record names no pq key. Raises ValueError when it
+    does but the backup (``seed_text``, base64url of the 32-byte seed) does not
+    match ``pq_key_id`` and ``pq_public_key``; callers treat that as "no pq
+    identity" so v1 chats keep opening.
+    """
+
+    key_id = record.get("pq_key_id")
+    if key_id is None:
+        return None
+    if record.get("pq_algorithm") != PQ_ALGORITHM or not isinstance(key_id, str) or not _KEY_ID.fullmatch(key_id):
+        raise ValueError("Unsupported account post-quantum key")
+    if not isinstance(seed_text, str):
+        raise ValueError("Could not decrypt account post-quantum key backup")
+    try:
+        seed = _decode(seed_text, field="post-quantum seed", length=XWING_SEED_LEN)
+        public = xwing_public_key(seed)
+    except PqCryptoError as error:
+        raise ValueError(str(error)) from error
+    if (not hmac.compare_digest(pq_key_id(public), key_id)
+            or record.get("pq_public_key") != _encode(public)):
+        raise ValueError("Account post-quantum key pair mismatch")
+    return PqIdentity(key_id, seed)
+
+def _v2_key(plaintext: bytes, fields: set[str], expected: dict[str, object]) -> bytes:
+    payload = _parse_object(plaintext, "key payload")
+    if set(payload) != fields or type(payload["v"]) is not int or payload["v"] != 2:
+        raise ValueError("Direct-chat key binding mismatch")
+    for name, value in expected.items():
+        actual = payload[name]
+        if type(actual) is not type(value) or actual != value:
+            raise ValueError("Direct-chat key binding mismatch")
+    return _nonzero_key(_decode(payload["key"], field="chat key", length=32), "chat key")
+
+def _binding(*parts: str) -> bytes:
+    return "\0".join(parts).encode("utf-8")
+
+def seal_direct_chat_key_v2(raw_key: bytes, team_id: str, chat_id: str, recipient_hash: str,
+                            recipient_pq_public_key: bytes) -> str:
+    """Seal a nonzero chat key to a recipient's X-Wing key (OMDM2)."""
+
+    chat_key = _nonzero_key(bytes(raw_key), "chat key")
+    key_id = pq_key_id(recipient_pq_public_key)
+    plain = json.dumps({
+        "v": 2, "team_id": team_id, "chat_id": chat_id, "recipient_hash": recipient_hash,
+        "key_id": key_id, "key": _encode(chat_key),
+    }, separators=(",", ":")).encode("utf-8")
+    return pq_seal(DIRECT_V2_PREFIX, recipient_pq_public_key,
+                   _binding(team_id, chat_id, recipient_hash, key_id), plain)
+
+def open_direct_chat_key_v2(envelope: str, team_id: str, chat_id: str, recipient_hash: str,
+                            identity: PqIdentity) -> bytes:
+    """Open an OMDM2 envelope for exactly this Team, chat and recipient."""
+
+    try:
+        plain = pq_open(DIRECT_V2_PREFIX, identity.seed,
+                        _binding(team_id, chat_id, recipient_hash, identity.key_id), envelope)
+    except PqCryptoError as error:
+        raise ValueError(str(error)) from error
+    return _v2_key(plain, _DIRECT_V2_FIELDS, {
+        "team_id": team_id, "chat_id": chat_id, "recipient_hash": recipient_hash,
+        "key_id": identity.key_id,
+    })
+
+def seal_team_key_v2(raw_key: bytes, team_id: str, epoch: int, member_hash: str,
+                     member_pq_public_key: bytes) -> str:
+    """Seal a rotated Team key to a member's X-Wing key (OMTK2)."""
+
+    if type(epoch) is not int or epoch < 0:
+        raise ValueError("Invalid Team key epoch")
+    team_key = _nonzero_key(bytes(raw_key), "team key")
+    key_id = pq_key_id(member_pq_public_key)
+    plain = json.dumps({
+        "v": 2, "team_id": team_id, "team_key_epoch": epoch, "recipient_hash": member_hash,
+        "key_id": key_id, "key": _encode(team_key),
+    }, separators=(",", ":")).encode("utf-8")
+    return pq_seal(TEAM_V2_PREFIX, member_pq_public_key,
+                   _binding(team_id, str(epoch), member_hash, key_id), plain)
+
+def open_team_key_v2(envelope: str, team_id: str, epoch: int, member_hash: str,
+                     identity: PqIdentity) -> bytes:
+    """Open an OMTK2 wrapper for exactly this Team, epoch and member."""
+
+    if type(epoch) is not int or epoch < 0:
+        raise ValueError("Invalid Team key epoch")
+    try:
+        plain = pq_open(TEAM_V2_PREFIX, identity.seed,
+                        _binding(team_id, str(epoch), member_hash, identity.key_id), envelope)
+    except PqCryptoError as error:
+        raise ValueError(str(error)) from error
+    return _v2_key(plain, _TEAM_V2_FIELDS, {
+        "team_id": team_id, "team_key_epoch": epoch, "recipient_hash": member_hash,
+        "key_id": identity.key_id,
+    })
+
+def resolve_direct_chat_key(chat: Mapping[str, object], team_id: str, chat_id: str, recipient_hash: str,
+                            classic: DirectChatKeyPair, pq: PqIdentity | None) -> bytes:
+    """Open a Direct-chat key with the Rust client's preference rules.
+
+    OMDM2 (``encrypted_chat_key_v2`` or an ``OMDM2.`` legacy field) wins. When
+    the device holds the X-Wing key a failing v2 copy is an error and never a
+    silent fallback to v1; only without that key may an OMDM1 copy be opened.
+    """
+
+    legacy = chat.get("encrypted_chat_key")
+    legacy = legacy if isinstance(legacy, str) else None
+    v2 = chat.get("encrypted_chat_key_v2")
+    if not isinstance(v2, str) and legacy is not None and legacy.startswith(DIRECT_V2_PREFIX):
+        v2 = legacy
+    if isinstance(v2, str):
+        if pq is not None:
+            return open_direct_chat_key_v2(v2, team_id, chat_id, recipient_hash, pq)
+        if legacy is None or not legacy.startswith(_PREFIX):
+            raise ValueError("Direct-chat key needs the account post-quantum key")
+    if legacy is None:
+        raise ValueError("Direct chat key metadata is incomplete")
+    return open_direct_chat_key(legacy, DirectChatIdentity(
+        team_id=team_id, chat_id=chat_id, recipient_hash=recipient_hash, key_id=classic.key_id,
+    ), classic.private_key)

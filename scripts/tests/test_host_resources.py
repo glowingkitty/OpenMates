@@ -121,18 +121,42 @@ def test_short_overload_that_heals_never_alerts(tmp_path, calls):
     assert calls.alerts == []
 
 
-def test_sustained_disk_problem_alerts_and_names_a_stopped_disk_coordinator(tmp_path, calls, monkeypatch):
-    monkeypatch.setattr(res, "disk_problem", lambda path, *args: "disk 95% used, 12 GiB free")
+def test_disk_problem_runs_the_policy_and_never_asks(tmp_path, calls, monkeypatch):
+    """Owner, 5 Dec 2026: three overnight "free rebuildable data?" questions; disk is never a question."""
+    notices = []
+    monkeypatch.setattr(res, "send_notice", lambda text: notices.append(text) or True)
+    monkeypatch.setattr(res, "disk_problem",
+                        lambda path, floor, percent: "disk 95% used, 12 GiB free" if percent < 100 else None)
     monkeypatch.setattr(res, "_service_active", lambda unit: False)
-    for minute in range(0, 25, 5):
+    for minute in range(0, 55, 5):
         res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + minute * 60)
-    assert len(calls.alerts) == 2  # the 75% and the 85% level
-    assert "openmates-disk-coordinator.service is not running" in calls.alerts[0]
-    state = json.loads((tmp_path / "resources.json").read_text())
-    assert state["disk"]["alerted"] is True and state["disk_high"]["alerted"] is True
+    runs = [args for args in calls.scripts if args[0] == "disk_policy.py"]
+    assert len(runs) == 2 and runs[0][1:5] == ("run", "--machine", "dev-host", "--apply")  # minute 0 and 30
+    assert calls.alerts == [] and notices == []  # the policy still has time
+    for minute in range(60, 125, 5):
+        res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + minute * 60)
+    assert calls.alerts == []
+    assert len(notices) == 1  # the 85% level, once per incident, and not a question
+    assert all("?" not in text and "after automatic cleanup" in text for text in notices)
+    assert "openmates-disk-coordinator.service is not running" in notices[0]
+
+
+def test_the_75_percent_level_only_cleans(tmp_path, calls, monkeypatch):
+    notices = []
+    monkeypatch.setattr(res, "send_notice", lambda text: notices.append(text) or True)
+    monkeypatch.setattr(res, "disk_problem", REAL_DISK_PROBLEM_FN)
+    monkeypatch.setattr(res.os, "statvfs", lambda _path: _Disk(30))  # 70%: nothing
+    res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW)
+    assert not [a for a in calls.scripts if a[0] == "disk_policy.py"]
+    monkeypatch.setattr(res, "DISK_RUNWAY_BYTES", 20 * GIB)  # only the 75% level is crossed
+    monkeypatch.setattr(res.os, "statvfs", lambda _path: _Disk(24))  # 76%
+    for minute in range(0, 300, 10):
+        res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + minute * 60)
+    assert [a for a in calls.scripts if a[0] == "disk_policy.py"] and notices == [] and calls.alerts == []
 
 
 REAL_DISK_PROBLEM = res.disk_problem
+REAL_DISK_PROBLEM_FN = REAL_DISK_PROBLEM
 
 
 class _Disk:
@@ -145,7 +169,8 @@ class _Disk:
 def test_disk_levels_warn_at_75_and_85_and_rearm_two_points_below(tmp_path, monkeypatch):
     def levels(available, state):
         monkeypatch.setattr(res.os, "statvfs", lambda path: _Disk(available))
-        return {key: bool(problem) for key, problem in res.disk_levels(tmp_path, state).items()}
+        return {key: bool(problem) for key, problem in res.disk_levels(tmp_path, state).items()
+                if key != "disk_runway"}
 
     assert levels(30, {}) == {"disk": False, "disk_high": False}   # 70% used
     assert levels(24, {}) == {"disk": True, "disk_high": False}    # 76%
@@ -161,9 +186,11 @@ def test_disk_floor_of_10_gib_counts_as_the_high_level(tmp_path, monkeypatch):
     assert "GiB free" in res.disk_levels(tmp_path, {})["disk_high"]
 
 
-def test_disk_alert_names_the_largest_growers(tmp_path, calls, monkeypatch):
+def test_disk_notice_names_the_largest_growers(tmp_path, calls, monkeypatch):
+    notices = []
+    monkeypatch.setattr(res, "send_notice", lambda text: notices.append(text) or True)
     monkeypatch.setattr(res, "disk_problem", REAL_DISK_PROBLEM)
-    monkeypatch.setattr(res.os, "statvfs", lambda path: _Disk(24))
+    monkeypatch.setattr(res.os, "statvfs", lambda path: _Disk(14))  # 86%
     monkeypatch.setattr(res, "_service_active", lambda unit: True)
     log = tmp_path / "logs" / "host-disk"
     log.mkdir(parents=True)
@@ -171,12 +198,15 @@ def test_disk_alert_names_the_largest_growers(tmp_path, calls, monkeypatch):
             {"ts": NOW, "categories": {"rust": 31 * 10**9, "worktrees": 11 * 10**9}}]
     (log / "usage.jsonl").write_text("\n".join(json.dumps(row) for row in rows) + "\n")
     monkeypatch.setattr(res.host_disk_usage, "caps", lambda projects: {"rust": 25 * 10**9})
-    for minute in range(0, 25, 5):
+    for minute in range(0, 65, 5):
         res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + minute * 60)
-    assert len(calls.alerts) == 1
-    assert "76% used" in calls.alerts[0]
-    assert "rust +11.0 GB (31.0 GB, cap 25 GB)" in calls.alerts[0]
-    assert "over budget: rust 31.0/25 GB" in calls.alerts[0]
+    assert len(notices) == 2 and calls.alerts == []
+    assert "86% used" in notices[0] and "rust +11.0 GB (31.0 GB, cap 25 GB)" in notices[0]
+    # Back under the level: the incident closes; a new one starts the policy again.
+    monkeypatch.setattr(res.os, "statvfs", lambda path: _Disk(40))
+    res.tick(sample(8), HEALTHY, tmp_path, tmp_path, now=NOW + 70 * 60)
+    state = json.loads((tmp_path / "resources.json").read_text())
+    assert "disk_high" not in state and "disk_runway" not in state
 
 
 def test_disk_problem_uses_free_space_and_percent_limits(tmp_path):
@@ -266,3 +296,39 @@ def test_every_tick_sends_queued_pushes_that_are_due(tmp_path, calls):
     res.tick(sample(3), HEALTHY, tmp_path, tmp_path, now=NOW)
     res.tick(sample(1), OVERLOADED, tmp_path, tmp_path, now=NOW + 60)
     assert calls.flushes == 2
+
+
+# contract-test: tooling
+def test_alert_question_passes_the_push_guard():
+    """2026-12-04: every disk alert was refused ("needs one clear question ending in a question mark")."""
+    import push_decision_guard
+
+    problems = ["memory PSI 40.0 > 20 (stopped 1 idle chats)",
+                "zellij session `claude` (pid 1) uses 8.5 GiB RAM (limit 2 GiB) and 1400% CPU"]
+    for problem in problems:
+        for after in (0, res.ALERT_AFTER_SECONDS):
+            question = res.alert_question(problem, after)
+            assert push_decision_guard.shape_error(question, "Free rebuildable data", []) == "", question
+            assert len(question) <= 120
+
+
+# contract-test: tooling
+def test_sent_alert_fits_the_push_limit(tmp_path, monkeypatch):
+    """The whole push, recommendation included, must not need shortening."""
+    import discord_summary
+    import push_decision_guard
+
+    sent = []
+
+    def fake_run(command, **kwargs):
+        sent.append(command)
+        return type("Result", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr(res.subprocess, "run", fake_run)
+    for problem in ("memory PSI 40.0 > 20 (stopped 1 idle chats)",
+                    "zellij session `claude` (pid 1360820) uses 8.5 GiB RAM (limit 2 GiB) and 1400% CPU"):
+        assert res.alert(problem, "nothing", tmp_path, res.ALERT_AFTER_SECONDS, res.DEFAULT_RECOMMENDATION)
+        question = sent[-1][sent[-1].index("--question") + 1]
+        answer = sent[-1][sent[-1].index("--recommendation") + 1]
+        assert push_decision_guard.shape_error(question, answer, []) == ""
+        assert len(f"{question} Recommendation: {answer}") <= discord_summary.ASK_MAX

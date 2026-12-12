@@ -11,8 +11,8 @@
 //! spec: specifications/features/projects (remote sources).
 
 mod attach;
-mod command_process;
-mod command_sandbox;
+pub(crate) mod command_process;
+pub(crate) mod command_sandbox;
 mod command_scope;
 mod command_stream;
 pub(crate) mod commands;

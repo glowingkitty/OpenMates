@@ -42,7 +42,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// bots reject headers that large. The same preload hints are emitted as <link> tags
 	// in the HTML <head>, so first-paint preloading is unchanged without the header.
 	response.headers.delete('link');
-	response.headers.set('X-Frame-Options', 'DENY');
+	// The /dev/preview/compare page shows a component before and after its change in two
+	// same-origin iframes (owner UI approval rule, docs/architecture/frontend/ui-approval.md).
+	// Only fixture-only preview pages may be framed, and only by this origin.
+	const frameableByOwnOrigin = event.url.pathname.startsWith('/dev/preview/');
+	response.headers.set('X-Frame-Options', frameableByOwnOrigin ? 'SAMEORIGIN' : 'DENY');
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 	response.headers.set(
@@ -52,7 +56,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	);
 	response.headers.set(
 		'Content-Security-Policy',
-		"object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+		`object-src 'none'; base-uri 'self'; frame-ancestors ${frameableByOwnOrigin ? "'self'" : "'none'"}`
 	);
 	return response;
 };

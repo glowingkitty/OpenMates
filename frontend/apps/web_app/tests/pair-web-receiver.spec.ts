@@ -37,7 +37,7 @@ async function userIdFor(page: any, apiUrl: string): Promise<string> {
 	}, apiUrl);
 }
 
-// contract-test: direct surface=gui.web assertions=auth.pair-login.single-use-zk,auth.pair-login.session-grant,auth.session.isolation
+// contract-test: direct surface=gui.web assertions=auth.pair-login.single-use-zk,auth.pair-login.session-grant,auth.pair-login.post-quantum-v3,auth.session.isolation
 test('pairing restores the receiving browser while the approving browser remains online', async ({
 	page,
 	browser
@@ -93,6 +93,9 @@ test('pairing restores the receiving browser while the approving browser remains
 			true
 		);
 		expect(pairRequests.some(({ url }) => url.includes('/v1/auth/pair/complete/'))).toBe(false);
+		// The Rust core receiver offers its X-Wing key at initiate (pairing v3).
+		const initiate = pairRequests.find(({ url }) => url.includes('/v1/auth/pair/v2/initiate'));
+		expect(JSON.parse(initiate?.body || '{}').receiver_pq_public_key).toEqual(expect.any(String));
 		for (const request of pairRequests) {
 			expect(request.body, `Raw PIN leaked in ${new URL(request.url).pathname}`).not.toContain(pin);
 		}

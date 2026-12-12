@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (Project Focus review uses the existing Recommendations card).
 // Specification: specifications/features/video-call/specification.yml
 // Assertions: video-call.chat.fixed-binding, video-call.chat.typed-input, video-call.chat.launch-and-provider
 // Specification: specifications/features/chat-queued-followups/specification.yml
@@ -499,6 +500,7 @@ struct ChatView: View {
     @State private var actionMessage: Message?
     @ObservedObject private var messageHighlights = HighlightsManager.shared
     @State private var messageForkContext: NativeMessageForkContext?
+    @State private var reviewingProjectFocusID: String?
     @State private var editingContextMessage: Message?
     @State private var preEditDraft: String?
     @State private var compressedMessageBoundary: Int?
@@ -865,6 +867,13 @@ struct ChatView: View {
                 if let context = messageForkContext { NativeMessageForkPanel(context: context, onClose: { messageForkContext = nil }) }
             }
         }
+        .overlay {
+            if let reviewingProjectFocusID {
+                NativeProjectFocusReviewOverlay(chatID: chatId, recommendationID: reviewingProjectFocusID) {
+                    if self.reviewingProjectFocusID == reviewingProjectFocusID { self.reviewingProjectFocusID = nil }
+                }
+            }
+        }
         .onChange(of: EmbedUpdatedPlacement.candidateKey(displayedChatMessages), initial: true) { _, _ in
             embedUpdates = EmbedUpdatedPlacement(messages: displayedChatMessages)
         }
@@ -892,6 +901,7 @@ struct ChatView: View {
         }
         .onChange(of: actionMessage?.id) { _, _ in confirmingMessageDeletionID = nil }
         .onChange(of: chatId) { _, _ in selectedMessageText = nil; nativeMessageSelectionTarget = nil; actionMessage = nil; highlightCommentID = nil; explanationChatID = nil; editingContextMessage = nil; preEditDraft = nil; compressedMessageBoundary = nil; selectionHideTask?.cancel() }
+        .onChange(of: chatId) { _, _ in reviewingProjectFocusID = nil }
         .onDisappear { selectionHideTask?.cancel() }
         .chatKeyboardShortcuts(
             onStopStreaming: { viewModel.stopStreaming() },
@@ -1538,6 +1548,7 @@ struct ChatView: View {
 
     @ViewBuilder
     private func embedFullscreenSheet(for embed: EmbedRecord) -> some View {
+        let referenceScope = ComposerEmbedReferenceScope.current
         let displayedSelectedEmbed = displayEmbed(viewModel.embedRecords[embed.id] ?? embed)
         let matchingMessage = viewModel.messages.first { msg in
             msg.embedRefs?.contains(where: { $0.id == embed.id }) == true
@@ -1553,6 +1564,10 @@ struct ChatView: View {
             allRecords: displayedEmbedRecords,
             parent: fullscreenPreviousEmbeds.last.map(displayEmbed)
         )
+        // Read-only result fullscreens come from the shared web renderer (WebCardFullscreenView.swift).
+        WebCardFullscreenSwitch(record: displayedSelectedEmbed, allEmbedRecords: displayedEmbedRecords, chatID: chatId,
+            onClose: { closeEmbedFullscreenRoute() },
+            onOpenEmbed: { openChildEmbedFullscreen($0, from: displayedSelectedEmbed) }) {
         EmbedFullscreenContainer(
             embeds: fullscreenEmbeds,
             initialEmbedId: displayedSelectedEmbed.id,
@@ -1576,12 +1591,32 @@ struct ChatView: View {
             onReportEmbedIssue: onReportIssue.map { callback in { _ in callback(.init(title: "", category: "bug")) } },
             highlightQuoteText: sourceQuoteTarget?.embedID == displayedSelectedEmbed.id ? sourceQuoteTarget?.text : nil,
             onFollowup: { text, embed in
-                // Web EmbedFollowupComposer: the question plus a reference to the
-                // embed goes through this chat's normal PII-checked composer send.
-                messageText = EmbedFollowupComposer.message(text: text, embed: embed)
-                sendMessage()
+                await submitEmbedFollowup(embed, text: text, scope: referenceScope)
+            },
+            canFollowUp: { embed in
+                canSendEmbedFollowup && viewModel.embedRecords[embed.id]?.fullscreenFollowupReference != nil
             }
         )
+        }
+    }
+
+    private var canSendEmbedFollowup: Bool {
+        authManager.state == .authenticated && !isDemoOrLegalChat && !isExampleChat
+            && !IncognitoChatSession.isIncognitoChatId(chatId) && presentedChat?.isSharedByOthers != true
+            && TeamWorkspaceContext.shared.selectedTeam?.canContribute != false
+            && viewModel.coreActions.isAttached && viewModel.ownsCoreWindow(chatId)
+    }
+
+    private func submitEmbedFollowup(_ embed: EmbedRecord, text: String, scope: ComposerEmbedReferenceScope) async -> Bool {
+        guard showEmbedFullscreen, scope == .current, canSendEmbedFollowup,
+              !isVerifyingPIISend, queuedEditEntry == nil, editingContextMessage == nil,
+              let chat = viewModel.chat, chat.id == chatId,
+              let stored = viewModel.embedRecords[embed.id], let reference = stored.fullscreenFollowupReference,
+              let admission = NativeVoiceCallSendAdmission.shared.beginOrdinary(chatID: chatId) else { return false }
+        defer { NativeVoiceCallSendAdmission.shared.endOrdinary(admission) }
+        return await viewModel.sendThroughCore(text, in: chat, piiMappings: [],
+            excludedPIIOriginals: [], excludedPIIPlaceholders: [], composerEmbeds: [reference],
+            messageId: nil, editingMessageID: nil, consumeComposerAttachments: false)
     }
 
     private func openEmbedFullscreen(_ embed: EmbedRecord, quote: String? = nil) {
@@ -1841,6 +1876,8 @@ struct ChatView: View {
         #endif
         for message in messages
         where embedUpdates.shown[message.id] != nil || !embedUpdates.hidden.contains(message.id) {
+            guard message.role != .system ||
+                    AgentContextEvent.parse(message.content ?? "")?.authoringRecommendations == nil else { continue }
             ids.append(message.id)
         }
         if let transient = viewModel.transientAssistantResponse,
@@ -1970,8 +2007,13 @@ struct ChatView: View {
                         .id("assistant-response-feedback")
         case "chat-recommendations":
                         ChatRecommendationsContainer(chatId: chatId, category: viewModel.chat?.category,
-                                                     refreshKey: "\(viewModel.messages.count)")
-                            .id("chat-recommendations")
+                                                     refreshKey: "\(viewModel.messages.count)",
+                                                     focusMessages: chatStore != nil && authManager.currentUser != nil ? viewModel.messages : [],
+                                                     onFocusReview: { reviewingProjectFocusID = $0 }) { recommendation in
+                            guard let chatStore else { throw ProjectsWorkspaceError.invalidContext }
+                            try await NativeProjectAuthoringClient.shared.start(recommendation, messages: chatStore.messages(for: chatId))
+                        }
+                        .id("chat-recommendations")
         case "follow-up-suggestions":
                         FollowUpSuggestions(
                             suggestions: viewModel.followUpSuggestions,
@@ -5699,6 +5741,7 @@ struct ChatMessageRenderPresentation {
     let stableRenderDocument: ChatHistoryRenderDocument?
     let agentContextEvent: AgentContextEvent?
     let voiceCallNotice: VoiceCallEventNoticeModel?
+    let includedMemoryNotice: IncludedMemoryNotice?
     let topLevelAppSkillEmbeds: [EmbedRecord]
     let hiddenInlineEmbedIds: Set<String>
 
@@ -5732,6 +5775,7 @@ struct ChatMessageRenderPresentation {
         }
         agentContextEvent = message.role == .system ? AgentContextEvent.parse(displayContent) : nil
         voiceCallNotice = message.role == .system ? VoiceCallEventNoticeModel.systemMessage(displayContent) : nil
+        includedMemoryNotice = message.role == .system ? IncludedMemoryNotice.parse(raw) : nil
         topLevelAppSkillEmbeds = message.role == .assistant
             ? parentResolver(embeds, allEmbedRecords, displayContent) : []
         hiddenInlineEmbedIds = Set(topLevelAppSkillEmbeds.map(\.id))
@@ -5829,6 +5873,7 @@ struct MessageBubble: View {
     }
 
     private func semanticAccessibilityLabel(_ presentation: ChatMessageRenderPresentation) -> String {
+        if let notice = presentation.includedMemoryNotice { return notice.label }
         if isSystem, FocusPhaseEvent.isTypedPayload(presentation.displayContent) {
             if let event = FocusPhaseEvent.parse(presentation.displayContent) {
                 let prefix = AppStrings.localized(event.direction == "backward" ? "focus_phases.returned" : "focus_phases.switched")
@@ -6235,12 +6280,13 @@ struct MessageBubble: View {
     private func systemContent(_ presentation: ChatMessageRenderPresentation) -> some View {
         Group {
             if let event = presentation.agentContextEvent {
-                AgentContextNoticeView(event: event, onAuthoring: subChatStore.map { store in
-                    { recommendation in
-                        guard recommendation.chatID == chatId else { throw ProjectsWorkspaceError.invalidContext }
-                        try await NativeProjectAuthoringClient.shared.start(recommendation, messages: store.messages(for: chatId))
-                    }
-                })
+                AgentContextNoticeView(event: event)
+            } else if let notice = presentation.includedMemoryNotice {
+                // Web ChatMessage.svelte .app-settings-memories-summary and .summary-label.
+                Text(notice.label)
+                    .font(.omMicro.weight(.medium))
+                    .foregroundStyle(Color.grey60)
+                    .accessibilityIdentifier("app-settings-memories-summary")
             } else if let notice = presentation.voiceCallNotice {
                 VoiceCallEventNoticeView(model: notice)
             } else if let event = FocusPhaseEvent.parse(presentation.displayContent) {

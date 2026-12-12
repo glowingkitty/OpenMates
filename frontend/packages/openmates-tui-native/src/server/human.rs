@@ -13,7 +13,9 @@ pub fn human_text(action: &str, value: &Value) -> Option<String> {
             "Updated {}\nRestart the server for feature changes to take effect: openmates server restart",
             value["path"].as_str()?
         )),
-        _ => None,
+        _ => super::cloud_key::human(action, value)
+            .or_else(|| super::install_text::human(action, value))
+            .or_else(|| super::images::human(action, value)),
     }
 }
 

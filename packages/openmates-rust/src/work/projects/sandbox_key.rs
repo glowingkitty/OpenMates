@@ -9,6 +9,15 @@
 //! (anonymous sender). Failures are `Error::Invalid(<stable code>)`; the codes
 //! are the `CODE_*` constants. Time comes in as `now` (unix seconds) so the
 //! module is wasm-safe. Spec: `docs/plans/hosted-project-sandbox/contracts.md`.
+//!
+//! Hybrid v2 (plan post-quantum-hybrid D7): when the request carries the
+//! sandbox's X-Wing key (`sandbox_pq_public_key`), the grant JSON (`v:2`) is
+//! sealed with `crypto::pq_seal` as an `OMSG2` envelope bound to sandbox, job
+//! and Project; the envelope's key id binds it to this sandbox's X-Wing key,
+//! and the whole grant stays under the relay's 4096-character cap. A sandbox
+//! accepts a classical v1 grant only inside the
+//! compatibility window (`remote_access_crypto::classical_allowed`).
+use crate::crypto::{pq_seal, xwing};
 use crate::error::{Error, Result};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use crypto_box::{PublicKey, SalsaBox, SecretKey, aead::Aead};
@@ -39,6 +48,21 @@ pub struct SandboxKeyRequest {
     /// Standard base64 of the 32-byte X25519 sandbox public key.
     pub sandbox_public_key: String,
     pub expires_at: i64,
+    /// Standard base64 of the sandbox's X-Wing public key (hybrid v2); absent
+    /// from an older sandbox, which then receives a classical v1 grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox_pq_public_key: Option<String>,
+}
+
+/// `pq_seal` prefix of a hybrid sandbox grant.
+pub const GRANT_PREFIX: &str = "OMSG2";
+
+/// AEAD binding of a v2 grant: the JSON array `[sandbox_id, job_id,
+/// project_id]`, unambiguous for any id text.
+fn grant_binding(sandbox_id: &str, job_id: &str, project_id: &str) -> Vec<u8> {
+    json!([sandbox_id, job_id, project_id])
+        .to_string()
+        .into_bytes()
 }
 
 /// What the sandbox expects the grant to be bound to.
@@ -91,9 +115,21 @@ pub fn seal_project_key_grant(
     {
         return Err(Error::Invalid(CODE_INVALID));
     }
+    let pq_recipient = match &request.sandbox_pq_public_key {
+        Some(b64) => {
+            let bytes = STANDARD
+                .decode(b64)
+                .map_err(|_| Error::Invalid(CODE_INVALID))?;
+            if bytes.len() != xwing::PUBLIC_KEY_LEN {
+                return Err(Error::Invalid(CODE_INVALID));
+            }
+            Some(bytes)
+        }
+        None => None,
+    };
     let recipient = public_key(&request.sandbox_public_key)?;
     let grant = Grant {
-        v: 1,
+        v: if pq_recipient.is_some() { 2 } else { 1 },
         project_key: STANDARD.encode(project_key),
         sandbox_id: request.sandbox_id.clone(),
         job_id: request.job_id.clone(),
@@ -103,6 +139,10 @@ pub fn seal_project_key_grant(
     };
     let plaintext = Zeroizing::new(serde_json::to_vec(&grant).map_err(|_| Error::Crypto)?);
     drop(Zeroizing::new(grant.project_key));
+    if let Some(pq) = pq_recipient {
+        let binding = grant_binding(&request.sandbox_id, &request.job_id, &request.project_id);
+        return pq_seal::seal(GRANT_PREFIX, &pq, &binding, &plaintext);
+    }
     let ephemeral = SecretKey::generate(&mut OsRng);
     let mut nonce = [0u8; 24];
     OsRng.fill_bytes(&mut nonce);
@@ -140,9 +180,11 @@ pub fn project_sandbox_key_decline_frame(
         "request_id":request.request_id,"job_id":request.job_id,"reason":reason}}))
 }
 
-/// The sandbox's throw-away X25519 key pair; the secret never leaves memory.
+/// The sandbox's throw-away X25519 key and X-Wing seed; secrets never leave
+/// memory and the seed is erased on drop.
 pub struct SandboxKeyPair {
     secret: SecretKey,
+    pq_seed: Zeroizing<[u8; xwing::SEED_LEN]>,
 }
 
 impl std::fmt::Debug for SandboxKeyPair {
@@ -155,7 +197,13 @@ impl SandboxKeyPair {
     pub fn generate() -> Self {
         Self {
             secret: SecretKey::generate(&mut OsRng),
+            pq_seed: xwing::generate_seed(),
         }
+    }
+
+    /// Standard base64 of the X-Wing public key (`sandbox_pq_public_key`).
+    pub fn pq_public_key_b64(&self) -> String {
+        STANDARD.encode(xwing::public_key(&self.pq_seed))
     }
 
     pub fn public_key_b64(&self) -> String {
@@ -170,6 +218,17 @@ impl SandboxKeyPair {
         now: i64,
     ) -> Result<Zeroizing<Vec<u8>>> {
         let open_failed = Error::Invalid(CODE_OPEN_FAILED);
+        if sealed_b64.starts_with(GRANT_PREFIX) {
+            let binding =
+                grant_binding(&expected.sandbox_id, &expected.job_id, &expected.project_id);
+            let plaintext = pq_seal::open(GRANT_PREFIX, &self.pq_seed, &binding, sealed_b64)
+                .map_err(|_| open_failed)?;
+            return self.check_grant(&plaintext, 2, expected, now);
+        }
+        // Classical v1 grant from an older device: only inside the window.
+        if !crate::remote_access_crypto::classical_allowed(now) {
+            return Err(open_failed);
+        }
         let sealed = STANDARD.decode(sealed_b64).map_err(|_| open_failed)?;
         if sealed.len() < 32 + 24 + 16 {
             return Err(open_failed);
@@ -183,14 +242,26 @@ impl SandboxKeyPair {
                 )
                 .map_err(|_| open_failed)?,
         );
-        let grant: Grant = serde_json::from_slice(&plaintext).map_err(|_| open_failed)?;
+        self.check_grant(&plaintext, 1, expected, now)
+    }
+
+    /// Parse an opened grant of `version` and check its binding and expiry.
+    fn check_grant(
+        &self,
+        plaintext: &[u8],
+        version: u8,
+        expected: &SandboxBinding,
+        now: i64,
+    ) -> Result<Zeroizing<Vec<u8>>> {
+        let open_failed = Error::Invalid(CODE_OPEN_FAILED);
+        let grant: Grant = serde_json::from_slice(plaintext).map_err(|_| open_failed)?;
         let key = Zeroizing::new(
             STANDARD
                 .decode(&grant.project_key)
                 .map_err(|_| open_failed)?,
         );
         let _wipe = Zeroizing::new(grant.project_key.clone().into_bytes());
-        if grant.v != 1 || key.len() != 32 {
+        if grant.v != version || key.len() != 32 {
             return Err(open_failed);
         }
         if grant.sandbox_id != expected.sandbox_id

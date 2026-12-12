@@ -1,4 +1,5 @@
 <!--
+  figma-visual-proof: not-required — existing editor surfaces verified by the code live editor component tests.
   Live code editor (flag live_collaboration): CodeMirror 6 over a Y.Text "content" mirror
   (y-codemirror.next). The mirror only exchanges opaque update bytes with the Rust core
   through the live item client; merging, saving and access are the core's. Remote cursors
@@ -16,7 +17,7 @@
   import EmbedIconButton from '../shared/EmbedIconButton.svelte';
   import { liveItemClient } from '../../../services/live/liveItemClient';
   import { bindLiveMirror, type LiveMirror } from '../../../services/live/liveMirror';
-  import type { LiveItemClient, LivePeer, LiveStatus } from '../../../services/live/liveItemTypes';
+  import type { LiveEvents, LiveItemClient, LivePeer, LiveStatus } from '../../../services/live/liveItemTypes';
   import { peerMate } from '../../../services/live/liveSurface';
   import { liveCodeLanguage } from './liveCodeLanguage';
 
@@ -40,6 +41,22 @@
   let view: EditorView | null = null;
   let mirror: LiveMirror | null = null;
   let readOnly = $derived(status === 'read_only' || status === 'access_revoked');
+  let projectPreview: LiveEvents['liveProjectPreview'] | undefined = $state(undefined);
+  const previewErrors = {
+    superseded: 'embed_user_edits.project_preview_superseded',
+    failed: 'embed_user_edits.project_preview_failed',
+    unconfirmed: 'embed_user_edits.project_preview_unconfirmed',
+  } as const;
+
+  $effect(() => {
+    const scopedItem = itemId;
+    projectPreview = undefined;
+    if (!projectId || teamId) return;
+    return client.on('liveProjectPreview', (event) => {
+      if (event.itemId === scopedItem) projectPreview = event.status === 'cleared' ? undefined : event;
+    });
+  });
+
 
   /** Line ranges (1-based, inclusive) where an assistant works, with its colour and name. */
   interface MateRange { from: number; to: number; color: string; name: string }
@@ -140,6 +157,16 @@
   {#if error}
     <div class="code-editor-error" data-testid="code-editor-error" role="alert"><span>{error}</span></div>
   {/if}
+  {#if projectPreview?.status === 'saving' && projectPreview.text !== null}
+    <section class="project-preview" data-testid="project-edit-preview" aria-label={$text('embed_user_edits.project_preview_pending')}>
+      <div role="status">{$text('embed_user_edits.project_preview_pending')}</div>
+      <pre data-testid="project-edit-preview-source">{projectPreview.text}</pre>
+    </section>
+  {:else if projectPreview && projectPreview.status in previewErrors}
+    <div class="code-editor-error" data-testid="project-edit-preview-error" role="status">
+      {$text(previewErrors[projectPreview.status as keyof typeof previewErrors])}
+    </div>
+  {/if}
   <div class="code-editor-body" bind:this={host}></div>
 </div>
 
@@ -147,6 +174,8 @@
   .code-editor { display: flex; flex-direction: column; gap: var(--spacing-4); min-height: 320px; height: 100%; }
   .code-editor-bar { display: flex; align-items: center; justify-content: flex-end; gap: var(--spacing-4); }
   .code-editor-error { display: flex; align-items: center; gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-6); border-radius: var(--radius-3); background: var(--color-grey-10); color: var(--color-error); font-size: var(--font-size-small); }
+  .project-preview { min-width: 0; padding: var(--spacing-4) var(--spacing-6); border: 1px solid var(--color-grey-30); border-radius: var(--radius-3); font-size: var(--font-size-small); color: var(--color-font-primary); }
+  .project-preview pre { margin: var(--spacing-4) 0 0; max-height: 9rem; overflow: auto; padding: var(--spacing-4); border-radius: var(--radius-3); background: var(--color-grey-10); color: var(--color-font-primary); font-family: var(--font-family-mono, ui-monospace, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
   .code-editor-body { flex: 1; min-height: 0; border-radius: var(--radius-3); background: var(--color-grey-10); overflow: auto; }
   .code-editor-body :global(.cm-editor) { height: 100%; background: transparent; color: var(--color-font-primary); font-family: var(--font-family-mono, ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace); font-size: var(--font-size-small); }
   .code-editor-body :global(.cm-editor.cm-focused) { outline: 2px solid var(--color-primary-start); outline-offset: -2px; }

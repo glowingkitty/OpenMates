@@ -131,18 +131,13 @@ final class ProgressiveMessagePreviewUITests: XCTestCase {
         XCTAssertEqual(element(app, "dev-preview-local-action").label, "ready")
     }
 
-    // contract-test: supporting surface=gui.apple assertions=focus-modes.project-authoring-click
-    func testAuthoringRecommendationRequiresExplicitClickAndCannotSubmitTwice() {
+    // contract-test: supporting surface=gui.apple assertions=focus-modes.project-recommendation-catalog
+    func testAuthoringRecommendationDoesNotRenderInChatHistory() {
         let app = launch("agent-context-authoring")
-        let action = app.buttons["project-authoring-action"].firstMatch
-        XCTAssertTrue(action.waitForExistence(timeout: 5)); XCTAssertTrue(action.isHittable); XCTAssertTrue(action.isEnabled)
-        XCTAssertEqual(element(app, "dev-preview-local-action").label, "ready", "Rendering must never start authoring")
-        action.tap()
-        let receipt = element(app, "dev-preview-local-action")
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "authoring-click-public-recommendation"), object: receipt)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed)
-        let submitted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: action)
-        XCTAssertEqual(XCTWaiter.wait(for: [submitted], timeout: 5), .completed)
+        XCTAssertTrue(element(app, "dev-preview-local-action").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["project-authoring-action"].exists)
+        XCTAssertFalse(app.staticTexts["Suggested Project improvements"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["project-authoring-draft"].exists)
     }
 
     // contract-test: supporting surface=gui.apple assertions=focus-modes.countdown,projects.focus.inferred-consent

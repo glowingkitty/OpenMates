@@ -99,6 +99,8 @@ pub(super) struct ProjectCreateState {
     pub(super) remote_commands: super::remote_command_jobs::RemoteCommandState,
     /// The shell's answer to a machine confirmation card of this turn.
     pub(super) machine_decision: Option<MachineProjectDecision>,
+    /// Validated request awaiting a first-party location selection in a shell.
+    location_prompt: Option<Value>,
 }
 
 impl ProjectCreateState {
@@ -174,6 +176,7 @@ impl Wipe for ProjectCreateState {
         // Records hold the decrypted Project name; reports hold Project paths.
         self.entries.clear();
         self.machine_decision = None;
+        self.location_prompt = None;
         self.file_jobs.clear();
         self.adoptions.clear();
         self.memory_jobs.clear();

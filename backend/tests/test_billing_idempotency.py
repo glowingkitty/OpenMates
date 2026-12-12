@@ -125,6 +125,7 @@ def test_pdf_upload_charge_payload_uses_embed_scoped_idempotency_key() -> None:
         credits_per_page=3,
         filename="test_document.pdf",
         deduplicated=True,
+        chat_id="chat-1",
     )
 
     assert payload["idempotency_key"] == "pdf:upload:embed-123"
@@ -135,6 +136,7 @@ def test_pdf_upload_charge_payload_uses_embed_scoped_idempotency_key() -> None:
         "filename": "test_document.pdf",
         "embed_id": "embed-123",
         "deduplicated": True,
+        "chat_id": "chat-1",
     }
 
 

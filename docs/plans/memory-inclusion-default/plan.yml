@@ -1,0 +1,155 @@
+schema_version: 2
+id: memory-inclusion-default
+title: Automatic inclusion for new personal memories
+status: verified
+goal: >-
+  New memories are stored with the setting "include automatically". Then, when preprocessing
+  finds a memory relevant, it's used right away with no approval prompt. "Always ask" and
+  "only when I mention it explicitly (hidden otherwise)" stay available per memory as the user's
+  explicit choice, and existing explicit choices are kept.
+scope:
+  in:
+  - Personal Memory inclusion defaults and existing consent and receipt paths.
+  - Shared web and Apple settings copy, encrypted client release, and verification.
+  out:
+  - Account-wide preferences, changes to saving authorization, Project and team behavior.
+scenarios:
+- id: S-1
+  title: The selected personal Memory follows its saved mode
+  given:
+  - The user has a relevant personal Memory.
+  when:
+  - The user sends a related chat message, with and without explicitly mentioning the Memory.
+  then:
+  - Auto include answers without a prompt, Always ask waits for approval, and mention-only requires an explicit mention.
+  - The chat indicates use and the device shares only authorized content.
+acceptance_criteria:
+- id: AC-1
+  scenario: S-1
+  text: New and mode-less Memories default to automatic inclusion, and stored choices retain their behavior.
+  required: true
+  status: satisfied
+  coverage_status: covered
+  verification_scope: custom
+  verification_ids: [T-UNIT, T-MODES, T-SETTINGS]
+tests:
+- id: T-UNIT
+  type: pytest
+  file: backend/tests/test_memory_write_tool.py
+  command: python3 -m pytest backend/tests/test_memory_write_tool.py backend/tests/test_memory_create_draft.py
+  assertions: [Default mode and existing choices]
+  covers: [AC-1]
+  red_phase: {required: false, expected: not_applicable, evidence: {}}
+  green_phase:
+    required: true
+    expected: pass
+    evidence:
+      status: passed
+      command: >-
+        python3 scripts/ci_coordinator.py submit --mode pytest
+        --source 15d4928d8f5c4338c3e0cee39a0fc1d5c611c9ca
+        --spec backend/tests/test_memory_write_tool.py --spec backend/tests/test_memory_create_draft.py
+        --spec backend/tests/test_preprocessing_personal_memory_selection.py
+        --spec backend/tests/test_mock_replay.py --no-prepared-builds
+      run_id: "46961415420"
+      subject_commit: 15d4928d8f5c4338c3e0cee39a0fc1d5c611c9ca
+      timestamp: "2026-12-02T20:17:39Z"
+      execution_environment: isolated_github_ci
+      harness_commit: d96a1fa2384c33dc967ee0e393938c871bbfdf3f
+      profile: pytest
+      artifacts:
+      - https://github.com/glowingkitty/OpenMates/actions/runs/46961415420/artifacts/15647209093
+- id: T-MODES
+  type: playwright
+  file: frontend/apps/web_app/tests/memory-reuse.spec.ts
+  command: python3 scripts/ci_coordinator.py submit --mode e2e --spec memory-reuse.spec.ts
+  execution_environment: isolated_github_ci
+  target: isolated_github_ci
+  assertions: [Automatic use, deliberate approval, explicit mention, and time to answer]
+  covers: [AC-1]
+  red_phase: {required: false, expected: not_applicable, evidence: {}}
+  green_phase:
+    required: true
+    expected: pass
+    evidence:
+      status: passed
+      command: >-
+        python3 scripts/ci_coordinator.py submit --mode e2e
+        --source 15d4928d8f5c4338c3e0cee39a0fc1d5c611c9ca --spec memory-reuse.spec.ts --no-prepared-builds
+      run_id: "46961429297"
+      subject_commit: 15d4928d8f5c4338c3e0cee39a0fc1d5c611c9ca
+      timestamp: "2026-12-02T20:35:45Z"
+      execution_environment: isolated_github_ci
+      harness_commit: d96a1fa2384c33dc967ee0e393938c871bbfdf3f
+      profile: e2e
+      artifacts:
+      - https://github.com/glowingkitty/OpenMates/actions/runs/46961429297/artifacts/15651001118
+- id: T-SETTINGS
+  type: playwright
+  file: frontend/apps/web_app/tests/components/memory-inclusion-settings.spec.ts
+  command: python3 scripts/ci_coordinator.py submit --mode component --spec components/memory-inclusion-settings.spec.ts
+  execution_environment: isolated_github_ci
+  target: isolated_github_ci
+  assertions: [Mode labels and control fit at desktop and phone widths]
+  covers: [AC-1]
+  red_phase: {required: false, expected: not_applicable, evidence: {}}
+  green_phase:
+    required: true
+    expected: pass
+    evidence:
+      status: passed
+      command: >-
+        python3 scripts/ci_coordinator.py submit --mode component
+        --source 15d4928d8f5c4338c3e0cee39a0fc1d5c611c9ca --spec components/memory-inclusion-settings.spec.ts --no-prepared-builds
+      run_id: "46961423453"
+      subject_commit: 15d4928d8f5c4338c3e0cee39a0fc1d5c611c9ca
+      timestamp: "2026-12-02T20:19:33Z"
+      execution_environment: isolated_github_ci
+      harness_commit: d96a1fa2384c33dc967ee0e393938c871bbfdf3f
+      profile: component
+      artifacts:
+      - https://github.com/glowingkitty/OpenMates/actions/runs/46961423453/artifacts/15647798933
+tasks:
+- id: TASK-7963
+  title: Default personal Memories to automatic inclusion
+  status: in_progress
+  phase: working_tasks
+  expected_files: [backend/apps/ai/processing/memory_document.py, frontend/packages/ui/src/i18n/sources/memories.yml]
+  dependencies: []
+  blockers: []
+  follow_up_tasks: []
+  ownership:
+    files: [backend/apps/ai/processing/memory_document.py, frontend/packages/ui/src/i18n/sources/memories.yml]
+    shared_files: []
+  covers:
+    scenarios: [S-1]
+    acceptance_criteria: [AC-1]
+  verification_ids: [T-UNIT, T-MODES, T-SETTINGS]
+implementation_state:
+  subject_commit: 15d4928d8f5c4338c3e0cee39a0fc1d5c611c9ca
+approvals:
+  specification:
+    status: approved
+    approved_at: "2026-12-02"
+  plan:
+    status: not_required
+    reason: Implements the requested per-memory default and verification.
+decisions:
+- id: D-1
+  status: active
+  decision: Preserve any stored mode and use automatic inclusion when a personal Memory has no stored mode.
+  reason: Historical defaults and explicit choices can share the same stored value.
+  decided_at: "2026-12-02"
+attempts:
+- id: A-1
+  task_id: TASK-7963
+  outcome: planned
+  approach: Exercise one stored Memory in each mode and measure the time spent waiting for approval.
+  recorded_at: "2026-12-02"
+handoff:
+  current_task_id: TASK-7963
+  next_action: Run isolated verification and deliver the dev change and release PR.
+  command: python3 scripts/plan_verify.py docs/plans/memory-inclusion-default/plan.yml --phase complete
+  expected_outcome: Unit, mode and responsive checks pass.
+  last_verified_commit: pending_verification
+  blocker: null

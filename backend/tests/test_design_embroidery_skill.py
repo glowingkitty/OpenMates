@@ -63,6 +63,43 @@ def test_border_is_optional_bounded_and_black_by_default() -> None:
             parse_embroidery_request(**bad)
 
 
+# contract-test: supporting surface=rest_api assertions=design-embroidery.prepare.applique
+def test_applique_is_off_by_default_boolean_and_needs_a_satin_edge_of_two_millimetres() -> None:
+    assert parse_embroidery_request().applique is False
+    request = parse_embroidery_request(applique=True, border_mm=3)
+    assert request.applique is True and request.border_mm == 3.0
+    assert parse_embroidery_request(applique=True).border_mm is None  # the sandbox then sews 3 mm
+    assert parse_embroidery_request(applique=True, border_mm=2).applique is True
+    with pytest.raises(ValueError, match="applique must be true or false"):
+        parse_embroidery_request(applique="yes")
+    with pytest.raises(ValueError, match="at least 2"):
+        parse_embroidery_request(applique=True, border_mm=1.5)
+    assert parse_embroidery_request(border_mm=1.5).border_mm == 1.5  # an ordinary border may still be 1.5 mm
+
+
+# contract-test: supporting surface=rest_api assertions=design-embroidery.prepare.applique
+@pytest.mark.asyncio
+async def test_skill_dispatches_applique_only_when_requested(monkeypatch) -> None:
+    dispatched: list[dict] = []
+
+    async def dispatch(**kwargs: Any) -> str:
+        dispatched.append(kwargs)
+        return "task-1"
+
+    monkeypatch.setattr(embroidery_skill, "execute_skill_via_celery", dispatch)
+    index = {"fox-logo.svg": "source-embed-1"}
+    await _skill().execute(source="fox-logo.svg", applique=True, border_mm=3, hoop="200x300", fit_hoop=True,
+                           file_path_index=index)
+    await _skill().execute(source="fox-logo.svg", file_path_index=index)
+    with_applique, without = (call["arguments"] for call in dispatched)
+    assert with_applique["applique"] is True and with_applique["border_mm"] == 3.0
+    assert with_applique["border_colour"] == "#000000"
+    assert with_applique["requests"][0]["applique"] is True
+    assert "applique" not in without
+    bad = await _skill().execute(source="fox-logo.svg", applique=True, border_mm=1, file_path_index=index)
+    assert "border_mm" in bad["error"] and len(dispatched) == 2
+
+
 # contract-test: supporting surface=rest_api assertions=design-embroidery.prepare.fill-the-hoop
 def test_fit_hoop_is_off_by_default_and_needs_a_hoop() -> None:
     assert parse_embroidery_request().fit_hoop is False

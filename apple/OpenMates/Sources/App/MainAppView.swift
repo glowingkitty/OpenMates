@@ -1278,7 +1278,9 @@ struct MainAppView: View {
         }
         .onChange(of: deepLinkHandler.pendingProjectID) { _, id in
             guard let id, isAuthenticated else { return }
-            openWorkspaceProject(id); deepLinkHandler.pendingProjectID = nil
+            let filePath = deepLinkHandler.pendingProjectFilePath
+            deepLinkHandler.pendingProjectFilePath = nil
+            openWorkspaceProject(id, filePath: filePath); deepLinkHandler.pendingProjectID = nil
         }
         .onChange(of: deepLinkHandler.pendingWorkflowID) { _, id in
             guard let id, isAuthenticated else { return }
@@ -1566,16 +1568,19 @@ struct MainAppView: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var workspaceReduceMotion
+    /// Reported directly by the welcome composer (its only owner) instead of a
+    /// preference reduced through the launch hierarchy (launch hang 09C1EC35).
+    @State private var welcomeComposerKeyboardEligible = false
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var workspaceVerticalSizeClass
     @State private var workspaceSoftwareKeyboardVisible = false
-    @State private var compactKeyboardComposerEligible = false
 
     private var collapsesHeaderForKeyboard: Bool {
         MessageComposerMetric.compactKeyboardLayout(
             isPhone: UIDevice.current.userInterfaceIdiom == .phone,
             compactHeight: workspaceVerticalSizeClass == .compact,
-            keyboardVisible: workspaceSoftwareKeyboardVisible) && compactKeyboardComposerEligible
+            keyboardVisible: workspaceSoftwareKeyboardVisible) && welcomeComposerKeyboardEligible
+            && (showNewChat || selectedChatId == nil)
     }
 
     private func updateWorkspaceKeyboardVisibility(_ notification: Notification) {
@@ -1583,11 +1588,23 @@ struct MainAppView: View {
               let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
                 .windows.first(where: \.isKeyWindow) else { return }
         let keyboard = window.convert(frame, from: nil)
-        workspaceSoftwareKeyboardVisible = window.bounds.intersection(keyboard).height > 0
+        let visible = window.bounds.intersection(keyboard).height > 0
+        if workspaceSoftwareKeyboardVisible != visible { workspaceSoftwareKeyboardVisible = visible }
     }
     #else
     private var collapsesHeaderForKeyboard: Bool { false }
     #endif
+
+    /// The inputs of the keyboard collapse, as the header's accessibility value,
+    /// so UI tests can tell which input kept the header (counts and flags only).
+    private var headerKeyboardStateValue: String {
+        #if os(iOS)
+        "keyboard=\(workspaceSoftwareKeyboardVisible) eligible=\(welcomeComposerKeyboardEligible) "
+            + "compactHeight=\(workspaceVerticalSizeClass == .compact) welcome=\(showNewChat || selectedChatId == nil)"
+        #else
+        ""
+        #endif
+    }
     @State private var workspaceWindowFrame: CGRect = .zero
     #if DEBUG
     @State private var workspaceContentFrame: CGRect = .zero
@@ -1648,11 +1665,10 @@ struct MainAppView: View {
         #endif
         .background(Color.grey0)
         #if os(iOS)
-        .onPreferenceChange(CompactKeyboardComposerEligibilityPreferenceKey.self) { compactKeyboardComposerEligible = $0 }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification), perform: updateWorkspaceKeyboardVisibility)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification), perform: updateWorkspaceKeyboardVisibility)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            workspaceSoftwareKeyboardVisible = false
+            if workspaceSoftwareKeyboardVisible { workspaceSoftwareKeyboardVisible = false }
         }
         #endif
         #if DEBUG
@@ -2694,6 +2710,12 @@ struct MainAppView: View {
     }
 
     private func openWorkspaceProject(_ id: String) {
+        openWorkspaceProject(id, filePath: nil)
+    }
+
+    /// Opens a Project, and with `filePath` (web `#project-id=X&project-file=path`)
+    /// that hosted file's fullscreen inside the Project once its contents load.
+    private func openWorkspaceProject(_ id: String, filePath: String?) {
         selectWorkspace(.projects, loadContent: false)
         guard let accountID = authManager.currentUser?.id else { return }
         let scope = sidebarAccountScope
@@ -2704,6 +2726,10 @@ struct MainAppView: View {
             guard sidebarAccountScope == scope, teamContext.isCurrent(context),
                   selectedWorkspace == .projects, isAuthenticated else { return }
             await projectsStore.selectProject(id)
+            guard let filePath, sidebarAccountScope == scope, teamContext.isCurrent(context),
+                  projectsStore.selectedProjectID == id, selectedWorkspace == .projects,
+                  let item = projectsStore.items.first(where: { $0.filePath == filePath }) else { return }
+            openProjectEmbed(item)
         }
     }
 
@@ -3231,8 +3257,6 @@ struct MainAppView: View {
             )
             // Native short-keyboard adaptation: retain header/editor identity
             // while yielding the chrome's height to the keyboard-safe workspace.
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("main-app-web-header")
             .fixedSize(horizontal: false, vertical: true)
             .frame(height: collapsesHeaderForKeyboard ? 0 : nil)
             // The workspace picker extends below this header's layout bounds.
@@ -3242,6 +3266,11 @@ struct MainAppView: View {
             .allowsHitTesting(!collapsesHeaderForKeyboard)
             .disabled(collapsesHeaderForKeyboard)
             .accessibilityHidden(collapsesHeaderForKeyboard)
+            // Accessibility measures this container from its overflowing
+            // children, so the collapsed state carries its own identifier.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(collapsesHeaderForKeyboard ? "main-app-web-header-collapsed" : "main-app-web-header")
+            .accessibilityValue(headerKeyboardStateValue)
             .animation(workspaceReduceMotion ? nil : .easeInOut(duration: 0.15), value: collapsesHeaderForKeyboard)
             .zIndex(2)
 
@@ -3273,10 +3302,10 @@ struct MainAppView: View {
                 if isUITestShellMetricsEnabled { workspaceContentFrame = $0 }
             }
             #endif
-            .padding(.leading, 10)
-            .padding(.trailing, currentViewportWidth <= 600 ? 10 : 20)
-            .padding(.top, 10)
-            .padding(.bottom, currentViewportWidth <= 600 ? 10 : 20)
+            .padding(.leading, .spacing5)
+            .padding(.trailing, currentViewportWidth <= 600 ? .spacing5 : .spacing10)
+            .padding(.top, .spacing5)
+            .padding(.bottom, currentViewportWidth <= 600 ? .spacing5 : .spacing10)
     }
 
     private var chatContainerBottomPadding: CGFloat {
@@ -3852,6 +3881,9 @@ struct MainAppView: View {
                 recordRequest: newChatRecordRequest,
                 cameraCaptureRequest: newChatCameraCaptureRequest,
                 isSettingsOpen: currentViewportWidth > 1100 && showSettings,
+                onCompactKeyboardEligibilityChange: { eligible in
+                    if welcomeComposerKeyboardEligible != eligible { welcomeComposerKeyboardEligible = eligible }
+                },
                 onReportIssue: { openReportIssue(prefill: .init(title: "", category: "bug")) },
                 onCreateChatWithMessage: { message, piiMappings, composerEmbeds, speechScope, draftID in
                     let now = ChatSendPipeline.isoString(from: Date())
@@ -6926,6 +6958,7 @@ struct MainAppView: View {
             case "phase_1_last_chat_ready":
                 let start = NativeSyncPerfLog.now()
                 let envelope = try await NativeSyncPayloadDecoder.shared.decode(WSEnvelope<Phase1SyncPayload>.self, from: raw).value
+                traceNativeStartupSync("phase=phase1Decoded")
                 guard expectedScope == OfflineStore.shared.scopeGeneration,
                       expectedTransport == wsManager.transportGeneration,
                       appSession.ownsSharedSync(windowRuntimeID) else { return }
@@ -6934,7 +6967,9 @@ struct MainAppView: View {
                     ([payload.chatDetails].compactMap { $0 }) + (payload.recentChatMetadata ?? []),
                     metadataDecryption: .all
                 )
+                traceNativeStartupSync("phase=phase1ChatsUpserted")
                 await updateSyncedSuggestions(payload.newChatSuggestions ?? [])
+                traceNativeStartupSync("phase=phase1SuggestionsUpdated")
                 NativeSyncPerfLog.info(
                     "phase=phase1a recent=\(payload.recentChatMetadata?.count ?? 0) suggestions=\(payload.newChatSuggestions?.count ?? 0) processMs=\(NativeSyncPerfLog.ms(since: start))"
                 )
@@ -7364,6 +7399,7 @@ struct MainAppView: View {
         if let userId = authManager.currentUser?.id {
             await loadChatKeys(chats: chats, userId: userId)
         }
+        traceNativeStartupSync("phase=metadataKeysLoaded reason=\(reason) chats=\(chats.count)")
         // Keys first (the bulk load above, then per-chat fallbacks for wrappers
         // it could not cover), then one batched core decrypt for every chat.
         var readable: [Chat] = []
@@ -7378,7 +7414,9 @@ struct MainAppView: View {
             }
             readable.append(chat)
         }
+        traceNativeStartupSync("phase=metadataFallbackKeysLoaded readable=\(readable.count)")
         let decryptedChats = await ChatKeyManager.shared.decryptMetadata(readable, replaceEmptyTitle: true)
+        traceNativeStartupSync("phase=metadataDecrypted")
         guard isCurrent() else { return }
         chatStore.upsertChats(decryptedChats.filter { canRead($0) && chatStore.chat(for: $0.id) != nil })
         NativeSyncPerfLog.info(
@@ -8724,6 +8762,8 @@ struct NewChatWelcomeView: View {
     let recordRequest: Int
     let cameraCaptureRequest: Int
     let isSettingsOpen: Bool
+    /// Reports whether the welcome composer may take the compact keyboard layout.
+    let onCompactKeyboardEligibilityChange: (Bool) -> Void
     var onReportIssue: (() -> Void)?
     let onCreateChatWithMessage: (String, [PIIMapping], [ComposerPendingEmbed], AssistantSpeechScope?, String) async throws -> String
     let onChatCreated: (String) -> Void
@@ -8962,14 +9002,21 @@ struct NewChatWelcomeView: View {
         return (username?.isEmpty == false ? username : nil) ?? "OpenMates"
     }
 
-    private var resumeChat: Chat? {
-        WelcomeScreenState.resumeChat(from: chats.filter { $0.teamId == composerSearchTeam.teamID }, lastOpened: currentUser?.lastOpened,
+    private var resumeChat: Chat? { resumeChat(in: teamScopedChats) }
+
+    private var teamScopedChats: [Chat] { chats.filter { $0.teamId == composerSearchTeam.teamID } }
+
+    private func resumeChat(in teamChats: [Chat]) -> Chat? {
+        WelcomeScreenState.resumeChat(from: teamChats, lastOpened: currentUser?.lastOpened,
             draftPreview: { welcomeDraftService.displayDraftPreviews[$0] })
     }
 
     private var recentChatCards: [WelcomeChatCardData] {
         var cards: [WelcomeChatCardData] = []
-        let readyResume = resumeChat.flatMap { chat in
+        // One team filter and one resume lookup per build (iPad hang reports).
+        let teamChats = teamScopedChats
+        let resume = resumeChat(in: teamChats)
+        let readyResume = resume.flatMap { chat in
             WelcomeScreenState.isContinuationPreviewReady(chat,
                 draftPreview: welcomeDraftService.displayDraftPreviews[chat.id]) ? chat : nil
         }
@@ -8977,7 +9024,7 @@ struct NewChatWelcomeView: View {
             cards.append(WelcomeScreenState.cardData(for: resumeChat, draftPreview: welcomeDraftService.displayDraftPreviews[resumeChat.id], previewIsFormatted: true))
         }
         cards.append(contentsOf: WelcomeScreenState
-            .recentRowChats(from: chats.filter { $0.teamId == composerSearchTeam.teamID }, excluding: resumeChat?.id, activeChatId: activeChatID,
+            .recentRowChats(from: teamChats, excluding: resume?.id, activeChatId: activeChatID,
                 draftPreview: { welcomeDraftService.displayDraftPreviews[$0] })
             .map { WelcomeScreenState.cardData(for: $0, draftPreview: welcomeDraftService.displayDraftPreviews[$0.id], previewIsFormatted: true) })
         let priority = WelcomeScreenState.priorityCards(items: continueService.items, chats: chats,
@@ -9097,8 +9144,8 @@ struct NewChatWelcomeView: View {
         return nil
     }
 
-    private var overflowCount: Int {
-        let visibleChats = shownChatCards.filter { $0.savedMemory == nil }.count
+    private func overflowCount(shown: [WelcomeChatCardData]) -> Int {
+        let visibleChats = shown.filter { $0.savedMemory == nil }.count
         guard isAuthenticated, totalChatCount > visibleChats else { return 0 }
         return totalChatCount - visibleChats
     }
@@ -9260,7 +9307,8 @@ struct NewChatWelcomeView: View {
                     piiMatches: activePIIMatches,
                     piiVerifying: isVerifyingWelcomePIISend,
                     anonymousAttachmentPending: anonymousAttachmentPending,
-                    isSubmitting: isCreatingChat || isRecordingUploadPending || composerSession.isDictating,
+                    isSubmitting: isCreatingChat || isRecordingUploadPending
+                        || (composerSession.isDictating && composerOverlay == .recording),
                     pendingComposerEmbeds: pendingComposerEmbeds,
                     recordHintText: recordHintText,
                     recordAttemptActive: recordAttemptActive,
@@ -9270,7 +9318,13 @@ struct NewChatWelcomeView: View {
                     onRemovePendingEmbed: removePendingComposerEmbed,
                     onExcludePII: { match in piiExclusions.insert(match.id); piiExcludedValues.insert(match.value) },
                     onUndoAllPII: { piiExclusions.formUnion(detectedPIIMatches.map(\.id)); piiExcludedValues.formUnion(detectedPIIMatches.map(\.value)) },
-                    onSend: { createChatWith(message: messageText) },
+                    onSend: {
+                        if composerSession.isDictating {
+                            composerSession.finishDictation(nil)
+                            cancelWelcomeRealtimeRecording()
+                        }
+                        createChatWith(message: messageText)
+                    },
                     onOpenAuth: onOpenAuth,
                     onBlockedAttachment: blockAnonymousAttachment,
                     onAttachmentDataSelected: { data, filename, kind in
@@ -9287,7 +9341,7 @@ struct NewChatWelcomeView: View {
                 .overlay(alignment: .bottomLeading) {
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("--ui-test-welcome-send-stage") {
-                        Text(welcomeSendStage).font(.system(size: 1)).opacity(0.01)
+                        Text(welcomeSendStage).font(.omTiny).frame(width: 1, height: 1).opacity(0.01)
                             .accessibilityIdentifier("welcome-send-stage")
                             .allowsHitTesting(false)
                     }
@@ -9310,24 +9364,33 @@ struct NewChatWelcomeView: View {
             .animation(.easeInOut(duration: 0.2), value: isWelcomeWorkspaceSuppressed)
         }
         .background(Color.clear)
-        .preference(key: CompactKeyboardComposerEligibilityPreferenceKey.self,
-            value: compactKeyboardComposerEligible)
     }
+
+    #if os(iOS)
+    private func updateWelcomeKeyboardFrame(_ notification: Notification) {
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
+            .windows.first(where: \.isKeyWindow)
+        let keyboard = window?.convert(frame, from: nil) ?? frame
+        keyboardEndMinY = window.map { $0.bounds.intersection(keyboard).height > 0 } == true
+            ? keyboard.minY : nil
+    }
+    #endif
 
     private var welcomeCameraSurface: some View {
         welcomeLayout
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
-                .windows.first(where: \.isKeyWindow)
-            let keyboard = window?.convert(frame, from: nil) ?? frame
-            keyboardEndMinY = window.map { $0.bounds.intersection(keyboard).height > 0 } == true
-                ? keyboard.minY : nil
-        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification), perform: updateWelcomeKeyboardFrame)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification), perform: updateWelcomeKeyboardFrame)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardEndMinY = nil
         }
+        // The welcome composer is the only owner. Send its settled layout
+        // directly to the header when it changes, without reducing preferences
+        // through the launch view hierarchy.
+        .onAppear { onCompactKeyboardEligibilityChange(compactKeyboardComposerEligible) }
+        .onChange(of: compactKeyboardComposerEligible) { _, eligible in onCompactKeyboardEligibilityChange(eligible) }
+        .onDisappear { onCompactKeyboardEligibilityChange(false) }
         #endif
         #if os(iOS)
         .fullScreenCover(isPresented: $showCameraCapture) {
@@ -9359,19 +9422,19 @@ struct NewChatWelcomeView: View {
         .overlay(alignment: .topLeading) {
             if ProcessInfo.processInfo.arguments.contains("--ui-test-encrypted-welcome-grid") {
                 let label = "browse-callbacks=\(welcomeBrowseCallbackCount);browsing=\(browsingChatGrid);reset-count=\(welcomeBrowseResetCount);reset-reason=\(welcomeBrowseResetReason);card-callbacks=\(welcomeCardCallbackCount);suppressed=\(isWelcomeWorkspaceSuppressed)"
-                Text(label).font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                Text(label).font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-grid-interaction-metrics")
                     .accessibilityLabel(label)
             }
             if ProcessInfo.processInfo.arguments.contains("--ui-test-window-drafts"),
                ProcessInfo.processInfo.arguments.contains("--ui-test-nav-callback-diagnostics") {
                 Text("draft-id=\(modelDraftID);length=\(composerSession.canonicalMarkdown.count);revision=\(composerSession.revision);saved-revision=\(attachmentDraftSavedRevision);adopted=\(didAdoptPersistedDraft)")
-                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                    .font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-draft-adoption-probe")
             }
             if ProcessInfo.processInfo.arguments.contains("--ui-test-welcome-draft-attachments") {
                 Text("nodes=\(composerSession.controller.document.nodes.filter { $0.kind == "embed" }.count);resolved=\(pendingComposerEmbeds.count);revision=\(composerSession.revision);saved=\(attachmentDraftSavedRevision)")
-                    .font(.system(size: 1)).opacity(0.01).allowsHitTesting(false)
+                    .font(.omTiny).frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false)
                     .accessibilityIdentifier("welcome-draft-attachment-probe")
             }
         }
@@ -9381,11 +9444,11 @@ struct NewChatWelcomeView: View {
                let coordinator = voiceCallRuntime?.coordinator {
                 NativeVoiceCallStartControl(coordinator: coordinator, chatID: modelDraftID, overlapsHeader: false,
                     canBegin: !isCreatingChat && !recordAttemptActive && !isRecordingUploadPending && attachmentUploadTasks.isEmpty) {
-                    let allocated = DraftService.shared.reserveNewChatDraftId(preferredId: modelDraftID)
-                    guard allocated == modelDraftID else {
-                        ToastManager.shared.show(AppStrings.nativeCall("call_unavailable"), type: .error); return
-                    }
-                    Task { await onStartVoiceCall(allocated) }
+                    let draftID = modelDraftID
+                    DraftService.shared.rememberNewChatDraftIfNeeded(draftID)
+                    // This window's composer owns the call binding even when
+                    // another draft is the account's default restore target.
+                    Task { await onStartVoiceCall(draftID) }
                 }.padding(.spacing6)
             }
         }
@@ -10671,7 +10734,8 @@ struct NewChatWelcomeView: View {
     }
 
     private func welcomeCardsCarousel(containerSize: CGSize) -> some View {
-        WelcomeContinuationCarousel(cards: shownChatCards, overflowCount: overflowCount,
+        let shown = shownChatCards
+        return WelcomeContinuationCarousel(cards: shown, overflowCount: overflowCount(shown: shown),
             containerSize: containerSize, onOpenChat: openWelcomeContinuationCard, onShowChatActions: onShowChatActions,
             embedRecords: welcomeContinueEmbedRecords, inspirations: rowInspirations,
             onOpenInspiration: { createChatWith(message: $0.text) }, actions: rowActions)
@@ -10811,7 +10875,7 @@ struct NewChatWelcomeView: View {
                     }
                     .padding(.leading, sideInset)
                     .padding(.trailing, proxy.size.width <= 730 ? 15 : 48)
-                    .padding(.top, 4)
+                    .padding(.top, .spacing2)
                     .padding(.bottom, proxy.size.width <= 730 ? 8 : 14)
                 }
                 .accessibilityElement(children: .contain)
@@ -11214,6 +11278,10 @@ struct NewChatWelcomeView: View {
                   freshSessionRequest == requestedSession else { return false }
         }
         handledFreshSessionRequest = requestedSession
+        // The retiring send's cleanup is fenced by its previous draft ID.
+        // The fresh draft owns its own submission state immediately.
+        isCreatingChat = false
+        isVerifyingWelcomePIISend = false
 
         if composerOverlay == .recording || recordAttemptActive {
             cancelWelcomeRecording()
@@ -11704,7 +11772,8 @@ private struct GuestLandingStoryCard: View {
 
     private var landingMetric: some View {
         Text("landing-story-id=\(story.id)")
-            .font(.system(size: 1))
+            .font(.omTiny)
+            .frame(width: 1, height: 1)
             .foregroundStyle(Color.clear)
             .accessibilityIdentifier("landing-story-id")
             .accessibilityLabel("landing-story-id=\(story.id)")
@@ -11971,8 +12040,8 @@ private struct GuestInterestTagsView: View {
                             }
                         }
                     }
-                    .padding(.top, 4)
-                    .padding(.bottom, 8)
+                    .padding(.top, .spacing2)
+                    .padding(.bottom, .spacing4)
                     .padding(.leading, sideInset)
                     .padding(.trailing, sideInset)
                 }
@@ -12008,7 +12077,7 @@ private struct GuestInterestTagsView: View {
             .frame(minHeight: 40)
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 10)
+        .padding(.top, .spacing5)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guest-interest-tags")
     }
@@ -12038,7 +12107,7 @@ private struct InterestTagChip: View {
                     .foregroundStyle(Color.fontButton)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 11)
+            .padding(.horizontal, (CGFloat.spacing5 + .spacing6) / 2)
             .padding(.vertical, .spacing4)
             .background(CategoryMapping.gradient(for: tag.gradientCategory))
             .clipShape(Capsule())
@@ -12202,13 +12271,18 @@ struct WelcomeContinuationCarousel: View {
     }
     @ViewBuilder private func priorityPill(_ card: WelcomeChatCardData) -> some View {
         if let label = card.priorityLabel {
-            Label(label, systemImage: "clock").font(.caption2).padding(6)
-                .background(Color.grey20, in: Capsule()).padding(6)
+            Label(label, systemImage: "clock").font(.omMicro).padding(.spacing3)
+                .background(Color.grey20, in: Capsule()).padding(.spacing3)
                 .accessibilityIdentifier("welcome-priority-pill")
         }
     }
     var body: some View {
-        GeometryReader { proxy in
+        // Interleave and resolve the layout once per body pass: both are read
+        // per card and again for the animation value (iPad hang reports).
+        let rowEntries = self.rowEntries
+        let usesLargeCards = self.usesLargeCards
+        let rowEntryIDs = rowEntries.map(\.id)
+        return GeometryReader { proxy in
             let cardWidth: CGFloat = max(180, min(300, proxy.size.width - 20))
             let sideInset = max((proxy.size.width - cardWidth) / 2, CGFloat.spacing5)
 
@@ -12260,7 +12334,8 @@ struct WelcomeContinuationCarousel: View {
                         // Web .resume-chat-large-card.active: light ring plus the corner Active pill.
                         .overlay {
                             if card.isActive {
-                                RoundedRectangle(cornerRadius: 30).stroke(.white.opacity(0.85), lineWidth: 2).padding(-1)
+                                RoundedRectangle(cornerRadius: WelcomeResumeCard.cornerRadius)
+                                    .stroke(.white.opacity(0.85), lineWidth: 2).padding(-1)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
@@ -12279,7 +12354,7 @@ struct WelcomeContinuationCarousel: View {
                 .padding(.trailing, .spacing12)
                 .padding(.top, usesLargeCards ? 17.5 : 6)
                 .padding(.bottom, usesLargeCards ? 17 : 6)
-                .animation(StartRowMotion.animation(enabled: motionEnabled, reduceMotion: reduceMotion), value: rowEntries.map(\.id))
+                .animation(StartRowMotion.animation(enabled: motionEnabled, reduceMotion: reduceMotion), value: rowEntryIDs)
             }
             // Keep the full shadow while halving the visible card-to-links gap.
             // The enclosing continuation region still bounds horizontal overflow.
@@ -12325,6 +12400,8 @@ struct WelcomeDraftCard: View {
 }
 
 struct WelcomeResumeCard: View {
+    static let cornerRadius = CGFloat.radius8 + .spacing5
+
     /// Accessibility id prefix; Projects keeps its `project-card-` ids in the shared row.
     var identifierPrefix = "welcome-chat-card-"
     var badge: String? = nil
@@ -12348,7 +12425,8 @@ struct WelcomeResumeCard: View {
                 if let badge {
                     Text(badge).font(.custom("Lexend Deca", size: 10.56).weight(.bold))
                         .foregroundStyle((processing ? Color.fontSecondary : Color.fontButton).opacity(0.94))
-                        .padding(.vertical, 3).padding(.horizontal, 7)
+                        .padding(.vertical, (CGFloat.spacing1 + .spacing2) / 2)
+                        .padding(.horizontal, (CGFloat.spacing3 + .spacing4) / 2)
                         .background(Color.grey100.opacity(0.18), in: Capsule())
                 }
                 if processing { ChatProcessingWheel().frame(width: 32, height: 32) }
@@ -12384,9 +12462,9 @@ struct WelcomeResumeCard: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 30))
+        .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
         .shadow(color: .black.opacity(0.18), radius: 16, x: 0, y: 8)
-        .contentShape(RoundedRectangle(cornerRadius: 30))
+        .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
         .simultaneousGesture(
             LongPressGesture(minimumDuration: 0.6)
                 .onEnded { _ in handleLongPress() }
@@ -12997,7 +13075,7 @@ private struct NativeReadOnlyResponsivenessProbe: View {
         let route = selectedChatID.map {
             SHA256.hash(data: Data($0.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
         } ?? "none"
-        return "account-hash=\(identity);server-kind=\(serverKind);route-hash=\(route);search-visible=\(searchVisible);sidebar-visible=\(sidebarVisible);sidebar-populated-rows=\(populatedSidebarRows);app-entry-uptime-ms=\(NativeStartupBenchmark.appEntryUptimeMS);shell-mount-uptime-ms=\(shellMountUptimeMS ?? 0);sidebar-first-row-uptime-ms=\(firstRowReadyUptimeMS ?? 0);sidebar-ten-rows-uptime-ms=\(tenRowsReadyUptimeMS ?? 0);\(NativeStartupBenchmark.stageFields);scope-setup-ms=\(NativeStartupBenchmark.scopeSetupDurationMS);scope-pending-count-ms=\(NativeStartupBenchmark.scopePendingCountDurationMS);samples=\(frames["sample_count"] ?? 0);average-fps=\(frames["average_fps"] ?? 0);worst-frame-ms=\(frames["worst_frame_ms"] ?? 0);jank-count=\(frames["jank_count"] ?? 0)"
+        return "account-hash=\(identity);server-kind=\(serverKind);route-hash=\(route);search-visible=\(searchVisible);sidebar-visible=\(sidebarVisible);sidebar-populated-rows=\(populatedSidebarRows);app-entry-uptime-ms=\(NativeStartupBenchmark.appEntryUptimeMS);shell-mount-uptime-ms=\(shellMountUptimeMS ?? 0);sidebar-first-row-uptime-ms=\(firstRowReadyUptimeMS ?? 0);sidebar-ten-rows-uptime-ms=\(tenRowsReadyUptimeMS ?? 0);\(NativeStartupBenchmark.stageFields);scope-setup-ms=\(NativeStartupBenchmark.scopeSetupDurationMS);scope-pending-count-ms=\(NativeStartupBenchmark.scopePendingCountDurationMS);samples=\(frames["sample_count"] ?? 0);average-fps=\(frames["average_fps"] ?? 0);worst-frame-ms=\(frames["worst_frame_ms"] ?? 0);jank-count=\(frames["jank_count"] ?? 0);session-worst-frame-ms=\(frames["session_worst_frame_ms"] ?? 0);session-hang-count=\(frames["session_hang_count"] ?? 0);session-hangs-ms=\(frames["session_hangs_ms"] ?? "")"
     }
 }
 

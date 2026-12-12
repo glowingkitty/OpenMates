@@ -1,0 +1,1 @@
+import{yt as e}from"./Bd5wEeE2.js";import"./BrQyzTJx.js";var t={status:`disconnected`,lastMessage:null,error:null},{subscribe:n,set:r,update:i}=e(t),a={subscribe:n,setStatus:(e,t)=>{i(n=>(n.status=e,t&&(n.lastMessage=t),e!==`error`&&(n.error=null),n))},setError:(e,t=`error`)=>{i(n=>(n.status=t,n.error=e,n.lastMessage=`Error: ${e}`,n))},reset:()=>{r(t)}};export{a as t};

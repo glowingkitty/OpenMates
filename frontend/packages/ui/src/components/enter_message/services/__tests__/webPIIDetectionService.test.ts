@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { createWebPIIDocumentScanContext, createWebPIIScanContext, WEB_PII_DOCUMENT_BUDGET_MS, WEB_PII_MAX_ENHANCED_CHARS, WEB_PII_PREVIEW_STALL_MS, WEB_PII_SCAN_BUDGET_MS, detectPIIForWeb, isWebPIIModelSupported, isWebPIIModelEnabled, preloadWebPIIDetector, resetWebPIIDetector, webPIIDetectorState } from '../webPIIDetectionService';
+import { createWebPIIDocumentScanContext, createWebPIIScanContext, WEB_PII_DOCUMENT_BUDGET_MS, WEB_PII_MAX_ENHANCED_CHARS, WEB_PII_PREVIEW_STALL_MS, WEB_PII_SCAN_BUDGET_MS, detectPIIForWeb, WebPIISupersededError, isWebPIIModelSupported, isWebPIIModelEnabled, preloadWebPIIDetector, resetWebPIIDetector, webPIIDetectorState } from '../webPIIDetectionService';
 import * as basicDetector from '../piiDetectionService';
 import { buildWebPIIWindows } from '../webPIIWindows';
 
@@ -254,6 +254,24 @@ describe('browser PII runtime lifecycle', () => {
     worker.respond(2, { items: name }); await expect(send).resolves.toEqual([]); await tick();
     worker.respond(3); await latest;
     expect(worker.messages.map(m => m.text).filter(Boolean)).toEqual(['Amina', 'Amina', 'new preview']);
+  });
+
+  // figma-visual-proof: not-required (scan queue behavior, no UI)
+  // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.surface.semantic-parity
+  it('drops stale queued typing-time scans but never a click-time send scan', async () => {
+    const loading = preloadWebPIIDetector();
+    const worker = FakeWorker.workers[0];
+    await tick(); worker.respond(0); await loading;
+    const running = detectPIIForWeb('Amina', {}, { purpose: 'send', supersedable: true });
+    await tick();
+    const stale = detectPIIForWeb('older text', {}, { purpose: 'send', supersedable: true });
+    const click = detectPIIForWeb('click text', {});
+    const latest = detectPIIForWeb('final text', {}, { purpose: 'send', supersedable: true });
+    await expect(stale).rejects.toBeInstanceOf(WebPIISupersededError);
+    worker.respond(1); await running; await tick();
+    worker.respond(2); await click; await tick();
+    worker.respond(3); await latest;
+    expect(worker.messages.map(m => m.text).filter(Boolean)).toEqual(['Amina', 'click text', 'final text']);
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.surface.semantic-parity

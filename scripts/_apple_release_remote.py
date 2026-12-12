@@ -8,6 +8,11 @@ Before archiving, when the home volume has less than 20 GB free, it clears only 
 allowlisted Apple/Xcode developer caches (_apple_dev_cache_cleanup.py, owner policy
 30 Nov 2026), logging a dry-run plan and free space before and after.
 Exit 77 with {"status": "scope_stop"} means the checkout verification failed.
+
+A maintenance request ({"mode": "maintenance", "repo", "target_free_gib"}, sent by the
+scheduled Mac maintenance of scripts/mac_testflight_queue.py, TASK-6543) runs only the
+allowlisted cleanup (forced, toward the target) and prints what uses the disk; it never
+touches Git. Exit 3 means even the cleanup left less than the release minimum free.
 """
 from __future__ import annotations
 
@@ -20,10 +25,12 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import types
 
 POLICY_CODE = None
 CLEANUP_CODE = None
+VOLUME_CODE = None
 SCRIPTS = None
 if POLICY_CODE is None:
     import _apple_repository_policy as policy
@@ -35,12 +42,23 @@ if CLEANUP_CODE is None:
 else:
     cleanup = types.ModuleType('_apple_dev_cache_cleanup')
     exec(CLEANUP_CODE, cleanup.__dict__)
+if VOLUME_CODE is None:
+    import _apple_data_volume as volume
+else:
+    volume = types.ModuleType('_apple_data_volume')
+    exec(VOLUME_CODE, volume.__dict__)
 
 MAX_REQUEST = 16 * 1024
 KEYS = {'repo', 'branch', 'commit', 'internal_only', 'whats_new_b64', 'whats_new_locale',
         'api_key_path', 'api_key_id', 'api_issuer_id'}
 DEVELOPER_DIR = '/Applications/Xcode.app/Contents/Developer'
 BUNDLE_ID = 'org.openmates.app'
+RELEASE_PLATFORMS = {'IOS', 'MAC_OS'}
+PROCESSING_TIMEOUT_SECONDS = 20 * 60
+BUILD_LIST_ENTRY = re.compile(
+    r'^build=\S+ appVersion=(\S+) buildNumber=(\d+) '
+    r'processingState=(\S+) uploadedDate=\S+ platform=(\S+) train=\S+$'
+)
 
 
 class RequestError(ValueError):
@@ -53,10 +71,21 @@ def fullmatch(pattern, value, label):
     return value
 
 
+MAINTENANCE_KEYS = {'mode', 'repo', 'target_free_gib'}
+BELOW_MINIMUM_EXIT = 3
+
+
 def validate(raw):
     if len(raw) > MAX_REQUEST:
         raise RequestError('request too large')
     request = json.loads(raw)
+    if isinstance(request, dict) and request.get('mode') == 'maintenance':
+        if set(request) != MAINTENANCE_KEYS or not isinstance(request['repo'], str):
+            raise RequestError('exact maintenance keys required')
+        target = request['target_free_gib']
+        if not isinstance(target, int) or isinstance(target, bool) or not 10 <= target <= 200:
+            raise RequestError('invalid target_free_gib')
+        return request
     if not isinstance(request, dict) or set(request) != KEYS:
         raise RequestError('exact request keys required')
     if not isinstance(request['repo'], str) or not isinstance(request['internal_only'], bool):
@@ -176,10 +205,40 @@ def install_web_dependencies(root, env):
     print('web_dependencies=installed', flush=True)
 
 
+def wait_for_processing(root, env, number):
+    deadline = time.monotonic() + PROCESSING_TIMEOUT_SECONDS
+    while True:
+        listing = run_script(root, env, 'APP_STORE_BUILDS_SCRIPT', BUNDLE_ID,
+                             '50', '0', 'en-US', '0', capture=True)
+        states = {}
+        for line in listing.splitlines():
+            match = BUILD_LIST_ENTRY.fullmatch(line)
+            if match:
+                version, build, state, platform = match.groups()
+                if build == number and platform in RELEASE_PLATFORMS:
+                    states[platform] = (version, state)
+        for platform, (version, state) in sorted(states.items()):
+            if state in {'INVALID', 'FAILED'}:
+                raise RequestError(f'App Store Connect rejected {platform} {version} ({number}): {state}')
+        if states.keys() == RELEASE_PLATFORMS and all(state == 'VALID' for _, state in states.values()):
+            for platform, (version, state) in sorted(states.items()):
+                print(f'testflight_processing={platform} version={version} build={number} state={state}', flush=True)
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RequestError(f'Build {number} uploaded for iOS and macOS; processing is still unverified')
+        time.sleep(min(30, remaining))
+
+
+def clean_scope(root):
+    """Where the cleanup finds build output: the SSD data root when configured, else the checkout."""
+    return {'data_root': policy.data_root(), 'build_dir': policy.build_output_dir(root)}
+
+
 def release(root, request):
     # Allowlisted caches only; refused paths are logged, never deleted (owner policy, 30 Nov 2026).
-    cleanup.run(checkout=root)
-    tmp = root / 'build' / 'testflight-tmp'
+    cleanup.run(checkout=root, **clean_scope(root))
+    tmp = policy.build_output_dir(root) / 'testflight-tmp'
     tmp.mkdir(parents=True, exist_ok=True)
     # The old shell-string release ran under a bash login shell; keep that PATH (npm, Homebrew
     # openssl) without admitting any shell string: the login shell only prints PATH.
@@ -201,12 +260,13 @@ def release(root, request):
         if index:
             # The previous platform's archive, export and DerivedData filled the disk
             # (request 866b5cee: "No space left on device" in the macOS preflight).
-            cleanup.run(checkout=root)
+            cleanup.run(checkout=root, **clean_scope(root))
         before = {child.name for child in tmp.iterdir()}
         run_script(root, env, 'RELEASE_ARCHIVE_PREFLIGHT_SCRIPT', platform)
         run_script(root, env, 'TESTFLIGHT_IOS_SCRIPT', '1' if request['internal_only'] else '0', platform,
                    request['whats_new_b64'], request['whats_new_locale'])
         clear_platform_work(tmp, before)
+    wait_for_processing(root, env, number)
 
 
 RUN_WORK_PREFIXES = ('openmates-testflight-', 'openmates-release-preflight-')
@@ -227,6 +287,37 @@ def clear_platform_work(tmp, before):
         print('release_work_cleared=' + child.name, flush=True)
 
 
+def maintenance(root, target_gib):
+    """Scheduled Mac maintenance: usage report, allowlisted cleanup toward the target, report."""
+    before = cleanup.free_bytes()
+    spec = cleanup.POLICY.get('data_volume')
+    if spec:
+        # Move Xcode's heavy data to the external volume (owner, 11 Dec 2026); idempotent.
+        try:
+            print('data_volume=' + json.dumps(volume.relocate(spec), sort_keys=True), flush=True)
+        except (volume.VolumeError, OSError, subprocess.SubprocessError) as exc:
+            print('data_volume_failed=' + json.dumps(str(exc)), flush=True)
+    usage = cleanup.usage_report(checkout=root)
+    print('mac_usage_before=' + json.dumps(usage, sort_keys=True), flush=True)
+    target = target_gib * 1024 ** 3
+    if before < target:
+        saved = cleanup.FREE_SPACE_THRESHOLD_BYTES
+        cleanup.FREE_SPACE_THRESHOLD_BYTES = target
+        try:
+            cleanup.run(checkout=root, force=True, **clean_scope(root))
+        finally:
+            cleanup.FREE_SPACE_THRESHOLD_BYTES = saved
+    after = cleanup.free_bytes()
+    status = ('ok' if after >= target else 'below_target' if after >= cleanup.MINIMUM_FREE_BYTES
+              else 'below_minimum')
+    summary = {'status': status, 'mode': 'maintenance', 'free_before': before, 'free_after': after,
+               'target': target}
+    if status != 'ok':
+        summary['usage'] = cleanup.usage_report(checkout=root)
+    print(json.dumps(summary, sort_keys=True), flush=True)
+    return BELOW_MINIMUM_EXIT if status == 'below_minimum' else 0
+
+
 def main():
     try:
         request = validate(sys.stdin.read(MAX_REQUEST + 1))
@@ -240,6 +331,13 @@ def main():
     except policy.ScopeError:
         print(json.dumps({'status': 'scope_stop'}))
         return 77
+    try:
+        policy.build_output_dir(root)
+    except policy.DataRootError as exc:
+        print(json.dumps({'status': 'failed', 'detail': str(exc)}))
+        return 1
+    if request.get('mode') == 'maintenance':
+        return maintenance(root, request['target_free_gib'])
     try:
         sync(root, request['branch'], request['commit'])
         release(root, request)

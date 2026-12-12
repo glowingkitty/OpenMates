@@ -6,7 +6,7 @@
  */
 import { postUnitEvent, serveUnitPort, UnitRefusal, type UnitHandlers } from '../host/unitPort';
 import type { UnitInstallContext } from '../host/sharedWorkerProtocol';
-import { borrowCoreClient, type CoreBorrowRefusal, type CoreClientBorrow } from '../drafts/coreClientBorrow';
+import { borrowCoreClient, type BorrowOptions, type CoreBorrowRefusal, type CoreClientBorrow } from '../drafts/coreClientBorrow';
 import { isLiveItemBinding, type LiveCoreClient, type LiveItemBinding, type LiveItemUnitProtocol } from './liveItemProtocol';
 
 import { createLiveOutboxStorage } from './liveOutboxStorage';
@@ -32,20 +32,30 @@ function run(call: () => void): true {
 }
 
 const BORROW_TIMEOUT_MS = 5000;
+/**
+ * Server frames are facts the core must apply in order (an assistant commit, a pending
+ * preview, an ack). The page fires them and forgets, so a refused borrow loses one for
+ * good: the open editor then never shows a saved assistant edit. Frames therefore wait for
+ * the shared client much longer than user calls, which the caller can retry, and run between
+ * the phases of an open send instead of after its whole streamed turn.
+ */
+export const FRAME_BORROW_TIMEOUT_MS = 30_000;
 const TICK_MS = 2000;
 
 export interface LiveItemDeps {
-	borrow(principal: string, signal: AbortSignal, timeoutMs: number): Promise<CoreClientBorrow | CoreBorrowRefusal>;
+	borrow(principal: string, signal: AbortSignal, timeoutMs: number, options?: BorrowOptions): Promise<CoreClientBorrow | CoreBorrowRefusal>;
 }
-const defaultDeps = (): LiveItemDeps => ({ borrow: (principal, signal, timeoutMs) => borrowCoreClient(principal, signal, timeoutMs) });
+const defaultDeps = (): LiveItemDeps => ({
+	borrow: (principal, signal, timeoutMs, options) => borrowCoreClient(principal, signal, timeoutMs, undefined, options),
+});
 
 export function createLiveItemHandlers(binding: LiveItemBinding, connection: string, principal: string, deps: LiveItemDeps,
 	signal: AbortSignal, sequence: <T>(call: () => Promise<T>) => Promise<T>): UnitHandlers<LiveItemUnitProtocol> {
 	/** One core call on a borrowed admitted client; always released. */
 	function withClient<T>(call: (client: LiveCoreClient, handle: string, generation: number) => Promise<T>,
-		timeoutMs = BORROW_TIMEOUT_MS): Promise<T> {
+		timeoutMs = BORROW_TIMEOUT_MS, options?: BorrowOptions): Promise<T> {
 		return sequence(async () => {
-			const borrow = await deps.borrow(principal, signal, timeoutMs);
+			const borrow = await deps.borrow(principal, signal, timeoutMs, options);
 			if (borrow === 'none') throw new UnitRefusal('not_admitted');
 			if (borrow === 'busy') throw new UnitRefusal('core_busy');
 			if (borrow === 'local') throw new UnitRefusal('local_session');
@@ -116,7 +126,8 @@ export function createLiveItemHandlers(binding: LiveItemBinding, connection: str
 		liveFrame: async (p) => {
 			const type = record(p).type;
 			if (typeof type !== 'string' || !binding.live_is_frame(type)) return false;
-			return withClient((c) => c.live_on_frame(connection, type, JSON.stringify(record(p).payload ?? {})));
+			return withClient((c) => c.live_on_frame(connection, type, JSON.stringify(record(p).payload ?? {})),
+				FRAME_BORROW_TIMEOUT_MS, { betweenSendPhases: true });
 		},
 		liveConnected: async (p) => {
 			const connected = record(p).connected === true;

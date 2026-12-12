@@ -278,3 +278,35 @@ global CLI rejected the planning Task creation with `Not logged in`; no Task was
 created or queued. Do not manufacture linked IDs or duplicate a pending operation.
 Create/link P1–P4 and P6 with the dependencies above after the existing login is restored.
 This outage does not prevent review of the concrete Plan.
+## December 12 benchmark baseline
+
+The December 12 Project edit round used one preparation job and one isolated
+browser job. GitHub started each within seven seconds of dispatch. End-to-end
+time from preparation dispatch to browser completion was **23m36s**.
+
+| Phase | Wall time |
+| --- | ---: |
+| Shared preparation job | 13m27s |
+| Fresh schema generation within preparation | 7m32s |
+| Web and CLI builds within preparation | 1m36s |
+| Private artifact upload within preparation | 56s |
+| Browser job | 9m12s |
+| Backend startup within the browser job | 1m00s |
+| Browser setup within the browser job | 51s |
+| Benchmark checks within the browser job | 3m48s |
+
+Baseline logs are GitHub runs 48955445719 and 48956744427. Another round timed
+out in schema preparation after ten minutes (48960832677). The tooling now
+reports database startup and initializer execution separately.
+
+The first E2B round with compatible prebuilt image archives completed in
+**11m01s from submission**, compared with **24m02s** from submission for the
+hosted baseline. E2B admission took 12s and runner scheduling took 17s.
+Image restoration took 1m24s, web and CLI builds took 2m11s, the stack took
+1m06s to start, browser setup took 2s, and the benchmark checks took 2m51s.
+The run used the real Project edit spec and passed on dev revision
+`9659f41e54b0` (GitHub run 48967696345).
+
+A filesystem-only snapshot pilot booted a fresh E2B sandbox, started Docker
+and verified all four loaded images in 11.8s. That probe measured image
+readiness without running the Project browser benchmark.

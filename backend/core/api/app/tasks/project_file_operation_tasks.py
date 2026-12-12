@@ -19,6 +19,12 @@ from backend.core.api.app.tasks.celery_config import app
 
 logger = logging.getLogger(__name__)
 
+# The "available" event is a one-shot pub/sub message. When it is lost (an api
+# restart, a socket handover), no executor ever claims the operation and the
+# turn shows "working" until the 20-minute pause (look proof 5 Dec, machine
+# Project). Re-offer a still-unclaimed operation a few times early on.
+PROJECT_FILE_OPERATION_REOFFER_SECONDS = (10, 30, 90)
+
 
 def schedule_project_file_operation_deadlines(
     *,
@@ -49,6 +55,14 @@ def schedule_project_file_operation_deadlines(
         countdown=PROJECT_FILE_OPERATION_PAUSE_SECONDS,
         task_id=f"project-file-pause-{operation_id}-{episode_id}",
     )
+    for countdown in PROJECT_FILE_OPERATION_REOFFER_SECONDS:
+        app.send_task(
+            "app.tasks.project_file_operations.reoffer_if_unclaimed",
+            kwargs={"user_id": user_id, "operation_id": operation_id},
+            queue="persistence",
+            countdown=countdown,
+            task_id=f"project-file-reoffer-{operation_id}-{countdown}",
+        )
 
 
 @app.task(
@@ -235,3 +249,26 @@ async def _pause_project_file_operation_if_due(
 
         await task.cache_service.delete(async_skill_continuation_key(operation_id))
     return paused
+
+
+@app.task(
+    name="app.tasks.project_file_operations.reoffer_if_unclaimed",
+    base=BaseServiceTask,
+    bind=True,
+)
+def reoffer_project_file_operation_if_unclaimed(
+    self: BaseServiceTask, *, user_id: str, operation_id: str,
+) -> bool:
+    return asyncio.run(_reoffer_project_file_operation_if_unclaimed(
+        self, user_id=user_id, operation_id=operation_id,
+    ))
+
+
+async def _reoffer_project_file_operation_if_unclaimed(
+    task: BaseServiceTask, *, user_id: str, operation_id: str,
+) -> bool:
+    """Publish the operation again when no executor has claimed it yet; never touches a claimed one."""
+    await task.initialize_core_services()
+    return await ProjectFileOperationService(task.cache_service).reoffer_if_unclaimed(
+        user_id=user_id, operation_id=operation_id,
+    )

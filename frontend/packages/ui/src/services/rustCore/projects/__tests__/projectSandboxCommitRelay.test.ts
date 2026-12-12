@@ -1,9 +1,11 @@
 // contract-test-file: tooling
+// figma-visual-proof: not-required. Tests cover the revision event relay.
 /** Sandbox commit relay: only sandbox commits reach the core, its card is recorded, refusals log a code only; the unit parser is strict. */
 import { describe, expect, it, vi } from 'vitest';
 
 import { installProjectSandboxCommitRelay, type ProjectSandboxCommitRelayDeps } from '../projectSandboxCommitRelay';
 import { parseProjectSandboxChange } from '../projectFileJobsUnit';
+import { projectFileRevisionFromMessage } from '../../../projectBrowserEvents';
 
 const EVENT = { embed_id: 'e1', current_revision: 2, operation_id: 'op-1', chat_id: 'c1', project_id: 'p1', kind: 'create', source: 'project_sandbox' };
 const CARD = {
@@ -57,6 +59,20 @@ describe('projectSandboxCommitRelay', () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(late.deps.record).not.toHaveBeenCalled();
 		expect(late.handlers.size).toBe(0);
+	});
+});
+
+describe('projectFileRevisionFromMessage', () => {
+	it('accepts only a valid hosted sandbox update', () => {
+		const parse = (payload: unknown, type = 'embed_revision_committed') =>
+			projectFileRevisionFromMessage(new CustomEvent('message', { detail: { type, payload } }));
+		const update = { ...EVENT, kind: 'update' };
+		expect(parse(null)).toBeNull();
+		expect(parse(EVENT)).toBeNull();
+		expect(parse(update, 'embed_assistant_editing')).toBeNull();
+		expect(parse({ ...update, source: 'device' })).toBeNull();
+		expect(parse({ ...update, current_revision: 1.5 })).toBeNull();
+		expect(parse(update)).toEqual({ projectId: 'p1', embedId: 'e1', revision: 2 });
 	});
 });
 

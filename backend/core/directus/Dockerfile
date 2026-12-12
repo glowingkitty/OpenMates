@@ -36,6 +36,9 @@ RUN mkdir -p /directus/extensions/personal-privacy-snapshot/dist \
     && mkdir -p /directus/extensions/anonymous-usage-transaction/dist \
     && cp /directus/extensions/anonymous-usage-transaction/src/*.js \
         /directus/extensions/anonymous-usage-transaction/dist/ \
+    && mkdir -p /directus/extensions/provider-spend-transaction/dist \
+    && cp /directus/extensions/provider-spend-transaction/src/*.js \
+        /directus/extensions/provider-spend-transaction/dist/ \
     && mkdir -p /directus/extensions/embed-version-transaction/dist \
     && cp /directus/extensions/embed-version-transaction/src/*.js \
         /directus/extensions/embed-version-transaction/dist/ \

@@ -28,6 +28,25 @@ RESERVE = 2 * 1024**3  # runner artifact/cleanup reserve, not the dev-host capac
 MAX_LOG = 32 * 1024**2
 LIBRARY_UNIT_MANIFESTS = {"sdk-library-units": "packages/openmates-rust/Cargo.toml",
                           "binding-library-units": "packages/openmates-session-bindings/Cargo.toml"}
+# The live TLS check reaches deployed endpoints and the timing probe has its
+# own benchmark lane. Every other library test must run as part of this gate.
+ISOLATED_UNIT_EXCEPTIONS = {
+    "sdk-library-units": frozenset({
+        "tls::tests::live_handshake_with_openmates_negotiates_the_hybrid_group",
+        "client::direct::pq::tests::timing_probe_seal_open_and_v1",
+    }),
+}
+
+
+def valid_ignored_unit_tests(stage: str, count: object, names: object) -> bool:
+    allowed = ISOLATED_UNIT_EXCEPTIONS.get(stage, frozenset())
+    return (
+        type(count) is int and isinstance(names, list) and count == len(names)
+        and all(isinstance(name, str) and name in allowed for name in names)
+        and len(set(names)) == count
+    )
+
+
 BUILD_STAGES = frozenset({*LIBRARY_UNIT_MANIFESTS, "napi-build", "python-native-build",
                           "python-binding-build", "wasm-build"})
 # The exact ordered stages of one passing lane run; receipts must match it.
@@ -496,9 +515,15 @@ class Commands:
                         log.flush()
                         text = regular(self.private / (stage + ".log"), MAX_LOG).decode("utf-8", errors="replace")
                         counts = re.findall(r"(?m)^test result: ok\. ([0-9]+) passed; ([0-9]+) failed; ([0-9]+) ignored; ([0-9]+) measured; ([0-9]+) filtered out(?:; finished in [0-9.]+s)?$", text)
-                        require(len(counts) == 1 and int(counts[0][0]) > 0
-                                and all(int(value) == 0 for value in counts[0][1:]), "unit_test_evidence")
-                        record["unitTests"] = dict(zip(("passed", "failed", "ignored", "measured", "filteredOut"), map(int, counts[0])))
+                        require(len(counts) == 1, "unit_test_summary_missing_or_ambiguous")
+                        passed, failed, ignored, measured, filtered = map(int, counts[0])
+                        ignored_tests = re.findall(r"(?m)^test (\S+) \.\.\. ignored(?:, [^\n]*)?$", text)
+                        require(passed > 0 and failed == measured == filtered == 0, "unit_test_evidence")
+                        require(valid_ignored_unit_tests(stage, ignored, ignored_tests), "unexpected_ignored_unit_tests")
+                        record["unitTests"] = dict(passed=passed, failed=failed, ignored=ignored,
+                                                   measured=measured, filteredOut=filtered)
+                        if ignored_tests:
+                            record["ignoredUnitTests"] = sorted(ignored_tests)
                     record["status"] = "passed"
         except Refused as error:
             if str(error).startswith("command_"):
@@ -812,7 +837,7 @@ def rust_unit_progress_diagnostics(data, stage):
         if total is None:
             continue
         complete = re.fullmatch(
-            r"test (" + identifier + r") \.\.\. (ok|FAILED|ignored)", row
+            r"test (" + identifier + r") \.\.\. (ok|FAILED|ignored(?:, [^\n]*)?)", row
         )
         slow = re.fullmatch(
             r"test (" + identifier + r") has been running for over [0-9]{1,7} seconds",

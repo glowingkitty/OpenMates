@@ -22,6 +22,7 @@ final class NotificationService: UNNotificationServiceExtension {
         self.contentHandler = contentHandler
 
         guard let bestAttemptContent = request.content.mutableCopy() as? UNMutableNotificationContent else {
+            Self.logger.warning("Notification preview content could not be copied")
             contentHandler(request.content)
             return
         }
@@ -45,14 +46,22 @@ final class NotificationService: UNNotificationServiceExtension {
             if mayDisplayPreview, let preview = envelope.display {
                 if let title = preview.title { bestAttemptContent.title = title }
                 bestAttemptContent.body = preview.body
+                Self.logger.notice("Notification preview applied")
+            } else if !mayDisplayPreview {
+                Self.logger.warning("Notification preview reply binding rejected")
+            } else {
+                Self.logger.notice("Notification preview has no display content")
             }
         } else if request.content.userInfo["encrypted_notification"] != nil {
             Self.logger.warning("Encrypted notification preview could not be decrypted; using safe fallback")
+        } else {
+            Self.logger.notice("Notification preview envelope absent")
         }
         contentHandler(bestAttemptContent)
     }
 
     override func serviceExtensionTimeWillExpire() {
+        Self.logger.warning("Notification preview service extension expired")
         if let contentHandler, let bestAttemptContent {
             contentHandler(bestAttemptContent)
         }

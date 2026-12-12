@@ -3,7 +3,7 @@
 schema_version: 1
 area: cli
 source: config/cli-command-catalog.json
-typescript_cli_version: 0.28.0
+typescript_cli_version: 0.36.0
 spec_assertions: [cli.runtime.native-rust, cli.distribution.cargo-prereleases, cli.validation.linux-mac-windows-waiver,
   cli.migration.complete-compatible, cli.migration.transition-acceptance, cli.slugs.encrypted-stable, cli.slugs.local-resolution-id-transport,
   cli.output.actionable-readable, cli.surface.semantic-parity, cli.work-structure.complete, cli.plan-approval.web-only,
@@ -12,16 +12,16 @@ spec_assertions: [cli.runtime.native-rust, cli.distribution.cargo-prereleases, c
 spec_gaps: ['Differential parity with the npm CLI per command is tracked in config/cli-command-catalog.json, not
     in an assertion.']
 summary:
-  total: 770
-  done: 487
-  partial: 278
+  total: 790
+  done: 486
+  partial: 299
   missing: 5
-  percent: 63.2
+  percent: 61.5
 status_counts:
   implemented: 0
-  partial: 765
+  partial: 785
   unsupported: 5
-with_native_handler: 761
+with_native_handler: 781
 with_e2e_evidence: 9
 platforms_verified:
   linux: 9
@@ -45,17 +45,17 @@ groups:
   linux_verified: 0
   macos_verified: 0
 - group: apps
-  commands: 71
+  commands: 83
   implemented: 0
-  partial: 71
+  partial: 83
   unsupported: 0
   differential_verified: 36
   linux_verified: 0
   macos_verified: 0
 - group: server
-  commands: 63
+  commands: 70
   implemented: 0
-  partial: 63
+  partial: 70
   unsupported: 0
   differential_verified: 22
   linux_verified: 0
@@ -101,11 +101,11 @@ groups:
   linux_verified: 0
   macos_verified: 0
 - group: chats
-  commands: 28
+  commands: 29
   implemented: 0
-  partial: 28
+  partial: 29
   unsupported: 0
-  differential_verified: 4
+  differential_verified: 3
   linux_verified: 0
   macos_verified: 0
 - group: embeds

@@ -164,6 +164,14 @@ async function requestSendSnapshot(turnId: string, knownGeneration?: string): Pr
 
 async function requestSnapshot(purpose: 'prepare' | 'send', turnId: string | null, knownGeneration?: string): Promise<Record<string, unknown>> {
   const requestId = crypto.randomUUID();
+  const baseFrame = {
+    request_id: requestId, purpose, turn_id: turnId,
+    ...(knownGeneration ? { known_generation: knownGeneration } : {}),
+  };
+  const frame = import.meta.env.VITE_OPENMATES_RUST_CORE === '1' && capabilities.has('personal_privacy_only_snapshot_v1')
+    ? await import('./rustCore/chatState/chatListUnitClient').then(({ chatStateCall }) =>
+        chatStateCall('projectDecide', { op: 'projectPrivacyOnlySnapshot', input: baseFrame }))
+    : baseFrame;
   return new Promise((resolve, reject) => {
     const finish = (error?: Error, payload?: Record<string, unknown>) => {
       clearTimeout(timer);
@@ -185,10 +193,8 @@ async function requestSnapshot(purpose: 'prepare' | 'send', turnId: string | nul
     const timer = setTimeout(() => finish(new Error('Personal privacy freshness check timed out')), 10_000);
     webSocketService.on('personal_send_context_snapshot_result', handler);
     webSocketService.addEventListener('close', closed);
-    void webSocketService.sendMessage('personal_send_context_snapshot', {
-      request_id: requestId, purpose, turn_id: turnId,
-      ...(knownGeneration ? { known_generation: knownGeneration } : {}),
-    }).catch(() => finish(new Error('Personal privacy freshness request could not be sent')));
+    void webSocketService.sendMessage('personal_send_context_snapshot', frame as Record<string, unknown>)
+      .catch(() => finish(new Error('Personal privacy freshness request could not be sent')));
   });
 }
 
@@ -239,6 +245,30 @@ export function warmPersonalPrivacyForSend(): void {
       retainBundle({ scope: owner!, generation: result.privacy_generation, touchedAt: Date.now(), privacy });
     }
   })().catch(() => { if (sequence === requestSequence) invalidatePreparedPrivacy(); }).finally(() => { preparing = null; });
+}
+
+/** Begin the existing one-use authority check without sending any message text. */
+export async function beginPersonalPrivacyForFocusedSend(): Promise<PrivacySendReceipt | null> {
+  if (!capabilities.has('personal_send_context_snapshot_v2') || !scope()) return null;
+  return freshPersonalPrivacyForSend(crypto.randomUUID());
+}
+
+export function canReuseEarlyPersonalPrivacyReceipt(receipt: PrivacySendReceipt): boolean {
+  return receipt.receiptId !== null && Date.now() - receipt.checkedAt < 25_000
+    && receipt.authEpoch === authRejectionEpoch && scope() === receipt.scope
+    && receipt.mutation === mutationEpoch && !personalDataStore.hasPendingPrivacyMutations()
+    && receipt.connection !== null && receipt.connection === webSocketService.getConnectionForSend();
+}
+
+/** Facts for the Rust prewarm decision (send_privacy_prewarm.rs); no policy lives here. */
+export function privacyReceiptFacts(receipt: PrivacySendReceipt) {
+  return {
+    ageMs: Math.max(0, Date.now() - receipt.checkedAt), hasReceiptId: receipt.receiptId !== null,
+    alreadyConsumed: false, authCurrent: receipt.authEpoch === authRejectionEpoch,
+    scopeCurrent: scope() === receipt.scope, mutationCurrent: receipt.mutation === mutationEpoch,
+    noPendingMutations: !personalDataStore.hasPendingPrivacyMutations(),
+    connectionCurrent: receipt.connection !== null && receipt.connection === webSocketService.getConnectionForSend(),
+  };
 }
 
 /** Every Send checks fresh server authority before any filtered text leaves. */

@@ -139,6 +139,45 @@ describe('enhanced personal-data preference hydration', () => {
     expect(get(personalDataStore.settings).enhancedEnabled).toBe(true);
   });
 
+  // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
+  it('stays ready after entering a Team workspace once the account sync has landed', async () => {
+    mocks.read.mockResolvedValue([]);
+    mocks.owner = 'https://api.example.org/v1|user-1||0|0';
+    const { personalDataStore } = await import('../personalDataStore');
+    window.dispatchEvent(new CustomEvent('appSettingsMemoriesSyncReady'));
+    await personalDataStore.loadFromStorage();
+    expect(get(personalDataStore.enhancementReady)).toBe(true);
+    // Opening a Team chat changes the workspace identity (Team id and epoch), not the account.
+    mocks.owner = 'https://api.example.org/v1|user-1|team-1|3|0';
+    await personalDataStore.waitForEnhancementReady();
+    expect(get(personalDataStore.enhancementReady)).toBe(true);
+  });
+
+  // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out
+  it('stays ready in a Team workspace after a reload, where Team syncs resend no account settings', async () => {
+    mocks.read.mockResolvedValue([]);
+    const stored = new Map<string, string>();
+    mocks.storageGet.mockImplementation((key: string) => stored.get(key) ?? null);
+    mocks.storageSet.mockImplementation((key: string, value: string) => { stored.set(key, value); });
+    mocks.owner = 'https://api.example.org/v1|user-2||0|0';
+    let store = (await import('../personalDataStore')).personalDataStore;
+    window.dispatchEvent(new CustomEvent('appSettingsMemoriesSyncReady'));
+    await store.loadFromStorage();
+    expect(get(store.enhancementReady)).toBe(true);
+    // A reload drops module state; the Team phased sync after it sends no app settings.
+    vi.resetModules();
+    mocks.owner = 'https://api.example.org/v1|user-2|team-1|1|0';
+    store = (await import('../personalDataStore')).personalDataStore;
+    await store.waitForEnhancementReady();
+    expect(get(store.enhancementReady)).toBe(true);
+    // Another account on this browser still waits for its own sync.
+    vi.resetModules();
+    mocks.owner = 'https://api.example.org/v1|user-3|team-1|1|0';
+    store = (await import('../personalDataStore')).personalDataStore;
+    await store.ensureEnhancementReady();
+    expect(get(store.enhancementReady)).toBe(false);
+  });
+
   // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,pii.web.local-bounded-inference
   it('fences the old owner during decryption and never publishes its readiness into another account', async () => {
     let finish!: () => void;

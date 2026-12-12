@@ -1,6 +1,6 @@
 {
   "name": "@repo/ui",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "type": "module",
   "module": "index.ts",
   "main": "index.ts",
@@ -172,7 +172,6 @@
     "@opentelemetry/instrumentation-fetch": "^0.219.0",
     "@opentelemetry/resources": "^2.8.0",
     "@opentelemetry/sdk-trace-web": "^2.8.0",
-    "@repo/pairing-crypto": "workspace:*",
     "@repo/public-site": "workspace:*",
     "@repo/upload-privacy": "workspace:*",
     "@ricky0123/vad-web": "0.0.31",

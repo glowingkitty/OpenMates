@@ -52,6 +52,8 @@ pub struct UploadFileResponse {
     pub ai_detection: Value,
     /// npm `deduplicated` (undefined becomes null).
     pub deduplicated: Value,
+    /// PDF page count (null when absent).
+    pub page_count: Value,
 }
 
 #[derive(serde::Deserialize)]
@@ -70,6 +72,8 @@ struct RawUpload {
     ai_detection: Value,
     #[serde(default)]
     deduplicated: Value,
+    #[serde(default)]
+    page_count: Value,
 }
 
 /// Parse a successful upload body; required fields missing fail closed.
@@ -90,6 +94,7 @@ pub fn parse_upload_response(bytes: &[u8]) -> Result<UploadFileResponse> {
         vault_wrapped_aes_key: Zeroizing::new(raw.vault_wrapped_aes_key),
         ai_detection: raw.ai_detection,
         deduplicated: raw.deduplicated,
+        page_count: raw.page_count,
     })
 }
 
@@ -161,6 +166,7 @@ pub struct AudioTranscription {
     pub use_corrected: Value,
     pub correction_model: Value,
     pub model: Value,
+    pub duration_seconds: Value,
     pub waveform: Value,
 }
 
@@ -206,6 +212,7 @@ pub fn parse_transcription(
         use_corrected: field("use_corrected"),
         correction_model: field("correction_model"),
         model: field("model"),
+        duration_seconds: field("duration_seconds"),
         waveform: field("waveform"),
     })
 }
@@ -341,6 +348,18 @@ impl Client {
         chat_id: Option<&str>,
         request_id: &str,
     ) -> std::result::Result<AudioTranscription, UploadError> {
+        self.transcribe_uploaded_audio_with_mode(upload, filename, chat_id, request_id, false)
+            .await
+    }
+
+    pub(super) async fn transcribe_uploaded_audio_with_mode(
+        &mut self,
+        upload: &UploadFileResponse,
+        filename: &str,
+        chat_id: Option<&str>,
+        request_id: &str,
+        verbatim: bool,
+    ) -> std::result::Result<AudioTranscription, UploadError> {
         let s3_key = audio_s3_key(&upload.files).ok_or_else(|| {
             UploadError::Rejected("Upload succeeded but no audio file key was returned.".into())
         })?;
@@ -350,12 +369,15 @@ impl Client {
             "embed_id": upload.embed_id,
             "s3_key": s3_key,
             "s3_base_url": upload.s3_base_url,
-            "aes_key": upload.aes_key.as_str(),
             "aes_nonce": upload.aes_nonce.as_str(),
             "vault_wrapped_aes_key": upload.vault_wrapped_aes_key.as_str(),
             "filename": filename,
             "mime_type": upload.content_type,
         });
+        if verbatim {
+            item["verbatim"] = json!(true);
+            item["timestamps"] = json!("none");
+        }
         if let Some(chat) = chat_id {
             item["chat_id"] = json!(chat);
         }

@@ -1,6 +1,6 @@
 """Chat workflow authoring receives trusted dispatch context."""
 
-from backend.apps.workflows.skills.chat_authoring_context import (
+from backend.shared.python_utils.workflow_chat_authoring_context import (
     is_natural_language_authoring_call,
     with_trusted_timezone,
 )

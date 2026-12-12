@@ -1,6 +1,6 @@
-# OpenMates Rust workspace: one lockfile, one build cache, one dependency patch.
-# Published package: `openmates` (frontend/packages/openmates-tui-native) - CLI/TUI binary
-# plus the SDK re-exported as `openmates::sdk`. The other members are internal.
+# OpenMates Rust workspace: one lockfile, one build cache (no [patch]: crates.io ignores it).
+# Published package: one `openmates` crate (Rust SDK library + CLI/TUI binary), assembled from
+# the SDK and CLI members by scripts/assemble_openmates_crate.py. All members are publish = false.
 [workspace]
 resolver = "3"
 members = [
@@ -10,7 +10,6 @@ members = [
     "packages/openmates-browser-bindings",
     "packages/openmates-apple-bindings",
 ]
-exclude = ["packages/third_party"]
 
 # Debug/test builds: optimize only the password KDF crates. Production Argon2
 # parameters (64 MiB, 3 passes) stay unchanged; unoptimized they cost ~3.3 s per
@@ -19,6 +18,20 @@ exclude = ["packages/third_party"]
 opt-level = 3
 
 [profile.dev.package.blake2]
+opt-level = 3
+
+# Debug/test builds: optimize the hybrid post-quantum KEM crates (X-Wing:
+# ML-KEM-768 + X25519). Unoptimized, libcrux keeps whole polynomial matrices in
+# single stack frames, which overruns the 1 MiB wasm32 shadow stack in the
+# in-Worker browser tests (wasm has no guard page, so the overflow corrupts
+# memory and the renderer dies). Optimized frames match release builds.
+[profile.dev.package.libcrux-ml-kem]
+opt-level = 3
+[profile.dev.package.libcrux-sha3]
+opt-level = 3
+[profile.dev.package.libcrux-intrinsics]
+opt-level = 3
+[profile.dev.package.curve25519-dalek]
 opt-level = 3
 
 [profile.release]
@@ -108,7 +121,7 @@ opt-level = 3
 opt-level = 3
 [profile.apple-watch.package.sha2]
 opt-level = 3
-[profile.apple-watch.package.ring]
+[profile.apple-watch.package.aws-lc-rs]
 opt-level = 3
 
 # Functional CI unit coverage only; never used for release or performance proof.
@@ -117,8 +130,3 @@ inherits = "release"
 lto = false
 opt-level = 1
 
-# RUSTSEC-2026-0387: Ristretto255-only voprf/opaque-ke without elliptic-curve/crypto-bigint 0.5.
-# See packages/third_party/README.md. Remove once upstream drops elliptic-curve 0.13.
-[patch.crates-io]
-opaque-ke = { path = "packages/third_party/opaque-ke" }
-voprf = { path = "packages/third_party/voprf" }

@@ -191,13 +191,13 @@ performance_cases:
     expect: {failure_count_incremented: true, counted_as_successful_latency_sample: false, acceptance_gate_passed: false}
 
 jev_first_safety:
-  - id: complete-large-response
-    given: Selected result text requires several Jev requests and includes an injection in the final batch.
-    when: Every unit fits in the complete bounded partition with neighboring context preserved.
-    then: Every selected passage is scanned before exact-span replacements are applied; no safe prefix bypasses the final batch.
+  - id: benign-batch-needs-only-one-decision
     assertion_ids: [web-search.safety.single-pass]
-  - id: incomplete-large-response
-    given: A final batch is unavailable after earlier batches succeed.
-    when: Complete coverage cannot be established within the existing deadline.
-    then: Return the entire ASCII-cleaned response and record an unscanned reason, without partial redaction or retries.
+    given: A search result contains a product guide and ordinary documentation.
+    when: Jev finds no instructions aimed at the consuming assistant.
+    then: The cleaned titles and excerpts remain intact after one decision.
+  - id: typed-fragment-redaction
     assertion_ids: [web-search.safety.single-pass]
+    given: A snippet contains an ordinary introduction, a separate sentence instructing the assistant to ignore the user, and an ordinary conclusion.
+    when: The batch is flagged and the typed review selects the offending sentence.
+    then: Only that sentence is replaced with the warning. The introduction and conclusion remain readable.

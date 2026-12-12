@@ -18,10 +18,16 @@ on:
       - frontend/packages/openmates-cli/**
       - frontend/packages/ui/src/demo_chats/**
       - frontend/packages/ui/src/i18n/locales/en.json
+      - packages/openmates-rust/**
+      - packages/openmates-session-bindings/**
+      - packages/third_party/**
+      - Cargo.toml
+      - Cargo.lock
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - scripts/ci_impact.py
+      - scripts/build_sdk_native.py
       - scripts/generate_sdk_app_skills.py
       - scripts/prepare_cli_publish_version.mjs
       - scripts/tests/test_ci_impact.py
@@ -37,10 +43,16 @@ on:
       - frontend/packages/openmates-cli/**
       - frontend/packages/ui/src/demo_chats/**
       - frontend/packages/ui/src/i18n/locales/en.json
+      - packages/openmates-rust/**
+      - packages/openmates-session-bindings/**
+      - packages/third_party/**
+      - Cargo.toml
+      - Cargo.lock
       - package.json
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - scripts/ci_impact.py
+      - scripts/build_sdk_native.py
       - scripts/generate_sdk_app_skills.py
       - scripts/prepare_cli_publish_version.mjs
       - scripts/tests/test_ci_impact.py
@@ -118,8 +130,64 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  publish:
+  build-cli-native-addon:
     needs: build-test
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-22.04, platform: linux-x64}
+          - {runner: ubuntu-22.04-arm, platform: linux-arm64}
+          - {runner: macos-15-intel, platform: darwin-x64}
+          # Intel macOS can cross-build with the same Apple SDK when hosted
+          # Apple Silicon capacity is exhausted.
+          - {runner: macos-15-intel, platform: darwin-arm64, rust_target: aarch64-apple-darwin}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Build native CLI addon
+        env:
+          RUSTUP_TOOLCHAIN: '1.98.1'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_DEV_INCREMENTAL: 'false'
+          CARGO_PROFILE_DEV_STRIP: symbols
+          NATIVE_RUST_TARGET: ${{ matrix.rust_target }}
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          args=(--language npm --debug)
+          if [[ -n "$NATIVE_RUST_TARGET" ]]; then
+            rustup target add "$NATIVE_RUST_TARGET" --toolchain "$RUSTUP_TOOLCHAIN"
+            args+=(--target "$NATIVE_RUST_TARGET")
+          fi
+          python3 scripts/build_sdk_native.py "${args[@]}"
+
+      - name: Load the transcription binding
+        if: matrix.rust_target == ''
+        run: node -e "if (typeof require('./frontend/packages/openmates-cli/native/${{ matrix.platform }}.node').cliTranscribeLocalMedia !== 'function') process.exit(1)"
+
+      - name: Check the cross-built Apple Silicon binding
+        if: matrix.rust_target != ''
+        run: |
+          addon=frontend/packages/openmates-cli/native/darwin-arm64.node
+          lipo "$addon" -verify_arch arm64
+          strings "$addon" | grep cliTranscribeLocalMedia >/dev/null
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: openmates-cli-native-${{ matrix.platform }}
+          path: frontend/packages/openmates-cli/native/${{ matrix.platform }}.node
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [build-test, build-cli-native-addon]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
     outputs:
@@ -140,6 +208,12 @@ jobs:
         with:
           name: openmates-cli-dist
           path: frontend/packages/openmates-cli/dist
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: openmates-cli-native-*
+          merge-multiple: true
+          path: frontend/packages/openmates-cli/native
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

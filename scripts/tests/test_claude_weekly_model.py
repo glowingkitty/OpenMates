@@ -7,13 +7,15 @@ import pytest
 import scripts.claude_weekly_model as weekly
 
 NOW = datetime(2026, 11, 22, 18, 0, tzinfo=timezone.utc)
-RESETS = NOW + timedelta(days=2)
+RESETS = NOW + timedelta(days=5)  # outside the last 3 days: the full 10% reserve
 
 
 @pytest.fixture(autouse=True)
 def state(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path))
+    monkeypatch.setattr(weekly, "current", lambda **_: weekly.load())
     monkeypatch.setattr(weekly, "codex_used_up", lambda now=None: "")  # never the host's own Codex reading
+    monkeypatch.setattr(weekly, "_codex_usage", lambda: {"known": False})
     return tmp_path
 
 

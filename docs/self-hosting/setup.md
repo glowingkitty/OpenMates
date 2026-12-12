@@ -54,16 +54,15 @@ The setup has two parts:
 
 Do this at home, at least a day before. It takes about 45-75 minutes, mostly waiting for the download and the one-time database setup.
 
-- [ ] A Linux machine (Ubuntu or Debian recommended) or a Linux VM with **16 GB RAM** (at least 8 GB free for OpenMates) and **30 GB free disk**. See [Requirements](#requirements).
+- [ ] A Linux machine (Ubuntu or Debian recommended) or a Linux VM with **8 GB RAM** (OpenMates itself uses about 2.5 GB in Lite mode) and **30 GB free disk**. See [Requirements](#requirements).
 - [ ] Docker installed and running: `docker info` prints server details.
-- [ ] Node.js 20 or newer: `node --version`.
 - [ ] An **OpenRouter account with a key and at least 5 USD credit**. This is the only key you need. See [One OpenRouter key](#one-openrouter-key).
-- [ ] The CLI installed: `npm install -g openmates`.
+- [ ] The CLI installed: `curl -fsSL https://openmates.org/install.sh | sh` (or `cargo install openmates` if you have Rust). Check with `openmates --version`.
 - [ ] The instance installed, with your key and all images: `openmates server install --profile minimal --path ~/openmates`.
 - [ ] The final installation check is all green: `openmates server check --path ~/openmates`.
 - [ ] One first start, then stop: `openmates server start --path ~/openmates`, wait until it prints `Server started.` (15-20 minutes the first time, for the database setup), then `openmates server stop --path ~/openmates`. Later starts take a few minutes.
 
-Bring the invite code the installer printed (it is also in `~/openmates/.env` as `SELF_HOST_FIRST_INVITE_CODE`).
+Bring: the prepared laptop and its charger, and the invite code the installer printed (it is also in `~/openmates/.env` as `SELF_HOST_FIRST_INVITE_CODE`).
 
 At the workshop you only run `openmates server start --path ~/openmates`. If you could not finish the download at home, ask for the USB stick and see [No download at home](#no-download-at-home).
 
@@ -78,8 +77,8 @@ For daily use beyond the workshop, separate keys per provider (Google AI Studio,
   curl -fsSL https://get.docker.com | sh
   ```
 
-- Node.js 20 or newer with npm, available in the root shell.
-- 16 GB RAM, with at least 8 GB free for OpenMates. The `minimal` profile used below starts about 22 containers that together use more than 6 GB once they are all running; with less memory, Linux stops containers and `openmates server start` reports `container api is unhealthy`. The default `production` profile adds monitoring containers and needs more. In a VM, give it at least 10 GB.
+- The `openmates` CLI: a single binary for Linux and macOS (x86_64 and arm64), no Node.js needed. The npm package (`npm install -g openmates`, Node.js 20 or newer) still works.
+- 8 GB RAM or more. Below 16 GB the CLI starts OpenMates in **Lite** mode: two combined background workers instead of one per app, about 2.5 GB in total at rest. With 16 GB or more it uses **Standard** mode (more workers, faster with several users). `openmates server start` prints the chosen mode; force one with `--worker-mode lite` or `--worker-mode standard`. The default `production` profile adds monitoring containers and needs more memory; the workshop uses `minimal`. In a VM, give it at least 8 GB.
 - 30 GB free disk. The `minimal` images take about 7 GB; the rest is room for the database, logs and updates.
 - Internet access during install. Starting and using OpenMates later only needs access to your AI provider.
 
@@ -103,6 +102,31 @@ The key is stored in `~/openmates/.env` as `SECRET__OPENROUTER__API_KEY`, readab
 
 Not covered by the OpenRouter key: web search (needs a Brave Search key) and image generation. Chat, writing, code and the other text features work.
 
+## Or: one OpenMates API key (experimental)
+
+Instead of a provider account, the server can use an API key from your openmates.org account. Every AI step, decision check and supported app skill (for now web search) that has no provider key of its own then runs through the OpenMates cloud and is charged to that account's credits at the normal openmates.org price, about 30-40 credits (3-4 US cents) per message.
+
+What stays on your server and what does not:
+
+- Chats, files, memories, accounts and encryption keys stay on your server.
+- Each AI, decision or skill request (the message, the chat history sent with it, tool results) is processed by the OpenMates cloud and its AI providers, the same way as for openmates.org users, and is not stored. Only usage (model, tokens, credits) is kept for billing.
+- This is the same trust boundary as an OpenRouter key: whoever runs the model sees the prompt. It is not "fully private". For a fully independent setup use your own provider keys or local models.
+
+Setup:
+
+1. Sign up at openmates.org and buy credits or redeem a gift code.
+2. Settings > Developers > API keys: create a key with the scopes `ai:inference`, `ai:decide` and the app skills you want (for example `web:search`), and set a monthly budget, for example 3,000 credits.
+3. Save it on the server and approve the server when asked:
+
+   ```bash
+   openmates server ai key openmates --path ~/openmates
+   ```
+
+   The CLI asks you to approve this server in openmates.org > Settings > Developers > Devices and waits until you did. If the server is already running, run `openmates server start --path ~/openmates` afterwards: it recreates the containers so they pick up the key (`server restart` keeps their old settings).
+4. Check the balance at any time: `openmates server ai status --path ~/openmates`.
+
+Precedence: a provider key you added yourself is always used first for the models it serves, then the OpenMates key, then an OpenRouter key. All users of your server spend the credits of the account that owns the key; the key's budget caps the spend. Revoking the key on openmates.org stops it at once.
+
 ## Install
 
 Run everything in a root shell, for example after `sudo -i`.
@@ -110,8 +134,10 @@ Run everything in a root shell, for example after `sudo -i`.
 Install the CLI:
 
 ```bash
-npm install -g openmates
+curl -fsSL https://openmates.org/install.sh | sh
 ```
+
+It puts one binary into `~/.local/bin`, checks its checksum, and adds that folder to your `PATH` if needed (open a new shell afterwards). With Rust installed, `cargo install openmates` does the same.
 
 Install the instance:
 
@@ -198,13 +224,31 @@ On a machine where `openmates server check` is green:
 openmates server images export --path ~/openmates --output openmates-images.tar
 ```
 
-On the unprepared machine, after `npm install -g openmates` and `openmates server install --profile minimal --path ~/openmates --no-pull`:
+On the unprepared machine, after installing the CLI and `openmates server install --profile minimal --path ~/openmates --no-pull`:
 
 ```bash
 openmates server images import openmates-images.tar --path ~/openmates
 ```
 
 The import ends with the installation check.
+
+### For organizers: many attendees in one room
+
+The `minimal` images are about 7 GB. Thirty attendees downloading them over a shared event network at the same time would need about 200 GB and can take hours, so plan for the attendees who could not prepare at home:
+
+1. On a prepared machine, export the images once (`openmates server images export` above) and also save the CLI: the `openmates-<version>-<target>.tar.gz` files for Linux x86_64 and arm64 from the [releases page](https://github.com/glowingkitty/OpenMates/releases) (each holds one `openmates` binary).
+2. Copy both files to several USB sticks (one stick per 5-8 attendees; a USB 3 stick copies 7 GB in a few minutes), or serve them from a laptop on the room's wired network: `python3 -m http.server 8080` in the folder that holds them.
+3. Attendees install the CLI from the file and import the images, with no download from the internet:
+
+   ```bash
+   tar -xzf openmates-<version>-<target>.tar.gz && install -m 755 openmates-<version>-<target>/openmates /usr/local/bin/openmates
+   openmates server install --profile minimal --path ~/openmates --no-pull
+   openmates server images import openmates-images.tar --path ~/openmates
+   ```
+
+   From the laptop instead of a stick: `curl -O http://<laptop-address>:8080/openmates-images.tar` first.
+
+An interrupted download resumes where it stopped: run `openmates server images pull --path ~/openmates` again; layers already downloaded are kept.
 
 ## Other AI providers
 
@@ -216,6 +260,17 @@ openmates server restart --path ~/openmates
 ```
 
 `openmates server env list providers` lists all supported keys.
+
+### Hetzner Inference (optional, EU-hosted)
+
+GLM 5.3 and GLM 5.3 Flash can run on [Hetzner Inference](https://docs.hetzner.com/ai/inference-api/overview), hosted in the EU. Create an inference token in the Hetzner Console, set its monthly spend cap, then:
+
+```bash
+openmates server env set SECRET__HETZNER__API_KEY --path ~/openmates
+openmates server restart --path ~/openmates
+```
+
+Select `GLM 5.3 (Hetzner EU)` or `GLM 5.3 Flash (Hetzner EU)` in the model settings or with `@` in the message field. These models are never picked automatically and have no fallback to another host. Internal steps such as preprocessing and safety checks still use your other providers.
 
 ## Local models (experimental)
 
@@ -342,7 +397,7 @@ Source mode (contributors): `openmates server install --from-source --path ~/ope
 
 ## Troubleshooting
 
-**Install fails with `Could not resolve the stable OpenMates release from GitHub`.** GitHub limits anonymous requests per network address, which a shared network (an event, an office) reaches quickly. The CLI then falls back to the public release feed. If that also fails, set a GitHub token (`export GITHUB_TOKEN=<token>`, no scopes needed) or pass the release directly: `openmates server install --image-tag v0.31.0 --profile minimal --path ~/openmates`.
+**Install fails with `Could not resolve the stable OpenMates release from GitHub`.** GitHub limits anonymous requests per network address, which a shared network (an event, an office) reaches quickly. The CLI then falls back to the public release feed. If that also fails, set a GitHub token (`export GITHUB_TOKEN=<token>`, no scopes needed) or pass the release directly, using the newest tag from <https://github.com/glowingkitty/OpenMates/releases>: `openmates server install --image-tag <release-tag> --profile minimal --path ~/openmates`.
 
 **The first start fails with `dependency failed to start: container cms is unhealthy`.** The database setup did not finish in time. Run `openmates server start --path ~/openmates` again; it continues the setup. `docker logs cms-setup` shows its progress.
 

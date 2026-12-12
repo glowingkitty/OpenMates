@@ -1,0 +1,1 @@
+import{yt as e}from"./Bd5wEeE2.js";import"./BrQyzTJx.js";function t(){let{subscribe:t,update:n}=e({});return{subscribe:t,setActiveFocus(e,t){n(n=>({...n,[e]:t}))},clearActiveFocus(e){n(t=>{if(!(e in t))return t;let n={...t};return delete n[e],n})}}}var n=t();export{n as t};

@@ -63,6 +63,22 @@ _TOKEN_ALPHABET = "ABCDEFGHJKLMNPQRTUVWXY3468"
 _TOKEN_RE = re.compile(r"^[ABCDEFGHJKLMNPQRTUVWXY3468]{6}$")
 _HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 _B64_RE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+# X-Wing (draft-connolly-cfrg-xwing-kem) sizes: public key 1216 B, ciphertext 1120 B.
+_PQ_PUBLIC_KEY_BYTES = 1216
+_PQ_CIPHERTEXT_BYTES = 1120
+
+
+def _canonical_b64url(value: str, length: int) -> bytes:
+    """Decode unpadded base64url of exactly ``length`` bytes, canonical form only."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", value):
+        raise ValueError("Expected base64url")
+    try:
+        raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    except ValueError as exc:
+        raise ValueError("Expected base64url") from exc
+    if len(raw) != length or base64.urlsafe_b64encode(raw).rstrip(b"=").decode() != value:
+        raise ValueError("Unexpected length")
+    return raw
 
 # Redis Lua is the authority for all state changes. Inputs are JSON data with
 # server-verified role identity. Only approved fields are written by Python.
@@ -87,7 +103,9 @@ elseif op == 'request' then
 elseif op == 'response' then
   if not authorizer() then return deny('forbidden') end
   if s.status ~= 'request' then return deny('conflict') end
-  s.authorizer_response=p.message; s.status='response'
+  local version = p.protocol_version or 2
+  if version == 3 and not s.receiver_pq_public_key then return deny('invalid_version') end
+  s.authorizer_response=p.message; s.negotiated_version=version; s.status='response'
 elseif op == 'finish' then
   if not receiver() then return deny('forbidden') end
   if s.status ~= 'response' then return deny('conflict') end
@@ -95,7 +113,9 @@ elseif op == 'finish' then
 elseif op == 'authorize' then
   if not authorizer() then return deny('forbidden') end
   if s.status ~= 'finish' then return deny('conflict') end
-  s.encrypted_bundle=p.encrypted_bundle; s.iv=p.iv; s.grant_hash=p.grant_hash
+  -- v3 needs the X-Wing ciphertext, v2 must not carry one.
+  if ((s.negotiated_version or 2) == 3) ~= (p.pq_ct ~= nil) then return deny('invalid_version') end
+  s.encrypted_bundle=p.encrypted_bundle; s.iv=p.iv; s.grant_hash=p.grant_hash; s.pq_ct=p.pq_ct
   s.status='ready'
 elseif op == 'claim' then
   if not receiver() then return deny('forbidden') end
@@ -106,7 +126,7 @@ elseif op == 'claim' then
     redis.call('SET', KEYS[1], cjson.encode(s), 'KEEPTTL')
     return deny(s.status == 'failed' and 'too_many_attempts' or 'invalid_grant')
   end
-  s.status='claimed'; s.encrypted_bundle=nil; s.iv=nil; s.grant_hash=nil
+  s.status='claimed'; s.encrypted_bundle=nil; s.iv=nil; s.grant_hash=nil; s.pq_ct=nil
 elseif op == 'complete' then
   if s.status ~= 'claimed' then return deny('conflict') end
   s.session_token_hash=p.session_token_hash; s.status='completed'
@@ -124,7 +144,7 @@ elseif op == 'ack_finish' then
 elseif op == 'cancel' then
   if not receiver() and not authorizer() then return deny('forbidden') end
   if s.status == 'acknowledged' or s.status == 'acknowledging' or s.status == 'failed' or s.status == 'cancelled' then return deny('conflict') end
-  s.status='cancelled'; s.encrypted_bundle=nil; s.iv=nil; s.grant_hash=nil
+  s.status='cancelled'; s.encrypted_bundle=nil; s.iv=nil; s.grant_hash=nil; s.pq_ct=nil
 else return deny('invalid_operation') end
 redis.call('SET', KEYS[1], cjson.encode(s), 'KEEPTTL')
 return cjson.encode(s)
@@ -139,6 +159,15 @@ class Initiate(StrictModel):
     receiver_token_hash: str = Field(min_length=64, max_length=64)
     session_id: str = Field(min_length=1, max_length=128)
     device_hint: str | None = Field(default=None, max_length=80)
+    # Optional pairing v3 offer: ephemeral X-Wing public key of the receiver.
+    receiver_pq_public_key: str | None = Field(default=None, min_length=1, max_length=2048)
+
+    @field_validator("receiver_pq_public_key")
+    @classmethod
+    def pq_key_format(cls, value: str | None) -> str | None:
+        if value is not None:
+            _canonical_b64url(value, _PQ_PUBLIC_KEY_BYTES)
+        return value
 
     @field_validator("receiver_token_hash")
     @classmethod
@@ -156,12 +185,23 @@ class Approve(StrictModel):
 class Message(StrictModel):
     stage: Literal["request", "response", "finish"]
     message: str = Field(min_length=1, max_length=16384)
+    # Authorizer's choice, only valid with the "response" stage; absent means 2.
+    protocol_version: Literal[2, 3] | None = None
 
 
 class Authorize(StrictModel):
     encrypted_bundle: str = Field(min_length=1, max_length=65536)
     iv: str = Field(min_length=1, max_length=64)
     grant_hash: str = Field(min_length=64, max_length=64)
+    # Pairing v3: X-Wing ciphertext for the receiver's offered key.
+    pq_ct: str | None = Field(default=None, min_length=1, max_length=2048)
+
+    @field_validator("pq_ct")
+    @classmethod
+    def pq_ct_format(cls, value: str | None) -> str | None:
+        if value is not None:
+            _canonical_b64url(value, _PQ_CIPHERTEXT_BYTES)
+        return value
 
     @field_validator("grant_hash")
     @classmethod
@@ -223,7 +263,7 @@ async def _change(cache: CacheService, token: str, operation: str, payload: dict
     error = result.get("error")
     if error:
         raise HTTPException({"expired": 404, "forbidden": 403, "invalid_grant": 401,
-                             "too_many_attempts": 429}.get(error, 409), error)
+                             "too_many_attempts": 429, "invalid_version": 422}.get(error, 409), error)
     return result
 
 
@@ -277,6 +317,9 @@ async def initiate(request: Request, body: Initiate, cache: CacheService = Depen
                  "session_id": body.session_id, "device_name": body.device_hint or derive_device_name(request.headers.get("user-agent", "")),
                  "ip_truncated": truncate_ip(ip), "country_code": geo.get("country_code"), "city": geo.get("city"),
                  "created_at": int(time.time()), "expires_at": int(time.time()) + PAIR_TTL, "attempts": 0}
+        if body.receiver_pq_public_key is not None:
+            state["receiver_pq_public_key"] = body.receiver_pq_public_key
+            state["receiver_pq_key_id"] = hashlib.sha256(_canonical_b64url(body.receiver_pq_public_key, _PQ_PUBLIC_KEY_BYTES)).hexdigest()
         if await client.set(_key(token), json.dumps(state), nx=True, ex=PAIR_TTL):
             return {"protocol_version": 2, "token": token, "expires_at": state["expires_at"]}
     raise HTTPException(503, "Pair token allocation unavailable")
@@ -288,7 +331,11 @@ async def info(request: Request, token: str, user: User = Depends(get_current_us
     state = await _state(cache, token)
     if state["status"] != "waiting":
         raise HTTPException(409, "Pair token unavailable")
-    return {key: state.get(key) for key in ("protocol_version", "session_id", "receiver_token_hash", "device_name", "ip_truncated", "country_code", "city", "created_at", "expires_at")}
+    result = {key: state.get(key) for key in ("protocol_version", "session_id", "receiver_token_hash", "device_name", "ip_truncated", "country_code", "city", "created_at", "expires_at")}
+    if state.get("receiver_pq_public_key"):
+        result["receiver_pq_public_key"] = state["receiver_pq_public_key"]
+        result["receiver_pq_key_id"] = state["receiver_pq_key_id"]
+    return result
 
 
 @router.get("/account-check")
@@ -387,9 +434,13 @@ async def approve(request: Request, token: str, body: Approve, user: User = Depe
     state = await _change(cache, token, "approve", {"user_id": user.id, "binding": binding,
         "device_name": body.authorizer_device_name or derive_device_name(request.headers.get("user-agent", "")),
         "auto_logout_minutes": body.auto_logout_minutes})
-    return {"success": True, "protocol_version": 2, "token": token.upper(), "session_id": state["session_id"],
-            "receiver_token_hash": state["receiver_token_hash"], "authorizer_user_id": user.id,
-            "auto_logout_minutes": body.auto_logout_minutes, "expires_at": state["expires_at"]}
+    result = {"success": True, "protocol_version": 2, "token": token.upper(), "session_id": state["session_id"],
+              "receiver_token_hash": state["receiver_token_hash"], "authorizer_user_id": user.id,
+              "auto_logout_minutes": body.auto_logout_minutes, "expires_at": state["expires_at"]}
+    if state.get("receiver_pq_public_key"):
+        result["receiver_pq_public_key"] = state["receiver_pq_public_key"]
+        result["receiver_pq_key_id"] = state["receiver_pq_key_id"]
+    return result
 
 
 @router.get("/receiver/{token}")
@@ -406,11 +457,15 @@ async def receiver_poll(request: Request, token: str, receiver: str | None = Hea
         result.update({"authorizer_user_id": state["authorizer_user_id"], "authorizer_device_name": state["authorizer_device_name"],
                        "auto_logout_minutes": state.get("auto_logout_minutes"), "session_id": state["session_id"],
                        "receiver_token_hash": state["receiver_token_hash"]})
+    if state["status"] in ("response", "finish", "ready"):
+        result["negotiated_protocol_version"] = state.get("negotiated_version", 2)
     if state["status"] == "response":
         result["message"] = state["authorizer_response"]
     if state["status"] == "ready":
         result["encrypted_bundle"] = state["encrypted_bundle"]
         result["iv"] = state["iv"]
+        if state.get("pq_ct"):
+            result["pq_ct"] = state["pq_ct"]
     return result
 
 
@@ -435,7 +490,7 @@ async def authorizer_poll(request: Request, token: str, user: User = Depends(get
 @router.post("/receiver/{token}/message")
 @limiter.limit("30/minute")
 async def receiver_message(request: Request, token: str, body: Message, receiver: str | None = Header(default=None, alias="X-OpenMates-Pair-Receiver"), cache: CacheService = Depends(get_cache_service)):
-    if body.stage not in ("request", "finish"):
+    if body.stage not in ("request", "finish") or body.protocol_version is not None:
         raise HTTPException(400, "Invalid receiver stage")
     await _change(cache, token, body.stage, {"receiver_hash": _receiver_hash(receiver), "message": body.message})
     return {"success": True}
@@ -446,15 +501,21 @@ async def receiver_message(request: Request, token: str, body: Message, receiver
 async def authorizer_message(request: Request, token: str, body: Message, user: User = Depends(get_current_user), cache: CacheService = Depends(get_cache_service)):
     if body.stage != "response":
         raise HTTPException(400, "Invalid authorizer stage")
-    await _change(cache, token, "response", {"user_id": user.id, "binding": await _binding(request, cache, user), "message": body.message})
+    payload = {"user_id": user.id, "binding": await _binding(request, cache, user), "message": body.message}
+    if body.protocol_version is not None:
+        payload["protocol_version"] = body.protocol_version
+    await _change(cache, token, "response", payload)
     return {"success": True}
 
 
 @router.post("/authorize/{token}")
 @limiter.limit("10/hour")
 async def authorize(request: Request, token: str, body: Authorize, user: User = Depends(get_current_user), cache: CacheService = Depends(get_cache_service)):
-    await _change(cache, token, "authorize", {"user_id": user.id, "binding": await _binding(request, cache, user),
-        "encrypted_bundle": body.encrypted_bundle, "iv": body.iv, "grant_hash": body.grant_hash})
+    payload = {"user_id": user.id, "binding": await _binding(request, cache, user),
+               "encrypted_bundle": body.encrypted_bundle, "iv": body.iv, "grant_hash": body.grant_hash}
+    if body.pq_ct is not None:
+        payload["pq_ct"] = body.pq_ct
+    await _change(cache, token, "authorize", payload)
     return {"success": True}
 
 

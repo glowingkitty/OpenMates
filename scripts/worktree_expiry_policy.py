@@ -13,6 +13,7 @@ are independent of the session store so `sessions.py` only makes thin calls:
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -65,6 +66,22 @@ def chat_is_active(chat_id: str, *, now_timestamp: float, idle_hours: float,
     """True when the chat transcript changed within ``idle_hours``."""
     mtime = chat_transcript_mtime(chat_id, projects_dir)
     return mtime is not None and now_timestamp - mtime < idle_hours * 3600
+
+
+def usage_handover_pending(path: str, directory: Path | None = None) -> bool:
+    """Preserve the original workspace across a queued provider reset."""
+    if not path:
+        return False
+    directory = directory or Path(os.environ.get("OPENMATES_USAGE_GUARD_DIR")
+                                  or Path.home() / ".cache/openmates/usage-guard") / "codex-handovers"
+    for record in directory.glob("*.json"):
+        try:
+            row = json.loads(record.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(row, dict) and row.get("state") == "ready" and row.get("worktree") == path:
+            return True
+    return False
 
 
 def prune_expiry_archives(archive_dir: Path, retention_hours: float, now_timestamp: float,

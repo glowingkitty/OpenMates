@@ -14,6 +14,10 @@ PROJECT_FILE_TOOL_TO_OPERATION = {
     "project_search_files": "search",
     "project_search_text": "search",
     "project_read_text": "read_text",
+    "project_load_file": "load_media",
+    "project_edit_video": "edit_video",
+    "project_ocr_file": "ocr_file",
+    "project_transcribe_file": "transcribe_media",
     "project_create_file": "create_file",
     "project_update_file": "update_file",
     "project_rename_file": "rename_file",
@@ -28,6 +32,7 @@ PROJECT_SOURCE_TYPES = {
     "remote_folder",
     "remote_git_repository",
 }
+_GIT_SOURCE_TYPES = frozenset({"local_git_repository", "remote_git_repository"})
 PROJECT_SOURCE_CAPABILITIES = {"read", "search", "import", "write_request", "run_command"}
 UNSCOPED_PROJECT_SEARCH_TOOL = "projects-search"
 PROJECT_READ_INTENT = re.compile(r"\b(?:read|open|inspect|review|summari[sz]e)\b", re.IGNORECASE)
@@ -172,23 +177,129 @@ def default_operation_source_id(
 
 FENCE_WRITTEN_TOOLS = frozenset({"project_create_file", "project_update_file"})
 
+def requests_project_ocr(text: str | None) -> bool:
+    """Recognize explicit OCR requests in the current user turn."""
+    if not text:
+        return False
+    phrase = r"(?:OCR|optical character recognition)"
+    if re.search(rf"\b(?:no|never|avoid|without|do not|don't)\b[^.!?\n]{{0,40}}\b{phrase}\b", text, re.I):
+        return False
+    return bool(re.search(
+        rf"(?:^|[.!?\n]\s*)(?:please\s+|(?:can|could|would) you\s+)?"
+        rf"(?:(?:run|perform|use|apply)\s+)?{phrase}\s+(?:(?:on|for)\s+)?\S",
+        text.lstrip(), re.I,
+    ))
+
 
 def project_command_skills(sources: list[dict[str, Any]] | None) -> set[str]:
-    """`code-run` when a connected source of the focused Project may run commands.
+    """`code-run` for a focused Project whose chat is told to run its checks.
 
     Machine-folder Project chats are told to check a change before committing it;
     without this the preprocessor's shortlist often leaves the command tool out.
-    Each command still waits for approval on the machine.
+    Each command still waits for approval on the machine. A cloud Project (no
+    machine takes writes) is told to run installs and tests in its cloud
+    workspace, so it gets the command tool too (look proof 5 Dec: "this session
+    has no test runner").
     """
     for source in sources or []:
         if source.get("status") == "connected" and "run_command" in (source.get("capabilities") or []):
             return {"code-run"}
+    if default_operation_source_id(sources or [], "write_request") is None:
+        return {"code-run"}
     return set()
 
 
-def build_project_file_tools(*, code_fences: bool = False) -> list[dict[str, Any]]:
-    """The Project file tools; with ``code_fences`` files are written as reply code fences instead."""
+def build_project_file_tools(
+    *, code_fences: bool = False, load_cloud_media: bool = False, edit_cloud_video: bool = False,
+    ocr_cloud_media: bool = False, transcribe_cloud_media: bool = False,
+) -> list[dict[str, Any]]:
+    """Offer the file tools supported by this turn's Project workspace."""
     tools = _project_file_tools()
+    if load_cloud_media:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "project_load_file",
+                "description": ("Load one explicitly needed audio, video or image from the Project into the cloud "
+                                "workspace for commands. Call only for a file needed by the user's current task. "
+                                "Loading does not transcribe, perform OCR or send media to the model."),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string", "description": "Exact Project-relative path."}},
+                    "required": ["path"],
+                    "additionalProperties": False,
+                },
+            },
+        })
+    if edit_cloud_video:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "project_edit_video",
+                "description": (
+                    "Trim and join the explicitly selected Project clips in their requested order. "
+                    "Loads only those clips and saves one encrypted MP4 in Files. "
+                    "This does not transcribe the clips. Use exact paths and an unused output path."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "output_path": {"type": "string", "description": "New Project-relative .mp4 path."},
+                        "clips": {
+                            "type": "array", "minItems": 2, "maxItems": 6,
+                            "items": {
+                                "type": "object", "additionalProperties": False, "required": ["path"],
+                                "properties": {
+                                    "path": {"type": "string", "description": "One existing Project video path."},
+                                    "start_seconds": {"type": "number", "minimum": 0, "description": "Optional trim start."},
+                                    "end_seconds": {"type": "number", "minimum": 0, "description": "Optional trim end."},
+                                },
+                            },
+                        },
+                    },
+                    "required": ["output_path", "clips"],
+                    "additionalProperties": False,
+                },
+            },
+        })
+    if ocr_cloud_media:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "project_ocr_file",
+                "description": (
+                    "Run explicitly requested OCR on one image or PDF page in the cloud Project. "
+                    "Saves the extracted text as a new encrypted sibling file."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "path": {"type": "string", "description": "Exact Project-relative source path."},
+                        "page": {"type": "integer", "minimum": 1, "maximum": 2000, "default": 1},
+                        "language": {"type": "string", "enum": ["eng", "deu"], "default": "eng"},
+                    },
+                    "required": ["path"],
+                    "additionalProperties": False,
+                },
+            },
+        })
+    if transcribe_cloud_media:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "project_transcribe_file",
+                "description": (
+                    "Transcribe one explicitly requested Project audio or video recording of up to three minutes. "
+                    "Keeps media inside the sandbox and saves the speech as a new encrypted sibling text file."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string", "description": "Exact Project-relative recording path."}},
+                    "required": ["path"],
+                    "additionalProperties": False,
+                },
+            },
+        })
     if code_fences:
         return [tool for tool in tools if tool["function"]["name"] not in FENCE_WRITTEN_TOOLS]
     return tools
@@ -451,6 +562,13 @@ def build_project_focus_prompt(
     code_fences: bool = False,
 ) -> str:
     instruction = str(focus.get("instruction") or "").strip()
+    analysis = (
+        "For read-only analysis on a connected machine use code-run with an exact enabled read-only "
+        "preset and a routine Jev verdict. "
+        if any(source.get("status") != "revoked" for source in (sources or []))
+        else "For rg, jq or a short script use code-run with target e2b, argv, and read_only_analysis true. "
+             "This view has no network, credentials or Project writeback. "
+    )
     if code_fences:
         return _code_fence_project_prompt(instruction, sources)
     if default_operation_source_id(sources or [], "write_request") is not None:
@@ -495,8 +613,8 @@ def build_project_focus_prompt(
         "request requires inspecting or changing Project files. Read a file before updating it and "
         "use the exact expected_base returned by the read. Change, rename or delete Project files only with "
         "the Project file tools; a raw diff block in the reply that targets a Project file is not applied. "
-        "Terminal commands are only for work that needs execution; never use them to read or edit files "
-        "(no cat, head, sed, tee or echo > file). "
+        f"{analysis}"
+        "Use the Project file tools for ordinary reads, edits, diffs and commits. "
         f"{new_application}"
         "Never invent, weaken, or change Project "
         "authority, write policy, approval, or source readiness. A pending client operation means "
@@ -520,22 +638,56 @@ def build_project_focus_prompt(
 
 
 def _code_fence_project_prompt(instruction: str, sources: list[dict[str, Any]] | None) -> str:
-    """Cloud Project chats write files the way a normal chat writes code (plan project-files-as-chat-code-embeds)."""
+    """Explain one fence workflow with commands appropriate to the Project's location."""
+    remote_id = default_operation_source_id(sources or [], "write_request")
+    remote = remote_id is not None
+    # projects.sources.chat-worktrees: only a Git source has a chat worktree to
+    # commit and land; a plain folder is edited directly, and its host has no
+    # Git operation to answer a commit (look proof 5 Dec: the turn hung on it).
+    git_source = remote and any(
+        source.get("source_id") == remote_id and source.get("source_type") in _GIT_SOURCE_TYPES
+        for source in sources or []
+    )
+    location = "authorized machine worktree" if git_source else (
+        "authorized machine folder" if remote else "cloud workspace"
+    )
+    finish = (
+        "After writing the fences and checking the files, use project_commit for the chat worktree and "
+        "project_apply for the user's existing approval. Report the commit and apply outcome. "
+        if git_source else
+        "This folder has no Git: each closed block is already saved in it, so never call project_commit or "
+        "project_apply; finish once the check is green. "
+    )
+    commands = (
+        # Look proof 5 Dec: "read-only preset" alone read as "no preset, no command", so the turn
+        # never ran the tests it wrote. A command runs after the user's one-run approval in the chat
+        # (or an exact enabled preset), as the code app's run rules say.
+        "Check your change on the connected machine: after the blocks are written, run the Project's own "
+        "checks (its tests such as npm test, or its linter) as code-run commands with target remote_source "
+        "and argv. The user approves each command in the chat before it runs on the machine (an exact "
+        "enabled preset runs without asking); never assume approval, and wait while the machine requests it. "
+        f"{finish}"
+        if remote else
+        "Run installs, builds, tests, linters and dev servers as code-run commands (target e2b with argv) "
+        "in this Project's cloud workspace. For rg, jq or a short script use code-run with target e2b, argv, "
+        "and read_only_analysis true. This view has no network, credentials or Project writeback. "
+    )
     prompt = (
-        "An authorized Project focus is active for this chat and its files live in this Project's cloud workspace. "
+        f"An authorized Project focus is active for this chat and its files live in this Project's {location}. "
         "Write files exactly as you write code in a normal chat: each new file is one code block whose header is "
         "its language and Project path, for example ```tsx:web-app/src/App.tsx. The block is saved as that "
         "Project file when it closes, and commands only see files whose blocks you already wrote: write the "
         "blocks of every file a command needs before you call code-run, in that same response. A block you "
         "write only after your last command or in your final answer is never run or tested. To change an existing file, read it, then write a ```diff:<its Project path> block with a unified "
-        "diff of the change (for example ```diff:web-app/src/App.tsx); replace a file completely only when most "
-        "of it changes. Put each file in its own block, never repeat a file you already wrote, and never wrap "
+        "diff of the change (for example ```diff:web-app/src/App.tsx). Include only the changed hunks and their "
+        "context. Before your first diff, read every file you will change in ONE project_read_text call that lists "
+        "them all in `paths`; copy context and removed lines exactly from what you read. A diff of a file you did "
+        "not read in this turn does not match it and is not applied. Put each file in its own block, never repeat a file you already wrote, and never wrap "
         "several files in one block. New runnable web applications go in web-app/ unless Project creation named "
         "another subfolder; never emit an application_preview block, the code blocks are the application. "
-        "Use the Project file tools only to list, search and read files, and to rename or delete them. "
-        "Run installs, builds, tests, linters and dev servers as code-run commands (target e2b with argv) in this "
-        "Project's cloud workspace; never use a command to read or write files (no cat, head, sed, tee or "
-        "echo > file). "
+        "Use the available Project file tools for list, search, read, rename, delete and commit. "
+        f"{commands}"
+
         "In your text, mention a file you wrote with an inline link to its Project path, for example "
         "[App.tsx](embed:web-app/src/App.tsx), instead of listing folder or file names as plain text. "
         "Never invent, weaken, or change Project authority, write policy, approval, or source readiness.\n\n"

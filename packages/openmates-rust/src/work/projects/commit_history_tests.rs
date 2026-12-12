@@ -1,3 +1,5 @@
+//! Project history replay and Project file key authorization regression tests.
+
 use super::*;
 use serde_json::json;
 
@@ -17,6 +19,37 @@ fn replay_returns_the_text_of_the_requested_version() {
     let rows = [snapshot(1, "a\n"), snapshot(2, "b\n")];
     assert_eq!(*replay_rows(&rows[..1], &key(), 1).unwrap(), "a\n");
     assert_eq!(*replay_rows(&rows, &key(), 2).unwrap(), "b\n");
+}
+
+#[test]
+fn replay_applies_hosted_code_patches_after_typed_live_checkpoints() {
+    let before = "<h1>Menu</h1>\n<!-- Human note -->\n";
+    let checkpoint = crate::client::live::stored_form::stored_with_text(
+        crate::client::live::LiveItemKind::Code,
+        &json!({"type": "code"}),
+        before,
+        3,
+    )
+    .unwrap();
+    let diff = "@@ -1,2 +1,2 @@\n-<h1>Menu</h1>\n+<h1>Recipes</h1>\n <!-- Human note -->\n";
+    let rows = [
+        snapshot(3, &checkpoint),
+        json!({
+            "version_number": 4,
+            "encrypted_patch": crypto::server_fields::encrypt_text(diff, &key(), &[]).unwrap(),
+        }),
+    ];
+    assert_eq!(
+        replay_rows(&rows, &key(), 4).unwrap().as_str(),
+        "<h1>Recipes</h1>\n<!-- Human note -->\n",
+    );
+    assert_eq!(
+        replay_rows_with(&rows, 4, false, |_, _, ciphertext| {
+            crypto::server_fields::decrypt_text(ciphertext, &key(), &[]).map(Zeroizing::new)
+        })
+        .unwrap_err(),
+        ReplayError::InvalidPatch,
+    );
 }
 
 #[test]

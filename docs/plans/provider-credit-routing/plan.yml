@@ -1,0 +1,36 @@
+schema_version: 2
+id: provider-credit-routing
+title: Use provider credits before they expire
+status: implementing
+profile: concise
+goal: >-
+  Use free or prepaid provider credits that expire monthly first. Let server
+  admins manage balances by API key and provider, route automatic requests to
+  the earliest usable expiry, and protect against unapproved paid spend.
+specifications:
+  - architecture.provider-spend
+  - feature.ai-model-routing
+  - feature.billing
+scope:
+  in:
+    - Give dev, production and self-hosted admins a local CLI for provider balances, renewal and paid-spend permission.
+    - Track one balance per actual billing pool across the keys that draw from it, independently of customer charges.
+    - Reserve supplier cost before dispatch, reconcile from actual usage and keep a conservative hold when usage is unknown.
+    - Route comparable automatic roles to the earliest usable balance, pin those attempts to their direct hosts and preserve explicit model choices.
+    - Reuse the operator notification path for credit thresholds, credit expiry, key expiry, budgets, daily anomalies and the weekly cost summary.
+  out:
+    - Changing customer rates by default when an automatic request runs on provider credits.
+    - Production configuration or rollout before the release is merged.
+decisions:
+  - Provider credit accounting uses supplier tariffs and actual inference hosts. A logical model name cannot identify which account paid.
+  - Provider console balances may be transcribed by the operator. Historical usage APIs can reconcile spend but do not establish an authoritative credit balance.
+  - Existing safety and typed-decision models retain their approved routing until an equivalent model is verified for each role.
+  - Dev and production must not each assume the entire grant when their keys share one provider account. Use explicit allocations with headroom until both environments can reserve against the same authoritative pool.
+  - Anthropic's included credits can arrive shortly after payment. A local calendar refill is an estimate. Use a provider-side spending cap or validated balance before relying on it to block paid usage.
+  - Marco decided that credit-routed chats use the normal default model tariff. Make the pricing policy configurable. Keep supplier costs tied to the actual model and endpoint.
+verification:
+  required:
+    - Test monthly renewal, depleted and expired pools, concurrent reservations and retry-safe settlement.
+    - Verify explicit choices and blocked direct calls through an isolated request path, with a cheap non-Claude direct provider for live proof.
+    - Verify one email per threshold and expiry notice, using the existing delivery path.
+    - Run plan and specification validation before publishing to dev.

@@ -246,9 +246,11 @@ final class CoreDraftsTests: XCTestCase {
     // contract-test: supporting surface=gui.apple assertions=drafts.draft-only.lifecycle
     func testNewChatAliasMovesOnlyWhenItsOwnerReleasesIt() throws {
         let service = try makeService(drafts: CoreDrafts())
-        XCTAssertEqual(service.reserveNewChatDraftId(preferredId: Self.chatID), Self.chatID)
-        XCTAssertEqual(service.reserveNewChatDraftId(preferredId: Self.otherChatID), Self.chatID,
-                       "A second window joins the reserved draft")
+        service.rememberNewChatDraftIfNeeded(Self.chatID)
+        XCTAssertEqual(service.activeNewChatDraftId, Self.chatID)
+        service.rememberNewChatDraftIfNeeded(Self.otherChatID)
+        XCTAssertEqual(service.activeNewChatDraftId, Self.chatID,
+                       "Starting a call from another window preserves the restore target")
         XCTAssertEqual(service.beginFreshNewChatDraft(preferredId: Self.otherChatID), Self.otherChatID)
         service.releaseNewChatDraftId(ifMatches: Self.chatID)
         XCTAssertEqual(service.activeNewChatDraftId, Self.otherChatID)

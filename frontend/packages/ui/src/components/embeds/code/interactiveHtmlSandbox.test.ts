@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (parsing and preview-kind logic; no design reference)
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import {
@@ -20,6 +21,15 @@ function parseInner(source: string): Document {
 }
 
 describe('interactive HTML sandbox', () => {
+  // contract-test: supporting surface=gui.web assertions=projects.agentic.files-as-code-embeds
+  it('shows a diff of an HTML, SVG or Markdown file as text, never rendered', () => {
+    expect(isInteractiveHtmlCode('diff', 'index.html')).toBe(false);
+    expect(resolveCodePreviewKind('diff', 'index.html', '@@ -1 +1 @@\n-<p>a</p>\n+<p>b</p>\n')).toBeNull();
+    expect(resolveCodePreviewKind('diff', 'logo.svg')).toBeNull();
+    expect(resolveCodePreviewKind('diff', 'README.md')).toBeNull();
+    expect(isInteractiveHtmlCode('html', 'index.html')).toBe(true);
+  });
+
   // contract-test: supporting surface=gui.web assertions=interactive-html.security.isolated-and-offline
   it('grants scripts only, never same-origin, forms, popups, navigation or downloads', () => {
     expect(INTERACTIVE_HTML_SANDBOX).toBe('allow-scripts');

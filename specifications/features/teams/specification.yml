@@ -852,7 +852,7 @@ assertions:
     importance: required
     project_surface_ids: [rest_api, cli, sdk_npm, sdk_pip, web]
     check_obligation_ids: [check.team-chat-privacy]
-    must: Team messages without an explicit @openmates or configured Mate mention are encrypted client-side before transmission and remain ciphertext-only through storage and realtime sync; the server performs no plaintext sanitization, extraction, preprocessing, main processing, postprocessing, title generation, memory or connected-account lookup, or AI billing. An @openmates or configured Mate turn explicitly sends the full current chat history to transient inference cache and processing, and ordinary follow-up messages do not refresh that cache until a later explicit AI turn replaces it with the then-current full history.
+    must: Team messages without an explicit @openmates or configured Mate mention are encrypted client-side before transmission and remain ciphertext-only through storage and realtime sync; the realtime relay carries the sender's placeholder mappings as chat-key ciphertext beside the message, so participants can restore detected names without the server reading them; the server performs no plaintext sanitization, extraction, preprocessing, main processing, postprocessing, title generation, memory or connected-account lookup, or AI billing. An @openmates or configured Mate turn explicitly sends the full current chat history to transient inference cache and processing, and ordinary follow-up messages do not refresh that cache until a later explicit AI turn replaces it with the then-current full history.
     depends_on: [models.TeamChatProcessingBoundary, examples.team_chat_privacy]
   - id: teams.chat.member-mentions-notify
     title: Member mentions notify without exposing message content
@@ -1007,6 +1007,15 @@ assertions:
     check_obligation_ids: [check.team-direct-chat]
     must: Another active Team member's web and TUI profile offers Message, and CLI/npm SDK exposes the same private-chat creation operation. Full conversation reading and sending use the existing first-party web and CLI session transports; a generic API-key-only SDK chat transport remains unsupported and must not fall back to Personal scope. Self-chat is rejected. Supported clients render the two-person scope, sender names and profile images using the existing chat and settings elements, and restore only authorized encrypted content after reload. Creation sends recipient-only in-app, push and email notification through existing delivery preferences without plaintext message content or secret keys. Repeated creation retries do not duplicate the chat or notifications. A recipient who has not enrolled a public key sees a visible secure-setup requirement rather than a Team-wide conversation. Apple-native parity remains deferred to a separate instructed chat.
     depends_on: [examples.team_direct_entry_notifications]
+  - id: teams.direct-chat.post-quantum-envelopes
+    title: Private chat and rotated Team keys get hybrid post-quantum envelopes without breaking older clients
+    chapter_id: collaboration-chat
+    type: security
+    importance: required
+    project_surface_ids: [rest_api, cli, sdk_npm, web]
+    check_obligation_ids: [check.team-direct-chat]
+    must: Supported clients (the web app runs this in the shared Rust core Worker, not in page code) add, once and without replacing the X25519 identity, an account X-Wing (X25519 + ML-KEM-768, draft-connolly-cfrg-xwing-kem-11) key whose 32-byte seed is stored only encrypted under the account master key. Private chat keys (OMDM2) and rotated Team key wrappers (OMTK2) are sealed to that key with the binding of OMDM1/OMTK1 plus the post-quantum key ID; they stay secret as long as either X25519 or ML-KEM-768 holds. Clients prefer a v2 copy and fail visibly when a present v2 copy does not open, never downgrading silently to v1. Until 2027-03-31 clients write the v1 copy beside v2, so clients without v2 support keep working; afterwards the server refuses v1-only writes for post-quantum-enrolled recipients with PQ_ENVELOPE_REQUIRED. A Team key rotation upload from a client that declares the `pq-envelopes-v2` capability is refused the same way before that date, and the server refuses an OMTK2 copy whose outer key ID is not the member's registered post-quantum key ID. The rotating client's own copy is wrapped with its master key and needs no OMTK2 copy. A v1 copy is deleted only after its owner confirmed the v2 copy opens to the same key and no session of that account without the `pq-envelopes-v2` capability was seen in 30 days; claiming a rotated Team key deletes every sealed copy. Servers without the post-quantum routes keep accounts on v1 envelopes. Concurrent upgrades of one chat never drop another participant's envelope. Existing chat keys are re-sealed, not replaced; copies of v1 envelopes taken before migration remain a documented residual risk.
+    depends_on: [examples.team_direct_post_quantum]
 
 applies_to:
   rest_api:
@@ -1058,3 +1067,4 @@ examples:
     - team_direct_key_exchange
     - team_direct_participant_access
     - team_direct_entry_notifications
+    - team_direct_post_quantum

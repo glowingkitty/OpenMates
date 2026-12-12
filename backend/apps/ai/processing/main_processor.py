@@ -25,6 +25,7 @@ from pathlib import Path
 from toon_format import encode
 import yaml
 from backend.shared.app_packages.billing import is_installed_only_group
+from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.recent_work_summary_client import authoritative_context_turn_id
 from backend.shared.python_utils.calendar_action_journal import calendar_undo_payload
 from backend.shared.python_utils.voice_call_admission import paused_voice_delivery
@@ -147,6 +148,7 @@ from backend.apps.ai.utils.embeds_map_view import (
     should_include_embeds_results_view_instruction,
     should_include_embeds_map_view_hint,
 )
+from backend.apps.ai.utils.stream_utils import PROGRESSIVE_CODE_LANGUAGES
 from backend.apps.ai.utils.tool_protocol_guard import (
     TOON_RESULT_RETRY_PROMPT,
     ToolProtocolGuard,
@@ -202,6 +204,7 @@ from backend.apps.ai.processing.project_file_tools import (
     uniquely_named_project_focus_id,
     without_unscoped_project_search,
 )
+from backend.apps.ai.processing.project_edit_prefetch import ProjectModelTiming
 from backend.apps.ai.processing.embed_update_history import apply_embed_update_history
 from backend.apps.ai.processing.task_queue_continuation import (
     TASK_QUEUE_GUARD_MAX_RETRIES,
@@ -257,7 +260,7 @@ from backend.apps.ai.processing.focus_mode_routing import (
     can_synthesize_deep_research,
     workflow_clarification_skill_scope,
 )
-from backend.apps.workflows.skills.chat_authoring_context import (
+from backend.shared.python_utils.workflow_chat_authoring_context import (
     WORKFLOW_AUTHORING_TOOL_INSTRUCTION,
     is_natural_language_authoring_call,
     with_trusted_timezone,
@@ -563,6 +566,48 @@ def _without_optional_fact_format_sections(
     )
 
 
+def _without_optional_project_edit_formatting(
+    system_prompt: str, prompt_parts: list[str], base_instructions: dict[str, Any],
+) -> str:
+    """Omit known formatting sections when the first call uses the file tool."""
+    retained, _ = _without_optional_fact_format_sections(prompt_parts, [], base_instructions)
+    retained_ids = {id(part) for part in retained}
+    for part in prompt_parts:
+        if id(part) in retained_ids:
+            continue
+        section = f"\n\n{part}\n\n"
+        # Preserve text later added by a private guide or a changed Focus.
+        if system_prompt.count(section) == 1:
+            system_prompt = system_prompt.replace(section, "\n\n", 1)
+    return system_prompt
+
+
+def _project_edit_cache_prefix(
+    system_prompt: str, stable_prefix_parts: list[str], base_instructions: dict[str, Any],
+    clock_instruction: str | None = None,
+) -> str:
+    """Cacheable prefix of a trimmed Project-edit prompt, or "" if it is not one.
+
+    The edit trim removes optional sections from inside the stable prefix, so the
+    untrimmed prefix no longer matches. Recompute it from the retained stable
+    parts. Warm edits of one Project repeat the same app, Project and tool
+    instructions on every turn, so the prefix extends up to the per-turn clock,
+    which opens the volatile tail; only that tail stays after it. Without this the
+    ~40k characters of repeated instructions sat after the newest user message
+    and were rewritten to the provider cache on every edit, never read.
+    """
+    _, retained = _without_optional_fact_format_sections([], stable_prefix_parts, base_instructions)
+    prefix = "\n\n".join(filter(None, retained))
+    if not prefix or not system_prompt.startswith(prefix):
+        return ""
+    clock_marker = f"\n\n{clock_instruction}" if clock_instruction else ""
+    if clock_marker and system_prompt.count(clock_marker) == 1:
+        clock_start = system_prompt.index(clock_marker)
+        if clock_start >= len(prefix):
+            return system_prompt[:clock_start]
+    return prefix
+
+
 def _trusted_focus_override(overrides: UserOverrides | None, focus_id: str) -> bool:
     if overrides and overrides.plan_requested and focus_id in PLANNER_FOCUS_IDS:
         return True  # @plan is explicit consent for whichever planner preprocessing resolved.
@@ -603,11 +648,49 @@ def _forward_agentic_context(request: AskSkillRequest) -> dict:
     return context
 
 
+async def _await_context_summary(request: Any, task_id: str) -> None:
+    barrier = _context_summary_barrier.get()
+    if barrier and barrier[:3] == (task_id, request.chat_id, request.message_id):
+        await barrier[3]
+
+
+async def _load_related_candidates(
+    request: Any, task_id: str, cache: Any, directus: Any,
+    explicit_dependency_task_ids: frozenset[str],
+) -> list[RelatedWorkCandidate] | None:
+    async def timed(stage: str, read):
+        started = time.monotonic()
+        try:
+            return await read
+        finally:
+            logger.info("[Task ID: %s] [AGENTIC_CONTEXT] stage=%s elapsed_ms=%.1f",
+                        task_id, stage, (time.monotonic() - started) * 1000)
+
+    chats, tasks = await asyncio.gather(
+        timed("related_chats", fetch_related_chat_summaries(request, task_id, cache, directus)),
+        timed("related_tasks", fetch_related_task_candidates(
+            request, directus, client_summaries=getattr(request, "related_task_candidates", []),
+            explicit_dependency_task_ids=explicit_dependency_task_ids,
+        )),
+        return_exceptions=True,
+    )
+    if isinstance(chats, BaseException) or isinstance(tasks, BaseException):
+        return None
+    return [RelatedWorkCandidate.from_chat_summary(item, authorized=True) for item in chats] + tasks
+
+
+def _project_activation(focus: dict | None) -> tuple | None:
+    if not focus or not focus.get("activation_id"):
+        return None
+    return focus["activation_id"], focus.get("project_id"), focus.get("team_id"), focus.get("focus_id")
+
+
 async def _load_main_agentic_context(
     *, request: Any, task_id: str, preprocessing: Any, directus: Any, cache: Any,
     secrets_manager: Any, eligible_app_ids: list[str], vault_key_id: str | None,
     decision_model: str, effective_instructions: str, active_phase: str,
     initial: bool, explicit_dependency_task_ids: frozenset[str] = frozenset(),
+    prefetched_related: tuple[tuple, list[RelatedWorkCandidate] | None] | None = None,
 ) -> tuple[str, list]:
     """Load bounded fresh references after authority; references grant no tools."""
     async def timed(stage: str, operation):
@@ -643,17 +726,12 @@ async def _load_main_agentic_context(
         snapshots = getattr(preprocessing, "relevant_related_work", None) if initial else None
         if snapshots == [] and not explicit_dependency_task_ids:
             return []
-        chats, tasks = await asyncio.gather(
-            timed("related_chats", fetch_related_chat_summaries(request, task_id, cache, directus)),
-            timed("related_tasks", fetch_related_task_candidates(
-                request, directus, client_summaries=getattr(request, "related_task_candidates", []),
-                explicit_dependency_task_ids=explicit_dependency_task_ids,
-            )),
-            return_exceptions=True,
-        )
-        if isinstance(chats, BaseException) or isinstance(tasks, BaseException):
+        if prefetched_related and prefetched_related[0] == _project_activation(initial_binding):
+            candidates = prefetched_related[1]
+        else:
+            candidates = await _load_related_candidates(request, task_id, cache, directus, explicit_dependency_task_ids)
+        if candidates is None:
             return []
-        candidates = [RelatedWorkCandidate.from_chat_summary(item, authorized=True) for item in chats] + tasks
         project = request.current_project or {}
         if snapshots is not None:
             from backend.apps.ai.processing.related_work import (
@@ -683,6 +761,11 @@ async def _load_main_agentic_context(
             current_chat_id=request.chat_id, request=request.current_user_content or "",
             model_id=decision_model, secrets_manager=secrets_manager,
         )
+        # A sticky warm follow-up reuses this pick instead of another selection call.
+        from backend.apps.ai.processing import warm_edit_safety
+        warm_edit_safety.remember_related(
+            request, [{"id": item.id, "kind": item.kind, "revision": item.revision} for item in selected],
+        )
         return [item.as_context() for item in selected]
     initial_binding = await timed("initial_binding", agentic_context.fresh_project(request, directus, cache))
     if (initial and getattr(preprocessing, "context_fast_path", False)
@@ -696,9 +779,7 @@ async def _load_main_agentic_context(
             return "", []
     # A Project/context change can invalidate the preprocessing proof while the
     # summary marker is still writing. Join it before any newly needed consumer.
-    barrier = _context_summary_barrier.get()
-    if barrier and barrier[:3] == (task_id, request.chat_id, request.message_id):
-        await barrier[3]
+    await _await_context_summary(request, task_id)
     outcomes = await asyncio.gather(
         timed("rules", rules()), timed("workflows", workflows()), timed("related", related()),
         timed("project_documents", agentic_context.selected_project_documents(
@@ -715,6 +796,8 @@ async def _load_main_agentic_context(
     if (current_binding or {}).get("activation_id") != (initial_binding or {}).get("activation_id"):
         documents = []
         guides = [guide for guide in guides if guide.source == "app"]
+        if prefetched_related:
+            references = []
     # Both legacy Markdown selection and generic Project reference selection can
     # discover the same source. Give it one identity and apply it only once.
     guides = [guide.model_copy(update={"id": f"project:{guide.project_id}:{guide.id}"})
@@ -1720,6 +1803,14 @@ def _is_empty_post_tool_turn(tool_inference_iterations: int, llm_turn_had_conten
 
 def _has_visible_text(content: str) -> bool:
     return bool(content.strip())
+
+
+def _iteration_text_join(published_answer_text: List[str], text: str) -> str:
+    """Start a later tool iteration's text as a new paragraph, so "organized." and "The" never run together."""
+    previous = "".join(published_answer_text[-1:])
+    if previous and text and not previous[-1].isspace() and not text[0].isspace():
+        return "\n\n" + text
+    return text
 
 
 def _pseudo_tool_call_names(
@@ -3203,6 +3294,17 @@ async def _fit_orchestrated_output_token_limit(
     return fitted_limit
 
 
+def _is_orchestration_root(request_data: AskSkillRequest) -> bool:
+    """True for the signed-in user's own turn at the top of an orchestration (not a sub-chat)."""
+    return bool(request_data.orchestration_id) and not (
+        getattr(request_data, "is_anonymous", False)
+        or getattr(request_data, "is_sub_chat", False)
+        or getattr(request_data, "is_sub_chat_continuation", False)
+        or getattr(request_data, "parent_id", None)
+        or (getattr(request_data, "sub_chat_depth", 0) or 0) > 0
+    )
+
+
 def _orchestrated_ai_output_token_limit(
     model_id: str,
     orchestration_id: Optional[str],
@@ -4091,6 +4193,66 @@ async def _stream_independent_answer(
         yield last_usage
 
 
+
+class _WarmSetupTimer:
+    """Logs each main-processing setup step of a sticky warm Project edit (stage timings only)."""
+
+    def __init__(self, log_prefix: str) -> None:
+        self._log_prefix = log_prefix
+        self._last = time.monotonic()
+
+    def mark(self, stage: str) -> None:
+        now = time.monotonic()
+        logger.info("%s [project_edit] stage=setup_%s elapsed_ms=%.1f", self._log_prefix, stage,
+                    (now - self._last) * 1000)
+        self._last = now
+        turn_timeline.mark(f"worker_main_setup_{stage}")
+
+async def _warm_safety_block(request_data: Any, preprocessing_results: Any, log_prefix: str) -> tuple[str | None, str | None]:
+    """Await this turn's own Jev verdict when its routing was the previous warm turn's.
+
+    Returns (reply when the turn must stop, wellbeing instruction to add). A turn
+    without a pending verdict returns (None, None); the verdict is consumed once.
+    """
+    from backend.apps.ai.processing import warm_edit_safety
+
+    if not warm_edit_safety.has_gate(request_data):
+        return None, None
+    started = time.monotonic()
+    verdict = await warm_edit_safety.await_gate(request_data)
+    logger.info("%s [project_edit] stage=warm_safety_gate elapsed_ms=%.1f blocked=%s failed=%s", log_prefix,
+                (time.monotonic() - started) * 1000, verdict.blocked_text is not None, verdict.failed)
+    return _warm_verdict_effect(verdict, request_data, preprocessing_results)
+
+
+def _warm_verdict_effect(verdict: Any, request_data: Any, preprocessing_results: Any) -> tuple[str | None, str | None]:
+    """(reply when the turn must stop, wellbeing instruction to add) for this turn's own Jev verdict."""
+    if verdict.failed:
+        return STANDARDIZED_USER_ERROR_MESSAGE, None
+    if verdict.blocked_text is not None:
+        return verdict.blocked_text, None
+    # Sticky routing carries no wellbeing scores, so the prompt has none yet.
+    preprocessing_results.wellbeing_scores = verdict.wellbeing_scores
+    return None, wellbeing_instruction_for(wellbeing_assess(request_data, preprocessing_results)) or None
+
+
+def _optimistic_warm_fence_edit(request_data: Any, preprocessing_results: Any) -> bool:
+    """A streamed fence edit may start its model call before its pending Jev verdict.
+
+    Only for a hosted fence-mode edit with a pending verdict, and only when the
+    chat's earlier wellbeing history alone asks for no instruction (otherwise the
+    verdict would almost always change the prompt, so the sequential path is used).
+    """
+    from backend.apps.ai.processing import warm_edit_safety
+
+    if (not getattr(request_data, "project_code_fences", False)
+            or getattr(request_data, "project_fence_source_id", None)
+            or not warm_edit_safety.has_gate(request_data)
+            or getattr(preprocessing_results, "wellbeing_scores", None) is not None):
+        return False
+    return wellbeing_instruction_for(wellbeing_assess(request_data, preprocessing_results)) is None
+
+
 async def handle_main_processing(
     task_id: str,
     request_data: AskSkillRequest,
@@ -4114,6 +4276,7 @@ async def handle_main_processing(
     Handles the main processing of an AI skill request after preprocessing.
     This function is an async generator, yielding chunks of the final assistant response.
     """
+    turn_timeline.mark("worker_main_entered")
     log_prefix = f"[Celery Task ID: {task_id}, ChatID: {request_data.chat_id}] MainProcessor:"
     logger.info(f"{log_prefix} Starting main processing.")
     validate_required_answer_instructions(base_instructions)
@@ -4126,6 +4289,16 @@ async def handle_main_processing(
 
         if closed_active_input_reply(active_input_reply):
             yield active_input_reply
+            return
+
+    if preprocessing_results.can_proceed and not request_data.is_anonymous:
+        from backend.shared.python_utils.verbatim_audio import resolved_verbatim_audio_reply
+
+        transcript = resolved_verbatim_audio_reply(
+            request_data.current_user_content, request_data.message_id, request_data.message_history,
+        )
+        if transcript is not None:
+            yield transcript or "No speech was detected."
             return
 
     if is_independent_reply(request_data):
@@ -4141,6 +4314,7 @@ async def handle_main_processing(
     # Keep the normal stream lifecycle so the card is persisted and cancellation
     # and the original-turn continuation retain their existing atomic fences.
     pending_project_focus_id = getattr(preprocessing_results, "pending_project_focus_id", None)
+    turn_timeline.mark("worker_main_prelude_start")
     pending_project_catalog_id = getattr(preprocessing_results, "pending_project_catalog_id", None)
     if pending_project_catalog_id:
         from backend.apps.ai.processing.project_focus_orchestration import request_project_focus_catalog
@@ -4375,6 +4549,7 @@ async def handle_main_processing(
 
     # Missing or forged child ancestry fails closed at maximum depth.
     chat_depth = resolve_sub_chat_depth(request_data)
+    turn_timeline.mark("worker_main_pre_root_state")
     root_primary_read_required = False
     if (chat_depth == 0 and request_data.active_focus_id == "web-research"
             and request_data.is_sub_chat_continuation and request_data.orchestration_id):
@@ -4401,6 +4576,7 @@ async def handle_main_processing(
     # If user sends a new message without responding to the permission dialog,
     # we auto-interpret this as a rejection of the previous request.
     # This ensures we only process the NEW message, not both.
+    turn_timeline.mark("worker_main_pre_pending_memories")
     if cache_service:
         try:
             pending_context = await cache_service.get_pending_app_settings_memories_request(request_data.chat_id)
@@ -4632,6 +4808,7 @@ async def handle_main_processing(
         raise ValueError(error_msg)
 
     wikipedia_reference_context = ""
+    turn_timeline.mark("worker_main_pre_wikipedia")
     wikipedia_references = getattr(user_overrides, "wikipedia_references", None) or []
     if wikipedia_references:
         try:
@@ -4966,24 +5143,43 @@ async def handle_main_processing(
         # The search verb describes the future workflow, not a request to use
         # an Events/News search tool in the clarification chat now.
         user_requested_skills_only = False
-    orchestration_skills, orchestration_instruction = await orchestration_skill_additions(
-        cache_service=cache_service, encryption_service=encryption_service, request_data=request_data,
-    )
-    if orchestration_skills:
-        preselected_skills = (preselected_skills or set()) | orchestration_skills
-        if selected_app_ids is not None:
-            selected_app_ids.add("openmates")
-    if orchestration_instruction:
-        prompt_parts.append(orchestration_instruction)
-    blocked_write_skills, blocked_write_note = await orchestration_blocked_skills(
-        cache_service=cache_service, request_data=request_data,
-    )
-    if blocked_write_skills and preselected_skills:
-        preselected_skills = preselected_skills - blocked_write_skills
-    if blocked_write_note and (orchestration_skills or orchestration_instruction):
-        prompt_parts.append(blocked_write_note)
-    if preselected_skills and "workflows-create-or-modify" in preselected_skills:
-        prompt_parts.append(WORKFLOW_AUTHORING_TOOL_INSTRUCTION)
+    from backend.apps.ai.processing import warm_edit_safety as _warm_edit_safety
+
+    turn_timeline.mark("worker_main_pre_setup_timer")
+    _warm_setup_timer = _WarmSetupTimer(log_prefix) if _warm_edit_safety.has_gate(request_data) else None
+    # Independent reads: spawned chats and this turn's cross-chat write refusal.
+    # They only need the request, so they run while the Project focus and sources
+    # below are read, and are joined (with their effect applied) right after.
+    # A claimed warm edit started both reads at its durable claim; take that result once.
+    orchestration_reads = getattr(request_data, "_early_orchestration_reads", None)
+    if orchestration_reads is not None:
+        object.__setattr__(request_data, "_early_orchestration_reads", None)
+    else:
+        orchestration_reads = asyncio.gather(
+            orchestration_skill_additions(
+                cache_service=cache_service, encryption_service=encryption_service,
+                request_data=request_data, directus_service=directus_service,
+            ),
+            orchestration_blocked_skills(cache_service=cache_service, request_data=request_data),
+        )
+
+    async def join_orchestration_reads() -> None:
+        nonlocal preselected_skills, selected_app_ids
+        (orchestration_skills, orchestration_instruction), (blocked_write_skills, blocked_write_note) = (
+            await orchestration_reads
+        )
+        if orchestration_skills:
+            preselected_skills = (preselected_skills or set()) | orchestration_skills
+            if selected_app_ids is not None:
+                selected_app_ids.add("openmates")
+        if orchestration_instruction:
+            prompt_parts.append(orchestration_instruction)
+        if blocked_write_skills and preselected_skills:
+            preselected_skills = preselected_skills - blocked_write_skills
+        if blocked_write_note and (orchestration_skills or orchestration_instruction):
+            prompt_parts.append(blocked_write_note)
+        if preselected_skills and "workflows-create-or-modify" in preselected_skills:
+            prompt_parts.append(WORKFLOW_AUTHORING_TOOL_INSTRUCTION)
 
     task_tool_context = None
     task_context_prompt = ""
@@ -4999,12 +5195,43 @@ async def handle_main_processing(
         FocusPhaseRuntime, restore_state, phase_prompt, parse_project_phase_focus,
         invalidate_phase_runtime, reselect_phase_tools,
     )
+    # The Task context lookup is a read of this user's own Tasks: it starts before the
+    # Project focus and source reads and is dropped if this turn turns out not to use it.
+    async def read_task_context() -> tuple[Any, str]:
+        task_methods = getattr(directus_service, "user_task", None)
+        if task_methods is None:
+            return None, ""
+        try:
+            context = await resolve_task_tool_context(
+                task_methods=task_methods,
+                user_id=request_data.user_id,
+                chat_id=request_data.chat_id,
+                message_text=request_data.current_user_content,
+                team_id=getattr(request_data, "team_id", None),
+            )
+            prompt = build_task_context_prompt(context)
+            logger.info(
+                "%s Resolved task tool context: %s attached, %s referenced, %s hidden/missing mentions",
+                log_prefix,
+                len(context.attached_tasks),
+                len(context.referenced_tasks),
+                len(context.missing_reference_ids),
+            )
+            return context, prompt
+        except Exception:
+            logger.error("%s Failed to resolve task tool context", log_prefix, exc_info=True)
+            return None, ""
+
+    early_task_context_read = asyncio.ensure_future(read_task_context()) if (
+        task_tools_enabled and not request_data.is_incognito
+    ) else None
     focus_phase_runtimes = []
     project_phase_prompt_section = None
     phase_state_in = getattr(request_data, "focus_phase_state", None) or {}
     phase_redis = await cache_service.client if cache_service else None
     active_project_focus = None
     active_project_sources: list[dict[str, Any]] = []
+    hosted_project_scope_verified = False
     # Focus instructions remain active even when the current client cannot
     # execute files. Execution capability controls tools, never focus semantics.
     if not request_data.is_incognito and cache_service is not None:
@@ -5016,6 +5243,15 @@ async def handle_main_processing(
             active_project_focus = await ProjectWriteAuthorizationService(
                 directus_service, cache_service
             ).get_active_focus(user_id=request_data.user_id, chat_id=request_data.chat_id)
+            if _warm_setup_timer:
+                _warm_setup_timer.mark("focus_authorization")
+            if project_file_tools_enabled and not request_data.is_external:
+                from backend.apps.ai.processing.project_edit_prefetch import start_warm_read_check
+
+                start_warm_read_check(
+                    request_data=request_data, focus=active_project_focus, cache_service=cache_service,
+                    directus_service=directus_service, secrets_manager=secrets_manager,
+                )
         except Exception:
             logger.warning("%s Project focus authorization failed closed", log_prefix, exc_info=True)
             active_project_focus = None
@@ -5028,28 +5264,41 @@ async def handle_main_processing(
                 ProjectRemoteAccessService,
             )
 
-            source_rows = await directus_service.project.list_sources(
-                active_project_focus["project_id"],
-                request_data.user_id,
+            from backend.core.api.app.services.project_source_rows_memo import list_sources_for_turn
+
+            source_rows = await list_sources_for_turn(
+                directus_service, cache_service,
+                project_id=active_project_focus["project_id"],
+                user_id=request_data.user_id,
                 team_id=active_project_focus.get("team_id"),
             )
-            connected_source_ids: set[str] = set()
+            hosted_project_scope_verified = not any(source.get("status") != "revoked" for source in source_rows)
             remote_access = ProjectRemoteAccessService(cache_service)
-            for source in source_rows:
-                source_id = source.get("source_id")
-                if source.get("status") == "revoked" or not isinstance(source_id, str) or not source_id:
-                    continue
+            live_source_ids = [
+                source.get("source_id") for source in source_rows
+                if source.get("status") != "revoked" and isinstance(source.get("source_id"), str)
+                and source.get("source_id")
+            ]
+            binding_checked_at = int(time.time())
+
+            async def source_is_connected(source_id: str) -> bool:
                 try:
                     await remote_access.get_active_binding(
                         request_data.user_id,
                         active_project_focus["project_id"],
                         source_id,
                         team_id=active_project_focus.get("team_id"),
-                        now=int(time.time()),
+                        now=binding_checked_at,
                     )
-                    connected_source_ids.add(source_id)
+                    return True
                 except ProjectRemoteAccessError:
-                    pass
+                    return False
+
+            # Independent read-only checks of each source's live binding.
+            connected = await asyncio.gather(*(source_is_connected(sid) for sid in live_source_ids))
+            connected_source_ids: set[str] = {
+                sid for sid, is_connected in zip(live_source_ids, connected) if is_connected
+            }
             active_project_sources = build_project_source_routing_context(
                 source_rows,
                 connected_source_ids=connected_source_ids,
@@ -5058,6 +5307,17 @@ async def handle_main_processing(
             logger.warning("%s Project source discovery failed closed", log_prefix, exc_info=True)
             active_project_sources = []
     request_data.active_project_focus = active_project_focus
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("project_sources")
+    # The code-fence mode (consent read) only needs the focus and sources just read:
+    # it runs alongside the orchestration join and the reference/runtime steps below.
+    from backend.apps.ai.processing.project_code_fence_commit import project_code_fence_mode
+    project_code_fence_read = asyncio.ensure_future(
+        project_code_fence_mode(request_data, active_project_sources, directus_service)
+    ) if active_project_focus else None
+    await join_orchestration_reads()
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("orchestration_skills")
     command_skills = project_command_skills(active_project_sources) if active_project_focus else set()
     if command_skills and not user_requested_skills_only:
         preselected_skills = (preselected_skills or set()) | command_skills
@@ -5065,6 +5325,20 @@ async def handle_main_processing(
             selected_app_ids.add("code")
         logger.info("%s Added Project command skill(s) for a connected machine source: %s",
                     log_prefix, sorted(command_skills))
+    # The Task context lookup needs neither the Project references nor the runtime
+    # below, so it runs beside them and is joined at its former place.
+    suppress_task_runtime_tools = should_suppress_task_runtime_tools_for_app_skill(
+        preselected_skills,
+        user_requested_skills_only=user_requested_skills_only,
+    )
+
+    if (task_tools_enabled and not request_data.is_incognito and not suppress_task_runtime_tools
+            and not skip_empty_task_runtime):
+        task_context_read = early_task_context_read or asyncio.ensure_future(read_task_context())
+    else:
+        task_context_read = None
+        if early_task_context_read is not None:
+            early_task_context_read.cancel()
     request_data.current_project = (
         {
             **{
@@ -5079,8 +5353,9 @@ async def handle_main_processing(
     # Assistant-created Project: the activation card leads the resumed answer.
     from backend.apps.ai.processing.project_focus_orchestration import (
         carried_created_project_reference, created_project_activation_reference,
-        focus_modes_after_project_creation,
+        continues_user_turn, focus_modes_after_project_creation,
     )
+    turn_timeline.mark("worker_main_pre_project_reference")
     created_project_reference = await created_project_activation_reference(
         task_id=task_id, request_data=request_data, active_project_focus=active_project_focus,
         cache_service=cache_service, directus_service=directus_service,
@@ -5102,10 +5377,12 @@ async def handle_main_processing(
     continuation_message_id = getattr(request_data, "continuation_message_id", None)
     # Only a continuation or same-turn resume rewrites an existing reply; a
     # reply's first stream has nothing earlier to carry.
+    turn_timeline.mark("worker_main_created_reference_done")
     carried_references = await load_reply_references(
         cache_service, user_id=request_data.user_id, chat_id=request_data.chat_id,
         message_id=continuation_message_id or task_id,
     ) if (continuation_message_id or getattr(request_data, "is_async_skill_continuation", False)) else []
+    turn_timeline.mark("worker_main_carried_references_done")
     for carried_reference in carried_references:
         carried_embed_ids.add(carried_reference["embed_id"])
         yield reference_block(carried_reference)
@@ -5119,6 +5396,7 @@ async def handle_main_processing(
         task_id=task_id, log_prefix=log_prefix,
     ):
         yield f"```json\n{outcome_reference}\n```\n\n"
+    turn_timeline.mark("worker_main_outcome_references_done")
     reference_preview = getattr(request_data, "project_file_reference_preview", None)
     if reference_preview is not None:
         # A continuation may publish only the result of its freshly authorized
@@ -5165,9 +5443,8 @@ async def handle_main_processing(
         project_reference_setup_last = now
 
     # Cloud Project chats write files as reply code fences that become the Project files.
-    from backend.apps.ai.processing.project_code_fence_commit import project_code_fence_mode
-    project_code_fences = bool(active_project_focus) and await project_code_fence_mode(
-        request_data, active_project_sources, directus_service)
+    project_code_fences = bool(active_project_focus) and await project_code_fence_read
+    turn_timeline.mark("worker_main_code_fence_read_done")
     request_data.project_code_fences = project_code_fences
     if active_project_focus:
         project_instruction_focus = parse_project_phase_focus(
@@ -5185,38 +5462,19 @@ async def handle_main_processing(
             effective_project_focus, active_project_sources, code_fences=project_code_fences)
         prompt_parts.append(project_phase_prompt_section)
     mark_project_reference_setup("project_focus")
-    suppress_task_runtime_tools = should_suppress_task_runtime_tools_for_app_skill(
-        preselected_skills,
-        user_requested_skills_only=user_requested_skills_only,
-    )
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("references_and_runtime")
     if suppress_task_runtime_tools:
         logger.info(
             "%s [USER_SKILLS] Suppressing legacy task runtime tools because a Tasks app skill was explicitly requested.",
             log_prefix,
         )
-    if task_tools_enabled and not request_data.is_incognito and not suppress_task_runtime_tools and not skip_empty_task_runtime:
-        task_methods = getattr(directus_service, "user_task", None)
-        if task_methods is not None:
-            try:
-                task_tool_context = await resolve_task_tool_context(
-                    task_methods=task_methods,
-                    user_id=request_data.user_id,
-                    chat_id=request_data.chat_id,
-                    message_text=request_data.current_user_content,
-                    team_id=getattr(request_data, "team_id", None),
-                )
-                task_context_prompt = build_task_context_prompt(task_tool_context)
-                logger.info(
-                    "%s Resolved task tool context: %s attached, %s referenced, %s hidden/missing mentions",
-                    log_prefix,
-                    len(task_tool_context.attached_tasks),
-                    len(task_tool_context.referenced_tasks),
-                    len(task_tool_context.missing_reference_ids),
-                )
-            except Exception:
-                logger.error("%s Failed to resolve task tool context", log_prefix, exc_info=True)
+    if task_context_read is not None:
+        task_tool_context, task_context_prompt = await task_context_read
 
     mark_project_reference_setup("task_context")
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("task_context")
     task_queue_blocks_plan_tools = task_context_blocks_plan_creation(task_tool_context)
     preselected_skills, removed_plan_skills = filter_plan_skills_for_task_queue(
         preselected_skills,
@@ -5601,6 +5859,7 @@ async def handle_main_processing(
         prompt_parts.append(base_instructions.get("base_task_embed_instruction", ""))
     # Inject diff editing instruction when diffable embeds (code/document/sheet) exist in history.
     # This teaches the LLM to output unified diffs instead of regenerating full content.
+    turn_timeline.mark("worker_main_pre_diffable_embeds")
     _has_diffable_embeds = await _diffable_embeds_for_main_prompt(
         task_id, request_data,
         cache_service=cache_service,
@@ -5608,6 +5867,7 @@ async def handle_main_processing(
         log_prefix=log_prefix,
     )
     mark_project_reference_setup("diffable_embeds")
+    turn_timeline.mark("worker_main_diffable_embeds_done")
     if _has_diffable_embeds:
         prompt_parts.append(base_instructions.get("base_diff_editing_instruction", ""))
         logger.debug(f"{log_prefix} [DIFF_PROMPT] Injected diff editing instruction (diffable embeds in history)")
@@ -5708,6 +5968,7 @@ async def handle_main_processing(
             restore_state(active_focus_definition, focus_id=request_data.active_focus_id,
                 chat_id=request_data.chat_id, saved=phase_state_in.get(request_data.active_focus_id)),
             redis=phase_redis, owner_id=request_data.user_id)
+        turn_timeline.mark("worker_prompt_build_start")
         await catalog_runtime.load()
         focus_phase_runtimes.append(catalog_runtime)
         active_focus_prompt_text = phase_prompt(active_focus_definition, catalog_runtime.state)
@@ -5729,6 +5990,12 @@ async def handle_main_processing(
         if layer_precedence_section:
             # A separate part, so a phase change that rebuilds the focus section keeps it.
             prompt_parts.insert(1, layer_precedence_section)
+        additional_focus = await agentic_context.supplemental_project_focus_prompt(
+            request_data, active_project_focus, directus_service, cache_service,
+        )
+        turn_timeline.mark("worker_focus_prompt_ready")
+        if additional_focus:
+            prompt_parts.insert(2 if layer_precedence_section else 1, additional_focus)
     mark_project_reference_setup("catalog_focus")
 
     follow_up_suggestions_enabled = (request_data.user_preferences or {}).get("follow_up_suggestions_enabled", True) is not False
@@ -5782,10 +6049,12 @@ async def handle_main_processing(
     # answer without its own pdf.search / pdf.read turns (feature.pdf-processing).
     from backend.apps.ai.processing.pdf_prefetch import build_pdf_prefetch_section
 
+    turn_timeline.mark("worker_main_pre_pdf_prefetch")
     pdf_prefetch_section = await build_pdf_prefetch_section(
         request_data=request_data, user_vault_key_id=user_vault_key_id, cache_service=cache_service,
         encryption_service=encryption_service, secrets_manager=secrets_manager, log_prefix=log_prefix,
     )
+    turn_timeline.mark("worker_main_pdf_prefetch_done")
     if pdf_prefetch_section:
         prompt_parts.append(pdf_prefetch_section)
 
@@ -5938,7 +6207,34 @@ async def handle_main_processing(
         )
 
     if project_file_tools_enabled and active_project_focus:
-        project_tools = build_project_file_tools(code_fences=project_code_fences)
+        from backend.apps.ai.processing.project_file_tools import requests_project_ocr
+        from backend.apps.ai.processing.project_transcription_intent import requests_project_transcription
+
+        latest_content = request_data.current_user_content
+        ocr_requested = requests_project_ocr(latest_content)
+        transcription_requested = requests_project_transcription(latest_content)
+        media_requested = isinstance(latest_content, str) and bool(re.search(
+            r"\b(?:audio|video|clips?|images?|photos?|recordings?)\b", latest_content, re.IGNORECASE,
+        ))
+        hosted_media = False
+        if ((media_requested or ocr_requested or transcription_requested)
+                and not any(source.get("status") != "revoked" for source in active_project_sources)):
+            from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+            hosted_media = await sandbox_applies_to_project(
+                user_id=request_data.user_id, focus=active_project_focus,
+                directus_service=directus_service, log_prefix=log_prefix,
+            )
+        load_cloud_media = hosted_media and media_requested
+        edit_cloud_video = (
+            load_cloud_media and isinstance(latest_content, str)
+            and bool(re.search(r"\b(?:video|clips?|footage)\b", latest_content, re.IGNORECASE))
+            and bool(re.search(r"\b(?:cut|join|splice|trim|combine|stitch|merge)\b", latest_content, re.IGNORECASE))
+        )
+        project_tools = build_project_file_tools(
+            code_fences=project_code_fences, load_cloud_media=load_cloud_media, edit_cloud_video=edit_cloud_video,
+            ocr_cloud_media=hosted_media and ocr_requested,
+            transcribe_cloud_media=hosted_media and transcription_requested,
+        )
         available_tools_for_llm.extend(project_tools)
         logger.info("%s Added %s authorized Project file tool(s)", log_prefix, len(project_tools))
 
@@ -5973,6 +6269,7 @@ async def handle_main_processing(
     }
     private_candidates = {item["id"]: item for item in await agentic_context.private_focus_candidates(
         request_data, directus_service, cache_service)} if agentic_context.first_party(request_data) else {}
+    turn_timeline.mark("worker_main_private_focus_candidates_done")
     mark_project_reference_setup("private_focus_candidates")
     relevant_focus_modes = [focus for focus in relevant_focus_modes
         if not focus.startswith("project-focus:") or focus in private_candidates]
@@ -5985,6 +6282,9 @@ async def handle_main_processing(
             and (not active_project_focus or project_candidates[focus]["project_id"] != active_project_focus["project_id"])
         )
     ]
+    if active_project_focus and continues_user_turn(request_data):
+        # The turn already works on one Project: its continuations never offer another one.
+        relevant_focus_modes = [focus for focus in relevant_focus_modes if focus not in project_candidates]
     # An accepted specialist already supplies its instructions. Reoffering it
     # would restart the countdown on every continuation of the same user turn.
     relevant_focus_modes = [focus for focus in relevant_focus_modes if focus != request_data.active_focus_id]
@@ -6301,6 +6601,7 @@ async def handle_main_processing(
         for tool in available_tools_for_llm
     ):
         await create_orchestration_root(directus_service, request_data)
+        turn_timeline.mark("worker_main_orchestration_root_done")
     
     if chat_depth > 0 and not getattr(request_data, "is_anonymous", False) and (request_data.user_preferences or {}).get("apps_enabled") is not False:
         available_tools_for_llm.append(ask_user_input_tool)
@@ -6459,9 +6760,105 @@ async def handle_main_processing(
         tool_resolver_map[task_tool_name] = (TASK_TOOL_RESOLVER_APP_ID, task_tool_skill_id(task_tool_name))
         tool_resolver_map[task_tool_name.replace("-", "_")] = (TASK_TOOL_RESOLVER_APP_ID, task_tool_skill_id(task_tool_name))
 
+    if _warm_setup_timer:
+        _warm_setup_timer.mark("tools")
     current_message_history: List[Dict[str, Any]] = apply_embed_update_history(
         [_llm_history_message(msg) for msg in request_data.message_history]
     )
+    prefetched_edit = None
+    fence_edit_path = None
+    warm_optimistic = False
+    warm_held: Any = None
+    prefetched_related = None
+    edit_activation = None
+    explicit_dependency_task_ids = frozenset(str(row.get("task_id") or row.get("id"))
+        for row in (task_tool_context.referenced_tasks if task_tool_context else []))
+    if (project_file_tools_enabled and hosted_project_scope_verified and active_project_focus
+            and preprocessing_results.can_proceed and not request_data.is_external
+            and not request_data.is_async_skill_continuation
+            and not getattr(request_data, "project_access_declined", False)):
+        from backend.apps.ai.processing.project_edit_prefetch import (
+            PREFETCH_INSTRUCTIONS, apply_exact_literal_edit, named_edit_completion_path,
+            prefetch_named_edit, with_exact_replacement,
+        )
+        async def read_edit_target(history):
+            turn_timeline.mark("worker_main_edit_target_start")
+            return await prefetch_named_edit(
+                history=history, request_data=request_data, focus=active_project_focus,
+                cache_service=cache_service, directus_service=directus_service,
+                secrets_manager=secrets_manager, log_prefix=log_prefix,
+            )
+
+        if (not user_requested_skills_only and named_edit_completion_path(request_data, active_project_focus)
+                and (getattr(preprocessing_results, "relevant_related_work", None) != []
+                     or explicit_dependency_task_ids)):
+            edit_activation = _project_activation(active_project_focus)
+            projected_history = list(current_message_history)
+
+            async def read_related():
+                await _await_context_summary(request_data, task_id)
+                return await _load_related_candidates(
+                    request_data, task_id, cache_service, directus_service, explicit_dependency_task_ids,
+                )
+
+            async with asyncio.TaskGroup() as reads:
+                target_result = reads.create_task(read_edit_target(projected_history))
+                related_result = reads.create_task(read_related())
+            turn_timeline.mark("worker_main_target_and_related_read")
+            current_focus = await agentic_context.fresh_project(request_data, directus_service, cache_service)
+            turn_timeline.mark("worker_main_edit_focus_rechecked")
+            if edit_activation is None or _project_activation(current_focus) != edit_activation:
+                yield "Project Focus changed while preparing this edit. Send it again from the active Project."
+                return
+            prefetched_edit = target_result.result()
+            current_message_history = projected_history
+            prefetched_related = (edit_activation, related_result.result())
+            logger.info("%s [project_edit] stage=related_and_target_prefetch_join", log_prefix)
+        else:
+            prefetched_edit = await read_edit_target(current_message_history)
+        turn_timeline.mark("worker_main_edit_target_ready")
+        if prefetched_edit is not None:
+            from backend.apps.ai.processing.project_edit_prefetch import (
+                FENCE_PREFETCH_INSTRUCTIONS, literal_edit_candidate,
+            )
+            literal_route = (not user_requested_skills_only and (preprocessing_results.output_language or "en") == "en"
+                             and literal_edit_candidate(prefetched_edit, request_data, active_project_focus))
+            # A streamed fence edit starts its model call before its own verdict (the
+            # output stays held until it passes); a literal edit writes without a model
+            # call, so it always waits for the verdict first.
+            warm_optimistic = not literal_route and _optimistic_warm_fence_edit(request_data, preprocessing_results)
+            if not warm_optimistic:
+                warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
+                turn_timeline.mark("worker_main_warm_safety_done")
+                if warm_block is not None:
+                    yield warm_block
+                    return
+                if warm_wellbeing:
+                    full_system_prompt += f"\n\n{warm_wellbeing}"
+            if literal_route:
+                exact_reply = await apply_exact_literal_edit(
+                    read=prefetched_edit, request_data=request_data, focus=active_project_focus,
+                    cache_service=cache_service, directus_service=directus_service,
+                    secrets_manager=secrets_manager, log_prefix=log_prefix,
+                )
+                if exact_reply is not None:
+                    logger.info("%s [project_edit] route=exact_literal", log_prefix)
+                    yield exact_reply
+                    return
+            if getattr(request_data, "project_code_fences", False) and not request_data.project_fence_source_id:
+                # Hosted fence mode: the change streams as the existing diff code card and is
+                # written when the block closes, against this read's exact base.
+                fence_edit_path = prefetched_edit.path
+                request_data.project_fence_bases = {
+                    **(request_data.project_fence_bases or {}), prefetched_edit.path: prefetched_edit.expected_base,
+                }
+                full_system_prompt += f"\n\n{FENCE_PREFETCH_INSTRUCTIONS}"
+            else:
+                available_tools_for_llm = with_exact_replacement(available_tools_for_llm)
+                # The verified prefetch can introduce this tool after the initial
+                # dispatch allowlist was built, including in file-fence mode.
+                allowed_tool_names.add(_canonicalize_tool_name("project_update_file"))
+                full_system_prompt += f"\n\n{PREFETCH_INSTRUCTIONS}"
     
     # Size the initial history for the selected answer model. Jev's independent
     # bounded projection never participates in this calculation.
@@ -6504,6 +6901,7 @@ async def handle_main_processing(
             except Exception as exc:
                 native_prior_reason = "decrypt_failed"
                 logger.info("%s Native history cold reset after decrypt failure (%s)", log_prefix, type(exc).__name__)
+    turn_timeline.mark("worker_main_native_prior_read")
     native_state: Optional[Dict[str, Any]] = None
     native_main_cursor: Optional[int] = None
     native_main_snapshot: Optional[List[Dict[str, Any]]] = None
@@ -7106,6 +7504,7 @@ async def handle_main_processing(
                     event["project_id"] = active_project_focus["project_id"]
         return {"__focus_phases_updated__": True, "states": states}
 
+    turn_timeline.mark("worker_main_pre_focus_phases")
     if focus_phase_runtimes:
         if not getattr(request_data, "is_focus_mode_continuation", False):
             await evaluate_active_phases("user", f"{request_data.message_id}:user", current_message_history)
@@ -7137,6 +7536,7 @@ async def handle_main_processing(
         nonlocal active_project_focus, project_phase_prompt_section, active_focus_prompt_section
         if agentic_context.first_party(request_data):
             fresh = await agentic_context.fresh_project(request_data, directus_service, cache_service)
+            turn_timeline.mark("worker_agentic_fresh_project_done")
             old_identity = (active_project_focus or {}).get("activation_id")
             fresh_identity = (fresh or {}).get("activation_id")
             if old_identity != fresh_identity or (fresh or {}).get("instruction") != (active_project_focus or {}).get("instruction"):
@@ -7154,6 +7554,8 @@ async def handle_main_processing(
                     answer_recovery_system_prompt += "\n\n" + project_phase_prompt_section
                 focus_phase_runtimes[:] = [r for r in focus_phase_runtimes
                     if r.state.focus_id == request_data.active_focus_id]
+            if edit_activation and _project_activation(fresh) != edit_activation:
+                return False
             if str(request_data.active_focus_id or "").startswith("project-focus:"):
                 private = await agentic_context.private_focus_document(
                     request_data, request_data.active_focus_id, directus_service, cache_service)
@@ -7168,7 +7570,8 @@ async def handle_main_processing(
                     (active_project_focus or {}).get("activation_id"),
                     tuple((r.state.focus_id, r.state.phase_id) for r in focus_phase_runtimes))
         if identity == last_context_identity:
-            return
+            return True
+        turn_timeline.mark("worker_agentic_pre_load")
         eligible = sorted(set(discovered_apps_metadata) if assigned_app_ids is None
                           else set(discovered_apps_metadata).intersection(assigned_app_ids))
         section, guides = await _load_main_agentic_context(
@@ -7177,8 +7580,10 @@ async def handle_main_processing(
             eligible_app_ids=eligible, vault_key_id=user_vault_key_id, decision_model=decision_model,
             effective_instructions="\n\n".join(filter(None, (active_focus_prompt_section, project_phase_prompt_section))),
             active_phase=";".join(str(r.state.phase_id) for r in focus_phase_runtimes), initial=initial,
-            explicit_dependency_task_ids=frozenset(str(row.get("task_id") or row.get("id"))
-                for row in (task_tool_context.referenced_tasks if task_tool_context else [])),
+            explicit_dependency_task_ids=(explicit_dependency_task_ids if initial else frozenset(
+                str(row.get("task_id") or row.get("id"))
+                for row in (task_tool_context.referenced_tasks if task_tool_context else []))),
+            prefetched_related=prefetched_related if initial else None,
         )
         for prior in (agentic_section,):
             if prior:
@@ -7189,7 +7594,13 @@ async def handle_main_processing(
             full_system_prompt += "\n\n" + section
             answer_recovery_system_prompt += "\n\n" + section
 
-    await refresh_agentic_context(initial=True)
+        return True
+
+    turn_timeline.mark("worker_main_pre_agentic_refresh")
+    if not await refresh_agentic_context(initial=True):
+        yield "Project Focus changed while preparing this edit. Send it again from the active Project."
+        return
+    turn_timeline.mark("worker_main_agentic_context_done")
     mark_project_reference_setup("agentic_context")
 
     steer_boundary_ready = False
@@ -7368,6 +7779,11 @@ async def handle_main_processing(
             start_artifact_revision(completed, [])
             artifact_fallback = True
 
+    # From here on tool calls may write: every Focus check reads Directus fresh.
+    from backend.core.api.app.services.focus_read_memo import close_pre_model_focus_reads
+    close_pre_model_focus_reads()
+    previous_project_model_end: float | None = None
+    confirmed_single_edit: str | None = None
     for iteration in itertools.count(start_iteration):
         budget_iteration = iteration - sandbox_free_iterations
         if budget_iteration >= max_iterations_with_recovery:
@@ -7390,6 +7806,7 @@ async def handle_main_processing(
                     excluded_ids=steer_excluded_ids,
                 )
                 if steered_message:
+                    confirmed_single_edit = None
                     request_data.message_history.append(steered_message)
                     request_data.current_user_content = steered_message.content
                     current_message_history.append(_llm_history_message(steered_message))
@@ -7399,8 +7816,26 @@ async def handle_main_processing(
             except Exception:
                 # Claim failures remain queued or fenced in the queue service.
                 logger.exception("%s Queued steer preflight was unavailable", log_prefix)
+        if confirmed_single_edit is not None and not pending_direction:
+            separator = "\n\n" if published_answer_text else ""
+            reply = f"{separator}Updated `{confirmed_single_edit}`."
+            published_answer_text.append(reply)
+            native_terminal_ready = False
+            logger.info("%s [project_edit] route=one_model_call", log_prefix)
+            yield reply
+            break
+        confirmed_single_edit = None
         if iteration == 0:
             mark_project_reference_setup("first_iteration")
+            # Nothing reaches the client or a Project before this turn's own verdict. An
+            # optimistic fence edit sends the call now and holds its output until then.
+            if not warm_optimistic:
+                warm_block, warm_wellbeing = await _warm_safety_block(request_data, preprocessing_results, log_prefix)
+                if warm_block is not None:
+                    yield warm_block
+                    return
+                if warm_wellbeing:
+                    full_system_prompt += f"\n\n{warm_wellbeing}"
         logger.info(f"{log_prefix} LLM call iteration {iteration + 1} (budget {budget_iteration + 1}/{max_iterations_with_recovery}), total_skill_calls={total_skill_calls}")
         # Capture newly completed results before context fitting can drop older
         # tool turns. Recovery projects from this preserved evidence, never from
@@ -7462,10 +7897,46 @@ async def handle_main_processing(
             if current_tool_choice == "required" and delegated_primary_read.enabled
             else allowed_tool_names
         )
-        await refresh_agentic_context()
+        if not await refresh_agentic_context():
+            yield "Project Focus changed while preparing this edit. Send it again from the active Project."
+            return
         # Build system prompt for this iteration
         # Inject budget warning if we've exceeded the soft limit
         iteration_system_prompt = answer_recovery_system_prompt if force_no_tools else full_system_prompt
+        edit_prompt_trimmed = False
+        if (iteration == 0 and not force_no_tools and prefetched_edit and active_project_focus
+                and not pending_direction):
+            from backend.apps.ai.processing.project_edit_prefetch import named_edit_completion_path
+
+            if named_edit_completion_path(request_data, active_project_focus, log_prefix=log_prefix) == prefetched_edit.path:
+                iteration_system_prompt = _without_optional_project_edit_formatting(
+                    iteration_system_prompt, prompt_parts, base_instructions,
+                )
+                omitted_chars = len(full_system_prompt) - len(iteration_system_prompt)
+                edit_prompt_trimmed = omitted_chars > 0
+                logger.info("%s [project_edit] stage=prompt_formatting omitted_chars=%d", log_prefix, omitted_chars)
+                if (fence_edit_path == prefetched_edit.path and iteration_tools and current_tool_choice == "auto"
+                        and not explicit_dependency_task_ids and not user_requested_skills_only):
+                    # The authorized read is in context and the change is written as a diff
+                    # block: the first call needs no tools, which keeps its prompt short.
+                    logger.info("%s [project_edit] stage=tool_schema omitted=%d fence=diff", log_prefix,
+                                len(iteration_tools))
+                    iteration_tools = None
+                    current_tool_choice = "none"
+                    iteration_allowed_tool_names = set()
+                elif (iteration_tools and current_tool_choice == "auto"
+                        and not explicit_dependency_task_ids and not user_requested_skills_only):
+                    update_tools = [
+                        tool for tool in iteration_tools
+                        if tool["function"]["name"] == "project_update_file"
+                    ]
+                    if len(update_tools) == 1:
+                        # The checked read is already in context. Keep all safety
+                        # and guide text, but offer only the named-file mutation.
+                        omitted_tools = len(iteration_tools) - 1
+                        iteration_tools = update_tools
+                        iteration_allowed_tool_names = {_canonicalize_tool_name("project_update_file")}
+                        logger.info("%s [project_edit] stage=tool_schema omitted=%d", log_prefix, omitted_tools)
         if budget_warning_injected:
             if follow_up_suggestions_enabled:
                 budget_guidance = (
@@ -7532,6 +8003,11 @@ async def handle_main_processing(
         while current_model_index < len(models_to_try):
             try:
                 current_model_id = models_to_try[current_model_index]
+                disabled_hosts = (request_data.user_preferences or {}).get("disabled_ai_servers") or {}
+                model_suffix = current_model_id.partition("/")[2]
+                blocked_server_ids = frozenset(disabled_hosts.get(current_model_id) or ()) | frozenset(
+                    disabled_hosts.get(model_suffix) or (),
+                )
                 automatic_attempt_level = automatic_attempt_thinking_level(
                     getattr(preprocessing_results, "complexity", "medium"), current_model_id,
                     getattr(preprocessing_results, "selected_main_llm_thinking_level", None)
@@ -7539,8 +8015,10 @@ async def handle_main_processing(
                         getattr(preprocessing_results, "complexity", "medium"), current_model_id,
                     ) if current_model_index > 0 else None),
                 )
+                credit_host = (getattr(preprocessing_results, "credit_direct_hosts", None) or {}).get(current_model_id)
+                credit_customer_model = getattr(preprocessing_results, "credit_customer_model", None) if credit_host else None
                 permitted_automatic_servers = None
-                if automatic_attempt_level or current_model_id == MERCURY_MODEL:
+                if credit_host or automatic_attempt_level or current_model_id == MERCURY_MODEL:
                     permitted_automatic_servers = automatic_model_allowed_servers(
                         current_model_id, request_data.user_preferences,
                         config_manager.get_provider_config(current_model_id.split("/", 1)[0]),
@@ -7593,6 +8071,11 @@ async def handle_main_processing(
                     request_data.orchestration_id,
                     bool(getattr(request_data, "is_anonymous", False)),
                 )
+                if current_output_token_limit is not None and _is_orchestration_root(request_data):
+                    # A root turn creates its envelope as soon as it may start sub-chats; the small
+                    # child allowance is not its own. It keeps the model's output limit, still fitted
+                    # to the orchestration's credit budget below.
+                    current_output_token_limit = _personal_chat_output_token_limit(current_model_id)
                 requested_reasoning_level = getattr(preprocessing_results, "requested_reasoning_level", None)
                 mercury_deadline = None
                 if current_model_id == MERCURY_MODEL:
@@ -7730,6 +8213,15 @@ async def handle_main_processing(
                     and not iteration_system_prompt.endswith(COMPOSER_FOLLOWUP_OUTPUT_REMINDER)
                 ):
                     iteration_system_prompt += "\n\n" + COMPOSER_FOLLOWUP_OUTPUT_REMINDER
+                iteration_cache_prefix = cacheable_system_prefix
+                if edit_prompt_trimmed:
+                    # Keep the stable prefix cacheable: without it the per-minute
+                    # clock sits before every message breakpoint and nothing is read.
+                    iteration_cache_prefix = _project_edit_cache_prefix(
+                        iteration_system_prompt, stable_prefix_parts, base_instructions,
+                        clock_instruction,
+                    ) or (cacheable_system_prefix
+                          if iteration_system_prompt.startswith(cacheable_system_prefix) else "")
                 native_prepared_context = None
                 reservation_system_prompt = iteration_system_prompt
                 reservation_history = current_message_history
@@ -7754,7 +8246,7 @@ async def handle_main_processing(
                     native_route and current_model_index == 0 and not answer_recovery.active
                     # Answer-only recovery replaces the provider transcript
                     # and is excluded by the answer_recovery.active guard.
-                    and cacheable_system_prefix
+                    and iteration_cache_prefix
                     and len(current_message_history) >= len(request_data.message_history)
                     and sanitize_text_simple(iteration_system_prompt) == iteration_system_prompt
                 ):
@@ -7769,7 +8261,7 @@ async def handle_main_processing(
                                     native_prior_state, model_id=current_model_id,
                                     server_model_id=native_server_model,
                                     provider_prefix=native_host,
-                                    cacheable_system_prefix=cacheable_system_prefix,
+                                    cacheable_system_prefix=iteration_cache_prefix,
                                     visible_history=request_data.message_history,
                                     new_user_message=new_user_message,
                                 ) if native_prior_state else None
@@ -7778,9 +8270,9 @@ async def handle_main_processing(
                                 native_state = new_native_segment(
                                     model_id=current_model_id, server_model_id=native_server_model,
                                     provider_prefix=native_host,
-                                    cacheable_system_prefix=cacheable_system_prefix,
+                                    cacheable_system_prefix=iteration_cache_prefix,
                                     selected_tools=iteration_tools or [],
-                                    messages=[{"role": "system", "content": cacheable_system_prefix},
+                                    messages=[{"role": "system", "content": iteration_cache_prefix},
                                               *_transform_message_history_for_llm(current_message_history)],
                                     visible_history=request_data.message_history,
                                 )
@@ -7854,7 +8346,7 @@ async def handle_main_processing(
                     native_admission_reason = (
                         "fallback_model" if current_model_index != 0 else
                         "answer_recovery" if answer_recovery.active else
-                        "prefix_empty" if not cacheable_system_prefix else
+                        "prefix_empty" if not iteration_cache_prefix else
                         "history_truncated" if len(current_message_history) < len(request_data.message_history) else
                         "prompt_sanitized"
                     )
@@ -7876,7 +8368,7 @@ async def handle_main_processing(
                 if needs_authenticated_hold:
                     current_output_token_limit = await _reserve_authenticated_ai_turn(
                         task_id=logical_billing_task_id, request_data=request_data,
-                        model_id=current_model_id,
+                        model_id=credit_customer_model or current_model_id,
                         system_prompt=reservation_system_prompt,
                         message_history=reservation_history,
                         tools=reservation_tools,
@@ -7890,7 +8382,7 @@ async def handle_main_processing(
                     ) -> int:
                         return await _reserve_authenticated_ai_turn(
                             task_id=logical_billing_task_id, request_data=request_data,
-                            model_id=current_model_id,
+                            model_id=credit_customer_model or current_model_id,
                             system_prompt=reservation_system_prompt,
                             message_history=reservation_history,
                             tools=reservation_tools,
@@ -7912,7 +8404,7 @@ async def handle_main_processing(
                             directus_service=directus_service,
                             encryption_service=encryption_service,
                             model_usage_tracker=model_usage_tracker,
-                            model_id=current_model_id,
+                            model_id=credit_customer_model or current_model_id,
                             system_prompt=reservation_system_prompt,
                             message_history=reservation_history,
                             tools=reservation_tools,
@@ -7925,6 +8417,11 @@ async def handle_main_processing(
                     admit_actual_provider = None
                 if iteration == 0 and model_fallback_attempts == 1:
                     mark_project_reference_setup("provider_dispatch")
+                logger.info(
+                    "%s Output limit for call %d: %s (personal=%s, orchestrated=%s, admission=%s)",
+                    log_prefix, iteration + 1, current_output_token_limit, personal_normal_chat,
+                    bool(request_data.orchestration_id), admit_actual_provider is not None,
+                )
                 from backend.apps.ai.testing.voice_pipeline_fixture import main_stream as voice_fixture_stream
                 llm_stream = voice_fixture_stream(
                     request_data, message_history=current_message_history,
@@ -7947,6 +8444,7 @@ async def handle_main_processing(
                         ),
                         requested_reasoning_level=requested_reasoning_level,
                         allowed_server_ids=permitted_automatic_servers,
+                        blocked_server_ids=blocked_server_ids,
                         server_region_preference=(request_data.user_preferences or {}).get("server_region_preference", "eu"),
                         first_substantive_timeout_seconds=mercury_deadline,
                         secrets_manager=secrets_manager,
@@ -7960,7 +8458,7 @@ async def handle_main_processing(
                             answer_recovery.active or force_no_tools or tool_inference_iterations > 0
                         ),
                         stop_after_provider_failure=bool(getattr(request_data, "is_anonymous", False)),
-                        cacheable_system_prefix=cacheable_system_prefix or None,
+                        cacheable_system_prefix=iteration_cache_prefix or None,
                         prompt_cache_key=_mistral_prompt_cache_key(request_data),
                         pre_dispatch_admission=admit_actual_provider,
                         customer_cache_pricing_enabled=_customer_cache_pricing_scope(request_data),
@@ -7972,6 +8470,8 @@ async def handle_main_processing(
                             and _prefer_instant_voice_reasoning(request_data, preprocessing_results, current_model_id)
                         ),
                         final_model=current_model_index >= len(models_to_try) - 1,
+                        credit_direct_host=credit_host,
+                        credit_customer_model=credit_customer_model,
                     )
                 # Stream created successfully - break out of retry loop
                 break
@@ -8039,6 +8539,12 @@ async def handle_main_processing(
 
         protocol_guard = ToolProtocolGuard(
             known_tools=_pseudo_tool_call_names(available_tools_for_llm, discovered_apps_metadata),
+            # A hosted Project's diff streams into its card as the model writes it;
+            # the file is written only once the block is complete and every check passed.
+            progressive_languages=(
+                PROGRESSIVE_CODE_LANGUAGES | {"diff"}
+                if getattr(request_data, "project_code_fences", False) else PROGRESSIVE_CODE_LANGUAGES
+            ),
         )
         prepared_diagram_types = set(getattr(preprocessing_results, "relevant_diagram_types", None) or []) if (
             diagram_prompt and diagram_prompt in iteration_system_prompt) else set()
@@ -8050,6 +8556,7 @@ async def handle_main_processing(
             native_available=memory_runtime is not None and "diagrams" in discovered_apps_metadata,
         )
         current_turn_text_buffer = []
+        iteration_text_started = False
         suggested_followup_stream = SuggestedFollowupStream()
         tool_calls_for_this_turn: List[Union[ParsedMistralToolCall, ParsedGoogleToolCall, ParsedAnthropicToolCall, ParsedBedrockToolCall, ParsedOpenAIToolCall]] = []
         # Hallucinated tool calls that must round-trip through the history as
@@ -8089,13 +8596,40 @@ async def handle_main_processing(
         iteration_normalized_usage_by_attempt: Dict[str, Any] = {}
         iteration_native_output: Optional[NativeCacheProviderOutput] = None
         native_terminal_ready = False
+        turn_timeline.mark("worker_pre_model_stream")
+        project_inference_started = time.monotonic() if active_project_focus else None
+        project_model_timing = ProjectModelTiming() if active_project_focus else None
+        if warm_optimistic and warm_held is None and llm_stream is not None:
+            from backend.apps.ai.processing import warm_edit_safety
+
+            warm_gate = warm_edit_safety.take_gate(request_data)
+            if warm_gate is not None:
+                # Optimistic: the output streams at once while Jev decides. A refusing verdict
+                # stops the stream and withdraws what was shown; every Project write waits for
+                # the verdict, so a refused turn writes and saves nothing.
+                warm_held = warm_edit_safety.OptimisticVerdict()
+                held = warm_held
+
+                def release_warm_output(verdict: Any) -> bool:
+                    held.effect = _warm_verdict_effect(verdict, request_data, preprocessing_results)
+                    # A wellbeing instruction alone does not refuse the output: the turn was
+                    # routed optimistically only because the chat's history asked for none.
+                    return held.effect[0] is None
+
+                warm_allowed = warm_edit_safety.open_write_gate(request_data, warm_gate, held, release_warm_output)
+                llm_stream = warm_edit_safety.stream_alongside_verdict(llm_stream, warm_allowed)
         try:
           with ai_phase_span("main.iteration"):
            # Observe raw provider delivery before paragraph aggregation so
            # ai.ttft_ms/ai.first_text_ms are not inflated by presentation
            # buffering. The downstream paragraph contract remains unchanged.
            observed_llm_stream = observe_ai_stream(
-               llm_stream,
+               project_model_timing.observe(
+                   llm_stream, lambda value: bool(value) and isinstance(
+                       value, (str, ParsedMistralToolCall, ParsedGoogleToolCall, ParsedAnthropicToolCall,
+                               ParsedBedrockToolCall, ParsedOpenAIToolCall),
+                   ),
+               ) if project_model_timing else llm_stream,
                "provider",
                provider_purpose="main",
            )
@@ -8748,6 +9282,9 @@ async def handle_main_processing(
                     if chunk.content:
                         visible_text = suggested_followup_stream.feed(chunk.content)
                         if visible_text:
+                            if not iteration_text_started:
+                                iteration_text_started = True
+                                visible_text = _iteration_text_join(published_answer_text, visible_text)
                             if _has_visible_text(visible_text):
                                 announced_reasoning_iteration = None
                                 llm_turn_had_content = True
@@ -8764,6 +9301,9 @@ async def handle_main_processing(
                 if chunk:
                     visible_text = suggested_followup_stream.feed(chunk)
                     if visible_text:
+                        if not iteration_text_started:
+                            iteration_text_started = True
+                            visible_text = _iteration_text_join(published_answer_text, visible_text)
                         if _has_visible_text(visible_text):
                             announced_reasoning_iteration = None
                             llm_turn_had_content = True
@@ -8789,6 +9329,50 @@ async def handle_main_processing(
                 f"for model '{models_to_try[current_model_index]}': {asf_err}. "
                 f"Will attempt next model if available."
             )
+
+        finally:
+            if project_inference_started is not None:
+                logger.info("%s [project_edit] stage=model_loop_wall elapsed_ms=%.1f", log_prefix,
+                            (time.monotonic() - project_inference_started) * 1000)
+            if project_model_timing is not None:
+                timing = project_model_timing
+                first = timing.first_output_seconds
+                gap = (timing.started_at - previous_project_model_end
+                       if timing.started_at is not None and previous_project_model_end is not None else None)
+                logger.info(
+                    "%s [project_edit] stage=model_call call=%d model=%s first_output_ms=%s "
+                    "generation_wait_ms=%s provider_wait_ms=%.1f gap_ms=%s input_tokens=%d output_tokens=%d hosts=%s",
+                    log_prefix, iteration + 1, current_model_id or preprocessing_results.selected_main_llm_model_id,
+                    round(first * 1000, 1) if first is not None else None,
+                    round((timing.waiting_seconds - first) * 1000, 1) if first is not None else None,
+                    timing.waiting_seconds * 1000, round(gap * 1000, 1) if gap is not None else None,
+                    iteration_input_tokens, iteration_output_tokens,
+                    ",".join(sorted({usage.inference_host for usage in iteration_normalized_usage_by_attempt.values()
+                                     if usage.inference_host})) or "unreported",
+                )
+                previous_project_model_end = timing.finished_at or time.monotonic()
+            if warm_held is not None and warm_held.decided:
+                turn_timeline.mark("jev_verdict_known")
+                logger.info("%s [project_edit] stage=warm_safety_gate optimistic=true verdict_ms=%.1f released=%s "
+                            "wellbeing=%s", log_prefix, warm_held.verdict_ms, warm_held.released,
+                            warm_held.effect[1] is not None)
+
+        if warm_held is not None:
+            from backend.apps.ai.processing import warm_edit_safety
+
+            # A stream that failed before the verdict still waits for it: a fallback model's
+            # output must not be written without it.
+            await warm_edit_safety.write_allowed(request_data)
+            warm_edit_safety.close_write_gate(request_data)
+            warm_refused = warm_held.decided and not warm_held.released
+            warm_block = warm_held.effect[0] or STANDARDIZED_USER_ERROR_MESSAGE
+            warm_optimistic = False
+            warm_held = None
+            if warm_refused:
+                # The stream was stopped and no fence was written; the shown output is
+                # withdrawn and replaced with the verdict's message.
+                yield {"__warm_edit_withdrawn__": True, "notice": warm_block}
+                return
 
         # === MODEL FALLBACK AFTER STREAM FAILURE ===
         # If all servers failed for the current model during stream consumption,
@@ -10123,6 +10707,12 @@ async def handle_main_processing(
                     from backend.apps.ai.processing import project_test_snapshot as _pts
                     if active_project_focus:
                         parsed_args = _pts.route_machine_test_run(parsed_args, active_project_sources)
+                        routed_command = _pts.route_machine_command(
+                            parsed_args, active_project_focus, active_project_sources)
+                        if routed_command is not parsed_args:
+                            logger.info("%s Project command routed to the Project machine (model target=%s)",
+                                        log_prefix, parsed_args.get("target"))
+                            parsed_args = routed_command
                     parsed_args = _pts.without_forged_snapshot(parsed_args)
                     if _pts.is_cloud_command(parsed_args) and active_project_focus:
                         from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
@@ -10282,6 +10872,27 @@ async def handle_main_processing(
                                     raise PermissionError("Project focus changed before file operation dispatch")
 
                                 operation_arguments = dict(parsed_args) if isinstance(parsed_args, dict) else {}
+                                exact_replacement = operation == "update_file" and (
+                                    "old_text" in operation_arguments or "new_text" in operation_arguments
+                                )
+                                if exact_replacement:
+                                    from backend.apps.ai.processing.project_edit_prefetch import replacement_patch
+
+                                    try:
+                                        operation_arguments["patch"] = replacement_patch(prefetched_edit, operation_arguments)
+                                    except ValueError as replacement_error:
+                                        project_result = {
+                                            "status": "rejected", "code": "invalid_replacement",
+                                            "path": operation_arguments.get("path"), "next_step": str(replacement_error),
+                                        }
+                                        current_message_history.append({
+                                            "tool_call_id": tool_call_id, "role": "tool", "name": tool_name,
+                                            "content": json.dumps(project_result),
+                                        })
+                                        completed_skill_calls[call_hash] = project_result
+                                        continue
+                                    operation_arguments.pop("old_text")
+                                    operation_arguments.pop("new_text")
                                 requested_source_id = operation_arguments.pop("source_id", None)
                                 if operation == "search":
                                     # The model sees two separate search tools. Pin the executor
@@ -10328,6 +10939,7 @@ async def handle_main_processing(
                                     operation_arguments=operation_arguments, dispatch_focus=dispatch_focus,
                                     cache_service=cache_service, directus_service=directus_service,
                                     secrets_manager=secrets_manager, log_prefix=log_prefix,
+                                    folder_decision_model=decision_model,
                                 )
                                 if sandbox_result is not None:
                                     # Hosted sandbox ran it inline: no pending operation, no continuation.
@@ -10355,6 +10967,33 @@ async def handle_main_processing(
                                     completed_skill_calls[call_hash] = project_result
                                     sandbox_inline_call_hashes.add(call_hash)
                                     sandbox_inline_calls += 1
+                                    if (iteration == 0 and operation == "update_file" and prefetched_edit
+                                            and operation_arguments.get("expected_base") == prefetched_edit.expected_base
+                                            and len(tool_calls_for_this_turn) == 1
+                                            and not requested_source_id and not answer_recovery.active
+                                            and (preprocessing_results.output_language or "en") == "en"):
+                                        from backend.apps.ai.processing.project_edit_prefetch import confirmed_named_edit_path
+                                        confirmed_single_edit = confirmed_named_edit_path(
+                                            request_data, dispatch_focus, project_result, log_prefix=log_prefix,
+                                        )
+                                        logger.info(
+                                            "%s [project_edit] completion=%s format=%s status=%s",
+                                            log_prefix, "durable" if confirmed_single_edit else "continue",
+                                            "exact" if exact_replacement else "diff", project_result.get("status"),
+                                        )
+                                    continue
+                                if operation in {"load_media", "edit_video", "ocr_file", "transcribe_media"}:
+                                    project_result = {
+                                        "status": "rejected", "code": "cloud_sandbox_unavailable",
+                                        "reason": "The cloud Project workspace could not complete the media request.",
+                                        "path": operation_arguments.get("path") or operation_arguments.get("output_path"),
+                                        "next_step": "Check Project focus and reopen the Project on an authorized device, then retry.",
+                                    }
+                                    current_message_history.append({
+                                        "tool_call_id": tool_call_id, "role": "tool", "name": tool_name,
+                                        "content": json.dumps(project_result),
+                                    })
+                                    completed_skill_calls[call_hash] = project_result
                                     continue
                                 awaiting_before_operation = bool(request_data.awaiting_async_skill_continuation)
                                 await cache_async_skill_continuation_context(
@@ -10372,6 +11011,7 @@ async def handle_main_processing(
                                     ttl_seconds=PROJECT_FILE_OPERATION_PAYLOAD_TTL_SECONDS,
                                     requires_current_turn=True,
                                     defer_until_initial_response_complete=True,
+                                    turn_assistant_text="".join(published_answer_text),
                                 )
                                 operation_service = ProjectFileOperationService(cache_service)
                                 try:
@@ -11759,10 +12399,14 @@ async def handle_main_processing(
                                 preprocessing_result=preprocessing_results,
                                 inline_wait_deadline=inline_wait_deadline,
                                 requires_current_turn=is_remote_command,
-                                defer_until_initial_response_complete=(
-                                    is_remote_command and not waits_for_remote_command
-                                ),
+                                # A machine command's follow-up continues this turn after the
+                                # source finishes, through the recovery handoff like a Project
+                                # file operation, so its own Project file steps are accepted.
+                                defer_until_initial_response_complete=is_remote_command,
                                 same_turn_batch_id=same_turn_batch_id,
+                                **({"source_delivery_task_id": task_id, "directus_service": directus_service,
+                                    "turn_assistant_text": "".join(published_answer_text)}
+                                   if is_remote_command else {}),
                             )
                             if same_turn_batch_id:
                                 request_count = len(parsed_args.get("requests") or []) if isinstance(parsed_args, dict) else 1

@@ -7,17 +7,17 @@ project_focus_routing:
   - projects.focus.mention-history
   given: Alice can access a Project named Garden notes and this chat has no Project focus.
   when: Alice types @, selects Garden notes, and sends a request to update README.md.
-  then: The current Project default focus activates before inference, the chat shows Work on Garden notes with an off control,
-    and the saved write policy applies. The user message shows a clickable @Garden-notes chip that opens the Project page
-    without changing focus authority.
+  then: One send records both the user message and the selection. The current Project default focus activates before inference,
+    the chat shows Work on Garden notes with an off control, and the saved write policy applies. The user message shows a clickable
+    @Garden-notes chip that opens the Project page without changing focus authority.
 - id: inferred-project-countdown
   assertion_ids:
   - projects.focus.inferred-consent
   given: Alice asks to update Garden notes without selecting a mention; Project auto-selection is enabled.
   when: The preprocessor shortlists its permitted title/summary and the main processor requests that Project Focus.
   then: The usual cancellable Focus countdown appears. Instructions and Project-specific processing wait until authoritative
-    completion. Interruption loads neither; successful completion activates Work on Garden notes with the existing encrypted
-    file guards.
+    completion. Interruption loads neither. Successful completion activates Work on Garden notes with the existing encrypted
+    file guards, and the original request continues without another user send.
 - id: old-or-unauthorized-request
   assertion_ids:
   - projects.focus.inferred-consent
@@ -219,6 +219,20 @@ project_encrypted_file_writes:
     content requires its existing authorized client access flow; a focus name or model request cannot supply missing keys
     or widen the authorized scope.
 project_file_freshness:
+- id: named-file-is-ready-first
+  assertion_ids:
+  - projects.sandbox.target-first
+  given: Kitchen renovation has a header file, a permissions file and a folder of unrelated notes.
+  when: The user asks for an edit to the header file in a new cloud sandbox.
+  then: The sandbox can read and apply the edit before it fetches the notes, using the same permissions and encrypted revision checks.
+- id: named-file-exact-replacement
+  assertion_ids:
+  - projects.sandbox.target-first
+  - projects.sandbox.jobs
+  given: The event site has a heading and footer that both contain Winter market.
+  when: The user asks to change the heading in index.html to Spring market.
+  then: The authorized read supplies the file and its base hash. Matching the complete heading changes just that heading.
+    A replacement that only matches Winter market in both places is rejected with a step to retry using more context.
 - id: stale-update-preserves-new-content
   assertion_ids:
   - projects.files.expected-base
@@ -496,6 +510,91 @@ project_key_wrappers:
     team_wrapper: true
     hashed_team_id: true
     raw_project_key: absent
+project_sandbox_media:
+- id: limit-a-large-project-search-to-a-relevant-folder
+  input:
+    linked_files: 504
+    query: Find Q3 revenue in the reports folder
+  expect:
+    scope: reports
+    policy_checked_first: true
+    unrelated_bodies_fetched: false
+- id: find-quarterly-results-across-formats
+  input:
+    query: "Q3 revenue: 942,000"
+    files: [reports/quarter.pdf, reports/notes.html, reports/results.md]
+  expect:
+    pdf_page: 1
+    document_paragraph: 2
+    spreadsheet_cell: B1
+    ocr_started: false
+- id: explicitly-read-a-scanned-pdf
+  input:
+    selected_file: reports/scanned.pdf
+    request: OCR page 1 of reports/scanned.pdf
+  expect:
+    sibling: reports/scanned.pdf.page-1.ocr.txt
+    encrypted_revision: true
+    searchable_after_reopening: true
+    other_media_processed: false
+- id: load-only-the-requested-clip
+  input:
+    clips: [clips/intro.mp4, clips/unused.mp4]
+    request_path: clips/intro.mp4
+  expect:
+    loaded: [clips/intro.mp4]
+    placeholders: [clips/unused.mp4]
+    transcription_started: false
+- id: explicitly-transcribe-a-selected-recording
+  input:
+    selected_file: interviews/selected.mp4
+    request: Transcribe interviews/selected.mp4
+  expect:
+    sibling: interviews/selected.mp4.transcript.txt
+    encrypted_revision: true
+    searchable_after_reopening: true
+    other_media_loaded: false
+- id: trim-and-join-two-clips
+  input:
+    clips: [clips/intro.mp4, clips/outro.mp4]
+    output: edits/combined.mp4
+  expect:
+    loaded: [clips/intro.mp4, clips/outro.mp4]
+    unused_clips_loaded: false
+    output: encrypted_mp4
+    transcription_started: false
+project_sandbox_checkpoints:
+- id: restore-an-installed-package-with-a-matching-lockfile
+  input:
+    installed_package: is-number@7.0.0
+    package_manifest_changed: false
+    lockfile_changed: false
+  expect:
+    bundle_encrypted: true
+    package_runs_offline_after_reopen: true
+    server_plaintext: absent
+- id: restore-tracked-text-after-idle
+  input:
+    idle_minutes: 8
+    saved_files: [notes/quarter.txt, notes/changed-later.txt]
+    changed_after_shutdown: [notes/changed-later.txt]
+  expect:
+    saved_checkpoint: ciphertext
+    old_sandbox: deleted
+    device_grant: fresh
+    fetched_heads: [notes/changed-later.txt]
+    previous_committed_edit: restored
+- id: restore-loaded-media-and-pdf-pages
+  input:
+    loaded_files: [reports/quarter.pdf, clips/intro.mp4]
+    changed_after_shutdown: [clips/unused.mp4]
+  expect:
+    saved_checkpoint: ciphertext
+    device_grant: fresh
+    fetched_heads: [clips/unused.mp4]
+    duplicate_media_downloads: 0
+    pdf_page_matches_available: true
+    unopened_clips: [clips/unused.mp4]
 project_item_links:
 - id: link-supported-objects
   input:
@@ -718,8 +817,8 @@ focus_auto_selection:
   - projects.focus.auto-selection-setting
   given: Harbor has the default enabled setting, and Alice turns it off in web Project settings.
   when: A later CLI/chat request discusses Harbor without mentioning it, then Alice explicitly selects @Harbor.
-  then: No automatic proposal is made while disabled. The setting is visible in CLI settings and the explicit mention activates
-    its permitted Project Focus.
+  then: The preprocessor receives no Harbor title or summary from the Project directory and makes no automatic proposal.
+    The setting is visible in CLI settings and the explicit mention activates its permitted Project Focus.
 - id: three-project-modes
   assertion_ids:
   - projects.focus.auto-selection-setting
@@ -875,10 +974,11 @@ project_machine_creation:
 - id: new-project-on-own-machine
   assertion_ids:
   - projects.creation.machine-folder
-  given: Alice's laptop is connected through remote access and she set ~/projects as its folder for new Projects.
-  when: She asks for a new Project "Recipe Manager" on her laptop and confirms the request shown in the chat.
-  then: The laptop creates ~/projects/recipe-manager as a Git repository on main with a first commit, and the folder
-    appears as a connected source of the new Project. Before she confirmed, nothing existed on the laptop.
+  given: Alice set ~/projects for new Projects on her laptop and desktop. Both are online and the laptop was used last.
+    A third machine used more recently is offline.
+  when: Alice asks for a new Project "Recipe Manager" and lets the location countdown finish.
+  then: The picker preselects her laptop and offers the desktop and Cloud. The laptop creates ~/projects/recipe-manager
+    as a Git repository on main with a first commit. Creation, focus and Files show the laptop as the location.
 - id: existing-folder-is-never-overwritten
   assertion_ids:
   - projects.creation.machine-folder
@@ -905,3 +1005,22 @@ project_chat_worktrees:
   then: The commits are rebased onto dev and land there automatically on Alice's machine after the tests pass again, and
     the worktree and its hidden ref are removed. Before any push it asks "Push dev to origin?" and declining leaves the
     commits local on dev.
+
+project_quick_create:
+- id: signed-out-to-first-file
+  given: Alex has no account and opens /new/doc.
+  when: Alex completes signup and creates a document with no custom name.
+  then: The new document opens in its normal editor and appears in a private Inbox Project.
+- id: choose-team-project
+  given: Sam can edit a Personal Project and a Team Project.
+  when: Sam opens /new, chooses a sheet, switches to the Team and names the sheet Budget.
+  then: Budget opens in the sheet editor and appears in the selected Team Project.
+project_embed_follow_up:
+- id: existing-chat
+  given: Sam opens a slide deck from the messages in a chat.
+  when: Sam asks a follow-up about a slide.
+  then: That chat receives the question with a reference to the deck.
+- id: project-search-result
+  given: Sam types Budget in the message input and sees the named sheet and its Project.
+  when: Sam opens Budget from the suggestion and asks a follow-up.
+  then: A new chat receives the question with the sheet referenced and the Project focus active.

@@ -1,0 +1,86 @@
+schema_version: 1
+specification: architecture.self-host-cloud-key@1
+
+routing:
+  - id: only-openmates-key
+    given: A self-hosted instance has only an OpenMates API key and no other provider key.
+    when: A user sends a chat message.
+    then: Preprocessing, the main answer and the title step each make one call to the cloud inference route, and the answer streams into the chat.
+  - id: own-key-wins
+    given: An instance has a Google AI Studio key and an OpenMates key.
+    when: The main answer uses a Gemini model.
+    then: The Gemini call goes directly to Google AI Studio; only steps whose host has no key use the OpenMates key.
+
+cloud_unchanged:
+  - id: cloud-chat-untouched
+    given: The official cloud has an OpenMates key in its environment by mistake.
+    when: A cloud user sends a chat message.
+    then: The cloud uses its catalog routes only and never calls itself through the openmates host.
+
+tool_turns:
+  - id: calculation-after-skill
+    given: A self-hosted server has only an OpenMates key and the main model is Gemini.
+    when: A user asks "What is 17 times 23?", the model calls the math skill and the server sends the skill result back through the cloud.
+    then: The follow-up step carries the thought signature from the first step, Gemini accepts it and the chat shows 391.
+
+decisions:
+  - id: decision-through-decide
+    given: An instance has an OpenMates key and no TypeSafe or OpenRouter key.
+    when: The pre-answer safety decision runs.
+    then: The instance calls the cloud decide endpoint once with the decision state and questions, and the decision is answered by Jev.
+  - id: preprocessing-batch-from-instance
+    given: A self-hosted server with an approved OpenMates key routes a message; its app routing batch has 81 questions in about 83 KB and a choice with 35 options.
+    when: The batch reaches the cloud decide endpoint.
+    then: The cloud accepts it, Jev answers it and the key owner is billed for the tokens used. The same request without a key, or from a developer script with an ordinary key, is refused with 422 as before; a self-host request with 101 questions is refused with 422 too.
+
+skills:
+  - id: web-search-remote
+    given: An instance has an OpenMates key and no Brave key.
+    when: The assistant runs a web search.
+    then: The search runs through the cloud app-skill API, its results appear as the usual search embed, and the key owner is charged the normal skill price.
+
+billing:
+  - id: zero-balance-refused
+    given: The key owner has 0 credits.
+    when: The instance asks for a main answer through the cloud.
+    then: The cloud answers 402 before calling any model provider, and the chat shows "Not enough OpenMates credits".
+  - id: charged-real-usage
+    given: The key owner has 5,000 credits and the key has a monthly budget of 3,000 credits.
+    when: A main answer uses 2,000 input and 400 output tokens.
+    then: The owner is charged the catalog price for those tokens, never more than the quote shown before the call, and the key's spent budget grows by the same amount.
+
+errors:
+  - id: revoked-key
+    given: The admin revoked the instance's key on openmates.org.
+    when: A user sends a chat message.
+    then: The chat shows "The OpenMates API key was rejected (revoked, expired or invalid). Replace it with `openmates server ai key openmates`."
+  - id: unapproved-instance
+    given: The admin just added a new key and has not approved the instance yet.
+    input:
+      language: sh
+      code: openmates server ai key openmates --key sk-api-EXAMPLE
+    expect: The CLI says to approve this server in openmates.org > Settings > Developers > Devices and waits until the approval arrives.
+
+key-suffix:
+  - id: suffix-stays-with-the-owner
+    given: The admin copied the whole key from openmates.org, including the part after the dot that unlocks their encrypted account data.
+    input:
+      language: sh
+      code: openmates server ai key openmates --key sk-api-EXAMPLE.SETUPSUFFIX
+    expect: The server's .env holds only sk-api-EXAMPLE, and every cloud request authenticates with that part alone.
+  - id: one-approval-per-instance
+    given: The admin approved the server once in Settings > Developers > Devices.
+    when: A chat runs on a worker process that has not called the cloud before.
+    then: The request is accepted; the worker sends the same instance identity as the process that was approved, and no new device appears.
+
+key-status:
+  - id: admin-reads-credits
+    given: A self-hosted server whose OpenMates key has 1,215 credits left; its admin is signed in on the web.
+    when: The web settings ask the server for the key status.
+    then: The answer says state ok, 1,215 credits, key hint sk-api-…7Qm2 and when it was checked; a signed-in user who is not an admin gets 403.
+
+privacy:
+  - id: honest-docs
+    given: An admin reads the self-hosting setup guide.
+    when: They read the OpenMates key section.
+    then: It says chats, files, memories, accounts and keys stay on the server, that each AI and skill request is processed by OpenMates and not stored, and that own provider keys or local models are the fully independent option.

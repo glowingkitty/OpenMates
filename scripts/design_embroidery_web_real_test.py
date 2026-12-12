@@ -222,6 +222,8 @@ def main(spec: str = SPEC, title: str = "Design embroidery", doc: str | None = N
     if spec == SPEC:
         parser.add_argument("--source-svg", type=Path, help="Upload this SVG file instead of generating a graphic")
         parser.add_argument("--prompt", help="The embroidery request sent with --source-svg")
+        parser.add_argument("--expect-applique", action="store_true",
+                            help="Also assert the appliqué stages, the stop and the manual-step notes in the result")
     args = parser.parse_args()
     source_svg = getattr(args, "source_svg", None)
     if source_svg is not None and (not args.prompt or not source_svg.is_file()
@@ -290,6 +292,8 @@ def main(spec: str = SPEC, title: str = "Design embroidery", doc: str | None = N
             copied.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source_svg, copied)
             env.update(E2E_EMBROIDERY_SOURCE_SVG=str(copied), E2E_EMBROIDERY_PROMPT=args.prompt)
+            if getattr(args, "expect_applique", False):
+                env.update(E2E_EMBROIDERY_EXPECT_APPLIQUE="1")
             grep = UPLOAD_TEST
             receipt["source_svg"] = source_svg.name
 

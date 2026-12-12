@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -38,7 +38,14 @@ from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
     ProjectWriteAuthorizationService,
 )
-from backend.core.api.app.services.personal_send_context_snapshot import fresh_personal_project_candidates
+from backend.core.api.app.services.personal_send_context_snapshot import (
+    fresh_personal_project_candidates,
+    personal_focus_inventory_revision,
+    personal_focus_inventory_part_digests,
+    read_personal_focus_inventory,
+    safe_project_focus_projection,
+    serialize_project_settings,
+)
 from backend.core.api.app.services.workflow_service import DirectusWorkflowRepository, WorkflowNotFoundError, WorkflowService
 from backend.core.api.app.services.workspace_change_history_service import WorkspaceChangeHistoryService, build_history_commands, s3_workspace_history_archive_io
 from backend.shared.python_utils.encrypted_slug_metadata import DuplicateObjectSlugError
@@ -538,32 +545,6 @@ class ProjectWriteApprovalRequest(BaseModel):
     proposal_digest: str = Field(pattern="^[a-f0-9]{64}$")
 
 
-def serialize_project_settings(settings: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    if not settings:
-        return {
-            "write_mode": None,
-            "auto_selection": True,
-            "focus_activation_policy": "delayed",
-            "selection_required": True,
-            "default_focus_id_hash": None,
-            "encrypted_settings": None,
-            "updated_at": None,
-        }
-    stored_mode = settings.get("write_mode")
-    write_mode = "apply_and_show" if stored_mode == "auto_approve_safe_writes" else stored_mode
-    if write_mode not in {"apply_and_show", "always_ask"}:
-        write_mode = None
-    return {
-        "write_mode": write_mode,
-        "auto_selection": settings.get("auto_selection") is not False,
-        "focus_activation_policy": settings.get("focus_activation_policy") if settings.get("focus_activation_policy") in {"delayed", "immediate", "approval"} else "delayed",
-        "selection_required": write_mode is None,
-        "default_focus_id_hash": settings.get("default_focus_id_hash"),
-        "encrypted_settings": settings.get("encrypted_settings"),
-        "updated_at": settings.get("updated_at"),
-    }
-
-
 @router.post("/presentation/suggest")
 @limiter.limit("20/minute")
 async def suggest_project_presentation_route(
@@ -591,16 +572,6 @@ async def suggest_project_presentation_route(
         raise HTTPException(status_code=502, detail="Project presentation suggestion failed") from exc
     return {"presentation": proposal.model_dump()}
 
-
-def _safe_project_focus_projection(binding: Dict[str, Any]) -> Dict[str, Any]:
-    return {
-        "active": True,
-        "project_id": binding["project_id"],
-        "focus_id": binding["focus_id"],
-        "specialist_focus_id": binding.get("specialist_focus_id"),
-        "team_id": binding.get("team_id"),
-        "activated_at": binding["activated_at"],
-    }
 
 
 def _raise_project_authorization_error(exc: ProjectWriteAuthorizationError) -> None:
@@ -962,6 +933,21 @@ async def update_project(
     return {"project": updated, "history": history}
 
 
+@router.get("/source-creations/machines")
+@limiter.limit("30/minute")
+async def list_project_creation_machines(
+    request: Request,
+    team_id: str | None = None,
+    current_user: User = Depends(get_current_user),
+    directus_service: DirectusService = Depends(get_directus_service),
+) -> Dict[str, Any]:
+    """First-party device presence for project creation, scoped to the signed-in member."""
+    await _require_project_role(directus_service, team_id, current_user.id, TEAM_MUTATE_ROLES)
+    service = ProjectRemoteAccessService(request.app.state.cache_service)
+    machines = await service.creation_machines(user_id=current_user.id, team_id=team_id, now=int(time.time()))
+    return {"machines": machines}
+
+
 @router.get("/source-creations/pending")
 @limiter.limit("60/minute")
 async def list_pending_source_creations(
@@ -1021,6 +1007,9 @@ async def complete_project_source_creation(
     )
     if not updated:
         raise HTTPException(status_code=409, detail="SOURCE_NOT_CREATION_PENDING")
+    await ProjectRemoteAccessService(request.app.state.cache_service).record_machine_source_creation(
+        user_id=current_user.id, project_id=project_id, source_id=source_id, device_hash=device_hash,
+    )
     return {"source": updated}
 
 
@@ -1584,6 +1573,7 @@ async def activate_project_focus(
     request: Request,
     project_id: str,
     body: ProjectFocusActivateRequest,
+    background_tasks: BackgroundTasks,
     team_id: str | None = None,
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
@@ -1613,7 +1603,14 @@ async def activate_project_focus(
         )
     except ProjectWriteAuthorizationError as exc:
         _raise_project_authorization_error(exc)
-    return {"focus": _safe_project_focus_projection(binding)}
+    from backend.core.api.app.services.project_sandbox_service import prewarm_focused_project
+
+    background_tasks.add_task(
+        prewarm_focused_project, user_id=current_user.id, chat_id=body.chat_id, focus=binding,
+        cache_service=request.app.state.cache_service, directus_service=directus_service,
+        secrets_manager=getattr(request.app.state, "secrets_manager", None),
+    )
+    return {"focus": safe_project_focus_projection(binding)}
 
 
 @router.get("/focus/current")
@@ -1625,13 +1622,31 @@ async def get_current_project_focus(
     chat_id: str = Query(..., min_length=1, max_length=128),
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
+    include_inventory: bool = False,
+    inventory_revision: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
 ) -> Dict[str, Any]:
-    """Return safe focus metadata after fresh DB access revalidation."""
-    binding = await ProjectWriteAuthorizationService(
-        directus_service,
-        request.app.state.cache_service,
-    ).get_active_focus(user_id=current_user.id, chat_id=chat_id)
-    return {"focus": _safe_project_focus_projection(binding) if binding else None}
+    """First-party session read of current Focus and optional encrypted Personal inventory."""
+    authorization = ProjectWriteAuthorizationService(directus_service, request.app.state.cache_service)
+    user_id = current_user.id
+    if not (include_inventory or inventory_revision):
+        binding = await authorization.get_active_focus(user_id=user_id, chat_id=chat_id)
+        return {"focus": safe_project_focus_projection(binding) if binding else None}
+    authorized = await authorization.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
+    if not authorized:
+        return {"focus": None}
+    binding, project, settings = authorized
+    focus = safe_project_focus_projection(binding)
+    inventory = await read_personal_focus_inventory(directus_service, user_id, focus, project, settings)
+    if inventory is None:
+        return {"focus": focus}
+    revision = personal_focus_inventory_revision(user_id, chat_id, focus, inventory)
+    logger.info("Personal inventory read mode=%s revision=%s parts=%s",
+                "verify" if inventory_revision else "prepare", revision[:8],
+                personal_focus_inventory_part_digests(focus, inventory))
+    if inventory_revision:
+        return {"focus": focus, "inventory_revision": revision} if inventory_revision == revision else {"focus": focus}
+    inventory["project"]["mutation_permissions"] = _project_mutation_permissions(None)
+    return {"focus": focus, "inventory_revision": revision, "inventory": inventory}
 
 
 @router.post("/focus/deactivate")
@@ -1922,6 +1937,8 @@ async def create_project_upload_embed(
     embed_payload.setdefault("encryption_mode", "client")
     embed_payload.setdefault("is_private", True)
     embed_payload.setdefault("is_shared", False)
+    if embed_payload.get("version_number") is None:
+        embed_payload["version_number"] = 1
 
     created_embed = await directus_service.embed.create_embed(embed_payload)
     if not created_embed:

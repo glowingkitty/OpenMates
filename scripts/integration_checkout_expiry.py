@@ -29,7 +29,10 @@ GIT_TIMEOUT = 120
 
 
 def _git(cwd: Path, *args: str, stdin: bytes | None = None) -> tuple[int, bytes]:
-    result = subprocess.run(["git", *args], cwd=cwd, input=stdin, capture_output=True,
+    # Whole patches can be expensive in large histories, particularly binary diffs.
+    background = args[:1] == ("log",) or args[:1] == ("patch-id",)
+    command = ["nice", "-n", "15", "ionice", "-c", "3"] if background else []
+    result = subprocess.run([*command, "git", *args], cwd=cwd, input=stdin, capture_output=True,
                             timeout=GIT_TIMEOUT, check=False)
     return result.returncode, result.stdout
 
@@ -94,8 +97,16 @@ def integration_checkout_landed(path: Path, target_ref: str) -> bool:
     mine = _patch_id(path, staged) if code == 0 else ""
     if not mine:
         return False
-    code, history = _git(path, "log", "-p", "--binary", "--format=commit %H", "-n",
-                         str(PATCH_SEARCH_LIMIT), f"{head_text}..{target_ref}")
+    # Find candidate commits touching the staged paths before generating patches.
+    # Compare each candidate's full patch so a partially matching commit cannot
+    # prove that the integration checkout is disposable.
+    code, candidates = _git(path, "log", "--format=%H", "-n", str(PATCH_SEARCH_LIMIT),
+                            f"{head_text}..{target_ref}", "--",
+                            *(f":(literal){name}" for name in changed))
+    if code != 0 or not candidates.strip():
+        return False
+    code, history = _git(path, "log", "--no-walk=unsorted", "-p", "--binary",
+                         "--format=commit %H", *candidates.decode().split())
     if code != 0:
         return False
     _code, ids = _git(path, "patch-id", "--stable", stdin=history)

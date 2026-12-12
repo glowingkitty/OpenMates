@@ -497,7 +497,7 @@ export const APP_SKILL_METADATA = [
     "app_namespace_py": "audio",
     "skill_method_py": "speak",
     "description_key": "app_skills.audio.speak.description",
-    "description": "Convert explicit user-provided text into short speech audio using an OpenMates voice preset after a required GPT OSS safeguard approval. Do not use this for automatic assistant voice replies, long narration, voice cloning, raw provider voice IDs, impersonation, scams, or deceptive speech. Not for the sound of a video: videos.generate makes a video's voice-over, sound effects and music itself.",
+    "description": "Convert explicit user-provided text into short speech audio using an OpenMates voice preset after required safety approval from a decision model. Do not use this for automatic assistant voice replies, long narration, voice cloning, raw provider voice IDs, impersonation, scams, or deceptive speech. Not for the sound of a video: videos.generate makes a video's voice-over, sound effects and music itself.",
     "schema": {
       "type": "object",
       "properties": {
@@ -10623,7 +10623,7 @@ export class AudioAppSkills {
     return this.runSkill<T>("audio", "generate", input, options);
   }
   /**
-   * Convert explicit user-provided text into short speech audio using an OpenMates voice preset after a required GPT OSS safeguard approval. Do not use this for automatic assistant voice replies, long narration, voice cloning, raw provider voice IDs, impersonation, scams, or deceptive speech. Not for the sound of a video: videos.generate makes a video's voice-over, sound effects and music itself.
+   * Convert explicit user-provided text into short speech audio using an OpenMates voice preset after required safety approval from a decision model. Do not use this for automatic assistant voice replies, long narration, voice cloning, raw provider voice IDs, impersonation, scams, or deceptive speech. Not for the sound of a video: videos.generate makes a video's voice-over, sound effects and music itself.
    * Description key: app_skills.audio.speak.description
    * Skill: audio/speak
    */

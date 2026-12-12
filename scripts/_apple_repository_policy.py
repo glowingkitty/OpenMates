@@ -28,6 +28,64 @@ ORIGINS = {'OpenMates': 'https://github.com/glowingkitty/OpenMates.git',
 class ScopeError(ValueError):
     pass
 
+# Optional external SSD for Xcode data (_apple_data_volume.py writes the file: the root path,
+# then `volume_uuid=<APFS volume UUID>`; with a UUID the root follows the volume's current
+# mount point, so renaming the volume does not break the builds).
+DATA_ROOT_FILE = '.config/openmates/mac-data-root'
+DATA_ROOT_MESSAGE = ('The Xcode data SSD ("Photos & More") is not mounted or still locked: '
+                     'plug it in and unlock it, then rerun.')
+
+class DataRootError(ValueError):
+    pass
+
+def data_root(home=None):
+    """The configured data root, or None when the Mac has no config file.
+
+    With a config file the root must be a real directory on a mounted volume other than
+    the boot volume, else DataRootError carries the message to log (never a silent fallback).
+    """
+    config = Path(home or Path.home()) / DATA_ROOT_FILE
+    if not config.is_file():
+        return None
+    lines = config.read_text().strip().splitlines()
+    root = Path(lines[0].strip()) if lines and lines[0].strip() else None
+    uuid = next((line.split('=', 1)[1].strip() for line in lines[1:] if line.startswith('volume_uuid=')), '')
+    if root is not None and uuid:
+        mount = _mount_point(uuid)
+        if not mount:
+            raise DataRootError(DATA_ROOT_MESSAGE)
+        root = Path(mount) / root.name
+    if root is None or not root.is_absolute() or '..' in root.parts or root.is_symlink() or not root.is_dir():
+        raise DataRootError(DATA_ROOT_MESSAGE)
+    mount = next((part for part in (root, *root.parents) if os.path.ismount(part)), None)
+    if mount is None or mount == Path('/'):
+        raise DataRootError(DATA_ROOT_MESSAGE)
+    return root
+
+def _mount_point(uuid):
+    """Current mount point of the APFS volume with this UUID, or '' when it is not mounted."""
+    import plistlib
+    import subprocess
+    try:
+        result = subprocess.run(['diskutil', 'info', '-plist', uuid], capture_output=True, check=False, timeout=60)
+        info = plistlib.loads(result.stdout) if result.returncode == 0 and result.stdout else {}
+    except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException, ValueError):
+        return ''
+    mount = str(info.get('MountPoint') or '')
+    return '' if mount in ('', '/') else mount
+
+
+def build_output_dir(checkout, home=None):
+    """Where per-checkout build output goes: <checkout>/build, or <data root>/openmates-build."""
+    root = data_root(home)
+    if root is None:
+        return Path(checkout) / 'build'
+    out = root / 'openmates-build'
+    if out.is_symlink():
+        raise DataRootError(DATA_ROOT_MESSAGE)
+    out.mkdir(mode=0o700, exist_ok=True)
+    return out.resolve(strict=True)
+
 
 def canonical_directory(path):
     path = Path(path)

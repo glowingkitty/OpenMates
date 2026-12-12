@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required. Quick create uses existing Projects and authentication controls. -->
 <!--
   Projects route for the authenticated web app.
   Renders the shared UI package ProjectsPage so project behavior stays reusable
@@ -7,6 +8,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import type { QuickCreateKind } from '$lib/projectQuickCreateRoute';
 	import GuestWorkspaceComposer from '@repo/ui/components/workspace/GuestWorkspaceComposer.svelte';
 	import {
 		Header,
@@ -22,8 +24,13 @@
 		prepareProjectChatNavigation,
 		prepareProjectWorkflowNavigation,
 		notificationStore,
+		text,
 		type ProjectCreationTarget
 	} from '@repo/ui';
+
+	let { quickCreate = null }: {
+		quickCreate?: { kind: QuickCreateKind; ready: boolean; onClose: (projectId?: string) => void } | null;
+	} = $props();
 
 	let featureAvailabilityLoaded = $derived($featureAvailabilityStore.initialized);
 	let projectsEnabled = $derived(
@@ -97,7 +104,10 @@
 		<Header context="webapp" isLoggedIn={$authStore.isAuthenticated} />
 		<div class="projects-container" class:menu-open={$panelState.isSettingsOpen}>
 			<div class="projects-wrapper" id="main-projects" tabindex="-1">
-				<ProjectsPage onNewChat={startProjectChat} onNewPlan={startProjectPlan} onNewWorkflow={startProjectWorkflow} />
+				<ProjectsPage onNewChat={startProjectChat} onNewPlan={startProjectPlan} onNewWorkflow={startProjectWorkflow}
+					quickCreate={quickCreate?.ready
+						? { kind: quickCreate.kind === 'choose' ? null : quickCreate.kind, onClose: quickCreate.onClose }
+						: null} />
 			</div>
 			<div class="settings-wrapper">
 				<Settings isLoggedIn={$authStore.isAuthenticated} />
@@ -109,7 +119,18 @@
 		<Header context="webapp" isLoggedIn={false} />
 		<div class="projects-container" class:menu-open={$panelState.isSettingsOpen}>
 			<main class="projects-wrapper" data-testid="projects-auth-required">
-				<GuestWorkspaceComposer surface="projects" heading="Projects" prompt="Name a new project" />
+				{#if quickCreate}
+					<section class="projects-route-state" data-testid="quick-create-auth">
+						<h1>{$text('projects.quick_create_title')}</h1>
+						<p>{$text('projects.quick_create_auth')}</p>
+						<button type="button" class="primary"
+							data-testid="quick-create-sign-in" onclick={() => window.dispatchEvent(new Event('openLoginInterface'))}>{$text('header.login')}</button>
+						<button type="button" class="btn-secondary"
+							data-testid="quick-create-sign-up" onclick={() => window.dispatchEvent(new Event('openSignupInterface'))}>{$text('projects.quick_create_signup')}</button>
+					</section>
+				{:else}
+					<GuestWorkspaceComposer surface="projects" heading="Projects" prompt="Name a new project" />
+				{/if}
 			</main>
 			<div class="settings-wrapper"><Settings isLoggedIn={false} /></div>
 		</div>

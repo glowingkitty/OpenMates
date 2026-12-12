@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from subprocess import CompletedProcess
 
@@ -29,6 +30,28 @@ def _rollout(home, items):
 
 
 # contract-test: tooling
+def test_safe_wake_reads_a_wrapped_codex_footer_as_footer(monkeypatch):
+    """2026-12-04: 01a23eb8 was refused every wake ("may be waiting for input") for its wrapped footer."""
+    monkeypatch.setattr(codex_chats, "live", lambda: {THREAD: {"pid": 123}})
+    env = {"OPENMATES_CHAT_ID": THREAD, "ZELLIJ_SESSION_NAME": "project", "ZELLIJ_PANE_ID": "7"}
+    monkeypatch.setattr(codex_chats, "_proc_env", lambda pid: dict(env))
+    monkeypatch.setattr(codex_chats.time, "sleep", lambda s: None)
+    screen = ["  Worked for 18s", "", "› Ask Codex to do anything", "",
+              "  GPT-6.2-Sol medium · ~/projects/OpenMates ·", "  Fix Apple App Loading Issues",
+              "  ← for agents        ⚠ 3 warnings · f2 to view"]
+    calls = []
+
+    def run(*args):
+        calls.append(args)
+        return CompletedProcess(args, 0, stdout="\n".join(screen) if args[0] == "dump-screen" else "")
+
+    assert codex_chats.type_into(THREAD, "wake", zellij=run, preserve_input=True) == "ok"
+    assert calls[-1] == ("write", "--pane-id", "terminal_7", "13")
+    screen.append("Allow command? [y/n]")
+    assert codex_chats.type_into(THREAD, "wake", zellij=run, preserve_input=True) == "The chat may be waiting for input"
+
+
+# contract-test: tooling
 def test_models_astra_only_when_named():
     assert codex_chats.check_model("codex", False) == "gpt-6.2-sol"
     assert codex_chats.check_model("Astra", True) == "gpt-6.2-astra"
@@ -49,7 +72,7 @@ def test_launch_command_fixes_model_effort_and_identity(home):
 
 
 # contract-test: tooling
-def test_mirror_writes_claude_records_and_usage_reads_rate_limits(home):
+def test_mirror_writes_claude_records(home):
     record = codex_chats.new_record("Fix a typo", "gpt-6.2-sol", "medium", "/repo", False)
     record["thread_id"] = THREAD
     codex_chats.save(record)
@@ -67,13 +90,12 @@ def test_mirror_writes_claude_records_and_usage_reads_rate_limits(home):
     assert rows[0]["sessionId"] == record["chat_id"] and rows[0]["type"] == "custom-title"
     assert [r["type"] for r in rows[1:]] == ["user", "assistant", "assistant"]
     assert rows[2]["message"]["content"][0]["name"] == "Bash" and rows[3]["message"]["model"] == "codex:gpt-6.2-sol"
-    usage = codex_chats.usage()
-    assert usage["weekly"]["remaining_percent"] == 64.5 and usage["five_hour"]["remaining_percent"] == 80.0
     assert codex_chats.transcripts() == {record["chat_id"]: codex_chats.transcript_path(record["chat_id"])}
 
 
 # contract-test: tooling
-def test_usage_without_readings_says_so(home):
+def test_usage_without_readings_says_so(home, monkeypatch):
+    monkeypatch.setattr(codex_chats, "_account_rate_limits", lambda: {})
     assert codex_chats.usage()["known"] is False
 
 
@@ -239,8 +261,152 @@ def test_turn_end_reads_the_refusal_and_usage_skips_windowless_readings(home):
     assert codex_chats.turn_activity(record["chat_id"])[1] == "idle"
     from datetime import datetime, timezone
 
-    reading, before = codex_chats.usage(), datetime(2026, 11, 27, 13, tzinfo=timezone.utc)
+    before = datetime(2026, 11, 27, 13, tzinfo=timezone.utc)
+    reading = codex_chats._live_windows({"primary": {
+        "usedPercent": 100, "windowDurationMins": 10080, "resetsAt": 1796299689,
+    }}, before.timestamp())
     assert reading["weekly"]["used_percent"] == 100.0
     assert codex_chats.exhausted_windows(reading, before) == ["weekly:2026-12-03T12:08:09+00:00"]
     assert codex_chats.usage_reset_at(reading, before) == 1796299689.0
     assert codex_chats.usage_reset_at(reading, datetime(2026, 12, 4, tzinfo=timezone.utc)) is None
+
+
+# contract-test: tooling
+def test_usage_refreshes_an_idle_account_before_the_old_reset(home, monkeypatch):
+    reset = int(time.time()) + 86400
+    readings = iter([100, 0, 3])
+    calls = []
+
+    def account():
+        calls.append(True)
+        return {"primary": {"usedPercent": next(readings), "windowDurationMins": 10080, "resetsAt": reset}}
+
+    monkeypatch.setattr(codex_chats, "_account_rate_limits", account)
+    assert codex_chats.usage()["weekly"]["remaining_percent"] == 0
+    assert codex_chats.usage()["weekly"]["remaining_percent"] == 0
+    assert codex_chats.usage(force=True)["weekly"]["remaining_percent"] == 100
+    monkeypatch.setattr(codex_chats, "USAGE_TTL", 0)
+    assert codex_chats.usage()["weekly"]["remaining_percent"] == 97
+    assert len(calls) == 3
+
+
+# contract-test: tooling
+def test_expired_codex_window_is_never_used_as_a_current_reading(home, monkeypatch):
+    now = time.time()
+    monkeypatch.setattr(codex_chats, "_account_rate_limits", lambda: {
+        "primary": {"usedPercent": 100, "windowDurationMins": 10080, "resetsAt": now - 1},
+        "secondary": {"usedPercent": 11, "windowDurationMins": 300, "resetsAt": now + 60},
+    })
+    reading = codex_chats.usage()
+    assert "weekly" not in reading
+    assert reading["five_hour"]["remaining_percent"] == 89
+
+
+def _native_rollout(home, thread, originator="codex_chatgpt_ios_remote", source="vscode", cwd="/srv/example-project"):
+    path = home / "codex" / "sessions" / "2026" / "12" / "03" / f"rollout-2026-12-03T18-14-16-{thread}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [{"type": "session_meta", "payload": {"id": thread, "cwd": cwd, "originator": originator,
+                                                  "source": source, "timestamp": "2026-12-03T18:14:16Z"}},
+            {"type": "event_msg", "payload": {"type": "user_message", "message": "Publish the  community listings"}}]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    return path
+
+
+# contract-test: tooling
+def test_chats_started_directly_in_codex_are_adopted(home):
+    """2026-12-04: chats started in the ChatGPT app's Codex remote had no record, so the connector never saw them."""
+    app, terminal = THREAD, "99999999-2222-4333-8444-666666666666"
+    probe, child = "99999999-2222-4333-8444-777777777777", "99999999-2222-4333-8444-888888888888"
+    _native_rollout(home, app)
+    _native_rollout(home, terminal, originator="codex-tui", source="cli")
+    _native_rollout(home, probe, originator="codex_exec", source="exec")
+    _native_rollout(home, child, source={"subagent": {"thread_spawn": {}}})
+    (home / "codex" / "session_index.jsonl").write_text(json.dumps({"id": app, "thread_name": "Spaces and events"}) + "\n")
+    now = time.time()
+    assert sorted(codex_chats.adopt_native_threads(now)) == sorted([app, terminal])
+    record = codex_chats.load(app)
+    assert (record["title"], record["thread_id"], record["transport"], record["cwd"]) == (
+        "Spaces and events", app, "app-server", "/srv/example-project")
+    assert codex_chats.load(terminal)["transport"] == "terminal"
+    assert codex_chats.load(terminal)["title"] == "Publish the community listings"
+    assert codex_chats.adopt_native_threads(now) == []  # once only
+    assert codex_chats.mirror(app).is_file()
+
+
+# contract-test: tooling
+def test_app_chat_without_a_thread_name_is_titled_by_its_first_typed_prompt(home):
+    """01a23d1d (2026-12-03): the Codex remote logs the prompt only as a user-role response item,
+    after injected AGENTS.md and environment blocks; the chat was listed as "Codex chat 01a23d1d"."""
+    path = _native_rollout(home, THREAD)
+    rows = [json.loads(line) for line in path.read_text().splitlines()][:1]
+
+    def user(text):
+        return {"type": "response_item", "payload": {"type": "message", "role": "user",
+                                                     "content": [{"type": "input_text", "text": text}]}}
+
+    rows += [user("# AGENTS.md instructions for /srv/example-project"), user("<environment_context>x</environment_context>"),
+             user("Resume the interrupted chats and add QR scanning")]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    codex_chats.save({**codex_chats.new_record("Codex chat 0aaaaaaa", codex_chats.DEFAULT_MODEL, codex_chats.MAX_EFFORT,
+                                               "/srv/example-project", False),
+                      "chat_id": THREAD, "thread_id": THREAD, "adopted": True, "transport": "app-server"})
+    mirrored = codex_chats.mirror(THREAD)
+    assert codex_chats.adopt_native_threads() == []
+    assert codex_chats.load(THREAD)["title"] == "Resume the interrupted chats and add QR scanning"
+    codex_chats.mirror(THREAD)  # same rollout, new title: the listed title follows
+    header = json.loads(mirrored.read_text().splitlines()[0])
+    assert header["customTitle"] == "Resume the interrupted chats and add QR scanning"
+
+
+# contract-test: tooling
+def test_long_turn_is_working_although_its_start_is_megabytes_back(home):
+    """A turn with large tool outputs writes megabytes after task_started; the old 512 KB tail had no
+    boundary left, so the chat was listed "waiting for you" while it worked (2026-12-04)."""
+    record = codex_chats.new_record("t", "gpt-6.2-sol", "medium", "/repo", False)
+    record["thread_id"] = THREAD
+    codex_chats.save(record)
+    output = {"type": "response_item", "payload": {"type": "function_call_output", "output": "x" * 64_000}}
+    _rollout(home, [
+        {"timestamp": "2026-12-04T10:00:00.000Z", "type": "event_msg", "payload": {"type": "task_complete"}},
+        {"timestamp": "2026-12-04T10:01:00.000Z", "type": "event_msg", "payload": {"type": "task_started"}},
+        *[{"timestamp": "2026-12-04T10:02:00.000Z", **output} for _ in range(40)],
+    ])
+    assert codex_chats.turn_activity(record["chat_id"])[1] == "working"
+    _rollout(home, [
+        {"timestamp": "2026-12-04T10:01:00.000Z", "type": "event_msg", "payload": {"type": "task_started"}},
+        *[{"timestamp": "2026-12-04T10:02:00.000Z", **output} for _ in range(40)],
+        {"timestamp": "2026-12-04T10:03:00.000Z", "type": "event_msg", "payload": {"type": "task_complete"}},
+    ])
+    assert codex_chats.turn_activity(record["chat_id"])[1] == "idle"
+
+
+# contract-test: tooling
+def test_app_server_thread_gets_a_turn_or_a_steer(home, monkeypatch):
+    import codex_rpc
+
+    _native_rollout(home, THREAD)
+    codex_chats.adopt_native_threads()
+    calls = []
+
+    class FakeRPC:
+        def __init__(self, status):
+            self.status = status
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def call(self, method, params, *, timeout=None):
+            calls.append((method, params))
+            if method == "thread/resume":
+                return {"thread": {"status": {"type": self.status}}, "initialTurnsPage": {"data": [{"id": "turn-1"}]}}
+            return {"turn": {"id": "turn-2"}}
+
+    monkeypatch.setattr(codex_rpc, "CodexRPC", lambda: FakeRPC("idle"))
+    assert codex_chats.app_server_send(THREAD, "hello") == "started"
+    assert calls[-1][0] == "turn/start" and calls[-1][1]["input"][0]["text"] == "hello"
+    monkeypatch.setattr(codex_rpc, "CodexRPC", lambda: FakeRPC("active"))
+    assert codex_chats.app_server_send(THREAD, "more") == "steered"
+    assert calls[-1][0] == "turn/steer" and calls[-1][1]["expectedTurnId"] == "turn-1"

@@ -116,7 +116,7 @@ impl ProjectTree {
         let mut found = Vec::new();
         walk(&self.root, "", ignore.as_ref(), &mut found);
         for path in found {
-            if self.files.contains_key(&path) {
+            if self.files.contains_key(&path) || self.media.contains_key(&path) {
                 continue;
             }
             let Some(content) = self.disk_text(&path) else {

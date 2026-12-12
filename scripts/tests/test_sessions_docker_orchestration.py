@@ -53,8 +53,11 @@ def configure_state(monkeypatch, tmp_path):
 
 def configure_runtime_checkout(monkeypatch, checkout_root: Path) -> None:
     monkeypatch.setattr(sessions, "_docker_checkout_root", lambda _session_id: checkout_root)
-    monkeypatch.setattr(sessions, "_ensure_product_runtime_checkout", lambda *, refresh: checkout_root)
+    monkeypatch.setattr(sessions, "_ensure_product_runtime_checkout", lambda *, refresh, target=None: checkout_root)
     monkeypatch.setattr(sessions, "_current_git_sha", lambda _root: "a" * 40)
+    monkeypatch.setattr(sessions, "_prestage_dev_runtime_images",
+                        lambda args, *_args, **_kwargs: (None if getattr(args, "local_build", False) else "a" * 40, {}))
+    monkeypatch.setattr(sessions, "_dev_runtime_image_kinds", lambda *_args: {})
     monkeypatch.setattr(
         sessions,
         "_coherent_docker_services",
@@ -422,14 +425,15 @@ def test_runtime_provenance_ignores_service_without_backend_mount(monkeypatch, t
 
 
 @pytest.mark.parametrize(
-    ("build", "expected_compose_args"),
+    ("build", "local_build", "expected_compose_args"),
     [
-        (False, ["up", "-d", "--no-deps", "--force-recreate", "api"]),
-        (True, ["up", "-d", "--no-deps", "--build", "api"]),
+        (False, False, ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "api"]),
+        (True, False, ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "api"]),
+        (False, True, ["up", "-d", "--no-deps", "--build", "api"]),
     ],
 )
 def test_restart_command_routes_all_compose_operations_through_shared_runtime(
-    monkeypatch, tmp_path, capsys, build, expected_compose_args
+    monkeypatch, tmp_path, capsys, build, local_build, expected_compose_args
 ):
     checkout_root = tmp_path / "agent-abcd"
     checkout_root.mkdir()
@@ -459,7 +463,7 @@ def test_restart_command_routes_all_compose_operations_through_shared_runtime(
         "wait_for_docker_services_healthy",
         lambda _services, *, checkout_root, **_kwargs: roots.append(("health", checkout_root)) or {"api": {"running": True}},
     )
-    args = argparse.Namespace(session="abcd", service=["api"], timeout=1, poll=1, health_timeout=1, build=build)
+    args = argparse.Namespace(session="abcd", service=["api"], timeout=1, poll=1, health_timeout=1, build=build, local_build=local_build)
 
     sessions.cmd_docker_restart(args)
 
@@ -471,8 +475,53 @@ def test_restart_command_routes_all_compose_operations_through_shared_runtime(
     line = next(line for line in capsys.readouterr().out.splitlines()
                 if line.startswith("Docker restart phase timings (ms): "))
     timings = json.loads(line.partition(": ")[2])
-    assert set(timings) == {"admission", "drain", "checkout", "translation", "compose", "health", "total"}
+    assert set(timings) == {"images", "admission", "drain", "checkout", "translation", "compose", "health", "total"}
     assert all(type(value) is float and value >= 0 for value in timings.values())
+
+
+@pytest.mark.parametrize("layout, ready", [("grouped", True), ("legacy", True), ("grouped", False)])
+def test_worker_rollout_verifies_replacement_before_retiring_consumers(monkeypatch, tmp_path, layout, ready):
+    configure_state(monkeypatch, tmp_path)
+    configure_runtime_checkout(monkeypatch, tmp_path)
+    group, legacy = sessions._DEV_WORKER_GROUPS["interactive"]
+    selected, retired = ([group], legacy) if layout == "grouped" else (legacy, [group])
+    monkeypatch.setattr(sessions, "available_docker_services", lambda _root: {group, *legacy})
+    monkeypatch.setattr(sessions, "_incoherent_docker_services", lambda *_args: set(retired))
+    monkeypatch.setattr(sessions, "_validate_dev_shared_worker_builds", lambda _root: None)
+    monkeypatch.setattr(sessions, "_docker_compose_command", lambda *args, **_kwargs: list(args))
+    events = []
+    monkeypatch.setattr(
+        sessions, "_run_cmd_with_heartbeat",
+        lambda cmd, **_kwargs: events.append(cmd) or (0, "", ""),
+    )
+    monkeypatch.setattr(sessions, "wait_for_docker_services_healthy", lambda *_args, **_kwargs: {})
+
+    def verify(service, _root):
+        events.append(["verify", service])
+        if not ready:
+            raise RuntimeError("queue unavailable")
+
+    monkeypatch.setattr(sessions, "_verify_worker_queues", verify)
+    monkeypatch.setattr(
+        sessions, "_record_product_runtime_services",
+        lambda services, *_args, retired: events.append(["record", services, retired]),
+    )
+    args = argparse.Namespace(
+        session="abcd", worker_group=f"interactive={layout}", service=None,
+        timeout=1, poll=1, health_timeout=1, build=False,
+    )
+    if ready:
+        sessions.cmd_docker_restart(args)
+        assert events == [
+            ["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", *sorted(selected)],
+            *[["verify", service] for service in selected],
+            ["stop", "--timeout", str(sessions.DOCKER_SETUP_GATED_STOP_TIMEOUT_SECONDS), *retired],
+            ["record", sorted(selected), tuple(retired)],
+        ]
+    else:
+        with pytest.raises(RuntimeError, match="queue unavailable"):
+            sessions.cmd_docker_restart(args)
+        assert events == [["up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", group], ["verify", group]]
 
 
 def test_shared_dev_worker_build_guard_rejects_different_resolved_inputs(monkeypatch, tmp_path):
@@ -584,7 +633,7 @@ def test_setup_command_runs_one_shot_service_through_shared_runtime(monkeypatch,
     assert ("available", checkout_root) in events
     assert ("request", ("cms-setup",)) in events
     assert ("drain", "tests") in events
-    assert ("run", checkout_root, [str(checkout_root), "run", "--rm", "--build", "cms-setup"]) in events
+    assert ("run", checkout_root, [str(checkout_root), "run", "--rm", "--no-deps", "--pull", "never", "cms-setup"]) in events
     assert any(event[0] == "status" and event[1] == "completed" for event in events)
 
 
@@ -614,7 +663,7 @@ def test_accountability_setup_forces_fresh_image_and_fixed_command(monkeypatch, 
     args = argparse.Namespace(session="abcd", service=["cms-setup"], accountability_only=True,
                               timeout=1, poll=1, build=False)
     sessions.cmd_docker_run_setup(args)
-    assert events == [[str(checkout_root), "run", "--rm", "--build", "cms-setup",
+    assert events == [[str(checkout_root), "run", "--rm", "--no-deps", "--pull", "never", "cms-setup",
                        "python", "setup_schemas.py", "--accountability-only"]]
 
 
@@ -690,13 +739,14 @@ def test_restart_stops_if_runtime_checkout_cannot_refresh(monkeypatch, tmp_path)
     monkeypatch.setattr(
         sessions,
         "_ensure_product_runtime_checkout",
-        lambda *, refresh: (_ for _ in ()).throw(RuntimeError("product runtime checkout refresh failed")),
+        lambda *, refresh, target=None: (_ for _ in ()).throw(RuntimeError("product runtime checkout refresh failed")),
     )
     monkeypatch.setattr(sessions, "available_docker_services", lambda _root: {"api"})
     monkeypatch.setattr(sessions, "request_docker_restart", lambda *_args: {"id": "op-1"})
     monkeypatch.setattr(sessions, "_wait_and_acquire_session_lock", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(sessions, "wait_for_docker_test_leases", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(sessions, "_acquire_session_lock", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(sessions, "_prestage_dev_runtime_images", lambda *_args, **_kwargs: ("a" * 40, {}))
     released = []
     monkeypatch.setattr(sessions, "_release_session_lock", lambda *_args, **kwargs: released.append(kwargs["released_by"]) or True)
     monkeypatch.setattr(sessions, "update_docker_operation", lambda operation_id, status, **kwargs: {"id": operation_id, "status": status, **kwargs})
@@ -1342,7 +1392,7 @@ def test_storage_query_index_setup_forces_fresh_image_and_fixed_command(monkeypa
     args = argparse.Namespace(session="abcd", service=["cms-setup"], storage_query_indexes_only=True,
                               timeout=1, poll=1, build=False)
     sessions.cmd_docker_run_setup(args)
-    assert events == [(checkout_root, [str(checkout_root), "run", "--rm", "--build", "cms-setup",
+    assert events == [(checkout_root, [str(checkout_root), "run", "--rm", "--no-deps", "--pull", "never", "cms-setup",
                                       "python", "setup_schemas.py", "--storage-query-indexes-only"])]
 
 

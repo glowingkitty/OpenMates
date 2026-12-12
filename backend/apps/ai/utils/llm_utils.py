@@ -63,11 +63,14 @@ from backend.core.api.app.utils.text_sanitization import (
     sanitize_text_simple,
 )
 from backend.core.api.app.services.team_chat_ai_service import format_sender_attributed_content
+from backend.apps.ai.utils.provider_credit_routing import reserve_supplier_attempt
+from backend.core.api.app.services.provider_spend import ProviderSpendError, spend_managed
 from backend.core.api.app.utils.config_manager import config_manager
 from backend.core.api.app.services.cache import CacheService
 from backend.shared.python_schemas.llm_usage import normalize_provider_usage
 from backend.shared.python_utils.server_policy import effective_default_server_id, order_servers
 from backend.shared.python_utils.billing_utils import (
+    BillingError,
     calculate_cache_aware_supplier_cost,
     is_cache_tariff_admissible,
     snapshot_model_tariff,
@@ -78,6 +81,8 @@ from toon_format import decode, encode
 logger = logging.getLogger(__name__)
 
 NATIVE_GOOGLE_THOUGHT_SIGNATURE_PROVIDERS = {"google", "google_ai_studio"}
+# Routes that pass Gemini thought signatures on to a host that replays them to Google.
+SIGNATURE_FORWARDING_PROVIDERS = {"openmates"}
 
 
 def _google_profile_thinking_level(
@@ -492,6 +497,11 @@ def _build_provider_registry() -> Dict[str, Any]:
     # 1. Configured in YAML files
     # 2. Have corresponding client functions
     registry: Dict[str, Any] = {}
+    # Route-only hosts are never listed in a catalog YAML (the self-host route
+    # rewrite creates them), so they register whenever their client exists.
+    for server_id in self_host_routes.SELF_HOST_ROUTE_ONLY_SERVERS:
+        if server_id in all_available_clients:
+            registry[server_id] = all_available_clients[server_id]
     for server_id in discovered_server_ids:
         if server_id in all_available_clients:
             registry[server_id] = all_available_clients[server_id]
@@ -1310,7 +1320,8 @@ def _auxiliary_usage_telemetry(
     try:
         provider_kind = {
             "google_ai_studio": "google", "google": "google", "aws_bedrock": "bedrock",
-            "groq": "openai", "openrouter": "openai", "cerebras": "openai",
+            "groq": "openai", "openrouter": "openai", "cerebras": "openai", "hetzner": "openai",
+            "openmates": "openai",
         }.get(route_id, route_id)
         frozen = tariff_snapshot
         normalized = normalize_provider_usage(
@@ -1819,6 +1830,18 @@ async def call_preprocessing_llm(
                     )
                     if provider_prefix == "openrouter":
                         provider_request_kwargs["catalog_model_id"] = attempt_model_id
+                    try:
+                        supplier_hold = await reserve_supplier_attempt(
+                            attempt_id=uuid.uuid4().hex, host=provider_prefix,
+                            pricing=attempt_pricing, region=attempt_region, credit_only=False,
+                            max_tokens=provider_request_kwargs.get("max_tokens"),
+                        )
+                    except (BillingError, ProviderSpendError):
+                        return LLMPreprocessingCallResult(
+                            error_message="Provider credit or budget admission unavailable",
+                        )
+                    if supplier_hold and provider_prefix == "google_ai_studio":
+                        provider_request_kwargs["request_attempts"] = 1
                     provider_started_at = asyncio.get_running_loop().time()
                     response = await asyncio.wait_for(
                         provider_client(**provider_request_kwargs),
@@ -1826,6 +1849,12 @@ async def call_preprocessing_llm(
                     )
                     provider_elapsed_seconds = asyncio.get_running_loop().time() - provider_started_at
                     usage = getattr(response, "usage", None)
+                    if supplier_hold and usage is not None:
+                        normalized_supplier_usage = normalize_provider_usage(
+                            usage, model_id=attempt_model_id, inference_host=provider_prefix,
+                            region=attempt_region, tariff_snapshot=attempt_tariff,
+                        )
+                        await supplier_hold.settle(normalized_supplier_usage.to_bucket())
                     usage_data = usage.model_dump(exclude_none=True) if hasattr(usage, "model_dump") else usage if isinstance(usage, dict) else {}
                     provider_input_tokens = (
                         usage_data.get("prompt_token_count")
@@ -1911,13 +1940,6 @@ async def call_preprocessing_llm(
         # Always retry with fallback — same logic as billing errors.
         auth_indicators = ["401", "unauthorized"]
         if any(indicator in error_lower for indicator in auth_indicators):
-            return True
-        # Groq-specific quirk: gpt-oss-safeguard-20b responds to function-calling requests
-        # with a tool named "json" (its internal JSON-mode format) instead of the actual
-        # requested tool name. Groq then returns 400 "attempted to call tool 'json' which
-        # was not in request.tools". This is a provider-side model behaviour — a different
-        # provider (OpenRouter) will handle it correctly, so treat it as retryable.
-        if "attempted to call tool 'json' which was not in request.tools" in error_lower:
             return True
         # Mistral rejects malformed histories whose final message is not a user turn.
         # Preprocessing can recover by trying normalized history/fallback providers.
@@ -2107,10 +2129,13 @@ async def call_main_llm_stream(
     private_logging: bool = False,
     first_substantive_timeout_seconds: Optional[float] = None,
     allowed_server_ids: Optional[set[str]] = None,
+    blocked_server_ids: frozenset[str] = frozenset(),
     server_region_preference: str = "eu",
     on_reasoning_dispatch: Optional[Callable[[], Awaitable[None]]] = None,
     prefer_instant_voice: bool = False,
     final_model: bool = False,
+    credit_direct_host: str | None = None,
+    credit_customer_model: str | None = None,
 ) -> AsyncIterator[str]:
     # Anonymous accounting reserves one dispatched attempt at a time. Returning
     # failures to its caller preserves ambiguous holds and makes any retry earn
@@ -2236,10 +2261,25 @@ async def call_main_llm_stream(
         logger.info(f"{log_prefix} Will try {len(servers_to_try)} server(s): primary='{servers_to_try[0]}', fallbacks={servers_to_try[1:]}")
     # Permitted hosts filter the catalog routes first; a self-hosted instance then
     # carries the permitted ones over to OpenRouter (self_host_routes.py).
-    await self_host_routes.refresh_configured_servers(secrets_manager)
-    servers_to_try = self_host_routes.permit_then_adapt(
-        original_model_id, servers_to_try, allowed_server_ids, log_prefix,
-    )
+    if credit_direct_host:
+        # A credited attempt may only use the catalogued provider endpoint.
+        # Neither the self-host rewrite nor implicit OpenRouter applies.
+        servers_to_try = [
+            route for route in servers_to_try
+            if route.split("/", 1)[0] == credit_direct_host
+            and (allowed_server_ids is None or credit_direct_host in allowed_server_ids)
+        ]
+    else:
+        await self_host_routes.refresh_configured_servers(secrets_manager)
+        servers_to_try = self_host_routes.permit_then_adapt(
+            original_model_id, servers_to_try, allowed_server_ids, log_prefix,
+        )
+    if blocked_server_ids:
+        # Check the final hosting routes, including implicit fallbacks and
+        # routes adapted for a self-hosted deployment.
+        servers_to_try = [
+            route for route in servers_to_try if route.split("/", 1)[0] not in blocked_server_ids
+        ]
     if not servers_to_try:
         raise AllServersFailedError(original_model_id, [], "No permitted hosting route is available")
     if failed_servers_in_turn:
@@ -2249,6 +2289,28 @@ async def call_main_llm_stream(
             logger.info("%s Skipping server route(s) that already failed in this turn: %s", log_prefix, skipped)
     if not servers_to_try:
         raise AllServersFailedError(original_model_id, [], "All configured routes already failed in this turn")
+
+    credit_tariff_metadata = {}
+    if credit_direct_host and credit_customer_model:
+        customer_host, customer_route = resolve_default_server_from_provider_config(
+            credit_customer_model, server_region_preference,
+        )
+        customer_region = (
+            _configured_server_region(credit_customer_model, customer_host, customer_route.split("/", 1)[1])
+            if customer_host and customer_route else None
+        )
+        customer_pricing = config_manager.get_model_pricing(
+            *credit_customer_model.split("/", 1), inference_host=customer_host, region=customer_region,
+        )
+        if not customer_pricing:
+            raise AllServersFailedError(original_model_id, [], "Normal default customer tariff is unavailable")
+        credit_tariff_metadata = {
+            "credit_customer_model": credit_customer_model,
+            "credit_customer_host": customer_host,
+            "credit_customer_tariff": _snapshot_for_customer_scope(
+                customer_pricing, cache_pricing_enabled=customer_cache_pricing_enabled,
+            ),
+        }
 
     def _mark_failed_server(server_model_id: str) -> None:
         if failed_servers_in_turn is not None:
@@ -2387,9 +2449,12 @@ async def call_main_llm_stream(
     ) == 1
 
     def _messages_for_server(server_model_id: str) -> List[Dict[str, Any]]:
+        # A self-hosted server's OpenMates cloud route forwards Gemini thought signatures
+        # to the cloud, which replays them to Google; stripping them there breaks the turn.
         messages = (
             _strip_thought_signatures_from_messages(llm_api_messages)
             if _accepts_stripped_thought_signatures(server_model_id)
+            and _provider_prefix_from_server_model_id(server_model_id) not in SIGNATURE_FORWARDING_PROVIDERS
             else llm_api_messages
         )
         if _provider_prefix_from_server_model_id(server_model_id) == "mistral":
@@ -2520,6 +2585,10 @@ async def call_main_llm_stream(
                                                  and admitted_limit > _retry_input["max_tokens"])):
                     raise RuntimeError("Provider admission returned an invalid output limit")
                 _retry_input["max_tokens"] = admitted_limit
+            # The normal attempt loop owns debits for managed routes. The
+            # stripped-signature recovery path cannot make an unmanaged retry.
+            if spend_managed(_retry_provider_prefix):
+                continue
             try:
                 logger.info(
                     f"{log_prefix} [ThoughtSigRetry] Retrying '{_retry_server_model_id}' "
@@ -2729,6 +2798,8 @@ async def call_main_llm_stream(
             _snapshot_for_customer_scope(pricing, cache_pricing_enabled=customer_cache_pricing_enabled)
             if pricing else None
         )
+        if tariff_snapshot and credit_tariff_metadata:
+            tariff_snapshot.update(credit_tariff_metadata)
         require_anthropic_cache_totals = (
             server_provider_prefix == "anthropic"
             and customer_cache_pricing_enabled
@@ -2765,14 +2836,33 @@ async def call_main_llm_stream(
         # a supplier fallback or trigger an unreserved retry.
         if pre_dispatch_admission is not None:
             admitted_limit = await pre_dispatch_admission(
-                server_model_id, server_llm_input_details["max_tokens"],
-                tariff_snapshot=tariff_snapshot, region=attempt_region,
+                customer_route if credit_tariff_metadata and customer_route else server_model_id,
+                server_llm_input_details["max_tokens"],
+                tariff_snapshot=credit_tariff_metadata.get("credit_customer_tariff", tariff_snapshot),
+                region=customer_region if credit_tariff_metadata else attempt_region,
             )
             if (isinstance(admitted_limit, bool) or not isinstance(admitted_limit, int)
                     or admitted_limit <= 0 or (server_llm_input_details["max_tokens"] is not None
                                              and admitted_limit > server_llm_input_details["max_tokens"])):
                 raise RuntimeError("Provider admission returned an invalid output limit")
             server_llm_input_details["max_tokens"] = admitted_limit
+
+        try:
+            supplier_hold = await reserve_supplier_attempt(
+                attempt_id=attempt_id, host=server_provider_prefix, pricing=pricing,
+                region=attempt_region, credit_only=bool(credit_direct_host),
+                max_tokens=server_llm_input_details["max_tokens"],
+            )
+        except (BillingError, ProviderSpendError):
+            last_error = "Provider credit or budget admission declined"
+            _mark_failed_server(server_model_id)
+            logger.warning("%s %s", attempt_log_prefix, last_error)
+            if len(attempted_servers) >= len(servers_to_try):
+                raise AllServersFailedError(original_model_id, attempted_servers, last_error) from None
+            continue
+        if supplier_hold and server_provider_prefix == "google_ai_studio":
+            server_llm_input_details.pop("cacheable_system_prefix", None)
+            server_llm_input_details["request_attempts"] = 1
 
         try:
             logger.info(f"{attempt_log_prefix} Attempting to call provider client")
@@ -2817,6 +2907,8 @@ async def call_main_llm_stream(
                     provider_produced_substantive_output = False
                     pending_native_output: Optional[NativeCacheProviderOutput] = None
                     complete_anthropic_cache_usage_seen = False
+                    latest_supplier_usage = None
+                    latest_credit_usage = None
                     # Wrap stream with first chunk AND inter-chunk timeout protection
                     # This prevents both dead streams (never starts) and hung streams (stops mid-stream)
                     timeout_stream = stream_with_first_chunk_timeout(
@@ -2861,12 +2953,19 @@ async def call_main_llm_stream(
                                 complete_anthropic_cache_usage_seen = True
                             # Provider usage has already been incurred even if this
                             # server fails and another one completes the turn.
-                            yield _tag_main_usage(
+                            tagged_usage = _tag_main_usage(
                                 chunk, model_id=original_model_id,
                                 server_id=server_provider_prefix, attempt_id=attempt_id,
                                 tariff_snapshot=tariff_snapshot,
                                 region=attempt_region,
                             )
+                            latest_supplier_usage = tagged_usage._normalized_llm_usage
+                            if credit_tariff_metadata:
+                                # Failed promotional attempts cost the customer
+                                # nothing when an ordinary fallback is required.
+                                latest_credit_usage = tagged_usage
+                            else:
+                                yield tagged_usage
                             continue
 
                         if _is_provider_error_marker(chunk):
@@ -2890,6 +2989,8 @@ async def call_main_llm_stream(
 
                         yield chunk
 
+                    if supplier_hold and latest_supplier_usage is not None:
+                        await supplier_hold.settle(latest_supplier_usage.to_bucket())
                     if require_anthropic_cache_totals and not complete_anthropic_cache_usage_seen:
                         raise ValueError("Anthropic cache usage counters are incomplete")
                     if not provider_produced_substantive_output:
@@ -2911,6 +3012,8 @@ async def call_main_llm_stream(
 
                         raise AllServersFailedError(original_model_id, attempted_servers, last_error)
 
+                    if latest_credit_usage is not None:
+                        yield latest_credit_usage
                     if pending_native_output is not None:
                         yield pending_native_output
                     # Successfully completed - return from function

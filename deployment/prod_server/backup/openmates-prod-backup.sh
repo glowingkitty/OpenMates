@@ -8,7 +8,8 @@
 #      (unseal key and service token). Vault is paused for the copy so the
 #      snapshot is consistent; it is always unpaused, also on failure.
 #   3. Bundle both with a manifest and encrypt it on this host with the backup
-#      public key (GnuPG). Only the public key lives on prod as a file; the
+#      public key: age ML-KEM-768+X25519 hybrid (recipient.age) when present,
+#      else legacy GnuPG. Only the public key lives on prod as a file; the
 #      private key is in prod Vault and in an off-prod recovery copy.
 #   4. Upload to Hetzner Object Storage, verify the stored size, write
 #      state/latest.json, then delete all but the newest $KEEP_COPIES copies.
@@ -33,16 +34,24 @@ run_backup() {
   flock -n 9 || { log "another backup run holds the lock"; exit 75; }
   rm -f "${STATE_DIR}/current-step"
 
-  local stamp name work
+  local stamp name work encryption
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  name="openmates-prod-${stamp}.tar.gpg"
   work="${WORK_ROOT}/${stamp}"
   rm -rf "$WORK_ROOT"
   mkdir -p "$work"
   trap 'unpause_vault; rm -rf "$WORK_ROOT"' EXIT
 
   step "check recipient key"
-  [[ -s "$RECIPIENT_FILE" ]]
+  if [[ -e "$AGE_RECIPIENT_FILE" ]]; then
+    age_recipient_check "$AGE_RECIPIENT_FILE"
+    encryption="age-mlkem768x25519"
+    name="openmates-prod-${stamp}.tar.age"
+  else
+    [[ -s "$RECIPIENT_FILE" ]]
+    encryption="gpg-cv25519"
+    name="openmates-prod-${stamp}.tar.gpg"
+  fi
+  log "encryption format: ${encryption}"
 
   step "database and runtime archive"
   openmates server backup --path "$INSTALL_PATH" --output "${work}/core.tar.gz" --json >/dev/null
@@ -50,41 +59,22 @@ run_backup() {
   step "vault snapshot"
   local vault_image
   vault_image="$(docker inspect -f '{{.Config.Image}}' "$VAULT_CONTAINER")"
-  docker pause "$VAULT_CONTAINER" >/dev/null
-  timeout 300 docker run --rm --network none \
-    -v openmates-vault-data:/snapshot/vault-data:ro \
-    -v openmates-vault-setup-data:/snapshot/vault-setup-data:ro \
-    --entrypoint tar "$vault_image" -czf - -C /snapshot . > "${work}/vault.tar.gz"
-  unpause_vault
+  vault_snapshot "$VAULT_CONTAINER" "$vault_image" openmates-vault-data openmates-vault-setup-data "${work}/vault.tar.gz"
 
   step "manifest"
-  local image_tag
-  image_tag="$(env_value OPENMATES_IMAGE_TAG)"
-  (cd "$work" && sha256sum core.tar.gz vault.tar.gz > checksums.sha256)
-  python3 - "$work" "$stamp" "$image_tag" <<'PY'
-import json, os, sys
-work, stamp, image_tag = sys.argv[1:4]
-sizes = {n: os.path.getsize(os.path.join(work, n)) for n in ("core.tar.gz", "vault.tar.gz")}
-manifest = {
-    "format": "openmates-prod-backup/1",
-    "created_at": stamp,
-    "image_tag": image_tag,
-    "contents": {
-        "core.tar.gz": "openmates server backup: postgres.sql, runtime .env, runtime config",
-        "vault.tar.gz": "vault-data (Vault file storage) and vault-setup-data (unseal.key, api.token)",
-    },
-    "sizes": sizes,
-}
-with open(os.path.join(work, "manifest.json"), "w") as f:
-    json.dump(manifest, f, indent=2)
-PY
+  write_bundle_manifest "$work" "$stamp" "$(env_value OPENMATES_IMAGE_TAG)" "$encryption"
 
   step "encrypt"
-  local gnupg_home="${work}/gnupg"
-  mkdir -m 700 "$gnupg_home"
-  tar -cf - -C "$work" manifest.json checksums.sha256 core.tar.gz vault.tar.gz |
-    gpg --homedir "$gnupg_home" --batch --no-tty --quiet --trust-model always \
-      --compress-algo none --recipient-file "$RECIPIENT_FILE" --encrypt --output "${work}/${name}"
+  if [[ "$encryption" == age-* ]]; then
+    bundle_tar "$work" | age_encrypt_stream "$AGE_RECIPIENT_FILE" > "${work}/${name}"
+    age_assert_pq_only "${work}/${name}"
+  else
+    local gnupg_home="${work}/gnupg"
+    mkdir -m 700 "$gnupg_home"
+    bundle_tar "$work" |
+      gpg --homedir "$gnupg_home" --batch --no-tty --quiet --trust-model always \
+        --compress-algo none --recipient-file "$RECIPIENT_FILE" --encrypt --output "${work}/${name}"
+  fi
   rm -f "${work}/core.tar.gz" "${work}/vault.tar.gz"
 
   step "read storage credentials"
@@ -111,7 +101,7 @@ PY
   # stalled job never ages out the last good backups.
   local keys
   keys="$(s3 s3api list-objects-v2 --bucket "$BUCKET" --prefix "${PREFIX}/openmates-prod-" \
-    --query 'Contents[].Key' --output text | tr '\t' '\n' | { grep -v '^None$' || true; } | sort)"
+    --query 'Contents[].Key' --output text | tr '\t' '\n' | { grep -E '/openmates-prod-[0-9]{8}T[0-9]{6}Z\.tar\.(age|gpg)$' || true; } | sort)"  # both suffixes, ordered by stamp
   local count
   count="$(printf '%s\n' "$keys" | grep -c . || true)"
   if (( count > KEEP_COPIES )); then

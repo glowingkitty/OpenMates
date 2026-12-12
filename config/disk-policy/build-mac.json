@@ -1,0 +1,289 @@
+{
+  "schema": "openmates.disk-policy/1",
+  "version": "2026-12-11.2",
+  "machine": "build-mac",
+  "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
+  "thresholds": {
+    "target_free_gib": 40,
+    "minimum_free_gib": 10
+  },
+  "triggers": [
+    "schedule: openmates-mac-maintenance.timer queues a maintenance every 4 h in the shared Mac queue",
+    "before every release platform: the release helper cleans when less than target_free_gib is free",
+    "a build that failed for disk space: the queue holds it, runs the maintenance, then requeues it",
+    "on demand: python3 scripts/disk_policy.py run --machine build-mac (queues a maintenance)"
+  ],
+  "never_touch": [
+    "/Library/Developer/CoreSimulator",
+    "archives of a release in progress (the queue runs one entry at a time)",
+    "installed apps, documents, signing identities and profiles",
+    "the newest archive per app and platform",
+    "~/Library/Developer/CoreSimulator/Devices"
+  ],
+  "rules": [
+    {
+      "id": "derived-data",
+      "root": "~/Library/Developer/Xcode/DerivedData",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "Xcode build intermediates; Xcode and xcodebuild recreate them on the next build."
+    },
+    {
+      "id": "xcode-archives",
+      "root": "~/Library/Developer/Xcode/Archives",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 1,
+        "group_by": [
+          "bundle_id",
+          "platform"
+        ],
+        "order": "mtime",
+        "depth": 2,
+        "suffix": ".xcarchive"
+      },
+      "reason": "Old Xcode archives; the newest one per app (bundle id) and platform stays (owner, 5 Dec 2026). Their .dSYM bundles move to build/dsyms first.",
+      "preserve_dsyms": true
+    },
+    {
+      "id": "ios-device-support",
+      "root": "~/Library/Developer/Xcode/iOS DeviceSupport",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 2,
+        "order": "os_version"
+      },
+      "reason": "Symbol copies of old iOS versions; Xcode re-copies them from a connected device; newest two stay."
+    },
+    {
+      "id": "watchos-device-support",
+      "root": "~/Library/Developer/Xcode/watchOS DeviceSupport",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 2,
+        "order": "os_version"
+      },
+      "reason": "Symbol copies of old watchOS versions; Xcode re-copies them from a paired watch; newest two stay."
+    },
+    {
+      "id": "xcode-caches",
+      "root": "~/Library/Caches/com.apple.dt.Xcode",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "Xcode's own download and index caches; recreated on demand."
+    },
+    {
+      "id": "swiftpm-caches",
+      "root": "~/Library/Caches/org.swift.swiftpm",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "SwiftPM package checkout and manifest caches; re-fetched on the next resolve."
+    },
+    {
+      "id": "swiftpm-library-cache",
+      "root": "~/Library/org.swift.swiftpm/cache",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "SwiftPM cache only; its configuration, security fingerprints and collections stay."
+    },
+    {
+      "id": "simulator-caches",
+      "root": "~/Library/Developer/CoreSimulator/Caches",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "Simulator dyld and runtime caches; simulator devices (CoreSimulator/Devices) are never touched."
+    },
+    {
+      "id": "npm-cache",
+      "root": "~/.npm/_cacache",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "npm download cache; npm re-downloads on install."
+    },
+    {
+      "id": "pnpm-cache",
+      "root": "~/Library/Caches/pnpm",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "pnpm metadata cache; re-downloaded on install."
+    },
+    {
+      "id": "pnpm-store",
+      "root": "~/Library/pnpm/store",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "pnpm content store; the release helper reinstalls the UI dependencies from the lockfile right after."
+    },
+    {
+      "id": "media-analysis-cache",
+      "root": "~/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "macOS media-analysis cache; macOS rebuilds it in the background."
+    },
+    {
+      "id": "codex-runtimes",
+      "root": "~/.cache/codex-runtimes",
+      "select": {
+        "kind": "children"
+      },
+      "skip_while_running": "codex",
+      "reason": "Codex runtime downloads; Codex re-downloads them (skipped while a Codex process runs)."
+    },
+    {
+      "id": "codex-caches",
+      "root": "~/Library/Caches/Codex",
+      "select": {
+        "kind": "children"
+      },
+      "skip_while_running": "codex",
+      "reason": "Codex app cache; recreated on demand (skipped while a Codex process runs)."
+    },
+    {
+      "id": "playwright-browsers",
+      "root": "~/Library/Caches/ms-playwright",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "Playwright browser downloads; re-downloaded by the next Playwright install."
+    },
+    {
+      "id": "homebrew-cache",
+      "root": "~/Library/Caches/Homebrew",
+      "select": {
+        "kind": "children"
+      },
+      "reason": "Homebrew download cache; installed formulae stay, brew re-downloads on demand."
+    }
+  ],
+  "checkout_rules": [
+    {
+      "id": "cargo-target",
+      "root": "<checkout>",
+      "select": {
+        "kind": "cargo_target",
+        "max_depth": 3
+      },
+      "reason": "Cargo build output (target/ with CACHEDIR.TAG next to a Cargo.toml); cargo rebuilds it."
+    },
+    {
+      "id": "release-tmp",
+      "root": "<checkout>/build/testflight-tmp",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 2,
+        "prefixes": [
+          "openmates-testflight-",
+          "openmates-release-preflight-"
+        ],
+        "order": "mtime"
+      },
+      "reason": "Old archive/export folders our TestFlight scripts create; the newest two stay. Their .dSYM bundles move to build/dsyms first, so uploaded builds stay symbolicatable.",
+      "preserve_dsyms": true
+    },
+    {
+      "id": "physical-device-builds",
+      "root": "<checkout>/build/physical-device",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 2,
+        "name_regex": "^[0-9a-f]{40}$",
+        "order": "mtime"
+      },
+      "reason": "Per-commit Debug builds of the cabled device lane (5-7 GB each, folders named by the full commit); the newest two stay for reruns and crash symbolication (incident M9, 5 Dec 2026: 23 GB)."
+    },
+    {
+      "id": "physical-device-jobs",
+      "root": "<checkout>/build/physical-device",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 20,
+        "name_regex": "^[0-9a-f]{8}$",
+        "order": "mtime"
+      },
+      "reason": "Per-job logs and evidence of the device lane (folders named by the 8-hex queue id, a few MB each); the newest 20 stay. Separate from the builds so job folders never take a build's keep slot (6 Dec 2026)."
+    },
+    {
+      "id": "kept-dsyms",
+      "root": "<checkout>/build/dsyms",
+      "select": {
+        "kind": "keep_newest",
+        "keep": 12,
+        "name_regex": "^[A-Za-z0-9._ -]+$",
+        "order": "mtime"
+      },
+      "reason": "Debug symbols of removed release archives (5 Dec 2026: a TestFlight hang report of build 103 could not be symbolicated); the newest 12 release runs stay, at least the last 5 uploads of each platform."
+    }
+  ],
+  "project_steps": "each Mac queue app with a 'maintenance' script in ~/.config/openmates/mac-testflight-apps.json runs it with --target-gb <target_free_gib>; its rules live in that project's repository",
+  "temp_rules": [
+    {
+      "id": "xcode-export-temp",
+      "root": "$DARWIN_USER_TEMP_DIR",
+      "name_prefix": "XcodeDistPipeline.",
+      "max_age_minutes": 60,
+      "skip_while_running": "xcodebuild",
+      "reason": "Xcode export/upload staging folders that xcodebuild leaves behind; 153 of them (about 15 GB) took the Mac to 121 MB free on 5 Dec 2026."
+    }
+  ],
+  "note": " Simulators (devices and runtime images) are never deleted (owner, 6 Dec 2026).",
+  "build_output_decision": "Rebuildable build output is deleted without asking (owner, 11 Dec 2026): the build_output_rules below. Source code, worktrees' sources, simulators, release folders and archives, dSYMs of shipped builds, signing data, Trash, Pictures, Movies, config and credentials stay protected.",
+  "build_output_rules": {
+    "min_age_minutes": 60,
+    "protect_names": [
+      "testflight"
+    ],
+    "protect_suffixes": [
+      ".xcarchive",
+      ".ipa"
+    ],
+    "rules": [
+      {
+        "id": "home-build-output",
+        "globs": [
+          "~/*-build"
+        ],
+        "whole": true,
+        "reason": "Another project's build output folder in the home folder (name ends in -build); its next build recreates it."
+      },
+      {
+        "id": "project-build-output",
+        "globs": [
+          "~/git/*/apple/build/*",
+          "~/git/*/.local/*/apple/build/*"
+        ],
+        "whole": true,
+        "reason": "A per-run Apple build folder (simulator, review or check build) of a project under ~/git; its next run recreates it."
+      },
+      {
+        "id": "project-derived-data",
+        "globs": [
+          "~/git/*/apple/build/*/dd",
+          "~/git/*/.local/*/apple/build/*/dd"
+        ],
+        "whole": true,
+        "reason": "DerivedData (dd) of a per-run Apple build folder that is kept (it holds a worktree or release files); rebuilt on the next run."
+      }
+    ]
+  },
+  "data_volume": {
+    "name": "Photos & More",
+    "folder": "Xcode Data",
+    "relocate": [
+      "Library/Developer/Xcode/DerivedData",
+      "Library/Developer/Xcode/Archives",
+      "Library/Developer/Xcode/iOS DeviceSupport",
+      "Library/Developer/CoreSimulator/Devices"
+    ],
+    "reason": "Owner decision (11 Dec 2026): Xcode's heavy data lives on the external APFS volume (case-sensitive, encrypted), found by its volume UUID after the first run; Xcode.app and the system simulator runtimes stay internal. Moved, never deleted."
+  }
+}

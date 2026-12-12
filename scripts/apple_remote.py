@@ -2126,6 +2126,7 @@ with export_options_path.open("wb") as handle:
 common_auth_args = auth_args()
 archive_cmd = [
     "xcodebuild",
+    "-jobs", "2",
     "-project",
     "apple/OpenMates.xcodeproj",
     "-scheme",
@@ -2134,6 +2135,9 @@ archive_cmd = [
     "Release",
     "-destination",
     archive_destination,
+    # Keep processed ONNX inputs and outputs within the checkout, like preflight.
+    "-derivedDataPath",
+    str(pathlib.Path(derived) / "DerivedData"),
     "-archivePath",
     str(archive_path),
     "DEVELOPMENT_TEAM=Z9B2YFKN2X",
@@ -2317,7 +2321,12 @@ archive_path = pathlib.Path(derived) / archive_filename
 
 def fail(label, result):
     print(f"release_archive_preflight={label}")
-    for line in (result.stdout + result.stderr).replace(derived, "<macos-peer-tmp>").splitlines()[-120:]:
+    lines = (result.stdout + "\n" + result.stderr).replace(derived, "<macos-peer-tmp>").splitlines()
+    tail = lines[-120:]
+    for line in lines[:-120]:
+        if any(marker in line.lower() for marker in ("error:", "fatal error", "signal ", "killed", "stack dump")):
+            print(line)
+    for line in tail:
         print(line)
     sys.exit(result.returncode or 1)
 
@@ -2377,7 +2386,7 @@ def assert_ios_archive_watch_thinned_size():
 
 try:
     archive_cmd = [
-        "xcodebuild", "-project", "apple/OpenMates.xcodeproj", "-scheme", scheme_name,
+        "xcodebuild", "-jobs", "2", "-project", "apple/OpenMates.xcodeproj", "-scheme", scheme_name,
         "-configuration", "Release", "-destination", archive_destination,
         "-derivedDataPath", str(pathlib.Path(derived) / "DerivedData"),
         "-archivePath", str(archive_path),
@@ -4803,6 +4812,13 @@ def build_parser() -> argparse.ArgumentParser:
     add_testflight_notes_args(deploy_testflight_parser)
     add_app_store_connect_api_args(deploy_testflight_parser)
 
+    maintenance_parser = subparsers.add_parser(
+        "mac-maintenance",
+        help="Queue worker only: allowlisted Mac disk cleanup toward a free-space target, with a usage report",
+    )
+    maintenance_parser.add_argument("--target-gib", type=int, default=40,
+                                    help="Free space to reach on the Mac home volume (GiB), default 40")
+
     certificate_parser = subparsers.add_parser(
         "ensure-ios-distribution-certificate",
         help="Check or create the local Apple Distribution certificate needed for TestFlight signing",
@@ -4901,6 +4917,10 @@ def build_parser() -> argparse.ArgumentParser:
     native.add_argument("--bundle", help="Unsupported while native workloads remain closed")
     native.add_argument("--output", required=True, help="Local JSON result file; may contain private Mac paths")
 
+    physical = subparsers.add_parser("physical-device-op", help="Run a typed operation from the shared Mac queue")
+    for field in ("job", "commit", "action", "device", "selector"):
+        physical.add_argument("--" + field, required=True)
+
     reminders = subparsers.add_parser("reminders-op", help="Fixed Apple Reminders read/create/complete/reschedule/move/batch; no delete")
     reminders.add_argument("--request", required=True, help="Local JSON request file (see scripts/mac_reminders.py)")
 
@@ -4960,6 +4980,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         mac_testflight_queue.refuse_mac_test(
             args.command, shell_join(strip_command_separator(getattr(args, "remote_command", None) or getattr(args, "repo_command", None) or [])))
         mac_testflight_queue.require_queue_worker(args.command)
+        if args.command == "physical-device-op":
+            mac_testflight_queue.require_physical_entry(args.job, args.action, args.device, args.commit, args.selector)
     except mac_testflight_queue.QueueError as exc:
         print(str(exc), file=sys.stderr)
         return 2
@@ -4972,6 +4994,48 @@ def main(argv: Sequence[str] | None = None) -> int:
             return finalize_local_apple_proof(args.run_id, session_id=args.session)
         local_config = load_local_config()
         config = resolve_remote_config(local_config=local_config)
+        if args.command == "physical-device-op":
+            if not config.repo_path:
+                raise AppleRemoteError("A verified Mac OpenMates checkout is required")
+            request = {"repo": config.repo_path, "job": args.job, "commit": args.commit, "action": args.action,
+                       "device": args.device, "selector": args.selector}
+            if args.action in {"install", "test", "test-without-building"}:
+                options = app_store_connect_api_options(args, local_config)
+                if all(options.values()):
+                    request["signing"] = options
+            result = subprocess.run(ssh_command(config, no_delete_guard.physical_device_command()),
+                                    input=json.dumps(request), text=True, capture_output=True,
+                                    timeout=90 * 60, check=False)
+            for line in result.stdout.splitlines():
+                if args.action == "screenshot" and line.startswith('{"screenshot_png":'):
+                    encoded = json.loads(line)["screenshot_png"]
+                    if len(encoded) > 24 * 1024 * 1024:
+                        raise AppleRemoteError("Physical-device screenshot exceeds the transfer limit")
+                    image = base64.b64decode(encoded, validate=True)
+                    if not image.startswith(b"\x89PNG\r\n\x1a\n"):
+                        raise AppleRemoteError("Invalid physical-device screenshot format")
+                    destination = mac_testflight_queue.state_dir() / f"{args.job}-screenshot.png"
+                    with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as screenshot:
+                        screenshot.write(image)
+                    print(f"physical_screenshot={destination}")
+                elif args.action in {"crash-logs", "import-app-diagnostics"} and line.startswith('{"app_diagnostic_name":'):
+                    report = json.loads(line)
+                    name = report["app_diagnostic_name"]
+                    encoded = report["app_diagnostic_data"]
+                    if (not re.fullmatch(r"[a-zA-Z0-9_.-]{1,120}\.(ips|hang|spin|crash)(?:\.ca\.synced)?", name, re.I)
+                            or len(encoded) > 17 * 1024 * 1024):  # 12 MB hang reports, base64-encoded
+                        raise AppleRemoteError("Invalid physical-device app diagnostic")
+                    destination = mac_testflight_queue.state_dir() / f"{args.job}-{name}"
+                    with os.fdopen(os.open(destination, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as saved:
+                        saved.write(base64.b64decode(encoded, validate=True))
+                    print(f"physical_app_diagnostic={destination}")
+                else:
+                    print(line)
+            if result.returncode == 77:
+                no_delete_guard.block("Physical-device operation failed the verified repository scope")
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
+            return result.returncode
         if args.command == "render-diagnostic":
             result = subprocess.run(ssh_command(config, no_delete_guard.diagnostic_command()),
                                     capture_output=True, text=True, timeout=60, check=False)
@@ -5182,13 +5246,28 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             result = subprocess.run(ssh_command(config, no_delete_guard.release_command()),
                                     input=json.dumps(request), capture_output=True, text=True,
-                                    timeout=7200, check=False)
+                                    timeout=3 * 60 * 60, check=False)
             if result.stdout:
                 print(result.stdout.strip())
             if result.stderr:
                 print(redact_output(result.stderr, config), file=sys.stderr)
             if result.returncode == 77:
                 no_delete_guard.block("Typed release operation encountered a repository-scope stop; retained remote evidence: " + result.stdout[:4000])
+            return result.returncode
+        if args.command == "mac-maintenance":
+            if not config.repo_path:
+                raise AppleRemoteError("Set OPENMATES_APPLE_REPO_PATH or local repo_path for Mac maintenance")
+            request = {"mode": "maintenance", "repo": config.repo_path, "target_free_gib": args.target_gib}
+            result = subprocess.run(ssh_command(config, no_delete_guard.release_command()),
+                                    input=json.dumps(request), capture_output=True, text=True,
+                                    timeout=2 * 60 * 60, check=False)
+            if result.stdout:
+                print(result.stdout.strip())
+            if result.stderr:
+                print(redact_output(result.stderr, config), file=sys.stderr)
+            if result.returncode == 77:
+                no_delete_guard.block("Mac maintenance encountered a repository-scope stop; retained remote evidence: "
+                                      + result.stdout[:4000])
             return result.returncode
         if args.command == "ensure-ios-distribution-certificate":
             return run_remote(

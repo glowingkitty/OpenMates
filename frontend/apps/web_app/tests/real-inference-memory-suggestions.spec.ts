@@ -19,6 +19,8 @@ export {};
 
 const { test, expect } = require('./console-monitor');
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+const MODEL = realInferenceModel();
 const { createSignupLogger, createStepScreenshotter, getTestAccount } = require('./signup-flow-helpers');
 const {
 	deleteActiveChat,
@@ -62,9 +64,9 @@ const QUESTION_LOG = /^(the )?(user )?(asked|wants to know|requested|inquired)\b
 async function sendAndCollectRecommendations(page: any, message: string): Promise<{ kind: string; title: string }[]> {
 	const editor = page.getByTestId('message-editor');
 	await focusMessageEditor(editor);
-	await page.keyboard.insertText('@Gemini-3.8-Flash');
+	await page.keyboard.insertText(`@${MODEL.query}`);
 	const dropdown = page.getByTestId('mention-dropdown');
-	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({
+	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({
 		timeout: 10_000
 	});
 	await page.keyboard.press('Tab');

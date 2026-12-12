@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from typing import Callable, cast
 from urllib.parse import urlsplit
 
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 from backend.shared.providers.e2b_code_runner import (
     CODE_RUN_TEMPLATE_ENV,
     MAX_OUTPUT_CHARS,
@@ -244,7 +246,8 @@ def run_tests_in_e2b(
         options: dict[str, object] = {"template": template} if template else {}
         if template and spec.kind == "browser":
             options["envs"] = {"PLAYWRIGHT_BROWSERS_PATH": PLAYWRIGHT_BROWSERS_PATH}
-        sandbox = Sandbox.create(
+        sandbox = guarded_e2b_call(
+            Sandbox.create,
             **options, api_key=api_key, secure=True,
             allow_internet_access=spec.enable_internet,
             network={"allow_public_traffic": False},

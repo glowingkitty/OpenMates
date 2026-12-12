@@ -22,12 +22,17 @@ import time
 
 def load_candidate(folder):
     for name in [
+        "backend.shared.python_utils.safety_decisions",
+        "backend.shared.python_utils.prompt_injection_decisions",
         "backend.shared.python_utils.structured_content_sanitization",
         "backend.apps.ai.processing.external_result_sanitizer",
         "backend.shared.python_utils.app_skill_output_safety",
         "backend.shared.python_utils.app_skill_helpers",
     ]:
-        spec = importlib.util.spec_from_file_location(name, folder / (name.rsplit(".", 1)[1] + ".py"))
+        source = folder / (name.rsplit(".", 1)[1] + ".py")
+        if not source.exists() and name.endswith(("safety_decisions", "prompt_injection_decisions")):
+            continue
+        spec = importlib.util.spec_from_file_location(name, source)
         module = importlib.util.module_from_spec(spec)
         sys.modules[name] = module
         spec.loader.exec_module(module)
@@ -81,6 +86,7 @@ async def run(args):
     from backend.shared.python_utils import structured_content_sanitization as scanner
     from backend.shared.python_utils import app_skill_output_safety as safety
     from backend.core.api.app.utils.secrets_manager import SecretsManager
+    from backend.shared.providers.typesafe.client import JevDecisionClient
     from backend.core.api.app.services.cache import CacheService
     from backend.core.api.app.utils.text_sanitization import sanitize_text_payload_for_ascii_smuggling
 
@@ -88,8 +94,18 @@ async def run(args):
     if not await secrets.initialize():
         raise RuntimeError("vault_unavailable")
     measurements, current = [], {}
-    call = scanner.call_preprocessing_llm
+    call = getattr(scanner, "call_preprocessing_llm", None)
     classify = sanitizer.classify_text_units
+    evaluate_provider = JevDecisionClient._evaluate_provider
+
+    async def metered_decision(self, client, provider, state, questions, assets=None):
+        current["model_calls"] += 1
+        response = await evaluate_provider(self, client, provider, state, questions, assets)
+        usage = current.setdefault("usage", {})
+        usage["input_tokens"] = usage.get("input_tokens", 0) + response.usage.input_tokens
+        usage["output_tokens"] = usage.get("output_tokens", 0) + response.usage.output_tokens
+        current["model"] = response.model
+        return response
 
     async def metered_call(**kwargs):
         current["model_calls"] += 1
@@ -109,7 +125,9 @@ async def run(args):
             current["scan_error"] = type(exc).__name__
             raise
 
-    scanner.call_preprocessing_llm = metered_call
+    if call is not None:
+        scanner.call_preprocessing_llm = metered_call
+    JevDecisionClient._evaluate_provider = metered_decision
     sanitizer.classify_text_units = metered_classify
     cases = cases_for(args)
     if args.only:

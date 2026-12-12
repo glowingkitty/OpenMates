@@ -8,6 +8,7 @@ fallback exists.
 
 from __future__ import annotations
 
+import re
 import asyncio
 import hashlib
 import posixpath
@@ -42,6 +43,15 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then
 end
 return 0
 """
+
+
+def is_project_fence_operation(job: dict[str, Any]) -> bool:
+    """Identify a stream-owned receipt, issued only through a bound remote fence."""
+    return (
+        bool(job.get("source_id"))
+        and job.get("operation") in {"read_text", "create_file", "update_file"}
+        and job.get("continuation_task_id") == f"project-fence:{job.get('operation_id')}"
+    )
 
 
 class ProjectFileOperationError(RuntimeError):
@@ -374,6 +384,19 @@ class ProjectFileOperationService:
             job["state"] = "COMPLETED"
             job["completed_at"] = current
             job["result_status"] = status
+            if is_project_fence_operation(job):
+                # The stream consumer only needs the exact read base and the outcome.
+                # Never retain machine file bodies or patch results in the job.
+                base = result.get("expected_base")
+                if (job["operation"] == "read_text" and status == "completed"
+                        and isinstance(base, str) and len(base) == 64
+                        and all(character in "0123456789abcdef" for character in base)):
+                    job["fence_expected_base"] = base
+                # A failure's short error code (never file content) says why a fence edit was refused.
+                code = result.get("code") or result.get("error")
+                if (status != "completed" and isinstance(code, str)
+                        and re.fullmatch(r"[a-z0-9_]{1,64}", code)):
+                    job["fence_error_code"] = code
             job["completed_lease_device_hash"] = device_fingerprint_hash
             job["completed_lease_token_hash"] = _hash(lease_token)
             job["completed_lease_generation"] = int(lease_generation)
@@ -463,12 +486,44 @@ class ProjectFileOperationService:
     async def get_job(self, *, user_id: str, operation_id: str) -> dict[str, Any]:
         return await self._require_job(_hash(user_id), operation_id)
 
+    async def reoffer_if_unclaimed(self, *, user_id: str, operation_id: str, now: int | None = None) -> bool:
+        """Publish a still-unclaimed, live operation again (its first event may have been lost)."""
+        current = int(time.time()) if now is None else int(now)
+        job = await self.cache.get(self._job_key(_hash(user_id), operation_id))
+        if (not isinstance(job, dict) or job.get("state") != "WAITING_FOR_EXECUTOR"
+                or int(job.get("pause_at") or 0) <= current):
+            return False
+        return await self.publish_available(job)
+
     async def republish_for_chat(self, *, user_id: str, chat_id: str, now: int | None = None) -> int:
         """Republish still-live operations after a capable chat reconnect."""
         jobs = await self.list_available(user_id=user_id, chat_id=chat_id, now=now)
         published = 0
         for summary in jobs:
             job = await self._require_job(_hash(user_id), str(summary["operation_id"]))
+            if await self.publish_available(job):
+                published += 1
+        return published
+
+    async def republish_waiting_for_projects(
+        self, *, user_id: str, project_ids: set[str], now: int | None = None,
+    ) -> int:
+        """Re-offer parked operations of these Projects once their source registers again.
+
+        A job the executor parked as ``waiting_for_executor`` (machine offline or
+        reconnecting) is otherwise only re-offered when the executing browser
+        itself reconnects. Publishing goes through ``publish_available``, so only
+        a device allowed to run the job for its focused chat receives it.
+        """
+        current = int(time.time()) if now is None else int(now)
+        owner_hash = _hash(user_id)
+        published = 0
+        for operation_id in list(await self.cache.get(self._index_key(owner_hash)) or []):
+            job = await self.cache.get(self._job_key(owner_hash, str(operation_id)))
+            if (not isinstance(job, dict) or job.get("project_id") not in project_ids
+                    or job.get("state") != "WAITING_FOR_EXECUTOR"
+                    or int(job.get("pause_at") or 0) <= current):
+                continue
             if await self.publish_available(job):
                 published += 1
         return published

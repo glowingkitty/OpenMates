@@ -288,3 +288,24 @@ live_private_copy_download:
   en: Download private copy
   de: Private Kopie herunterladen
   verified_by_human: []
+
+project_preview_pending:
+  context: Label above changed Project code while the encrypted file revision is saving
+  en: Project change saving…
+  de: Projektänderung wird gespeichert…
+  verified_by_human: []
+project_preview_superseded:
+  context: A Project editor preview was removed because another revision won the save conflict
+  en: The file changed during this edit. Review the current version and retry.
+  de: Die Datei hat sich während der Bearbeitung geändert. Prüfe die aktuelle Version und versuche es erneut.
+  verified_by_human: []
+project_preview_failed:
+  context: A checked Project edit was previewed but its revision was rejected
+  en: The Project change could not be saved. Try the edit again.
+  de: Die Projektänderung konnte nicht gespeichert werden. Versuche die Bearbeitung erneut.
+  verified_by_human: []
+project_preview_unconfirmed:
+  context: The client did not receive confirmation that a previewed Project edit was saved
+  en: Save could not be confirmed. Check the file history before retrying.
+  de: Das Speichern konnte nicht bestätigt werden. Prüfe den Dateiverlauf, bevor du es erneut versuchst.
+  verified_by_human: []

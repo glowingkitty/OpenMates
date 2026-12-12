@@ -1,8 +1,8 @@
 //! Native image metadata removal (npm `@repo/upload-privacy` images.ts) and
 //! the CLI `prepareUpload` decision for any local upload. JPEG, PNG, WebP,
 //! GIF and Windows V3 BMP are rewritten exactly like the TypeScript parsers;
-//! audio reuses the existing container sanitizers. Types whose npm path needs
-//! a non-native sanitizer (SVG/XML, PDF/Office documents, sharp conversion of
+//! audio reuses the existing container sanitizers; SVG uses `upload_privacy_svg`.
+//! Types whose npm path needs a non-native sanitizer (PDF/Office documents, sharp conversion of
 //! TIFF/HEIC/other BMP) are refused instead of uploading unsanitized bytes.
 //! Parsers are bounds-checked, never panic, and never echo file bytes.
 use super::{detect_mime_type, strip_audio_metadata};
@@ -491,7 +491,7 @@ fn bmp(bytes: &[u8]) -> Parsed<Option<Vec<u8>>> {
 pub enum ImageStrip {
     /// Not an image type the npm image parser handles.
     NotImage,
-    /// npm handles this type with a sanitizer that is not native (SVG).
+    /// npm handles this type with a sanitizer that is not native.
     NotNative,
     Stripped(Parsed<Option<Vec<u8>>>),
 }
@@ -503,7 +503,7 @@ pub fn strip_image_metadata(bytes: &[u8], mime_type: &str) -> ImageStrip {
         "image/webp" => ImageStrip::Stripped(webp(bytes).map(Some)),
         "image/gif" => ImageStrip::Stripped(gif(bytes).map(Some)),
         "image/bmp" => ImageStrip::Stripped(bmp(bytes)),
-        "image/svg+xml" => ImageStrip::NotNative,
+        "image/svg+xml" => ImageStrip::Stripped(super::svg::svg(bytes).map(Some)),
         _ => ImageStrip::NotImage,
     }
 }

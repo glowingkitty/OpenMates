@@ -229,8 +229,10 @@ class Coordinator(CoordinatorState):
                 # pass their window through the queue, so the owner applies it here;
                 # the 7-day default alone let inactive worktrees fill the disk.
                 "--max-age-hours",
+                # No --preserve-unfinished: inactive worktrees are archived (and
+                # snapshotted to their WIP ref) before removal. Keeping them
+                # retained ~40 GiB and refilled the dev disk (TASK-7612).
                 str(WORKTREE_EXPIRY_HOURS),
-                "--preserve-unfinished",
                 "--format",
                 "json",
             ]
@@ -241,7 +243,7 @@ class Coordinator(CoordinatorState):
             "OPENMATES_DISK_OWNER_FD": str(self._leader.fileno()),
             "OPENMATES_DISK_OWNER_PID": str(os.getpid()),
         }
-        if self.unsatisfied_waiters(repository):
+        if self.usage(repository).free < budget.CLEANUP_TARGET_FREE or self.unsatisfied_waiters(repository):
             environment[budget.EMERGENCY_ENV] = "1"
         # The child holds the same elected-owner lock even if its parent exits.
         result = subprocess.run(
@@ -351,11 +353,14 @@ class Coordinator(CoordinatorState):
 
     @contextmanager
     def background_cleanup(self):
-        """One supervised worker coalesces cleanup while admission keeps ticking."""
+        """Serialize file cleanup and let Docker reclaim space independently."""
         self._assert_leader()
         inflight = set()
         lock = threading.Lock()
-        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="disk-cleanup") as executor:
+        with (
+            ThreadPoolExecutor(max_workers=1, thread_name_prefix="disk-files") as files,
+            ThreadPoolExecutor(max_workers=1, thread_name_prefix="disk-docker") as docker,
+        ):
             def dispatch(repository, kind, cleaner):
                 self._assert_leader()
                 key = (repository, kind)
@@ -374,7 +379,8 @@ class Coordinator(CoordinatorState):
                     if error is not None:
                         print(f"Disk cleanup worker failed: {type(error).__name__}", file=sys.stderr)
                 try:
-                    executor.submit(execute).add_done_callback(observe)
+                    worker = docker if kind == "docker" else files
+                    worker.submit(execute).add_done_callback(observe)
                 except BaseException:
                     with lock:
                         inflight.discard(key)
@@ -382,18 +388,22 @@ class Coordinator(CoordinatorState):
             yield dispatch
 
     def _proactive_jobs(self, enabled, now):
-        """Schedule all enabled kinds on a fixed cadence, sooner under pressure."""
+        """Schedule cleanup immediately on entering emergency, then on its shorter cadence."""
         last = self.__dict__.setdefault("_proactive_at", {})
         jobs = []
         for repository, kinds in enabled.items():
             usage = self.usage(repository)
             percent = 100 * usage.used / usage.total if usage.total else 100
-            interval = (PROACTIVE_EMERGENCY_INTERVAL if usage.free < budget.CLEANUP_TARGET_FREE
+            emergency = usage.free < budget.CLEANUP_TARGET_FREE
+            interval = (PROACTIVE_EMERGENCY_INTERVAL if emergency
                         else PROACTIVE_PRESSURE_INTERVAL if percent >= PROACTIVE_PERCENT
                         else PROACTIVE_INTERVAL)
-            if now - last.get(repository, float("-inf")) >= interval:
-                last[repository] = now
-                jobs.extend((repository, kind) for kind in kinds)
+            last_run, was_emergency = last.get(repository, (float("-inf"), False))
+            if (emergency and not was_emergency) or now - last_run >= interval:
+                last_run = now
+                # Reclaim host caches before the more expensive Git inventory.
+                jobs.extend((repository, kind) for kind in sorted(kinds, key=lambda kind: kind != "host"))
+            last[repository] = (last_run, emergency)
         return jobs
 
     def unsatisfied_waiters(self, repository):

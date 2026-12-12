@@ -295,14 +295,104 @@ def ingest_spool(root: Path | None = None) -> int:
     return count
 
 
-def _read_entries(root: Path) -> list[dict[str, Any]]:
-    ingest_spool(root)
+def _stored(root: Path) -> list[dict[str, Any]]:
     path = root / LOG_NAME
     if not path.exists():
         return []
     with path.open(encoding="utf-8") as handle:
         fcntl.flock(handle, fcntl.LOCK_SH)
         return list(_decode_lines(handle))
+
+
+def _read_entries(root: Path) -> list[dict[str, Any]]:
+    ingest_spool(root)
+    if root == store_dir():  # the live store; tests with their own root pass push logs explicitly
+        sync_push_logs(root, default_push_logs())
+    return _stored(root)
+
+
+PUSH_LOG_ENV = "OPENMATES_PUSH_LOGS"  # os.pathsep-separated push logs to import (default: the shared one)
+SYNC_STATE = ".push_log_sync.json"
+SAME_PUSH_SECONDS = 900  # a sender's own entry and its push-log line are written moments apart
+
+
+def default_push_logs() -> list[Path]:
+    """The shared push log every chat's push script appends to (logs/agent-questions/pushes.jsonl)."""
+    if override := os.environ.get(PUSH_LOG_ENV):
+        return [Path(part) for part in override.split(os.pathsep) if part]
+    if os.environ.get("OPENMATES_NOTIFICATION_DIR"):
+        return []  # a separate store (tests, tools) never imports the live push log by default
+    import subprocess
+
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True,
+                            text=True, timeout=10, check=False, cwd=Path(__file__).resolve().parent).stdout.strip()
+    return [Path(common).parent / "logs" / "agent-questions" / "pushes.jsonl"] if common else []
+
+
+def _proof_metadata(row: dict[str, Any]) -> list[dict[str, Any]]:
+    proof = row.get("proof") or {}
+    metadata = [{"name": redact(name), "path": "", "note": "legacy delivery"} for name in proof.get("files", [])]
+    metadata.extend({"name": f"Proof link {index}", "path": "", "note": "link in Discord text"}
+                    for index, _ in enumerate(proof.get("links", []), 1))
+    return metadata
+
+
+def _same_push(entry_text: str, text: str) -> bool:
+    a, b = " ".join(entry_text.split()), " ".join(text.split())
+    return bool(a and b) and (a[:60] in b or b[:60] in a)
+
+
+def sync_push_logs(root: Path, paths: list[Path], now: float | None = None) -> list[str]:
+    """Import pushes that reached Discord but only the shared push log (owner, 2026-12-04).
+
+    Senders outside this repository's scripts (another project's push script, such as a chat in a
+    sibling repository) append to logs/agent-questions/pushes.jsonl but never call record, so
+    their pushes were missing from the connector's notifications. Each call reads only the bytes
+    added since the last one (offsets in SYNC_STATE); a line that already has an entry (the
+    sender recorded it itself) is skipped, the rest is imported with the stable backfill id, so
+    concurrent readers never duplicate an entry. The first run imports the retention window."""
+    now = time.time() if now is None else now
+    state_path = root / SYNC_STATE
+    try:
+        offsets = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        offsets = {}
+    rows: list[dict[str, Any]] = []
+    for path in paths:
+        try:
+            size = path.stat().st_size
+            start = int(offsets.get(str(path), 0))
+            start = 0 if size < start else start  # the log was replaced
+            with path.open("rb") as handle:
+                handle.seek(start)
+                data = handle.read(size - start)
+        except OSError:
+            continue
+        complete = data.rfind(b"\n") + 1  # a half-written last line is read next time
+        offsets[str(path)] = start + complete
+        rows.extend(_decode_lines(data[:complete].decode("utf-8", errors="replace").splitlines()))
+    imported: list[str] = []
+    wanted = [row for row in rows if isinstance(row.get("ts"), (int, float)) and isinstance(row.get("text"), str)
+              and row["ts"] >= now - RETENTION_SECONDS]
+    if wanted:
+        existing = _stored(root)
+        for row in wanted:
+            if any(abs(float(entry.get("ts", 0)) - row["ts"]) <= SAME_PUSH_SECONDS
+                   and _same_push(entry.get("text", ""), row["text"]) for entry in existing):
+                continue
+            entry_id = "b" + hashlib.sha256(json.dumps([row["ts"], row.get("chat_id", ""), row["text"]]).encode()).hexdigest()
+            saved = record(str(row.get("source") or "push_log"), row["text"], kind=str(row.get("kind") or ""),
+                           chat_id=str(row.get("chat_id") or ""), title=str(row.get("title") or ""), delivered=True,
+                           now=float(row["ts"]), destination="discord", entry_id=entry_id,
+                           attachment_metadata=_proof_metadata(row), root=root)
+            if saved:
+                imported.append(saved)
+                existing.append({"ts": row["ts"], "text": row["text"]})
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = state_path.with_name(f"{SYNC_STATE}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(offsets), encoding="utf-8")
+    tmp.replace(state_path)
+    return imported
 
 
 def _prune_if_due(root: Path, now: float) -> None:
@@ -412,11 +502,7 @@ def backfill_pushes(path: Path, since: float, *, until: float | None = None,
             text = row.get("text")
             if not isinstance(text, str):
                 continue
-            proof = row.get("proof") or {}
-            metadata = [{"name": redact(name), "path": "", "note": "legacy delivery"}
-                        for name in proof.get("files", [])]
-            metadata.extend({"name": f"Proof link {index}", "path": "", "note": "link in Discord text"}
-                            for index, _ in enumerate(proof.get("links", []), 1))
+            metadata = _proof_metadata(row)
             entry_id = "b" + hashlib.sha256(json.dumps([ts, chat_id, text]).encode()).hexdigest()
             saved_id = record(row.get("source", "agent_question"), text, kind=row.get("kind", ""),
                               chat_id=chat_id, title=row.get("title", ""), delivered=True, now=ts,

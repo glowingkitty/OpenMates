@@ -466,6 +466,13 @@ def test_release_archive_disables_user_script_sandboxing_like_the_preflight() ->
     assert '"ENABLE_USER_SCRIPT_SANDBOXING=NO"' in apple_remote.RELEASE_ARCHIVE_PREFLIGHT_SCRIPT
 
 
+def test_release_archive_keeps_derived_data_in_its_release_directory() -> None:
+    """The macOS ONNX phases reject Xcode's default DerivedData outside the checkout."""
+    release = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    archive = release[release.index("archive_cmd = ["):release.index('"archive",\n]')]
+    assert '"-derivedDataPath",\n    str(pathlib.Path(derived) / "DerivedData"),' in archive
+
+
 def test_bundle_id_lookup_takes_only_the_exact_identifier() -> None:
     """App Store Connect's filter[identifier] also returns partial matches (org.openmates.app finds
     org.openmates.app.broadcast); a profile made for the wrong record fails the export."""

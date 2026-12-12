@@ -16,11 +16,11 @@
 use crate::core::{
     CoreCancellation, CoreConfig, CredentialSnapshotRecord, build_runtime, join_result,
 };
-use crate::{CoreError, view_account::{RestoredProfile, RestoredProfileSlot}, view_records::ViewEventRecord};
+use crate::{CoreError, view_account::{RestoredProfile, RestoredProfileSlot}, view_native_http::{ApplePlatformHttp, PlatformHttpBridge}, view_records::ViewEventRecord};
 use futures_util::future::BoxFuture;
 use openmates_sdk::{
     Client, ClientIdentity, ClientOptions,
-    client::{CredentialSnapshot, FreshChatInventory},
+    client::{CredentialSnapshot, FreshChatInventory, NativeHttpExecutor},
     error::{Error, Result},
     local_cache::{CacheEngine, CacheStore, FileByteStore, FixedContext, NoScope, OrderedBlocking},
     session::Session,
@@ -261,7 +261,8 @@ pub(crate) fn lock<T>(mutex: &StdMutex<T>) -> MutexGuard<'_, T> {
 pub(crate) struct Shared {
     pub(crate) api_url: String,
     app_url: Option<String>,
-    engine: Arc<CacheEngine<Bytes>>,
+    http_executor: Option<Arc<dyn NativeHttpExecutor>>,
+    pub(crate) engine: Arc<CacheEngine<Bytes>>,
     pub(crate) ops: OrderedBlocking,
     pub(crate) credentials: Arc<AcknowledgedCredentials<Bytes>>,
     pub(crate) sink: ListenerSink,
@@ -299,6 +300,14 @@ impl Shared {
             identity: ClientIdentity::Apple,
             app_url: self.app_url.clone(),
             ..ClientOptions::default()
+        }
+    }
+
+    pub(crate) fn new_client(&self, session: Option<Session>) -> Result<Client> {
+        let client = Client::with_options(&self.api_url, session, self.options())?;
+        match &self.http_executor {
+            Some(executor) => client.with_native_http_executor(executor.clone()),
+            None => Ok(client),
         }
     }
 
@@ -364,7 +373,7 @@ impl Shared {
             Arc::new(NoScope),
             self.ops.clone(),
         );
-        let client = Client::with_options(&self.api_url, None, self.options())?;
+        let client = self.new_client(None)?;
         let persistence: Arc<dyn CredentialPersistence> = self.credentials.clone();
         let mut core = ViewCore::new(client, ShellSession::new(cache), persistence);
         // Chat content loads per chat on open (a2-design: index-only start).
@@ -401,7 +410,7 @@ impl Shared {
         }
         // The client's credential snapshot carries the revision the Keychain
         // acknowledges; the client itself is discarded (start builds its own).
-        let client = Client::with_options(&self.api_url, Some(session), self.options())?;
+        let client = self.new_client(Some(session))?;
         let snapshot: CredentialSnapshot =
             client.credential_snapshot().ok_or(Error::Authentication)?;
         drop(client);
@@ -485,6 +494,16 @@ impl ViewModelCore {
         listener: Arc<dyn ViewListener>,
         acknowledgement_timeout: Duration,
     ) -> std::result::Result<Arc<Self>, CoreError> {
+        Self::build_with_http(config, credentials, listener, acknowledgement_timeout, None)
+    }
+
+    fn build_with_http(
+        config: CoreConfig,
+        credentials: Arc<dyn CredentialStore>,
+        listener: Arc<dyn ViewListener>,
+        acknowledgement_timeout: Duration,
+        http_executor: Option<Arc<dyn NativeHttpExecutor>>,
+    ) -> std::result::Result<Arc<Self>, CoreError> {
         let (container, name) = match (config.cache_container, config.cache_directory_name) {
             (Some(container), Some(name)) => (container, name),
             _ => {
@@ -503,7 +522,10 @@ impl ViewModelCore {
         {
             // Validate the origins now; the HTTP client needs the reactor.
             let _entered = runtime.enter();
-            Client::with_options(&config.api_url, None, options)?;
+            let client = Client::with_options(&config.api_url, None, options)?;
+            if let Some(executor) = &http_executor {
+                client.with_native_http_executor(executor.clone())?;
+            }
         }
         // The container is opened as the OS hands it out; the cache directory
         // inside it is O_NOFOLLOW, 0700 and owned by this user (`open_in`).
@@ -522,6 +544,7 @@ impl ViewModelCore {
             shared: Arc::new(Shared {
                 api_url: config.api_url,
                 app_url: config.app_url,
+                http_executor,
                 engine,
                 ops: OrderedBlocking::new(),
                 credentials,
@@ -630,6 +653,27 @@ impl ViewModelCore {
             credentials,
             listener,
             openmates_sdk::shell_session::CREDENTIAL_ACKNOWLEDGEMENT_TIMEOUT,
+        )
+    }
+
+    /// Create a core whose HTTPS is executed by the Apple networking stack.
+    /// The credential store and core remain the owners of the signed-in state.
+    ///
+    /// # Errors
+    /// Rejects the same invalid configurations as `new`, plus non-HTTPS origins.
+    #[uniffi::constructor]
+    pub fn with_platform_http(
+        config: CoreConfig,
+        credentials: Arc<dyn CredentialStore>,
+        listener: Arc<dyn ViewListener>,
+        http: Arc<dyn ApplePlatformHttp>,
+    ) -> std::result::Result<Arc<Self>, CoreError> {
+        Self::build_with_http(
+            config,
+            credentials,
+            listener,
+            openmates_sdk::shell_session::CREDENTIAL_ACKNOWLEDGEMENT_TIMEOUT,
+            Some(Arc::new(PlatformHttpBridge(http))),
         )
     }
 

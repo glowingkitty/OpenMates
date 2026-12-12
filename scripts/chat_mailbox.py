@@ -200,12 +200,37 @@ def deliver_stale(now: float | None = None, directory: Path | None = None,
     return handled
 
 
+def _usage_prompt_refusal(payload: dict) -> str:
+    """Enforce the Claude voice reserve and authenticated per-chat usage floors."""
+    if payload.get("hook_event_name") != "UserPromptSubmit":
+        return ""
+    import owner_usage
+
+    cid = str(payload.get("session_id") or "")
+    if "codex_thread_id" in payload:
+        if not owner_usage.settings(cid):
+            return ""
+        floor = owner_usage.hard_floor(cid)
+        import codex_chats
+
+        return owner_usage.hard_reason("codex", floor, codex_chats.usage())
+    import claude_weekly_model
+
+    live_voice = os.environ.get(claude_weekly_model.RESERVE_EXEMPT_ENV) == "live-voice"
+    floor = owner_usage.claude_floor(cid, live_voice=live_voice)
+    return owner_usage.hard_reason("claude", floor, claude_weekly_model.current())
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     command = args[0] if args else ""
     if command in ("hook-pre", "hook-prompt"):
         try:
-            out = (hook_pre if command == "hook-pre" else hook_prompt)(_payload())
+            payload = _payload()
+            if command == "hook-prompt" and (reason := _usage_prompt_refusal(payload)):
+                print(reason, file=sys.stderr)
+                return 2
+            out = (hook_pre if command == "hook-pre" else hook_prompt)(payload)
         except Exception as error:  # noqa: BLE001  (hooks must fail open: never block a chat)
             print(f"chat_mailbox: {error}", file=sys.stderr)
             return 0

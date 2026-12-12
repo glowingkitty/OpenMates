@@ -4009,17 +4009,20 @@
       "thought_used_multiple": {
         "text": "Thought & used the {apps} apps"
       },
+      "quoted_list_separator": {
+        "text": "’, ‘"
+      },
       "focus_activated": {
-        "text": "Activated ''{focus}''"
+        "text": "Activated ‘{focus}’ focus mode"
       },
       "project_created_focus": {
-        "text": "Created project ''{project}'' & activated ''{focus}''"
+        "text": "Created project ‘{project}’ & activated ‘{focus}’ focus mode"
       },
       "project_created": {
-        "text": "Created project ''{project}''"
+        "text": "Created project ‘{project}’"
       },
       "focus_sub_chats": {
-        "text": "Activated ''{focus}'' & worked in sub chats."
+        "text": "Activated ‘{focus}’ focus mode & worked in sub chats."
       },
       "sub_chats": {
         "text": "Worked in sub chats."
@@ -4028,7 +4031,7 @@
         "text": "Cancelled focus activation"
       },
       "focus_activating": {
-        "text": "Activating ''{focus}''"
+        "text": "Activating ‘{focus}’ focus mode"
       },
       "sub_chats_working": {
         "text": "Working in sub chats"
@@ -7884,6 +7887,18 @@
     },
     "live_private_copy_download": {
       "text": "Download private copy"
+    },
+    "project_preview_pending": {
+      "text": "Project change saving…"
+    },
+    "project_preview_superseded": {
+      "text": "The file changed during this edit. Review the current version and retry."
+    },
+    "project_preview_failed": {
+      "text": "The Project change could not be saved. Try the edit again."
+    },
+    "project_preview_unconfirmed": {
+      "text": "Save could not be confirmed. Check the file history before retrying."
     }
   },
   "embeds": {
@@ -8372,6 +8387,9 @@
     },
     "code_snippet": {
       "text": "Code snippet"
+    },
+    "open_in_project": {
+      "text": "Open in Project"
     },
     "code_line_singular": {
       "text": "line"
@@ -9850,6 +9868,21 @@
         "empty": {
           "text": "No file references found"
         },
+        "no_matches": {
+          "text": "0 matches"
+        },
+        "reconnect_and_retry": {
+          "text": "Reconnect the Project machine and retry."
+        },
+        "verify_path": {
+          "text": "Check the file path in Files and retry."
+        },
+        "retry_revision": {
+          "text": "Reopen the current revision and retry."
+        },
+        "load_media": {
+          "text": "Ask to load this file, then retry."
+        },
         "opening": {
           "text": "Opening original file…"
         },
@@ -9871,8 +9904,29 @@
         "query_only": {
           "text": "“{query}”"
         },
+        "match_one": {
+          "text": "1 match"
+        },
+        "matches": {
+          "text": "{count} matches"
+        },
+        "matches_at_least": {
+          "text": "At least {count} matches"
+        },
         "files_fallback": {
           "text": "Files"
+        },
+        "location_page": {
+          "text": "Page {value}"
+        },
+        "location_paragraph": {
+          "text": "Paragraph {value}"
+        },
+        "location_slide": {
+          "text": "Slide {value}"
+        },
+        "location_cell": {
+          "text": "Cell {value}"
         }
       },
       "progress": {
@@ -9905,6 +9959,17 @@
         },
         "conflict": {
           "text": "Project file changed; checking again…"
+        }
+      },
+      "folder_card": {
+        "files": {
+          "text": "{count} files"
+        },
+        "state_new": {
+          "text": "new"
+        },
+        "state_changed": {
+          "text": "changed"
         }
       }
     },
@@ -10802,6 +10867,15 @@
           "border_added": {
             "text": "Border of {mm} mm added for sewing on"
           },
+          "applique_added": {
+            "text": "Appliqué: a tack-down line, a stop, then a {mm} mm satin edge. Nothing is sewn inside the outline"
+          },
+          "applique_trim": {
+            "text": "At the stop take the hoop off, trim the fabric within {mm} mm outside the tack-down and put the hoop back"
+          },
+          "applique_prepare": {
+            "text": "Before sewing, lay the fabric flat over the whole outline on the stabilizer and hold it in place with tape or temporary spray adhesive"
+          },
           "sized_to_hoop": {
             "text": "Sized to fill the hoop"
           },
@@ -10835,6 +10909,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Still contains more than 12 thread colours; the result may not sew cleanly there"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Tack-down"
+          },
+          "satin_edge": {
+            "text": "Satin edge"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Keep it an appliqué with a {width} mm satin edge."
         }
       }
     },
@@ -15348,7 +15433,7 @@
               "text": "TypeSafe Jev (US)"
             },
             "description": {
-              "text": "OpenMates primarily sends bounded decision requests directly to TypeSafe Jev on US-hosted services. Jev receives bounded recent chat context and candidate metadata to make internal routing, model-tier, skill, focus-mode, language, and safety decisions. It also checks external text for prompt injection. For text-only composer dictation, TypeSafe checks short transcript parts for needed corrections. It receives the raw transcript, which may include personal data, and the detected language when available, without the audio or OpenMates user identifiers. The dictation check uses TypeSafe directly. For optional search relevance ranking, it receives the stated relevance criteria, search parameters, and minimized candidate data from supported public searches. For optional shopping visual matching, only when reference images are provided, TypeSafe receives up to three authorized user-uploaded or assistant-generated reference images and bounded public product photos. These images are resized to a maximum dimension of 336 pixels and converted to JPEG with metadata removed; visible image content can still contain personal data. These internal decision requests omit OpenMates user identifiers. Jev returns typed decisions rather than generated chat text. When you call ai.decide, TypeSafe receives the state, instructions, criteria, and any inline PNG/JPEG image content you supply; include only what the decision needs. Raw API inputs and image bytes are not protected by typed-message placeholder substitution. OpenMates creates no saved chat, embed, or stored upload for these inline decisions, but transient OpenMates processing does not guarantee zero retention by TypeSafe. OpenRouter is used only as a fallback for text-only requests when direct credentials are unavailable, or direct authentication, transport, or transient service failures occur; it receives the same minimized decision inputs and forwards them to TypeSafe Jev. Image requests use direct TypeSafe only and never fall back to OpenRouter."
+              "text": "OpenMates primarily sends bounded decision requests directly to TypeSafe Jev on US-hosted services. Jev receives bounded recent chat context and candidate metadata to make internal routing, model-tier, skill, focus-mode, language, and safety decisions. It also checks external text and selected imported chat messages for prompt injection. For safety checks, Jev can receive requested speech text and stock voice settings, prompts for named-person media review, prepared reference or generated images and their prompts, or exact source-backed links and relevant response text. For text-only composer dictation, TypeSafe checks short transcript parts for needed corrections. It receives the raw transcript, which may include personal data, and the detected language when available, without the audio or OpenMates user identifiers. The dictation check uses TypeSafe directly. For optional search relevance ranking, it receives the stated relevance criteria, search parameters, and minimized candidate data from supported public searches. For optional shopping visual matching, only when reference images are provided, TypeSafe receives up to three authorized user-uploaded or assistant-generated reference images and bounded public product photos. These images are resized to a maximum dimension of 336 pixels and converted to JPEG with metadata removed; visible image content can still contain personal data. These internal decision requests omit OpenMates user identifiers. Jev returns typed decisions rather than generated chat text. When you call ai.decide, TypeSafe receives the state, instructions, criteria, and any inline PNG/JPEG image content you supply; include only what the decision needs. Raw API inputs and image bytes are not protected by typed-message placeholder substitution. OpenMates creates no saved chat, embed, or stored upload for these inline decisions, but transient OpenMates processing does not guarantee zero retention by TypeSafe. OpenRouter is used only as a fallback for text-only requests when direct credentials are unavailable, or direct authentication, transport, or transient service failures occur; it receives the same minimized decision inputs and forwards them to TypeSafe Jev. Image requests never fall back to OpenRouter."
             },
             "data_handling": {
               "text": "TypeSafe states that it does not train or fine-tune models on submitted input. Its [processing terms]({data_processing_url}) describe retention according to processing purposes and applicable law, without a fixed maximum retention period. [Zero data retention]({legal_url}) is offered separately to enterprise customers; OpenMates does not guarantee zero data retention on the standard TypeSafe route. A no-training commitment does not imply immediate deletion."
@@ -15388,10 +15473,10 @@
           },
           "groq": {
             "heading": {
-              "text": "Groq (US, content sanitization)"
+              "text": "Groq (US)"
             },
             "description": {
-              "text": "Groq is used server-side to sanitize external content (search results and scraped web pages) before it is included in AI responses. For audio.speak, Groq also receives the requested speech text without OpenMates user identifiers to approve or reject the request before ElevenLabs is called. Groq never learns which user requested each piece of content or speech sample."
+              "text": "Groq may generate learning questions and related topics for the Wikipedia panel when the primary generator is unavailable. It receives the selected public article text, language, and title without OpenMates user identifiers."
             }
           },
           "alibaba": {
@@ -15450,7 +15535,15 @@
               "text": "Google Gemini"
             },
             "description": {
-              "text": "Google's Gemini API processes eligible chat messages when normal routing selects a Gemini model, including ordinary text turns submitted from voice calls. On the Gemini correction route for audio recordings, Gemini corrects raw Mistral voice transcripts and creates titles, and may process prompts, reference images, screenshots, or generated code for image generation or editing, Gemini Omni video generation, and screenshot-to-HTML conversion. Raw recording transcripts do not receive typed-message placeholder substitution. Google's paid Gemini API terms say prompts and outputs are not used to improve its products, while its current abuse-monitoring documentation states that logged prompts, context, and outputs may be retained for 55 days."
+              "text": "Google's Gemini API processes eligible chat messages when normal routing selects a Gemini model, including ordinary text turns submitted from voice calls. On the Gemini correction route for audio recordings, Gemini corrects raw Mistral voice transcripts and creates titles, and may process prompts, reference images, screenshots, or generated code for image generation or editing, Gemini Omni video generation, and screenshot-to-HTML conversion. Raw recording transcripts do not receive typed-message placeholder substitution. Google's paid Gemini API terms say prompts and outputs are not used to improve its products, while its current abuse-monitoring documentation states that logged prompts, context, and outputs may be retained for 55 days. For image generation safety, Google's Decisions API can receive the prepared image and its prompt when the primary decision is unavailable. For PDF contents or glossary extraction, Gemini can receive text of selected pages."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Only when you select a Hetzner EU model, Hetzner Online GmbH (Germany) receives the chat context, tool definitions and tool results needed to generate the reply. Hetzner states that the models run on its own infrastructure, that processing takes place exclusively in the EU, and that request and response contents are neither stored nor used for training. It keeps technical metadata such as IP address, model and token counts. Other processing steps, such as request routing and safety checks, still use the providers listed in this policy."
             }
           },
           "inception": {
@@ -15514,7 +15607,7 @@
               "text": "ElevenLabs (sound effects and text-to-speech)"
             },
             "description": {
-              "text": "ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription, not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs may retain API request data under its own policies."
+              "text": "ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription, not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs may retain API request data under its own policies."
             }
           }
         },
@@ -16014,10 +16107,10 @@
       },
       "groq": {
         "heading": {
-          "text": "3.12 Groq (External Data Processing)"
+          "text": "3.12 Groq"
         },
         "description": {
-          "text": "We use Groq (US company) for LLM requests processing when you use skills that retrieve external data, such as search results from Brave or website content from ExampleReader. Groq sees and processes the actual content of search results and scraped web pages to sanitize them before they are included in your chat responses. All data is shared without user identifiers - Groq does not know which specific user requested the processing of each piece of content. This data sharing only occurs when you use skills that retrieve external data and that content needs to be processed."
+          "text": "Groq may generate learning questions and related topics for the Wikipedia panel when the primary generator is unavailable. It receives the selected public article text, language, and title without OpenMates user identifiers."
         },
         "privacy_policy_link": {
           "text": "Groq Privacy Policy"
@@ -17444,7 +17537,7 @@
       "text": "App-provided"
     },
     "sources_help": {
-      "text": "Public memories are provided by apps and load automatically when relevant. Private memories are encrypted. Personal memories are shared with your approval or an explicit mention; Project memories load with active Project access."
+      "text": "Public memories are provided by apps and load automatically when relevant. Private memories are encrypted. Personal memories default to automatic inclusion when relevant. You can change this for each memory. Project memories load with active Project access."
     },
     "visibility_public": {
       "text": "Public"
@@ -17576,22 +17669,22 @@
       "text": "Public · Provided by the app · Read-only · Loads automatically when relevant"
     },
     "load_mode": {
-      "text": "Load mode"
+      "text": "When to include this memory"
     },
     "load_mode_auto_include": {
-      "text": "Auto include"
+      "text": "Include automatically"
     },
     "load_mode_ask_first": {
-      "text": "Ask first"
+      "text": "Always ask"
     },
     "load_mode_mention_only": {
-      "text": "Only when mentioned"
+      "text": "Only when I mention it"
     },
     "when_to_use_optional": {
       "text": "When to use (optional)"
     },
     "when_to_use_hint": {
-      "text": "Leave blank to always consider this Memory. The title and when-to-use text are visible to AI processing stages for Auto include and Ask first memories."
+      "text": "Leave blank to always consider this Memory. With Include automatically or Always ask, the AI can see the title and when-to-use text. With Only when I mention it, the memory stays hidden until you mention it."
     },
     "valid_from": {
       "text": "Start date (optional)"
@@ -18273,7 +18366,7 @@
       "text": "Manage Rule guides"
     },
     "auto_selection_description": {
-      "text": "When off, inferred Project mentions do not activate focus. A direct Project mention can still activate it."
+      "text": "When off, the assistant cannot use this Project's title or summary to select it. Mention it with @ when you want to use it."
     },
     "focus_activation_policy_label": {
       "text": "Inferred Project focus"
@@ -18824,6 +18917,30 @@
     "workspace_error_source_timeout": {
       "text": "The remote machine did not respond. Retry the Project read."
     },
+    "location_cloud": {
+      "text": "Cloud"
+    },
+    "location_machine": {
+      "text": "On your machine"
+    },
+    "creating_in_cloud": {
+      "text": "Creating in the cloud"
+    },
+    "choose_creation_location": {
+      "text": "Where should {name} be created?"
+    },
+    "create_at_location_now": {
+      "text": "Create now"
+    },
+    "creation_location_countdown": {
+      "text": "Creating in {seconds} s"
+    },
+    "creating_on_machine": {
+      "text": "Creating on {machine}"
+    },
+    "created_in_cloud": {
+      "text": "Project created in the cloud"
+    },
     "created_project_event": {
       "text": "Created {name} project"
     },
@@ -18978,6 +19095,54 @@
       "suggestion_3": {
         "text": "Summer trip to Portugal"
       }
+    },
+    "quick_create_title": {
+      "text": "Create a file"
+    },
+    "quick_create_type": {
+      "text": "File type"
+    },
+    "quick_create_name": {
+      "text": "Name (optional)"
+    },
+    "quick_create_workspace": {
+      "text": "Workspace"
+    },
+    "quick_create_personal": {
+      "text": "Personal"
+    },
+    "quick_create_project": {
+      "text": "Project"
+    },
+    "quick_create_inbox": {
+      "text": "Inbox"
+    },
+    "quick_create_no_projects": {
+      "text": "No writable Projects in this workspace."
+    },
+    "quick_create_loading": {
+      "text": "Loading Projects…"
+    },
+    "quick_create_load_error": {
+      "text": "Could not load Projects."
+    },
+    "quick_create_auth": {
+      "text": "Sign in or sign up to create your file."
+    },
+    "quick_create_signup": {
+      "text": "Sign up"
+    },
+    "quick_create_document_type": {
+      "text": "Document"
+    },
+    "quick_create_sheet_type": {
+      "text": "Sheet"
+    },
+    "quick_create_slides_type": {
+      "text": "Slides"
+    },
+    "quick_create_code_type": {
+      "text": "Code"
     }
   },
   "recommendations": {
@@ -19001,6 +19166,15 @@
     },
     "heading_focus_update": {
       "text": "Project focus update recommended"
+    },
+    "review_focus": {
+      "text": "Review focus mode"
+    },
+    "save_focus": {
+      "text": "Save focus mode"
+    },
+    "save_focus_update": {
+      "text": "Update focus mode"
     },
     "focus_create_title": {
       "text": "New focus for this Project"
@@ -23826,6 +24000,9 @@
     "developers_devices_access_type_sdk": {
       "text": "SDK"
     },
+    "developers_devices_access_type_selfhost": {
+      "text": "Self-hosted server"
+    },
     "developers_devices_access_type_pip": {
       "text": "pip Package"
     },
@@ -27493,7 +27670,7 @@
       "text": "Test for free"
     },
     "version_title": {
-      "text": "v0.35"
+      "text": "v0.36"
     },
     "domain_not_allowed": {
       "text": "E-Mail domain not allowed."

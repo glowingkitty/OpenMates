@@ -867,3 +867,36 @@ async def get_test_results(
     except Exception as e:
         logger.error(f"Failed to read test results: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to read test results")
+
+
+# --- OpenMates API key of a self-hosted server ---
+# Access model: first-party client surface only (web settings, session auth), admins only.
+# Returns the cloud's state and credit balance for this server's key; never the key itself,
+# only a hint made of its last four characters.
+
+def openmates_key_hint(api_key: str) -> str:
+    """`sk-api-…ab12`: enough for an admin to recognise the key, useless to anyone else."""
+    from backend.shared.providers.openmates_cloud.client import bearer_part
+
+    bearer = bearer_part(api_key)
+    return f"sk-api-…{bearer[-4:]}" if len(bearer) > 12 else "sk-api-…"
+
+
+@router.get("/openmates-key", include_in_schema=False)
+@limiter.limit("20/minute")
+async def get_openmates_key_status(
+    request: Request,
+    admin_user: User = Depends(require_admin),
+) -> Dict[str, Any]:
+    """State, credits left and key hint of this server's OpenMates API key (self-hosted only)."""
+    from datetime import datetime, timezone
+
+    from backend.shared.providers.openmates_cloud.client import load_cloud_settings
+    from backend.shared.providers.openmates_cloud.status import read_status
+
+    secrets_manager = request.app.state.secrets_manager
+    status = await read_status(secrets_manager)
+    settings = await load_cloud_settings(secrets_manager) if status["configured"] else None
+    status["key_hint"] = openmates_key_hint(settings.api_key) if settings is not None else None
+    status["checked_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return status

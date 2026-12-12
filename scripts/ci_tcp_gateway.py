@@ -9,8 +9,10 @@ See docs/architecture/isolated-github-tests.md.
 
 import os
 import ipaddress
+import re
 import select
 import socket
+import sys
 import socketserver
 import threading
 
@@ -26,7 +28,18 @@ REAL_INFERENCE_HOSTS: frozenset[str] = frozenset({
     "api.mistral.ai",
     "api.search.brave.com",
     "api.typesafe.ai",
+    "api.anthropic.com",
+    # E2B control plane; each Project sandbox is reached at <port>-<id>.e2b.app.
+    "api.e2b.app",
 })
+# A lane that may reach the E2B control plane may also reach the per-sandbox
+# hosts of the Project sandboxes it creates with its own key: exactly
+# "<port>-<sandbox id>.e2b.app", never another e2b.app name.
+E2B_SANDBOX_HOST = re.compile(r"[0-9]{2,5}-[a-z0-9]{8,40}\.e2b\.app")
+# The SDK reaches each sandbox's envd (commands, files) through this one shared
+# host, which routes by a sandbox-id header; only the per-sandbox daemon port
+# uses the name above.
+E2B_ENVD_HOST = "sandbox.e2b.app"
 CODEX_REAL_INFERENCE_HOSTS: frozenset[str] = frozenset({
     "api.inceptionlabs.ai",
     "api.typesafe.ai",
@@ -57,14 +70,34 @@ def public_provider_target(line: bytes, allowed: frozenset[str] | None = None) -
     if len(parts) != 3 or parts[0] != "CONNECT" or parts[2] != "HTTP/1.1":
         raise ValueError("Only HTTPS CONNECT is supported")
     host, separator, port = parts[1].rpartition(":")
-    if separator != ":" or port != "443" or host not in allowed:
+    sandbox_host = "api.e2b.app" in allowed and (
+        host == E2B_ENVD_HOST or E2B_SANDBOX_HOST.fullmatch(host) is not None)
+    if separator != ":" or port != "443" or (host not in allowed and not sandbox_host):
         raise ValueError("Provider destination is not approved")
     return host
+
+
+def destination_class(line: bytes) -> str:
+    """A loggable name for a CONNECT target: sandbox ids are reduced to their shape."""
+    try:
+        host = line.decode("ascii").strip().split(" ")[1].rpartition(":")[0]
+    except (UnicodeError, IndexError):
+        return "malformed"
+    if E2B_SANDBOX_HOST.fullmatch(host):
+        return "e2b-sandbox:" + host.split("-", 1)[0]
+    if host.endswith(".e2b.app"):
+        return "e2b-other:" + host.split(".", 1)[0].split("-", 1)[0] + "-*"
+    return host if re.fullmatch(r"[a-z0-9.-]{1,253}", host) else "invalid"
+
+
+def log_decision(line: bytes, result: str) -> None:
+    print(f"provider-proxy destination={destination_class(line)} result={result}", file=sys.stderr, flush=True)
 
 
 class ProviderProxy(socketserver.StreamRequestHandler):
     def handle(self):
         self.request.settimeout(10)
+        line = b""
         try:
             line = self.rfile.readline(MAX_PROXY_HEADER + 1)
             host = public_provider_target(line, self.server.allowed_hosts)
@@ -82,14 +115,17 @@ class ProviderProxy(socketserver.StreamRequestHandler):
             if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
                 raise ValueError("Provider did not resolve to public addresses")
             address = (addresses[0][4][0], 443)
-        except (ValueError, UnicodeError, OSError):
+        except (ValueError, UnicodeError, OSError) as exc:
+            log_decision(line, f"refused:{type(exc).__name__}:{str(exc)[:60]}")
             self.wfile.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
             return
         try:
             upstream = socket.create_connection(address, timeout=10)
-        except OSError:
+        except OSError as exc:
+            log_decision(line, f"upstream_failed:{type(exc).__name__}")
             self.wfile.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
             return
+        log_decision(line, "allowed")
         with upstream:
             self.wfile.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
             self.wfile.flush()

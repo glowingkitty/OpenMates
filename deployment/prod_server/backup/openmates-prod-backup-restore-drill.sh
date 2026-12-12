@@ -4,7 +4,9 @@
 # Proves that one uploaded backup is usable, without touching the live stack:
 #   1. downloads the newest copy (or --object <key>) from object storage,
 #   2. decrypts it with the private key read from stdin (the off-prod recovery
-#      copy; it lives only in a throwaway GnuPG home that is deleted at the end),
+#      copy; it lives only in the throwaway work dir that is deleted at the end).
+#      The format follows the object suffix: .tar.age = age identity
+#      (AGE-SECRET-KEY-PQ-1...), .tar.gpg = armored GnuPG private key,
 #   3. checks every checksum,
 #   4. restores the Postgres dump into a throwaway container without network,
 #   5. starts a throwaway Vault from the snapshot, unseals it with the restored
@@ -15,7 +17,7 @@
 #
 # Usage (from the dev host):
 #   ./scripts/prod-ssh.sh "~/openmates-backup/openmates-prod-backup-restore-drill.sh --key-stdin" \
-#     < <recovery-private-key.asc>
+#     < <recovery private key (age identity or .asc)>
 set -Eeuo pipefail
 umask 077
 
@@ -45,30 +47,53 @@ cleanup() {
   rm -rf "$WORK_ROOT"
 }
 trap cleanup EXIT
-mkdir -p "$WORK_ROOT/gnupg" "$WORK_ROOT/bundle" "$WORK_ROOT/core"
-chmod 700 "$WORK_ROOT/gnupg"
+mkdir -p "$WORK_ROOT/bundle" "$WORK_ROOT/core"
 started="$(date +%s)"
 
-log "import private key from stdin"
-gpg --homedir "$WORK_ROOT/gnupg" --batch --no-tty --quiet --import
+# Read stdin first: the s3 helper may run docker with -i and would swallow the key.
+log "read private key from stdin into the throwaway work dir"
+cat > "$WORK_ROOT/private.key"
+chmod 600 "$WORK_ROOT/private.key"
 
 load_s3_credentials
 if [[ -z "$object" ]]; then
   object="$(s3 s3 cp --only-show-errors "s3://${BUCKET}/${STATE_KEY}" - |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["key"])')"
 fi
+case "$object" in
+  *.tar.age) encryption="age-mlkem768x25519" ;;
+  *.tar.gpg) encryption="gpg-cv25519" ;;
+  *) echo "unknown backup suffix: ${object}" >&2; exit 64 ;;
+esac
+log "encryption format: ${encryption} (from object suffix)"
+
+if [[ "$encryption" == age-* ]]; then
+  mv "$WORK_ROOT/private.key" "$WORK_ROOT/identity.age"
+  grep -q '^AGE-SECRET-KEY-PQ-1' "$WORK_ROOT/identity.age" ||
+    { echo "stdin is not a post-quantum age identity" >&2; exit 64; }
+else
+  mkdir -m 700 "$WORK_ROOT/gnupg"
+  gpg --homedir "$WORK_ROOT/gnupg" --batch --no-tty --quiet --import < "$WORK_ROOT/private.key"
+  rm -f "$WORK_ROOT/private.key"
+fi
+
 log "download ${object}"
-s3 s3 cp --only-show-errors "s3://${BUCKET}/${object}" "${WORK_ROOT}/backup.tar.gpg"
-log "encrypted size: $(stat -c %s "${WORK_ROOT}/backup.tar.gpg") bytes"
+s3 s3 cp --only-show-errors "s3://${BUCKET}/${object}" "${WORK_ROOT}/backup.enc"
+log "encrypted size: $(stat -c %s "${WORK_ROOT}/backup.enc") bytes"
 
 log "decrypt and check checksums"
-gpg --homedir "$WORK_ROOT/gnupg" --batch --no-tty --quiet --decrypt "${WORK_ROOT}/backup.tar.gpg" |
-  tar -xf - -C "$WORK_ROOT/bundle"
-rm -f "${WORK_ROOT}/backup.tar.gpg"
+if [[ "$encryption" == age-* ]]; then
+  age_decrypt_stream "$WORK_ROOT/identity.age" < "${WORK_ROOT}/backup.enc" | tar -xf - -C "$WORK_ROOT/bundle"
+  rm -f "$WORK_ROOT/identity.age"
+else
+  gpg --homedir "$WORK_ROOT/gnupg" --batch --no-tty --quiet --decrypt "${WORK_ROOT}/backup.enc" |
+    tar -xf - -C "$WORK_ROOT/bundle"
+fi
+rm -f "${WORK_ROOT}/backup.enc"
 (cd "$WORK_ROOT/bundle" && sha256sum --quiet -c checksums.sha256)
 tar -xzf "$WORK_ROOT/bundle/core.tar.gz" -C "$WORK_ROOT/core"
 (cd "$WORK_ROOT/core" && sha256sum --quiet -c checksums.sha256)
-python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print("manifest:", m["created_at"], m["image_tag"], m["sizes"])' \
+python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print("manifest:", m["created_at"], m["image_tag"], m.get("encryption", "gpg-cv25519"), m["sizes"])' \
   "$WORK_ROOT/bundle/manifest.json"
 
 log "restore Postgres into throwaway container (no network)"

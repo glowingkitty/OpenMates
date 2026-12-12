@@ -33,6 +33,78 @@ heading_focus_update:
   en: Project focus update recommended
   de: Aktualisierung eines Projekt-Fokus empfohlen
   verified_by_human: []
+review_focus:
+  context: Heading above a generated Project Focus in the Recommendations card, before the user saves it
+  en: Review focus mode
+  de: Fokusmodus prüfen
+  zh: 查看专注模式
+  es: Revisar modo de enfoque
+  fr: Vérifier le mode de concentration
+  pt: Revisar modo de foco
+  ru: Проверить режим фокуса
+  ja: フォーカスモードを確認
+  ko: 집중 모드 검토
+  it: Rivedi modalità di concentrazione
+  tr: Odak modunu incele
+  vi: Xem lại chế độ tập trung
+  id: Tinjau mode fokus
+  pl: Sprawdź tryb skupienia
+  nl: Focusmodus bekijken
+  ar: مراجعة وضع التركيز
+  hi: फ़ोकस मोड की समीक्षा करें
+  th: ตรวจสอบโหมดโฟกัส
+  cs: Zkontrolovat režim soustředění
+  sv: Granska fokusläge
+  he: סקירת מצב מיקוד
+  verified_by_human: []
+save_focus:
+  context: Explicit button that saves a new Project Focus after the user reviews its generated instructions
+  en: Save focus mode
+  de: Fokusmodus speichern
+  zh: 保存专注模式
+  es: Guardar modo de enfoque
+  fr: Enregistrer le mode de concentration
+  pt: Salvar modo de foco
+  ru: Сохранить режим фокуса
+  ja: フォーカスモードを保存
+  ko: 집중 모드 저장
+  it: Salva modalità di concentrazione
+  tr: Odak modunu kaydet
+  vi: Lưu chế độ tập trung
+  id: Simpan mode fokus
+  pl: Zapisz tryb skupienia
+  nl: Focusmodus opslaan
+  ar: حفظ وضع التركيز
+  hi: फ़ोकस मोड सहेजें
+  th: บันทึกโหมดโฟกัส
+  cs: Uložit režim soustředění
+  sv: Spara fokusläge
+  he: שמירת מצב מיקוד
+  verified_by_human: []
+save_focus_update:
+  context: Explicit button that applies an update to an existing Project Focus after the user reviews its generated instructions
+  en: Update focus mode
+  de: Fokusmodus aktualisieren
+  zh: 更新专注模式
+  es: Actualizar modo de enfoque
+  fr: Mettre à jour le mode de concentration
+  pt: Atualizar modo de foco
+  ru: Обновить режим фокуса
+  ja: フォーカスモードを更新
+  ko: 집중 모드 업데이트
+  it: Aggiorna modalità di concentrazione
+  tr: Odak modunu güncelle
+  vi: Cập nhật chế độ tập trung
+  id: Perbarui mode fokus
+  pl: Zaktualizuj tryb skupienia
+  nl: Focusmodus bijwerken
+  ar: تحديث وضع التركيز
+  hi: फ़ोकस मोड अपडेट करें
+  th: อัปเดตโหมดโฟกัส
+  cs: Aktualizovat režim soustředění
+  sv: Uppdatera fokusläge
+  he: עדכון מצב מיקוד
+  verified_by_human: []
 focus_create_title:
   context: Title of a recommended new Project focus when no name is known yet; a focus is a reusable instruction guide toward a goal
   en: New focus for this Project

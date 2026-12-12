@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.assistant-response-speech
-version: 10
+version: 11
 status: approved
 title: Assistant Response Speech
 summary: >
@@ -356,6 +356,10 @@ models:
       constraints: {localized_speak_response_label_visible_on_hover: true, localized_speak_response_label_visible_on_keyboard_focus: true, touch_accessible_name_required: true, smooth_width_transition: true}
 
 assertions:
+  - id: assistant-speech.delivery.separate-media-queue
+    type: invariant
+    must: Queued assistant speech is dispatched to interactive capacity so music generation cannot hold it behind the media queue.
+    depends_on: [examples.speech_queue_isolation]
   - id: assistant-speech.preference.chat-scoped-default-off
     type: behavior
     must: Auto speak response is off for a chat until the user enables it, remains enabled only for that chat until explicitly disabled, and synchronizes as an encrypted chat-scoped preference across the user's first-party clients without enabling unrelated chats.
@@ -412,11 +416,11 @@ assertions:
     depends_on: [models.SpeechSegment.kind, models.SpeechSegment.speakable_text, examples.projection]
   - id: assistant-speech.projection.no-cleanup-inference
     type: privacy
-    must: Assistant-response speech adds no general-purpose LLM rewrite, correction, compression, or coherence pass; any semantic summary is created by the original response or skill producer, while the speech path performs deterministic projection and a non-rewriting safety decision only.
+    must: Assistant-response speech adds no general-purpose LLM rewrite, correction, compression, or coherence pass; any semantic summary is created by the original response or skill producer, while the speech path applies deterministic projection without an additional model call.
     depends_on: [models.SpeechSegment.speakable_text, examples.projection, examples.privacy]
   - id: assistant-speech.execution.text-stream-independent
     type: invariant
-    must: User-message rendering, rainbow processing state, optional thinking, app-skill processing previews, embeds, assistant text chunks, and final persistence remain authoritative and progressive; every visible event is published to the device before speech observes or dispatches work for that event, and acknowledgement playback, projection, safety checks, provider generation, encrypted storage, charging, playback slowness, failure, cancellation, or autoplay blocking never delays, truncates, rewrites, or fails those surfaces.
+    must: User-message rendering, rainbow processing state, optional thinking, app-skill processing previews, embeds, assistant text chunks, and final persistence remain authoritative and progressive; every visible event is published to the device before speech observes or dispatches work for that event, and acknowledgement playback, projection, provider generation, encrypted storage, charging, playback slowness, failure, cancellation, or autoplay blocking never delays, truncates, rewrites, or fails those surfaces.
     depends_on: [models.SpeechSegment.status, models.PlaybackQueue.state, examples.failures]
   - id: assistant-speech.execution.app-skill-progressive
     type: invariant
@@ -514,10 +518,9 @@ assertions:
   - id: assistant-speech.safety.provider-after-approval
     type: security
     must: >-
-      Runtime-generated speech text receives deterministic safety checks and a minimal non-rewriting semantic
-      safety decision before provider execution, including each incrementally released live-call span.
-      Rejected or safety-error text calls no speech provider, charges no credits, exposes a safe visible
-      error, and does not affect the canonical text response.
+      Speech for an authorized OpenMates assistant reply goes from deterministic projection to synthesis
+      without an additional speech safety check. This applies to live-call replies, read-aloud playback,
+      and trusted assistant narration. Authorization, credit checks and valid speech input are still required.
     depends_on: [models.SpeechSegment.speakable_text, models.SpeechSegment.status, examples.voxtral_safety_before_generation]
   - id: assistant-speech.privacy.transient-plaintext-encrypted-audio
     type: privacy
@@ -545,7 +548,7 @@ assertions:
     depends_on: [models.SpeechManifest.billing_settled_segment_ids, models.SpeechSegment.billable_character_count, models.SpeechBillingSettlement, models.AcknowledgementClip.audio_asset, examples.voxtral_cumulative_mistral_price]
   - id: assistant-speech.failure.nonblocking-visible-resumable
     type: failure
-    must: Insufficient credits, safety rejection, provider failure, storage failure, or generation failure stops playback at the affected segment, preserves earlier ready files, disables Auto speak response for that chat, and shows one safe visible status with retry and chat-usage actions; retry resumes from the first failed or missing segment without duplicating successful work or charges.
+    must: Insufficient credits, provider failure, storage failure, or generation failure stops playback at the affected segment, preserves earlier ready files, disables Auto speak response for that chat, and shows one safe visible status with retry and chat-usage actions; retry resumes from the first failed or missing segment without duplicating successful work or charges.
     depends_on: [models.SpeechSegment.status, models.SpeechSegment.error, models.PlaybackQueue.state, examples.failures]
   - id: assistant-speech.lifecycle.disable-delete-invalidate
     type: privacy

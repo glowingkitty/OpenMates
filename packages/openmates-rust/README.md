@@ -5,9 +5,10 @@ workspace operations, typed recovery replay and App skills. The native CLI/TUI
 uses this crate; the crate has no terminal UI, command parser, keyring, profile
 manager or runtime dependency on Node or Python.
 
-The current migration is **not capability complete** and `publish = false`
-prevents accidental publication. The shared SDK capability matrix and conformance
-gate track remaining parity work.
+Published as a prerelease (`0.x.y-alpha.N`) because the `openmates` crate
+depends on it. The migration is **not capability complete**; the shared SDK
+capability matrix and conformance gate track remaining parity work. Use it
+through `openmates::sdk` rather than depending on this crate directly.
 
 ## API keys only; separate from the CLI login
 

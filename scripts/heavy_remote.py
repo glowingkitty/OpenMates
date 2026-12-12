@@ -248,7 +248,7 @@ def prepare(sbx, root: Path, kind: str, external: tuple[str, ...]) -> dict:
         sbx.files.write(f"{STAGING}/openmates-delete.txt", "\0".join(sync.delete))
         checked(sbx, f"cd {plan.REMOTE_ROOT} && xargs -0 rm -rf -- < {STAGING}/openmates-delete.txt", 60,
                 "deleting removed files")
-    if kind != "cargo" and sync.dependencies_changed:
+    if kind not in {"cargo", "pytest"} and sync.dependencies_changed:
         say("package manifests differ from the template; running pnpm install")
         checked(sbx, f"cd {plan.REMOTE_ROOT} && CI=1 corepack pnpm install --frozen-lockfile --prefer-offline",
                 900, "pnpm install")
@@ -309,7 +309,7 @@ def _terminate(signum, _frame):
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, type=Path)
-    parser.add_argument("--kind", required=True, choices=["cargo", "vitest", "node", "playwright"])
+    parser.add_argument("--kind", required=True, choices=["cargo", "vitest", "node", "playwright", "pytest"])
     parser.add_argument("--cwd", required=True)
     parser.add_argument("--timeout", type=float, required=True)
     parser.add_argument("--shell", required=True)

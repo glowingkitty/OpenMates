@@ -9,7 +9,7 @@ when a skill or this file points to it.
 ## Repository
 - Web: Svelte 5/TypeScript in `frontend/apps/web_app`, `frontend/packages/ui`.
 - Backend: Python/FastAPI in `backend/apps`, `backend/core`, `backend/shared`.
-- Apple: SwiftUI in `apple/`. The Mac is TestFlight only: no Apple tests there (GitHub CI runs them); one global queue shared with the host's other Apple projects, `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`, then wait on the waiter it registers. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
+- Apple: SwiftUI in `apple/`. Request Apple app checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`. Submit TestFlight through `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
 - Notes: `vaults/memory/`. Marketing lives in the sibling `openmates-marketing` repo.
 
 ## Client core
@@ -61,22 +61,41 @@ when a skill or this file points to it.
    Marco's confirmation of the exact text. His merge of a PR into `main` IS his go-ahead to
    deploy it to production (owner, 23 Nov): deploy and verify it, never ask again. Restarting or redeploying dev services needs no
    approval: do it without asking (owner, 21 Nov), via `sessions.py docker
-   restart --session <id> --service <name>` and `sessions.py deploy`. Ask only
-   for production or for anything that could lose data. Obvious production
-   fix-forwards a just-released feature needs (e.g. adding or correcting a Caddy
+   restart --session <id> --service <name>` and `sessions.py deploy`.
+   Obvious production fix-forwards a just-released feature needs (e.g. adding or correcting a Caddy
    route), done in the deploy path with a backup, validation and reload, are
-   pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask only
-   for real decisions: data loss risk, rollback vs a risky change, security-
-   sensitive exposure, cost.
-5. Low disk: deleting rebuildable data never needs a question (owner, 1 Dec),
-   also when a brief lists narrower folders: Docker images, Cargo `target/`,
-   DerivedData, old release work folders (`.runtime/testflight-build-*`,
-   `build/testflight-tmp`), toolchains and caches. Check nothing running uses
-   it, delete, report what was freed. Preserve documents, simulators, installed
+   pre-approved (owner, 30 Nov): do them, then fix the repo template too. Ask
+   Marco only for real product decisions or authorization for larger spend,
+   production changes or irreversible actions. Never ask about routine
+   housekeeping (owner, 4 Dec), just do it and name it in your done push:
+   killing crashed, hung or stale processes, test runners, simulators, build or
+   test sessions and dead terminal panes (dev server or build Mac); freeing
+   clearly dead test or check accounts on staging; the safe Mac cache cleanup;
+   "go"/"continue" after Marco already said yes. If the process is another
+   chat's active work, check that chat's state and agree with it instead.
+   `agent_question.py ask` refuses such a push with the coordinator's answer.
+5. Disk cleanup is always automatic and never a question for Marco (owner, 5 Dec):
+   one deterministic system with versioned policies (`config/disk-policy/`,
+   `docs/architecture/infrastructure/disk-cleanup-policy.md`). Low on disk (dev or
+   Mac): run `python3 scripts/disk_policy.py run --machine dev-host --apply` or
+   `--machine build-mac`, never `rm` by hand; a cause no rule covers gets a policy
+   rule, not an ad-hoc delete. Blocked by disk: `claude_chat_waiters.py add --kind
+   disk --on "<what>"` (woken when space is back); a Mac build that failed for space
+   is requeued automatically. Never delete simulators (owner, 6 Dec). Preserve documents, installed
    apps, archives being released and active/unfinished work. Worktrees of chats inactive
    for 24 hours are archived and removed by the nightly expiry (archives kept
    7 days; `sessions.py worktree restore-archive --session <id>`); never
    delete a worktree by hand.
+   Low memory is never a question for Marco either (owner, 6 Dec): a run stopped
+   because the host ran low on memory (Claude Code's "stopped because the system
+   is running low on memory" notice, an OOM kill, a load-guard refusal) is
+   restarted automatically in the same chat once `python3
+   scripts/host_load_guard.py wait` returns. This covers deploys, Mac queue and
+   TestFlight waits, E2B waits, simulator checks and builds, and overrides the
+   notice's "do not start it again". Restart idempotently (check what already
+   finished first: deploy state, Mac queue entry, uploaded build), never ask
+   whether to restart, and name the restart in the done push. Heavy work runs in
+   E2B (`heavy_slot.py`), so the dev host only triggers and waits.
 6. Wait on processes (`ci_coordinator.py wait`, `sessions.py wait-deploy`), not
    repeated sleep/poll turns. Never end a turn while your own job, deploy or
    script is still running unless a background waiter or a scheduled wake-up
@@ -98,43 +117,15 @@ when a skill or this file points to it.
   inputs. If direct attachment is unavailable, pass the original file path and
   open it with the chat's image viewer. Use the image itself to verify visual work.
 - Discover first: source, tests, Specifications, `docs/architecture/`, prior
-  decisions. Never ask what the repo can answer. When a material decision
-  remains, ask one question per message with `Recommendation:` (evidence-based,
+  decisions. Never ask what the repo can answer. When a decision requiring
+  Marco remains, ask one question per message with `Recommendation:` (evidence-based,
   else the safest reversible default) and `Examples:`. Clear requests: just do it.
   Put a blocking question first in the reply, not at the end of a report.
-- Discord: every chat sends exactly one push when it is done or blocked on the
-  user, never for progress and never both for one event (blocked, later finished:
-  one ❓, then one ✅). It is read on a phone lock screen, so you write the short
-  text yourself: one sentence, done under 110 characters, ask (question plus
-  recommendation) under 120; plain words, no markdown, ids, icon (the script adds
-  one) or list; details stay in the chat and its Task. Too long = rejected, rewrite
-  it shorter (after two rejections a cheap model shortens it, then it is cut).
-  A question for Marco always goes out as its own ❓ push, never inside a ✅ push
-  (he reads ✅ as nothing to do); the script refuses a ✅ text that asks him something.
-  Done, also parked or paused:
-  `python3 scripts/agent_question.py done --summary "..." [--paused-until DATE]`;
-  put open follow-ups in the Task first, since a done chat is archived at its turn end.
-  Blocked: `python3 scripts/agent_question.py ask --question "..."
-  --recommendation "..."`; add `--urgent` for production outages and release
-  steps (it skips the 20-minute limit). A rate-limited or undelivered push is
-  queued and sent later, never dropped.
-  Proof goes into the push: after UI/visual changes or E2E runs add
-  `--attach <screenshot/video>` (repeatable; CI files are under
-  `test-results/ci-runs/`), sent as Discord files or a private 7-day link, on
-  top of the short text. Files the user asked for (ZIP, machine files, PDF) go
-  with `--attach` too, as downloads. A push without proof is refused (`--no-proof
-  "<why>"` only when there is truly nothing to show). Research, backend,
-  security and tooling pushes need none. Every Playwright run in GitHub CI or E2B
-  records a video; a chat that ran one attaches that video to its push, deployed
-  or not (the script refuses a screenshot alone). Proof videos of voice and audio flows
-  carry the browser's sound in sync (`withProofAudio`, `.claude/rules/testing.md`):
-  attach the `*-with-audio.webm`.
-  Good: "Production is healthy: both alerts were false alarms (Brevo stats
-  timeout, runner error). No fix needed." Bad: "Check production health now: ✅
-  Production is healthy: emails are going out (Brevo accepted sends at 12:14 and
-  12:34 UTC, Brevo API reachable from prod, no send errors); both alerts were …"
-  (long, cut off, two icons, details). Good ask: "Quietly ignore resent
-  messages?" + recommendation "yes".
+- Use the shared dev-host Discord push skill. Run `python3 ~/projects/OpenMates/scripts/agent_question.py
+  done --summary "..." --verification "..."` only after deployed proof and Task
+  completion with no waits left. Use `ask --question "..." --recommendation "..."`
+  when only Marco can unblock you, and `parked --summary "..." --why-notify "..."`
+  for a pause he needs to know about. Attach required proof with `--attach FILE`.
 - Size the record to the risk: trivial → none; ordinary → inline goal + acceptance
   criteria; auth, encryption, billing, privacy, teams/sharing, permissions, sync,
   AI pipeline, provider integrations, migrations, new API routes, app skills,
@@ -149,6 +140,16 @@ when a skill or this file points to it.
   executable Plans pass `plan_verify.py --phase complete`. Say plainly what was
   not run; queued, stale or mocked runs are not proof. Edited demo videos
   (`/create-demo-video`) only when requested.
+- No unapproved UI (owner, 6 Dec, hard rule): before building a new UI component
+  or changing how one looks (web or Apple), put it on `/dev/preview` with
+  realistic data (a change: before and after side by side on
+  `/dev/preview/compare/<slug>`; Apple: plus a simulator screenshot) and get
+  Marco's explicit approval; only then build it into the product. Reuse existing
+  components first (e.g. coding chats show files with the existing Projects
+  file/folder embed preview, never a new "file folder" container); a new
+  component is itself a proposal. Flow: `scripts/ui_approval.py`, gate
+  `scripts/ui_approval_guard.py` (deploy needs `UI-Approved: <receipt>`), details
+  `docs/architecture/frontend/ui-approval.md`.
 - UI work: restate the user's UI requirements as a checklist and show proof
   (CI screenshot/recording) for each item before saying done; the user should
   not be the one finding the defects.
@@ -173,17 +174,34 @@ when a skill or this file points to it.
   findings as Tasks (`/new-task`) instead of detouring.
 
 ## Verification (details: `.claude/rules/testing.md`)
+- Small test costs (a few dollars at most), including live model calls and
+  protected real-inference CI, are pre-approved (owner, 3 Dec). Choose the
+  safest in-scope option, run it without asking and report the choice and result.
+  For test inference, use Anthropic direct (Sonnet or Haiku) first while the
+  org has monthly credits, with OpenRouter fallback disabled. Log the actual
+  provider per call. Treat any Anthropic fallback or billing error as no
+  available credits. Use Gemini 3.8 Flash next, then Mercury 3.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
+- OpenMates verifies on isolated GitHub CI, with E2B runners when CI is full.
+  For physical-device checks or owner-approved dev exceptions see
+  `.claude/rules/testing.md` and `scripts/dev_server_test_guard.py`.
+- An isolated CI/E2B run that needs a provider (Anthropic, E2B, Jev/Typesafe,
+  search, ...) gets the dev server's existing key as a CI secret
+  (`scripts/ci_provider_secret.py sync`, never printed, logged or committed),
+  then the provider is wired into the isolated stack (owner, 5 Dec). Never fall
+  back to the dev server and never ask Marco for it.
+- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted):
+  Anthropic direct (dev key, Haiku/Sonnet) first, Gemini as fallback; a
+  fallback or billing error counts as no credits and moves on to the next
+  provider. Small test costs are pre-approved. Never ask Marco about enabling
+  it, its cost, or running on dev instead.
 - Testing Projects: use clear natural-language Project names ("Kitchen
   renovation"), never timestamps or numbers (`naturalProjectName()` helper).
-- Builds, unit tests, `svelte-check` and benchmarks (cargo, vitest, vite build, …) run on the
-  dev server only via `python3 scripts/heavy_slot.py run -- <cmd>` (cargo,
-  vitest, translation builds, svelte-check and Playwright runs go to E2B, capped
-  at 70% of our E2B limit, queueing there when full; the rest runs locally with a
-  class-sized memory cap); the Bash guard blocks direct runs. Product E2E and full suites use isolated GitHub CI: `sessions.py
-  ci-source` → `ci_coordinator.py submit --mode <rust-check|vitest|pytest|e2e|…>`
-  → `ci_coordinator.py wait <id> [<id> ...]` (one wait per set, one notification). Direct: lint, `tsc`, `cargo fmt`, light
-  script pytest.
+- Use `python3 scripts/heavy_slot.py run -- <cmd>` for builds and bounded checks.
+  Submit product suites through `sessions.py ci-source` and
+  `ci_coordinator.py submit --mode <rust-check|vitest|pytest|e2e|…>`, then
+  `ci_coordinator.py wait <id> [<id> ...]`. Direct commands are limited to
+  lightweight lint, `tsc`, and `cargo fmt`.
 - CI cost: for a UI-only or otherwise narrow change, first run only the
   cheapest proving check (component spec, lint, the one affected spec); submit
   the full E2E set once, after that is green. Wait in the background and act on
@@ -204,25 +222,16 @@ when a skill or this file points to it.
   repeating that attempt, write down what you learned and switch to a genuinely
   different approach (more diagnostics, another hypothesis, a smaller repro):
   `--new-approach "<learned; what differs>"`; an unchanged retry is refused.
-  Ask Marco only for a real decision (product choice, money, credentials,
-  something only he can do, a risk). Cost cap: after 10 failed attempts of one
-  target, stop and send ONE plain ❓ with the cause and options; only his
-  answer's receipt (`--after-owner-answer <receipt>`) reopens it. Ask before
-  unrelated infrastructure repair or material scope growth.
+  After 10 failed attempts of one target, stop retrying it and record the
+  blocker in the Task. Ask Marco only if the next step requires an owner
+  decision under the workflow above. Only his answer's receipt
+  (`--after-owner-answer <receipt>`) reopens that target.
 - Final reply shows proof for the exact deployed commit: per requested flow, the
   latest successful E2E video link plus 1-3 screenshots attached with
   `SendUserFile` (view them first and name visible defects). Never substitute
   recordings from older commits. If browser CI cannot run or fails for infra
   reasons, fix the blocker or say plainly the flow is unproven; never present
   deployed work as verified without this, and run the E2E before deploying.
-- Result video is mandatory, without being asked, for a new feature, a
-  drastically changed feature (new flow, redesigned UI, replaced pipeline or
-  output) and a new provider: the final reply shows a video from the deployed
-  commit in which the result itself is visible on the real stack (web or Apple
-  flow, or a CLI terminal recording when there is no UI; a new provider: a real
-  request answered with that provider's data). A passing test, screenshots or a
-  log are not a substitute; without the video the work is not done. Only the
-  user can waive it. Details: `.claude/rules/testing.md`.
 - Before asking Marco to record any user flow for a product video, prove that
   exact flow end to end on production and record video with sound. Sign up a
   throwaway production account using the AI test users' gift card codes. Clearly
@@ -236,17 +245,16 @@ when a skill or this file points to it.
 - Ordinary work: inline goal + acceptance criteria. Durable `docs/plans/<slug>/plan.yml`
   only for material architecture/risk or multi-session work (`/create-plan`).
   Product contract changes use Specifications (`/define-specification`).
-- Specifications are the source of truth. Before changing behavior, read the
-  owning Specification and keep it, its examples and the tests in sync with the
-  change. Create and update draft Specifications yourself, with no approval
-  rounds or PDFs before or during the work. When the work is done and deployed,
-  present the final updated Specification once and ask for approval so it can
-  go from draft to approved together with the deployed changes. Exception
-  (owner, 21 Nov): a rule that only writes down what Marco already asked for or
-  decided is approved by the chat itself (`specifications.py approve <bundle>
-  --confirmation owner_decision_on_record --owner-decision "<receipt or quote>"`)
-  and named in its push; ask him only about new decisions he hasn't made yet.
-  Never edit an approved Specification without one of these two approvals.
+- Specifications are the source of truth (owner, 6 Dec). Before changing
+  behavior, read the owning Specification; update it, its examples and the
+  tests in the same commit as the code, always, including design/UI
+  Specifications (each approved UI change is written into its spec). Do it
+  yourself without asking Marco to approve the Specification text: no approval
+  rounds, PDFs or `specifications.py approve` records, also for approved
+  Specifications. His approval is needed only for UI/design changes, on
+  `/dev/preview` (rule above). Deploy validates the bundles, test links and
+  generated artifacts, and `ui_approval_guard.py` refuses an approved UI
+  change without its Specification update.
 - Feature overview: `specifications/features.yml` groups features, sub-features
   and per-surface intent; cells with tests are derived (assertion → test → latest
   CI result in `specifications/test-results.yml`; view and table:
@@ -290,12 +298,8 @@ when a skill or this file points to it.
   `test-failure-triager`, `e2e-test-investigator`.
   Debug tooling reference: `.claude/rules/debugging.md`.
 - Skills, agents and hooks live in `.claude/`; edit them there directly.
-- Models: with more than 30% of weekly Claude usage left, use Opus for complex work and
-  Sonnet for simple work. At 30% or less, new chats default to Codex `gpt-6.2-sol`.
-  Security and encryption stay on Claude while more than 10% remains. Below 10%,
-  existing Claude work hands off through its Task to Codex and Claude stays available
-  for the live voice call. A model Marco names always wins. When Codex is exhausted,
-  send one short push and wait. Effort stays at most medium. See
+- Follow the shared chat engine, recovery, and usage instructions. For OpenMates
+  session binding and dispatch tools see
   `docs/architecture/infrastructure/claude-dispatch.md`.
 - Sub-agent budget: use the lean `lane-worker` agent for implementation lanes
   (`general-purpose` only when the lane needs web access, skills or its own

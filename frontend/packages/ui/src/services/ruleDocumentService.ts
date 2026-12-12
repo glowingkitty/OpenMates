@@ -1,4 +1,5 @@
 /** Client-encrypted personal settings and ordinary encrypted Project Markdown files. */
+// figma-visual-proof: not-required. This service changes the order of context reads.
 import { get } from 'svelte/store';
 import { getApiEndpoint } from '../config/api';
 import { authStore } from '../stores/authStore';
@@ -27,6 +28,7 @@ import {
 import { buildMemoryCatalog, type MemoryCatalogEntry } from '../utils/memoryCatalog';
 import { broadcastProjectFilesChanged } from './projectBrowserEvents';
 import { projectRecordRevision } from '../utils/projectContextRevision';
+import type { ProjectSendInventory } from './projectSendInventory';
 
 const PERSONAL_SETTINGS_KEY = 'memory_documents';
 const LEGACY_PERSONAL_SETTINGS_KEY = 'rule_documents';
@@ -230,15 +232,38 @@ function job(chatId: string, projectId: string, operation: ProjectFileJob['opera
   };
 }
 
-async function activeProjectAdapter(chatId: string, projectId: string): Promise<HostedProjectFileAdapter & { itemIdsByPath: Map<string, string>; itemsByPath: Map<string, ProjectItemViewModel>; writeMode: string | null }> {
+async function activeProjectAdapter(
+  chatId: string, projectId: string, sendFocus?: ActiveProjectFocus, sendInventory?: ProjectSendInventory,
+): Promise<HostedProjectFileAdapter & { itemIdsByPath: Map<string, string>; itemsByPath: Map<string, ProjectItemViewModel>; writeMode: string | null }> {
   const owner = requireOwner();
-  const focus = await getActiveProjectFocus(chatId);
+  const admittedFocus = sendFocus?.activation_id && sendFocus.project_id === projectId ? sendFocus : null;
+  const focus = admittedFocus ?? await getActiveProjectFocus(chatId);
   if (focus?.project_id !== projectId) throw new Error('rule_project_activation_required');
+  const requireFreshBinding = async (initialRead?: Promise<ActiveProjectFocus | null>) => {
+    const current = await (initialRead ?? getActiveProjectFocus(chatId));
+    sendInventory?.observe(current);
+    if (sendInventory?.isStale() || requireOwner() !== owner || current?.project_id !== projectId || current?.team_id !== focus.team_id
+        || (admittedFocus && current.activation_id !== admittedFocus.activation_id)) {
+      throw new Error('rule_project_activation_required');
+    }
+  };
   const chatKey = await chatKeyManager.getKey(chatId);
   if (!chatKey || requireOwner() !== owner) throw new Error('rule_auth_required');
   const context = { teamId: focus.team_id };
-  const project = await getProject(projectId, context);
-  const [contents, settings] = await Promise.all([getProjectContents(project, context), getProjectSettings(project, context)]);
+  const shared = sendInventory?.read(chatId, focus);
+  if (sendInventory?.isStale()) throw new Error('rule_project_activation_required');
+  const projectRead = shared?.project ?? getProject(projectId, context);
+  const inventory = Promise.all([
+    projectRead,
+    shared?.contents ?? projectRead.then(project => getProjectContents(project, context)),
+    shared?.settings ?? projectRead.then(project => getProjectSettings(project, context)),
+  ]);
+  // The shared inventory comes from the same send's live activation, and its
+  // endpoints authorize metadata independently. The final binding check below
+  // still runs after inventory and settings are ready and before any body read.
+  const [[project, contents, settings]] = await Promise.all([
+    inventory, admittedFocus && !shared ? requireFreshBinding() : Promise.resolve(),
+  ]);
   let accessSettings = settings.settings;
   if (settings.encrypted?.encrypted_settings) {
     const plaintext = await decryptWithEmbedKey(settings.encrypted.encrypted_settings, project.projectKey);
@@ -254,13 +279,7 @@ async function activeProjectAdapter(chatId: string, projectId: string): Promise<
     ? (fileAccess as Record<string, unknown>).private_paths : undefined;
   if (privatePaths !== undefined && (!Array.isArray(privatePaths) || privatePaths.length > 256
     || privatePaths.some((path: unknown) => typeof path !== 'string' || !path || path.length > 4096))) throw new Error('rule_project_unavailable');
-  const requireFreshBinding = async () => {
-    const current = await getActiveProjectFocus(chatId);
-    if (requireOwner() !== owner || current?.project_id !== projectId || current?.team_id !== focus.team_id) {
-      throw new Error('rule_project_activation_required');
-    }
-  };
-  await requireFreshBinding();
+  await requireFreshBinding(shared ? sendInventory?.readInitialFreshFocus() : undefined);
   return {
     projectId, projectKey: project.projectKey, chatKey, teamId: focus.team_id,
     privatePaths: privatePaths as string[] | undefined,
@@ -285,8 +304,14 @@ async function activeProjectAdapter(chatId: string, projectId: string): Promise<
   };
 }
 
-export async function listProjectRuleDocuments(input: { chatId: string; projectId: string }): Promise<EditableRuleDocument[]> {
-  const adapter = await activeProjectAdapter(input.chatId, input.projectId);
+export function listProjectRuleDocuments(input: { chatId: string; projectId: string }): Promise<EditableRuleDocument[]> {
+  return readProjectRuleDocuments(input);
+}
+
+async function readProjectRuleDocuments(
+  input: { chatId: string; projectId: string }, sendFocus?: ActiveProjectFocus, inventory?: ProjectSendInventory,
+): Promise<EditableRuleDocument[]> {
+  const adapter = await activeProjectAdapter(input.chatId, input.projectId, sendFocus, inventory);
   const listings = await Promise.all([PROJECT_RULE_DIRECTORY, LEGACY_PROJECT_RULE_DIRECTORY].map(directory =>
     executeHostedProjectFileJob(adapter, job(input.chatId, input.projectId, 'list', directory))));
   const entries = listings.flatMap(listing => listing.entries as Array<{ path: string }>);
@@ -303,6 +328,8 @@ export async function listProjectRuleDocuments(input: { chatId: string; projectI
       item_revision: await projectItemRevision(adapter.itemsByPath.get(entry.path)!),
     });
   }
+  // An empty result has no document revision to revalidate.
+  if (!rules.length) return [];
   const current = await getProjectContents(await getProject(input.projectId, {teamId: adapter.teamId}), {teamId: adapter.teamId});
   const retained = [];
   for (const memory of rules) {
@@ -424,6 +451,7 @@ export async function saveProjectMarkdownDocument(input: {
 
 export async function collectCustomRuleDocuments(input: {
   chatId: string; projectId?: string | null; initialFocus?: () => Promise<ActiveProjectFocus | null>;
+  inventory?: ProjectSendInventory;
 }): Promise<CustomRuleDocument[]> {
   if (!get(authStore).isAuthenticated || !get(userProfile).user_id) return [];
   const owner = requireOwner();
@@ -435,16 +463,25 @@ export async function collectCustomRuleDocuments(input: {
     console.info('[ruleDocumentService] Project memories skipped', { focus: Boolean(focus) });
     return personal;
   }
-  const project = await listProjectRuleDocuments({ chatId: input.chatId, projectId: focus.project_id }).catch((error: unknown) => {
+  const project = await readProjectRuleDocuments({
+    chatId: input.chatId, projectId: focus.project_id,
+  }, focus, input.inventory).catch((error: unknown) => {
+    if (input.inventory?.isStale()) return [];
     // Rethrown: the caller decides; logged so a failed Project Memory read is visible.
     console.warn('[ruleDocumentService] Project memories could not be listed', error instanceof Error ? error.message : error);
     throw error;
   });
+  if (input.inventory?.isStale()) return [];
+  // The pre-body guard has already run. With no Project Memory results, there
+  // is neither a body nor a Project catalog entry to validate for delivery.
+  if (input.inventory && !project.length) return personal;
   try { await deleteExpiredProjectMemories({ projectId: focus.project_id, teamId: focus.team_id, documents: project }); }
   catch (error) { console.warn('[ruleDocumentService] Project memory expiry sweep skipped', error); }
   const fresh = await getActiveProjectFocus(input.chatId);
-  if (requireOwner() !== owner) return [];
-  const current = fresh?.project_id === focus.project_id && fresh?.team_id === focus.team_id;
+  input.inventory?.observe(fresh);
+  if (input.inventory?.isStale() || requireOwner() !== owner) return [];
+  const current = fresh?.project_id === focus.project_id && fresh?.team_id === focus.team_id
+    && (!focus.activation_id || fresh.activation_id === focus.activation_id);
   // Only Auto include Project bodies travel with the request; Ask first ones are catalogued
   // and Mention only ones are neither sent nor catalogued.
   const documents = current
@@ -475,13 +512,20 @@ const askFirstProjectDocuments = new WeakMap<readonly CustomRuleDocument[], Cust
  * Metadata-only catalog of personal and (already collected) Project memories for a send.
  * Sent as `memory_catalog`; mention_only and out-of-window memories are never included.
  */
-export async function collectMemoryCatalog(projectDocuments: readonly CustomRuleDocument[]): Promise<MemoryCatalogEntry[]> {
+export async function collectMemoryCatalog(
+  projectDocuments: readonly CustomRuleDocument[] | Promise<readonly CustomRuleDocument[]>,
+): Promise<MemoryCatalogEntry[]> {
   if (!get(authStore).isAuthenticated || !get(userProfile).user_id) return [];
   const owner = requireOwner();
-  const personal = await listPersonalRuleDocuments();
+  const settingsRevision = get(userProfile).encrypted_settings;
+  const [earlyPersonal, documents] = await Promise.all([listPersonalRuleDocuments(), projectDocuments]);
   if (requireOwner() !== owner) return [];
+  // A concurrent privacy setting change supersedes the earlier snapshot.
+  const currentRevision = get(userProfile).encrypted_settings;
+  const personal = currentRevision === settingsRevision ? earlyPersonal : await listPersonalRuleDocuments();
+  if (requireOwner() !== owner || get(userProfile).encrypted_settings !== currentRevision) return [];
   // Personal first, then the active Project's Ask first Memories (same bounds together).
-  const project = askFirstProjectDocuments.get(projectDocuments) ?? [];
+  const project = askFirstProjectDocuments.get(documents) ?? [];
   return buildMemoryCatalog([...personal, ...project]).catalog;
 }
 

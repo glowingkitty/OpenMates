@@ -52,6 +52,12 @@ CORE_SERVICES = (
     "app-ai-worker",
     "app-ai-routing-worker",
 )
+RELEASE_WORKER_GROUPS = {
+    "interactive-worker": {"app-ai-worker", "app-ai-routing-worker"},
+    "background-worker": {"task-worker", "user-init-worker", "core-worker", "reminder-worker", "app-social-media-worker"},
+    "user-work-worker": {"user-tasks-worker", "workflow-worker"},
+    "heavy-worker": {"app-images-worker", "app-music-worker", "app-videos-worker", "app-pdf-worker", "app-docs-worker", "app-code-worker"},
+}
 BACKEND_RUNTIME_PATHS = ("backend", "shared", "frontend/packages/ui/src/i18n")
 RELEASE_STATUS_CONTEXT = "Dev Release Candidate / Prepared"
 API_HEALTH_URL = "https://api.dev.openmates.org/health"
@@ -123,7 +129,28 @@ def managed_setup_command(session: str) -> list[str]:
     ]
 
 
-def managed_prepare_command(session: str) -> list[str]:
+def running_services() -> set[str]:
+    result = run_command([
+        "docker", "ps", "--filter", "label=com.docker.compose.project=openmates-core",
+        "--format", '{{.Label "com.docker.compose.service"}}',
+    ])
+    return set(result.stdout.split())
+
+
+def release_services(running: set[str]) -> tuple[str, ...]:
+    """Freeze the core runtime inventory before preparation, including mixed layouts."""
+    required = list(CORE_SERVICES)
+    for group, legacy in RELEASE_WORKER_GROUPS.items():
+        if group not in running:
+            continue
+        if still_running := legacy & running:
+            raise PreparationError(f"{group} and retiring workers are both running: {', '.join(sorted(still_running))}")
+        required = [service for service in required if service not in legacy]
+        required.append(group)
+    return tuple(required)
+
+
+def managed_prepare_command(session: str, services: Sequence[str] = CORE_SERVICES) -> list[str]:
     command = [
         sys.executable,
         "scripts/sessions.py",
@@ -133,7 +160,7 @@ def managed_prepare_command(session: str) -> list[str]:
         session,
         "--build",
     ]
-    for service in CORE_SERVICES:
+    for service in services:
         command.extend(["--service", service])
     return command
 
@@ -202,15 +229,8 @@ def wait_for_exact_vercel(commit: str) -> None:
         raise PreparationError(reason or f"Vercel is not Ready for {commit}")
 
 
-def containers_are_running() -> bool:
-    for service in CORE_SERVICES:
-        result = run_command(
-            ["docker", "inspect", "--format={{.State.Running}}", service],
-            check=False,
-        )
-        if result.returncode != 0 or result.stdout.strip() != "true":
-            return False
-    return True
+def containers_are_running(services: Sequence[str]) -> bool:
+    return set(services).issubset(running_services())
 
 
 def api_is_healthy() -> bool:
@@ -222,10 +242,10 @@ def api_is_healthy() -> bool:
         return False
 
 
-def wait_for_health() -> None:
+def wait_for_health(services: Sequence[str]) -> None:
     deadline = time.monotonic() + HEALTH_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
-        if containers_are_running() and api_is_healthy():
+        if containers_are_running(services) and api_is_healthy():
             return
         time.sleep(HEALTH_POLL_SECONDS)
     raise PreparationError(
@@ -254,11 +274,12 @@ def prepare_release_candidate(session: str, expected_commit: str = "") -> str:
         publish_status(commit, "pending", "Preparing exact frontend and core dev services")
         wait_for_exact_vercel(commit)
         preflight_release_candidate(commit)
+        services = release_services(running_services())
         run_command(managed_setup_command(session))
-        run_command(managed_prepare_command(session))
+        run_command(managed_prepare_command(session, services))
         verify_product_runtime_commit(commit)
         preflight_release_candidate(commit)
-        wait_for_health()
+        wait_for_health(services)
         verify_cloud_overlay()
         publish_status(commit, "success", "Exact frontend and core dev services are healthy")
         return commit

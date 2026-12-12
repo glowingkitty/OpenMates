@@ -55,6 +55,10 @@ models:
       type: colour_hex
       required: false
       constraints: {default: "#000000", used_only_with_border_mm: true}
+    applique:
+      type: boolean
+      required: false
+      constraints: {default: false, satin_width_is_border_mm: true, border_mm_min: 2, border_mm_default: 3, set_by_the_assistant_for_applique_fabric_edge_or_tack_down_requests: true}
     fit_hoop:
       type: boolean
       required: false
@@ -72,7 +76,7 @@ models:
     fixed_rules:
       type: ordered_rule_list
       required: true
-      values: [scale_to_width, drop_full_canvas_background, remove_hidden_overlap, sew_on_border, group_same_thread_colour, drawn_line_outline_to_satin, wide_line_to_satin, thin_line_to_running_stitch, fabric_preset]
+      values: [scale_to_width, drop_full_canvas_background, remove_hidden_overlap, sew_on_border, applique_stages, group_same_thread_colour, drawn_line_outline_to_satin, wide_line_to_satin, thin_line_to_running_stitch, fabric_preset]
     rework_findings:
       type: finding_list
       required: true
@@ -90,10 +94,11 @@ models:
     threads:
       type: ordered_list
       required: true
-      constraints: {sewing_order: true, each: [colour_hex, name, stitch_count, estimated_minutes, thread_length_m]}
+      constraints: {sewing_order: true, each: [colour_hex, name, stitch_count, estimated_minutes, thread_length_m], stage_for_applique: [tack_down, satin_edge]}
     width_mm: {type: number, required: true}
     height_mm: {type: number, required: true}
     border_mm: {type: number, required: false}
+    applique: {type: boolean, required: false}
     stitch_count: {type: integer, required: true}
     thread_changes: {type: integer, required: true}
     estimated_minutes: {type: integer, required: true}
@@ -142,6 +147,26 @@ assertions:
     type: behavior
     must: When the request carries border_mm, the design gets a border for sewing it onto a garment. The border is the outline of the whole design grown outward by exactly that many millimetres at the sewn size, in border_colour (black when none is given), and is sewn like the edge of a patch, as a dense satin column that runs once around the outer edge and around every opening that stays open, every stitch at right angles to the edge and turning with its curves, corners and spirals, with contour and zigzag underlay and the fabric's pull compensation, so the edge is stable for cutting out. Gaps the border fills between parts of the design, and any edge too tight to carry the column, are sewn as a fill of the same colour that reaches under the satin, so no fabric shows between border and design. The border is sewn after the design and its satin last, slightly over the design's edge; design parts in the border colour are sewn at the end of the design so the border follows without an extra thread change. The rule is fixed and gives the same result for the same input; no model chooses how the border is sewn. Openings and gaps of the design narrower than twice the border width are filled by the border; wider ones stay open. The requested width_mm is the width of the design without the border, so the sewn size, the hoop check and every number of the result include the border. The notes name the border and its width. Without border_mm nothing is added.
     depends_on: [models.EmbroideryRequest.border_mm, models.EmbroideryRequest.border_colour, models.Preparation.fixed_rules, examples.border]
+  - id: design-embroidery.prepare.applique
+    type: behavior
+    must: >-
+      When the request carries applique, only the outline of the design is sewn and nothing inside it, in two stages of one file
+      (one shared origin, so the stages stay aligned after the hoop is taken off and put back). The user lays ready-made fabric
+      by hand over the outline on the stabilizer before sewing; no placement line is sewn. The outline is the silhouette of the
+      whole design, built like the sew-on border's. Stage 1, tack-down, is one plain running-stitch line along the outline moved
+      slightly inward, which fixes the fabric. The machine then stops: the user takes the hoop off, trims the fabric close outside
+      the tack-down and puts the hoop back. Stage 2, satin edge, is a dense satin column centred on the outline (half on the
+      fabric, half on the stabilizer) as wide as border_mm (3 mm when none is given, at least 2 mm), sewn like the edge of a patch
+      (stitches square to the edge, underlay, pull compensation) and ending with a trim; it covers the tack-down and the fabric
+      cut up to 1 mm outside it. Each stage is its own colour entry in every machine format, even when the same physical thread
+      is meant, so the file stops once, after the tack-down, and the order grouping never merges stages. The threads carry the
+      stage names, the stop count and the sewing-time estimate count the stop, and the notes tell the user the manual steps in
+      plain words: lay the fabric flat over the outline before sewing, and trim it close outside the tack-down at the stop; the
+      assistant passes these steps on in its answer. The requested width is the width of the outline; the satin edge grows the
+      sewn size by half its width on every side, which the hoop check and the numbers include. Parts of the outline too narrow for
+      a satin column are named in the result's technical numbers, never hidden. Without applique the sew-on border and every other
+      result stay unchanged. The rule is fixed; no model chooses the stages.
+    depends_on: [models.EmbroideryRequest.applique, models.EmbroideryRequest.border_mm, models.EmbroideryResult.threads, models.EmbroideryResult.applique, models.Preparation.fixed_rules, examples.applique]
   - id: design-embroidery.prepare.fill-the-hoop
     type: behavior
     must: When the request carries fit_hoop together with a hoop, the design is made as large as that hoop allows instead of using width_mm. It keeps its proportions; when it gets larger turned by 90 degrees it is sized for that and the notes advise turning it. A sew-on border keeps its requested width in millimetres and counts as part of the size. One millimetre stays free on every side of the hoop, so the sewn result fits the hoop. The notes say that the design was sized to fill the hoop. fit_hoop without a hoop is rejected before anything runs, with the reason.
@@ -213,4 +238,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [convert, invalid_source, prepare, border, fit_hoop, rework, failure, view, fullscreen_mobile, chat_files, billing]
+  required_groups: [convert, invalid_source, prepare, border, applique, fit_hoop, rework, failure, view, fullscreen_mobile, chat_files, billing]

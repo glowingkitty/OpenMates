@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -232,6 +233,47 @@ def test_choose_template_on_off_and_fallback():
         raise ValueError("no lockfile")
     assert runner.choose_template("o", "sha", enabled=on, exists=lambda n: True, alias=boom)[0] == runner.TEMPLATE_ALIAS
     assert runner.choose_template("", "sha", enabled=on)[0] == runner.TEMPLATE_ALIAS
+
+
+def test_compatible_prebuilt_stack_is_preferred(monkeypatch):
+    dependencies = "openmates-ci-runner-abcdef012345"
+    stack = "openmates-ci-stack-abcdef012345"
+    monkeypatch.setattr(runner, "read_state", lambda label: {"alias": stack, "dependencies": dependencies})
+    assert runner.choose_template("owner", "sha", alias=lambda *_: dependencies, exists=lambda _: True) == (
+        stack, "prebuilt product stack"
+    )
+
+
+@pytest.mark.parametrize("snapshot_ok", [True, False])
+def test_image_store_snapshot_is_filesystem_only_and_retains_archive_fallback(monkeypatch, snapshot_ok):
+    class SandboxUnavailable(Exception):
+        pass
+
+    calls = []
+
+    def create_snapshot(**options):
+        calls.append(options)
+        if not snapshot_ok:
+            raise SandboxUnavailable
+        return SimpleNamespace(snapshot_id="stack-snapshot")
+
+    sandbox = SimpleNamespace(
+        commands=SimpleNamespace(run=lambda command, **options: calls.append((command, options))),
+        create_snapshot=create_snapshot,
+        kill=lambda: calls.append("killed"),
+    )
+    monkeypatch.setitem(sys.modules, "e2b", SimpleNamespace(
+        CommandExitException=SandboxUnavailable, SandboxException=SandboxUnavailable, TimeoutException=TimeoutError,
+    ))
+    monkeypatch.setattr(runner, "create_e2b_sandbox", lambda *args: sandbox)
+    monkeypatch.setattr(runner.e2b_dev_capacity, "try_acquire", lambda _: nullcontext())
+    monkeypatch.setattr(runner.e2b_dev_capacity, "budget_exhausted", lambda: None)
+    monkeypatch.setattr(runner.e2b_dev_capacity, "record_spend", lambda *args: calls.append("charged"))
+    assert tpl.snapshot_docker_store("archive", "warm") == ("warm" if snapshot_ok else "archive")
+    assert calls == [
+        (tpl.LOAD_DOCKER_STORE, {"user": "root", "timeout": 240}),
+        {"name": "warm", "mode": "filesystem"}, "killed", "charged",
+    ]
 
 
 def test_launch_records_template(tmp_path, env, monkeypatch):

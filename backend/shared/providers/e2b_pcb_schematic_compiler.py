@@ -13,6 +13,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 from backend.shared.providers.e2b_code_runner import get_e2b_api_key_async, redact_execution_output
 
 
@@ -230,7 +232,8 @@ def compile_pcb_schematic_in_e2b(
     exit_code: int | None = None
 
     try:
-        sandbox = Sandbox.create(
+        sandbox = guarded_e2b_call(
+            Sandbox.create,
             api_key=api_key,
             secure=True,
             allow_internet_access=True,

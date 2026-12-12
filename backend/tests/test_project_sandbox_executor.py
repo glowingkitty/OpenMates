@@ -20,6 +20,60 @@ SECRET_TEXT = "SECRET-FILE-CONTENT-123"
 GRANT = "GRANT-SYNTHETIC-777"
 
 
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs,projects.files.no-server-decryption-authority
+@pytest.mark.asyncio
+async def test_media_load_resolves_only_the_requested_upload_record(monkeypatch):
+    from backend.apps.ai.processing import project_media_loading
+
+    calls = []
+
+    async def daemon_call(endpoint, body, **kwargs):
+        calls.append((endpoint, body))
+        if endpoint == "/v1/media-plan":
+            return {"embed_id": "clip-1", "revision": 2, "loaded": False}
+        return {"path": body["path"], "media": {"state": "loaded"}}
+
+    async def head_loader(**kwargs):
+        assert kwargs["embed_id"] == "clip-1" and kwargs["project_id"] == "project"
+        return {"embed": {"version_number": 2}}
+
+    async def items(collection, *, params, no_cache):
+        assert collection == "upload_files" and no_cache
+        assert params["filter"] == {"embed_id": {"_eq": "clip-1"}}
+        return [{"embed_id": "clip-1", "files_metadata": {
+            "original": {"s3_key": "owner/hash/clip-1/original.bin", "active_region": "nbg1"},
+        }}]
+
+    class Storage:
+        environment = "development"
+        region_clients = {"nbg1": object()}
+
+        def __init__(self, _secrets, **kwargs):
+            pass
+
+        async def initialize(self, *, configure_buckets):
+            assert configure_buckets is False
+
+        def generate_presigned_url(self, bucket, key, *, expiration, region):
+            assert (bucket, key, expiration, region) == (
+                "dev-openmates-chatfiles", "owner/hash/clip-1/original.bin", 90, "nbg1",
+            )
+            return "https://private.example.test/opaque"
+
+    monkeypatch.setattr(project_media_loading, "S3UploadService", Storage)
+    path = "clips/intro.mp4"
+    result = await project_media_loading.load_project_media(
+        client=SimpleNamespace(call=daemon_call), path=path, user_id="owner", project_id="project",
+        team_id=None, directus=SimpleNamespace(get_items=items), secrets_manager=object(), head_loader=head_loader,
+    )
+    assert result == {"path": path, "media": {"state": "loaded"}}
+    assert calls == [
+        ("/v1/media-plan", {"path": path}),
+        ("/v1/load-media", {"path": path, "embed_id": "clip-1", "revision": 2,
+                            "encrypted_url": "https://private.example.test/opaque"}),
+    ]
+
+
 class FakeCache:
     def __init__(self):
         self.store = {}
@@ -117,8 +171,16 @@ async def run_commit(client, directus, cache, revs):
 
 # contract-test: direct surface=rest_api assertions=projects.sandbox.jobs
 @pytest.mark.asyncio
-async def test_clean_commit_tells_daemon_and_devices():
+async def test_clean_commit_tells_daemon_and_devices(monkeypatch):
     directus, cache, client = FakeDirectus(), FakeCache(), FakeClient()
+    call = client.call
+
+    async def ensure_device_notified_before_receipt(endpoint, body=None, timeout=None):
+        if endpoint == "/v1/committed":
+            assert cache.events and cache.events[0][1]["event_type"] == "send_embed_revision_committed"
+        return await call(endpoint, body, timeout)
+
+    monkeypatch.setattr(client, "call", ensure_device_notified_before_receipt)
     result = await run_commit(client, directus, cache, [client.rev(1)])
     assert result.committed == ["a.txt"] and directus.revisions["e1"] == 2
     assert ("/v1/committed", {"path": "a.txt", "embed_id": "e1", "version_number": 2}) in client.calls
@@ -140,6 +202,7 @@ async def test_two_devices_stale_base_is_merged_on_top_and_other_edit_kept():
     directus.revisions["e1"] = 2  # another device committed meanwhile
     result = await run_commit(client, directus, cache, [client.rev(1)])
     assert result.merged == ["a.txt"] and not result.conflicts
+    assert result.summary()["committed_merges"] == ["a.txt"]
     assert [c[0] for c in client.calls][0] == "/v1/merge"
     assert directus.commits == [directus.commits[0]] and directus.commits[0]["expected_revision"] == 2
     assert directus.revisions["e1"] == 3  # the other device's revision 2 stays underneath
@@ -192,13 +255,15 @@ async def test_always_ask_mode_refuses_sandbox_write(monkeypatch):
 # -- executor ---------------------------------------------------------------------------
 
 class FakeService:
-    def __init__(self, client=None, error=None):
+    def __init__(self, client=None, error=None, *, has_deferred_files=False):
         self.client, self.error, self.touched = client, error, 0
+        self.has_deferred_files = has_deferred_files
 
     async def ensure_ready(self, **kwargs):
         if self.error:
             raise self.error
-        return SimpleNamespace(client=self.client)
+        return SimpleNamespace(client=self.client, sandbox_id="sandbox",
+                               has_deferred_files=self.has_deferred_files)
 
     async def touch(self, **kwargs):
         self.touched += 1
@@ -206,6 +271,26 @@ class FakeService:
 
 def request():
     return SimpleNamespace(user_id="u1", chat_id="chat-1")
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.jobs
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("operation", "prompt", "code"), [
+    ("ocr_file", "Search the scanned PDF", "ocr_request_required"),
+    ("transcribe_media", "Cut the two recordings together", "transcription_request_required"),
+])
+async def test_media_derivation_requires_an_explicit_request(monkeypatch, operation, prompt, code):
+    async def admitted(**kwargs):
+        return True
+
+    monkeypatch.setattr(executor, "sandbox_applies_to_project", admitted)
+    result = await executor.run_project_tool_in_sandbox(
+        request_data=SimpleNamespace(user_id="u1", chat_id="chat-1", current_user_content=prompt),
+        operation=operation, operation_arguments={"path": "fixture"}, dispatch_focus={"project_id": "p1"},
+        cache_service=FakeCache(), directus_service=FakeDirectus(), log_prefix="[t]",
+        sandbox_service=FakeService(error=AssertionError("workspace must remain untouched")),
+    )
+    assert result["status"] == "rejected" and result["code"] == code
 
 
 async def run_exec(monkeypatch, decision, service, focus=None, directus=None, cache=None):
@@ -261,8 +346,34 @@ async def test_happy_path_returns_envelope_with_write_back(monkeypatch, caplog):
     assert result["status"] == "completed" and result["operation"] == "update_file" and result["operation_id"]
     assert result["write_back"]["committed"] == ["a.txt"] and directus.revisions["e1"] == 2
     assert service.touched == 1
-    assert ("/v1/op", {"operation": "update_file", "arguments": {"path": "a.txt", "content": SECRET_TEXT}}) in client.calls
+    assert ("/v1/op", {"operation": "update_file", "arguments": {
+        "path": "a.txt", "content": SECRET_TEXT, "operation_id": result["operation_id"],
+    }}) in client.calls
     assert SECRET_TEXT not in caplog.text and GRANT not in caplog.text
+
+
+# contract-test: supporting surface=rest_api assertions=projects.sandbox.target-first
+@pytest.mark.asyncio
+async def test_remaining_files_are_queued_after_the_target_revision_is_durable(monkeypatch):
+    from backend.core.api.app.tasks.celery_config import app
+
+    directus, client = FakeDirectus(), FakeClient()
+    enqueued = []
+
+    def enqueue(task, *, kwargs, queue, expires, retry):
+        assert directus.revisions["e1"] == 2
+        assert task == "project_sandbox.hydrate_remaining"
+        assert queue == "persistence" and expires == 60 and retry is False
+        enqueued.append(kwargs)
+
+    monkeypatch.setattr(app, "send_task", enqueue)
+    result = await run_exec(
+        monkeypatch, "allowed", FakeService(client, has_deferred_files=True), directus=directus,
+        focus={"project_id": "p1", "activation_id": "active"},
+    )
+    assert result["write_back"]["committed"] == ["a.txt"]
+    assert enqueued == [{"user_id": "u1", "chat_id": "chat-1", "project_id": "p1",
+                         "sandbox_id": "sandbox", "activation_id": "active"}]
 
 
 def rev_for(embed, path, expected, digest="c"):
@@ -309,6 +420,7 @@ async def test_merge_with_no_revision_counts_as_merged_and_commits_nothing():
     client.call = call
     result = await run_commit(client, directus, cache, [client.rev(1)])
     assert result.merged == ["a.txt"] and directus.commits == [] and cache.events == []
+    assert "committed_merges" not in result.summary()
 
 
 class ItemDirectus(FakeDirectus):
@@ -453,3 +565,64 @@ async def test_worker_secrets_reach_the_sandbox_and_a_missing_e2b_key_keeps_the_
     )
     assert result is None
     assert built == [{"secrets_manager": vault}]
+
+
+# contract-test: supporting surface=gui.web assertions=projects.sandbox.write-back
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changed,preview_unavailable", [(False, False), (True, False), (False, True)])
+async def test_pending_editor_ciphertext_is_visible_only_after_write_auth_and_resolves(
+    changed, preview_unavailable, monkeypatch,
+):
+    from base64 import b64encode
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from redis.exceptions import RedisError
+
+    directus, cache, client = FakeDirectus(), FakeCache(), FakeClient(merge_status="conflict")
+    directus.revisions["e1"] = 2 if changed else 1
+    rev = client.rev(1)
+    ciphertext = b64encode(bytes(range(48))).decode("ascii")
+    rev["transaction"]["head"]["encrypted_content"] = ciphertext
+    config = SimpleNamespace(get_backend_config=lambda: {"feature_flags": {"project_pending_save_preview": True}})
+    monkeypatch.setattr(writeback, "ConfigManager", lambda: config)
+    monkeypatch.setattr(writeback, "live_collaboration_enabled", lambda _: True)
+    events = []
+    authorize = writeback._authorize
+    transaction = writeback.EmbedVersionTransactionService.commit_sandbox_revision
+
+    async def checked(*args, **kwargs):
+        await authorize(*args, **kwargs)
+        events.append(("authorized", {}))
+
+    async def commit(*args, **kwargs):
+        events.append(("transaction", {}))
+        return await transaction(*args, **kwargs)
+
+    async def relay(_cache, _user, event, frame):
+        events.append((event, frame))
+        if preview_unavailable and event in {writeback.PENDING_PREVIEW_EVENT, writeback.RESOLVED_PREVIEW_EVENT}:
+            raise RedisError("synthetic delivery error")
+
+    monkeypatch.setattr(writeback, "_authorize", checked)
+    monkeypatch.setattr(writeback.EmbedVersionTransactionService, "commit_sandbox_revision", commit)
+    monkeypatch.setattr(writeback, "publish_project_editor_event", relay)
+
+    result = await run_commit(client, directus, cache, [rev])
+    assert [name for name, _ in events[:5]] == [
+        "authorized", "embed_assistant_editing", writeback.PENDING_PREVIEW_EVENT, "transaction",
+        writeback.RESOLVED_PREVIEW_EVENT,
+    ]
+    preview = events[2][1]
+    assert preview == {
+        "embed_id": "e1", "project_id": "p1", "operation_id": "op-1",
+        "base_revision": 1, "proposed_revision": 2, "encrypted_content": ciphertext,
+    }
+    assert events[4][1]["status"] == ("superseded" if changed else "saved")
+    assert result.committed == ([] if changed else ["a.txt"])
+    assert directus.revisions["e1"] == 2
+
+    events.clear()
+    monkeypatch.setattr(writeback, "_authorize", AsyncMock(side_effect=ProjectWriteAuthorizationError("DENIED")))
+    result = await run_commit(client, directus, cache, [rev])
+    assert not events
+    assert result.rejected == [{"path": "a.txt", "code": "DENIED"}]

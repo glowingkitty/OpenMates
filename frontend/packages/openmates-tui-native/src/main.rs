@@ -25,6 +25,9 @@ struct Args {
 fn main() {
     // Before any thread exists: the OS refuses the offset afterwards.
     openmates::local_zone::capture();
+    // Hybrid post-quantum TLS (aws-lc-rs) for any library that builds its own
+    // rustls config from the process default; ring is not compiled in.
+    openmates_sdk::tls::install_default_provider();
     let parsed = cli::parse_from(std::env::args_os()).unwrap_or_else(|error| {
         // The npm CLI reports a missing positional ("Missing chat ID. Usage: ...")
         // as a runtime error with exit code 1; clap would exit 2.
@@ -44,6 +47,7 @@ fn main() {
                     env!("CARGO_PKG_VERSION")
                 ))),
                 false,
+                None,
             );
         }
         let invocation = cli::Invocation {
@@ -57,6 +61,7 @@ fn main() {
         write_result(
             cli::execute_public(&invocation).expect("native version handler"),
             parsed.globals.json,
+            None,
         );
     }
     let json = parsed.globals.json;
@@ -80,6 +85,7 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let mut notice: Option<String> = None;
     let result = if terminal {
         let globals = parsed.globals;
         let guard = cli::trusted_account::check_environment(
@@ -117,7 +123,31 @@ fn main() {
         let chat_id = invocation.positionals.first().cloned();
         let second_positional = invocation.positionals.get(1).cloned();
         let chat_flag = invocation.text("chat").map(str::to_owned);
-        let result = runtime.block_on(command_runtime::run(parsed.globals, invocation));
+        // npm parity (`cli.update.outdated-warning`): a cached result prints
+        // before the command; a stale cache refreshes concurrently with the
+        // command, so the check never adds latency to it.
+        let cached = if cli::update_notice::applies_to(&path) {
+            cli::update_notice::cached_notice()
+        } else {
+            Ok(None)
+        };
+        if let Ok(Some(text)) = &cached {
+            eprintln!("\x1b[33mWarning:\x1b[0m {text}");
+        }
+        let (result, refreshed) = runtime.block_on(async {
+            let refresh = async {
+                if cached.is_err() {
+                    cli::update_notice::refreshed_notice().await
+                } else {
+                    None
+                }
+            };
+            tokio::join!(command_runtime::run(parsed.globals, invocation), refresh)
+        });
+        if let Some(text) = &refreshed {
+            eprintln!("\x1b[33mWarning:\x1b[0m {text}");
+        }
+        notice = cached.ok().flatten().or(refreshed);
         // npm names the missing object ("Chat '<id>' not found"); the SDK's error is generic.
         result.map_err(|error| {
             cli::npm_wording::unknown_id(
@@ -133,10 +163,10 @@ fn main() {
     // A stuck OS keyring call must not prevent returning the restored terminal.
     // In-flight filesystem publication remains atomic even if shutdown times out.
     runtime.shutdown_timeout(std::time::Duration::from_secs(5));
-    write_result(result, json);
+    write_result(result, json, notice.as_deref());
 }
 
-fn write_result(result: Result<CliOutput, CliError>, json: bool) -> ! {
+fn write_result(result: Result<CliOutput, CliError>, json: bool, notice: Option<&str>) -> ! {
     match result {
         Ok(output) => {
             let written = io::stdout()
@@ -155,6 +185,9 @@ fn write_result(result: Result<CliOutput, CliError>, json: bool) -> ! {
                 eprintln!("{}", error.structured_error());
             } else {
                 eprintln!("Error: {error}");
+                if let Some(notice) = notice {
+                    eprintln!("{notice}");
+                }
             }
             std::process::exit(
                 if matches!(

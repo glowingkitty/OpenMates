@@ -1714,136 +1714,15 @@ google.privacy_policy_link:
   verified_by_human: []
   he: מדיניות פרטיות של Google
 groq.heading:
-  context: Section heading for Groq service
-  en: 3.12 Groq (External Data Processing)
-  de: 3.12 Groq (Externe Datenverarbeitung)
-  zh: 3.12 Groq（外部数据处理）
-  es: 3.12 Groq (Procesamiento de Datos Externos)
-  fr: 3.12 Groq (Traitement de données externes)
-  pt: 3.12 Groq (Processamento de Dados Externos)
-  ru: 3.12 Groq (Обработка внешних данных)
-  ja: 3.12 Groq（外部データ処理）
-  ko: 3.12 Groq(외부 데이터 처리)
-  it: 3.12 Groq (Elaborazione Dati Esterni)
-  tr: 3.12 Groq (Harici Veri İşleme)
-  vi: 3.12 Groq (Xử lý Dữ liệu Bên ngoài)
-  id: 3.12 Groq (Pemrosesan Data Eksternal)
-  pl: 3.12 Groq (Przetwarzanie Danych Zewnętrznych)
-  nl: 3.12 Groq (Externe gegevensverwerking)
-  ar: 3.12 Groq (معالجة البيانات الخارجية)
-  hi: 3.12 Groq (बाहरी डेटा प्रसंस्करण)
-  th: 3.12 Groq (การประมวลผลข้อมูลภายนอก)
-  cs: 3.12 Groq (Zpracování externích dat)
-  sv: 3.12 Groq (Extern datahantering)
+  context: Heading for the optional Wikipedia learning inference provider
+  en: 3.12 Groq
+  de: 3.12 Groq
   verified_by_human: []
-  he: 3.12 Groq (עיבוד נתונים חיצוני)
 groq.description:
-  context: Description of Groq service
-  en: We use Groq (US company) for LLM requests processing when you use skills that retrieve external data, such as search
-    results from Brave or website content from ExampleReader. Groq sees and processes the actual content of search results and
-    scraped web pages to sanitize them before they are included in your chat responses. All data is shared without user identifiers
-    - Groq does not know which specific user requested the processing of each piece of content. This data sharing only occurs
-    when you use skills that retrieve external data and that content needs to be processed.
-  de: Wir verwenden Groq (US-Unternehmen) für die Verarbeitung von LLM-Anfragen, wenn Sie Funktionen verwenden, die externe
-    Daten abrufen, wie z. B. Suchergebnisse von Brave oder Website-Inhalte von ExampleReader. Groq sieht und verarbeitet den tatsächlichen
-    Inhalt von Suchergebnissen und gescrapten Webseiten, um sie zu bereinigen, bevor sie in Ihre Chat-Antworten aufgenommen
-    werden. Alle Daten werden ohne Benutzerkennungen geteilt - Groq weiß nicht, welcher spezifische Benutzer die Verarbeitung
-    jedes Inhaltsstücks angefordert hat. Diese Datenweitergabe erfolgt nur, wenn Sie Funktionen verwenden, die externe Daten
-    abrufen und dieser Inhalt verarbeitet werden muss.
-  zh: 当您使用检索外部数据的技能（例如来自 Brave 的搜索结果或来自 ExampleReader 的网站内容）时，我们使用 Groq（美国公司）进行 LLM 请求处理。Groq 会查看和处理搜索结果和抓取的网页的实际内容，以便在将它们包含在您的聊天响应之前对其进行清理。所有数据都是在没有用户标识符的情况下共享的
-    - Groq 不知道哪个特定用户请求处理每个内容片段。这种数据共享仅在您使用检索外部数据的技能且该内容需要处理时发生。
-  es: 'Utilizamos Groq (empresa estadounidense) para el procesamiento de solicitudes LLM cuando utiliza funciones que recuperan
-    datos externos, como resultados de búsqueda de Brave o contenido de sitios web de ExampleReader. Groq ve y procesa el contenido
-    real de los resultados de búsqueda y las páginas web extraídas para sanitizarlos antes de incluirlos en sus respuestas
-    de chat. Todos los datos se comparten sin identificadores de usuario: Groq no sabe qué usuario específico solicitó el
-    procesamiento de cada pieza de contenido. Este intercambio de datos solo ocurre cuando utiliza funciones que recuperan
-    datos externos y ese contenido necesita ser procesado.'
-  fr: Nous utilisons Groq (entreprise américaine) pour le traitement des requêtes LLM lorsque vous utilisez des fonctions
-    qui récupèrent des données externes, telles que les résultats de recherche de Brave ou le contenu de sites web de ExampleReader.
-    Groq voit et traite le contenu réel des résultats de recherche et des pages web extraites pour les assainir avant de les
-    inclure dans vos réponses de chat. Toutes les données sont partagées sans identifiants d'utilisateur - Groq ne sait pas
-    quel utilisateur spécifique a demandé le traitement de chaque élément de contenu. Ce partage de données ne se produit
-    que lorsque vous utilisez des fonctions qui récupèrent des données externes et que ce contenu doit être traité.
-  pt: Usamos Groq (empresa dos EUA) para processamento de solicitações LLM quando você usa funções que recuperam dados externos,
-    como resultados de pesquisa do Brave ou conteúdo de sites da ExampleReader. Groq vê e processa o conteúdo real dos resultados
-    de pesquisa e páginas da web raspadas para sanitizá-los antes de incluí-los em suas respostas de chat. Todos os dados
-    são compartilhados sem identificadores de usuário - Groq não sabe qual usuário específico solicitou o processamento de
-    cada parte do conteúdo. Este compartilhamento de dados ocorre apenas quando você usa funções que recuperam dados externos
-    e esse conteúdo precisa ser processado.
-  ru: Мы используем Groq (американская компания) для обработки запросов LLM, когда вы используете функции, которые извлекают
-    внешние данные, такие как результаты поиска от Brave или содержимое веб-сайтов от ExampleReader. Groq видит и обрабатывает
-    фактическое содержимое результатов поиска и извлеченных веб-страниц, чтобы очистить их перед включением в ваши ответы
-    в чате. Все данные передаются без идентификаторов пользователей - Groq не знает, какой конкретный пользователь запросил
-    обработку каждого фрагмента контента. Эта передача данных происходит только тогда, когда вы используете функции, которые
-    извлекают внешние данные и этот контент необходимо обработать.
-  ja: Braveからの検索結果やExampleReaderからのウェブサイトコンテンツなど、外部データを取得する機能を使用する場合、LLMリクエストの処理にGroq（米国企業）を使用します。Groqは検索結果とスクレイピングされたウェブページの実際のコンテンツを確認および処理し、チャット応答に含める前にそれらをサニタイズします。すべてのデータはユーザー識別子なしで共有されます
-    - Groqはどの特定のユーザーが各コンテンツの処理をリクエストしたかを知りません。このデータ共有は、外部データを取得する機能を使用し、そのコンテンツを処理する必要がある場合にのみ発生します。
-  ko: Brave의 검색 결과나 ExampleReader의 웹사이트 콘텐츠와 같은 외부 데이터를 검색하는 기능을 사용할 때 LLM 요청 처리를 위해 Groq(미국 회사)를 사용합니다. Groq는 검색 결과와 스크래핑된 웹
-    페이지의 실제 콘텐츠를 보고 처리하여 채팅 응답에 포함되기 전에 정리합니다. 모든 데이터는 사용자 식별자 없이 공유됩니다 - Groq는 어떤 특정 사용자가 각 콘텐츠 조각의 처리를 요청했는지 알 수 없습니다. 이
-    데이터 공유는 외부 데이터를 검색하는 기능을 사용하고 해당 콘텐츠를 처리해야 할 때만 발생합니다.
-  it: Utilizziamo Groq (azienda statunitense) per l'elaborazione delle richieste LLM quando utilizzi funzioni che recuperano
-    dati esterni, come risultati di ricerca da Brave o contenuti di siti web da ExampleReader. Groq vede ed elabora il contenuto
-    effettivo dei risultati di ricerca e delle pagine web scaricate per sanificarle prima di includerle nelle tue risposte
-    di chat. Tutti i dati sono condivisi senza identificatori utente - Groq non sa quale utente specifico ha richiesto l'elaborazione
-    di ogni elemento di contenuto. Questa condivisione dei dati si verifica solo quando utilizzi funzioni che recuperano dati
-    esterni e quel contenuto deve essere elaborato.
-  tr: Brave'dan arama sonuçları veya ExampleReader'dan web sitesi içeriği gibi harici verileri alan özellikleri kullandığınızda
-    LLM isteklerinin işlenmesi için Groq (ABD şirketi) kullanıyoruz. Groq, arama sonuçlarının ve kazınan web sayfalarının
-    gerçek içeriğini görür ve işler ve bunları sohbet yanıtlarınıza dahil edilmeden önce temizler. Tüm veriler kullanıcı tanımlayıcıları
-    olmadan paylaşılır - Groq hangi belirli kullanıcının her içerik parçasının işlenmesini istediğini bilmez. Bu veri paylaşımı
-    yalnızca harici verileri alan özellikleri kullandığınızda ve bu içeriğin işlenmesi gerektiğinde gerçekleşir.
-  vi: Chúng tôi sử dụng Groq (công ty Hoa Kỳ) để xử lý yêu cầu LLM khi bạn sử dụng các tính năng truy xuất dữ liệu bên ngoài,
-    chẳng hạn như kết quả tìm kiếm từ Brave hoặc nội dung trang web từ ExampleReader. Groq thấy và xử lý nội dung thực tế của
-    kết quả tìm kiếm và các trang web đã thu thập để làm sạch chúng trước khi đưa chúng vào phản hồi trò chuyện của bạn. Tất
-    cả dữ liệu được chia sẻ mà không có định danh người dùng - Groq không biết người dùng cụ thể nào đã yêu cầu xử lý từng
-    phần nội dung. Việc chia sẻ dữ liệu này chỉ xảy ra khi bạn sử dụng các tính năng truy xuất dữ liệu bên ngoài và nội dung
-    đó cần được xử lý.
-  id: Kami menggunakan Groq (perusahaan AS) untuk pemrosesan permintaan LLM ketika Anda menggunakan fitur yang mengambil data
-    eksternal, seperti hasil pencarian dari Brave atau konten situs web dari ExampleReader. Groq melihat dan memproses konten
-    aktual dari hasil pencarian dan halaman web yang diikis untuk membersihkannya sebelum dimasukkan ke dalam respons obrolan
-    Anda. Semua data dibagikan tanpa pengenal pengguna - Groq tidak tahu pengguna spesifik mana yang meminta pemrosesan setiap
-    bagian konten. Berbagi data ini hanya terjadi ketika Anda menggunakan fitur yang mengambil data eksternal dan konten tersebut
-    perlu diproses.
-  pl: Używamy Groq (firma amerykańska) do przetwarzania żądań LLM, gdy używasz funkcji, które pobierają dane zewnętrzne, takie
-    jak wyniki wyszukiwania z Brave lub zawartość stron internetowych z ExampleReader. Groq widzi i przetwarza rzeczywistą zawartość
-    wyników wyszukiwania i pobranych stron internetowych, aby je oczyścić przed włączeniem ich do odpowiedzi czatu. Wszystkie
-    dane są udostępniane bez identyfikatorów użytkownika - Groq nie wie, który konkretny użytkownik zażądał przetworzenia
-    każdego fragmentu treści. To udostępnianie danych następuje tylko wtedy, gdy używasz funkcji, które pobierają dane zewnętrzne
-    i ta treść musi być przetworzona.
-  nl: We gebruiken Groq (Amerikaans bedrijf) voor de verwerking van LLM-verzoeken wanneer u functies gebruikt die externe
-    gegevens ophalen, zoals zoekresultaten van Brave of website-inhoud van ExampleReader. Groq ziet en verwerkt de werkelijke
-    inhoud van zoekresultaten en geschrapte webpagina's om ze te saneren voordat ze worden opgenomen in uw chatreacties. Alle
-    gegevens worden gedeeld zonder gebruikersidentificatoren - Groq weet niet welke specifieke gebruiker de verwerking van
-    elk stukje inhoud heeft aangevraagd. Deze gegevensdeling vindt alleen plaats wanneer u functies gebruikt die externe gegevens
-    ophalen en die inhoud moet worden verwerkt.
-  ar: نستخدم Groq (شركة أمريكية) لمعالجة طلبات LLM عند استخدام الوظائف التي تسترد البيانات الخارجية، مثل نتائج البحث من Brave
-    أو محتوى موقع الويب من ExampleReader. يرى Groq ويعالج المحتوى الفعلي لنتائج البحث وصفحات الويب المستخرجة لتنظيفها قبل تضمينها
-    في ردود الدردشة الخاصة بك. يتم مشاركة جميع البيانات دون معرفات المستخدم - لا يعرف Groq المستخدم المحدد الذي طلب معالجة
-    كل جزء من المحتوى. يحدث تبادل البيانات هذا فقط عند استخدام الوظائف التي تسترد البيانات الخارجية ويحتاج هذا المحتوى إلى
-    المعالجة.
-  hi: हम Groq (अमेरिकी कंपनी) का उपयोग LLM अनुरोध प्रसंस्करण के लिए करते हैं जब आप ऐसी क्षमताओं का उपयोग करते हैं जो बाहरी
-    डेटा पुनर्प्राप्त करती हैं, जैसे Brave से खोज परिणाम या ExampleReader से वेबसाइट सामग्री। Groq खोज परिणामों और स्क्रैप किए
-    गए वेब पेजों की वास्तविक सामग्री को देखता है और संसाधित करता है ताकि उन्हें आपकी चैट प्रतिक्रियाओं में शामिल करने से पहले
-    उन्हें साफ किया जा सके। सभी डेटा उपयोगकर्ता पहचानकर्ताओं के बिना साझा किया जाता है - Groq नहीं जानता कि किस विशिष्ट उपयोगकर्ता
-    ने प्रत्येक सामग्री के प्रसंस्करण का अनुरोध किया। यह डेटा साझाकरण केवल तब होता है जब आप ऐसी क्षमताओं का उपयोग करते हैं
-    जो बाहरी डेटा पुनर्प्राप्त करती हैं और उस सामग्री को संसाधित करने की आवश्यकता होती है।
-  th: เราใช้ Groq (บริษัทสหรัฐอเมริกา) สำหรับการประมวลผลคำขอ LLM เมื่อคุณใช้ทักษะที่ดึงข้อมูลภายนอก เช่น ผลการค้นหาจาก Brave
-    หรือเนื้อหาเว็บไซต์จาก ExampleReader Groq เห็นและประมวลผลเนื้อหาจริงของผลการค้นหาและหน้าเว็บที่ดึงข้อมูลเพื่อทำความสะอาดก่อนที่จะรวมไว้ในการตอบกลับแชทของคุณ
-    ข้อมูลทั้งหมดจะถูกแชร์โดยไม่มีตัวระบุผู้ใช้ - Groq ไม่ทราบว่าผู้ใช้เฉพาะรายใดขอการประมวลผลเนื้อหาแต่ละชิ้น การแชร์ข้อมูลนี้เกิดขึ้นเฉพาะเมื่อคุณใช้ทักษะที่ดึงข้อมูลภายนอกและเนื้อหานั้นต้องถูกประมวลผล
-  cs: Používáme Groq (americká společnost) pro zpracování požadavků LLM, když používáte funkce, které načítají externí data,
-    jako jsou výsledky vyhledávání z Brave nebo obsah webových stránek z ExampleReader. Groq vidí a zpracovává skutečný obsah
-    výsledků vyhledávání a stažených webových stránek, aby je vyčistil před jejich zahrnutím do vašich chatových odpovědí.
-    Všechna data jsou sdílena bez identifikátorů uživatelů - Groq neví, který konkrétní uživatel požádal o zpracování každého
-    kusu obsahu. Toto sdílení dat nastává pouze tehdy, když používáte funkce, které načítají externí data a tento obsah musí
-    být zpracován.
-  sv: Vi använder Groq (amerikanskt företag) för bearbetning av LLM-begäranden när du använder funktioner som hämtar externa
-    data, såsom sökresultat från Brave eller webbplatsinnehåll från ExampleReader. Groq ser och bearbetar det faktiska innehållet
-    i sökresultat och skrapade webbsidor för att rensa dem innan de inkluderas i dina chattmeddelanden. All data delas utan
-    användaridentifierare - Groq vet inte vilken specifik användare som begärde bearbetningen av varje innehållsbit. Denna
-    datadelning sker endast när du använder funktioner som hämtar externa data och det innehållet behöver bearbetas.
+  context: Optional Groq fallback for generating learning suggestions from public Wikipedia articles
+  en: Groq may generate learning questions and related topics for the Wikipedia panel when the primary generator is unavailable. It receives the selected public article text, language, and title without OpenMates user identifiers.
+  de: Wenn der primäre Anbieter nicht verfügbar ist, kann Groq Lernfragen und verwandte Themen für die Wikipedia-Ansicht erstellen. Groq erhält den ausgewählten öffentlichen Artikeltext, die Sprache und den Titel ohne OpenMates-Benutzerkennungen.
   verified_by_human: []
-  he: אנו משתמשים ב-Groq (חברה אמריקאית) לעיבוד בקשות LLM כאשר אתה משתמש בכישרונות המאחזרים נתונים חיצוניים. ההנחיות והנתונים
-    הרלוונטיים נשלחים ל-Groq לעיבוד.
 groq.privacy_policy_link:
   context: Link text for Groq's privacy policy
   en: Groq Privacy Policy
@@ -9245,7 +9124,9 @@ providers.ai_models.typesafe.description:
   context: Direct TypeSafe Jev text/image decisions, minimization, retention and text-only fallback disclosure
   en: OpenMates primarily sends bounded decision requests directly to TypeSafe Jev on US-hosted services. Jev receives bounded
     recent chat context and candidate metadata to make internal routing, model-tier, skill, focus-mode, language, and safety
-    decisions. It also checks external text for prompt injection. For text-only composer dictation, TypeSafe checks short
+    decisions. It also checks external text and selected imported chat messages for prompt injection. For safety checks, Jev can receive
+    requested speech text and stock voice settings, prompts for named-person media review, prepared reference or generated
+    images and their prompts, or exact source-backed links and relevant response text. For text-only composer dictation, TypeSafe checks short
     transcript parts for needed corrections. It receives the raw transcript, which may include personal data, and the detected
     language when available, without the audio or OpenMates user identifiers. The dictation check uses TypeSafe directly.
     For optional search relevance ranking, it receives the stated
@@ -9259,10 +9140,10 @@ providers.ai_models.typesafe.description:
     creates no saved chat, embed, or stored upload for these inline decisions, but transient OpenMates processing does not
     guarantee zero retention by TypeSafe. OpenRouter is used only as a fallback for text-only requests when direct credentials
     are unavailable, or direct authentication, transport, or transient service failures occur; it receives the same minimized
-    decision inputs and forwards them to TypeSafe Jev. Image requests use direct TypeSafe only and never fall back to OpenRouter.
+    decision inputs and forwards them to TypeSafe Jev. Image requests never fall back to OpenRouter.
   de: 'OpenMates sendet begrenzte Entscheidungsanfragen überwiegend direkt an TypeSafe Jev auf in den USA betriebenen Diensten.
     Jev erhält begrenzte Ausschnitte des jüngsten Chatverlaufs und Metadaten zu möglichen Optionen, um interne Entscheidungen
-    zu Routing, Modellstufe, Skills, Fokusmodi, Sprache und Sicherheit zu treffen. Außerdem prüft Jev externe Texte auf Prompt-Injection.
+    zu Routing, Modellstufe, Skills, Fokusmodi, Sprache und Sicherheit zu treffen. Außerdem prüft Jev externe Texte und ausgewählte importierte Chatnachrichten auf Prompt-Injection. Für Sicherheitsprüfungen kann Jev angeforderte Sprechtexte und Stimmeinstellungen, Texte zu Bild- oder Videoanfragen mit namentlich genannten Personen, vorbereitete Referenzbilder oder erzeugte Bilder mit den zugehörigen Eingaben sowie Quellenlinks und zugehörigen Antworttext erhalten.
     Beim Diktieren im Texteingabefeld prüft TypeSafe kurze Transkriptabschnitte auf Korrekturbedarf. TypeSafe erhält den
     Rohtext, der personenbezogene Daten enthalten kann, und die erkannte Sprache, sofern verfügbar. Die Audiodaten und
     OpenMates-Nutzerkennungen werden dabei nicht übermittelt. Diese Prüfung läuft direkt über TypeSafe.
@@ -9598,88 +9479,14 @@ providers.ai_models.together.description:
     Together מקבלת את הודעות הצ'אט שלך כשממלאי מקום ל-PII כבר הוחלפו בצד הלקוח.
   verified_by_human: []
 providers.ai_models.groq.heading:
-  context: Heading for Groq provider entry
-  en: Groq (US, content sanitization)
-  de: Groq (USA, Inhaltsbereinigung)
-  zh: Groq (美国，内容清理)
-  es: Groq (EE. UU., saneamiento de contenido)
-  pt: Groq (EUA, higienização de conteúdo)
-  ja: Groq（米国、コンテンツのサニタイズ）
-  ko: Groq (미국, 콘텐츠 정화)
-  it: Groq (USA, sanitizzazione dei contenuti)
-  tr: Groq (ABD, içerik temizleme)
-  vi: Groq (Hoa Kỳ, làm sạch nội dung)
-  id: Groq (AS, sanitasi konten)
-  pl: Groq (USA, sanityzacja treści)
-  nl: Groq (VS, opschonen van inhoud)
-  hi: Groq (अमेरिका, कंटेंट सैनिटाइजेशन)
-  th: Groq (สหรัฐฯ, การล้างข้อมูลเนื้อหา)
-  sv: Groq (USA, innehållssanering)
-  fr: Groq (États-Unis, assainissement du contenu)
-  ar: Groq (الولايات المتحدة، تنقية المحتوى)
-  cs: Groq (USA, sanitizace obsahu)
-  ru: Groq (США, очистка контента)
-  he: Groq (ארה"ב, ניקוי תוכן)
+  context: Heading for the optional Wikipedia learning inference provider
+  en: Groq (US)
+  de: Groq (USA)
   verified_by_human: []
 providers.ai_models.groq.description:
-  context: Groq description
-  en: Groq is used server-side to sanitize external content (search results and scraped web pages) before it is included in
-    AI responses. For audio.speak, Groq also receives the requested speech text without OpenMates user identifiers to approve
-    or reject the request before ElevenLabs is called. Groq never learns which user requested each piece of content or speech
-    sample.
-  de: Groq wird serverseitig verwendet, um externe Inhalte (Suchergebnisse und gescrapte Webseiten) zu bereinigen, bevor sie
-    in KI-Antworten aufgenommen werden. Groq sieht die externen Inhalte, die wir in deinem Namen abgerufen haben, nicht deine
-    Chat-Nachrichten, und erfährt nie, welcher Nutzer welchen Inhalt angefordert hat.
-  zh: Groq 在服务器端用于在外部内容（搜索结果和抓取的网页）包含在 AI 回复之前对其进行清理。Groq 会看到我们代表您获取的外部内容，但不会看到您的聊天消息，也永远不会知道是哪个用户请求了这些内容。
-  es: Groq se utiliza en el lado del servidor para sanear el contenido externo (resultados de búsqueda y páginas web extraídas)
-    antes de que se incluya en las respuestas de la IA. Groq ve el contenido externo que recuperamos en tu nombre, no tus
-    mensajes de chat, y nunca sabe qué usuario solicitó cada fragmento de contenido.
-  pt: O Groq é utilizado no lado do servidor para higienizar conteúdo externo (resultados de pesquisa e páginas web extraídas)
-    antes de ser incluído nas respostas da IA. O Groq vê o conteúdo externo que recolhemos em teu nome, não as tuas mensagens
-    de chat, e nunca sabe qual utilizador solicitou cada parte do conteúdo.
-  ja: Groqは、外部コンテンツ（検索結果やスクレイピングされたウェブページ）をAIの回答に含める前に、サーバー側でサニタイズするために使用される。Groqは、ユーザーに代わって取得された外部コンテンツを参照するが、ユーザーのチャットメッセージは参照せず、どのユーザーがどのコンテンツをリクエストしたかを知ることもない。
-  ko: Groq은 AI 응답에 포함되기 전 외부 콘텐츠(검색 결과 및 스크레이핑된 웹 페이지)를 정화하기 위해 서버 측에서 사용됩니다. Groq은 사용자의 채팅 메시지가 아닌, 사용자를 대신해 가져온 외부 콘텐츠를
-    확인하며, 어떤 사용자가 각 콘텐츠를 요청했는지 알 수 없습니다.
-  it: Groq viene utilizzato lato server per sanitizzare i contenuti esterni (risultati di ricerca e pagine web estratte) prima
-    che vengano inclusi nelle risposte dell'IA. Groq vede i contenuti esterni che abbiamo recuperato per tuo conto, non i
-    tuoi messaggi di chat, e non sa mai quale utente abbia richiesto ogni contenuto.
-  tr: Groq, dış içeriği (arama sonuçları ve taranan web sayfaları) yapay zeka yanıtlarına dahil edilmeden önce temizlemek
-    için sunucu tarafında kullanılır. Groq, sohbet mesajlarını değil, senin adına getirdiğimiz dış içeriği görür ve hangi
-    kullanıcının hangi içeriği istediğini asla öğrenmez.
-  vi: Groq được sử dụng ở phía máy chủ để làm sạch nội dung bên ngoài (kết quả tìm kiếm và các trang web được thu thập) trước
-    khi đưa vào phản hồi của AI. Groq thấy nội dung bên ngoài mà chúng tôi đã lấy thay mặt bạn, chứ không phải tin nhắn trò
-    chuyện của bạn, và không bao giờ biết người dùng nào đã yêu cầu từng phần nội dung đó.
-  id: Groq digunakan di sisi server untuk membersihkan konten eksternal (hasil pencarian dan halaman web yang dikeruk) sebelum
-    disertakan dalam respons AI. Groq melihat konten eksternal yang kami ambil atas namamu, bukan pesan obrolanmu, dan tidak
-    pernah mengetahui pengguna mana yang meminta setiap bagian konten tersebut.
-  pl: Groq jest używany po stronie serwera do sanityzacji treści zewnętrznych (wyników wyszukiwania i pobranych stron internetowych)
-    przed ich dołączeniem do odpowiedzi AI. Groq widzi treści zewnętrzne pobrane w Twoim imieniu, a nie Twoje wiadomości czatu,
-    i nigdy nie dowiaduje się, który użytkownik prosił o dany element treści.
-  nl: Groq wordt aan de serverzijde gebruikt om externe inhoud (zoekresultaten en gescrapete webpagina's) op te schonen voordat
-    deze in AI-antwoorden wordt opgenomen. Groq ziet de externe inhoud die we namens jou hebben opgehaald, niet je chatberichten,
-    en komt nooit te weten welke gebruiker om welk stukje inhoud heeft gevraagd.
-  hi: Groq का उपयोग सर्वर-साइड पर बाहरी कंटेंट (खोज परिणाम और स्क्रैप किए गए वेब पेज) को AI प्रतिक्रियाओं में शामिल करने से
-    पहले साफ़ (sanitize) करने के लिए किया जाता है। Groq वह बाहरी कंटेंट देखता है जिसे हमने आपकी ओर से प्राप्त किया है, न कि
-    आपके चैट संदेश, और उसे कभी पता नहीं चलता कि किस उपयोगकर्ता ने किस कंटेंट के लिए अनुरोध किया था।
-  th: Groq ถูกใช้ในฝั่งเซิร์ฟเวอร์เพื่อล้างข้อมูลเนื้อหาภายนอก (ผลการค้นหาและหน้าเว็บที่ดึงข้อมูลมา) ก่อนที่จะรวมเข้าในคำตอบของ
-    AI โดย Groq จะเห็นเนื้อหาภายนอกที่เราดึงมาในนามของคุณ ไม่ใช่ข้อความแชทของคุณ และจะไม่ทราบว่าผู้ใช้รายใดเป็นผู้ขอเนื้อหาแต่ละส่วน
-  sv: Groq används på serversidan för att sanera externt innehåll (sökresultat och skrapade webbsidor) innan det inkluderas
-    i AI-svar. Groq ser det externa innehåll vi hämtat åt dig, inte dina chattmeddelanden, och får aldrig veta vilken användare
-    som begärde respektive innehåll.
-  fr: Groq est utilisé côté serveur pour assainir le contenu externe (résultats de recherche et pages web extraites) avant
-    qu'il ne soit inclus dans les réponses de l'IA. Groq voit le contenu externe que nous avons récupéré pour toi, pas tes
-    messages de chat, et ne sait jamais quel utilisateur a demandé chaque élément de contenu.
-  ar: يُستخدم Groq من جانب الخادم لتنقية المحتوى الخارجي (نتائج البحث وصفحات الويب المسحوبة) قبل تضمينه في ردود الذكاء الاصطناعي.
-    يرى Groq المحتوى الخارجي الذي جلبناه نيابة عنك، وليس رسائل الدردشة الخاصة بك، ولا يعرف أبداً أي مستخدم طلب كل قطعة من
-    المحتوى.
-  cs: Groq se používá na straně serveru k sanitizaci externího obsahu (výsledků vyhledávání a stažených webových stránek)
-    předtím, než je zahrnut do odpovědí AI. Groq vidí externí obsah, který jsme tvým jménem stáhli, nikoli tvé zprávy, a nikdy
-    se nedozví, který uživatel o daný obsah požádal.
-  ru: Groq используется на стороне сервера для очистки внешнего контента (результатов поиска и извлеченных веб-страниц) перед
-    его включением в ответы ИИ. Groq видит внешний контент, полученный нами от твоего имени, а не твои сообщения в чате, и
-    никогда не узнает, какой именно пользователь запрашивал тот или иной фрагмент контента.
-  he: Groq משמשת בצד השרת לניקוי תוכן חיצוני (תוצאות חיפוש ודפי אינטרנט שנסרקו) לפני הכללתו בתגובות ה-AI. Groq רואה את התוכן
-    החיצוני שאחזרנו עבורך, לא את הודעות הצ'אט שלך, ולעולם אינה יודעת איזה משתמש ביקש כל פיסת תוכן.
+  context: Optional Groq fallback for generating learning suggestions from public Wikipedia articles
+  en: Groq may generate learning questions and related topics for the Wikipedia panel when the primary generator is unavailable. It receives the selected public article text, language, and title without OpenMates user identifiers.
+  de: Wenn der primäre Anbieter nicht verfügbar ist, kann Groq Lernfragen und verwandte Themen für die Wikipedia-Ansicht erstellen. Groq erhält den ausgewählten öffentlichen Artikeltext, die Sprache und den Titel ohne OpenMates-Benutzerkennungen.
   verified_by_human: []
 providers.ai_models.alibaba.heading:
   context: Heading for Alibaba provider entry
@@ -10315,7 +10122,7 @@ providers.audio_generation.elevenlabs.description:
   context: ElevenLabs audio generation and speech data sharing disclosure
   en: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
@@ -10330,133 +10137,133 @@ providers.audio_generation.elevenlabs.description:
     eigenen Richtlinien aufbewahren.
   zh: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   es: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   fr: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   pt: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   ru: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   ja: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   ko: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   it: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   tr: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   vi: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   id: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   pl: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   nl: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   ar: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   hi: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   th: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   cs: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   sv: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
     may retain API request data under its own policies.
   he: ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect
     prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation
-    settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests
+    settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests
     are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives
     speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription,
     not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs
@@ -13585,7 +13392,7 @@ providers.ai_models.google_gemini_v2.description:
     image generation or editing, Gemini Omni video generation, and screenshot-to-HTML conversion. Raw recording transcripts do
     not receive typed-message placeholder substitution. Google's paid Gemini API terms say prompts and outputs are not
     used to improve its products, while its current abuse-monitoring documentation states that logged prompts, context,
-    and outputs may be retained for 55 days.
+    and outputs may be retained for 55 days. For image generation safety, Google's Decisions API can receive the prepared image and its prompt when the primary decision is unavailable. For PDF contents or glossary extraction, Gemini can receive text of selected pages.
   de: Die Gemini-API von Google verarbeitet geeignete Chatnachrichten, wenn die normale KI-Auswahl ein Gemini-Modell bestimmt,
     einschließlich gewöhnlicher Textbeiträge aus Sprachanrufen. Auf dem Gemini-Korrekturweg für Audioaufnahmen korrigiert
     Gemini Mistral-Rohtranskripte und erstellt Titel. Gemini kann außerdem Prompts, Referenzbilder, Screenshots oder erzeugten
@@ -15617,6 +15424,25 @@ providers.jobs.jobtech.description:
   sv: JobTech får valda jobbsökord, angiven plats, önskemål om distansarbete, publiceringsperiod och antal resultat för sökning
     bland svenska annonser.
   he: JobTech מקבלת מילות מפתח נבחרות, מיקום שצוין, העדפה לעבודה מרחוק, טווח פרסום ומספר תוצאות לחיפוש משרות בשוודיה.
+  verified_by_human: []
+providers.ai_models.hetzner.heading:
+  context: Hetzner Inference provider entry
+  en: Hetzner Inference (EU)
+  de: Hetzner Inference (EU)
+  verified_by_human: []
+providers.ai_models.hetzner.description:
+  context: Hetzner-hosted GLM inference, data handling and region
+  en: Only when you select a Hetzner EU model, Hetzner Online GmbH (Germany) receives the chat context, tool definitions and
+    tool results needed to generate the reply. Hetzner states that the models run on its own infrastructure, that processing
+    takes place exclusively in the EU, and that request and response contents are neither stored nor used for training. It
+    keeps technical metadata such as IP address, model and token counts. Other processing steps, such as request routing and
+    safety checks, still use the providers listed in this policy.
+  de: Nur wenn du ein Hetzner-EU-Modell wählst, erhält die Hetzner Online GmbH (Deutschland) den für die Antwort nötigen
+    Chatkontext sowie Werkzeugdefinitionen und -ergebnisse. Laut Hetzner laufen die Modelle auf eigener Infrastruktur, die
+    Verarbeitung findet ausschließlich in der EU statt, und Anfrage- und Antwortinhalte werden weder gespeichert noch zum
+    Training verwendet. Technische Metadaten wie IP-Adresse, Modell und Tokenzahlen werden gespeichert. Andere
+    Verarbeitungsschritte wie Anfragesteuerung und Sicherheitsprüfungen nutzen weiterhin die in dieser Erklärung genannten
+    Anbieter.
   verified_by_human: []
 providers.ai_models.inception.heading:
   context: Inception Mercury provider entry

@@ -541,6 +541,20 @@ describe("sendersChatMessages protocol fences", () => {
 		expect(transport.teamAIInvocation).toBeUndefined();
 	});
 
+	// contract-test: direct surface=gui.web assertions=teams.chat.encrypted-until-invoked
+	it("relays the sender's encrypted placeholder mappings so participants can restore names", () => {
+		const transport = buildTeamMessageTransport({
+			message: TEAM_MESSAGE, content: "hello [PERSON_NAME_1]", encryptedContent: "encrypted-message",
+			encryptedSenderName: "encrypted-sender", encryptedPIIMappings: "encrypted-mappings", history: [],
+		});
+		expect(transport.message.encrypted_pii_mappings).toBe("encrypted-mappings");
+		expect(JSON.stringify(transport.message)).not.toContain("PERSON_NAME");
+		const plain = buildTeamMessageTransport({
+			message: TEAM_MESSAGE, content: "hello", encryptedContent: "encrypted-message", history: [],
+		});
+		expect(plain.message).not.toHaveProperty("encrypted_pii_mappings");
+	});
+
 	// contract-test: direct surface=gui.web assertions=teams.chat.encrypted-until-invoked,teams.chat.sender-identity-layout
 	it("sends attributed history only for an explicit OpenMates invocation", () => {
 		const transport = buildTeamMessageTransport({

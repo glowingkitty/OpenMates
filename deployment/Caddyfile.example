@@ -87,6 +87,11 @@
 		path /v1/apps/workspace/library /v1/apps/workspace/library/* /v1/apps/workspace/results /v1/apps/workspace/results/*
 		header Cookie *auth_refresh_token=*
 	}
+	# Draft reads use the first-party session and per-user ciphertext in FastAPI.
+	@encrypted_draft_read {
+		path /v1/drafts/*
+		method GET OPTIONS
+	}
 	@public_api_paths {
 		path /v1/apps /v1/apps/* /v1/settings/* /v1/tasks/* /v1/embeds/* /v1/features/availability /v1/geocode/* /v1/analytics/* /v1/default-inspirations /v1/users/* /v1/account-exports /v1/account-exports/* # Public API endpoints (authentication enforced by FastAPI where applicable). /v1/features/availability exposes effective feature availability without secrets.
 		not path /v1/apps/workspace/library /v1/apps/workspace/library/* /v1/apps/workspace/results /v1/apps/workspace/results/*
@@ -308,6 +313,10 @@
 		# Authentication is enforced by FastAPI - endpoints use get_current_user (session-only) or get_current_user_or_api_key (supports both)
 		# FastAPI will reject requests without proper authentication (401/403)
 		handle @apps_private_session {
+			reverse_proxy <API_UPSTREAM>
+		}
+
+		handle @encrypted_draft_read {
 			reverse_proxy <API_UPSTREAM>
 		}
 

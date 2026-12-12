@@ -24,6 +24,7 @@ INVALID_SOURCE_MESSAGE = (
 SUMMARY_FIELDS: tuple[str, ...] = (
     "title", "width_mm", "height_mm", "stitch_count", "thread_changes", "estimated_minutes",
     "thread_length_m", "hoop", "fits_hoop", "fabric", "reworked", "threads", "notes", "border_mm",
+    "applique",
 )
 
 
@@ -44,7 +45,8 @@ def _threads(summary: Mapping[str, Any]) -> list[dict[str, Any]]:
          **({"estimated_minutes": int(row["estimated_minutes"])}
             if isinstance(row.get("estimated_minutes"), (int, float)) else {}),
          **({"thread_length_m": float(row["thread_length_m"])}
-            if isinstance(row.get("thread_length_m"), (int, float)) else {})}
+            if isinstance(row.get("thread_length_m"), (int, float)) else {}),
+         **({"stage": str(row["stage"])} if row.get("stage") else {})}
         for row in threads if isinstance(row, Mapping)
     ]
 
@@ -89,6 +91,7 @@ def build_finished_content(
     if fits_hoop not in ("yes", "no", "not_checked"):
         raise ValueError("Embroidery summary has an invalid fits_hoop value")
     border = {"border_mm": _number(summary, "border_mm")} if "border_mm" in summary else {}
+    applique = {"applique": True} if summary.get("applique") is True else {}
     return {
         "app_id": "design",
         "skill_id": skill_id,
@@ -109,6 +112,7 @@ def build_finished_content(
         "threads": _threads(summary),
         "notes": _notes(summary.get("notes"), extra_notes),
         **border,
+        **applique,
         "files": dict(files_metadata),
         "s3_base_url": s3_base_url,
         "aes_key": aes_key_b64,

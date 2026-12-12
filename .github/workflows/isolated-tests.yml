@@ -164,6 +164,9 @@ jobs:
       VITE_ENV: self_hosted
       # Real-inference jobs replay nothing; the flag tells their specs they run in the keyed stack.
       OPENMATES_CI_REAL_INFERENCE: ${{ inputs.mode == 'e2e' && startsWith(inputs.specs_json, '["real-inference-') && '1' || '' }}
+      # Owner rule (5 Dec): real-inference CI is always on, Anthropic direct first. Set the
+      # repository variable to `gemini` to move every model-agnostic spec to Gemini 3.8 Flash.
+      OPENMATES_REAL_INFERENCE_MODEL: ${{ vars.OPENMATES_REAL_INFERENCE_MODEL || 'anthropic' }}
       E2E_USE_MOCKS: ${{ !(inputs.mode == 'e2e' && startsWith(inputs.specs_json, '["real-inference-')) && '1' || '' }}
       E2E_USE_LIVE_MOCKS: ${{ !(inputs.mode == 'e2e' && startsWith(inputs.specs_json, '["real-inference-')) && '1' || '' }}
       DOCKER_BUILD_RECORD_UPLOAD: 'false'
@@ -262,6 +265,12 @@ jobs:
             .github/workflows
             .github/requirements
           persist-credentials: false
+      - name: Require the protected E2B runner for worker benchmarks
+        if: startsWith(inputs.case_title, 'worker benchmark ')
+        run: |
+          test "$CI_CODEX_WEB_VOICE" = '1'
+          test "$RUNNER_ENVIRONMENT" = 'self-hosted'
+          case "$RUNNER_NAME" in openmates-e2b-*) ;; *) exit 1 ;; esac
       - name: Require the dev workflow's own harness for scoped real inference
         if: env.CI_CODEX_REAL_INFERENCE == '1' || env.CI_CODEX_WEB_VOICE == '1'
         working-directory: tooling
@@ -371,7 +380,10 @@ jobs:
               handle.write(f'CI_CANDIDATE_TREE={actual_tree}\n')
           PY
           echo "BUILD_COMMIT_SHA=$EXPECTED_SOURCE" >> "$GITHUB_ENV"
-          echo '127.0.0.2 api.dev.openmates.org app.dev.openmates.org' | sudo tee -a /etc/hosts
+          # A wildcard HTTPS listener also accepts connections to 127.0.0.2.
+          # Reject that destination before touching DNS and leave runner HTTPS alone.
+          sudo ip route replace unreachable 192.0.2.254/32
+          echo '192.0.2.254 api.dev.openmates.org app.dev.openmates.org' | sudo tee -a /etc/hosts
           echo '127.0.0.1 storage.ci.test' | sudo tee -a /etc/hosts
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         timeout-minutes: ${{ (inputs.mode == 'sdk-conformance' || inputs.mode == 'sdk-lockfiles' || inputs.mode == 'rust-wasm' || inputs.mode == 'rust-native-dev' || inputs.mode == 'rust-check') && 10 || 360 }}
@@ -532,6 +544,19 @@ jobs:
             echo "$kind=$(python3 ../tooling/scripts/ci_runtime_images.py key --kind "$kind")" >> "$GITHUB_OUTPUT"
           done
           python3 ../tooling/scripts/ci_runtime_images.py schema-contract >> "$GITHUB_OUTPUT"
+      - name: Configure registry mirror on the disposable hosted runner
+        if: runner.environment == 'github-hosted' && (inputs.mode == 'prepare' || inputs.mode == 'e2e' || inputs.mode == 'visual-smoke' || inputs.mode == 'backend-probe')
+        run: |
+          sudo mkdir -p /etc/docker
+          settings=$(mktemp)
+          if sudo test -f /etc/docker/daemon.json; then
+            sudo jq '."registry-mirrors" = (["https://mirror.gcr.io"] + ((."registry-mirrors" // []) - ["https://mirror.gcr.io"]))' /etc/docker/daemon.json > "$settings"
+          else
+            jq -n '{"registry-mirrors":["https://mirror.gcr.io"]}' > "$settings"
+          fi
+          sudo install -m 0644 "$settings" /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info --format '{{json .RegistryConfig.Mirrors}}'
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         if: >-
           (inputs.mode == 'prepare' || inputs.mode == 'e2e' || inputs.mode == 'visual-smoke') &&
@@ -542,6 +567,11 @@ jobs:
            (((inputs.preparation_key != '' && inputs.prepare_upload == 'true') ||
              (inputs.preparation_key == '' && steps.profile.outputs.uploads == 'true')) &&
             steps.images.outputs.upload != 'true'))
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
       - name: Prepare exact production-loader browser package
         if: env.CI_LANE_RUST_PRODUCTION_BROWSER == 'true'
         timeout-minutes: 60
@@ -921,6 +951,9 @@ jobs:
           OPENMATES_REAL_MISTRAL_AI_API_KEY: ${{ secrets.OPENMATES_REAL_MISTRAL_AI_API_KEY }}
           OPENMATES_REAL_BRAVE_API_KEY: ${{ secrets.OPENMATES_REAL_BRAVE_API_KEY }}
           OPENMATES_REAL_TYPESAFE_API_KEY: ${{ secrets.OPENMATES_REAL_TYPESAFE_API_KEY }}
+          OPENMATES_REAL_ANTHROPIC_API_KEY: ${{ secrets.OPENMATES_REAL_ANTHROPIC_API_KEY }}
+          OPENMATES_REAL_E2B_API_KEY: ${{ secrets.OPENMATES_REAL_E2B_API_KEY }}
+          OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE: ${{ secrets.OPENMATES_REAL_E2B_PROJECT_SANDBOX_TEMPLATE }}
         run: |
           python3 ../tooling/scripts/ci_environment.py start
           python3 ../tooling/scripts/ci_environment.py verify
@@ -1020,7 +1053,10 @@ jobs:
               printf '%s\n' 'http://archive.ubuntu.com/ubuntu' 'http://security.ubuntu.com/ubuntu' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
             fi
           fi
-          if [[ "$BROWSER_CACHE_ON" == 'true' ]]; then
+          if [[ "$RUNNER_NAME" == openmates-e2b-* && -f /opt/openmates-ci-stack/manifest.json ]]; then
+            npx playwright install "$PLAYWRIGHT_BROWSER_NAME"
+            echo "Using Playwright OS dependencies from the E2B template"
+          elif [[ "$BROWSER_CACHE_ON" == 'true' ]]; then
             # browser-cache speedup: browser download only on a cache miss, OS
             # dependencies and recorder packages in one apt update + install.
             step_start=$SECONDS
@@ -1238,6 +1274,12 @@ jobs:
           tooling_snapshot(sys.argv[1])
           PAIRED_TOOLING
             env -u PYTHONHOME -u PYTHONSTARTUP -u PYTHONINSPECT PYTHONPATH="$PWD/../tooling/scripts" PYTHONPYCACHEPREFIX="$(mktemp -d)" /usr/bin/python3 ../tooling/scripts/ci_run_tests.py
+          elif [[ "$CI_TEST_MODE" == pytest || "$CI_TEST_MODE" == vitest ||
+                  ( "$CI_TEST_MODE" == e2e && "$CI_SPECS_JSON" == '["real-inference-'* &&
+                    "$CI_CODEX_REAL_INFERENCE" != 1 && "$CI_CODEX_WEB_VOICE" != 1 ) ]]; then
+            test "$(git rev-parse HEAD)" = "$BUILD_COMMIT_SHA"
+            echo "Test harness source $BUILD_COMMIT_SHA (bootstrap $CI_HARNESS_COMMIT)"
+            CI_EXECUTED_TEST_HARNESS_COMMIT="$BUILD_COMMIT_SHA" python3 scripts/ci_run_tests.py
           else
             python3 ../tooling/scripts/ci_run_tests.py
           fi
@@ -1306,7 +1348,7 @@ jobs:
         if: always() && env.CI_CODEX_REAL_INFERENCE != '1' && env.CI_CODEX_WEB_VOICE != '1'
         with:
           name: isolated-test-results
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-environment.json
             subject/test-results/ci-startup-phases.json
@@ -1368,7 +1410,7 @@ jobs:
         if: always() && (env.CI_CODEX_REAL_INFERENCE == '1' || env.CI_CODEX_WEB_VOICE == '1')
         with:
           name: isolated-test-results
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-environment.json
             subject/test-results/ci-vault-seed.json
@@ -1385,7 +1427,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: isolated-rust-wasm-private-diagnostics
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-rust-wasm-private/cargo-tail.log
             subject/test-results/ci-rust-wasm-private/identity.json
@@ -1395,7 +1437,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: isolated-backend-probe-private-diagnostics
-          retention-days: 7
+          retention-days: 1
           path: subject/test-results/ci-backend-probe-private/
           if-no-files-found: ignore
       - name: Retain exact private storage diagnostics after credential cleanup
@@ -1403,7 +1445,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: isolated-storage-private-diagnostics
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-capacity-private/capacity-failure-rows.jsonl
             subject/test-results/ci-capacity-calibration-private/receipt.json
@@ -1418,15 +1460,19 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: documentation-screenshots
-          retention-days: 7
+          retention-days: 1
           path: subject/docs/images/user-guide/apps/**/*.jpg
   apple:
     # Apple lanes run on GitHub-hosted arm64 macOS with the Xcode the release Mac uses (26.6);
     # the older 26.2 rejects code that Xcode compiles there (stricter `sending` checks).
-    # They use no secrets, accounts or runtime seeds; macOS minutes are free for this public repo.
+    # Ordinary lanes use no secrets, accounts or runtime seeds.
     # apple-build, apple-unit and apple-ui share the Xcode steps (every `inputs.mode != 'apple-core'` step).
     if: github.event_name == 'workflow_dispatch' && inputs.personal_devtest_surface == '' && startsWith(inputs.mode, 'apple-')
     runs-on: macos-26
+    environment: ${{ startsWith(inputs.proof_video_profile, 'apple-isolated-voice:') && 'apple-isolated-voice' || '' }}
+    concurrency:
+      group: ${{ (startsWith(inputs.proof_video_profile, 'apple-dev-voice:') || startsWith(inputs.proof_video_profile, 'apple-dev-watch:')) && 'apple-dev-voice-account' || format('apple-{0}', github.run_id) }}
+      cancel-in-progress: false
     timeout-minutes: ${{ inputs.mode != 'apple-core' && 120 || 100 }}
     defaults:
       run:
@@ -1438,6 +1484,9 @@ jobs:
       OPENMATES_CI_SOURCE_ROOT: ${{ github.workspace }}/subject
       CI_HARNESS_COMMIT: ${{ inputs.harness_commit || github.sha }}
       CI_SPECS_JSON: ${{ inputs.specs_json }}
+      CI_APPLE_PROOF_PROFILE: ${{ inputs.proof_video_profile }}
+      APPLE_ISOLATED_VOICE_CONTRACT: '1'
+      CI_APPLE_PUBLIC_EVIDENCE: ${{ (startsWith(inputs.proof_video_profile, 'apple-startup:') || startsWith(inputs.proof_video_profile, 'apple-dev-voice:') || startsWith(inputs.proof_video_profile, 'apple-dev-watch:') || startsWith(inputs.proof_video_profile, 'apple-isolated-voice:')) && 'false' || 'true' }}
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -1451,9 +1500,12 @@ jobs:
         with:
           ref: ${{ inputs.harness_commit || github.sha }}
           path: tooling
+          # .github/requirements: the apple-core step installs the hash-pinned
+          # SDK interop peers from ../tooling/.github/requirements.
           sparse-checkout: |
             scripts
             .github/workflows
+            .github/requirements
           persist-credentials: false
       - name: Reconstruct and verify exact detached source
         timeout-minutes: 15
@@ -1543,8 +1595,12 @@ jobs:
           mkdir -p frontend/apps/web_app/node_modules
           ln -sfn "$RUNNER_TEMP/web-decoder-ts/node_modules/typescript" \
             frontend/apps/web_app/node_modules/typescript
-          python3 -m pip install --break-system-packages --require-hashes -r ../tooling/.github/requirements/sdk-test-peers.txt \
-            || python3 -m pip install --require-hashes -r ../tooling/.github/requirements/sdk-test-peers.txt
+          # Homebrew's Python owns a newer cryptography without a pip RECORD,
+          # so the hash-pinned peers go into their own venv, first on PATH.
+          python3 -m venv "$RUNNER_TEMP/sdk-test-peers"
+          "$RUNNER_TEMP/sdk-test-peers/bin/python" -m pip install --require-hashes \
+            -r ../tooling/.github/requirements/sdk-test-peers.txt
+          echo "$RUNNER_TEMP/sdk-test-peers/bin" >> "$GITHUB_PATH"
       - name: Restore Rust dependency cache
         if: inputs.mode == 'apple-core'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -1602,16 +1658,38 @@ jobs:
           path: subject/test-results/${{ inputs.mode }}/SourcePackages
           key: apple-spm-${{ inputs.mode }}-${{ hashFiles('subject/apple/OpenMates.xcodeproj/project.pbxproj', 'subject/apple/LocalModelBridge/catalog.json') }}
           restore-keys: apple-spm-${{ inputs.mode }}-
-      - name: Validate private Apple startup evidence recipient
-        if: startsWith(inputs.proof_video_profile, 'apple-startup:')
+      - name: Validate private Apple evidence recipient
+        if: env.CI_APPLE_PUBLIC_EVIDENCE == 'false'
         env:
           EVIDENCE_PROFILE: ${{ inputs.proof_video_profile }}
         run: |
           test "$GITHUB_REF" = refs/heads/dev
           test "$CI_TEST_MODE" = apple-ui
           openssl_bin="$(brew --prefix openssl@3)/bin/openssl"
-          printf '%s' "${EVIDENCE_PROFILE#apple-startup:}" | "$openssl_bin" base64 -d -A > "$RUNNER_TEMP/apple-evidence-recipient.pem"
+          printf '%s' "${EVIDENCE_PROFILE#*:}" | "$openssl_bin" base64 -d -A > "$RUNNER_TEMP/apple-evidence-recipient.pem"
           "$openssl_bin" x509 -in "$RUNNER_TEMP/apple-evidence-recipient.pem" -checkend 0 -noout
+      - name: Verify published source for signed-in Apple flows
+        if: startsWith(inputs.proof_video_profile, 'apple-dev-voice:') || startsWith(inputs.proof_video_profile, 'apple-dev-watch:')
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C ../tooling rev-parse HEAD)" = "$GITHUB_SHA"
+          case "$CI_APPLE_PROOF_PROFILE" in
+            apple-dev-voice:*) test "$CI_SPECS_JSON" = '["OpenMatesUITests/NativeVoiceCallControlsUITests/testSignedInWelcomeCallReachesProviderReadyAndHangsUp"]' ;;
+            apple-dev-watch:*) test "$CI_SPECS_JSON" = '["OpenMatesWatchUITests/WatchLiveNotificationUITests/testPairsWithNativePhoneApprovalOnDev"]' ;;
+          esac
+      - name: Verify candidate source and scope for isolated Apple voice
+        if: startsWith(inputs.proof_video_profile, 'apple-isolated-voice:')
+        env:
+          CI_APPLE_SOURCE: ${{ inputs.source_commit }}
+          CI_APPLE_CANDIDATE_TREE: ${{ inputs.candidate_tree }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/dev
+          test "$CI_APPLE_PUBLIC_EVIDENCE" = false
+          test "$CI_SPECS_JSON" = '["OpenMatesUITests/NativeVoiceCallControlsUITests/testIsolatedSignedInCallPlaysSpokenReply"]'
+          test -n "$CI_APPLE_CANDIDATE_TREE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$CI_APPLE_CANDIDATE_TREE"
+          test "$(git rev-parse HEAD)" = "$CI_APPLE_SOURCE"
+          test "$(git -C ../tooling rev-parse HEAD)" = "$GITHUB_SHA"
       # Build once, test many (ci_coordinator.py, ci_apple.py): one owner's other unit/UI jobs
       # on the same source test the first job's build products instead of compiling it again.
       # `prepared_run_id` names that producer run; ci_apple.py verifies source and build
@@ -1620,7 +1698,7 @@ jobs:
         id: shared_products
         if: >-
           inputs.prepared_run_id != '' && (inputs.mode == 'apple-unit' || inputs.mode == 'apple-ui') &&
-          !startsWith(inputs.proof_video_profile, 'apple-startup:')
+          env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
         continue-on-error: true
         timeout-minutes: 10
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -1633,7 +1711,7 @@ jobs:
       - name: Build Apple products for the round
         if: >-
           contains(inputs.ci_speedups, 'apple-products') && inputs.prepared_run_id == '' &&
-          inputs.mode != 'apple-core' && !startsWith(inputs.proof_video_profile, 'apple-startup:')
+          inputs.mode != 'apple-core' && env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
         timeout-minutes: 70
         run: python3 ../tooling/scripts/ci_apple.py
         env:
@@ -1643,7 +1721,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: >-
           contains(inputs.ci_speedups, 'apple-products') && inputs.prepared_run_id == '' &&
-          inputs.mode != 'apple-core' && !startsWith(inputs.proof_video_profile, 'apple-startup:')
+          inputs.mode != 'apple-core' && env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
         timeout-minutes: 15
         with:
           # Unsigned Debug simulator products of public source; consumers read them within the hour.
@@ -1653,7 +1731,7 @@ jobs:
           path: ${{ runner.temp }}/apple-products-out/
           if-no-files-found: ignore
       - name: Run Apple lane
-        if: "!startsWith(inputs.proof_video_profile, 'apple-startup:')"
+        if: env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
         timeout-minutes: ${{ inputs.mode != 'apple-core' && 110 || 90 }}
         run: python3 ../tooling/scripts/ci_apple.py
         env:
@@ -1672,6 +1750,35 @@ jobs:
           OPENMATES_PERSONAL_TEST_ACOUNT_EMAIL: ${{ secrets.OPENMATES_PERSONAL_TEST_ACOUNT_EMAIL }}
           OPENMATES_PERSONAL_TEST_ACOUNT_PASSWORD: ${{ secrets.OPENMATES_PERSONAL_TEST_ACOUNT_PASSWORD }}
           OPENMATES_PERSONAL_TEST_ACOUNT_OTP_KEY: ${{ secrets.OPENMATES_PERSONAL_TEST_ACOUNT_OTP_KEY }}
+      - name: Run private signed-in iPhone voice test on dev
+        if: startsWith(inputs.proof_video_profile, 'apple-dev-voice:')
+        timeout-minutes: 110
+        run: python3 ../tooling/scripts/ci_apple.py
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tooling/scripts
+          CI_APPLE_PRIVATE_DEV_VOICE: '1'
+          OPENMATES_TEST_ACCOUNT_EMAIL: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_EMAIL }}
+          OPENMATES_TEST_ACCOUNT_PASSWORD: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_PASSWORD }}
+          OPENMATES_TEST_ACCOUNT_OTP_KEY: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_OTP_KEY }}
+      - name: Run private signed-in iPhone voice on the isolated candidate backend
+        if: startsWith(inputs.proof_video_profile, 'apple-isolated-voice:')
+        timeout-minutes: 110
+        run: python3 ../tooling/scripts/ci_apple.py
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tooling/scripts
+          CI_APPLE_PRIVATE_ISOLATED_VOICE: '1'
+          CI_APPLE_ISOLATED_SOURCE: ${{ inputs.source_commit }}
+          OPENMATES_ISOLATED_VOICE_TICKET: ${{ secrets.OPENMATES_ISOLATED_VOICE_TICKET }}
+      - name: Run private paired iPhone and Watch test on dev
+        if: startsWith(inputs.proof_video_profile, 'apple-dev-watch:')
+        timeout-minutes: 110
+        run: python3 ../tooling/scripts/ci_apple.py
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tooling/scripts
+          CI_APPLE_PRIVATE_DEV_WATCH: '1'
+          OPENMATES_TEST_ACCOUNT_EMAIL: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_EMAIL }}
+          OPENMATES_TEST_ACCOUNT_PASSWORD: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_PASSWORD }}
+          OPENMATES_TEST_ACCOUNT_OTP_KEY: ${{ secrets.OPENMATES_TEST_ACCOUNT_20_OTP_KEY }}
       # The web baseline runs on this same runner right after the Apple test, so
       # both clients are compared under one machine, network and account state.
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -1707,7 +1814,7 @@ jobs:
         if: always()
         with:
           name: isolated-test-results
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/ci-results.json
             subject/test-results/apple-core/rows/
@@ -1718,32 +1825,42 @@ jobs:
             subject/test-results/apple-unit/rows/
             subject/test-results/apple-ui/rows/
             subject/test-results/apple-unit/OpenMatesTests.xcresult
+            subject/test-results/apple-build/*/rows/
+            subject/test-results/apple-unit/*/rows/
+            subject/test-results/apple-ui/*/rows/
+            subject/test-results/apple-unit/*/OpenMatesTests.xcresult
           if-no-files-found: error
       - name: Export UI test screenshots and recordings
-        if: always() && inputs.mode == 'apple-ui' && !startsWith(inputs.proof_video_profile, 'apple-startup:')
+        if: >-
+          always() && inputs.mode == 'apple-ui' && env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
         timeout-minutes: 10
         run: |
-          bundle=test-results/apple-ui/OpenMatesUITests.xcresult
-          test -d "$bundle" || { echo "::notice::No UI result bundle to export"; exit 0; }
-          # Evidence only: an export problem must not change the test verdict.
-          xcrun xcresulttool export attachments --path "$bundle" --output-path test-results/apple-ui/attachments \
-            || echo "::warning::UI attachment export failed"
-          xcrun xcresulttool get test-results summary --path "$bundle" > test-results/apple-ui/summary.json \
-            || echo "::warning::UI result summary export failed"
-          ls test-results/apple-ui/attachments 2>/dev/null | head -50
+          root=test-results/apple-ui
+          for bundle in "$root"/OpenMatesUITests.xcresult "$root"/*/OpenMatesUITests.xcresult; do
+            test -d "$bundle" || continue
+            output="$(dirname "$bundle")"
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "$output/attachments" \
+              || echo "::warning::UI attachment export failed"
+            xcrun xcresulttool get test-results summary --path "$bundle" > "$output/summary.json" \
+              || echo "::warning::UI result summary export failed"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always() && inputs.mode == 'apple-ui' && !startsWith(inputs.proof_video_profile, 'apple-startup:')
+        if: >-
+          always() && inputs.mode == 'apple-ui' && env.CI_APPLE_PUBLIC_EVIDENCE == 'true'
         with:
           # Separate from isolated-test-results: recordings are large and are evidence, not the verdict.
           name: apple-ui-evidence
-          retention-days: 7
+          retention-days: 1
           path: |
             subject/test-results/apple-ui/attachments/
             subject/test-results/apple-ui/summary.json
             subject/test-results/apple-ui/OpenMatesUITests.xcresult
+            subject/test-results/apple-ui/*/attachments/
+            subject/test-results/apple-ui/*/summary.json
+            subject/test-results/apple-ui/*/OpenMatesUITests.xcresult
           if-no-files-found: warn
-      - name: Encrypt private Apple startup evidence
-        if: always() && startsWith(inputs.proof_video_profile, 'apple-startup:')
+      - name: Encrypt private Apple evidence
+        if: always() && env.CI_APPLE_PUBLIC_EVIDENCE == 'false'
         timeout-minutes: 10
         run: |
           test -f "$RUNNER_TEMP/apple-evidence-recipient.pem"
@@ -1761,13 +1878,30 @@ jobs:
             files+=(OpenMatesUITests.xcresult private-export.log summary.json)
             if test -d "$output/attachments"; then files+=(attachments); fi
           fi
+          if [[ "$CI_APPLE_PROOF_PROFILE" == apple-dev-watch:* ]]; then
+            watch="$output/watch"
+            if test -f "$watch/private-xcode.log"; then files+=(watch/private-xcode.log); fi
+            if test -d "$watch/OpenMatesUITests.xcresult"; then
+              xcrun xcresulttool export attachments --path "$watch/OpenMatesUITests.xcresult" --output-path "$watch/attachments" \
+                > "$watch/private-export.log" 2>&1 || true
+              xcrun xcresulttool get test-results summary --path "$watch/OpenMatesUITests.xcresult" > "$watch/summary.json" \
+                2>> "$watch/private-export.log" || true
+              files+=(watch/OpenMatesUITests.xcresult watch/private-export.log watch/summary.json)
+              if test -d "$watch/attachments"; then files+=(watch/attachments); fi
+            fi
+          fi
           openssl_bin="$(brew --prefix openssl@3)/bin/openssl"
           tar -czf "$RUNNER_TEMP/apple-evidence.tar.gz" -C "$output" "${files[@]}"
           "$openssl_bin" cms -encrypt -binary -aes-256-gcm -outform DER \
             -in "$RUNNER_TEMP/apple-evidence.tar.gz" -out "$RUNNER_TEMP/apple-evidence.cms" \
             "$RUNNER_TEMP/apple-evidence-recipient.pem"
           if test -s "$output/summary.json"; then
-            python3 -c 'import json,sys; result=json.load(open(sys.argv[1])); assert result["totalTestCount"] == 2 and result["passedTests"] == 2, "Both real-account tests must pass without skips"' "$output/summary.json"
+            expected=2
+            case "$CI_APPLE_PROOF_PROFILE" in apple-dev-voice:*|apple-dev-watch:*|apple-isolated-voice:*) expected=1 ;; esac
+            python3 -c 'import json,sys; result=json.load(open(sys.argv[1])); expected=int(sys.argv[2]); assert result["totalTestCount"] == expected and result["passedTests"] == expected, "Every selected Apple test must pass without skips"' "$output/summary.json" "$expected"
+            if [[ "$CI_APPLE_PROOF_PROFILE" == apple-dev-watch:* ]]; then
+              python3 -c 'import json,sys; result=json.load(open(sys.argv[1])); assert result["totalTestCount"] == result["passedTests"] == 1, "The Watch test must pass without skips"' "$output/watch/summary.json"
+            fi
           else
             exit 1
           fi
@@ -1775,6 +1909,27 @@ jobs:
         if: always() && startsWith(inputs.proof_video_profile, 'apple-startup:')
         with:
           name: apple-startup-encrypted-evidence
-          retention-days: 7
+          retention-days: 1
+          path: ${{ runner.temp }}/apple-evidence.cms
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && startsWith(inputs.proof_video_profile, 'apple-dev-voice:')
+        with:
+          name: apple-dev-voice-encrypted-evidence
+          retention-days: 1
+          path: ${{ runner.temp }}/apple-evidence.cms
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && startsWith(inputs.proof_video_profile, 'apple-dev-watch:')
+        with:
+          name: apple-dev-watch-encrypted-evidence
+          retention-days: 1
+          path: ${{ runner.temp }}/apple-evidence.cms
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && startsWith(inputs.proof_video_profile, 'apple-isolated-voice:')
+        with:
+          name: apple-isolated-voice-encrypted-evidence
+          retention-days: 1
           path: ${{ runner.temp }}/apple-evidence.cms
           if-no-files-found: warn

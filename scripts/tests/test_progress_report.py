@@ -14,7 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import progress_report as report  # noqa: E402  (script module, loaded after the path insert above)
 
-GOOD = "**1. Business development and funding**\nNone.\n\n**2. Marketing**\nNone.\n\n**3. Software development**\nX."
+GOOD = "**1. Garden**\nNone.\n\n**2. Kitchen**\nNone.\n\n**3. Library**\nX."
 
 
 @pytest.fixture()
@@ -23,6 +23,8 @@ def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "ROOT", tmp_path)
     monkeypatch.setattr(report.focus.agent_question, "record_push", lambda *a, **k: tmp_path / "log")
     monkeypatch.setenv("DISCORD_WEBHOOK_DAILY_FOCUS", "https://discord.example.org/api/webhooks/1/x")
+    (tmp_path / "report-rules.md").write_text("Garden, Kitchen, Library.\n")
+    (tmp_path / "priorities.md").write_text("Garden first.\n")
     return tmp_path
 
 
@@ -46,7 +48,7 @@ def test_run_posts_and_records_last_report(data_dir):
                                poster=lambda **kw: sent.append(kw["payload"]["content"]) or {"message_id": "1"})
     assert result == "sent progress report"
     assert "Video published" in prompts[0] and "focus msg" not in prompts[0]
-    assert sent[0].startswith("📊 Progress report") and "Marketing" in sent[0]
+    assert sent[0].startswith("📊 Progress report") and "Kitchen" in sent[0] and "Garden first" in prompts[0]
     assert (data_dir / "progress-report-last").is_file()
 
 
@@ -61,3 +63,9 @@ def test_split_keeps_parts_under_limit():
     text = "\n\n".join(["a" * 900] * 5)
     parts = report.split(text)
     assert len(parts) == 3 and all(len(part) <= report.PART_CHARS for part in parts)
+
+
+def test_missing_private_rules_fail_loudly(data_dir):
+    (data_dir / "report-rules.md").unlink()
+    with pytest.raises(report.ReportError):
+        report.run_report(run=fake_claude(GOOD), poster=lambda **kw: {"message_id": "1"})

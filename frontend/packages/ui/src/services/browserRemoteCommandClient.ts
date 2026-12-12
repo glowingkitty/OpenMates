@@ -211,8 +211,11 @@ export function createBrowserRemoteCommandClient(
   const review = async (value: unknown): Promise<void> => {
     const parsed = validateRemoteCommandReview(value);
     if (stopped || !options.isActiveChat(parsed.chat_id)) return;
-    const projectContext = await contextFor(parsed);
     const previous = executions.get(parsed.execution_id);
+    // The server offers a pending review again in case the first event was lost;
+    // a repeat of the review already shown never asks a second time (as the Rust core).
+    if (previous?.review.review_token === parsed.review_token) return;
+    const projectContext = await contextFor(parsed);
     previous?.removeStop();
     const execution = {
       review: parsed,

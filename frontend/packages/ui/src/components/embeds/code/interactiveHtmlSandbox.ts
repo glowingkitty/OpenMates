@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (parsing and preview-kind logic; no design reference)
 /**
  * Interactive HTML sandbox for code embeds.
  *
@@ -90,7 +91,14 @@ function extensionOf(filename: string | null | undefined): string {
 }
 
 /** True when a code embed holds HTML that should render as a live visual. */
+/** A diff shows a change to a file as text; the file's own type never makes it rendered. */
+function isDiffLanguage(language: string | null | undefined): boolean {
+  const lang = (language || '').trim().toLowerCase();
+  return lang === 'diff' || lang === 'patch';
+}
+
 export function isInteractiveHtmlCode(language: string | null | undefined, filename?: string | null): boolean {
+  if (isDiffLanguage(language)) return false;
   if (HTML_LANGUAGES.has((language || '').trim().toLowerCase())) return true;
   return HTML_EXTENSIONS.has(extensionOf(filename));
 }
@@ -149,6 +157,7 @@ export function resolveCodePreviewKind(
   filename?: string | null,
   code?: string | null
 ): CodePreviewKind {
+  if (isDiffLanguage(language)) return null;
   const lang = (language || '').trim().toLowerCase();
   const ext = extensionOf(filename);
   if (lang === 'svg' || ext === '.svg' || (lang === 'xml' && isStandaloneSvg(code))) return 'svg';

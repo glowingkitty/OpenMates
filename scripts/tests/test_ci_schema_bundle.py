@@ -579,6 +579,11 @@ def test_generation_requires_roundtrip_before_writing_carrier(monkeypatch, tmp_p
     bundle.generate(output)
     assert gzip.decompress(output.read_bytes()) == b"stable schema"
     assert json.loads(bundle.MANIFEST.read_text())["normalized_dump_sha256"] == bundle.normalized_dump_sha256(b"stable schema")
+    assert commands[:3] == [
+        ("up", "-d", "--no-build", "--wait", "--wait-timeout", "120", "cms-database"),
+        ("up", "-d", "--no-build", "--no-deps", "cms"),
+        ("run", "--rm", "--no-deps", "--pull", "never", "-T", "cms-setup"),
+    ]
 
 
 def test_carrier_metadata_rejects_old_format_before_restore(monkeypatch):
@@ -587,6 +592,26 @@ def test_carrier_metadata_rejects_old_format_before_restore(monkeypatch):
     monkeypatch.setattr(bundle, "run", lambda *args, **kwargs: Result())
     with pytest.raises(RuntimeError, match="label .* mismatch"):
         bundle.verify_carrier_metadata("schema:test")
+
+
+def test_schema_producer_reports_setup_failure_without_credentials(monkeypatch, capsys):
+    profile = {"services": {"cms-setup": {"environment": {"DB_PASSWORD": "private-ci-password"}}}}
+
+    def compose(*args):
+        if args[0] == "run":
+            raise subprocess.CalledProcessError(
+                7, args, output=b"Starting database setup",
+                stderr=b"Database permission denied for private-ci-password",
+            )
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(bundle, "compose", compose)
+    with pytest.raises(subprocess.CalledProcessError):
+        bundle.start_producer(profile)
+    output = capsys.readouterr().out
+    assert "cms-setup exit 7" in output
+    assert "Database permission denied for [redacted]" in output
+    assert "private-ci-password" not in output
 
 
 def test_prepared_schema_requires_private_routing_proof_table(monkeypatch):

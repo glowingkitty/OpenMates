@@ -93,16 +93,16 @@ CACHE_KEEP_MB=$((BUDGET_MB - IMAGES_MB))
 if [ "$CACHE_KEEP_MB" -lt 0 ]; then
     CACHE_KEEP_MB=0
 fi
-# Below the cleanup target (resource_budget.CLEANUP_TARGET_FREE, 40 GiB) the shared
+# Below the cleanup target (resource_budget.CLEANUP_TARGET_FREE, 45 GiB) the shared
 # image budget no longer protects build cache: a chat once had to prune 8 GB of it by
 # hand to get CI moving (TASK-5181). Cache of a running build is in use and stays.
-CLEANUP_TARGET_GIB="${OPENMATES_DISK_CLEANUP_TARGET_GIB:-40}"
-DISK_FREE_GIB=$(df -P -B1G / | awk 'NR == 2 {print $4}')
-DISK_FREE_GIB="${DISK_FREE_GIB:-0}"
+CLEANUP_TARGET_BYTES=$(PYTHONPATH="$DISK_REPO_ROOT/scripts" python3 -c 'from resource_budget import CLEANUP_TARGET_FREE; print(CLEANUP_TARGET_FREE)')
+DISK_FREE_BYTES=$(df -P -B1 / | awk 'NR == 2 {print $4}')
 EMERGENCY=false
-if [ "$DISK_FREE_GIB" -lt "${CLEANUP_TARGET_GIB%.*}" ]; then
+if [ "${OPENMATES_DISK_EMERGENCY:-0}" = 1 ] || [ "${DISK_FREE_BYTES:-0}" -lt "$CLEANUP_TARGET_BYTES" ]; then
     EMERGENCY=true
     CACHE_KEEP_MB=0
+    IMAGE_AGE_FILTER="until=10m"
 fi
 run_docker "Capping unused BuildKit cache at ${CACHE_KEEP_MB}MB (budget ${BUDGET_MB}MB minus ${IMAGES_MB}MB of images):" \
     builder prune -a -f --keep-storage "${CACHE_KEEP_MB}MB" || true
@@ -116,9 +116,17 @@ run_docker "Pruning dangling images older than ${IMAGE_AGE_FILTER#until=}:" imag
 # Over the image budget or from UNUSED_IMAGE_DISK_PERCENT used, remove unused
 # images older than a day; images of running or stopped containers stay.
 UNUSED_IMAGE_DISK_PERCENT="${OPENMATES_DOCKER_UNUSED_IMAGE_PERCENT:-85}"
+# Every dev deploy builds a new set of runtime images (~5.7 GB per commit, 17 commits
+# in 7 h on 5 Dec), so a 24 h age floor let unused images outgrow the disk within a
+# day (TASK-6543). Below the cleanup target only images unused for the emergency age
+# stay; the registry keeps every pushed runtime image for a rollback.
+UNUSED_IMAGE_AGE="24h"
+if [ "$EMERGENCY" = true ]; then
+    UNUSED_IMAGE_AGE="${OPENMATES_DOCKER_UNUSED_IMAGE_EMERGENCY_AGE:-2h}"
+fi
 if [ "$IMAGES_MB" -gt "$BUDGET_MB" ] || [ "$DISK_USE_PCT" -ge "$UNUSED_IMAGE_DISK_PERCENT" ] || [ "$EMERGENCY" = true ]; then
-    run_docker "Pruning unused images older than 24h (images ${IMAGES_MB}MB, budget ${BUDGET_MB}MB, disk ${DISK_USE_PCT}%):" \
-        image prune -a -f --filter "until=24h" || true
+    run_docker "Pruning unused images older than ${UNUSED_IMAGE_AGE} (images ${IMAGES_MB}MB, budget ${BUDGET_MB}MB, disk ${DISK_USE_PCT}%):" \
+        image prune -a -f --filter "until=${UNUSED_IMAGE_AGE}" || true
 fi
 
 DISK_USE_AFTER=$(df -P / | awk 'NR == 2 {gsub(/%/, "", $5); print $5}')

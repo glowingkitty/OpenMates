@@ -24,6 +24,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+from backend.shared.providers.e2b_spend import guarded_e2b_call
+
 from backend.shared.providers.e2b_html_renderer import PLAYWRIGHT_INSTALL_COMMAND
 
 
@@ -264,7 +266,8 @@ def start_application_preview_in_e2b(
     plan = plan_application_preview_startup(files=files, entrypoints=entrypoints)
     warm_template = os.getenv(APPLICATION_PREVIEW_WARM_TEMPLATE_ENV) if _can_warm_start_preview(plan) else None
     template = warm_template or os.getenv(APPLICATION_PREVIEW_TEMPLATE_ENV) or None
-    sandbox = Sandbox.create(
+    sandbox = guarded_e2b_call(
+        Sandbox.create,
         template=template,
         envs={"PLAYWRIGHT_BROWSERS_PATH": f"{APPLICATION_CAPTURE_DIRECTORY}/browsers"} if template else None,
         api_key=api_key,
@@ -292,9 +295,10 @@ def start_application_preview_in_e2b(
                 sandbox.commands.run(command, timeout=180)
             vite_config_path = _write_vite_allowed_hosts_config(sandbox, plan.files, vite_allowed_hosts)
             for command in plan.start_commands:
+                # Bound startup with the readiness check and the server's lifetime with the sandbox.
                 sandbox.commands.run(
                     _with_vite_preview_settings(str(command["command"]), vite_allowed_hosts, vite_config_path),
-                    background=True, timeout=30,
+                    background=True, timeout=0,
                 )
             _wait_for_preview_ready(upstream_base_urls[primary_name])
     except Exception:

@@ -19,6 +19,7 @@ from backend.shared.python_utils.chat_failure_notifications import (
     notify_chat_failure_sync,
     terminal_class as classify_terminal_result,
 )
+from backend.shared.providers.e2b_project_sandbox import project_daemon_connection_scope
 from backend.shared.python_utils.team_log_correlation import team_correlation_fields
 from backend.shared.python_utils.ai_task_cancellation import cancellation_intent_key
 from backend.shared.python_utils.independent_chat_reply import (
@@ -38,7 +39,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from functools import wraps
-from typing import Dict, Any, List, Optional
+from typing import TYPE_CHECKING, Dict, Any, List, Optional
 from pydantic import ValidationError
 from celery.exceptions import Ignore, SoftTimeLimitExceeded
 from celery.states import REVOKED as TASK_STATE_REVOKED # Module-level import
@@ -66,6 +67,10 @@ from backend.core.api.app.utils.log_sanitization import sanitize_request_data_fo
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.shared.python_schemas.app_metadata_schemas import AppYAML
 from backend.apps.ai.skills.ask_skill import AskSkillDefaultConfig
+
+if TYPE_CHECKING:
+    from backend.apps.ai.tasks.warm_project_turn import WarmBrokerFallbackClaim, WarmProjectClaim
+
 from backend.apps.ai.utils.instruction_loader import load_validated_base_instructions
 from backend.apps.ai.utils.user_task_turn_finalization import finalize_user_task_turn
 from backend.apps.ai.utils.mate_utils import load_mates_config, MateConfig
@@ -136,6 +141,7 @@ from backend.core.api.app.schemas.chat import AIHistoryMessage, MessageInCache
 
 
 from backend.core.api.app.utils.chat_id import is_valid_uuid
+from backend.apps.ai.tasks.typing_chat_key import begin_typing_chat_key, typing_chat_key
 
 logger = logging.getLogger(__name__)
 
@@ -2426,6 +2432,15 @@ async def _compress_for_selected_model(
     return True
 
 
+def _defers_active_summary(request_data: Any) -> bool:
+    """True for a warm Project edit, whose routing skips the related-summary reads."""
+    from backend.apps.ai.processing.project_edit_prefetch import (
+        WARM_EDIT_ROUTING_FIELDS, warm_project_edit_path,
+    )
+    return bool(request_data.active_project_focus) and warm_project_edit_path(
+        request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)) is not None
+
+
 async def _drain_preparation_tasks(*tasks):
     """Cancel and await every pending preparation job on all exit paths."""
     pending = [task for task in tasks if task is not None]
@@ -2827,6 +2842,7 @@ async def _consume_sub_chat_recovery_children(
 
 
 @_owns_live_speech
+@project_daemon_connection_scope()
 @_owns_deferred_summary
 @_owns_optional_metadata
 async def _async_process_ai_skill_ask_task(
@@ -2836,6 +2852,8 @@ async def _async_process_ai_skill_ask_task(
     completion_timing: Optional[AICompletionTiming] = None,
     legacy_batch_proof: Optional[dict] = None,
     stage_one_routing_ref: Optional[str] = None,
+    direct_project_claim: Optional["WarmProjectClaim"] = None,
+    warm_broker_fallback: Optional["WarmBrokerFallbackClaim"] = None,
 ):
     """
     Asynchronous core logic for processing the AI skill ask task.
@@ -2846,6 +2864,10 @@ async def _async_process_ai_skill_ask_task(
     # existing validated consumer boundary, never during preprocessing.
     voice_waiting_started_at = time.monotonic()
     logger.info(f"[Task ID: {task_id}] Async task execution started.")
+    from backend.shared.python_utils import turn_timeline
+
+    turn_timeline.bind_request(request_data)
+    turn_timeline.mark("worker_task_started")
     from backend.apps.ai.processing.stage_one_handoff import request_fingerprint, load_stage_one
     routing_fingerprint = (request_fingerprint(request_data.model_dump(mode="json"), skill_config.model_dump(mode="json"))
                            if stage_one_routing_ref else "")
@@ -2903,6 +2925,24 @@ async def _async_process_ai_skill_ask_task(
             )
             logger.info(f"[Task ID: {task_id}] DirectusService initialized.")
 
+        # The direct delivery and its broker fallback can both reach setup.
+        # Only the durable winner may publish focus, queue or inference effects.
+        early_recovery_claim = None
+        warm_claim = direct_project_claim or warm_broker_fallback
+        if warm_claim is not None:
+            early_recovery_claim = await warm_claim.execute(directus_service_instance, request_data, task_id)
+            if not early_recovery_claim.get("claimed"):
+                return _recovery_unclaimed_result(early_recovery_claim)
+            if direct_project_claim is not None:
+                # A claimed warm edit starts its live credit check now, beside the setup;
+                # preprocessing joins this one check instead of starting its own.
+                from backend.apps.ai.processing.preprocessor import start_early_credit_check
+                start_early_credit_check(request_data, cache_service_instance, directus_service_instance,
+                                         encryption_service_instance)
+                from backend.apps.ai.processing.chat_orchestration_hooks import start_early_orchestration_reads
+                start_early_orchestration_reads(request_data, cache_service_instance, encryption_service_instance,
+                                                directus_service_instance)
+
         from backend.shared.python_utils.voice_call_admission import voice_dispatch_or_text
         voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)
         request_data._voice_state_cues = bool(voice_binding and voice_binding.state_cues)
@@ -2933,6 +2973,14 @@ async def _async_process_ai_skill_ask_task(
                 ],
                 log_prefix=f"[Task ID: {task_id}] [pdf.gate]",
             )
+
+        # Project Focus checks before the first model call reuse this request's
+        # authorized rows; the main processor closes the scope before the model loop.
+        from backend.core.api.app.services.focus_read_memo import open_pre_model_focus_reads
+        focus_memo = open_pre_model_focus_reads()
+        if (warm_rows := getattr(request_data, "_warm_focus_rows", None)) is not None:
+            # Rows a warm session authorized at unchanged rights epochs, for the exact live focus entry.
+            focus_memo.put(*warm_rows)
 
         stage_one_snapshot = await _time_setup_stage("stage_one_load", task_id, load_stage_one(
             cache=cache_service_instance, encryption=encryption_service_instance,
@@ -3116,10 +3164,12 @@ async def _async_process_ai_skill_ask_task(
         if request_data.recovery_task_id:
             if request_data.recovery_task_id != task_id:
                 raise RuntimeError("Celery task ID does not match durable recovery task identity")
-            claim = await ChatRecoveryService(directus_service_instance).execute(
-                "claim_inference",
-                {"protocol_version": 1, "inference_task_id": task_id},
-            )
+            claim = early_recovery_claim
+            if claim is None:
+                claim = await ChatRecoveryService(directus_service_instance).execute(
+                    "claim_inference",
+                    {"protocol_version": 1, "inference_task_id": task_id},
+                )
             if not claim.get("claimed"):
                 logger.info(
                     "[Task ID: %s] Skipping duplicate recovery task delivery in state=%s",
@@ -3176,6 +3226,7 @@ async def _async_process_ai_skill_ask_task(
         )
         logger.info("[Task ID: %s] [PRE_MAIN] stage=durable_claim elapsed_ms=%.1f",
                     task_id, (time.monotonic() - durable_claim_started) * 1000)
+        turn_timeline.mark("worker_claimed")
         if request_data.user_task_id and not user_task_claimed:
             return {
                 "status": "stale_user_task_dispatch_ignored",
@@ -3347,6 +3398,7 @@ async def _async_process_ai_skill_ask_task(
 
     logger.info("[Task ID: %s] [PRE_MAIN] stage=user_cache elapsed_ms=%.1f",
                 task_id, (time.monotonic() - user_cache_started) * 1000)
+    turn_timeline.mark("worker_user_cache_read")
 
     skip_chat_enrichment = independent_reply or fixed_active_input_reply
     delayed_first_turn_summary = not skip_chat_enrichment and _can_overlap_first_turn_reads(
@@ -3360,6 +3412,12 @@ async def _async_process_ai_skill_ask_task(
         summary_operation = _time_setup_stage(
             "active_summary", task_id, mark_response_summary_active(request_data, task_id)
         )
+    deferred_summary_task = None
+    if summary_operation is not None and _defers_active_summary(request_data):
+        # A warm Project edit skips the routing reads, so this marker is written
+        # alongside the preprocessing setup and joined before the detailed Jev.
+        deferred_summary_task = asyncio.create_task(summary_operation)
+        summary_operation = None
     artifact_operation = None
     if not skip_chat_enrichment:
         artifact_operation = _time_setup_stage(
@@ -3381,6 +3439,7 @@ async def _async_process_ai_skill_ask_task(
         async with _overlap_preparation(_load_available_mates(cache_service_instance)) as mates_task:
             base_instructions = await load_validated_base_instructions(cache_service_instance)
             all_mates_configs = await mates_task
+        turn_timeline.mark("worker_cfg_mates_instructions_done")
 
         # --- Load discovered_apps_metadata from cache (with fallback to API) ---
         # CRITICAL: Without discovered_apps_metadata, the LLM has NO tools available (no web search, etc.)
@@ -3438,11 +3497,14 @@ async def _async_process_ai_skill_ask_task(
 
         logger.info("[Task ID: %s] [PRE_MAIN] stage=configs elapsed_ms=%.1f",
                     task_id, (time.monotonic() - configs_started) * 1000)
+        turn_timeline.mark("worker_configs_loaded")
 
         if artifact_task:
             await artifact_task
+        turn_timeline.mark("worker_cfg_artifact_joined")
         if active_summary_task:
             await active_summary_task
+        turn_timeline.mark("worker_cfg_summary_joined")
 
     # Parse app settings/memories metadata from client
     # CLIENT IS THE SOURCE OF TRUTH - only the client can decrypt this data
@@ -3624,6 +3686,8 @@ async def _async_process_ai_skill_ask_task(
     # directly to postprocessing. All variables that postprocessing depends on are set
     # from the fixture.
     if _test_marker and _test_marker[0] == "mock":
+        if deferred_summary_task is not None:
+            await deferred_summary_task
         from backend.apps.ai.testing.mock_replay import replay_fixture
         compression_performed = False
         mock_result = await replay_fixture(
@@ -3667,6 +3731,8 @@ async def _async_process_ai_skill_ask_task(
         preprocessing_result: Optional[PreprocessingResult] = None
         typing_lifecycle = EarlyTypingLifecycle(cache_service_instance, request_data, task_id)
         typing_lifecycle.started = bool(stage_one_snapshot and stage_one_snapshot.get("typing_started"))
+        typing_chat_key_read = None if typing_lifecycle.started or request_data.is_external else begin_typing_chat_key(
+            cache_service_instance, request_data.user_id, request_data.chat_id, task_id)
 
         async def time_pre_main(stage: str, operation):
             started = time.monotonic()
@@ -3675,6 +3741,7 @@ async def _async_process_ai_skill_ask_task(
             finally:
                 logger.info("[Task ID: %s] [PRE_MAIN] stage=%s elapsed_ms=%.1f",
                             task_id, stage, (time.monotonic() - started) * 1000)
+                turn_timeline.mark(f"worker_{stage}")
 
         async def publish_early_typing(routing: Dict[str, Any]) -> None:
             if request_data.is_external or not cache_service_instance or typing_lifecycle.started:
@@ -3749,11 +3816,40 @@ async def _async_process_ai_skill_ask_task(
                 logger.error(f"[Task ID: {task_id}] CacheService instance is not available. Cannot proceed with preprocessing credit check.")
                 raise RuntimeError("CacheService not available for preprocessing.")
 
+            from backend.apps.ai.processing.project_edit_prefetch import (
+                WARM_EDIT_ROUTING_FIELDS, closed_warm_target_path, prepare_warm_named_read, warm_project_edit_path,
+            )
+
+            attach_task = None
+
+            if warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)):
+                from backend.core.api.app.services.project_sandbox_service import ProjectSandboxService
+
+                sandbox = ProjectSandboxService(cache_service_instance, directus_service_instance,
+                                                secrets_manager=secrets_manager)
+                attach_task = asyncio.create_task(sandbox.prepare_warm_attach(
+                    user_id=request_data.user_id, chat_id=request_data.chat_id,
+                    project_id=request_data.active_project_focus["project_id"], trace_id=request_data.message_id,
+                ))
+                request_data._project_warm_attach = attach_task
+                _owned_metadata_tasks.get().append(attach_task)
+
             from backend.core.api.app.services.client_context_continuation import await_client_context_phase
             await await_client_context_phase(
                 cache_service=cache_service_instance, request=request_data, phase="routing",
                 encryption_service=encryption_service_instance,
             )
+            turn_timeline.mark("worker_routing_context_phase_done")
+
+            if attach_task is not None:
+                admitted_focus = request_data.active_project_focus
+                target_path = closed_warm_target_path(request_data, admitted_focus)
+                if target_path:
+                    early_read = asyncio.create_task(prepare_warm_named_read(
+                        request_data, admitted_focus, target_path, attach_task, sandbox,
+                    ))
+                    request_data._project_warm_read = early_read
+                    _owned_metadata_tasks.get().append(early_read)
 
             # Build the preprocessing stream channel so the preprocessor can emit real-time step events.
             # Channel format: preprocessing_stream::{user_id_hash}
@@ -3795,14 +3891,33 @@ async def _async_process_ai_skill_ask_task(
                     }
 
             from backend.apps.ai.tasks.preprocessing_resume import (
-                load_preprocessing_resume, store_preprocessing_resume,
+                load_preprocessing_resume, load_turn_model_override, store_preprocessing_resume,
+                store_turn_model_override,
             )
+            turn_timeline.mark("worker_pre_resume")
             resume = await load_preprocessing_resume(cache_service_instance, request_data)
+            turn_timeline.mark("worker_resume_loaded")
             if request_data.same_turn_batch_id and (not resume or resume[2]):
                 raise RequiredRecoveryOutputError(
                     "Same-turn routing snapshot expired; refusing to reroute the original tool turn"
                 )
             selected_app_ids = resume[1] if resume and resume[2] else None
+            resumed_model_override = await load_turn_model_override(cache_service_instance, request_data) or (
+                (resume[0].model_selection_reason or "").removeprefix("User override: ")
+                if resume and resume[0].model_selection_reason
+                and resume[0].model_selection_reason.startswith("User override: ") else None
+            )
+            if user_overrides and user_overrides.model_id and not resumed_model_override:
+                await store_turn_model_override(
+                    cache_service_instance, request_data, user_overrides.model_id, user_overrides.model_provider,
+                )
+            if resumed_model_override and not (user_overrides and user_overrides.model_id):
+                # The @mention is gone from continuation history; keep the user's model.
+                if user_overrides is None:
+                    user_overrides = UserOverrides(has_overrides=True)
+                user_overrides.model_id = resumed_model_override
+                user_overrides.has_overrides = True
+                logger.info("[Task ID: %s] Continuation keeps the user's chosen model %s", task_id, resumed_model_override)
             if fixed_active_input_reply:
                 # A fixed reply uses no provider inference or private context.
                 # Keep the existing account/credit and client continuation gates.
@@ -3876,7 +3991,9 @@ async def _async_process_ai_skill_ask_task(
                     await _time_setup_stage(
                         "active_summary", task_id, mark_response_summary_active(request_data, task_id),
                     )
-                summary_task = None
+                # A warm edit's early summary write joins the same lifecycle as the
+                # delayed one: before any detailed Jev, then deferred or awaited.
+                summary_task = deferred_summary_task
                 embed_task = None
                 if first_turn_overlap:
                     from backend.apps.ai.processing.main_processor import _has_diffable_embeds_for_prompt
@@ -3894,7 +4011,9 @@ async def _async_process_ai_skill_ask_task(
                     if summary_task:
                         await summary_task
 
+                turn_timeline.mark("worker_pre_voice_dispatch")
                 await voice_dispatch_or_text(cache_service_instance, request_data)
+                turn_timeline.mark("worker_voice_dispatched")
                 # The call turn is accepted: confirm before slow routing starts.
                 # Only a Mate chosen by the user or the request may speak now. A
                 # chat that is still being created has no Mate yet, so a neutral
@@ -3921,6 +4040,7 @@ async def _async_process_ai_skill_ask_task(
                         task_id=task_id, request_data=request_data,
                         cache_service=cache_service_instance, log_prefix=f"[Task ID: {task_id}] ",
                     )
+                turn_timeline.mark("worker_preprocess_start")
                 with ai_phase_span("preprocess"):
                     _log_team_ai_pipeline_stage(request_data, task_id, "preprocess", "started")
                     try:
@@ -3943,6 +4063,7 @@ async def _async_process_ai_skill_ask_task(
                             before_related_summary_read=before_related_summary_read if summary_task else None,
                             on_metadata_context_ready=None if independent_reply else start_early_metadata,
                         )
+                        turn_timeline.mark("worker_preprocess_done")
                         if summary_task:
                             if _can_defer_summary_join(
                                 request_data, preprocessing_result, stage_one_snapshot, user_overrides,
@@ -4317,33 +4438,10 @@ async def _async_process_ai_skill_ask_task(
                         # For NEW chats, the cache may not have the key yet (the client's
                         # sendEncryptedStoragePackage/persist_encrypted_chat_metadata Celery task
                         # may not have completed). Fall back to Directus if cache misses.
-                        encrypted_chat_key_for_typing: str | None = None
-                        try:
-                            chat_list_item = await time_pre_main("late_key_cache", cache_service_instance.get_chat_list_item_data(
-                                request_data.user_id, request_data.chat_id
-                            ))
-                            if chat_list_item and hasattr(chat_list_item, 'encrypted_chat_key'):
-                                encrypted_chat_key_for_typing = chat_list_item.encrypted_chat_key
-                                logger.debug(f"[Task ID: {task_id}] Retrieved encrypted_chat_key from cache for typing event")
-                        except Exception as e_key:
-                            logger.warning(f"[Task ID: {task_id}] Could not fetch encrypted_chat_key from cache for typing event: {e_key}")
-
-                        # Fallback: If cache miss (common for new chats), try Directus directly
-                        if not encrypted_chat_key_for_typing and is_valid_uuid(request_data.chat_id):
-                            try:
-                                ds = DirectusService()
-                                chat_data = await time_pre_main("late_key_directus", ds.get_items('chats', {
-                                    'filter[id][_eq]': request_data.chat_id,
-                                    'fields': 'encrypted_chat_key',
-                                    'limit': 1
-                                }))
-                                if chat_data and chat_data[0].get('encrypted_chat_key'):
-                                    encrypted_chat_key_for_typing = chat_data[0]['encrypted_chat_key']
-                                    logger.info(f"[Task ID: {task_id}] Retrieved encrypted_chat_key from Directus fallback for typing event")
-                                else:
-                                    logger.info(f"[Task ID: {task_id}] encrypted_chat_key not yet in Directus for chat {request_data.chat_id} (very new chat)")
-                            except Exception as e_db:
-                                logger.warning(f"[Task ID: {task_id}] Could not fetch encrypted_chat_key from Directus for typing event: {e_db}")
+                        encrypted_chat_key_for_typing = (
+                            await typing_chat_key(typing_chat_key_read, cache_service_instance, request_data.user_id,
+                                                 request_data.chat_id, task_id)
+                            if typing_chat_key_read else None)
 
                         # Build typing payload with conditional metadata (only for new chats)
                         typing_payload_data = {
@@ -4471,8 +4569,14 @@ async def _async_process_ai_skill_ask_task(
                     debug_cache_task, debug_cache_started_at, wait_for_budget=False,
                     write_cancelled=debug_cache_write_cancelled,
                 )
-                await _drain_preparation_tasks(initial_metadata_task, early_metadata_task)
+                await _drain_preparation_tasks(
+                    initial_metadata_task, early_metadata_task, deferred_summary_task,
+                )
 
+        if deferred_summary_task is not None and deferred_summary_task not in (
+            _owned_summary_tasks.get() or []
+        ):
+            await deferred_summary_task
         # --- Step 2: Main Processing (with streaming) ---
         # Sync wrapper handles Celery state update for progress
         logger.info(f"[Task ID: {task_id}] Starting main processing step (streaming)...")
@@ -4516,6 +4620,7 @@ async def _async_process_ai_skill_ask_task(
             )
             voice_binding = await voice_dispatch_or_text(cache_service_instance, request_data)
             request_data._verified_live_voice_dispatch = voice_binding is not None
+            turn_timeline.mark("worker_main_start")
             with ai_phase_span("main"):
                 _log_team_ai_pipeline_stage(request_data, task_id, "main", "started")
                 pending_summary = next(iter(_owned_summary_tasks.get() or []), None)
@@ -5522,20 +5627,20 @@ async def _async_process_ai_skill_ask_task(
                 and secrets_manager
             ):
                 try:
-                    from backend.core.api.app.tasks.daily_inspiration_tasks import trigger_first_run_inspirations
                     # Resolve the user's UI language so first-run inspirations are generated
                     # in their preferred locale (phrases + Brave search localisation).
                     _inspiration_language = (
                         request_data.user_preferences.get("language", "en")
                         if request_data.user_preferences else "en"
                     ) or "en"
-                    await trigger_first_run_inspirations(
-                        user_id=request_data.user_id,
-                        cache_service=cache_service_instance,
-                        secrets_manager=secrets_manager,
-                        task_id=task_id,
-                        language=_inspiration_language,
-                        directus_service=directus_service_instance,
+                    # Off this task: generation searches and validates videos for
+                    # many seconds and would hold the worker slot the user's next
+                    # message needs. The persistence queue runs it instead.
+                    celery_config.app.send_task(
+                        name="daily_inspiration.first_run",
+                        kwargs={"user_id": request_data.user_id, "language": _inspiration_language,
+                                "task_id": task_id},
+                        queue="persistence",
                     )
                 except Exception as e_first_run:
                     # Non-fatal: daily inspiration generation is a best-effort feature
@@ -5745,6 +5850,10 @@ def async_recovery_handoff_deadline_task(producer_id: str) -> None:
     asyncio.run(settle())
 
 
+class _WarmProjectFallbackUnclaimed(Ignore):
+    """The broker did not acquire the durable claim after a direct offer."""
+
+
 @celery_config.app.task(
     bind=True, 
     name="apps.ai.tasks.skill_ask", 
@@ -5825,6 +5934,19 @@ def process_ai_skill_ask_task(
     task_result_dict: Optional[Dict[str, Any]] = None
     legacy_completion_requires_persistence = False
     terminal_class = "worker_interrupted"
+    from backend.apps.ai.tasks.warm_project_turn import (
+        WARM_PROJECT_BROKER_FALLBACK_HEADER, WarmBrokerFallbackClaim, saved_project_scope,
+        warm_project_transport_enabled,
+    )
+
+    retained_scope = saved_project_scope(request_data) if warm_project_transport_enabled() else None
+
+    warm_fallback = (
+        WarmBrokerFallbackClaim()
+        if request_data.recovery_task_id
+        and (getattr(self.request, "headers", None) or {}).get(WARM_PROJECT_BROKER_FALLBACK_HEADER) is True
+        else None
+    )
     recovery_context_token = None
     legacy_context_token = None
     volatile_context_token = None
@@ -5974,7 +6096,8 @@ def process_ai_skill_ask_task(
                 raise RequiredRecoveryOutputError("Queued legacy batch already claimed or revoked")
             legacy_batch_claimed = True
         # Update progress before calling async helper
-        self.update_state(state='PROGRESS', meta={'step': 'preprocessing', 'status': 'started'})
+        if warm_fallback is None:
+            self.update_state(state='PROGRESS', meta={'step': 'preprocessing', 'status': 'started'})
 
         task_result_dict = loop.run_until_complete(
             _async_process_ai_skill_ask_task(
@@ -5984,8 +6107,14 @@ def process_ai_skill_ask_task(
                 completion_timing=completion_timing,
                 legacy_batch_proof=legacy_batch_proof,
                 stage_one_routing_ref=(getattr(self.request, "headers", None) or {}).get("x-openmates-stage-one-ref"),
+                **({"warm_broker_fallback": warm_fallback} if warm_fallback is not None else {}),
             )
         )
+        if warm_fallback is not None and not warm_fallback.owns_turn:
+            # Ignore the broker delivery without replacing the direct winner's
+            # progress/result or settling its outbox as failed.
+            terminal_class = "duplicate_delivery"
+            raise _WarmProjectFallbackUnclaimed()
         if (task_result_dict.get("interrupted_by_soft_time_limit")
                 and loop.run_until_complete(_was_task_cancelled(request_data, task_id))):
             task_result_dict["interrupted_by_revocation"] = True
@@ -6062,6 +6191,10 @@ def process_ai_skill_ask_task(
                  pass # Keep as SUCCESS but with interruption flags in meta.
 
             self.update_state(state=current_celery_state, meta=success_meta)
+            if retained_scope is not None and task_result_dict.get("status") == "completed":
+                from backend.apps.ai.tasks.warm_project_runtime import retain_project_scope
+
+                retain_project_scope(retained_scope)
             return task_result_dict
         else: # Should not happen if _async_process_ai_skill_ask_task always returns a dict
             logger.error(f"[Task ID: {task_id}] Async helper returned unexpected type: {type(task_result_dict)}")
@@ -6069,11 +6202,17 @@ def process_ai_skill_ask_task(
             raise Ignore()
 
 
+    except _WarmProjectFallbackUnclaimed:
+        raise
     except SavedChatDeleted as e:
         terminal_class = "revoked"
         logger.info("[Task ID: %s] Turn stopped because its chat was deleted", task_id)
         raise Ignore() from e
     except SoftTimeLimitExceeded:
+        if warm_fallback is not None and not warm_fallback.owns_turn:
+            # The durable outbox can retry a pre-claim interruption. Direct
+            # execution may concurrently own the request.
+            raise Ignore()
         # Check if the task was revoked (user-initiated cancellation) to use appropriate embed status
         was_revoked = loop.run_until_complete(_was_task_cancelled(
             request_data, task_id, after_soft_limit=True,
@@ -6137,6 +6276,10 @@ def process_ai_skill_ask_task(
         })
         raise
     except RuntimeError as e:
+        if warm_fallback is not None and not warm_fallback.owns_turn:
+            # The durable outbox can retry a pre-claim interruption. Direct
+            # execution may concurrently own the request.
+            raise Ignore()
         if _was_account_recovery_fenced(e):
             # The deletion transaction has invalidated this turn and its output
             # authority. Error cleanup must not recreate or hand off that output.
@@ -6219,6 +6362,10 @@ def process_ai_skill_ask_task(
         })
         raise Ignore()
     except Exception as e:
+        if warm_fallback is not None and not warm_fallback.owns_turn:
+            # The durable outbox can retry a pre-claim interruption. Direct
+            # execution may concurrently own the request.
+            raise Ignore()
         logger.error(f"[Task ID: {task_id}] Unhandled exception in synchronous task wrapper: {e}", exc_info=True)
         # Check if the task was revoked (user-initiated cancellation) to use appropriate embed status
         was_revoked = loop.run_until_complete(_was_task_cancelled(request_data, task_id))
@@ -6326,6 +6473,9 @@ def process_ai_skill_ask_task(
             terminal_class=terminal_class,
         )
         turn_scope.__exit__(None, None, None)
+        # Latency marks written in the background finish before the loop closes.
+        from backend.shared.python_utils import turn_timeline
+        loop.run_until_complete(turn_timeline.flush())
         # Provider transports belong to this task's event loop. Close them while
         # that loop is alive; cleanup must never replace the task outcome.
         try:

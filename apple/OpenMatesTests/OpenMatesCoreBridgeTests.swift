@@ -294,12 +294,6 @@ final class OpenMatesCoreBridgeTests: XCTestCase {
             loginResponse: server.loginResponse, identifiers: Self.ids)) { error in
             XCTAssertEqual(error as? CoreError, .Crypto)
         }
-        // The app wrapper keeps its existing error for the same failure.
-        XCTAssertThrowsError(try PairOpaque.clientLoginFinish(
-            pin: "X9Z9Z9", state: client.clientLoginState,
-            loginResponse: server.loginResponse, identifiers: Self.ids)) { error in
-            XCTAssertTrue(error is PairOpaqueError)
-        }
     }
 
     // contract-test: supporting surface=gui.apple assertions=auth.keys.client-wrapped

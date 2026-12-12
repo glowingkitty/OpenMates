@@ -311,8 +311,10 @@ Use only OpenMates CLI commands for runtime state changes:
 Also read the JSON dry-run. Require `coreSetupGate.required == true`,
 `coreSetupGate.setupService == "cms-setup"`,
 `coreSetupGate.failurePolicy == "keep-email-consumers-stopped"`, and
-`coreSetupGate.stopServices` containing `api`, `task-worker`, and
-`task-scheduler`. Missing capability is a pre-update blocker: upgrade the CLI
+`coreSetupGate.stopServices` containing `api`, the active email consumer, and
+`task-scheduler`. The email consumer is `background-worker` for grouped
+deployments, `lite-background-worker` in Lite, or `task-worker` in the
+legacy layout. Missing capability is a pre-update blocker: upgrade the CLI
 and repeat the dry-run, without mutating containers through the older updater.
 
 Review the dry-run for:

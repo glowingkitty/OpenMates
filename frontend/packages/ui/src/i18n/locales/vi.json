@@ -6357,6 +6357,9 @@
     "code_snippet": {
       "text": "Đoạn mã"
     },
+    "open_in_project": {
+      "text": "Mở trong dự án"
+    },
     "code_line_singular": {
       "text": "dòng"
     },
@@ -8279,6 +8282,15 @@
           "border_added": {
             "text": "Đã thêm viền {mm} mm để may đính"
           },
+          "applique_added": {
+            "text": "Thêu đắp vải: một đường may cố định, dừng máy, rồi viền satin {mm} mm. Bên trong đường viền không thêu gì"
+          },
+          "applique_trim": {
+            "text": "Khi máy dừng, tháo khung, cắt vải cách ngoài đường may cố định tối đa {mm} mm rồi lắp khung lại"
+          },
+          "applique_prepare": {
+            "text": "Trước khi thêu, trải phẳng vải phủ toàn bộ đường viền trên lớp stabilizer và cố định bằng băng dính hoặc keo xịt tạm thời"
+          },
           "sized_to_hoop": {
             "text": "Đã chỉnh kích thước vừa kín khung thêu"
           },
@@ -8312,6 +8324,17 @@
           "unsolved_more_than_12_colours": {
             "text": "Vẫn còn hơn 12 màu chỉ; kết quả có thể không thêu gọn ở đó"
           }
+        },
+        "stage": {
+          "tack_down": {
+            "text": "Đường may cố định"
+          },
+          "satin_edge": {
+            "text": "Viền satin"
+          }
+        },
+        "apply_request_applique": {
+          "text": "Giữ dạng thêu đắp vải với viền satin {width} mm."
         }
       }
     },
@@ -12386,14 +12409,6 @@
               "text": "Together AI lưu trữ các mô hình bên thứ ba như Kimi K2.6 trên một điểm cuối tương thích với OpenAI. Chỉ được sử dụng khi bạn chọn một mô hình do Together lưu trữ. Together nhận tin nhắn trò chuyện của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách."
             }
           },
-          "groq": {
-            "heading": {
-              "text": "Groq (Hoa Kỳ, làm sạch nội dung)"
-            },
-            "description": {
-              "text": "Groq được sử dụng ở phía máy chủ để làm sạch nội dung bên ngoài (kết quả tìm kiếm và các trang web được thu thập) trước khi đưa vào phản hồi của AI. Groq thấy nội dung bên ngoài mà chúng tôi đã lấy thay mặt bạn, chứ không phải tin nhắn trò chuyện của bạn, và không bao giờ biết người dùng nào đã yêu cầu từng phần nội dung đó."
-            }
-          },
           "alibaba": {
             "heading": {
               "text": "Alibaba Cloud (mô hình Qwen)"
@@ -12471,7 +12486,7 @@
               "text": "ElevenLabs (sound effects and text-to-speech)"
             },
             "description": {
-              "text": "ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation settings only when you invoke those skills. audio.speak text is checked by the Groq safeguard first; rejected requests are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription, not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs may retain API request data under its own policies."
+              "text": "ElevenLabs powers audio.generate sound effects and audio.speak text-to-speech. ElevenLabs receives your sound-effect prompts or requested speech text, chosen OpenMates voice preset, accent, style, speed, output format, duration, and generation settings only when you invoke those skills. audio.speak text is checked by a Jev safety decision first; rejected requests are not sent to ElevenLabs and are not charged generation credits. During voice calls, ElevenLabs v4 Turbo also receives speakable assistant reply text and curated voice settings to generate speech. Microphone audio goes to Mistral for transcription, not ElevenLabs. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. ElevenLabs may retain API request data under its own policies."
             }
           }
         },
@@ -12853,12 +12868,6 @@
         }
       },
       "groq": {
-        "heading": {
-          "text": "3.12 Groq (Xử lý Dữ liệu Bên ngoài)"
-        },
-        "description": {
-          "text": "Chúng tôi sử dụng Groq (công ty Hoa Kỳ) để xử lý yêu cầu LLM khi bạn sử dụng các tính năng truy xuất dữ liệu bên ngoài, chẳng hạn như kết quả tìm kiếm từ Brave hoặc nội dung trang web từ ExampleReader. Groq thấy và xử lý nội dung thực tế của kết quả tìm kiếm và các trang web đã thu thập để làm sạch chúng trước khi đưa chúng vào phản hồi trò chuyện của bạn. Tất cả dữ liệu được chia sẻ mà không có định danh người dùng - Groq không biết người dùng cụ thể nào đã yêu cầu xử lý từng phần nội dung. Việc chia sẻ dữ liệu này chỉ xảy ra khi bạn sử dụng các tính năng truy xuất dữ liệu bên ngoài và nội dung đó cần được xử lý."
-        },
         "privacy_policy_link": {
           "text": "Chính sách Bảo mật của Groq"
         }
@@ -14478,7 +14487,17 @@
     }
   },
   "projects": {},
-  "recommendations": {},
+  "recommendations": {
+    "review_focus": {
+      "text": "Xem lại chế độ tập trung"
+    },
+    "save_focus": {
+      "text": "Lưu chế độ tập trung"
+    },
+    "save_focus_update": {
+      "text": "Cập nhật chế độ tập trung"
+    }
+  },
   "reminder": {
     "panel": {
       "title": {
@@ -18338,6 +18357,9 @@
     "developers_devices_access_type_sdk": {
       "text": "SDK"
     },
+    "developers_devices_access_type_selfhost": {
+      "text": "Máy chủ tự lưu trữ"
+    },
     "developers_devices_access_type_pip": {
       "text": "Gói pip"
     },
@@ -21201,7 +21223,7 @@
       "text": "Dùng thử miễn phí"
     },
     "version_title": {
-      "text": "v0.35"
+      "text": "v0.36"
     },
     "domain_not_allowed": {
       "text": "Tên miền e-mail không được phép."

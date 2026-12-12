@@ -42,17 +42,74 @@ for complex work and Sonnet for simple work. At 30% or less, new chats default t
 `gpt-6.2-sol`. Security and encryption stay on Claude above 10% remaining. A model
 the owner names always wins.
 
-Below 10% remaining, active Claude work writes its handover on the Task at the
+The reserve shrinks as the weekly reset nears (owner, 2026-12-06), for Claude and
+Codex alike, because unused usage is lost at the reset (`claude_weekly_model.reserve_left`):
+10% is kept for essential work until 3 days before the reset, 3% within the last
+3 days, and nothing in the last 24 hours. Within 3 days of a reset, a new chat without
+a named model goes to the engine whose usable leftover (above its current reserve)
+expires first (`expiring_engine`), even below the 30% switch; security and encryption
+work still stays on Claude, and Codex is chosen only while it can run a turn.
+
+OpenMates pauses at 25% or less weekly Claude usage left (owner, 2026-12-06 18:07;
+other projects come first; `scripts/openmates_pause.py`).
+The usage guard tells each active OpenMates chat (Claude and Codex) once per weekly
+window to finish its current step, write a handover into its Task, park and send no
+further turns. Until the weekly reset no OpenMates chat is woken (waiters, held
+prompts, WIP safety, recovery watchdog, resumes), new OpenMates starts queue, and the
+owner's connector messages to OpenMates chats queue and are delivered after the
+reset. A start or message with `[override usage: reason]` goes through and exempts
+that chat; a `STOP` message always goes through; the live voice call is exempt.
+Other projects keep running down to the owner's hard stop. host_status and
+chats_status show the rule's state ("OpenMates paused: Claude usage <=25% ...").
+
+Below the reserve, active Claude work writes its handover on the Task at the
 next turn boundary. The lifecycle suppresses Claude wake-ups and sends stopped
 work with a saved handover to a fresh Codex chat. It keeps the workspace and Task
 and archives the source chat. A stopped chat without a saved handover waits.
 The live voice call is exempt. The host can designate one already-running job
 to finish in the current weekly window. That designation expires at reset.
 
-Codex work waits when Codex is unavailable. When a rate-limit window reaches
-zero, the dispatcher sends a single short capacity notice and resumes queue
-draining after capacity returns. The usage guard stores its reading in
-`~/.cache/openmates/usage-guard/weekly-model.json`.
+At 1% weekly Codex usage remaining, the host gives running Codex chats across
+projects a same-worktree handover instruction. Codex finishes the current small
+step, publishes verified work through the normal workflow, and preserves the
+rest in a local checkpoint or the existing task branch. The handover command
+records the worktree note and queues the successor. The lifecycle retires the
+source; the usage guard waits for its process to exit before opening the
+successor in the original terminal session and worktree. OpenMates session and
+Task ownership follow the successor when present. Queue records are under
+`~/.cache/openmates/usage-guard/codex-handovers/`; the guard logs the transfer
+and sends one Discord notice per launch.
+
+Claude can take over with more than 5% remaining. The takeover may proceed
+during the normal wind-down above that boundary. At or below 5% the Claude
+reserve is for voice calls. A queued takeover is retried against fresh usage
+readings and can run on Codex if its weekly window resets first and it has
+usable capacity. An authenticated usage override exempts the source from
+automatic handover; a lower Claude floor alone does not grant access to the
+voice reserve.
+
+Claude usage comes from the account endpoint, with a Claude Code statusline reading
+up to five minutes old available during endpoint errors. Codex usage comes from
+the local app server's account API and is shared for up to four minutes. A
+would-be usage refusal refreshes the provider immediately. The connector shows
+the age of each reading in `host_status`. Held starts and Codex chats waiting on
+a usage reset retry when current capacity returns.
+
+Marco can add `[override usage: reason]` to `start_chat` or `send_message` via the
+authenticated connector. The broker audits the reason, and
+`owner-overrides/audit.jsonl` in the usage-guard folder records who, when, which
+chat and why. The marker is stripped before the chat reads the text. The override
+preserves the chosen engine and lifts both the reserve and the default 5% hard
+stop for Claude and Codex (starts, messages, reopens and queued entries), and
+that chat stays exempt. Marco can still set a hard stop for the chat
+with `[usage floor: N%]`. The usage guard tells affected chats to stop safely
+when they reach that floor.
+
+Old chats are never woken on their own (owner, 2026-12-06, `scripts/chat_wake_policy.py`):
+when a chat's wait ended more than 12 hours ago, or its Task is done, cancelled or taken
+over by another chat, neither the waiter delivery nor the recovery watchdog types into
+or reopens it. The chat is listed instead (stalled list, watchdog daily list) for Marco
+or the orchestrator to decide: resume, hand over or archive.
 
 Codex chats (`scripts/codex_chats.py`): `gpt-6.2-sol` by default, `gpt-6.2-astra` only
 when named, effort fixed at `medium`, opened as a tab of the `claude` zellij session with
@@ -87,6 +144,28 @@ the Codex composer turns into an image attachment. App-server clients can submit
 `image` or `localImage` items in a turn. The Codex transcript mirror exposes
 embedded image blocks to the connector's existing attachment viewer. When a
 client can only send a path, Codex can open the original with its image viewer.
+
+### Discord push eligibility
+
+The shared sender checks eligibility before posting and again before retrying a
+queued push. A completion push (✅) requires the full result to be live and
+verified, with no open work or waits. The sender checks registered waiters,
+active CI, background commands and results, and available workspace state.
+OpenMates also checks that the linked Tasks are Done. A checkout configured
+for Git-based completion instead verifies that the chat's supplied
+`--merged-revision` is on the configured remote-tracking branch. The chat supplies a private
+verification note and attaches required visual evidence. If a browser check is
+still running, the helper returns an error to the chat and sends nothing.
+
+A needs-input push (❓) requires one question and a recommendation when only
+Marco can unblock the chat. A question covered by an existing owner decision
+is refused. A parked push (⏸️) requires a registered wait or blocked Task and
+an explicit reason the pause deserves Marco's attention. A paused chat keeps
+its work and can resume. For example, a release waiting for tomorrow's usage
+reset can send ⏸️ if Marco is expecting it today.
+
+Progress and milestones belong in the Task or chat. The push contains only
+the short title, plain-language text and relevant private proof.
 
 The Claude app's Remote Control sessions belong to Claude Code. Forward images
 from that app to a Codex chat through the connector. Native Codex app access uses

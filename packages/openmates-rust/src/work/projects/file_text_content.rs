@@ -210,7 +210,7 @@ fn js_trim(text: &str) -> &str {
 
 /// Cells of one table line between its optional outer pipes (web
 /// `parseTableRow` width and `setMarkdownTableCell` inner split).
-fn table_line_cells(line: &str) -> Vec<String> {
+pub(super) fn table_line_cells(line: &str) -> Vec<String> {
     let trimmed = js_trim(line);
     let has_lead = trimmed.starts_with('|');
     let has_trail = trimmed.ends_with('|') && trimmed.len() > 1;

@@ -58,6 +58,7 @@ from backend.core.api.app.routes import client_logs_ephemeral  # noqa: E402 # Im
 from backend.core.api.app.routes import e2e_api  # noqa: E402 # Import E2E test client log forwarding router (scoped HMAC auth)
 from backend.core.api.app.routes import apps_api  # noqa: E402 # Import apps API router for external API access
 from backend.core.api.app.routes import openai_compat  # noqa: E402 # Canonical OpenAI-compatible API routes
+from backend.core.api.app.routes import inference_api  # noqa: E402 # Self-host cloud-key inference + key status
 from backend.core.api.app.routes import code_execution  # noqa: E402 # Import Code Run web-app execution router
 from backend.core.api.app.routes import audio_realtime  # noqa: E402 # Authenticated realtime audio transcription proxy
 from backend.core.api.app.routes import e2b_upload_consent as e2b_upload_consent_routes  # noqa: E402 # First-party E2B upload consent settings
@@ -85,6 +86,7 @@ from backend.core.api.app.routes import analytics_beacon  # noqa: E402 # Import 
 from backend.core.api.app.routes import status_routes  # noqa: E402 # Import status page API v3 (grouped health + tests)
 from backend.core.api.app.routes import docs_routes  # noqa: E402 # Import docs API (public, serves doc tree + markdown for CLI)
 from backend.core.api.app.routes import debug_sync  # noqa: E402 # Import debug sync status router (JWT-authed, non-admin, for window.debug integration)
+from backend.core.api.app.routes import turn_timeline_api  # noqa: E402 # Turn latency timeline (session auth, development runtimes only)
 from backend.core.api.app.routes import sync_api  # noqa: E402 # Native/desktop optional offline sync endpoints
 from backend.core.api.app.routes import token_broker  # noqa: E402 # Active-turn connected-account token broker
 from backend.core.api.app.routes import connected_accounts  # noqa: E402 # Encrypted connected-account storage APIs
@@ -678,41 +680,6 @@ async def lifespan(app: FastAPI):
             else:
                 logger.warning("Failed to load mates directory during startup. Will fallback to disk loading on first request.")
             
-            # Load content sanitization model from AI app.yml and cache it
-            logger.info("Loading content sanitization model from AI app.yml...")
-            try:
-                from backend.apps.ai.processing.content_sanitization import _load_content_sanitization_model
-                content_sanitization_model = _load_content_sanitization_model()
-                if content_sanitization_model:
-                    try:
-                        await app.state.cache_service.set_content_sanitization_model(content_sanitization_model)
-                        logger.info(f"Successfully preloaded and cached content_sanitization_model: {content_sanitization_model}")
-                    except Exception as e_model:
-                        logger.error(f"Failed to cache content_sanitization_model during startup: {e_model}", exc_info=True)
-                        # Don't fail startup - will fallback to disk loading on first request
-                else:
-                    logger.warning("Failed to load content_sanitization_model from AI app.yml during startup. Will fallback to disk loading on first request.")
-            except Exception as e_model_load:
-                logger.error(f"Error loading content_sanitization_model during startup: {e_model_load}", exc_info=True)
-                # Don't fail startup - will fallback to disk loading on first request
-            
-            # Load prompt injection detection config from YAML and cache it
-            logger.info("Loading prompt_injection_detection.yml from disk...")
-            try:
-                from backend.apps.ai.processing.content_sanitization import _load_prompt_injection_detection_config
-                prompt_injection_config = _load_prompt_injection_detection_config()
-                if prompt_injection_config:
-                    try:
-                        await app.state.cache_service.set_prompt_injection_detection_config(prompt_injection_config)
-                        logger.info("Successfully preloaded and cached prompt_injection_detection_config.")
-                    except Exception as e_config:
-                        logger.error(f"Failed to cache prompt_injection_detection_config during startup: {e_config}", exc_info=True)
-                        # Don't fail startup - will fallback to disk loading on first request
-                else:
-                    logger.warning("Failed to load prompt_injection_detection.yml during startup. Will fallback to disk loading on first request.")
-            except Exception as e_config_load:
-                logger.error(f"Error loading prompt_injection_detection_config during startup: {e_config_load}", exc_info=True)
-                # Don't fail startup - will fallback to disk loading on first request
         except Exception as e_preload:
             logger.error(f"Error during AI configuration preloading: {e_preload}", exc_info=True)
             # Don't fail startup - will fallback to disk loading on first request
@@ -1039,9 +1006,22 @@ async def lifespan(app: FastAPI):
     recovery_cutover_task = asyncio.create_task(run_auto_cutover(
         app.state.cache_service, app.state.directus_service, websockets.manager,
     ))
+    # Development only: name code that holds the single event loop.
+    from backend.core.api.app.utils.event_loop_watchdog import start_dev_event_loop_watchdog
+    loop_watchdog = start_dev_event_loop_watchdog()
+    # Tokenizer tables load (and on first use download) synchronously; load them
+    # in a thread now instead of on the loop during the first budgeted request.
+    from backend.shared.providers.typesafe.budget import warm_encodings
+    tokenizer_warmup = asyncio.create_task(asyncio.to_thread(warm_encodings))
+    tokenizer_warmup.add_done_callback(
+        lambda done: done.cancelled() or done.exception() is None
+        or logger.warning("Tokenizer warmup failed: %s", done.exception())
+    )
     try:
         yield  # This is where FastAPI serves requests
     finally:
+        if loop_watchdog is not None:
+            await loop_watchdog.stop()
         for startup_task in (compatibility_task, recovery_cutover_task):
             startup_task.cancel()
             try:
@@ -1485,6 +1465,7 @@ def create_app() -> FastAPI:
     app.include_router(account_imports.router, include_in_schema=True)  # Account Import V1 - encrypted client persistence after transient scan
     app.include_router(sdk.router, include_in_schema=True)  # SDK bootstrap endpoints - API-key authenticated
     app.include_router(apps_api.router, include_in_schema=True)  # Apps API router - uses API key authentication for external API access
+    app.include_router(inference_api.router, include_in_schema=True)  # Developer API-key inference + key status
     app.include_router(openai_compat.router, include_in_schema=True)  # OpenAI-compatible models/chat routes for external SDKs
     app.include_router(tasks_api.router, include_in_schema=True)  # Tasks API router - uses API key authentication for polling long-running tasks
     app.include_router(embeds_api.router, include_in_schema=True)  # Embeds API router - uses API key authentication for downloading embed files (images, etc.)
@@ -1505,6 +1486,7 @@ def create_app() -> FastAPI:
     app.include_router(daily_inspirations_api.router, include_in_schema=False)  # User daily inspirations persistence - save/load/mark-opened for authenticated users
     app.include_router(analytics_beacon.router, include_in_schema=False)  # Analytics beacon - privacy-preserving first-party aggregate analytics (no PII)
     app.include_router(debug_sync.router, include_in_schema=False)  # Debug sync status - JWT auth, no admin required, window.debug integration
+    app.include_router(turn_timeline_api.router, include_in_schema=False)  # Turn latency timeline - own turns only, 404 outside development
     app.include_router(sync_api.router, include_in_schema=False)  # Native/desktop optional offline prefetch - JWT auth, encrypted payloads only
     app.include_router(learning_mode.router, include_in_schema=False)  # Account-wide Learning Mode policy - web/CLI/Apple authenticated only
     from backend.core.api.app.routes import web_browse

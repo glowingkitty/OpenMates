@@ -805,42 +805,6 @@ struct WatchMessageWindowEnvelope: Decodable {
     }
 }
 
-/// Captured by the originating MainActor service/runtime before the API actor
-/// hop. Rotation cannot replace this account's pair deadline or lifecycle scope.
-struct WatchChatRequestContext: Sendable {
-    let accountID: String?
-    let profile: ServerProfile
-    let accountGeneration: UInt64
-    private let pairDeadline: Int?
-    private let deadline: @MainActor @Sendable (String) -> Int?
-    private let now: @MainActor @Sendable () -> Int
-    private let validate: @MainActor @Sendable () throws -> Void
-
-    @MainActor init(accountID: String?, profile: ServerProfile, accountGeneration: UInt64,
-        deadline: @escaping @MainActor @Sendable (String) -> Int? = { PairSessionDeadlineStore.deadline(userID: $0) },
-        now: @escaping @MainActor @Sendable () -> Int = { Int(Date().timeIntervalSince1970) },
-        validate: @escaping @MainActor @Sendable () throws -> Void = {}) {
-        self.accountID = accountID
-        self.profile = profile
-        self.accountGeneration = accountGeneration
-        self.pairDeadline = accountID.flatMap { deadline($0) }
-        self.deadline = deadline
-        self.now = now
-        self.validate = validate
-    }
-
-    @MainActor func check() throws {
-        try Task.checkCancellation()
-        guard accountGeneration == WatchChatAccountLifecycle.generation,
-              profile == ServerProfile.current() else { throw CancellationError() }
-        if let accountID {
-            guard deadline(accountID) == pairDeadline,
-                  pairDeadline.map({ now() < $0 }) ?? true else { throw CancellationError() }
-        }
-        try validate()
-    }
-}
-
 @MainActor enum WatchSessionTransport {
     static func loadSession(api: APIClient = .shared, body: SessionRequest,
                             context: WatchChatRequestContext) async throws -> SessionResponse {
@@ -898,6 +862,7 @@ protocol WatchChatAPI: Sendable {
     func fetchMessageWindow(chatId: String, query: WatchMessageWindowQuery, context: WatchChatRequestContext) async throws -> WatchMessageWindow
     func fetchWrapperWindow(chatId: String, beforeID: String?, exactWrapperID: String?, context: WatchChatRequestContext) async throws -> WatchWrapperWindowPage
     func fetchMessagesVersion(chatId: String, context: WatchChatRequestContext) async throws -> Int?
+    func fetchDraft(chatId: String, context: WatchChatRequestContext) async throws -> WatchRemoteDraft?
     func uploadAudioRecording(data: Data, filename: String, chatId: String, context: WatchChatRequestContext) async throws -> WatchUploadedAudio
     func transcribeAudioRecording(_ upload: WatchUploadedAudio, chatId: String, context: WatchChatRequestContext) async throws -> WatchTranscriptionMetadata?
     func fetchAudioRecording(_ source: WatchAudioSource, context: WatchChatRequestContext) async throws -> Data
@@ -905,6 +870,8 @@ protocol WatchChatAPI: Sendable {
 }
 
 extension WatchChatAPI {
+    func fetchDraft(chatId: String, context: WatchChatRequestContext) async throws -> WatchRemoteDraft? { nil }
+
     func fetchPreviewThumbnail(_ url: URL, context: WatchChatRequestContext) async throws -> Data {
         try await WatchRetainedMedia.thumbnail(url, context: context)
     }
@@ -918,6 +885,13 @@ extension WatchChatAPI {
     func fetchMessageWindow(chatId: String, query: WatchMessageWindowQuery, context: WatchChatRequestContext) async throws -> WatchMessageWindow {
         throw WatchChatRuntimeError.historyUnavailable
     }
+}
+
+struct WatchRemoteDraft: Decodable, Sendable {
+    let chatId: String
+    let encryptedDraftMd: String
+    let encryptedDraftPreview: String?
+    let draftV: Int
 }
 
 @MainActor
@@ -1462,6 +1436,7 @@ final class WatchChatRuntime: ObservableObject {
     private var inFlightReceiptIDs: Set<String> = []
     private var receiptAttemptID = UUID()
     private var isSending = false
+    var sendPersonalHTTPS: (@MainActor (String, String, Bool, UInt64) async throws -> Bool)?
     private var refreshTask: Task<Void, Never>?
     private var recentOfflineTask: Task<Void, Never>?
     private var recentOfflineRunID: UUID?
@@ -2858,6 +2833,11 @@ final class WatchChatRuntime: ObservableObject {
         if awaitsFirstCanonicalTurn(chat) { return }
         if isOffline, offlinePageIndex != nil { return }
 
+        if accountID != nil, syncSocket?.isConnected != true {
+            await loadSelectedDraftOverHTTPS(chatID: chat.id, requestID: requestID)
+        }
+        guard !isStopped, generation == lifecycleGeneration, profile == ServerProfile.current(),
+              selectedChatId == chat.id, windowRequestID == requestID else { return }
         do {
             let window = try await fetchWithRetry {
                 try await api.fetchMessageWindow(chatId: chat.id, query: WatchMessageWindowQuery(), context: requestContext())
@@ -2892,6 +2872,25 @@ final class WatchChatRuntime: ObservableObject {
         }
         guard !isStopped, generation == lifecycleGeneration, profile == ServerProfile.current(), selectedChatId == chat.id, windowRequestID == requestID else { return }
         await requestSelectedEmbedPreviews()
+    }
+
+    private func loadSelectedDraftOverHTTPS(chatID: String, requestID: UUID) async {
+        let context = requestContext()
+        do {
+            guard let draft = try await api.fetchDraft(chatId: chatID, context: context),
+                  selectedChatId == chatID, windowRequestID == requestID else { return }
+            try context.check()
+            guard draft.chatId == chatID, draft.draftV > 0 else { throw WatchChatRuntimeError.historyUnavailable }
+            var payload: [String: Any] = [
+                "chat_id": chatID, "draft_v": draft.draftV, "encrypted_draft_md": draft.encryptedDraftMd,
+            ]
+            payload["encrypted_draft_preview"] = draft.encryptedDraftPreview
+            handleDraftSyncEvent(type: "chat_draft_updated", payload: payload)
+        } catch is CancellationError {
+            return
+        } catch {
+            NativeDiagnostics.failure("draft_fetch_failed", category: "watch_chat", level: .warning, error: error)
+        }
     }
 
     func loadOfflinePage(_ index: Int) async {
@@ -3515,6 +3514,20 @@ final class WatchChatRuntime: ObservableObject {
                 // never ordinary text inference. A different-chat call blocks.
                 guard callActions.projection.chatID == chat.id else { throw WatchComposerActionError.busy }
                 return await sendVoiceCallComposerDraft(content, chat: chat)
+            }
+            if let sendPersonalHTTPS, !hasSelectedRecordingDraft, pendingTextSends.isEmpty {
+                guard !isSending else { throw WatchChatRuntimeError.sendInProgress }
+                isSending = true
+                defer { isSending = false }
+                let revision = currentDraftRevision(for: chat.id)
+                let newChat = awaitsFirstCanonicalTurn(chat)
+                let sent = try await sendPersonalHTTPS(content, chat.id, newChat, revision)
+                guard !isStopped else { return false }
+                if newChat { await refresh() }
+                guard !isStopped else { return false }
+                if sent, currentDraftRevision(for: chat.id) == revision { await clearDraftAfterSending(chatId: chat.id) }
+                if selectedChatId == chat.id { await refreshSelectedChat() }
+                return sent
             }
             chat = try await prepareDraftChatForSending(chat)
             if let recording = recordingDrafts.first(where: { $0.chatID == chat.id }) {
@@ -4686,6 +4699,13 @@ extension APIClient: WatchChatAPI {
         return try decodeWatchResponse(WatchChatListEnvelope.self, data: data).chats.map(WatchRemoteChat.init(dto:))
     }
 
+    func fetchDraft(chatId: String, context: WatchChatRequestContext) async throws -> WatchRemoteDraft? {
+        struct DraftEnvelope: Decodable { let draft: WatchRemoteDraft? }
+        guard UUID(uuidString: chatId) != nil else { throw WatchChatRuntimeError.historyUnavailable }
+        let data = try await verifiedWatchData(.get, path: "/v1/drafts/\(chatId)", context: context)
+        return try decodeWatchResponse(DraftEnvelope.self, data: data).draft
+    }
+
     func fetchMessages(chatId: String, context: WatchChatRequestContext) async throws -> [WatchRemoteMessage] {
         let data = try await verifiedWatchData(.get, path: "/v1/chats/\(chatId)/messages", context: context)
         return try decodeWatchResponse([WatchChatMessageDTO].self, data: data).map(WatchRemoteMessage.init(dto:))
@@ -4809,9 +4829,12 @@ enum WatchSocketReadiness {
 @MainActor
 final class WatchRealtimeSyncSocket: WatchChatSyncSocket {
     private let canonicalStorageConfiguration: CanonicalEmbedStorageConfiguration
+    private let resolveSession: @MainActor (WatchSyncSession) async -> WatchSyncSession?
     private var canonicalStorageProfile: ServerProfile?
-    init(canonicalStorageConfiguration: CanonicalEmbedStorageConfiguration = .deployed) {
+    init(canonicalStorageConfiguration: CanonicalEmbedStorageConfiguration = .deployed,
+         resolveSession: @escaping @MainActor (WatchSyncSession) async -> WatchSyncSession? = { $0 }) {
         self.canonicalStorageConfiguration = canonicalStorageConfiguration
+        self.resolveSession = resolveSession
     }
     var canonicalEmbedReceiptPolicy: CanonicalEmbedReceiptPolicy {
         canonicalStorageConfiguration.receiptPolicy(for: canonicalStorageProfile ?? ServerProfile.current())
@@ -4867,11 +4890,9 @@ final class WatchRealtimeSyncSocket: WatchChatSyncSocket {
                     "refresh_cookie_present": hasRefreshCookie,
                 ]
             )
-            guard let url = canonicalStorageConfiguration.socketURL(profile: profile, sessionID: syncSession.sessionId, token: syncSession.token) else { return }
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 30
-            request.setValue(origin, forHTTPHeaderField: "Origin")
-            APIClient.nativeClientHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+            guard let request = await connectionRequest(profile: profile, proposed: syncSession, origin: origin),
+                  !Task.isCancelled, self.connectionGeneration == expectedGeneration,
+                  ServerProfile.current() == profile else { return }
             let task = self.session.webSocketTask(with: request)
             self.webSocketTask = task
             task.resume()
@@ -4902,6 +4923,12 @@ final class WatchRealtimeSyncSocket: WatchChatSyncSocket {
                 self.disconnect()
             }
         }
+    }
+
+    func connectionRequest(profile: ServerProfile, proposed: WatchSyncSession, origin: String) async -> URLRequest? {
+        guard let session = await resolveSession(proposed), session.sessionId == proposed.sessionId else { return nil }
+        return canonicalStorageConfiguration.socketRequest(profile: profile, sessionID: session.sessionId,
+            token: session.token, origin: origin, headers: APIClient.nativeClientHeaders)
     }
 
     private func waitForOpenSocket(_ task: URLSessionWebSocketTask) async -> Bool {

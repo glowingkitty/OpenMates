@@ -18,7 +18,7 @@ scope:
 assertions:
   - id: ai-decide.request.bounded
     type: validation
-    must: The skill accepts one bounded JSON-compatible state and one to sixteen named questions with bounded instructions and criteria. Noul questions return a yes probability, choice questions select among two to sixteen caller-defined options, and score questions evaluate an ordered rubric of two to ten levels. Invalid, oversized, unknown-field or unsupported requests are rejected before any provider work; model and provider selection remain server-controlled.
+    must: The skill accepts one bounded JSON-compatible state and one to sixteen named questions with bounded instructions and criteria. Noul questions return a yes probability, choice questions select among two to sixteen caller-defined options, and score questions evaluate an ordered rubric of two to ten levels. Invalid, oversized, unknown-field or unsupported requests are rejected before any provider work; model and provider selection remain server-controlled. The only exception is an API key whose device was approved as a self-hosted server, which may send its larger preprocessing batches under the hard caps of self-host-cloud-key.decisions.decide-endpoint.
     depends_on: [examples.decide_inputs]
   - id: ai-decide.answers.typed
     type: behavior

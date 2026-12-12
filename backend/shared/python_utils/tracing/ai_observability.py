@@ -13,6 +13,7 @@ import asyncio
 from contextlib import contextmanager
 from dataclasses import dataclass
 from time import monotonic, time_ns
+from collections.abc import Callable
 from typing import AsyncIterator, Iterator, TypeVar
 
 from opentelemetry import trace
@@ -100,6 +101,9 @@ class AICompletionTiming:
     first_token_ms: float | None = None
     final_marker_ms: float | None = None
     billing_failed: bool = False
+    # Runs once, synchronously, when the response is published (warm Project
+    # sessions use it to accept the next turn while the after-turn work runs).
+    on_final_marker: Callable[[], None] | None = None
 
     @classmethod
     def start(cls) -> "AICompletionTiming":
@@ -112,6 +116,8 @@ class AICompletionTiming:
     def mark_final_marker(self) -> None:
         if self.final_marker_ms is None:
             self.final_marker_ms = (monotonic() - self.started_at) * 1000
+            if self.on_final_marker is not None:
+                self.on_final_marker()
 
     def worker_tail_ms(self) -> float | None:
         if self.final_marker_ms is None:

@@ -21,7 +21,7 @@ ACTIVE = {
         "claude-sonnet-5", "claude-sonnet-4-6",
     },
     "mistral": {"mistral-large-4", "mistral-small-latest"},
-    "zai": {"zai-glm-5.3"},
+    "zai": {"zai-glm-5.3", "zai-glm-5.3-hetzner", "zai-glm-5.3-flash-hetzner"},
 }
 SUPPLIER_COST_KEYS = {
     "input": "input_per_million_token",

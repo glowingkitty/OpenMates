@@ -42,7 +42,8 @@ def test_remote_search_persists_locations_without_any_file_content_or_key():
                                          "metadata": {"content": "DO_NOT_COPY_NESTED_CONTENT"}}]}],
     )
     assert preview["results"] == [{"project_id": "project", "project_name": "OpenMates",
-                                   "source_id": "remote-source", "path": "README.md", "line": 2}]
+                                   "source_id": "remote-source", "path": "README.md", "line": 2,
+                                   "scope": "README.md", "match_count": 1}]
     assert "DO_NOT_COPY" not in json.dumps(preview)
     assert preview["query"] == "README"
     assert preview["search_target"] == "files"
@@ -61,6 +62,7 @@ def test_content_search_uses_same_reference_embed_without_snippet() -> None:
     assert preview["results"] == [{
         "project_id": "project", "project_name": "OpenMates",
         "source_id": "remote-source", "path": "docs/README.md", "line": 5,
+        "scope": "README.md", "match_count": 1,
     }]
     assert "PRIVATE_MATCH" not in json.dumps(preview)
 
@@ -78,11 +80,45 @@ def test_combined_search_keeps_only_valid_revision_and_location():
     )
     assert preview["results"] == [
         {"project_id": "project", "project_name": "OpenMates", "source_id": "remote-source",
-         "path": "README.md", "expected_base": fingerprint},
+         "path": "README.md", "expected_base": fingerprint, "scope": "README.md", "match_count": 2},
         {"project_id": "project", "project_name": "OpenMates", "source_id": "remote-source",
          "path": "other.md"},
     ]
     assert "PRIVATE_" not in json.dumps(preview)
+
+
+# contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
+def test_document_search_preserves_distinct_locations_and_discards_private_metadata():
+    preview = build_project_file_reference_preview(
+        context=context("project_search_text"), result_status="completed",
+        completed_results=[{"status": "completed", "matches": [
+            {"embed_id": "doc", "path": "report.html", "location": {"kind": "paragraph", "number": 2, "text": "PRIVATE"}},
+            {"embed_id": "doc", "path": "report.html", "location": {"kind": "paragraph", "number": 5}},
+            {"embed_id": "sheet", "path": "report.md", "location": {"kind": "cell", "row": 1, "column": 2}},
+            {"embed_id": "pdf", "path": "report.pdf", "location": {"kind": "page", "number": False}},
+        ]}],
+    )
+    assert [row.get("location") for row in preview["results"]] == [
+        {"kind": "paragraph", "number": 2},
+        {"kind": "paragraph", "number": 5},
+        {"kind": "cell", "row": 1, "column": 2},
+        None,
+    ]
+    assert "PRIVATE" not in json.dumps(preview)
+
+
+# contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
+def test_truncated_search_counts_omitted_hits_as_a_lower_bound():
+    preview = build_project_file_reference_preview(
+        context={**context(), "tool_arguments": {"query": "budget", "path": "reports"}},
+        result_status="completed",
+        completed_results=[{"status": "completed", "source_id": "remote-source", "omitted": 4,
+                            "truncated": True, "matches": [{"path": "reports/budget.md", "line": 2}]}],
+    )
+    assert preview is not None
+    assert preview["results"][0]["scope"] == "reports"
+    assert preview["results"][0]["match_count"] == 5
+    assert preview["results"][0]["match_count_lower_bound"] is True
 
 
 # contract-test: supporting surface=gui.web assertions=projects.files.no-server-decryption-authority,projects.files.search-scoped
@@ -184,6 +220,22 @@ def test_incomplete_or_rejected_file_result_has_no_durable_reference(status):
         context=context(), result_status=status,
         completed_results=[{"status": status, "source_id": "remote", "matches": [{"path": "README.md"}]}],
     ) is None
+
+
+# contract-test: supporting surface=gui.web assertions=projects.files.search-result-lifecycle
+def test_empty_search_and_offline_read_keep_only_query_scope_and_recovery_action():
+    empty = build_project_file_reference_preview(
+        context=context(), result_status="completed",
+        completed_results=[{"status": "completed", "matches": []}],
+    )
+    assert empty["operation_outcome"] == "no_matches"
+    assert empty["results"] == [] and empty["query"] == "README" and empty["scope"] == "README.md"
+    failed = build_project_file_reference_preview(
+        context=context("project_read_text"), result_status="failed",
+        completed_results=[{"status": "failed", "code": "source_offline", "reason": "PRIVATE", "path": "/private"}],
+    )
+    assert failed["operation_outcome"] == "reconnect" and failed["results"] == []
+    assert failed["query"] == "README.md" and "PRIVATE" not in json.dumps(failed)
 
 
 # contract-test: supporting surface=gui.web assertions=projects.files.search-scoped

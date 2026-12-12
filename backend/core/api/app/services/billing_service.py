@@ -21,7 +21,7 @@ from backend.core.api.app.services.sub_chat_orchestration_service import (
 from backend.core.api.app.services.billing_settlement_service import BillingSettlementLock
 from backend.core.api.app.services.llm_usage_receipt import settle_public_llm_usage_receipt
 from backend.core.api.app.services.team_billing_service import frozen_summary_billing_intent
-from backend.core.api.app.routes.websockets import manager as websocket_manager
+from backend.core.api.app.routes.connection_manager import manager as websocket_manager
 from backend.shared.python_utils.e2e_user_detection import is_non_production_e2e_user_profile
 
 logger = logging.getLogger(__name__)

@@ -34,3 +34,19 @@ account_chat_keys:
     version:
       type: integer
       required: true
+    pq_key_id:
+      type: string
+      length: 64
+      note: "Post-quantum identity v2: lowercase SHA256 of the decoded 1216-byte X-Wing public key. Set once."
+    pq_public_key:
+      type: text
+      note: "Canonical unpadded base64url of the 1216-byte X-Wing (draft-11) public key."
+    pq_encrypted_seed:
+      type: text
+      note: "Opaque X-Wing seed wrapped under the account master key. Never decrypted server-side."
+    pq_algorithm:
+      type: string
+      note: "xwing-d11"
+    legacy_reader_seen_at:
+      type: integer
+      note: "Unix time a first-party session WITHOUT capability pq-envelopes-v2 was last seen (written at most hourly). Active for 30 days."

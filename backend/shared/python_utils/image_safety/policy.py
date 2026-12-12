@@ -3,7 +3,7 @@
 # Loads the image safety policy (docs/architecture/image-safety-policy.md)
 # at process start and caches it in memory.
 #
-# The policy file is the single source of truth for the gpt-oss-safeguard-20b
+# The policy file is the single source of truth for the typed decision model
 # reasoner — any change to the policy goes through PR review. The content is
 # embedded verbatim into the reasoner prompt at runtime.
 #

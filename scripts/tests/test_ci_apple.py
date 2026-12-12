@@ -2,6 +2,7 @@
 """Target admission and command shape for the Apple CI lanes (scripts/ci_apple.py)."""
 
 from pathlib import Path
+import plistlib
 
 import pytest
 
@@ -30,6 +31,29 @@ def test_apple_unit_never_admits_ui_test_selectors():
         ci_apple.validate_specs("apple-unit", ["OpenMatesUITests/A"])
 
 
+def test_ipad_typed_send_selector_uses_ipad_for_build_and_test():
+    specs = [ci_apple.IPAD_TYPED_SEND_SPEC]
+    plan = ci_apple.xcode_plan("apple-ui", Path("/out"), specs)
+    build = next(command for label, command, _, _ in plan if label == ci_apple.BUILD_STEP)
+    test = plan[-1][1]
+    for command in (build, test):
+        assert command[command.index("-destination") + 1] == f"platform=iOS Simulator,name={ci_apple.IPAD_SIMULATOR}"
+    assert test[test.index("-only-testing") + 1] == ci_apple.IPAD_TYPED_SEND_SPEC
+    with pytest.raises(ValueError, match="require their own simulator lane"):
+        ci_apple.validate_specs("apple-ui", [*specs, "OpenMatesUITests/A"])
+
+
+def test_web_card_parity_runs_on_ipad_in_its_own_lane():
+    specs = ["OpenMatesUITests/WebCardRendererParityUITests"]
+    test = ci_apple.xcode_plan("apple-ui", Path("/out"), specs)[-1][1]
+    assert test[test.index("-destination") + 1] == f"platform=iOS Simulator,name={ci_apple.IPAD_SIMULATOR}"
+    assert ci_apple.validate_specs("apple-ui", [specs[0] + "/testTapOnWebFolderCardOpensFile"])
+    with pytest.raises(ValueError, match="require their own simulator lane"):
+        ci_apple.validate_specs("apple-ui", [*specs, "OpenMatesUITests/A"])
+    iphone = ci_apple.xcode_plan("apple-ui", Path("/out"), ["OpenMatesUITests/A"])[-1][1]
+    assert iphone[iphone.index("-destination") + 1] == f"platform=iOS Simulator,name={ci_apple.SIMULATOR}"
+
+
 def test_apple_ui_plan_runs_exactly_the_selected_tests_serially():
     specs = ["OpenMatesUITests/A", "OpenMatesUITests/B/testC"]
     plan = ci_apple.xcode_plan("apple-ui", Path("/out"), specs)
@@ -42,6 +66,26 @@ def test_apple_ui_plan_runs_exactly_the_selected_tests_serially():
     build = next(step[1] for step in plan if step[0] == ci_apple.BUILD_STEP)
     assert "OPENMATES_CORE_TEST_SUPPORT=YES" in build
     assert "OTHER_SWIFT_FLAGS=$(inherited) -DOPENMATES_CORE_TEST_SUPPORT" in build
+
+
+def test_keychain_cases_share_signed_simulator_products_only_with_each_other():
+    guest = [ci_apple.LIVE_GUEST_SEND_SPEC]
+    voice = [ci_apple.LIVE_DEV_VOICE_SPEC]
+    keychain = [f"{ci_apple.KEYCHAIN_SHARING_SPEC}/testSyntheticItemIsReadableThroughExplicitSharedGroupAndHelper"]
+    for mode, specs in (
+        ("apple-ui", guest), ("apple-ui", voice), ("apple-unit", keychain),
+        ("apple-unit", ["all"]), ("apple-unit", [ci_apple.UNIT_TARGET]),
+        ("apple-ui", ["OpenMatesUITests", ci_apple.UNIT_TARGET]),
+    ):
+        plan = ci_apple.xcode_plan(mode, Path("/out"), specs)
+        build = next(cmd for name, cmd, _, _ in plan if name == ci_apple.BUILD_STEP)
+        assert "CODE_SIGNING_ALLOWED=YES" in build
+        assert "CODE_SIGN_IDENTITY=-" in build
+    signed_build = ci_apple.build_identity("apple-ui", guest)
+    assert signed_build == ci_apple.build_identity("apple-unit", keychain)
+    assert signed_build == ci_apple.build_identity("apple-unit", [ci_apple.KEYCHAIN_SHARING_SPEC])
+    assert signed_build == ci_apple.build_identity("apple-unit", ["all"])
+    assert signed_build != ci_apple.build_identity("apple-ui", ["OpenMatesUITests/A"])
 
 
 def test_focused_ui_runs_keep_passing_recordings_before_the_tests():
@@ -157,8 +201,12 @@ def test_test_lanes_build_once_then_test_on_those_products(mode, specs):
     build_only = ci_apple.xcode_plan("apple-build", Path("/out"), ["all"])[-2]
     plan = [s for s in ci_apple.xcode_plan(mode, Path("/out"), specs) if s[0] != ci_apple.KEEP_RECORDINGS_STEP]
     build, test = plan[-2], plan[-1]
-    # The compile step is the build lane's, so every test job lists all Swift errors itself.
-    assert build[:2] == build_only[:2]
+    # Test lanes use the same compiler inputs, with signing when the tests need entitlements.
+    assert build[0] == build_only[0]
+    signing_prefixes = ("CODE_SIGNING_ALLOWED=", "CODE_SIGN_IDENTITY=")
+    assert [arg for arg in build[1] if not arg.startswith(signing_prefixes)] == [
+        arg for arg in build_only[1] if not arg.startswith(signing_prefixes)
+    ]
     assert test[1][:2] == ["xcodebuild", "test-without-building"]
     assert "-IDEBuildingContinueBuildingAfterErrors=YES" not in test[1]
     derived = build[1][build[1].index("-derivedDataPath") + 1]
@@ -264,6 +312,165 @@ def test_mac_startup_rejects_unencrypted_execution_and_mixed_platforms(monkeypat
             ci_apple.validate_specs("apple-ui", refused)
 
 
+def test_private_dev_voice_scrubs_test_account_before_running_the_build(monkeypatch, tmp_path):
+    observed = {}
+
+    def execute(_root, _out, _results, _mode, _specs, _plan, private, credentials):
+        assert private
+        assert all(key not in ci_apple.os.environ for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS))
+        assert all("platform=iOS Simulator,id=PHONE" in argv for _, argv, _, _ in _plan if argv[0] == "xcodebuild")
+        observed.update(credentials)
+        return False
+
+    monkeypatch.setenv("CI_APPLE_PRIVATE_DEV_VOICE", "1")
+    for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS):
+        monkeypatch.setenv(key, key)
+    devices = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [{"name": ci_apple.SIMULATOR, "udid": "OLDER-PHONE"}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-6": [{"name": ci_apple.SIMULATOR, "udid": "PHONE"}],
+    }}
+    monkeypatch.setattr(ci_apple.subprocess, "check_output", lambda *_, **__: ci_apple.json.dumps(devices))
+    monkeypatch.setattr(ci_apple, "execute", execute)
+    ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_VOICE_SPEC])
+    assert observed == {key: key for key in ci_apple.DEV_CREDENTIAL_KEYS}
+
+
+def test_private_voice_logs_go_only_into_encrypted_evidence(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    (tmp_path / "apple").mkdir()
+    credential_file = tmp_path / "apple/.openmates-live-test-account.env"
+    commands = []
+
+    def run(command, **_):
+        commands.append(command)
+        if command[0] == "xcodebuild":
+            assert credential_file.is_file()
+        else:
+            assert not credential_file.exists()
+        return ci_apple.subprocess.CompletedProcess(command, 0)
+
+    @contextmanager
+    def stream(command, *, stdout, **_):
+        assert not credential_file.exists()
+        commands.append(command)
+        stdout.write("native_call_notice_entered\n")
+        yield SimpleNamespace(poll=lambda: None, terminate=lambda: commands.append("terminate"),
+                              wait=lambda timeout: commands.append("wait"))
+
+    monkeypatch.setattr(ci_apple.subprocess, "run", run)
+    monkeypatch.setattr(ci_apple.subprocess, "Popen", stream)
+    monkeypatch.setattr(ci_apple, "collect_app_samples", lambda folder: folder.mkdir(exist_ok=True))
+    code = ci_apple.run_private_apple_test(
+        tmp_path, ["xcodebuild", "test-without-building", "-destination", "platform=iOS Simulator,id=PHONE"], tmp_path, {},
+        capture_voice_diagnostics=True,
+    )
+    assert code == 0
+    assert commands[0] == ["xcrun", "simctl", "bootstatus", "PHONE", "-b"]
+    assert commands[1][:-1] == [
+        "xcrun", "simctl", "spawn", "PHONE", "log", "stream", "--level", "info", "--predicate",
+    ]
+    assert "[voice_call]" in commands[1][-1]
+    assert commands[-2:] == ["terminate", "wait"]
+    assert (tmp_path / "private-samples/voice-call.log").read_text() == "native_call_notice_entered\n"
+
+
+@pytest.mark.parametrize("marks,expected", [
+    (["1275"], 1275), (["2000"], 2000), (["2001"], None), ([], None), (["871", "1210"], None),
+])
+def test_isolated_voice_requires_one_played_buffer_below_the_ceiling(tmp_path, marks, expected):
+    log = tmp_path / "voice-call.log"
+    log.write_text("".join(f"isolated_voice_first_non_silent_buffer_played_ms={mark}\n" for mark in marks))
+    if expected is None:
+        with pytest.raises(ValueError, match="within 2,000 ms"):
+            ci_apple.verify_isolated_voice_playback(log)
+    else:
+        assert ci_apple.verify_isolated_voice_playback(log) == expected
+
+
+def test_isolated_voice_uses_only_synthetic_credentials_before_the_build(monkeypatch, tmp_path):
+    specs = [ci_apple.ISOLATED_VOICE_SPEC]
+    with pytest.raises(ValueError, match="requires private evidence"):
+        ci_apple.run(tmp_path, [], "apple-ui", specs)
+    monkeypatch.setenv("CI_APPLE_PRIVATE_ISOLATED_VOICE", "1")
+    monkeypatch.setenv("CI_APPLE_BACKEND_DOMAIN", "api.dev.openmates.org")
+    with pytest.raises(ValueError, match="source-bound backend ticket"):
+        ci_apple.run(tmp_path, [], "apple-ui", specs)
+    monkeypatch.delenv("CI_APPLE_BACKEND_DOMAIN")
+    for key in ci_apple.DEV_CREDENTIAL_KEYS:
+        monkeypatch.setenv(key, key)
+    source = "e" * 40
+    host = "8000-sandboxtest.e2b.app"
+    monkeypatch.setenv("CI_APPLE_ISOLATED_SOURCE", source)
+    ticket_field = "OPENMATES_ISOLATED_VOICE_TICKET"
+    ticket = dict(source=source, host=host, selector=specs[0], expires_at=int(ci_apple.time.time()) + 600,
+                  email="ci-voice@example.com", password="test-pw", otp_key="otp-key",
+                  traffic_token="fixture")
+    monkeypatch.setenv(ticket_field, ci_apple.json.dumps({**ticket, "source": "f" * 40}))
+    with pytest.raises(ValueError, match="exact source and selector"):
+        ci_apple.run(tmp_path, [], "apple-ui", specs)
+    monkeypatch.setenv(ticket_field, ci_apple.json.dumps(ticket))
+    devices = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-6": [{"name": ci_apple.SIMULATOR, "udid": "PHONE"}],
+    }}
+    monkeypatch.setattr(ci_apple.subprocess, "check_output", lambda *_, **__: ci_apple.json.dumps(devices))
+    monkeypatch.setattr(ci_apple, "isolated_voice_pcm", lambda _: "cGNt")
+    calls = []
+
+    def execute(_root, _out, _results, _mode, _specs, plan, private, credentials):
+        assert private
+        assert all(key not in ci_apple.os.environ for key in (*ci_apple.DEV_CREDENTIAL_KEYS, ticket_field))
+        assert "CODE_SIGNING_ALLOWED=YES" in next(argv for _, argv, _, _ in plan if "build-for-testing" in argv)
+        assert credentials == {
+            **dict(zip(ci_apple.DEV_CREDENTIAL_KEYS, (ticket["email"], ticket["password"], ticket["otp_key"]))),
+            ci_apple.ISOLATED_VOICE_INGRESS_KEY: ticket["traffic_token"],
+            "OPENMATES_ISOLATED_VOICE_HOST": host,
+            "OPENMATES_TEST_VOICE_PCM": "cGNt",
+        }
+        calls.append(True)
+        return False
+
+    monkeypatch.setattr(ci_apple, "execute", execute)
+    ci_apple.run(tmp_path, [], "apple-ui", specs)
+    assert calls == [True]
+
+
+@pytest.mark.parametrize("changes", [
+    {"expires_at": 999}, {"expires_at": 9_000}, {"selector": "arbitrary-test"},
+    {"host": "api.dev.openmates.org"}, {"host": "8000-sandboxtest.e2b.app.example.com"},
+    {"email": "someone@example.com"}, {"password": None},
+])
+def test_isolated_voice_rejects_tickets_outside_the_run_scope(changes):
+    source = "e" * 40
+    valid_ticket = dict(
+        source=source, host="8000-sandboxtest.e2b.app", selector=ci_apple.ISOLATED_VOICE_SPEC,
+        expires_at=1_900, email="ci-voice@example.com", password="test-pw",
+        otp_key="otp-key", traffic_token="fixture",
+    )
+    with pytest.raises(ValueError, match="exact source and selector"):
+        ci_apple.parse_isolated_voice_ticket(
+            ci_apple.json.dumps({**valid_ticket, **changes}), now=1_000, source=source,
+        )
+
+
+def test_paired_watch_rejects_public_execution_and_uses_only_the_reserved_test_credentials(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match="requires private paired"):
+        ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_WATCH_SPEC])
+    observed = {}
+
+    def run_pair(_root, _out, _results, credentials):
+        assert all(key not in ci_apple.os.environ for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS))
+        observed.update(credentials)
+
+    monkeypatch.setenv("CI_APPLE_PRIVATE_DEV_WATCH", "1")
+    for key in (*ci_apple.DEV_CREDENTIAL_KEYS, *ci_apple.PERSONAL_CREDENTIAL_KEYS):
+        monkeypatch.setenv(key, key)
+    monkeypatch.setattr(ci_apple, "run_private_paired_apple_lane", run_pair)
+    ci_apple.run(tmp_path, [], "apple-ui", [ci_apple.LIVE_DEV_WATCH_SPEC])
+    assert observed == {key: key for key in ci_apple.DEV_CREDENTIAL_KEYS}
+
+
 def test_swift_errors_are_unique_relative_and_complete():
     log = [
         "/w/subject/apple/A.swift:3:5: error: cannot find 'x' in scope",
@@ -312,12 +519,18 @@ def test_apple_build_compiles_macos_even_when_the_ios_build_fails(tmp_path, monk
     assert errors == ["apple/A.swift:1:2: error: ios only", "apple/B.swift:3:4: error: mac only"]
 
 
-def test_only_private_startup_builds_with_the_release_optimizer():
+def test_apple_performance_benchmarks_build_with_the_release_optimizer():
     for specs in (sorted(ci_apple.STARTUP_BENCHMARK_SPECS), sorted(ci_apple.MAC_STARTUP_BENCHMARK_SPECS)):
         build = ci_apple.xcode_plan("apple-ui", Path("/out"), specs, benchmark=True)[2][1]
         assert all(setting in build for setting in ci_apple.OPTIMIZED_BENCHMARK_SETTINGS)
-    ordinary = ci_apple.xcode_plan("apple-ui", Path("/out"), ["OpenMatesUITests/A/testB"])[2][1]
+    bench = ci_apple.REALISTIC_CHAT_OPEN_BENCHMARK
+    for spec in (bench, f"{bench}/testRealisticChatsOpenFromSidebarUnderOneSecondWithoutPopInAndScrollSmoothly"):
+        build = ci_apple.xcode_plan("apple-ui", Path("/out"), [spec])[2][1]
+        assert all(setting in build for setting in ci_apple.OPTIMIZED_BENCHMARK_SETTINGS)
+    ordinary_spec = ["OpenMatesUITests/A/testB"]
+    ordinary = ci_apple.xcode_plan("apple-ui", Path("/out"), ordinary_spec)[2][1]
     assert not any(setting in ordinary for setting in ci_apple.OPTIMIZED_BENCHMARK_SETTINGS)
+    assert ci_apple.build_identity("apple-ui", [bench]) != ci_apple.build_identity("apple-ui", ordinary_spec)
 
 
 def test_benchmark_collects_the_apps_own_main_thread_samples(tmp_path):
@@ -351,3 +564,111 @@ def test_watch_simulator_is_picked_by_id_on_the_newest_runtime():
     }}
     assert ci_apple.pick_watch_simulator(listed) == "NEW"
     assert ci_apple.pick_watch_simulator({"devices": {}}) is None
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_paired_watch_reuses_the_matching_companion_or_pairs_the_latest_devices(monkeypatch, existing):
+    listed = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.watchOS-26-5": [
+            {"name": ci_apple.WATCH_SIMULATOR, "udid": "WATCH"}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+            {"name": ci_apple.SIMULATOR, "udid": "OLDER-PHONE"}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-5": [
+            {"name": ci_apple.SIMULATOR, "udid": "PHONE"}],
+    }}
+    pairs = {"pairs": {"PAIR": {"watch": {"udid": "WATCH"}, "phone": {"udid": "OLDER-PHONE"}}} if existing else {}}
+    commands = []
+    monkeypatch.setattr(ci_apple.subprocess, "check_output",
+                        lambda args, **_: ci_apple.json.dumps(pairs if "pairs" in args else listed))
+    monkeypatch.setattr(ci_apple.subprocess, "run", lambda args, **_: commands.append(args))
+    assert ci_apple.paired_watch_devices() == ("OLDER-PHONE" if existing else "PHONE", "WATCH")
+    assert commands == [(["xcrun", "simctl", "pair_activate", "PAIR"] if existing else
+                         ["xcrun", "simctl", "pair", "WATCH", "PHONE"])]
+
+
+def test_paired_watch_prefers_an_existing_active_pair_with_a_different_iphone_model(monkeypatch):
+    listed = {"devices": {
+        "com.apple.CoreSimulator.SimRuntime.watchOS-26-6": [
+            {"name": ci_apple.WATCH_SIMULATOR, "udid": "WATCH"}],
+        "com.apple.CoreSimulator.SimRuntime.iOS-26-6": [
+            {"name": ci_apple.SIMULATOR, "udid": "PHONE"},
+            {"name": "iPhone 17 Pro", "udid": "PAIRED-PHONE"}],
+    }}
+    pairs = {"pairs": {"PAIR": {"watch": {"udid": "WATCH"}, "phone": {"udid": "PAIRED-PHONE"},
+                                "state": "(active, disconnected)"}}}
+    commands = []
+    monkeypatch.setattr(ci_apple.subprocess, "check_output",
+                        lambda args, **_: ci_apple.json.dumps(pairs if "pairs" in args else listed))
+    monkeypatch.setattr(ci_apple.subprocess, "run", lambda args, **_: commands.append(args))
+    assert ci_apple.paired_watch_devices() == ("PAIRED-PHONE", "WATCH")
+    assert commands == []
+
+
+@pytest.mark.parametrize("configured_format", [False, True])
+def test_paired_preinstall_finds_only_the_matching_xcode_ui_app(tmp_path, configured_format):
+    products = tmp_path / "Products"
+    products.mkdir()
+    app = products / "Debug-watchsimulator" / "OpenMatesWatch.app"
+    app.mkdir(parents=True)
+    (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.openmates.app.watch"}))
+    run_file = products / "watch.xctestrun"
+    target = {
+        "IsUITestBundle": True,
+        "UITargetAppPath": "__TESTROOT__/Debug-watchsimulator/OpenMatesWatch.app",
+    }
+    data = {"TestConfigurations": [{"TestTargets": [target]}]} if configured_format else {"WatchUI": target}
+    run_file.write_bytes(plistlib.dumps(data))
+    command = ["xcodebuild", "test-without-building", "-xctestrun", str(run_file)]
+    assert ci_apple.paired_test_app(command, "org.openmates.app.watch") == app
+    with pytest.raises(ValueError, match="Expected exactly one paired simulator bundle"):
+        ci_apple.paired_test_app(command, "org.openmates.app")
+
+
+def test_paired_run_waits_for_phone_sign_in_past_the_previous_host_deadline(monkeypatch, tmp_path, capsys):
+    class PhoneProcess:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def poll(self):
+            return None if not self.finished else 0
+
+        def wait(self, *, timeout):
+            self.finished = True
+            return 0
+
+        finished = False
+
+    (tmp_path / "watch").mkdir()
+    ready_file = tmp_path / "phone-ready"
+    phone = PhoneProcess()
+    times = iter((0, 195))
+    monkeypatch.setattr(ci_apple.time, "monotonic", lambda: next(times))
+    monkeypatch.setattr(ci_apple.time, "sleep", lambda _seconds: ready_file.touch())
+    monkeypatch.setattr(ci_apple.subprocess, "Popen", lambda *_args, **_kwargs: phone)
+
+    def run_watch(command, **_kwargs):
+        assert command == ["watch-test"]
+        assert ready_file.is_file()
+        _kwargs["stdout"].write("private XCTest output\n")
+        return ci_apple.subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(ci_apple.subprocess, "run", run_watch)
+    with (tmp_path / "phone.log").open("w") as log:
+        assert ci_apple.run_paired_watch_tests(tmp_path, ["phone-test"], ["watch-test"], tmp_path, ready_file, log) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Paired Watch proof: starting iPhone sign-in and sync",
+        "Paired Watch proof: iPhone synced, starting Watch test",
+        "Paired Watch proof: Watch XCTest exited with status 0",
+        "Paired Watch proof: iPhone XCTest exited with status 0",
+    ]
+    assert (tmp_path / "watch" / "private-xcode.log").read_text() == "private XCTest output\n"
+
+
+def test_server_talking_specs_are_skipped_without_an_isolated_ci_backend():
+    guest, other = ci_apple.LIVE_GUEST_SEND_SPEC, "OpenMatesUITests/A"
+    assert ci_apple.split_server_specs([guest, other], False, "") == ([other], [guest])
+    assert ci_apple.split_server_specs([guest, other], False, "ci.example.org") == ([guest, other], [])
+    assert ci_apple.split_server_specs([guest], True, "") == ([guest], [])

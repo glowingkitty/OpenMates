@@ -60,6 +60,17 @@ async def _require_created_project(*, authorization: ProjectWriteAuthorizationSe
     if (not focus or focus.get("project_id") != report["project_id"] or focus.get("team_id") != team_id
             or focus.get("focus_id_hash") != focus_id_hash(report["focus_id"])):
         raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUIRED", status_code=409)
+    if "machine" in report and pending.get("offered_machine_hashes"):
+        from backend.core.api.app.services.project_remote_access_service import ProjectRemoteAccessService
+        source = await authorization.directus_service.project.get_source(
+            report["project_id"], user_id, report["machine"]["source_id"], team_id=team_id,
+        )
+        device_hash = await ProjectRemoteAccessService(authorization.cache_service).created_machine_for_source(
+            user_id=user_id, project_id=report["project_id"], source_id=report["machine"]["source_id"],
+        )
+        if (not source or source.get("status") in {"creation_pending", "revoked"}
+                or device_hash not in pending["offered_machine_hashes"]):
+            raise ProjectWriteAuthorizationError("PROJECT_CREATION_MACHINE_MISMATCH", status_code=409)
 
 
 async def _announce_created_focus(*, cache_service: Any, service: ProjectCreateRequestService, user_id: str,

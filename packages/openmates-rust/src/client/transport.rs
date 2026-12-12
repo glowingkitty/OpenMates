@@ -215,6 +215,19 @@ impl Drop for SocketReceiveOwner {
     fn drop(&mut self){self.resource.receiving.store(false,std::sync::atomic::Ordering::Release);}
 }
 impl Socket {
+    pub(super) fn advertised(&self, capability: &str) -> Result<bool> {
+        let pending = self.resource.pending.lock().map_err(|_| Error::Protocol)?;
+        Ok(pending.iter().any(|(kind, payload)| {
+            kind == "server_capabilities" && payload["capabilities"]
+                .as_array().is_some_and(|values| values.iter().any(|value| value == capability))
+        }))
+    }
+
+    pub(super) fn restore_received(&self, kind: &str, payload: Value) -> Result<()> {
+        self.resource.pending.lock().map_err(|_| Error::Protocol)?.push_front((kind.into(), payload));
+        Ok(())
+    }
+
     fn new(inner:crate::platform::socket::Stream,inventory_network:Option<std::sync::Arc<std::sync::atomic::AtomicU64>>)->Self{
         Self{resource:std::sync::Arc::new(SocketResource{inner:tokio::sync::Mutex::new(inner),pending:Default::default(),receiving:false.into()}),inventory_network}
     }
@@ -789,6 +802,7 @@ impl Client {
             .header("X-OpenMates-SDK", self.options.identity.header())
             .header("Origin", self.app_url())
             .header("Accept", "application/json");
+        let req = super::pq_capability(req);
         let mut req = crate::platform::http::browser_credentials(req, self.browser_cookies());
         // This fixed admission proof must bypass the browser HTTP cache.
         #[cfg(target_arch = "wasm32")]
@@ -1150,7 +1164,10 @@ impl Client {
             capabilities.push_str(super::sync_feed::CAPABILITY);
         }
         if completion_recovery {
-            capabilities.push_str(",chat_metadata_recovery");
+            // pq-recovery-v3: this client opens hybrid X-Wing recovery envelopes
+            // (v3/v4), so the server may seal them for the account once no
+            // client without it remains (plan post-quantum-hybrid D6).
+            capabilities.push_str(",chat_metadata_recovery,pq-recovery-v3");
             if task_jobs {
                 capabilities.push_str(",task_update_jobs_inventory_v1");
             }

@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required. These tests check negotiated transport capabilities.
 import { describe, expect, it } from 'vitest';
 import { ServerCapabilityGate } from './serverCapabilityGate';
 
@@ -27,6 +28,17 @@ describe('ServerCapabilityGate', () => {
   });
 });
 
+// contract-test: supporting surface=gui.web assertions=projects.focus.mention-activation,chats.send.immediate-admission
+it('accepts single-frame Project activation only on the current capable WebSocket', () => {
+  const gate = new ServerCapabilityGate();
+  gate.accept({ capabilities: ['chat_turn_admit_v1', 'chat_turn_context_v1'] });
+  expect(gate.supportsProjectActivation()).toBe(false);
+  gate.accept({ capabilities: ['chat_turn_admit_v1', 'chat_turn_context_v1', 'chat_turn_project_activation_v1'] });
+  expect(gate.supportsProjectActivation()).toBe(true);
+  gate.reset();
+  expect(gate.supportsProjectActivation()).toBe(false);
+});
+
 // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
 it('binds failure signaling to the current admitted-capability connection', () => {
   const gate = new ServerCapabilityGate();
@@ -36,4 +48,18 @@ it('binds failure signaling to the current admitted-capability connection', () =
   expect(gate.supportsContextFailure()).toBe(true);
   gate.reset();
   expect(gate.supportsContextFailure()).toBe(false);
+});
+
+// contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
+it('offers inline admit context only with selection details v2 on the current connection', () => {
+  const gate = new ServerCapabilityGate();
+  const base = ['chat_turn_admit_v1', 'chat_turn_context_v1', 'chat_turn_context_selection_details_v2'];
+  gate.accept({ capabilities: base });
+  expect(gate.supportsInlineAdmitContext()).toBe(false);
+  gate.accept({ capabilities: ['chat_turn_admit_v1', 'chat_turn_context_v1', 'chat_turn_admit_inline_context_v1'] });
+  expect(gate.supportsInlineAdmitContext()).toBe(false);
+  gate.accept({ capabilities: [...base, 'chat_turn_admit_inline_context_v1'] });
+  expect(gate.supportsInlineAdmitContext()).toBe(true);
+  gate.reset();
+  expect(gate.supportsInlineAdmitContext()).toBe(false);
 });

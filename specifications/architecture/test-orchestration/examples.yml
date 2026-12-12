@@ -40,6 +40,16 @@ result_classification:
     given: {unavailable_account: 14, dependent_specs: 3}
     expect: {parent_incidents: 1, blocked_dependants: 3, passed_dependants: 0}
 
+candidate_checks:
+  - id: benchmark-keeps-its-queued-baseline
+    given: The baseline for a Project edit benchmark is queued while the hosted runners are busy.
+    when: An engineer submits the same benchmark for a newer revision.
+    then: Both revisions remain eligible to run and each result names the revision that was measured.
+  - id: warm-project-benchmark-uses-fresh-state
+    given: A prebuilt E2B template has compatible images for a Project benchmark.
+    when: The engineer submits that benchmark to the E2B runner.
+    then: Trusted bootstrap code loads the compatible images, creates fresh application state and configures the protected provider keys. The candidate test driver exercises the same Project benchmark and reports preparation, startup and check timings.
+
 notification_delivery:
   - id: email-failure-cannot-stop-tests
     given: {email_result: failed, discord_result: provider_accepted, tests_pending: 216}

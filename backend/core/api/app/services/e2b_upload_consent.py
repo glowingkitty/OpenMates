@@ -59,9 +59,15 @@ async def record_decision(
     if decision not in DECISIONS:
         raise HTTPException(status_code=422, detail="Unsupported E2B upload decision")
     directus = _directus(directus_service)
-    ok = await directus.update_user(
-        user_id, {CONSENT_FIELD: decision, CONSENT_AT_FIELD: int(time.time())}
-    )
+    try:
+        ok = await directus.update_user(
+            user_id, {CONSENT_FIELD: decision, CONSENT_AT_FIELD: int(time.time())}
+        )
+    finally:
+        # Warm Project sessions cache this consent; any change ends that cache.
+        from backend.core.api.app.services.project_warm_rights_epoch import bump_user_rights
+
+        await bump_user_rights(getattr(directus, "cache", None), user_id)
     if not ok:
         raise _unavailable()
     stored = await get_decision(user_id, directus)

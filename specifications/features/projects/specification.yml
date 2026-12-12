@@ -500,14 +500,18 @@ assertions:
 - id: projects.focus.mention-activation
   type: behavior
   must: The @ mention picker suggests accessible Projects. Sending a selected structured Project mention constitutes consent
-    and activates that Project's current default focus before inference or file work. The named Work on (project) indicator
-    and off control reflect the confirmed chat-bound authority; mention text or historical rendering alone cannot activate
-    access. A different explicit Project selection switches the binding, and ambiguous multi-Project sends require disambiguation.
+    and carries the activation and the user message in one send. After durable chat admission the current default focus starts
+    before inference or file work, without a second user-message send. The named Work on (project) indicator and off control
+    reflect the confirmed chat-bound authority. Mention text or historical rendering alone cannot activate access.
+    A different explicit Project selection switches the binding, and ambiguous multi-Project sends require disambiguation.
+  depends_on:
+  - examples.project_focus_routing
 - id: projects.focus.inferred-consent
   type: security
   must: 'An authorized client may supply bounded Project titles and summaries as transient routing metadata. The preprocessor
-    shortlists eligible Project Focuses and main processing may propose one. Use the standard live cancellable Focus countdown:
-    only authoritative completion without rejection activates the Project and permits loading its full instructions and Project-specific
+    shortlists eligible Project Focuses and main processing may propose one within the original user turn. When the Project uses
+    a countdown, only authoritative completion without rejection activates it. Activation follows the existing Project Focus
+    consent setting and permits loading its full instructions and Project-specific
     context or running Project-specific selection. Rejection, expiry, a changed user turn, another chat, or permission loss
     cannot activate or resume a stale request. Completion converges on the same chat-bound Focus and file guards as explicit
     mentions. Project decryption keys remain client-owned; metadata selection cannot grant filesystem authority.'
@@ -517,6 +521,12 @@ assertions:
     or keyboard-activating it opens that Project's page through existing authenticated access checks. Opening a Project page
     does not grant the chat access or reactivate a historical focus. Unavailable Project names use a stable fallback without
     disclosing private data.
+- id: projects.focus.specialists-at-start
+  type: behavior
+  must: A separate bounded Jev decision may choose none, one, or several compatible specialist Focuses from
+    the selected Project's metadata. A timeout, ambiguous selection or unavailable approved document leaves
+    the normal Project Focus active. Specialist bodies are obtained from the first-party client only after
+    base Project consent and after their current identities and revisions are verified.
 - id: projects.files.chat-focus-required
   type: security
   must: Chat-initiated creation or modification of a Project file requires a currently active focus stored in that same Project,
@@ -552,26 +562,78 @@ assertions:
     inside the sealed grant. The OpenMates server only relays the sealed grant, which it cannot open, and never stores, logs
     or traces it. The sandbox refuses a grant whose binding or expiry does not match, keeps the key in memory only, and the
     key is gone when the sandbox is killed. The server moves only ciphertext into the sandbox and commits only revisions the
-    sandbox encrypted; Project keys and files stay client-encrypted at rest.
+    sandbox encrypted; Project keys and files stay client-encrypted at rest. A sandbox that also offers a fresh in-memory
+    X-Wing (X25519 + ML-KEM-768) public key receives a hybrid grant sealed to that key with the same binding, which stays
+    secret while either X25519 or ML-KEM-768 holds; the server relays that key unchanged. A device without post-quantum
+    support still seals to X25519, and a sandbox accepts such a classical grant only until 2027-03-31.
   depends_on:
   - models.ProjectKeyWrapper
   - examples.project_key_wrappers
 - id: projects.sandbox.jobs
   type: behavior
   must: Every agent job in a chat on a hosted Project of a user who allows E2B processing runs its Project file operations
-    and commands in that chat's E2B sandbox, which holds the decrypted Project as a normal file tree. The job uses the model
-    that the user or model routing picks, as in any other chat. Sandbox time is billed per second.
+    and commands in that chat's E2B sandbox, which holds the decrypted Project as a normal file tree. Inference uses the
+    selected model. A literal edit with an unambiguous exact match can use the normal revision transaction directly.
+    Sandbox time is billed per second.
   depends_on:
   - models.ProjectKeyWrapper
   - examples.project_key_wrappers
+- id: projects.sandbox.target-first
+  type: behavior
+  must: When a hosted Project operation names an existing file, the sandbox can fetch that file and the files governing
+    access first, so a read or edit can finish before unrelated file bodies arrive. The sandbox decrypts the Project
+    links and selects the required bodies. An authorized complete read can supply the selected model with the file and base
+    hash before its first answer call. A small edit can provide exact old and new text in place of a diff. The old text must
+    match exactly once and the same base and permission checks apply. After the named operation finishes, an authorized
+    active sandbox can load the remaining files in the background. The background work checks the activation and sandbox
+    identity again and stops at the ordinary Project size limit. For a content search with no explicit path in a Project
+    with more than 500 linked files, Jev can select a relevant folder from labels the sandbox has checked against the
+    Project path policy. Results name the selected search scope. An uncertain or broad search keeps the full scope.
+  depends_on:
+  - examples.project_file_freshness
+- id: projects.sandbox.media-loading
+  type: privacy
+  must: In an authorized cloud Project sandbox, linked PDFs and images smaller than 1 MB load from encrypted originals.
+    Larger images and all audio or video files initially expose only their Project-relative path, type, size and
+    available duration. Loading one such file checks the path policy, current Project access and file revision, then
+    decrypts only that file in the sandbox. The model never receives its object-access URL or decryption key.
+  depends_on:
+  - examples.project_sandbox_media
+- id: projects.sandbox.document-locations
+  type: behavior
+  must: Cloud Project search extracts the text layer of PDFs inside the sandbox and locates results by page. Native
+    documents, spreadsheets and slides locate results by paragraph, cell or slide. Extracting a text layer starts
+    no OCR or transcription. A PDF without a text layer remains available as a file. When explicitly requested for
+    a selected image or PDF page, OCR runs inside the cloud sandbox. With Project write permission, the extracted
+    text is saved as a new encrypted sibling file and is searchable when the Project is reopened.
+    Explicitly requested transcription of a selected cloud Project recording runs inside the same sandbox without
+    sending the source to a speech provider. With Project write permission, the transcript is saved as an encrypted
+    sibling text file. Ordinary loading, search and video editing start no transcription.
+  depends_on:
+  - examples.project_sandbox_media
+- id: projects.sandbox.video-edits
+  type: privacy
+  must: Given two to six explicitly selected cloud Project videos, the sandbox can trim and join them in the
+    requested order. It loads only the selected source video bodies and starts no transcription. The sandbox
+    encrypts the MP4 and the new Project file metadata before transfer. A successful write atomically commits the
+    private ciphertext record, encrypted Project file and revision. The user can reopen the output from Files.
+  depends_on:
+  - examples.project_sandbox_media
 - id: projects.sandbox.lifetime
   type: privacy
-  must: A Project sandbox is killed 15 minutes after its last activity and at the latest 4 hours after it started; the user
-    can opt in per job to up to 24 hours, for jobs that should go on while every device is closed. A sandbox is never paused,
-    so neither the key nor plaintext rests at E2B, and the server kills any sandbox past its maximum or without a job record.
+  must: Activating hosted Project focus starts a sandbox in the background without requesting the key. After about 8 to 10
+    idle minutes, a checkpoint-capable sandbox encrypts its loaded working state with a key derived from the Project key
+    and is deleted with its key and plaintext. OpenMates keeps one current encrypted checkpoint. The bounded bundle can
+    retain committed text, extracted PDF pages, previously fetched media and a bounded npm installation matching the
+    committed package manifest and lockfile. A new sandbox needs a fresh device grant
+    and must reconcile committed heads before using restored files. It fetches changed heads and bodies outside the bundle
+    when needed. It can reuse the saved npm installation after it verifies that the package manifest and lockfile are
+    still current. Unloaded audio and video remain placeholders. A sandbox is never paused. The
+    maximum lifetime is 4 hours, with an opt-in of up to 24 hours per job, and the server kills orphans and expired sandboxes.
   depends_on:
   - models.ProjectKeyWrapper
   - examples.project_key_wrappers
+  - examples.project_sandbox_checkpoints
 - id: projects.sandbox.write-back
   type: invariant
   must: Each file change in the sandbox is committed as it happens as a new encrypted revision against the revision it was
@@ -669,6 +731,23 @@ assertions:
   depends_on:
   - models.ProjectItemLink
   - examples.project_document_creation
+- id: projects.items.quick-create
+  type: behavior
+  must: Visiting /new opens a file creation overlay in Projects. Sign-in or signup resumes the overlay. A signed-in user
+    chooses a supported file type and a writable Personal or Team Project, with the most recently used writable Project
+    selected by default. A user with no Projects can create their first file in a private Inbox. An optional name overrides
+    the default filename. The new file uses the usual owner and Project encryption wrappers and opens immediately in the
+    normal editor, with live collaboration available under the existing access rules.
+  depends_on:
+  - examples.project_quick_create
+- id: projects.items.embed-follow-up
+  type: behavior
+  must: Ask follow-up in an embed opened from a chat references that embed in the same chat. Opening an embed from Projects,
+    quick-create or search starts a new chat when the user asks a follow-up. It references the embed and activates the
+    associated Project focus when the embed belongs to a Project. The new chat is linked to that Project and appears in its
+    chat list. Composer search suggestions show decrypted embed names and the type and Project when available.
+  depends_on:
+  - examples.project_embed_follow_up
 - id: projects.surface.semantic-parity
   type: parity
   must: REST, CLI, SDK, and web preserve explicit context, encrypted CRUD, wrappers, item links, object ownership, destructive
@@ -685,11 +764,23 @@ assertions:
     activity; server storage does not gain decrypted private content.
   depends_on:
   - examples.project_task_sync
+- id: projects.remote-access.post-quantum-handshake
+  type: privacy
+  must: A requesting device that supports it adds a fresh X-Wing (X25519 + ML-KEM-768) offer, authenticated with the Project
+    key and bound to its classical handshake, inside the Project-key encrypted request the server cannot read or change. A
+    source host that supports it verifies the offer, encapsulates to it and returns an authenticated answer, and both sides
+    derive the remote-access session key from the X25519 secret and the X-Wing shared secret, so recorded traffic stays
+    secret while either holds. A forged offer or answer fails closed without diagnostics, and a requester that offered never
+    falls back to a classical session after 2027-03-31; until then older requesters and sources keep the classical session.
+  depends_on:
+  - examples.project_task_sync
 - id: projects.focus.auto-selection-setting
   type: behavior
-  must: Project auto-selection defaults to enabled and is configurable per Project through web and CLI settings. Disabled
-    Projects cannot be automatically shortlisted or activated; a current structured Project mention remains available under
-    existing access checks. Existing Projects receive the same default without weakening client encryption.
+  must: Project auto-selection defaults to enabled and is configurable per Project through web and CLI settings. Eligible
+    Projects make their titles and summaries available to the preprocessor for automatic selection. When disabled, the title
+    and summary stay out of automatic routing and the Project cannot be shortlisted or activated automatically. A current
+    structured Project mention remains available under existing access checks. Existing Projects receive the same default
+    without weakening client encryption.
   depends_on:
   - examples.focus_auto_selection
 - id: projects.files.search-result-lifecycle
@@ -725,8 +816,9 @@ assertions:
 - id: projects.creation.assistant-inferred
   type: behavior
   must: When a chat without an active Project asks the assistant to build a multi-file application such as a web app or
-    a native app, preprocessing decides that a new Project is needed and the Project is created without a confirmation
-    step. The chat shows the system event "Created <name> project · Undo" in the style of the other chat system
+    a native app, preprocessing decides that a new Project is needed. The chat offers a location choice when there is an
+    eligible online machine. With only Cloud available, the chat shows "Creating in the cloud" and starts immediately.
+    The chat shows the system event "Created <name> project · Undo" in the style of the other chat system
     events, with the Project name as a link and Undo as a small text link, followed by the regular focus activation
     embed; the Project uses the Apply and show write policy, and its default Work on (project) focus becomes active in
     that chat at once. The assistant reply starts with that focus
@@ -739,10 +831,11 @@ assertions:
   - examples.project_assistant_creation
 - id: projects.creation.machine-folder
   type: behavior
-  must: A new Project is created in the cloud unless the user asks for it on their own machine. Only then, and only for
-    a machine that is connected through remote access and whose owner configured one folder for new Projects, the chat
-    shows a confirmation with the Project name and the target machine, and nothing is created on the machine before the
-    user confirms that exact request. After confirmation the remote-access host creates a new folder for the Project
+  must: When the chat starts creating a Project, the server uses authenticated presence to offer a short list of online
+    machines with a configured folder for new Projects, followed by Cloud. It preselects the most recently used online machine.
+    The user can change or confirm the destination during the countdown. If only Cloud is available, creation starts with
+    no list or countdown. A machine that goes offline must be reconnected before it can create the Project. The chosen
+    location stays visible in the creation notice, focus event and Files tab. The selected remote-access host creates a new folder for the Project
     inside the configured folder, initializes a Git repository on the branch main with a first commit, and serves it as
     a connected source of the Project. While that folder is the Project's only remote source, an assistant Project file
     operation that names no source goes to it, so the files land in the machine folder and not in hosted storage. Every
@@ -799,14 +892,108 @@ assertions:
   - examples.project_agentic_coding
 - id: projects.agentic.files-as-code-embeds
   type: behavior
-  must: In a chat on a cloud Project, every file the assistant creates appears as a normal code embed inside its reply,
-    streaming live as it is written, exactly as when a user asks for code in a normal chat, and that embed is the
-    Project file, saved in the Project before any later command of the turn runs. An edit of an existing file appears
-    as the normal diff embed and is saved as a new revision of that Project file. The files of a step sit in the normal
-    horizontal embed row with show more at its end. The reply refers to those files with the normal inline embed
-    references instead of listing folder or file names as plain text. No separate "File changed" or "Project file
-    changed" entry is shown, neither in the reply nor below the chat; "Created <name> project · Undo" stays the system
-    event above the reply, followed by the focus activation embed.
+  must: In a chat on a Project, in the cloud or in a folder on a connected machine alike, every file the assistant
+    creates appears as a normal code embed inside its reply, streaming live as it is written, exactly as when a user asks
+    for code in a normal chat. When the file's code block closes it is saved, before any later command of the turn runs,
+    into the Project for a cloud Project, and onto the machine through the same authorized, focus-bound file job for a
+    machine Project, whose files stay on the machine. An edit of an existing file appears as a diff card that never shows raw
+    diff text; the card previews the real file around the first change, with a few context lines, real line numbers, added
+    lines green, removed lines red, no +, - or @@ markers and the file's syntax highlighting, headed by the file name and
+    "changed", also while the edit still streams; its lines use the card's full width, never wrap and are cut off at the
+    card edge. Its fullscreen shows the whole file with the changes marked, never wraps (long lines scroll sideways) and
+    opens scrolled so the first changed lines sit around the vertical center of the view (separate hunks with a gap marker
+    when the file cannot be loaded). The edit is saved as
+    a new revision of that file. The assistant has no
+    separate create-file or update-file tool for either location; reading, listing, searching, renaming, deleting and
+    committing stay tools. The reply refers to those files with the normal inline embed references instead of listing
+    folder or file names as plain text. No separate "File changed" or "Project file changed" entry is shown, neither in
+    the reply nor below the chat; "Created <name> project · Undo" stays the system event above the reply, followed by
+    the focus activation embed.
+  depends_on:
+  - examples.project_agentic_coding
+- id: projects.agentic.warm-edit-pipeline
+  type: behavior
+  must: A follow-up edit in a chat whose Project session is already warm is fast without weakening any check. The
+    on-device privacy scan runs while the user types (debounced, only for the latest text) so Send reuses its result;
+    text that changed after the scan is scanned again before it is sent, and unscanned text is never sent. The warm
+    session checks the user's rights (focus, consent, Project sources) once when it opens and keeps them; each edit
+    repeats only cheap checks (the focus binding, the routing admission, the durable claim and the file's revision).
+    Any change to those rights (consent, focus, Project settings, sources, archive, delete, move) invalidates the kept
+    rights at once, so the next edit is fully checked again. A Personal Project's source list is kept the same way (at
+    most 5 minutes, never for Team Projects, read fresh when the change counters cannot be read), while each source's
+    live connection is still checked on every edit. A file read staged for the edit is used only after its item rows,
+    file head and sandbox are checked again; its rights are checked again too, unless the rights counters read before
+    the staged check are unchanged. The focus advice of a saved edit turn is read while the turn is committed and is attached only to a newly admitted turn; dispatch still checks the live focus. While the rights counters are unchanged, a warm edit's checks before the model reuse the Project and settings rows the session last authorized for the same live focus entry; the focus entry and every check after those rows are still read each time. In a saved Personal chat the API reads the user's AI preferences and the chat's Project focus while the turn's durable enqueue runs, once the chat's owner is confirmed; the request still waits for both reads. A claimed warm edit starts its live credit check right after the durable claim; it is the turn's one credit check and still gates the decision and the answer. Its spawned-chat and write-refusal reads start at the claim too, and the answer still waits for both. Focus checks of one edit that start together share one read of
+    the chat, Project and settings rows; a refused or failed read is never shared. After-turn work (billing, follow-up suggestions) never
+    keeps the warm session busy for the next edit, and the previous turn's wrapped embed key writes never hold the next
+    turn's frames on the connection; they are written in order in the background, and every other chat frame still
+    waits for them. The live credit check of a warm edit is the same check as for any
+    turn; it runs beside the read-only setup and is awaited before any model call (Jev or a URL safety check), so a
+    refused turn never reaches the model or main processing. On the same socket, a sent turn's own context frames are handled
+    before slower side frames the client sent just ahead of them, never before the turn itself. The model call starts at once from the warm session with the
+    authorized read of the file in context, and the diff streams into the existing diff card as the model writes it.
+    The Jev decision runs in parallel and stays the decision model; output streams before its verdict. If it blocks
+    the request (or the decision fails), the stream stops at once, what was shown is replaced with its message, the
+    cards it created are emptied, and nothing is written or saved. Streaming to the screen is not applying; a file is
+    written only when its diff block is complete, the verdict allowed the request and every check passed, only to the
+    exact revision the model read, and then saved encrypted in the background with unchanged authorization, conflict,
+    outbox and encryption checks. A conflicting or failed write leaves the file unchanged and the reply says, in a line
+    of text under the card, that it was not applied; so does a Project file block that closed empty or too short to
+    write, which is never silently dropped. A client may carry the turn's private Project context inside the
+    admission frame itself (`inline_context`, capability `chat_turn_admit_inline_context_v1`); the server stores it
+    with the same checks as the separate context frames before dispatch starts, so no extra round trip is needed, and
+    the separate frames keep working for older clients and for phases not applied inline. A client that builds the
+    details before admission from its own view of the chat's Project focus names that activation
+    (`inline_context_activation_id`); the server stores those details only when admission confirms exactly that
+    activation and, when the details came from a prepared Project snapshot, admission confirms that snapshot's
+    revision (`prepared_project_inventory_revision`); otherwise it answers `not_applied`, so the client sends details
+    built fresh for the confirmed focus. The web app reads that snapshot while the user types in a chat with an
+    active Project focus (at most once per 15 seconds, handed only to the next send of the same chat and account
+    scope within 20 seconds, otherwise read at click time) and carries the details inline for a focused turn whose
+    snapshot is ready at Send. The turn's related Task snapshots and accepted Plan reference are read on the same
+    keystrokes under the same rules; the server still accepts each Task and Plan only at its current version, so one
+    that changed after it was read is dropped, never used. The Rust core packs the frame and decides each context acknowledgement, and a phase
+    already stored inline is never sent again.
+  depends_on:
+  - examples.project_agentic_coding
+- id: projects.agentic.edit-latency-timeline
+  type: behavior
+  must: In development runtimes (the dev server and the isolated CI stack) every chat turn keeps one latency timeline
+    under its turn id, so a benchmark can say where the time of a Project edit goes. The API records when each turn
+    frame came off the socket, when its handler started and finished, admission and dispatch; the worker records its
+    claim, the context waits, the model request, first output and completion, the complete edit block and its write,
+    the first and final streamed chunk and the warm session's release. Marks are stage names with wall-clock
+    milliseconds, never content; only the first value of a mark is kept and the timeline expires after 15 minutes.
+    The signed-in owner reads their own turn's marks at GET /v1/debug/turn-timeline/{turn_id}, or by the turn's user
+    message id when the client gave the turn a separate id; another user's turn,
+    an unknown turn and every request outside development answer 404. Recording never delays the turn.
+    The durable admission of a turn in a saved chat also logs its stage durations (lock waits, reads, writes, commit)
+    and how busy the storage service was meanwhile, as numbers only, as the first message of a new chat already does.
+  depends_on:
+  - examples.project_agentic_coding
+- id: projects.agentic.folder-card
+  type: behavior
+  must: When one reply in a Project chat writes more than 5 files, the reply shows them as the Projects workspace folder
+    tile (the same component and look, owner-approved 6 Dec), never a new chat-only container. The tile is titled with
+    the Project's name, counts the files ("7 files"), lists the reply's top-level files and folders (5 rows, then "+ N
+    more files & folders"), and opens the Project when clicked. With 5 files or fewer every file stays its own code or
+    diff card, side by side in one horizontal scrollable row. Raw code or diff text never appears outside a card.
+  depends_on:
+  - examples.project_agentic_coding
+- id: projects.agentic.card-opens-project-file
+  type: behavior
+  must: Every code and diff card of a Project file opens the normal code fullscreen, which offers "Open in Project"; that
+    opens the Project at that file. "Open in Project" is a round header button with the Projects icon beside More and
+    Close, in the shared round header button style; on bars narrower than 560px it is the "Open in Project" entry in
+    More. There is no separate button row for it, so the first code line sits right below the header.
+  depends_on:
+  - examples.project_agentic_coding
+- id: projects.agentic.focus-visible-and-project-link
+  type: behavior
+  must: The Project focus activation ("Work on <Project>") is always shown in the chat, also when preprocessing picked
+    the Project from a request that did not name it; the collapsed activity row names it as a focus mode in the same
+    quote marks as Memories ("Activated ‘Workout log’ focus mode"), and a reply that wrote Project files ends with a link to the
+    Project. A machine file still waiting for the machine is named before that link with the next step.
   depends_on:
   - examples.project_agentic_coding
 - id: projects.agentic.test-run-installs-dependencies
@@ -1014,7 +1201,9 @@ applies_to:
       apple:
         required: true
         role: Required native scope for this slice is the Project setup write-permission question and viewing/changing that
-          same choice in Project settings. Full mixed-object Project organization remains deferred by the exception below.
+          same choice in Project settings, plus the agentic coding chrome shared with web (the Projects folder tile for
+          replies with more than 5 files and the round "Open in Project" code fullscreen header button). Full mixed-object
+          Project organization remains deferred by the exception below.
         requirements:
         - id: projects.apple.write-policy
           assertions:
@@ -1024,6 +1213,13 @@ applies_to:
           - choose_write_policy_during_setup
           - view_project_write_policy
           - change_project_write_policy
+        - id: projects.apple.agentic-coding-chrome
+          assertions:
+          - projects.agentic.folder-card
+          - projects.agentic.card-opens-project-file
+          interactions:
+          - open_project_from_folder_tile
+          - open_project_from_code_fullscreen
     exceptions:
     - id: apple-project-authoring-deferred
       implementation: apple

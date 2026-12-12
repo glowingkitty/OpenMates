@@ -1,6 +1,7 @@
 import { interactiveHtmlFixture } from './interactiveHtmlPreviewFixture';
 /**
  * Preview mock data for CodeEmbedPreview.
+ * figma-visual-proof: not-required. The diff card follows the owner's written code-card requirements (5 Dec), checked by the code-diff-file-view component spec screenshots.
  *
  * This file provides sample props and named variants for the component preview system.
  * Access at: /dev/preview/embeds/code/CodeEmbedPreview
@@ -35,10 +36,34 @@ const defaultProps = {
 
 const sampleSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="#fde68a"/><g><circle cx="60" cy="50" r="30" fill="#3b82f6"/><circle cx="140" cy="50" r="30" fill="#ef4444"/></g></svg>';
 
+
+const diffFileLines = Array.from({ length: 30 }, (_, i) => `const row${i + 1} = ${i + 1};`);
+diffFileLines[17] = 'const total = rows.length + 1;';
+diffFileLines[18] = 'const label = `Total: ${total}`;';
+const diffPatch = [
+  '@@ -15,8 +15,8 @@',
+  ' const row15 = 15;',
+  ' const row16 = 16;',
+  ' const row17 = 17;',
+  '-const row18 = 18;',
+  '+const total = rows.length + 1;',
+  '-const row19 = 19;',
+  '+const label = `Total: ${total}`;',
+  ' const row20 = 20;',
+  ' const row21 = 21;',
+  ' const row22 = 22;',
+].join('\n');
+
 export default defaultProps;
 
 /** Named variants for different component states */
 export const variants = {
+  /** Assistant edit of a Project file: the real file around the change, never raw diff text. */
+  /** BEFORE (for owner review): an edit fence as it looked before the change, raw diff text. */
+  diffCardBefore: { ...defaultProps, id: 'preview-diff-card-before', language: 'diff', filename: '', lineCount: 11, status: 'finished' as const, codeContent: diffPatch },
+  diffCard: { ...defaultProps, id: 'preview-diff-card', language: 'diff', filename: 'src/report.ts', lineCount: 11, status: 'finished' as const, codeContent: diffPatch },
+  /** Same edit while the fence is still streaming (partial last hunk). */
+  diffCardStreaming: { ...defaultProps, id: 'preview-diff-card-streaming', language: 'diff', filename: 'src/report.ts', lineCount: 0, status: 'processing' as const, codeContent: diffPatch.split('\n').slice(0, 7).join('\n') + '\n+const total = rows.le' },
   /** Finished SVG code embed rendered as an image. */
   svg: { ...defaultProps, id: 'preview-svg', filename: 'circles.svg', language: 'svg', lineCount: 1, status: 'finished' as const, codeContent: sampleSvg },
   /** SVG still streaming: partial source (open group, cut circle tag) renders progressively. */

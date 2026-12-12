@@ -103,7 +103,7 @@ fn legacy_team_syntax_routes_to_the_native_handler() {
 async fn list_show_and_members_match_legacy_output() {
     let (mut client, server) = mock(vec![
         json!({"teams":[{"team_id":TEAM,"slug":"eng","role":"owner","status":"active"}]}),
-        json!({"key":{"version":1}}),
+        json!({"key":{"version":1,"pq_key_id":"0000000000000000000000000000000000000000000000000000000000000000"}}),
         json!({"teams":[]}),
         json!({"members":[{"user_id":"u1","hashed_user_id":"h1","role":"admin","status":"active"}]}),
         json!({"storage":{"total_bytes":2147483648u64,"free_bytes":5368709120u64,"billable_gib":0,"weekly_cost_credits":0,"credits_per_started_excess_gib_per_week":5,"measurement_at":0,"billing_status":"paid"}}),
@@ -244,7 +244,7 @@ async fn validation_and_destructive_guards_fail_before_network() {
 async fn switch_resolves_slugs_and_create_can_activate_the_new_team() {
     let (mut client, server) = mock(vec![
         json!({"teams":[{"team_id":TEAM,"slug":"eng"},{"team_id":"bbbbbbbb-1111-4111-8111-aabbccddeeff","slug":"ops"}]}),
-        json!({"key":{"version":1}}),
+        json!({"key":{"version":1,"pq_key_id":"0000000000000000000000000000000000000000000000000000000000000000"}}),
         json!({"teams":[]}),
         json!({"approval_token":"approved"}),
         json!({"team":{"team_id":"cccccccc-1111-4111-8111-aabbccddeeff","slug":"new"}}),
@@ -313,7 +313,7 @@ async fn team_flag_selects_the_team_like_npm() {
         Some(TEAM)
     );
     let (mut client, server) = mock(vec![
-        json!({"key":{"version":1}}),
+        json!({"key":{"version":1,"pq_key_id":"0000000000000000000000000000000000000000000000000000000000000000"}}),
         json!({"team":{"team_id":TEAM,"slug":"eng"}}),
     ])
     .await;
@@ -332,6 +332,8 @@ async fn list_publishes_the_direct_chat_identity_only_for_team_members() {
     let (mut client, server) = mock(vec![
         json!({"teams":[{"team_id":TEAM,"slug":"eng"}]}),
         json!({"key":{"version":1}}),
+        // One-time post-quantum key enrolment for an account without one.
+        json!({"key":{}}),
         json!({"teams":[]}),
     ])
     .await;
@@ -351,8 +353,16 @@ async fn list_publishes_the_direct_chat_identity_only_for_team_members() {
         json!([])
     );
     let requests = server.await.unwrap();
-    assert_eq!(requests.len(), 3);
+    assert_eq!(requests.len(), 4);
     assert!(requests[1].starts_with("GET /v1/account/chat-encryption-key "));
+    // The X-Wing key is added once; only its master-key backup leaves the device.
+    assert!(requests[2].starts_with("PUT /v1/account/chat-encryption-key/pq "));
+    let pq_body: Value =
+        serde_json::from_str(requests[2].split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(pq_body["pq_algorithm"], "xwing-d11");
+    assert_eq!(pq_body["pq_public_key"].as_str().unwrap().len(), 1622);
+    assert_eq!(pq_body["pq_key_id"].as_str().unwrap().len(), 64);
+    assert_ne!(pq_body["pq_encrypted_seed"].as_str().unwrap().len(), 43);
     let flagged =
         team_flag_selector(&parsed(&["openmates", "teams", "billing", "--team", TEAM])).unwrap();
     assert_eq!(

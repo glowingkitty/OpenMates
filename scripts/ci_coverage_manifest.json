@@ -36,6 +36,16 @@
       "enabling_work": "Account-free Vite-only previews exercise the shared fullscreen corner, menu actions, article scroll handoff and local file downloads. The Rust browser package supplies Design scene validation and Code filename planning.",
       "specs": ["components/embed-fullscreen-header.spec.ts"]
     },
+    "project_code_viewer_revision_preview": {
+      "execution": "e2e",
+      "enabling_work": "Account-free Vite-only Code preview intercepts Project authorization responses and verifies that a revision notification preserves an unsaved draft. The real encrypted readback is verified separately.",
+      "specs": ["components/project-code-viewer-revision.spec.ts"]
+    },
+    "code_fullscreen_open_in_project_preview": {
+      "execution": "e2e",
+      "enabling_work": "Account-free Vite-only Code fullscreen preview with a Project file link; asserts the Open in Project action is visible and sets the project-id and project-file hash. No backend, account or AI inference.",
+      "specs": ["components/code-fullscreen-open-in-project.spec.ts"]
+    },
     "design_embroidery_embed_preview": {
       "execution": "e2e",
       "enabling_work": "Account-free Vite-only bare embroidery result card and opened view. Fixtures carry inline preview media; download-URL and follow-up requests are intercepted and asserted. No backend, E2B sandbox, account credentials or AI inference. The real conversion is verified separately against the sandbox template and in chat.",
@@ -306,6 +316,7 @@
     },
     "browser_component_contract": {
       "specs": [
+        "components/selfhost-openmates-key-balance-proposal.spec.ts",
         "components/chat-recommendations-components.spec.ts",
         "components/context-entry-assistant-memory.spec.ts",
         "components/message-input-url-conversion.spec.ts",
@@ -370,6 +381,8 @@
         "components/docs-pdf-download.spec.ts",
         "components/project-file-approval.spec.ts",
         "components/project-read-reference-card.spec.ts",
+        "components/project-mention-dropdown.spec.ts",
+        "components/project-promo-previews.spec.ts",
         "components/code-run-embed-preview.spec.ts",
         "components/project-readme-figma.spec.ts",
         "components/projects-file-actions.spec.ts",
@@ -458,6 +471,7 @@
         "components/investor-search.spec.ts",
         "components/company-ownership.spec.ts",
         "components/composer-embed-suggestions.spec.ts",
+        "components/project-quick-create.spec.ts",
         "components/composer-public-embed.spec.ts",
         "components/new-chat-embed-suggestions.spec.ts",
         "composer-embed-open.spec.ts",
@@ -545,6 +559,7 @@
         "components/maps-place-label.spec.ts",
         "components/mail-search-fullscreen.spec.ts",
         "components/agent-context-message.spec.ts",
+        "components/ui-compare-preview.spec.ts",
         "components/figma-connected-accounts.spec.ts",
         "components/connected-accounts-before.spec.ts",
         "components/connected-accounts-central.spec.ts",
@@ -554,6 +569,7 @@
         "components/rule-document-manager.spec.ts",
         "components/workflow-memory-snapshots.spec.ts",
         "components/wiki-learning.spec.ts",
+        "components/memory-inclusion-settings.spec.ts",
         "components/published-memories.spec.ts",
         "components/memory-mention-dropdown.spec.ts",
         "components/memory-card.spec.ts",
@@ -664,6 +680,7 @@
         "teams-management-flow.spec.ts",
         "teams-image-upload.spec.ts",
         "teams-direct-chat.spec.ts",
+        "teams-direct-chat-pq-timing.spec.ts",
         "cli-tui-team-direct-chat.spec.ts",
         "newsletter-flow.spec.ts",
         "voice-call.spec.ts",
@@ -673,6 +690,7 @@
         "voice-call-guest.spec.ts",
         "voice-call-screen-share.spec.ts",
         "authored-results-media.spec.ts",
+        "real-inference-cli-audio-transcribe.spec.ts",
         "real-inference-image-model.spec.ts"
       ]
     },
@@ -739,6 +757,7 @@
         "embed-canonical-replay.spec.ts",
         "embed-json-leak.spec.ts",
         "embed-fullscreen-followup.spec.ts",
+        "project-embed-follow-up.spec.ts",
         "event-sounds-chat.spec.ts",
         "focus-mode-career-insights.spec.ts",
         "focus-mode-rejection.spec.ts",
@@ -753,6 +772,7 @@
         "model-override.spec.ts",
         "multi-session-encryption.spec.ts",
         "new-chat-pinned-sort.spec.ts",
+        "recent-chats-with-drafts.spec.ts",
         "personal-account-model-loading.spec.ts",
         "pii-detection-flow.spec.ts",
         "pii-slow-detector-send.spec.ts",
@@ -911,6 +931,7 @@
         "website-newsletter-delivery.spec.ts",
         "account-retirement-reads.spec.ts",
         "teams-direct-chat.spec.ts",
+        "teams-direct-chat-pq-timing.spec.ts",
         "cli-tui-team-direct-chat.spec.ts",
         "voice-call.spec.ts",
         "voice-call-existing-chat.spec.ts"
@@ -1065,6 +1086,7 @@
         "project-task-sync.spec.ts",
         "projects-flow.spec.ts",
         "projects-create-edit-files.spec.ts",
+        "project-quick-create.spec.ts",
         "projects-presentation-flow.spec.ts",
         "projects-remote-sources.spec.ts",
         "teams-settings-context.spec.ts",
@@ -1124,6 +1146,9 @@
         "cli-team-tasks-real.spec.ts",
         "cli-tui-team-collaboration.spec.ts",
         "cli-team-artifacts-parity.spec.ts",
+        "teams-key-rotation-mixed-fleet.spec.ts",
+        "teams-key-rotation-old-client-first.spec.ts",
+        "cli-post-quantum-flow-timing.spec.ts",
         "audio-recording.spec.ts",
         "example-chat-embed-uuid-isolation.spec.ts",
         "multi-tab-session-routing.spec.ts",
@@ -1144,7 +1169,7 @@
     },
     "real_inference_dev_only": {
       "execution": null,
-      "enabling_work": "Run only on the coordinated dev stack with isolated provisioned test accounts, bounded disposable Team credits and real inference; never dispatch to CI.",
+      "enabling_work": "Needs the isolated real-inference stack to provide Team billing with bounded disposable Team credits, plus provisioned collaborator accounts; until then these specs are not dispatched to CI. Dev is never a proof target.",
       "specs": [
         "chat-orchestration-main-chats.spec.ts",
         "design-embroidery-chat.spec.ts",
@@ -1207,6 +1232,8 @@
       "enabling_work": "Account-free runner-local bare component fixtures for result preview/fullscreen layout, gallery, icon explanations and missing-data states. Uses the Vite-only component profile; no backend, account, AI inference or external provider action is invoked.",
       "specs": [
         "components/result-entry-design.spec.ts",
+        "components/agentic-coding-owner-review.spec.ts",
+        "components/code-diff-file-view.spec.ts",
         "components/social-date-pill.spec.ts",
         "components/result-web-news-design.spec.ts",
         "components/interactive-html-visuals.spec.ts",
@@ -1235,7 +1262,8 @@
         "components/application-embed-preview.spec.ts",
         "components/task-embed-preview.spec.ts",
         "components/slides-template-embed.spec.ts",
-        "components/project-timeline.spec.ts"
+        "components/project-timeline.spec.ts",
+        "components/apple-card-renderer.spec.ts"
       ]
     },
     "chat_message_timeline": {
@@ -1394,6 +1422,7 @@
       "enabling_work": "Real provider inference in the run's own isolated stack. Only the protected real-inference GitHub environment (dev branch) supplies the dev-only provider keys, which reach only that run's throwaway Vault; the stack's only egress is the gateway's HTTPS allowlist for those providers. Own batch; never mixed with replay fixtures.",
       "specs": [
         "real-inference-chat-notice-headline.spec.ts",
+        "real-inference-cli-audio-transcribe.spec.ts",
         "real-inference-cli-workflows-ai-chat.spec.ts",
         "real-inference-tui-artifact-steering.spec.ts",
         "real-inference-tui-chat-processing.spec.ts",
@@ -1407,7 +1436,13 @@
         "real-inference-life-compass-focus.spec.ts",
         "real-inference-task-inline-embeds.spec.ts",
         "real-inference-press-release-project-memory.spec.ts",
+        "real-inference-provider-credits.spec.ts",
         "real-inference-project-layered-focus.spec.ts",
+        "real-inference-project-embed-follow-up.spec.ts",
+        "real-inference-agentic-coding-look.spec.ts",
+        "real-inference-agentic-coding-look-machine.spec.ts",
+        "real-inference-warm-project-edit.spec.ts",
+        "real-inference-cli-project-inline-context.spec.ts",
         "real-inference-safety-suspension.spec.ts",
         "real-inference-slides-focus-modes.spec.ts",
         "real-inference-spec-authoring-focus.spec.ts",
@@ -1416,7 +1451,10 @@
         "real-inference-wellbeing-helpline.spec.ts",
         "real-inference-live-assistant-doc.spec.ts",
         "real-inference-live-assistant-sheet.spec.ts",
-        "real-inference-live-assistant-code.spec.ts"
+        "real-inference-live-assistant-code.spec.ts",
+        "real-inference-agentic-cloud-project-web.spec.ts",
+        "real-inference-agentic-coding-promo-web.spec.ts",
+        "real-inference-design-print-focus.spec.ts"
       ]
     },
     "proof_audio_capture_component": {

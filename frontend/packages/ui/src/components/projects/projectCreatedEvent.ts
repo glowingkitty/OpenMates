@@ -6,6 +6,7 @@
 export interface ProjectCreatedEventData {
   projectId: string;
   projectName: string;
+  location?: 'cloud' | 'machine';
 }
 
 const JSON_BLOCK = /```json\n([\s\S]*?)\n```/g;
@@ -23,7 +24,10 @@ export function readProjectCreatedEvent(content: unknown): ProjectCreatedEventDa
     if (ref.type === 'focus_mode_activation' && ref.project_created === true
       && typeof ref.project_id === 'string' && ref.project_id
       && typeof ref.project_name === 'string' && ref.project_name) {
-      return { projectId: ref.project_id, projectName: ref.project_name };
+      return {
+        projectId: ref.project_id, projectName: ref.project_name,
+        ...(ref.project_location === 'cloud' || ref.project_location === 'machine' ? { location: ref.project_location } : {}),
+      };
     }
   }
   return null;

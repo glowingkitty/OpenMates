@@ -10,9 +10,11 @@ struct Plan {
     setup: bool,
     filtered: bool,
     reuse: bool,
+    consumers: Vec<&'static str>,
 }
 fn plan(c: &Configuration, flags: &Flags) -> Result<Plan> {
-    let selected = if c.server_role == "core" && c.install_mode == "image" {
+    let layout = worker_layout::resolve(c, flags, false)?;
+    let selected = if c.server_role == "core" && c.install_mode == "image" && layout.is_none() {
         let has_worker = compose_has_routing_worker(image_compose("core")?.as_bytes())?;
         services_for_compose(c, flags, has_worker)?
     } else {
@@ -50,8 +52,12 @@ fn plan(c: &Configuration, flags: &Flags) -> Result<Plan> {
             }));
     let mut started = selected.clone();
     let mut prepared = selected;
+    let mut consumers = CONSUMERS.to_vec();
+    if let Some(layout) = layout {
+        consumers[1] = layout.email_worker();
+    }
     if setup && filtered {
-        for service in CONSUMERS {
+        for service in &consumers {
             if !started.iter().any(|s| s == service) {
                 started.push((*service).into());
             }
@@ -76,6 +82,7 @@ fn plan(c: &Configuration, flags: &Flags) -> Result<Plan> {
         setup,
         filtered,
         reuse,
+        consumers,
     })
 }
 fn status_path(c: &Configuration) -> PathBuf {
@@ -94,41 +101,9 @@ fn step(c: &Configuration, target: &str, stage: &str) -> Result<()> {
         &json!({"status":"in_progress","updateMode":c.install_mode,"targetImageTag":target,"step":stage}),
     )
 }
-fn request_json(url: &str) -> Result<Value> {
-    tokio::runtime::Handle::current().block_on(async {
-        let response = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(Duration::from_secs(15))
-            .build()?
-            .get(url)
-            .header("user-agent", "OpenMates-Rust")
-            .send()
-            .await?;
-        if !response.status().is_success() {
-            return Err(Error::Offline);
-        }
-        let mut response = response;
-        let mut bytes = Zeroizing::new(Vec::new());
-        while let Some(chunk) = response.chunk().await? {
-            if bytes.len() + chunk.len() > 1024 * 1024 {
-                return Err(Error::Protocol);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        Ok(serde_json::from_slice(&bytes)?)
-    })
-}
+/// `stable` resolves to the newest exact release tag (see `release_tag`).
 pub(super) fn resolve_tag(tag: &str) -> Result<String> {
-    if tag != "stable" {
-        return Ok(tag.into());
-    }
-    let result =
-        request_json("https://api.github.com/repos/glowingkitty/OpenMates/releases/latest")?;
-    let tag = result["tag_name"]
-        .as_str()
-        .filter(|s| s.starts_with('v'))
-        .ok_or(Error::Protocol)?;
-    image_tag(&Flags::from([("image-tag".into(), json!(tag))]), None)
+    super::release_tag::resolve(tag)
 }
 fn health_targets(role: &str) -> (&'static str, Option<&'static str>) {
     match role {
@@ -165,7 +140,7 @@ pub(super) fn health(c: &Configuration) -> Result<()> {
     let (api, web) = health_targets(&c.server_role);
     let _ = content;
     let deadline = std::time::Instant::now() + Duration::from_secs(180);
-    let client = reqwest::Client::builder()
+    let client = openmates_sdk::tls::client_builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(5))
         .build()?;
@@ -254,7 +229,7 @@ fn stage_setup(c: &Configuration, target: &str, plan: &Plan) -> Result<()> {
     step(c, target, "stop-email-consumers")?;
     docker(
         c,
-        std::iter::once("stop".into()).chain(CONSUMERS.iter().map(|s| (*s).into())),
+        std::iter::once("stop".into()).chain(plan.consumers.iter().map(|s| (*s).into())),
     )?;
     if plan.reuse {
         return verify_reuse(c, target);
@@ -364,16 +339,24 @@ fn verify_runtime_reported(
     verification.check("compose.required_services", || {
         let state = lifecycle("status", c, &Flags::new())?;
         let containers = state["containers"].as_array().ok_or(Error::Protocol)?;
+        let layout = worker_layout::resolve(c, &Flags::new(), false)?;
         let required = match c.server_role.as_str() {
-            "core" => vec![
-                "api",
-                "cms",
-                "cms-database",
-                "cache",
-                "vault",
-                "task-worker",
-                "task-scheduler",
-            ],
+            "core" => {
+                let mut services = vec![
+                    "api",
+                    "cms",
+                    "cms-database",
+                    "cache",
+                    "vault",
+                    "task-scheduler",
+                ];
+                if let Some(layout) = &layout {
+                    services.extend(layout.active());
+                } else {
+                    services.push("task-worker");
+                }
+                services
+            }
             "upload" => vec!["app-uploads", "clamav", "vault"],
             _ => vec!["preview"],
         };
@@ -622,7 +605,7 @@ fn email(c: &Configuration, target: &str, revision: &str, previous: &Value) -> R
         status(c, &pending)?;
         let accepted = tokio::runtime::Handle::current()
             .block_on(async {
-                let client = reqwest::Client::builder()
+                let client = openmates_sdk::tls::client_builder()
                     .redirect(reqwest::redirect::Policy::none())
                     .timeout(Duration::from_secs(10))
                     .build()?;
@@ -696,7 +679,7 @@ pub(super) fn execute(
     } else {
         "source".into()
     };
-    let mut out = json!({"command":"update","status":"planned","path":c.install_path,"role":c.server_role,"mode":c.install_mode,"targetImageTag":if c.install_mode=="image"{json!(target)}else{Value::Null},"dryRun":boolean(flags,"dry-run"),"selectedServices":if update_plan.filtered{json!(update_plan.started)}else{json!("all")},"preparedServices":update_plan.prepared,"reuseCompletedSetup":update_plan.reuse,"coreSetupGate":{"required":update_plan.setup,"stopServices":if update_plan.setup{CONSUMERS}else{&[]},"setupService":"cms-setup","failurePolicy":"keep-email-consumers-stopped"},"steps":["backup","prepare","stop-email-consumers","cms-setup","up","health-check","runtime-verification","completion-email"]});
+    let mut out = json!({"command":"update","status":"planned","path":c.install_path,"role":c.server_role,"mode":c.install_mode,"targetImageTag":if c.install_mode=="image"{json!(target)}else{Value::Null},"dryRun":boolean(flags,"dry-run"),"selectedServices":if update_plan.filtered{json!(update_plan.started)}else{json!("all")},"preparedServices":update_plan.prepared,"reuseCompletedSetup":update_plan.reuse,"coreSetupGate":{"required":update_plan.setup,"stopServices":if update_plan.setup{update_plan.consumers.as_slice()}else{&[]},"setupService":"cms-setup","failurePolicy":"keep-email-consumers-stopped"},"steps":["backup","prepare","stop-email-consumers","cms-setup","up","health-check","runtime-verification","completion-email"]});
     let preflight = configuration::preflight(c)?;
     out["missingRequiredEnvKeys"] = preflight["missingRequiredEnvKeys"].clone();
     out["secretPreflight"] = preflight["secretPreflight"].clone();
@@ -1176,7 +1159,7 @@ mod tests {
             }
             paths
         });
-        let client = reqwest::Client::builder()
+        let client = openmates_sdk::tls::client_builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(2))
             .build()

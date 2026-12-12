@@ -145,7 +145,7 @@ async fn auto_include_memories_are_answered_without_a_request_to_approve() {
     assert_eq!(response["action"], "included");
     assert_eq!(
         response["categories"],
-        json!([{"appId":"memory","itemType":"memories","entryCount":1}])
+        json!([{"appId":"memory","itemType":"personal:auto","entryCount":1}])
     );
 }
 
@@ -296,4 +296,65 @@ async fn released_memory_bodies_reach_the_server_only_as_placeholders() {
     assert!(!frames[1]["payload"].to_string().contains("jane.doe"));
     let response = content(&frames[1]);
     assert_eq!(response["pii_mappings"], json!(added));
+}
+
+#[tokio::test]
+async fn a_stored_request_answer_releases_approved_entries_without_a_second_request_message() {
+    use super::super::consent::ConsentAnswer;
+    let (mut ws, server) = peer().await;
+    let mut client = client();
+    let scope = AsyncCryptoScope::begin(&client).unwrap();
+    let (updates, _receiver) = mpsc::channel(1);
+    let event = json!({"request_id":"r5","requested_keys":["memory-personal:auto","memory-personal:ask"]});
+    let approved = ["memory-personal:ask".to_owned()].into_iter().collect();
+    let (deferred, record, _) = client
+        .memory_consent_core(
+            &mut ws, &scope, &event, CHAT, "message", &[9; 32], &[], &[],
+            decision(&["personal:auto", "personal:ask"]), &updates,
+            &CancellationToken::new(), ConsentAnswer::Stored(approved),
+        )
+        .await
+        .unwrap();
+    assert!(deferred.is_empty());
+    assert_eq!(record.entry_count, 2);
+    assert_eq!(record.approved_keys, ["memory-personal:ask", "memory-personal:auto"]);
+    drop(ws);
+    let frames = server.await.unwrap();
+    let kinds: Vec<_> = frames.iter().map(|f| f["type"].as_str().unwrap()).collect();
+    // The request message already exists: exactly one response, no request.
+    assert_eq!(kinds, ["app_settings_memories_confirmed", "chat_system_message_added"]);
+    let sent = frames[0]["payload"]["app_settings_memories"].as_array().unwrap();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["content"], ASK);
+    let response = content(&frames[1]);
+    assert_eq!(response["type"], "app_settings_memories_response");
+    assert_eq!(response["user_message_id"], "message");
+    assert_eq!(response["action"], "included");
+    assert_eq!(
+        frames[1]["payload"]["message"]["message_id"],
+        "message-memory-response-r5"
+    );
+}
+
+#[tokio::test]
+async fn a_stored_request_answer_refuses_keys_outside_the_request_and_sends_nothing() {
+    use super::super::consent::ConsentAnswer;
+    for key in ["memory-personal:mention", "notes-private", "memory-personal:unknown"] {
+        let (mut ws, server) = peer().await;
+        let mut client = client();
+        let scope = AsyncCryptoScope::begin(&client).unwrap();
+        let (updates, _receiver) = mpsc::channel(1);
+        let event = json!({"request_id":"r6","requested_keys":["memory-personal:mention","memory-personal:ask"]});
+        let approved = [key.to_owned()].into_iter().collect();
+        let result = client
+            .memory_consent_core(
+                &mut ws, &scope, &event, CHAT, "message", &[9; 32], &[], &[],
+                decision(&["personal:mention", "personal:ask"]), &updates,
+                &CancellationToken::new(), ConsentAnswer::Stored(approved),
+            )
+            .await;
+        assert!(matches!(result, Err(Error::Forbidden)), "{key}");
+        drop(ws);
+        assert!(server.await.unwrap().is_empty(), "{key}");
+    }
 }

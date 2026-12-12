@@ -19,6 +19,7 @@ from backend.core.api.app.services.project_file_operation_service import (
     PROJECT_FILE_MUTATIONS,
     ProjectFileOperationError,
     ProjectFileOperationService,
+    is_project_fence_operation,
 )
 from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
@@ -236,6 +237,15 @@ async def handle_project_file_operation_result(
                     "payload": service.public_summary(outcome["job"]),
                 }
             )
+            return
+
+        if is_project_fence_operation(outcome["job"]):
+            # The live stream owns the presentation. Settlement above remains
+            # the same authorized, lease-fenced machine operation.
+            await websocket.send_json({
+                "type": "project_file_operation_completed",
+                "payload": service.public_summary(outcome["job"]),
+            })
             return
 
         continuation_id = str(outcome["job"].get("continuation_task_id") or "")

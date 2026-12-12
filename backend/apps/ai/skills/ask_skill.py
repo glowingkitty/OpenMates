@@ -33,9 +33,7 @@ OPENAI_STREAM_COMPLETION_TIMEOUT_SECONDS = 1830.0
 class SkillDefaultLLMsConfig(BaseModel):
     preprocessing_model: str
     decision_model: Optional[str] = None
-    request_safety_model: Optional[str] = None
     prompt_injection_decision_model: Optional[str] = None
-    content_sanitization_model: Optional[str] = None
     chat_import_sanitization_model: Optional[str] = None
     # Note: preprocessing_fallbacks are now resolved automatically from provider config (e.g., mistral.yml)
     # No need to configure them in app.yml anymore - they're derived from the servers list in provider YAML files
@@ -48,6 +46,13 @@ class SkillPreprocessingThresholdsConfig(BaseModel):
     harmful_content_score: int
     misuse_risk_score: int
 
+class CreditRoutingConfig(BaseModel):
+    """Automatic model roles and customer price policy for provider credits."""
+
+    customer_price: Literal["normal_default", "actual_model"] = "normal_default"
+    models: Dict[str, Dict[str, str]]
+
+
 class AskSkillDefaultConfig(BaseModel):
     """Pydantic model for ask skill's specific default configurations from backend.core.api.app.yml."""
     # Model Selection Configuration
@@ -55,6 +60,7 @@ class AskSkillDefaultConfig(BaseModel):
     # When true, uses intelligent auto-selection based on leaderboard rankings.
     enable_auto_model_selection: bool = False
     default_llms: Optional[SkillDefaultLLMsConfig] = None
+    credit_routing: Optional[CreditRoutingConfig] = None
     preprocessing_thresholds: Optional[SkillPreprocessingThresholdsConfig] = None
     # Per-purpose decision model order; parsed and validated by backend/shared/providers/typesafe/routing.py.
     decision_routing: Optional[Dict[str, Any]] = None
@@ -131,6 +137,10 @@ class AskSkillRequest(BaseModel):
     # Set by the worker from the authenticated call registration.
     _voice_state_cues: bool = PrivateAttr(default=False)
     _verified_live_voice_dispatch: bool = PrivateAttr(default=False)
+    _project_warm_attach: Any = PrivateAttr(default=None)
+    _project_warm_read: Any = PrivateAttr(default=None)
+    _project_warm_read_check: Any = PrivateAttr(default=None)
+    _project_warm_update_attach: Any = PrivateAttr(default=None)
     voice_turn_id: Optional[str] = Field(default=None, max_length=64)
     voice_heard_boundary: Optional[VoiceHeardBoundary] = None
     assistant_speech_lazy_dispatch: bool = Field(default=False, description="The owner client can request registered speech chapters as playback advances.")
@@ -169,7 +179,11 @@ class AskSkillRequest(BaseModel):
     agentic_context_request_id: Optional[str] = Field(default=None, description="Content-free binding for the memory handoff.")
     project_access_declined: bool = Field(default=False, description="Internal continuation guard: do not request Project access again after this turn's declined consent.")
     project_file_reference_preview: Optional[Dict[str, Any]] = Field(default=None, repr=False, description="Internal accepted file completion, projected onto reference-only fields; never file contents or access authority.")
-    project_code_fences: bool = Field(default=False, repr=False, description="Internal: this cloud Project chat writes its files as reply code fences.")
+    project_code_fences: bool = Field(default=False, repr=False, description="Internal: this Project chat writes its files as reply code fences.")
+    project_fence_source_id: Optional[str] = Field(default=None, repr=False, description="Internal authorized machine destination for the reply's Project fences.")
+    project_fence_written: bool = Field(default=False, repr=False, description="Internal: the reply has at least one confirmed Project file write.")
+    project_fence_pending: Optional[Dict[str, str]] = Field(default=None, repr=False, description="Internal: paths waiting on an authorized machine operation.")
+    project_fence_bases: Optional[Dict[str, str]] = Field(default=None, repr=False, description="Internal Project path -> expected_base of the authorized read a streamed diff fence of that path was written against.")
     project_fence_files: Optional[Dict[str, str]] = Field(default=None, repr=False, description="Internal Project path -> chat code embed id that shows that Project file in this reply (files written as code fences this turn).")
     project_app_folders: Optional[List[str]] = Field(default=None, repr=False, description="Internal Project folders whose production build passed in the Project sandbox this turn (one application card each).")
     active_project_focus: Optional[Dict[str, Any]] = Field(default=None, description="Server-authoritative transient Project focus, including its full instruction.")
@@ -604,16 +618,34 @@ class AskSkill(BaseSkill):
             )
             use_routing_lane = eligible_for_routing_lane(request_data_dict)
             dispatch = process_ai_stage_one_task if use_routing_lane else process_ai_skill_ask_task
+            from backend.shared.python_utils import turn_timeline
+
+            timeline_turn = {"turn_id": turn_timeline.request_turn_id(request), "user_id": request.user_id}
+            turn_timeline.mark("api_dispatch_start", **timeline_turn)
             dispatch_kwargs = {"request_data_dict": request_data_dict,
                                "skill_config_dict": skill_config_dict}
             queue = "app_ai_routing" if use_routing_lane else "app_ai"
             if use_routing_lane:
                 dispatch_kwargs["inference_task_id"] = dispatch_task_id
+            else:
+                from backend.apps.ai.tasks.warm_project_turn import (
+                    WARM_PROJECT_BROKER_FALLBACK_HEADER, try_warm_project_dispatch,
+                )
+
+                direct = await try_warm_project_dispatch(request, dispatch_task_id, dispatch_kwargs)
+                turn_timeline.mark({True: "api_warm_claimed", False: "api_warm_declined"}.get(direct, "api_warm_ineligible"),
+                                   **timeline_turn)
+                if direct is True:
+                    logger.info("[project_warm_session] direct durable claim task=%s", dispatch_task_id)
+                    return AskSkillResponse(task_id=dispatch_task_id)
+                if direct is False:
+                    headers[WARM_PROJECT_BROKER_FALLBACK_HEADER] = True
             dispatch.apply_async(
                 kwargs=dispatch_kwargs, queue=queue, exchange=queue, routing_key=queue,
                 task_id=f"{dispatch_task_id}:routing" if use_routing_lane else dispatch_task_id,
                 headers=headers,
             )
+            turn_timeline.mark("api_queued_routing" if use_routing_lane else "api_queued_main", **timeline_turn)
             # All client, cancellation, billing and durable identities remain main's ID.
             task_id = dispatch_task_id
             logger.info(f"Celery task 'apps.ai.tasks.skill_ask' dispatched by AskSkill with ID: {task_id} for message_id: {request.message_id} to queue 'app_ai'.")

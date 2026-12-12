@@ -522,6 +522,10 @@ class CliPeer(EssentialPeer):
                         if "chat_metadata_recovery" in capabilities
                         else "task_update_jobs"
                     )
+                    if "chat_metadata_recovery" in capabilities:
+                        # Recovery sockets announce hybrid recovery reading
+                        # (plan post-quantum-hybrid D6).
+                        expected.add("pq-recovery-v3")
                     self.complete_task_inventory = (
                         "task_update_jobs_inventory_v1" in capabilities
                     )
@@ -532,6 +536,7 @@ class CliPeer(EssentialPeer):
                                 "task_update_jobs",
                                 "task_update_jobs_inventory_v1",
                                 "chat_metadata_recovery",
+                                "pq-recovery-v3",
                             }
                         )
                         request_id = parse_qs(urlsplit(self.path).query).get(

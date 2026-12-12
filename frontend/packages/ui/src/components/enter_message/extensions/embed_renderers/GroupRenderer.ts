@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (reuses the owner-approved Projects folder tile; checked on /dev/preview, owner approval 6 Dec)
 // Generic group renderer - handles any '*-group' embed types
 // Uses the group handler system to render groups dynamically
 
@@ -29,6 +30,7 @@ import {
   type CodeFileData,
 } from "../../../../services/zipExportService";
 import { mount, unmount, disposeEmbedTree, onEmbedCleanup, isEmbedTargetDisposed } from "./mountedEmbedLifecycle";
+import { renderCodeGroupAsProjectFolder } from "./codeGroupProjectFolder";
 import GroupPreviewNavigation from "../../../embeds/GroupPreviewNavigation.svelte";
 import WebsiteEmbedPreview from "../../../embeds/web/WebsiteEmbedPreview.svelte";
 import VideoEmbedPreview from "../../../embeds/videos/VideoEmbedPreview.svelte";
@@ -3476,6 +3478,14 @@ export class GroupRenderer implements EmbedRenderer {
     content: HTMLElement;
   }): Promise<void> {
     const { baseType, groupDisplayName, items, content } = args;
+
+    // More than 5 files written to the chat's Project: the Projects folder tile instead of the row.
+    const clearContent = () => {
+      this.unmountMountedComponentsInSubtree(content);
+      disposeEmbedTree(content, false);
+      content.innerHTML = "";
+    };
+    if (await renderCodeGroupAsProjectFolder(items, content, clearContent)) return;
 
     // Try incremental update first — avoids destroying existing Svelte components
     const updated = await this.tryIncrementalGroupUpdate({

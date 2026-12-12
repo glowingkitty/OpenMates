@@ -1,0 +1,1 @@
+function e(e){if(!e||typeof e!=`object`||Array.isArray(e))return{};let t=e,n=Array.isArray(t.requests)?t.requests[0]:null;return{...n&&typeof n==`object`&&!Array.isArray(n)?n:{},...t}}function t(t){return{...e(t.input),...t}}export{e as n,t};

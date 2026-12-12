@@ -23,6 +23,27 @@ test('existing-chat search cards receive a real click without losing the draft',
   await expect(editor).toHaveText('Rocket-powered aircraft - Wikipedia');
 });
 
+for (const width of [390, 1280]) {
+  // contract-test: supporting surface=gui.web assertions=projects.items.embed-follow-up
+  test(`focus leaves search results and their click target clear at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/dev/preview/ChatSearchComposerFixture?chrome=0&theme=dark&width=${width}&variant=projectFocus`);
+    await waitForComponentPreview(page);
+    await focusComposer(page);
+    const editor = page.getByTestId('message-editor').getByRole('textbox', { includeHidden: true });
+    await editor.fill('Rocket-powered aircraft - Wikipedia');
+    const card = page.getByTestId('recent-embed-search-result').filter({ hasText: 'Rocket-powered aircraft - Wikipedia' }).first();
+    const pill = page.getByTestId('focus-pill');
+    await expect(pill).toBeVisible();
+    await expect(card).toBeVisible();
+    const [cardBox, pillBox] = await Promise.all([card.boundingBox(), pill.boundingBox()]);
+    expect(cardBox!.y + cardBox!.height).toBeLessThan(pillBox!.y);
+    await card.click();
+    await expect(page.getByTestId('composer-search-fixture')).toHaveAttribute('data-selected-owner', 'example-gigantic-airplanes');
+    await testInfo.attach(`focus-and-search-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
+  });
+}
+
 for (const component of ['ChatSearchSuggestions', 'NewChatSuggestions']) {
   const PREVIEW = `/dev/preview/${component}?theme=light&background=%23dbeafe&width=1100&chrome=0`;
 

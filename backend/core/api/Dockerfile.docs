@@ -2,9 +2,8 @@ FROM python:3.13-slim
 
 WORKDIR /app
 
-# Docs worker image. It intentionally carries LibreOffice because DOCX preview
-# generation needs DOCX -> PDF conversion, while the other Celery workers should
-# not pay that image-size/runtime dependency cost.
+# Heavy worker image. LibreOffice renders DOCX previews and FFmpeg renders
+# video frames. Interactive workers use the smaller shared worker image.
 RUN apt-get clean && \
     rm -rf /var/lib/apt/lists/* && \
     echo "Acquire::Check-Valid-Until false;" > /etc/apt/apt.conf.d/99no-check-valid && \
@@ -25,6 +24,7 @@ RUN apt-get clean && \
             libffi-dev \
             libbrotli1 \
             libreoffice-writer \
+            ffmpeg \
             fonts-dejavu \
             shared-mime-info \
             && break || \

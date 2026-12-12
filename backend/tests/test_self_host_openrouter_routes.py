@@ -56,9 +56,9 @@ def test_hosts_the_user_disabled_are_not_carried_over_to_openrouter() -> None:
 
 def test_catalog_openrouter_server_is_used_for_the_sanitization_model() -> None:
     _only("openrouter")
-    routes = ["groq/openai/gpt-oss-safeguard-20b", "openrouter/openai/gpt-oss-safeguard-20b"]
-    assert self_host_routes.adapt_routes("openai/gpt-oss-safeguard-20b", routes) == [
-        "openrouter/openai/gpt-oss-safeguard-20b"
+    routes = ["groq/openai/gpt-oss-20b", "openrouter/openai/gpt-oss-20b"]
+    assert self_host_routes.adapt_routes("openai/gpt-oss-20b", routes) == [
+        "openrouter/openai/gpt-oss-20b"
     ]
 
 

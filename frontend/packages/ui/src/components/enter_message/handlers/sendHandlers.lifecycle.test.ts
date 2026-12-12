@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { createHash } from 'node:crypto';
 import { get } from 'svelte/store';
+import { discardPendingInspirationChat, setPendingInspirationChat } from '../../../services/pendingInspirationChat';
 
 const mocks = vi.hoisted(() => {
   const store = <T>(value: T) => ({ subscribe(run: (current: T) => void) { run(value); return () => undefined; } });
@@ -123,6 +124,7 @@ vi.mock('../services/piiDetectionService', async (importOriginal) => ({
   detectPII: vi.fn(() => []), replacePIIWithPlaceholders: vi.fn(), createPIIMappingsForStorage: vi.fn(() => []),
 }));
 vi.mock('../services/webPIIDetectionService', () => ({
+  WEB_PII_MAX_ENHANCED_CHARS: 2_048,
   createWebPIIScanContext: () => ({ purpose: 'send' as const }),
   isWebPIIModelEnabled: mocks.webPIIEnabled,
   isWebPIIModelSupported: mocks.webPIISupported,
@@ -337,6 +339,27 @@ describe('handleSend authenticated acceptance lifecycle', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
+  it('waits for the pending inspiration chat before preparing its first send', async () => {
+    let finish!: () => void;
+    const materialize = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    setPendingInspirationChat({
+      chatId: 'chat-auth', inspirationId: 'inspiration', messages: [], materialize,
+    });
+    const dispatch = vi.fn();
+    const { editor } = makeEditor(false);
+    const send = handleSend(editor, dispatch, vi.fn(), 'chat-auth');
+    try {
+      expect(materialize).toHaveBeenCalledOnce();
+      expect(dispatch).not.toHaveBeenCalled();
+    } finally {
+      finish();
+      await send;
+      discardPendingInspirationChat();
+    }
+    expect(await send).toBe(true);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
   it('cancels the pending draft save at the accepted click, before waiting for privacy settings', async () => {
     mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
     mocks.chatDB.getMessage.mockResolvedValue(null);
@@ -482,7 +505,26 @@ describe('handleSend authenticated acceptance lifecycle', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=message-input.send.ownership,teams.context.full-switch-local
-  it('keeps saved chats, Team turns, and attachments outside click-time Project reading', async () => {
+  it('starts the existing Project read early for the focused saved chat only', async () => {
+    for (const focusedProjectChatAtClick of ['chat-auth', 'another-chat']) {
+      vi.clearAllMocks();
+      mocks.chatDB.ensureReadyForSend.mockRejectedValueOnce(new Error('storage unavailable'));
+      const { editor } = makeEditor(false);
+      expect(await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth', new Set(), false,
+        () => false, undefined, undefined, { focusedProjectChatAtClick })).toBe(false);
+      if (focusedProjectChatAtClick === 'chat-auth') {
+        expect(mocks.beginFreshProjectRoutingForSend).toHaveBeenCalledOnce();
+        const input = mocks.beginFreshProjectRoutingForSend.mock.calls[0][0];
+        expect(input.chatId).toBe('chat-auth');
+        expect(mocks.forgetFreshProjectRoutingForSend).toHaveBeenCalledWith(input.messageId);
+      } else {
+        expect(mocks.beginFreshProjectRoutingForSend).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  // contract-test: supporting surface=gui.web assertions=message-input.send.ownership,teams.context.full-switch-local
+  it('keeps unfocused saved chats, Team turns, and attachments outside click-time Project reading', async () => {
     for (const restricted of ['saved-chat', 'team', 'attachment'] as const) {
       vi.clearAllMocks();
       mocks.chatDB.ensureReadyForSend.mockRejectedValueOnce(new Error('storage unavailable'));
@@ -960,6 +1002,25 @@ describe('on-device send privacy preparation', () => {
     vi.mocked(rewrite.rewriteKnownPIIPlaceholders).mockImplementation((markdown) => ({ markdown, appliedMappings: [] }));
   });
   afterEach(() => { mocks.privacySettings.masterEnabled = false; });
+
+  // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,message-input.send.ownership
+  it('overlaps the immutable text scan with database readiness and reuses it once', async () => {
+    let releaseDatabase: () => void = () => undefined;
+    mocks.chatDB.ensureReadyForSend.mockImplementationOnce(() => new Promise<void>(resolve => { releaseDatabase = resolve; }));
+    const { editor } = makeEditor(false);
+    const pending = handleSend(editor, vi.fn(), vi.fn(), 'chat-auth');
+    try {
+      await vi.waitFor(() => {
+        expect(mocks.chatDB.ensureReadyForSend).toHaveBeenCalled();
+        expect(mocks.scanGate).toHaveBeenCalledTimes(1);
+      });
+      expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+    } finally {
+      releaseDatabase();
+    }
+    expect(await pending).toBe(true);
+    expect(mocks.scanGate).toHaveBeenCalledTimes(1);
+  });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,message-input.send.ownership
   it('sends a regex-protected payload when the model is unavailable and the facade returns its baseline', async () => {

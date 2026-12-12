@@ -88,7 +88,7 @@ test.describe('Native Rust CLI/TUI core flows', () => {
 		binary = buildRustCli(testInfo);
 	});
 
-	// contract-test: direct surface=cli assertions=cli.runtime.native-rust,auth.pair-login.session-grant,auth.session.isolation,cli.credentials.storage-mode,chats.send.immediate-admission,chats.streaming.progressive-presentation,chats.completion.recovery-takeover,chats.message.identity-idempotent,chats.persistence.client-encrypted,cli.slugs.encrypted-stable,terminal-ui.native-shared-client
+	// contract-test: direct surface=cli assertions=cli.runtime.native-rust,auth.pair-login.session-grant,auth.pair-login.post-quantum-v3,auth.session.isolation,cli.credentials.storage-mode,chats.send.immediate-admission,chats.streaming.progressive-presentation,chats.completion.recovery-takeover,chats.message.identity-idempotent,chats.persistence.client-encrypted,cli.slugs.encrypted-stable,terminal-ui.native-shared-client
 	test('pair login, whoami, chats list, send/stream, cancel, follow-up, show, restart, TUI and logout', async ({ page }: { page: any }, testInfo: TestInfo) => {
 		test.setTimeout(900_000);
 		expect(process.env.E2E_USE_MOCKS, 'Committed fixture replies only; never paid inference').toBeTruthy();
@@ -119,6 +119,12 @@ test.describe('Native Rust CLI/TUI core flows', () => {
 			const userId = await browserUserId(page, apiUrl);
 			const login = record(['login'], 'login', { timeoutSeconds: 180 });
 			const token = (await login.waitForOutput(/#pair=([A-Za-z0-9]+)/, 30_000))[1];
+			// The native CLI offers an X-Wing key, so the web approver must
+			// negotiate post-quantum pairing v3 (auth.pair-login.post-quantum-v3).
+			const authorizeRequest = page.waitForRequest(
+				(request: any) => request.method() === 'POST' && /\/v1\/auth\/pair\/v2\/authorize\//.test(request.url()),
+				{ timeout: 120_000 }
+			);
 			await page.goto(`${baseUrl}/#pair=${token}`);
 			const allow = page.getByTestId('pair-allow-button');
 			await expect(allow).toBeVisible({ timeout: 15_000 });
@@ -132,6 +138,9 @@ test.describe('Native Rust CLI/TUI core flows', () => {
 			login.key('Return');
 			const loggedIn = await login.waitForExit(90_000);
 			expect(loggedIn.code, loggedIn.output).toBe(0);
+			const authorizeBody = JSON.parse((await authorizeRequest).postData() || '{}');
+			expect(typeof authorizeBody.pq_ct, 'v3 authorize carries the X-Wing ciphertext').toBe('string');
+			expect(authorizeBody.pq_ct.length).toBe(1494);
 			expect(loggedIn.output).toContain('Logged in. Credential storage:');
 			expect(loggedIn.output).not.toContain(pin);
 

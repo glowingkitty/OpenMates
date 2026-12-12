@@ -250,6 +250,16 @@ enum DevEmbedPreviewFixtures {
                 result.append(.init(name: name, skill: self.skill(id: embed.id, label: "Code", primary: embed)))
             }
         }
+        if skill.primaryEmbed.type == EmbedType.codeCode.rawValue {
+            let diff = [
+                "--- a/src/greeting.ts", "+++ b/src/greeting.ts", "@@ -1,5 +1,6 @@",
+                " export function greet(name: string) {", "-  return \"Hello \" + name;",
+                "+  const trimmed = name.trim();", "+  return `Hello ${trimmed}`;", " }", " ", " export default greet;"
+            ].joined(separator: "\n")
+            let embed = record(id: "preview-code-diff-project-file", type: EmbedType.codeCode.rawValue, appId: "code",
+                data: ["code": diff, "language": "diff", "filename": "src/greeting.ts"])
+            result.append(.init(name: "diff-project-file", skill: self.skill(id: embed.id, label: "Code", primary: embed)))
+        }
         if fullscreen, skill.primaryEmbed.type == EmbedType.sheetsSheet.rawValue {
             let rows = (0..<300).map { "| Row \($0) | Value \($0) |" }.joined(separator: "\n")
             let embed = record(id: "preview-sheet-sticky-long", type: EmbedType.sheetsSheet.rawValue, appId: "sheets",

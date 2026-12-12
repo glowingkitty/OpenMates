@@ -440,19 +440,33 @@ struct CodeEmbedRenderer: View {
                         .opacity(0.3)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    CodeLinesView(
-                        code: previewCode,
-                        language: language,
-                        showsLineNumbers: true,
-                        fontSize: 12,
-                        clipsLongLines: true
-                    )
+                    Group {
+                        if CodeDiffLines.isDiffLanguage(language) {
+                            CodeDiffView(
+                                code: previewCode,
+                                isStreaming: embed?.status == .processing,
+                                showsLineNumbers: true,
+                                fontSize: 12,
+                                clipsLongLines: true
+                            )
+                        } else {
+                            CodeLinesView(
+                                code: previewCode,
+                                language: language,
+                                showsLineNumbers: true,
+                                fontSize: 12,
+                                clipsLongLines: true
+                            )
+                        }
+                    }
                         .padding(.top, .spacing5)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .clipped()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // A container element, so its rows (diff lines) keep their own identifiers.
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier(savedOutputPreview != nil ? "code-run-output-preview" : previewState.accessibilityIdentifier)
             .task(id: embedId) {
                 guard recipientMediaContext == nil, let chatId, !chatId.isEmpty else { return }
@@ -526,15 +540,30 @@ struct CodeEmbedRenderer: View {
 
     @ViewBuilder
     private func codeSourcePanel(isSplit: Bool) -> some View {
+        ScrollViewReader { reader in
         ScrollView([.horizontal, .vertical], showsIndicators: true) {
-            CodeLinesView(
-                code: displayCode,
-                language: language,
-                showsLineNumbers: true,
-                fontSize: isSplit ? 13 : 15,
-                clipsLongLines: false,
-                gutterWidth: 40
-            )
+            Group {
+                if CodeDiffLines.isDiffLanguage(language) {
+                    CodeDiffView(
+                        code: displayCode,
+                        isStreaming: embed?.status == .processing,
+                        showsLineNumbers: true,
+                        fontSize: isSplit ? 13 : 15,
+                        clipsLongLines: false,
+                        gutterWidth: 40
+                    )
+                    .textSelection(.enabled)
+                } else {
+                    CodeLinesView(
+                        code: displayCode,
+                        language: language,
+                        showsLineNumbers: true,
+                        fontSize: isSplit ? 13 : 15,
+                        clipsLongLines: false,
+                        gutterWidth: 40
+                    )
+                }
+            }
                 .padding(.top, .spacing6)
                 .padding(.bottom, .spacing8)
                 .padding(.trailing, .spacing4)
@@ -543,7 +572,18 @@ struct CodeEmbedRenderer: View {
                 .frame(minWidth: sourceViewportWidth, alignment: .topLeading)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sourceViewportWidth = $0 }
+        // Web DiffFileView scrollToChange: a diff opens with its first changed
+        // block around the vertical centre (left edge kept).
+        .task(id: embedId) {
+            guard CodeDiffLines.isDiffLanguage(language),
+                  let row = CodeDiffLines.firstChangeBlockCenter(CodeDiffLines.parse(displayCode, isStreaming: false)) else { return }
+            // One layout pass first; a cancelled task (closed fullscreen) does not scroll.
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+            reader.scrollTo(CodeDiffView.rowID(row), anchor: UnitPoint(x: 0, y: 0.5))
+        }
+        }
         .background(Color.grey10)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("code-source-panel")
     }
 

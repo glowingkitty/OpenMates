@@ -171,7 +171,11 @@ class ToolProtocolGuard:
     streams, and the caller decides after the turn whether it was a real answer.
     """
 
-    def __init__(self, known_tools: Iterable[str] = ()) -> None:
+    def __init__(
+        self, known_tools: Iterable[str] = (), progressive_languages: frozenset[str] = PROGRESSIVE_CODE_LANGUAGES,
+    ) -> None:
+        # Fence languages released line by line while they are written.
+        self.progressive_languages = progressive_languages
         self.detected = False
         self.diagnostics: dict[str, str | int | bool] = {}
         self.known_tools = known_tool_names(known_tools)
@@ -198,7 +202,7 @@ class ToolProtocolGuard:
         pending = ""
         language = ""
         async for chunk in aggregate_paragraphs(
-            text_stream(), early_prose=True, progressive_code_languages=PROGRESSIVE_CODE_LANGUAGES,
+            text_stream(), early_prose=True, progressive_code_languages=self.progressive_languages,
         ):
             if isinstance(chunk, SuppressedToolCallMarkup):
                 self._record_pseudo_tool_call("tool_call_markup", chunk.text)

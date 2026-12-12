@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — renderer registry only; no visual change of its own.
 // Embed renderer registry - handles all embed types including groups
 //
 // Auto-populated from the generated EMBED_RENDERER_MAP (sourced from app.yml embed_types).

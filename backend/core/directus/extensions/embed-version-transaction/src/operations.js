@@ -9,6 +9,7 @@ const RECEIPTS = 'embed_version_commits';
 const EMBED_KEYS = 'embed_keys';
 const PROJECTS = 'projects';
 const PROJECT_ITEMS = 'project_items';
+const UPLOAD_FILES = 'upload_files';
 const MEMBERSHIPS = 'team_memberships';
 const TEAMS = 'teams';
 const CHATS = 'chats';
@@ -39,7 +40,7 @@ const CREATE_FIELDS = new Set([
 const KEY_WRAPPER_FIELDS = new Set(['key_type', 'encrypted_embed_key', 'created_at']);
 const BODY_FIELDS = new Set([
   'operation_id', 'embed_id', 'project_id', 'chat_id', 'proposal_digest', 'team_id',
-  'expected_revision', 'head', 'history_rows', 'create', 'actor_user_hash', 'origin',
+  'expected_revision', 'head', 'history_rows', 'create', 'actor_user_hash', 'origin', 'sandbox_media',
 ]);
 // Set only by the backend's Project sandbox write-back (internal token); the
 // WebSocket commit path refuses it. A sandbox holds the Project key but never
@@ -204,6 +205,39 @@ function validateHistoryRows(raw, newRevision) {
   return rows.sort((left, right) => left.version_number - right.version_number);
 }
 
+function validateSandboxMedia(raw, body) {
+  if (body.origin !== SANDBOX_ORIGIN || !body.create || body.expected_revision !== 0) {
+    fail(400, 'invalid_sandbox_media');
+  }
+  const fields = new Set(['user_id', 'object_key', 'base_url', 'region', 'size_bytes', 'ciphertext_sha256']);
+  const media = exactFields(raw, fields, [...fields]);
+  const userId = boundedString(media.user_id, 'invalid_sandbox_media', 64);
+  const owner = sha256(userId);
+  if (owner !== body.actor_user_hash || !/^[0-9a-f-]{36}$/.test(body.operation_id)) {
+    fail(400, 'invalid_sandbox_media');
+  }
+  const objectKey = `project-outputs/${owner}/${sha256(body.project_id)}/${body.operation_id}.enc`;
+  if (media.object_key !== objectKey || typeof media.region !== 'string' || !/^[a-z0-9]{2,12}$/.test(media.region)) {
+    fail(400, 'invalid_sandbox_media');
+  }
+  let url;
+  try {
+    url = new URL(boundedString(media.base_url, 'invalid_sandbox_media', 1024));
+  } catch {
+    fail(400, 'invalid_sandbox_media');
+  }
+  const size = safeInteger(media.size_bytes, 'invalid_sandbox_media');
+  if (url.protocol !== 'https:' || !url.hostname.endsWith('.your-objectstorage.com')
+      || url.username || url.password || url.port || url.search || url.hash
+      || size === 0 || size > 24 * 1024 * 1024) {
+    fail(400, 'invalid_sandbox_media');
+  }
+  return {
+    user_id: userId, object_key: objectKey, base_url: media.base_url, region: media.region,
+    size_bytes: size, ciphertext_sha256: hexDigest(media.ciphertext_sha256, 'invalid_sandbox_media'),
+  };
+}
+
 function validateRequest(raw) {
   const body = exactFields(raw, BODY_FIELDS, [
     'operation_id', 'embed_id', 'project_id', 'chat_id', 'proposal_digest',
@@ -217,7 +251,7 @@ function validateRequest(raw) {
   const embedId = boundedString(body.embed_id, 'invalid_embed_id', 512);
   if (body.origin != null && body.origin !== SANDBOX_ORIGIN) fail(400, 'invalid_origin');
   const origin = body.origin == null ? null : SANDBOX_ORIGIN;
-  return {
+  const validated = {
     operation_id: operationId,
     embed_id: embedId,
     project_id: boundedString(body.project_id, 'invalid_project_id', 512),
@@ -230,6 +264,10 @@ function validateRequest(raw) {
     create: validateCreate(body.create, expectedRevision, embedId, origin),
     actor_user_hash: hexDigest(body.actor_user_hash, 'invalid_actor'),
   };
+  if (body.sandbox_media !== undefined) {
+    validated.sandbox_media = validateSandboxMedia(body.sandbox_media, { ...validated, origin });
+  }
+  return validated;
 }
 
 async function lockIdentity(trx, value) {
@@ -389,6 +427,31 @@ const directJson = (value) => {
   if (typeof value !== 'string') return value;
   try { return JSON.parse(value); } catch { fail(404, 'chat_not_found'); }
 };
+// A Direct-chat participant entry: key_id plus an OMDM1 copy and/or an OMDM2 copy
+// (pq_key_id and encrypted_chat_key_v2 come together; v1 may be absent only with v2).
+const DIRECT_ENVELOPE_KEYS = new Set(['key_id', 'encrypted_chat_key', 'pq_key_id',
+  'encrypted_chat_key_v2', 'pq_confirmed']);
+function isDirectEnvelope(envelope) {
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return false;
+  const keys = Object.keys(envelope);
+  const hasV2 = envelope.encrypted_chat_key_v2 !== undefined;
+  if (keys.some((key) => !DIRECT_ENVELOPE_KEYS.has(key))
+    || typeof envelope.key_id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(envelope.key_id)
+    || hasV2 !== (envelope.pq_key_id !== undefined)
+    || (envelope.pq_confirmed !== undefined && (!hasV2 || typeof envelope.pq_confirmed !== 'boolean'))) {
+    return false;
+  }
+  const v1 = envelope.encrypted_chat_key;
+  if (v1 === undefined || v1 === null) {
+    if (!hasV2) return false;
+  } else if (typeof v1 !== 'string' || !/^OMDM1\.[A-Za-z0-9._-]{16,16378}$/.test(v1)) {
+    return false;
+  }
+  return !hasV2 || (typeof envelope.pq_key_id === 'string' && /^[0-9a-f]{64}$/.test(envelope.pq_key_id)
+    && typeof envelope.encrypted_chat_key_v2 === 'string' && envelope.encrypted_chat_key_v2.length <= 4096
+    && /^OMDM2\.[A-Za-z0-9_-]{16,}$/.test(envelope.encrypted_chat_key_v2));
+}
+
 function requireDirectParticipant(chat, actorHash) {
   if (!directChatMarked(chat)) return false;
   const participants = directJson(chat.participant_user_hashes);
@@ -404,13 +467,7 @@ function requireDirectParticipant(chat, actorHash) {
     || !participants.includes(actorHash)) fail(404, 'chat_not_found');
   for (const hash of participants) {
     const envelope = envelopes[hash];
-    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)
-      || Object.keys(envelope).sort().join(',') !== 'encrypted_chat_key,key_id'
-      || typeof envelope.key_id !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(envelope.key_id)
-      || typeof envelope.encrypted_chat_key !== 'string'
-      || !/^OMDM1\.[A-Za-z0-9._-]{16,16378}$/.test(envelope.encrypted_chat_key)) {
-      fail(404, 'chat_not_found');
-    }
+    if (!isDirectEnvelope(envelope)) fail(404, 'chat_not_found');
   }
   return true;
 }
@@ -1324,7 +1381,10 @@ export async function commitEmbedRevision(database, raw) {
       fail(403, 'embed_access_denied');
     }
 
-    const currentRevision = embed && Number.isSafeInteger(embed.version_number) ? embed.version_number : 0;
+    // Linked Project uploads could omit the stored version. Hosted readers open
+    // these existing heads as revision 1. Reserve revision 0 for creation.
+    const currentRevision = embed ? (embed.version_number ?? 1) : 0;
+    if (!Number.isSafeInteger(currentRevision) || currentRevision < 0) fail(409, 'invalid_current_revision');
     if (currentRevision !== body.expected_revision) {
       return {
         status: 'conflict', operation_id: body.operation_id, embed_id: body.embed_id,
@@ -1374,6 +1434,19 @@ export async function commitEmbedRevision(database, raw) {
           hashed_plan_id: null, hashed_team_id: null, team_key_epoch: null,
           encrypted_embed_key: wrapper.encrypted_embed_key,
           hashed_user_id: body.actor_user_hash, created_at: wrapper.created_at,
+        });
+      }
+      if (body.sandbox_media) {
+        const media = body.sandbox_media;
+        await trx(UPLOAD_FILES).insert({
+          id: randomUUID(), embed_id: body.embed_id, user_id: media.user_id,
+          content_hash: media.ciphertext_sha256, original_filename: 'project-video.mp4',
+          content_type: 'video/mp4', file_size_bytes: media.size_bytes,
+          s3_base_url: media.base_url, created_at: createdAt,
+          files_metadata: JSON.stringify({original: {
+            s3_key: media.object_key, active_region: media.region, mime_type: 'video/mp4',
+            encryption: 'aes-gcm-nonce-prefixed-v1', size_bytes: media.size_bytes,
+          }}),
         });
       }
       embed = {

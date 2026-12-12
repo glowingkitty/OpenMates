@@ -17,7 +17,8 @@ use opaque_ke::{
     CredentialResponse, Identifiers, RegistrationRequest, RegistrationResponse, ServerLogin,
     ServerLoginParameters, ServerRegistration, ServerSetup,
 };
-use rand::rngs::OsRng;
+use rand_010::rand_core::UnwrapErr;
+use rand_010::rngs::SysRng;
 use zeroize::{Zeroize, Zeroizing};
 
 /// Largest decoded OPAQUE message or state accepted. The bridge capped its whole
@@ -133,7 +134,7 @@ fn setup(value: &str) -> Result<ServerSetup<PairSuite>> {
 /// authorizer attempt. Returned base64url; it is secret and must never leave the
 /// authorizer process or be persisted.
 pub fn create_server_setup() -> Zeroizing<String> {
-    let setup = ServerSetup::<PairSuite>::new(&mut OsRng);
+    let setup = ServerSetup::<PairSuite>::new(&mut UnwrapErr(SysRng));
     secret_encoded(setup.serialize())
 }
 
@@ -143,7 +144,7 @@ pub fn create_server_setup() -> Zeroizing<String> {
 /// `Error::Invalid` for an empty or oversized password; `Error::Crypto` when
 /// OPAQUE rejects the input.
 pub fn start_client_registration(pin: &str) -> Result<ClientRegistrationStart> {
-    let started = ClientRegistration::<PairSuite>::start(&mut OsRng, password(pin)?)
+    let started = ClientRegistration::<PairSuite>::start(&mut UnwrapErr(SysRng), password(pin)?)
         .map_err(|_| Error::Crypto)?;
     Ok(ClientRegistrationStart {
         client_registration_state: secret_encoded(started.state.serialize()),
@@ -193,7 +194,7 @@ pub fn finish_client_registration(
     let ksf = PairKsf::default();
     let mut finished = state
         .finish(
-            &mut OsRng,
+            &mut UnwrapErr(SysRng),
             password(pin)?,
             response,
             ClientRegistrationFinishParameters::new(identifiers.as_opaque()?, Some(&ksf)),
@@ -209,8 +210,8 @@ pub fn finish_client_registration(
 /// `Error::Invalid` for an empty or oversized password; `Error::Crypto` when
 /// OPAQUE rejects the input.
 pub fn start_client_login(pin: &str) -> Result<ClientLoginStart> {
-    let started =
-        ClientLogin::<PairSuite>::start(&mut OsRng, password(pin)?).map_err(|_| Error::Crypto)?;
+    let started = ClientLogin::<PairSuite>::start(&mut UnwrapErr(SysRng), password(pin)?)
+        .map_err(|_| Error::Crypto)?;
     Ok(ClientLoginStart {
         client_login_state: secret_encoded(started.state.serialize()),
         start_login_request: encoded(started.message.serialize()),
@@ -235,7 +236,7 @@ pub fn start_server_login(
     let request =
         CredentialRequest::deserialize(&decoded(start_login_request)?).map_err(|_| INVALID)?;
     let started = ServerLogin::start(
-        &mut OsRng,
+        &mut UnwrapErr(SysRng),
         &setup(server_setup)?,
         Some(record),
         request,
@@ -271,7 +272,7 @@ pub fn finish_client_login(
     let ksf = PairKsf::default();
     let mut finished = state
         .finish(
-            &mut OsRng,
+            &mut UnwrapErr(SysRng),
             password(pin)?,
             response,
             ClientLoginFinishParameters::new(None, identifiers.as_opaque()?, Some(&ksf)),

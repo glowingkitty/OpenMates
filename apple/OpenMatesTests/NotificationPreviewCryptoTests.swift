@@ -55,15 +55,15 @@ final class NotificationPreviewCryptoTests: XCTestCase {
                        "The JSON field embed_id belongs to app_skill_use.")
     }
 
-    // contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe
+    // contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe,apple-notifications.preview.readable
     func testEncryptedPreviewSanitizesActualAuthenticatedEnvelopeWithoutDeviceKeychain() throws {
         let recipient = Curve25519.KeyAgreement.PrivateKey()
         let ephemeral = Curve25519.KeyAgreement.PrivateKey()
         let secret = try ephemeral.sharedSecretFromKeyAgreement(with: recipient.publicKey)
         let key = secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(),
             sharedInfo: Data("openmates-apns-notification-v1".utf8), outputByteCount: 32)
-        func payload(_ preview: String) throws -> [AnyHashable: Any] {
-            let envelope = try JSONSerialization.data(withJSONObject: ["preview": preview])
+        func payload(_ display: [String: String]) throws -> [AnyHashable: Any] {
+            let envelope = try JSONSerialization.data(withJSONObject: display)
             let box = try AES.GCM.seal(envelope, using: key)
             func encode(_ data: Data) -> String {
                 data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
@@ -74,10 +74,14 @@ final class NotificationPreviewCryptoTests: XCTestCase {
                 "nonce": encode(box.nonce.withUnsafeBytes { Data($0) }),
                 "ciphertext": encode(box.ciphertext + box.tag)]]
         }
-        let mixed = try payload("Web | Search: 'synthetic query' & 3 other app skills\n\n**Ready.** [3 Images] ```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"synthetic-reference\"}\n```")
+        let mixed = try payload(["preview": "Web | Search: 'synthetic query' & 3 other app skills\n\n**Ready.** [3 Images] ```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"synthetic-reference\"}\n```"])
         XCTAssertEqual(NotificationPreviewCrypto.decryptPreview(userInfo: mixed,
             privateKeyData: recipient.rawRepresentation), "Web | Search: 'synthetic query' & 3 other app skills\n\nReady. [3 Images]")
-        let onlyProtocol = try payload("```json\n{\"embed_id\":\"truncated")
+        let named = try payload(["title": "Garden planning notes", "body": "George\nA raised bed works well."])
+        XCTAssertEqual(NotificationPreviewCrypto.decryptDisplay(userInfo: named,
+            privateKeyData: recipient.rawRepresentation),
+            .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+        let onlyProtocol = try payload(["preview": "```json\n{\"embed_id\":\"truncated"])
         XCTAssertNil(NotificationPreviewCrypto.decryptPreview(userInfo: onlyProtocol,
             privateKeyData: recipient.rawRepresentation))
         XCTAssertNil(NotificationPreviewCrypto.decryptPreview(userInfo: mixed,

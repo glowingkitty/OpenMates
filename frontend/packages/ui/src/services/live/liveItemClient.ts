@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required — live editor event plumbing is covered by the component tests.
 /**
  * Thin page facade to the core's live item in the shared Worker (`live` unit).
  * Forwarding only: calls become unit requests, unit-pushed events reach subscribers.
@@ -16,7 +17,7 @@ import type { LiveItemUnitProtocol } from '../rustCore/live/liveItemProtocol';
 import { createLivePrivateCopyNotice } from './livePrivateCopy';
 import type { LiveEventName, LiveEvents, LiveItemClient, LiveItemKind, LivePresence } from './liveItemTypes';
 
-const EVENT_NAMES: ReadonlySet<string> = new Set<LiveEventName>(['liveRemoteUpdate', 'liveView', 'livePresence', 'liveStatus', 'liveVersion']);
+const EVENT_NAMES: ReadonlySet<string> = new Set<LiveEventName>(['liveRemoteUpdate', 'liveView', 'livePresence', 'liveStatus', 'liveVersion', 'liveProjectPreview']);
 
 /** What the facade needs from a transport; the default one is the shared Worker unit port. */
 export interface LiveItemTransport {
@@ -103,11 +104,20 @@ export function createWorkerLiveTransport(): LiveItemTransport {
 				void webSocketService.sendMessage(frame.type, JSON.parse(frame.payloadJson));
 				return;
 			}
+			if (name === 'liveProjectPreviewGate') {
+				// Content-free: which gate decided the pending-save preview frame.
+				const gate = payload as { operationId?: string; reason?: string };
+				console.debug('[viewer-live-frame] project_preview_gate', gate.reason, gate.operationId);
+				return;
+			}
 			for (const sink of [...sinks]) sink(name, payload);
 		});
 		// Forward the socket's frames and connection state to the core (it consumes live frames).
 		const onMessage = (event: Event) => {
 			const frame = (event as CustomEvent<{ type?: string; payload?: unknown }>).detail;
+			if (typeof frame?.type === 'string' && frame.type.startsWith('embed_assistant_project_preview')) {
+				console.debug('[viewer-live-frame] received', frame.type, Date.now());
+			}
 			if (typeof frame?.type === 'string') void forward('liveFrame', { type: frame.type, payload: frame.payload }).catch(() => {});
 		};
 		const connected = (value: boolean) => () => { void forward('liveConnected', { connected: value }).catch(() => {}); };

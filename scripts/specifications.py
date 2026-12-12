@@ -42,10 +42,9 @@ BATCH_APPROVALS_KEY = "_batch_approvals"
 SPECIFICATION_ID = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z0-9][a-z0-9-]*)+$")
 ASSERTION_ID = re.compile(r"^[a-z][a-z0-9]*(?:[.-][a-z0-9][a-z0-9-]*)+$")
 VALID_SPECIFICATION_STATUSES = {"draft", "approved", "superseded"}
-# How an approval was given. `owner_decision_on_record` (owner rule 2026-11-21): the bundle only
-# writes down what the owner already asked for or decided; the chat approves it itself, cites the
-# decision (receipt id or quote) and mentions it in its push. New decisions still need
-# `explicit_user_confirmation` with the PDF review artifact.
+# How an optional approval record was given. Since the owner rule of 6 Dec 2026 no gate requires
+# one: Specification updates ship with the code in the same commit without an owner approval of
+# the text. The `approve` command stays for recording an owner confirmation when one exists.
 APPROVAL_CONFIRMATIONS = ("explicit_user_confirmation", "owner_decision_on_record")
 VALID_ASSERTION_TYPES = {
     "behavior",
@@ -1035,22 +1034,6 @@ def generate_specification_artifacts(repo_root: Path, *, specifications_root: Pa
         _feature_overview().write_outputs(root)
 
 
-def _standing_prompt_waiver(repo_root: Path, session_id: str, specification_id: str) -> bool:
-    """Only approval ceremony may honor a recorded standing human instruction.
-
-    Structural/registry/test/generated checks and direct fingerprint approval
-    queries remain independent. Missing or invalid evidence grants no waiver.
-    """
-    try:
-        from scripts.specification_prompt_waiver import permits_prompt_waiver
-    except ModuleNotFoundError:
-        try:
-            from specification_prompt_waiver import permits_prompt_waiver
-        except ModuleNotFoundError:
-            return False
-    return permits_prompt_waiver(repo_root, _control_plane_root(repo_root), session_id, specification_id)
-
-
 def check_changed_files(
     repo_root: Path,
     changed_paths: list[str],
@@ -1090,24 +1073,16 @@ def check_changed_files(
                 bundles.add(bundle_path)
             elif Path(relative).name == "specification.yml" and not path.exists():
                 errors.append(f"{relative}: permanent Specifications cannot be deleted; supersede the Specification instead")
+    # Owner rule (6 Dec 2026): Specifications are the source of truth and are
+    # updated together with the code in the same commit, without an owner
+    # approval of the Specification text (only UI looks need his approval, on
+    # /dev/preview). Changed bundles must still validate and keep the generated
+    # registry and test links consistent.
     for bundle_path in sorted(bundles):
         try:
-            bundle = validate_bundle(bundle_path)
+            validate_bundle(bundle_path)
         except SpecificationError as exc:
             errors.append(f"{bundle_path}: {exc}")
-            continue
-        approval_error = check_approval(
-            approvals_path,
-            session_id,
-            bundle.specification_id,
-            bundle.fingerprint,
-        )
-        # Draft Specifications are maintained without approval rounds; only a
-        # Specification that is (or becomes) approved/verified needs the
-        # explicit user confirmation recorded for its exact fingerprint.
-        if (approval_error and bundle.status != "draft"
-                and not _standing_prompt_waiver(root, session_id, bundle.specification_id)):
-            errors.append(approval_error)
     if verify_generated and (specifications_root / "generated").exists():
         try:
             errors.extend(check_generated_integrity(root, specifications_root=specifications_root))
@@ -1287,19 +1262,6 @@ def verify_plan_specifications(
             errors.extend(check_required_proof(registry, test_index, referenced_assertions))
         except SpecificationError as exc:
             errors.append(str(exc))
-    if data.get("specification_impact", {}).get("specification_update_required") and session_id:
-        for ref in data.get("specification_refs", []):
-            if ref.get("role") != "primary" or ref["id"] not in specifications:
-                continue
-            error = check_approval(
-                approvals_path,
-                session_id,
-                ref["id"],
-                specifications[ref["id"]]["fingerprint"],
-            )
-            if (error and specifications[ref["id"]].get("status") != "draft"
-                    and not _standing_prompt_waiver(Path(specifications_root).resolve().parent, session_id, ref["id"])):
-                errors.append(error)
     return errors
 
 

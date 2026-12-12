@@ -1,0 +1,1 @@
+import{t as e}from"./khBccGFq.js";function t(){return e(()=>import(`./g2OWlfd_.js`),[],import.meta.url)}export{t};

@@ -31,6 +31,7 @@ def root(tmp_path, monkeypatch):
     monkeypatch.setenv("DISCORD_WEBHOOK_AGENT_QUESTIONS", "https://discord.example.org/api/webhooks/1/x")
     monkeypatch.delenv("CLAUDE_CHAT_TITLE", raising=False)
     monkeypatch.setattr(aq, "shorten_with_model", no_model)
+    monkeypatch.setattr(aq.push_completion, "require_done", lambda *_: None)
     (tmp_path / ".claude").mkdir()
     return tmp_path
 
@@ -118,7 +119,7 @@ def test_visual_push_without_proof_is_refused_even_as_dry_run(root, command):
 
 
 def test_no_proof_reason_is_sent_loudly(root):
-    sessions(root, aa11=("chat-1", ["frontend/packages/ui/src/components/Settings.svelte"]))
+    sessions(root, aa11=("chat-1", ["docs/notes.md"]))
     sent = []
     message = aq.send(done(no_proof="only a CSS comment changed"), root, "chat-1", 1.0,
                       post=lambda **kw: sent.append(kw) or {"message_id": "1"})
@@ -310,9 +311,9 @@ def test_a_signed_video_link_counts_and_no_proof_is_said_loudly(root):
     ci_jobs(root, ("aa11", "e2e", "success"))
     text = aq.send(done(link=[OWN_LINK], dry_run=True), root, "chat-1", 1.0, post=lambda **_: pytest.fail("posted"))
     assert "No video" not in text
-    text = aq.send(done(no_proof="the run crashed before the browser started", dry_run=True), root, "chat-1", 1.0,
-                   post=lambda **_: pytest.fail("posted"))
-    assert "⚠️ No video of the Playwright run: the run crashed" in text
+    with pytest.raises(aq.QuestionError, match="needs .*video"):
+        aq.send(done(no_proof="the run crashed before the browser started", dry_run=True), root, "chat-1", 1.0,
+                post=lambda **_: pytest.fail("posted"))
 
 
 def test_old_proof_copies_are_pruned(root, tmp_path):

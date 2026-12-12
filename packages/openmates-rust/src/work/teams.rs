@@ -105,6 +105,9 @@ fn field<'a>(value: &'a Value, name: &str) -> Result<&'a Value> {
         .ok_or(Error::Protocol)
 }
 
+/// Chats upgraded per Team list; small so a pass never delays the UI.
+const PQ_UPGRADE_BUDGET: usize = 8;
+
 impl Teams<'_> {
     async fn call(&mut self, method: Method, path: &str, body: Option<Value>) -> Result<Value> {
         self.client.require_session()?;
@@ -122,6 +125,7 @@ impl Teams<'_> {
             Some(Value::Array(teams)) => {
                 let teams = teams.clone();
                 self.rotate_pending(&teams).await;
+                self.upgrade_envelopes().await;
                 Ok(teams)
             }
             Some(_) => Err(Error::Protocol),
@@ -140,6 +144,20 @@ impl Teams<'_> {
                     "openmates: Team key rotation for {id} failed ({error:?}); retrying on the next sync"
                 );
             }
+        }
+    }
+    /// One bounded pass of the post-quantum Direct-chat envelope upgrade
+    /// (`Client::upgrade_direct_envelopes`). Like rotation, a failure is
+    /// reported on stderr and retried on the next list; v1 copies stay.
+    async fn upgrade_envelopes(&mut self) {
+        if let Err(error) = self
+            .client
+            .upgrade_direct_envelopes(PQ_UPGRADE_BUDGET)
+            .await
+        {
+            eprintln!(
+                "openmates: post-quantum envelope upgrade paused ({error:?}); retrying on the next sync"
+            );
         }
     }
     pub async fn get(&mut self, team: &str) -> Result<Value> {

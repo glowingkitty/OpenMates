@@ -32,9 +32,8 @@ case "$REL" in
   specifications/generated/*)
     ;;
   specifications/*)
-    SESSION_ID="${OPENMATES_SESSION_ID:-${SESSION_ID:-<session-id>}}"
     BUNDLE="${REL%/*}"
-    MESSAGE="[OpenMates Specification approval required] The session worktree is the proposal boundary. Do not deploy this specification.yml or examples.yml change until explicit user confirmation is recorded for the exact bundle hash. For a new Specification, quote the complete specification.yml in chat. For an existing Specification, quote every explicit specification.yml and examples.yml change in chat. Ask for explicit user confirmation, then run: python3 scripts/specifications.py approve ${BUNDLE} --session ${SESSION_ID} --confirmation explicit_user_confirmation --review-artifact <PDF_APPROVAL_JSON>. When the change only writes down what the owner already asked for or decided, approve it yourself instead with --confirmation owner_decision_on_record --owner-decision <receipt id or quote>, and name it in your push. Any later bundle edit invalidates approval and requires confirmation again."
+    MESSAGE="[OpenMates Specification update] ${BUNDLE} is the source of truth: deploy it in the same commit as the code and tests it describes. No owner approval of the Specification text is needed (owner, 6 Dec); only new or changed UI needs his approval on /dev/preview, and an approved UI change is written into its Specification. Deploy validates the bundle, test links and generated artifacts."
     emit_context "$MESSAGE"
     ;;
   *.spec.ts|*.test.ts|*.spec.tsx|*.test.tsx|*.spec.js|*.test.js|test_*.py|*_test.py|*Tests.swift)
@@ -49,7 +48,7 @@ case "$REL" in
     esac
     FILE_ROOT=$(git -C "$(dirname "$FILE")" rev-parse --show-toplevel 2>/dev/null || printf '%s' "$PROJECT_ROOT")
     if ! OUTPUT=$(python3 "$HOOK_ROOT/scripts/specifications.py" check-test "$FILE" --specifications-root "$FILE_ROOT/specifications" 2>&1); then
-      MESSAGE="[OpenMates Specification backfill] Changed test has unresolved Specification metadata: ${REL}. Run: python3 scripts/specifications.py check-test ${REL}. First search existing Specifications and link applicable assertions. If none defines the intended behavior, invoke the define-specification skill, quote the required Specification content, and wait for explicit approval. The edit is allowed now, but deploy will block while this changed test remains unresolved. ${OUTPUT}"
+      MESSAGE="[OpenMates Specification backfill] Changed test has unresolved Specification metadata: ${REL}. Run: python3 scripts/specifications.py check-test ${REL}. First search existing Specifications and link applicable assertions. If none defines the intended behavior, draft or extend the Specification yourself (define-specification skill) and ship it in the same commit; no owner approval of the text is needed. Deploy blocks while this changed test remains unresolved. ${OUTPUT}"
       emit_context "$MESSAGE"
     fi
     ;;

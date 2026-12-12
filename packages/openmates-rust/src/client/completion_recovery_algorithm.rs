@@ -5,10 +5,18 @@ use super::phase_runtime::RecoveryPhases;
 pub(super) async fn stage<P:RecoveryPhases>(phases:&mut P,job:&CompletionRecoveryJob,
     saved:Option<CompletionRecoveryCheckpoint>,cancel:&CancellationToken,
 )->Result<OriginalForegroundRecoveryAdmission>{
+    stage_with_transport(phases,job,saved,cancel,false).await
+}
+pub(super) async fn stage_with_transport<P:RecoveryPhases>(phases:&mut P,job:&CompletionRecoveryJob,
+    saved:Option<CompletionRecoveryCheckpoint>,cancel:&CancellationToken,personal_http:bool,
+)->Result<OriginalForegroundRecoveryAdmission>{
         let mut fence = phases.fence(cancel).await?;
         validate_job(job)?;
         fence.run(phases.validate(&fence)).await?;
         phases.check_fence(&fence).await?;
+        if personal_http && (job.kind != CompletionRecoveryKind::Main || phases.team().await?.is_some()) {
+            return Err(Error::Forbidden);
+        }
         let scope = phases.begin_scope().await?;
         phases.scope_chat(&scope, &job.chat_id).await?;
         canonical_uuid(&job.job_id)?;
@@ -49,25 +57,14 @@ pub(super) async fn stage<P:RecoveryPhases>(phases:&mut P,job:&CompletionRecover
             validate_checkpoint_candidate(saved, &key, None)?;
         }
         phases.scope_chat(&scope, &job.chat_id).await?;
-        let mut ws = phases.foreground_socket(&fence).await?;
-        phases.scope_chat(&scope, &job.chat_id).await?;
-        let (claim_kind, claim_reply) = if job.kind == CompletionRecoveryKind::Main {
-            ("recovery_job_claim", "recovery_job_claimed")
+        let mut transport = if personal_http {
+            RecoveryTransport::PersonalHttp
         } else {
-            ("metadata_job_claim", "metadata_job_claimed")
+            RecoveryTransport::Socket(phases.foreground_socket(&fence).await?)
         };
-        let claim = match phases
-            .exchange(
-                &mut ws,
-                claim_kind,
-                json!({}),
-                claim_reply,
-                &job.job_id,
-                &fence,
-            )
-            .await
-        {
-            Err(Error::Conflict) => return Ok(OriginalForegroundRecoveryAdmission::DeferredWithSocket(ws)),
+        phases.scope_chat(&scope, &job.chat_id).await?;
+        let claim = match transport.claim(phases, job, &fence).await {
+            Err(Error::Conflict) => return Ok(deferred(transport)),
             result => result?,
         };
         phases.scope_chat(&scope, &job.chat_id).await?;
@@ -83,12 +80,12 @@ pub(super) async fn stage<P:RecoveryPhases>(phases:&mut P,job:&CompletionRecover
                 };
                 phases.scope_chat(&scope, &job.chat_id).await?;
                 phases.check_fence(&fence).await?;
-                return Ok(OriginalForegroundRecoveryAdmission::Canonical(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:Some(ws),receipt,job:job.clone(),fence}));
+                return Ok(OriginalForegroundRecoveryAdmission::Canonical(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:transport.into_socket(),receipt,job:job.clone(),fence}));
             }
             let (current, _) = phases.current_key(&job.chat_id, &fence).await?;
             phases.scope_chat(&scope, &job.chat_id).await?;
             phases.check_fence(&fence).await?;
-            return Ok(OriginalForegroundRecoveryAdmission::Canonical(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:Some(ws),
+            return Ok(OriginalForegroundRecoveryAdmission::Canonical(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:transport.into_socket(),
                 receipt:metadata_receipt(job,&claim,&current)?,job:job.clone(),fence,
             }));
         }
@@ -115,7 +112,7 @@ pub(super) async fn stage<P:RecoveryPhases>(phases:&mut P,job:&CompletionRecover
             encrypted_candidate = if canonical.is_some() {
                 let candidate = match phases.canonical(job).await? {
                     Some(candidate) => candidate,
-                    None => return Ok(OriginalForegroundRecoveryAdmission::DeferredWithSocket(ws)),
+                    None => return Ok(deferred(transport)),
                 };
                 let probe = CompletionRecoveryCheckpoint {
                     protocol_version: 1,
@@ -128,7 +125,7 @@ pub(super) async fn stage<P:RecoveryPhases>(phases:&mut P,job:&CompletionRecover
                     canonical_ciphertext: true,
                 };
                 if validate_checkpoint_candidate(&probe, &key, Some(&recovered)).is_err() {
-                    return Ok(OriginalForegroundRecoveryAdmission::DeferredWithSocket(ws));
+                    return Ok(deferred(transport));
                 }
                 if let Some(saved) = &saved {
                     validate_checkpoint_candidate(saved, &key, Some(&recovered))?;
@@ -202,7 +199,7 @@ pub(super) async fn stage<P:RecoveryPhases>(phases:&mut P,job:&CompletionRecover
         phases.retain_stage(&mut fence, cancel).await?;
         Ok(OriginalForegroundRecoveryAdmission::Ready(Box::new(
             CompletionRecoveryStage {
-                socket: ws,
+                transport,
                 checkpoint,
                 key,
                 fence,
@@ -212,6 +209,12 @@ pub(super) async fn stage<P:RecoveryPhases>(phases:&mut P,job:&CompletionRecover
             },
         )))
     }
+fn deferred(transport: RecoveryTransport) -> OriginalForegroundRecoveryAdmission {
+    match transport.into_socket() {
+        Some(socket) => OriginalForegroundRecoveryAdmission::DeferredWithSocket(socket),
+        None => OriginalForegroundRecoveryAdmission::Deferred,
+    }
+}
 pub(super) async fn commit<P:RecoveryPhases>(phases:&mut P,mut stage:CompletionRecoveryStage,
     durable:CompletionRecoveryDurableReceipt,cancel:&CancellationToken,
 )->Result<OriginalForegroundRecoveryResult>{
@@ -255,14 +258,7 @@ pub(super) async fn commit<P:RecoveryPhases>(phases:&mut P,mut stage:CompletionR
                 }
             } else if let Some(receipt) = existing {
                 let state = fresh
-                    .run(phases.exchange(
-                        &mut stage.socket,
-                        "recovery_job_claim",
-                        json!({}),
-                        "recovery_job_claimed",
-                        &job.job_id,
-                        &stage.fence,
-                    ))
+                    .run(stage.transport.claim(phases, &job, &stage.fence))
                     .await?;
                 same_job(&job, &state)?;
                 if state["state"] != "TERMINAL" {
@@ -270,7 +266,7 @@ pub(super) async fn commit<P:RecoveryPhases>(phases:&mut P,mut stage:CompletionR
                 }
                 phases.scope_chat(&scope, &job.chat_id).await?;
                 phases.check_fence(&stage.fence).await?;
-                return Ok(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:Some(stage.socket),receipt,job:job.clone(),fence:stage.fence.clone()});
+                return Ok(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:stage.transport.into_socket(),receipt,job:job.clone(),fence:stage.fence.clone()});
             }
             let mut expected_version = row["messages_v"].as_u64().ok_or(Error::Protocol)?;
             // Retry ONLY the matched version CAS, at most three times. The
@@ -281,7 +277,7 @@ pub(super) async fn commit<P:RecoveryPhases>(phases:&mut P,mut stage:CompletionR
                 phases.check_owner(&stage.checkpoint, &stage.fence).await?;
                 phases.check_fence(&fresh).await?;
                 let payload = json!({"lease_token":stage.lease_token.as_ref().ok_or(Error::Protocol)?.as_str(),"lease_generation":stage.lease_generation.ok_or(Error::Protocol)?,"expected_messages_v":expected_version,"encrypted_assistant_message":stage.checkpoint.encrypted_candidate});
-                match fresh.run(phases.persist_main(&mut stage.socket,payload,&job.job_id,&stage.fence)).await? {
+                match fresh.run(stage.transport.persist_main(phases,&job,payload,&stage.fence)).await? {
                     phase_runtime::MainPersistAttempt::Persisted(receipt) => break receipt,
                     phase_runtime::MainPersistAttempt::VersionConflict if attempt < 3 => {
                         attempt += 1;
@@ -306,7 +302,7 @@ pub(super) async fn commit<P:RecoveryPhases>(phases:&mut P,mut stage:CompletionR
                 .ok_or(Error::Protocol)?;
             phases.scope_chat(&scope, &job.chat_id).await?;
             phases.check_fence(&stage.fence).await?;
-            return Ok(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:Some(stage.socket),receipt:result,job:job.clone(),fence:stage.fence.clone()});
+            return Ok(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:stage.transport.into_socket(),receipt:result,job:job.clone(),fence:stage.fence.clone()});
         }
         if phases.team().await?.is_some()
             || Some(required(&row, "encrypted_chat_key")?)
@@ -317,7 +313,7 @@ pub(super) async fn commit<P:RecoveryPhases>(phases:&mut P,mut stage:CompletionR
         let payload = json!({"chat_key_version":1,"wrapped_chat_key":stage.checkpoint.wrapped_chat_key,"encrypted_metadata":stage.checkpoint.encrypted_candidate});
         let receipt = fresh
             .run(phases.exchange(
-                &mut stage.socket,
+                stage.transport.require_socket()?,
                 "metadata_job_persist",
                 payload,
                 "metadata_job_persisted",
@@ -337,5 +333,5 @@ pub(super) async fn commit<P:RecoveryPhases>(phases:&mut P,mut stage:CompletionR
         phases.scope_chat(&scope, &job.chat_id).await?;
         phases.check_fence(&stage.fence).await?;
         phases.insert_row(job.chat_id.clone(), updated).await?;
-        Ok(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:Some(stage.socket),receipt:result,job:job.clone(),fence:stage.fence})
+        Ok(OriginalForegroundRecoveryResult{owned_transition:None,owned_artifacts:None,owned_socket:stage.transport.into_socket(),receipt:result,job:job.clone(),fence:stage.fence})
     }

@@ -208,8 +208,34 @@ struct WatchRootView: View {
         releaseCallFactory()
         chatRuntime?.stopRealtimeSync()
         let runtime = WatchChatRuntime(currentUserId: accountID,
+            syncSocket: WatchRealtimeSyncSocket(resolveSession: { [weak authStore] proposed in
+                guard let authStore, authStore.state == .authenticated, authStore.currentUser?.id == accountID,
+                      WatchChatAccountLifecycle.generation == generation, WatchChatRuntime.currentServerScope == scope else { return nil }
+                // Older servers can authenticate a session via its refresh
+                // cookie. Refresh only when the server issued an aging grant.
+                guard proposed.token != nil, NativeVoiceCallWatchEnvironment.tokenNeedsRefresh(proposed.token) else { return proposed }
+                if NativeVoiceCallWatchEnvironment.tokenNeedsRefresh(authStore.webSocketToken) {
+                    await authStore.checkSession()
+                }
+                guard authStore.state == .authenticated, authStore.currentUser?.id == accountID,
+                      WatchChatAccountLifecycle.generation == generation, WatchChatRuntime.currentServerScope == scope,
+                      let renewed = authStore.webSocketToken,
+                      !NativeVoiceCallWatchEnvironment.tokenNeedsRefresh(renewed) else { return nil }
+                return WatchSyncSession(sessionId: proposed.sessionId, token: renewed)
+            }),
             syncSession: WatchSyncSession(sessionId: WatchCompatibleSession.nativeSessionId, token: token),
             recordingTranscriber: WhistleRecordingDraftTranscriber())
+        let context = WatchChatRequestContext(accountID: accountID, profile: .current(),
+            accountGeneration: generation, validate: { [weak authStore] in
+                guard authStore?.state == .authenticated, authStore?.currentUser?.id == accountID else {
+                    throw CancellationError()
+                }
+            })
+        let personalChat = WatchPersonalHTTPSChat(context: context)
+        runtime.sendPersonalHTTPS = { [weak authStore] text, chatID, newChat, revision in
+            try await personalChat.send(text, chatID: chatID, newChat: newChat, revision: revision,
+                webSocketToken: authStore?.webSocketToken)
+        }
         installCallFactory(for: runtime)
         chatRuntime = runtime
         runtimeRevision = UUID()

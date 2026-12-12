@@ -120,3 +120,15 @@ def test_dry_run_changes_nothing(cfg, store, tmp_path):
     summary, tasks, pushes = run(replace(cfg, dry_run=True), store, world, TUESDAY)
     assert world.fix_calls == [] and tasks == [] and pushes == []
     assert any("would start a guarded fix chat" in line for line in summary["planned"])
+
+
+def test_fix_chat_environment_has_the_user_bus_under_cron_and_no_webhooks(monkeypatch):
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS", raising=False)
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://example.org/hook")
+    monkeypatch.setattr(autofix.os, "getuid", lambda: 4242)
+    monkeypatch.setattr(autofix.Path, "is_dir", lambda self: str(self) == "/run/user/4242")
+    env = autofix._fix_environment()
+    assert env["XDG_RUNTIME_DIR"] == "/run/user/4242"
+    assert env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/run/user/4242/bus"
+    assert "DISCORD_WEBHOOK_URL" not in env

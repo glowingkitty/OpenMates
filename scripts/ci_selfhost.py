@@ -25,7 +25,7 @@ import time
 import tempfile
 import urllib.request
 
-from ci_environment import require_runner
+from ci_environment import SHARED_DEV_SINK, require_runner
 
 EXPRESSION = re.compile(r"\$\{\{\s*([^}]+?)\s*\}\}")
 EXPECTED_SETUP_ACTIONS = {"actions/checkout@v4", "actions/setup-node@v4", "pnpm/action-setup@v4", "actions/upload-artifact@v4"}
@@ -296,7 +296,7 @@ def expand(value: str, env: dict, source: Path, commit: str) -> str:
 
 def check_egress():
     for host in ("api.dev.openmates.org", "app.dev.openmates.org"):
-        if set(socket.gethostbyname_ex(host)[2]) != {"127.0.0.2"}:
+        if set(socket.gethostbyname_ex(host)[2]) != {SHARED_DEV_SINK}:
             raise RuntimeError("Installer shared-dev DNS isolation is missing")
         try:
             connection = socket.create_connection((host, 443), timeout=2)
@@ -546,7 +546,7 @@ def run(source: Path, results: list, target=None):
         complete = (not failed and not exhausted
                     and all(row.get("phase") == "completed" and row.get("exit_code") == 0 for row in required)
                     and (target != "selfhost-image" or browser_stats == {
-                        "expected": 4, "unexpected": 0, "flaky": 0, "skipped": 0}))
+                        "expected": 7, "unexpected": 0, "flaky": 0, "skipped": 0}))
         receipt = {**scope_identity, "run_id": run_id, "target": target, "coverage_scope": "recipe-target",
                    "browser_coverage_scope": "full-spec" if target == "selfhost-image" else "none",
                    "coverage_complete": False, "steps": required, "stats": browser_stats,

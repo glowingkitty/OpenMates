@@ -2,6 +2,10 @@
 # contract-test-file: infrastructure
 """Opt-in dev-only real-inference browser proof of the Code app's Write specification focus.
 
+DEPRECATED: proof recordings run on isolated CI, not against dev. Use
+`python3 scripts/ci_coordinator.py submit --mode e2e --spec tests/real-inference-spec-authoring-focus.spec.ts`.
+This dev harness stays only for manual checks and is not a proof source.
+
 Runs frontend/apps/web_app/tests/real-inference-spec-authoring-focus.spec.ts without mocks against
 https://app.dev.openmates.org: a bakery owner's idea goes through scope, requirements and
 design with confirmations, the Specification and Checks appear as embeds, the user approves,

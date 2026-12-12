@@ -394,10 +394,13 @@ impl Projects<'_> {
             },
         };
         let requester = HandshakeState::new(&project.key, identity, Role::Requester)?;
+        // Hybrid X-Wing offer next to the classical handshake (plan D7); an
+        // older source ignores `requester_pq` and answers classically.
+        let offer = requester.post_quantum_offer()?;
         let (name, arguments) = (call.name, call.arguments);
         let envelope = crate::work::teams::legacy_encrypt(
             json!({"requesting_client_id":client_id,"requester_handshake":requester.handshake(),
-                "operation":name,"arguments":arguments})
+                "requester_pq":offer.offer(),"operation":name,"arguments":arguments})
             .to_string()
             .as_bytes(),
             &project.key,
@@ -439,7 +442,19 @@ impl Projects<'_> {
             .map_err(|_| invalid())?;
         let sealed = Envelope::from_json(payload["envelope"].to_string().as_bytes())
             .map_err(|_| invalid())?;
-        let mut session = requester.finish(&handshake)?;
+        let answer = match payload.get("source_pq") {
+            Some(value) => Some(
+                crate::remote_access_crypto::PqAnswer::from_json(value.to_string().as_bytes())
+                    .map_err(|_| invalid())?,
+            ),
+            None => None,
+        };
+        let mut session = requester.finish_requester(
+            &handshake,
+            offer,
+            answer.as_ref(),
+            crate::remote_access_crypto::pq::unix_now(),
+        )?;
         let plaintext = session.open(&request_id, &sealed)?;
         if plaintext.len() > MAX_RESULT_BYTES {
             return Err(remote(

@@ -246,7 +246,7 @@ def test_a_registered_handoff_keeps_the_chat_and_firing_it_wakes_the_chat_once(t
 
 def test_add_refuses_unknown_kinds_and_non_chat_ids(tmp_path):
     with pytest.raises(ValueError):
-        cw.add(tmp_path, CHAT, "disk", "x")
+        cw.add(tmp_path, CHAT, "ci", "x")
     with pytest.raises(ValueError):
         cw.add(tmp_path, "not-a-chat", "handoff", "x")
 
@@ -397,6 +397,28 @@ def test_a_usage_checked_timer_sleeps_an_hour_while_usage_is_used_up(tmp_path):
     assert found[OTHER][0].ready and len(calls) == 1  # one usage read for all due timers
 
 
+def test_a_usage_checked_timer_waits_out_the_claude_reserve(tmp_path):
+    """Between the reserve (90%) and 95% a wake was handed to Codex and failed in a loop (2026-12-01)."""
+    from datetime import datetime, timezone
+    import claude_weekly_model
+
+    assert cw.USAGE_AVAILABLE_BELOW == claude_weekly_model.RESERVE_PERCENT
+    reset = datetime.fromtimestamp(NOW + 7 * 24 * HOUR, timezone.utc)
+    src = sources(tmp_path)
+    src.usage = lambda: (94.0, reset)
+    cw.add(src.state, CHAT, "timer", "Continue on Claude.", now=NOW, at=NOW + HOUR, usage_check=True)
+    found = cw.collect(src, NOW + HOUR + 1)
+    assert not found[CHAT][0].ready and found[CHAT][0].timeout_at == NOW + 2 * HOUR + 1
+
+
+def test_a_long_timer_message_is_kept_whole_or_refused(tmp_path):
+    brief = " ".join(["Continue the migration step."] * 70)  # about 2,000 characters
+    key = cw.add(tmp_path, CHAT, "timer", brief, now=NOW, at=NOW + HOUR)
+    assert cw._read_json(tmp_path / "registered.json")[key]["on"] == brief
+    with pytest.raises(ValueError, match="limit is 4000"):
+        cw.add(tmp_path, CHAT, "timer", "x" * (cw.TIMER_MESSAGE_MAX_CHARS + 1), now=NOW, at=NOW + HOUR)
+
+
 def test_a_timer_needs_a_time_with_zone(tmp_path):
     with pytest.raises(ValueError):
         cw.add(tmp_path, CHAT, "timer", "x")
@@ -514,6 +536,8 @@ def test_codex_start_keeps_scheduled_time_while_claude_is_low(tmp_path, monkeypa
     import claude_weekly_model
 
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path))
+    monkeypatch.setattr(claude_weekly_model, "current", lambda **_: claude_weekly_model.load())
+    monkeypatch.setattr(claude_weekly_model, "codex_used_up", lambda *args: "")
     now = datetime.fromtimestamp(NOW, timezone.utc)
     claude_weekly_model.update(96, now + timedelta(days=3), now, notify=lambda _: "")
     key = cw.add_start(tmp_path, {"verb": "start_chat", "args": {"model": "claude-opus-5-5"}},
@@ -521,3 +545,46 @@ def test_codex_start_keeps_scheduled_time_while_claude_is_low(tmp_path, monkeypa
     assert cw.due_starts(tmp_path, NOW + 59) == {}
     due = cw.due_starts(tmp_path, NOW + 60, usage=lambda: pytest.fail("asked for Claude usage"))
     assert list(due) == [key]
+
+
+
+def test_legacy_codex_wait_fires_before_its_old_reset_when_usage_recovers(tmp_path, monkeypatch):
+    import claude_dispatch
+    import codex_chats
+
+    live = {"known": True}
+    monkeypatch.setattr(codex_chats, "usage", lambda: live)
+    blocked = True
+
+    def wait_reason(**kwargs):
+        return "weekly reserve" if blocked else ""
+
+    monkeypatch.setattr(claude_dispatch, "codex_wait_reason", wait_reason)
+    key = cw.add(tmp_path, CHAT, "timer", lc.CODEX_RESET_MESSAGE, now=NOW, at=NOW + 48 * HOUR)
+    cw.settle_timers(tmp_path, NOW + 60)
+    data = cw._read_json(tmp_path / "registered.json")
+    assert "fired_at" not in data[key]
+    blocked = False
+    cw.settle_timers(tmp_path, NOW + 120)
+    data = cw._read_json(tmp_path / "registered.json")
+    assert data[key]["fired_at"] == NOW + 120
+
+
+# ---------------------------------------------------------------------------
+# Registered disk waits (TASK-6543): woken automatically once space is back.
+# ---------------------------------------------------------------------------
+
+
+def test_a_registered_disk_wait_fires_only_when_enough_space_is_free(tmp_path):
+    folder = tmp_path / "state"
+    folder.mkdir()
+    cw.add(folder, CHAT, "disk", "No space left on device during the cargo build", now=NOW)
+    assert cw.settle_disk(folder, NOW, lambda: cw.DISK_READY_FREE_BYTES - 1) == []
+    waiter = cw.registered_waiters(folder)[0]
+    assert waiter.kind == "disk" and not waiter.ready
+    assert cw.settle_disk(folder, NOW + 60, lambda: 30 * 1024 ** 3) == [CHAT]
+    waiter = cw.registered_waiters(folder)[0]
+    assert waiter.ready
+    assert "disk space is fixed, continue where you stopped and check your state first" in waiter.ready_text
+    assert "30 GiB free" in waiter.ready_text
+    assert cw.settle_disk(folder, NOW + 120, lambda: 30 * 1024 ** 3) == []  # fires once

@@ -1,16 +1,20 @@
 <script lang="ts">
-  import { onMount, setContext } from 'svelte';
+  import { onMount, setContext, type Snippet } from 'svelte';
   import AppsResultFullscreen from '../apps/AppsResultFullscreen.svelte';
   import { text } from '../../i18n/translations';
   import { activeTeamId } from '../../stores/teamStore';
   import { EMBED_FULLSCREEN_LIFETIME_CONTEXT, type EmbedFullscreenLifetimeContext } from '../../types/embedFullscreen';
 
-  let { embedId, appId, onClose }: {
-    embedId: string;
-    appId: string;
-    onClose: () => void;
-  } = $props();
+  type Props = { onClose: () => void } & (
+    | { embedId: string; appId: string; children?: never }
+    | { embedId?: never; appId?: never; children: Snippet<[() => void]> }
+  );
+  let { embedId, appId, onClose, children }: Props = $props();
   let dialog: HTMLDialogElement;
+  function close() {
+    dialog.close();
+    onClose();
+  }
   setContext<EmbedFullscreenLifetimeContext>(EMBED_FULLSCREEN_LIFETIME_CONTEXT, { closeOnChatSelection: false });
 
   // The top layer escapes Settings' transformed/clipped panel and makes the
@@ -19,8 +23,12 @@
 </script>
 
 <dialog bind:this={dialog} data-testid="standalone-embed-fullscreen" aria-label={$text('common.details')}
-  oncancel={(event) => { event.preventDefault(); onClose(); }}>
-  <AppsResultFullscreen {embedId} {appId} {onClose} teamId={$activeTeamId ?? undefined} hydrateGraph={false} />
+  oncancel={(event) => { event.preventDefault(); close(); }}>
+  {#if children}
+    {@render children(close)}
+  {:else if embedId !== undefined && appId !== undefined}
+    <AppsResultFullscreen {embedId} {appId} onClose={close} teamId={$activeTeamId ?? undefined} hydrateGraph={false} />
+  {/if}
 </dialog>
 
 <style>

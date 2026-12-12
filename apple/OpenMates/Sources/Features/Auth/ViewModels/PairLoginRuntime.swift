@@ -219,11 +219,6 @@ enum PairLoginRuntime {
         }
     }
 
-    static func generatePairPIN() throws -> String {
-        let alphabet = Array("ABCDEFGHJKLMNPQRTUVWXY3468")
-        return try SecureRandom.string(length: 6, alphabet: alphabet)
-    }
-
     private static func serverDiagnostics(_ profile: ServerProfile) -> String {
         "serverKind=\(profile.diagnosticsKind)"
     }
@@ -747,13 +742,14 @@ final class PhoneWatchLoginBridge: NSObject, ObservableObject, WCSessionDelegate
     private let dependencies: PhoneWatchPairDependencies
     private var generation = UUID()
     private var approvalFlight: Task<Void, Error>?
-    private var authorization: PairV2Authorization?
+    @Published private var authorization: PairV2Authorization?
     private var sendFlight: UUID?
     private var approvalAccountID: String?
     private var authBindings: Set<AnyCancellable> = []
     @Published private(set) var pinReceiptReceived = false
     @Published private(set) var completedRequestToken: String?
     var hasPendingApproval: Bool { authorization != nil }
+    var pendingApprovalPIN: String? { authorization?.pin }
 
     init(dependencies: PhoneWatchPairDependencies = PhoneWatchPairDependencies()) {
         self.dependencies = dependencies
@@ -880,7 +876,9 @@ final class PhoneWatchLoginBridge: NSObject, ObservableObject, WCSessionDelegate
                     throw PairOpaqueError.invalidExchange
                 }
                 if ["failed", "cancelled"].contains(status.status) { throw PairOpaqueError.invalidExchange }
-                if status.status == "acknowledged", pinReceiptReceived {
+                // Manual entry does not send a WatchConnectivity receipt.
+                // The server acknowledges only after the receiver completes PAKE.
+                if status.status == "acknowledged" {
                     completedRequestToken = request.token
                     invalidateApproval(cancelRemote: false)
                     NativeDiagnostics.info("phase=phoneBridge.approve.completed", category: diagnosticsCategory)

@@ -17,11 +17,6 @@
 
 import SwiftUI
 
-struct CompactKeyboardComposerEligibilityPreferenceKey: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
-}
-
 enum MessageComposerMetric {
     /// Web `ActiveChat.svelte`: `.message-input-container :global(> *:not(.suggestions-wrapper)) { max-width: 629px; }`.
     static let mainAppMaxWidth: CGFloat = 629
@@ -203,8 +198,8 @@ struct ComposerIdleFieldControls<Control: View>: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .padding(.leading, 22)
-        .padding(.trailing, 14)
+        .padding(.leading, .spacing10 + .spacing1)
+        .padding(.trailing, .spacing6 + .spacing1)
         .contentShape(.interaction, ComposerIdleControlHitRegion(isRTL: layoutDirection == .rightToLeft))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("message-input-idle-actions")
@@ -244,8 +239,8 @@ struct ComposerDraftPreviewField: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .padding(.leading, 22)
-        .padding(.trailing, 14)
+        .padding(.leading, .spacing10 + .spacing1)
+        .padding(.trailing, .spacing6 + .spacing1)
         .frame(maxWidth: .infinity)
         .frame(height: MessageComposerMetric.draftPreviewHeight)
         .background(Color.greyBlue, in: RoundedRectangle(cornerRadius: 24))

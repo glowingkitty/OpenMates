@@ -17,6 +17,7 @@ from typing import Dict, Any, List, Optional, AsyncIterator, Union, Callable, Aw
 from celery.exceptions import SoftTimeLimitExceeded
 from celery.states import REVOKED as TASK_STATE_REVOKED
 
+from backend.shared.python_utils import turn_timeline
 from backend.apps.ai.processing.chat_orchestration_hooks import (
     record_spawned_chat_failed,
     record_spawned_chat_finished,
@@ -57,10 +58,12 @@ from backend.shared.providers.e2b_application_preview import (
 )
 
 
-from backend.apps.code.application_identity import derive_application_identity
+from backend.shared.python_utils.application_identity import derive_application_identity
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.apps.ai.processing.project_code_fence_commit import (
-    apply_project_diff_fence, commit_code_fence, fence_project_focus, link_project_file_references,
+    append_project_fence_summary, apply_project_diff_fence, commit_code_fence, fence_project_focus,
+    load_turn_project_write,
+    link_project_file_references, mark_streamed_project_change, project_file_reference, streamed_code_reference_fence,
     project_file_path, remember_shown_file,
 )
 from backend.apps.ai.assistant_speech.projection import (
@@ -69,6 +72,7 @@ from backend.apps.ai.assistant_speech.projection import (
     select_prerecorded_acknowledgement,
 )
 from backend.apps.ai.assistant_speech.streaming import ImmutableSpeechBoundaryTracker
+from backend.core.api.app.tasks.assistant_speech_routing import SPEECH_SEGMENT_QUEUE
 from backend.apps.ai.processing.preprocessor import PreprocessingResult
 from backend.apps.ai.processing.wellbeing_support import (
     card_due as wellbeing_card_due, create_card_embed as create_wellbeing_card_embed,
@@ -167,7 +171,7 @@ from backend.apps.ai.processing.url_validator import (
 )
 from backend.shared.python_utils.url_normalizer import (
     extract_urls_from_content,
-    sanitize_text_urls_with_safeguard,
+    sanitize_text_urls_with_safety_check,
 )
 from backend.shared.python_utils.markdown_links import iter_markdown_links
 from backend.shared.python_utils.learning_mode import (
@@ -618,7 +622,7 @@ async def _dispatch_automatic_assistant_speech_segment(
                     **live_mock_context,
                 },
             },
-            queue="app_music",
+            queue=SPEECH_SEGMENT_QUEUE,
         )
     await _publish_to_redis(
         cache_service,
@@ -2509,8 +2513,15 @@ async def _apply_diff_block_to_existing_embed(
     user_vault_key_id: str,
     log_prefix: str,
     secrets_manager: Optional[SecretsManager] = None,
+    task_id: str | None = None,
+    pending_finalizations: Optional[List[asyncio.Task]] = None,
 ) -> str:
-    """Apply a unified diff fence to an existing embed and return response markdown."""
+    """Apply a unified diff fence to an existing embed and return response markdown.
+
+    With ``pending_finalizations`` a committed Project diff's card is returned
+    as soon as it exists; storing its finished content is queued there and the
+    caller settles it after the card's chunk is published.
+    """
     from backend.core.api.app.services.embed_diff_service import (
         apply_patch, build_committed_version_patch, parse_unified_diff, resolve_diff_target_embed_id
     )
@@ -2525,17 +2536,37 @@ async def _apply_diff_block_to_existing_embed(
             directus_service=directus_service, log_prefix=log_prefix, secrets_manager=secrets_manager,
         )
         if not project_file:
-            # The note stays in the chat history, so the next turn tells the model how to retry.
-            return _render_diff_visual_card(
-                project_diff_path, diff_content,
-                "not applied: its unchanged and removed lines do not match the current Project file; "
-                "resend the change with lines copied from the current file, or send the whole file",
+            pending = getattr(request_data, "project_fence_pending", None) or {}
+            reason = (
+                "waiting for the Project machine" if project_diff_path in pending
+                else "not applied: check the current Project file and retry the diff"
             )
-        logger.info(f"{log_prefix} [PROJECT_FENCE] Applied diff fence to Project file embed {project_file['embed_id']}")
-    # The chat shows the file through this turn's chat code embed of the path, when there is one.
-    shown_project_embed_id = (
-        (getattr(request_data, "project_fence_files", None) or {}).get(project_diff_path) if project_diff_path else None
-    )
+            return _render_diff_visual_card(project_diff_path, diff_content, reason)
+        # A Project revision is already committed through its authorized
+        # executor. The chat artifact contains only this diff, not the file.
+        shown = await embed_service.create_code_embed_placeholder(
+            language="diff", chat_id=request_data.chat_id, message_id=request_data.message_id,
+            user_id=request_data.user_id, user_id_hash=request_data.user_id_hash,
+            user_vault_key_id=user_vault_key_id, task_id=task_id or request_data.message_id,
+            filename=project_diff_path, code_content=diff_content, log_prefix=log_prefix,
+        )
+        if not shown:
+            return _render_diff_visual_card(project_diff_path, diff_content)
+        embed_id = shown["embed_id"]
+        finalize = embed_service.update_code_embed_content(
+            embed_id=embed_id, code_content=diff_content, chat_id=request_data.chat_id,
+            user_id=request_data.user_id, user_id_hash=request_data.user_id_hash,
+            user_vault_key_id=user_vault_key_id, status="finished", log_prefix=log_prefix,
+        )
+        if pending_finalizations is None:
+            await finalize
+        else:
+            # The revision is already committed; the card shows while its
+            # stored content is finished.
+            pending_finalizations.append(asyncio.ensure_future(finalize))
+        remember_shown_file(request_data, project_diff_path, embed_id)
+        marked_reference = project_file_reference(shown["embed_reference"], project_diff_path, "diff")
+        return f"```json\n{marked_reference}\n```\n\n"
 
     file_path_index = getattr(request_data, "embed_file_path_index", None) or {}
     resolved_ref = diff_embed_ref or next(iter(file_path_index), None)
@@ -2545,7 +2576,7 @@ async def _apply_diff_block_to_existing_embed(
         f"embed_ref={resolved_ref!r} ({len(diff_content)} chars)"
     )
 
-    target_embed_id = shown_project_embed_id or resolve_diff_target_embed_id(resolved_ref, file_path_index)
+    target_embed_id = resolve_diff_target_embed_id(resolved_ref, file_path_index)
     if not target_embed_id:
         logger.warning(
             f"{log_prefix} [DIFF_BLOCK] Could not resolve embed_ref "
@@ -4012,6 +4043,10 @@ def _create_redis_payload(
     assistant_created_at: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Create standardized Redis payload for streaming chunks."""
+    if is_final:
+        turn_timeline.mark("stream_final_chunk")
+    elif sequence <= 1:
+        turn_timeline.mark("stream_first_chunk")
     created_at = assistant_created_at if assistant_created_at is not None else _assistant_response_created_at(request_data, int(time.time()))
     assistant_message_id = _assistant_message_id(task_id, request_data)
     payload = {
@@ -5825,6 +5860,25 @@ def _finalize_interactive_question_protocol(text: str) -> str:
     return "".join(output).rstrip() + "\n"
 
 
+def start_reference_on_own_line(chunk: str, previous_chunks: list[str]) -> None:
+    """End the text before a whole server-issued embed reference with a paragraph break.
+
+    Skill and Project references are yielded as complete ```json fences right after
+    the model's text. When that text ended mid-line ("I'll read the files next."),
+    the fence was glued to the sentence, the client could not parse it and showed
+    the raw JSON. The break goes on the previous chunk (every publish sends the
+    joined text), so the reference chunk itself still starts with its fence.
+    Model-written fences stream token by token and are not touched.
+    """
+    if not chunk.startswith("```json\n") or '"embed_id"' not in chunk or not chunk.rstrip().endswith("```"):
+        return
+    for index in range(len(previous_chunks) - 1, -1, -1):
+        if previous_chunks[index]:
+            if not previous_chunks[index].endswith("\n"):
+                previous_chunks[index] += "\n\n"
+            return
+
+
 def _should_process_chunk_as_code_block(
     chunk: str,
     aggregated_so_far: str,
@@ -6499,6 +6553,37 @@ def _build_application_manifest_from_code_embeds(
     }
 
 
+async def _clear_withdrawn_cards(
+    shown: str, open_embed_id: Optional[str], *, request_data: Any, cache_service: Any, directus_service: Any,
+    encryption_service: Any, user_vault_key_id: Optional[str], log_prefix: str,
+) -> None:
+    """Empty every card a withdrawn answer created, so none of its content is stored.
+
+    Only embeds whose record names this turn's message are touched: an existing
+    card the answer referenced or reused keeps its content.
+    """
+    embed_ids = set(re.findall(r'"embed_id"\s*:\s*"([^"]+)"', shown))
+    if open_embed_id:
+        embed_ids.add(open_embed_id)
+    if not embed_ids or not (directus_service and encryption_service and user_vault_key_id):
+        return
+    from backend.core.api.app.services.embed_service import EmbedService
+
+    embed_service = EmbedService(cache_service, directus_service, encryption_service)
+    cleared = 0
+    for embed_id in sorted(embed_ids):
+        record = await embed_service._get_embed_record(embed_id, log_prefix)
+        if not record or record.get("message_id") != request_data.message_id:
+            continue
+        cleared += 1
+        await embed_service.update_code_embed_content(
+            embed_id=embed_id, code_content="", chat_id=request_data.chat_id, user_id=request_data.user_id,
+            user_id_hash=request_data.user_id_hash, user_vault_key_id=user_vault_key_id, status="error",
+            log_prefix=log_prefix,
+        )
+    logger.info(f"{log_prefix} [project_edit] Emptied {cleared} card(s) of a withdrawn edit")
+
+
 def _embed_id_from_reference_block(reference_block: str) -> Optional[str]:
     match = re.search(r'"embed_id"\s*:\s*"([^"]+)"', reference_block)
     return match.group(1) if match else None
@@ -6933,6 +7018,63 @@ def _build_live_answer_gate(request_data, preprocessing_result, skill_config_dic
     )
 
 
+def _project_diff_refusal_note(request_data: Any, path: str) -> str:
+    """The line under a streamed Project diff that was shown but not written."""
+    pending = getattr(request_data, "project_fence_pending", None) or {}
+    reason = ("waiting for the Project machine" if path in pending
+              else "not applied: check the current Project file and retry the diff")
+    return f"_{path}: {reason}._\n\n"
+
+
+def _skipped_project_fence_note(request_data: Any, filename: Optional[str], replacement_ref: Any) -> str:
+    """The line under a Project file block that closed empty or too short to write.
+
+    Such a block is dropped before any Project write, so without this line the
+    reply could claim an edit that never happened.
+    """
+    if replacement_ref or not filename or not fence_project_focus(request_data):
+        return ""
+    path = project_file_path(filename)
+    return _project_diff_refusal_note(request_data, path) if path else ""
+
+
+async def _finish_project_card(
+    embed_service: Any, cache_service: Any, request_data: Any, *, embed_id: str, content: str,
+    user_vault_key_id: str, learning_mode_metadata: Any, log_prefix: str,
+) -> None:
+    """Store a streamed Project file card's final content, then mark it runnable."""
+    await embed_service.update_code_embed_content(
+        embed_id=embed_id, code_content=content, chat_id=request_data.chat_id, user_id=request_data.user_id,
+        user_id_hash=request_data.user_id_hash, user_vault_key_id=user_vault_key_id, status="finished",
+        learning_mode_metadata=learning_mode_metadata, log_prefix=log_prefix,
+    )
+    await _mark_code_embed_assistant_runnable(
+        cache_service=cache_service, request_data=request_data, embed_id=embed_id, action="created",
+        log_prefix=log_prefix,
+    )
+
+
+async def _settle_code_finalizations(pending: List[asyncio.Task], log_prefix: str) -> None:
+    """Await the stored final content of already shown one-chunk code cards."""
+    tasks = list(pending)
+    pending.clear()
+    for result in await asyncio.gather(*tasks, return_exceptions=True):
+        if isinstance(result, BaseException):
+            # Same boundary as the synchronous path had: the card stays, its error is logged.
+            logger.error("%s Finalizing a complete code block embed failed: %s", log_prefix,
+                         type(result).__name__, exc_info=result)
+
+
+
+async def _with_self_host_cloud_hint(message: str) -> str:
+    """Append the fixed admin hint when this instance's OpenMates key just failed terminally.
+
+    The standard text stays the prefix, so error detection by prefix still works.
+    """
+    from backend.shared.providers.openmates_cloud.client import current_terminal_hint, with_cloud_hint
+
+    return with_cloud_hint(message, await current_terminal_hint())
+
 async def _consume_main_processing_stream(
     task_id: str,
     request_data: AskSkillRequest,
@@ -7071,7 +7213,7 @@ async def _consume_main_processing_stream(
         # Use a user-friendly error message instead of exposing technical details
         # The technical error is logged but not shown to the user
         logger.warning(f"{log_prefix} Technical preprocessing error (not shown to user): {preprocessing_result.error_message}")
-        message_text = STANDARDIZED_USER_ERROR_MESSAGE
+        message_text = await _with_self_host_cloud_hint(STANDARDIZED_USER_ERROR_MESSAGE)
         await first_chunk_barrier.wait()
         return await _generate_fake_stream_for_simple_message(
             task_id=task_id,
@@ -7590,6 +7732,12 @@ async def _consume_main_processing_stream(
     # URL validation tracking: collect all validation tasks and broken URLs
     # These are used to validate URLs during streaming and correct the full response after completion
     url_validation_tasks: List[asyncio.Task] = []  # Track all background URL validation tasks
+    # A complete one-chunk code block is shown as soon as its card exists; its final
+    # encrypted content is stored meanwhile and settled before the next chunk.
+    pending_code_finalizations: List[asyncio.Task] = []
+    # A Project diff streamed into its card and the note shown when its write was refused.
+    project_diff_streamed_path: Optional[str] = None
+    project_diff_refusal_note = ""
     all_broken_urls: List[Dict[str, Any]] = []  # Collect all broken URLs found across all paragraphs
 
     # Leaked thought detection: Gemini thinking models can leak raw internal reasoning into the
@@ -7710,6 +7858,8 @@ async def _consume_main_processing_stream(
         request_data, preprocessing_result, skill_config_dict, secrets_manager, task_id, log_prefix,
     )
     live_answer_withdrawal = None
+    # The message that replaces a warm Project edit its safety verdict refused.
+    warm_edit_withdrawal_notice: Optional[str] = None
     wellbeing_assessment = await publish_wellbeing(cache_service, request_data, preprocessing_result)
     wellbeing_card_ref = ""
     if (not independent_reply and wellbeing_card_due(wellbeing_assessment)
@@ -7833,6 +7983,13 @@ async def _consume_main_processing_stream(
             # These are embed IDs that failed during skill execution (error/cancelled).
             # Their references must be stripped from the final message content before persistence,
             # otherwise the client would try to resolve them on every page load.
+            if isinstance(chunk, dict) and chunk.get("__warm_edit_withdrawn__") is True:
+                # This turn's Jev verdict refused the output that streamed alongside it.
+                # The stream already stopped and nothing was written; withdraw what was shown.
+                warm_edit_withdrawal_notice = chunk["notice"]
+                logger.warning(f"{log_prefix} [project_edit] Safety verdict withdrew the streamed edit")
+                break
+
             if isinstance(chunk, dict) and "__failed_embed_ids__" in chunk:
                 failed_embed_ids = chunk["__failed_embed_ids__"]
                 logger.info(f"{log_prefix} Received {len(failed_embed_ids)} failed embed ID(s) for content cleanup")
@@ -8241,6 +8398,9 @@ async def _consume_main_processing_stream(
                 if not chunk:
                     continue
 
+                if not in_code_block:
+                    start_reference_on_own_line(chunk, final_response_chunks)
+
                 if work_cues and work_cues.phase and chunk.strip():
                     if work_cues.phase == "thinking" or (not in_code_block and not in_table_block):
                         work_cues.clear()
@@ -8284,7 +8444,11 @@ async def _consume_main_processing_stream(
                         )
                         continue
 
-                if independent_reply or project_file_reference_output or request_data.is_anonymous:
+                # A turn that writes Project files as fences keeps its fence handling after a
+                # read: its fences naming Project paths are the edits (checked when committed).
+                # Decided per chunk: Project fence mode is set after the reference marker.
+                reference_only_text = project_file_reference_output and not fence_project_focus(request_data)
+                if independent_reply or reference_only_text or request_data.is_anonymous:
                     # Anonymous fences are converted to response-only embeds by
                     # the API adapter. Neither path may create persisted embeds.
                     # Preserve server-issued references as ordinary message text.
@@ -8633,6 +8797,8 @@ async def _consume_main_processing_stream(
                                         user_vault_key_id=user_vault_key_id,
                                         log_prefix=log_prefix,
                                         secrets_manager=secrets_manager,
+                                        task_id=task_id,
+                                        pending_finalizations=pending_code_finalizations,
                                     )
 
                                     # Reset code block state
@@ -9108,21 +9274,40 @@ async def _consume_main_processing_stream(
                                                 if not replacement_applied and fence_project_focus(request_data)
                                                 else None
                                             )
-                                            complete_fence_file = (
-                                                await commit_code_fence(
+                                            # A diff block is a change to apply, never the file's new content.
+                                            # The block is complete, so it is committed (with every write check)
+                                            # while its chat card is prepared; the card is never delayed by it.
+                                            fence_commit = None
+                                            if complete_fence_path:
+                                                turn_timeline.mark("block_complete")
+                                            if complete_fence_path and (current_code_language or "").lower() == "diff":
+                                                fence_commit = asyncio.ensure_future(apply_project_diff_fence(
+                                                    request_data, path=complete_fence_path, patch=code_content,
+                                                    cache_service=cache_service, directus_service=directus_service,
+                                                    log_prefix=log_prefix, secrets_manager=secrets_manager,
+                                                ))
+                                            elif complete_fence_path:
+                                                fence_commit = asyncio.ensure_future(commit_code_fence(
                                                     request_data, path=complete_fence_path, content=code_content,
                                                     cache_service=cache_service, directus_service=directus_service,
                                                     log_prefix=log_prefix, secrets_manager=secrets_manager,
-                                                )
-                                                if complete_fence_path else None
-                                            )
-                                            if complete_fence_file:
-                                                logger.info(
-                                                    f"{log_prefix} [PROJECT_FENCE] Saved complete code block as Project "
-                                                    f"file embed {complete_fence_file['embed_id']} "
-                                                    f"(created={complete_fence_file['created']})"
-                                                )
+                                                ))
+
+                                            async def settle_fence_commit():
+                                                if fence_commit is None:
+                                                    return None
+                                                committed = await fence_commit
+                                                turn_timeline.mark("block_written" if committed else "block_not_written")
+                                                if committed:
+                                                    logger.info(
+                                                        f"{log_prefix} [PROJECT_FENCE] Saved complete code block as Project "
+                                                        f"file embed {committed['embed_id']} "
+                                                        f"(created={committed['created']})"
+                                                    )
+                                                return committed
+                                            complete_fence_file = None
                                             if replacement_applied:
+                                                complete_fence_file = await settle_fence_commit()
                                                 in_code_block = False
                                                 current_code_language = ""
                                                 current_code_filename = None
@@ -9134,37 +9319,49 @@ async def _consume_main_processing_stream(
                                                     code_content,
                                                 )
                                                 # Create code embed placeholder
-                                                embed_data = await embed_service.create_code_embed_placeholder(
-                                                    language=current_code_language,
-                                                    chat_id=request_data.chat_id,
-                                                    message_id=request_data.message_id,
-                                                    user_id=request_data.user_id,
-                                                    user_id_hash=request_data.user_id_hash,
-                                                    user_vault_key_id=user_vault_key_id,
-                                                    task_id=task_id,
-                                                    filename=current_code_filename,
-                                                    code_content=capped_code_content,
-                                                    log_prefix=log_prefix
-                                                )
+                                                card_started = time.monotonic()
+                                                try:
+                                                    embed_data = await embed_service.create_code_embed_placeholder(
+                                                        language=current_code_language,
+                                                        chat_id=request_data.chat_id,
+                                                        message_id=request_data.message_id,
+                                                        user_id=request_data.user_id,
+                                                        user_id_hash=request_data.user_id_hash,
+                                                        user_vault_key_id=user_vault_key_id,
+                                                        task_id=task_id,
+                                                        filename=current_code_filename,
+                                                        code_content=capped_code_content,
+                                                        log_prefix=log_prefix
+                                                    )
+                                                    if embed_data:
+                                                        # Finalize while the card is already shown (as in the
+                                                        # streaming path); settled right after its chunk is published.
+                                                        pending_code_finalizations.append(asyncio.ensure_future(
+                                                            embed_service.update_code_embed_content(
+                                                            embed_id=embed_data["embed_id"],
+                                                            code_content=capped_code_content,
+                                                            chat_id=request_data.chat_id,
+                                                            user_id=request_data.user_id,
+                                                            user_id_hash=request_data.user_id_hash,
+                                                            user_vault_key_id=user_vault_key_id,
+                                                            status="finished",
+                                                            learning_mode_metadata=learning_mode_metadata,
+                                                            log_prefix=log_prefix
+                                                        )))
+                                                    card_ready_ms = (time.monotonic() - card_started) * 1000
+                                                finally:
+                                                    # The commit always settles before this block is left.
+                                                    complete_fence_file = await settle_fence_commit()
+                                                if complete_fence_path:
+                                                    logger.info("%s [project_edit] stage=fence_card card_ms=%.1f settled_ms=%.1f",
+                                                                log_prefix, card_ready_ms,
+                                                                (time.monotonic() - card_started) * 1000)
 
                                                 if embed_data:
                                                     current_code_embed_id = embed_data["embed_id"]
                                                     if complete_fence_file:
                                                         remember_shown_file(request_data, complete_fence_path,
                                                                             current_code_embed_id)
-
-                                                    # Update with full content and finalize
-                                                    await embed_service.update_code_embed_content(
-                                                        embed_id=current_code_embed_id,
-                                                        code_content=capped_code_content,
-                                                        chat_id=request_data.chat_id,
-                                                        user_id=request_data.user_id,
-                                                        user_id_hash=request_data.user_id_hash,
-                                                        user_vault_key_id=user_vault_key_id,
-                                                        status="finished",
-                                                        learning_mode_metadata=learning_mode_metadata,
-                                                        log_prefix=log_prefix
-                                                    )
                                                     if not complete_fence_file:
                                                         _record_generated_code_file_embed(
                                                             generated_code_file_embeds,
@@ -9181,7 +9378,9 @@ async def _consume_main_processing_stream(
                                                     )
 
                                                     # Replace code block with embed reference in chunk
-                                                    embed_reference_code = f"```json\n{embed_data['embed_reference']}\n```\n\n"
+                                                    marked_reference = project_file_reference(embed_data["embed_reference"], complete_fence_path,
+                                                        current_code_language, complete_fence_file.get("created")) if complete_fence_file else embed_data["embed_reference"]
+                                                    embed_reference_code = f"```json\n{marked_reference}\n```\n\n"
                                                     chunk = embed_reference_code
                                                     logger.info(f"{log_prefix} Created and finalized code embed {current_code_embed_id} for complete code block")
 
@@ -9533,7 +9732,7 @@ async def _consume_main_processing_stream(
                                         current_code_language,
                                         current_code_filename,
                                         getattr(request_data, "embed_file_path_index", None) or {},
-                                    ):
+                                    ) and not _names_project_file(request_data, current_code_filename):
                                         chunk = ""
                                         logger.info(
                                             f"{log_prefix} [DIFF_BLOCK] Deferring streamed diff fence until closing fence"
@@ -9603,7 +9802,8 @@ async def _consume_main_processing_stream(
                                                 )
 
                                             # Replace opening fence with embed reference
-                                            embed_reference_code = f"```json\n{embed_data['embed_reference']}\n```\n\n"
+                                            embed_reference_code = streamed_code_reference_fence(
+                                                request_data, embed_data["embed_reference"], current_code_filename, current_code_language)
                                             chunk = embed_reference_code
                                             logger.info(f"{log_prefix} Created code embed placeholder {current_code_embed_id} (language: {current_code_language or 'none'})")
                             except RequiredRecoveryOutputError:
@@ -9714,7 +9914,7 @@ async def _consume_main_processing_stream(
                             current_code_language,
                             current_code_filename,
                             getattr(request_data, "embed_file_path_index", None) or {},
-                        ):
+                        ) and not _names_project_file(request_data, current_code_filename):
                             chunk = ""
                             logger.info(
                                 f"{log_prefix} [DIFF_BLOCK] Deferring streamed diff fence until closing fence"
@@ -10040,7 +10240,8 @@ async def _consume_main_processing_stream(
                                                 )
 
                                             # Emit the embed reference now
-                                            embed_reference_code = f"```json\n{embed_data['embed_reference']}\n```\n\n"
+                                            embed_reference_code = streamed_code_reference_fence(
+                                                request_data, embed_data["embed_reference"], current_code_filename, current_code_language)
                                             chunk = embed_reference_code
                                             logger.info(f"{log_prefix} Created code embed placeholder {current_code_embed_id} (language: {current_code_language or 'none'}) after waiting for language")
                                         else:
@@ -10402,6 +10603,8 @@ async def _consume_main_processing_stream(
                                 user_vault_key_id=user_vault_key_id,
                                 log_prefix=log_prefix,
                                 secrets_manager=secrets_manager,
+                                task_id=task_id,
+                                pending_finalizations=pending_code_finalizations,
                             )
 
                             in_code_block = False
@@ -10472,11 +10675,15 @@ async def _consume_main_processing_stream(
                                 status="error",
                                 log_prefix=log_prefix,
                             )
+                            # A Project file block that closed empty was never written: say so.
+                            chunk = _skipped_project_fence_note(
+                                request_data, current_code_filename, current_code_replacement_ref,
+                            )
                             logger.info(
                                 f"{log_prefix} Skipped finalized embed for inline/example streaming code block "
-                                f"{current_code_embed_id} ({len(current_code_content.strip())} chars)"
+                                f"{current_code_embed_id} ({len(current_code_content.strip())} chars, "
+                                f"project_note={bool(chunk)})"
                             )
-                            chunk = ""
 
                             in_code_block = False
                             current_code_language = ""
@@ -10713,14 +10920,36 @@ async def _consume_main_processing_stream(
                                         if not current_code_replacement_ref and fence_project_focus(request_data)
                                         else None
                                     )
-                                    project_fence_file = (
-                                        await commit_code_fence(
-                                            request_data, path=project_fence_path, content=current_code_content,
-                                            cache_service=cache_service, directus_service=directus_service,
-                                            log_prefix=log_prefix, secrets_manager=secrets_manager,
+                                    project_fence_file = None
+                                    if project_fence_path and current_code_embed_id:
+                                        # The whole block is shown in its card before the write runs, so the
+                                        # change is visible at once; the write never delays the card.
+                                        await embed_service.update_code_embed_content(
+                                            embed_id=current_code_embed_id, code_content=current_code_content,
+                                            chat_id=request_data.chat_id, user_id=request_data.user_id,
+                                            user_id_hash=request_data.user_id_hash,
+                                            user_vault_key_id=user_vault_key_id, status="processing",
+                                            log_prefix=log_prefix,
                                         )
-                                        if project_fence_path else None
-                                    )
+                                    if project_fence_path:
+                                        if current_code_language.lower() == "diff":
+                                            project_diff_streamed_path = project_fence_path
+                                            project_fence_file = await apply_project_diff_fence(
+                                                request_data, path=project_fence_path, patch=current_code_content,
+                                                cache_service=cache_service, directus_service=directus_service,
+                                                log_prefix=log_prefix, secrets_manager=secrets_manager,
+                                            )
+                                        else:
+                                            project_fence_file = await commit_code_fence(
+                                                request_data, path=project_fence_path, content=current_code_content,
+                                                cache_service=cache_service, directus_service=directus_service,
+                                                log_prefix=log_prefix, secrets_manager=secrets_manager,
+                                            )
+                                    if project_diff_streamed_path and not project_fence_file:
+                                        # The diff was shown while it streamed; it was not written.
+                                        project_diff_refusal_note = _project_diff_refusal_note(
+                                            request_data, project_diff_streamed_path,
+                                        )
                                     if project_fence_file:
                                         logger.info(
                                             f"{log_prefix} [PROJECT_FENCE] Saved code fence as Project file embed "
@@ -10728,6 +10957,8 @@ async def _consume_main_processing_stream(
                                         )
                                         # The reply shows this chat code embed; inline links to the path point at it.
                                         remember_shown_file(request_data, project_fence_path, current_code_embed_id)
+                                        if project_fence_file.get("created") is False:
+                                            mark_streamed_project_change(final_response_chunks, current_code_embed_id, project_fence_path, current_code_language)
                                     if version_history_rows and new_version:
                                         await embed_service.update_code_embed_content(
                                             embed_id=current_code_embed_id,
@@ -10743,6 +10974,15 @@ async def _consume_main_processing_stream(
                                             learning_mode_metadata=learning_mode_metadata,
                                             log_prefix=log_prefix,
                                         )
+                                    elif project_fence_path and not finalized_as_notebook:
+                                        # The card already shows this content; storing its final state and
+                                        # marking it runnable (in that order) never holds the stream.
+                                        pending_code_finalizations.append(asyncio.ensure_future(_finish_project_card(
+                                            embed_service, cache_service, request_data,
+                                            embed_id=current_code_embed_id, content=current_code_content,
+                                            user_vault_key_id=user_vault_key_id,
+                                            learning_mode_metadata=learning_mode_metadata, log_prefix=log_prefix,
+                                        )))
                                     else:
                                         await embed_service.update_code_embed_content(
                                             embed_id=current_code_embed_id,
@@ -10763,7 +11003,7 @@ async def _consume_main_processing_stream(
                                             new_type="notebook",
                                             log_prefix=log_prefix,
                                         )
-                                    if not project_fence_file:
+                                    if not project_fence_path:
                                         # A Project's app is previewed from its sandbox, not as a chat application.
                                         _record_generated_code_file_embed(
                                             generated_code_file_embeds,
@@ -10771,13 +11011,15 @@ async def _consume_main_processing_stream(
                                             filename=current_code_filename,
                                             language=current_code_language,
                                         )
-                                    await _mark_code_embed_assistant_runnable(
-                                        cache_service=cache_service,
-                                        request_data=request_data,
-                                        embed_id=current_code_embed_id,
-                                        action="edited" if current_code_replacement_ref else "created",
-                                        log_prefix=log_prefix,
-                                    )
+                                    if not (project_fence_path and not finalized_as_notebook
+                                            and not (version_history_rows and new_version)):
+                                        await _mark_code_embed_assistant_runnable(
+                                            cache_service=cache_service,
+                                            request_data=request_data,
+                                            embed_id=current_code_embed_id,
+                                            action="edited" if current_code_replacement_ref else "created",
+                                            log_prefix=log_prefix,
+                                        )
 
                                     logger.info(f"{log_prefix} Finalized code embed {current_code_embed_id} with {len(current_code_content)} chars")
 
@@ -10839,7 +11081,9 @@ async def _consume_main_processing_stream(
                             current_code_replacement_ref = None
                             
                             # Don't include closing fence in response (already replaced with embed reference)
-                            chunk = ""  # Empty chunk - embed reference was already sent
+                            chunk = project_diff_refusal_note  # The embed reference was already sent
+                            project_diff_refusal_note = ""
+                            project_diff_streamed_path = None
                     else:
                         # Accumulate content (code or document HTML)
                         current_code_content += chunk
@@ -11203,6 +11447,8 @@ async def _consume_main_processing_stream(
                             url_validation_tasks.append(validation_task)
                 elif stream_chunk_count == 1:
                     logger.warning(f"{log_prefix} Cache service not available. Skipping Redis publish for chunks.")
+                if pending_code_finalizations:
+                    await _settle_code_finalizations(pending_code_finalizations, log_prefix)
                 if speech_tracker is not None:
                     speech_snapshot = "".join(final_response_chunks)
                     if speech_tracker.has_new_boundary(speech_snapshot) and cache_service and redis_channel_name:
@@ -11241,6 +11487,16 @@ async def _consume_main_processing_stream(
     with ai_phase_span("main.response_finalize"):
         await content_publisher.flush()
     
+    if warm_edit_withdrawal_notice is not None:
+        # Nothing of a withdrawn edit is kept: every card it showed is emptied, its open block included.
+        await _settle_code_finalizations(pending_code_finalizations, log_prefix)
+        await _clear_withdrawn_cards(
+            "".join(final_response_chunks), current_code_embed_id if in_code_block else None,
+            request_data=request_data, cache_service=cache_service, directus_service=directus_service,
+            encryption_service=encryption_service, user_vault_key_id=user_vault_key_id, log_prefix=log_prefix,
+        )
+        in_code_block = False
+
     # Finalize any open code/document block if stream was interrupted
     if in_code_block and current_code_embed_id and directus_service and encryption_service and user_vault_key_id:
         try:
@@ -11378,7 +11634,17 @@ async def _consume_main_processing_stream(
         except Exception as e:
             logger.error(f"{log_prefix} Error finalizing table embed at end-of-stream: {e}", exc_info=True)
 
-    if live_answer_withdrawal:
+    if warm_edit_withdrawal_notice is not None:
+        from backend.apps.ai.processing import answer_safety
+        await answer_safety.replace_shown_answer(
+            reason="request_flagged", notice=warm_edit_withdrawal_notice, cache_service=cache_service,
+            encryption_service=encryption_service, user_vault_key_id=user_vault_key_id,
+            user_id=request_data.user_id, user_id_hash=request_data.user_id_hash,
+            chat_id=request_data.chat_id, task_id=task_id, message_id=assistant_message_id,
+        )
+        final_response_chunks = [warm_edit_withdrawal_notice]
+        debug_metadata["answer_withdrawn"] = "request_flagged"
+    elif live_answer_withdrawal:
         from backend.apps.ai.processing import answer_safety
         final_response_chunks = [await answer_safety.withdraw_answer(
             withdrawal=live_answer_withdrawal, cache_service=cache_service,
@@ -11424,10 +11690,11 @@ async def _consume_main_processing_stream(
         # The internal marker, rather than response text, is authoritative. Keep
         # already-streamed safe prose, but add the generic retryable message at the
         # presentation boundary without exposing provider details.
+        presented_error = await _with_self_host_cloud_hint(standardized_error_message)
         if aggregated_response.strip():
-            aggregated_response = f"{aggregated_response.rstrip()}\n\n{standardized_error_message}"
+            aggregated_response = f"{aggregated_response.rstrip()}\n\n{presented_error}"
         else:
-            aggregated_response = standardized_error_message
+            aggregated_response = presented_error
         final_response_chunks = [aggregated_response]
     finalized_interactive_response = _finalize_interactive_question_protocol(aggregated_response)
     if finalized_interactive_response != aggregated_response:
@@ -11719,13 +11986,13 @@ async def _consume_main_processing_stream(
                 f"{log_prefix} Stream failed before producing any content. "
                 f"Returning standardized user-facing error message. Technical error: {stream_exception!r}"
             )
-            aggregated_response = standardized_error_message
+            aggregated_response = await _with_self_host_cloud_hint(standardized_error_message)
         else:
             logger.error(
                 f"{log_prefix} Stream completed with empty content (no interruption). "
                 "Returning standardized user-facing error message."
             )
-            aggregated_response = standardized_error_message
+            aggregated_response = await _with_self_host_cloud_hint(standardized_error_message)
         
         final_response_chunks = [aggregated_response]
         if stream_chunk_count == 0:
@@ -11863,6 +12130,8 @@ async def _consume_main_processing_stream(
         f"Total length: {len(aggregated_response)} chars"
     )
     
+    if pending_code_finalizations:
+        await _settle_code_finalizations(pending_code_finalizations, log_prefix)
     # Authored cards were published without coordinates; finish their venue lookups.
     await drain_authored_result_background(request_data.message_id, log_prefix)
 
@@ -12065,8 +12334,10 @@ async def _consume_main_processing_stream(
     # --- Project file inline references (plan project-files-as-chat-code-embeds) ---
     # The model links files it wrote this turn by Project path; point them at the committed file embeds.
     project_fence_files = getattr(request_data, "project_fence_files", None) or {}
-    if aggregated_response and project_fence_files:
+    if aggregated_response and not was_revoked_during_stream and not was_soft_limited_during_stream:
         linked_response = link_project_file_references(aggregated_response, project_fence_files)
+        await load_turn_project_write(request_data, cache_service)
+        linked_response = append_project_fence_summary(linked_response, request_data)
         if linked_response != aggregated_response:
             aggregated_response = linked_response
             final_response_chunks = [aggregated_response]
@@ -12459,7 +12730,7 @@ async def _consume_main_processing_stream(
                 "tool_calls_info": tool_calls_info or [],
             }
         )
-        cleaned_response = await sanitize_text_urls_with_safeguard(
+        cleaned_response = await sanitize_text_urls_with_safety_check(
             aggregated_response,
             secrets_manager=secrets_manager,
             log_prefix=log_prefix,
@@ -12678,7 +12949,7 @@ async def _consume_main_processing_stream(
     # Determine if this is a server error (all providers failed) vs user interruption
     # Check for both old "[ERROR:" format and new standardized error message format
     is_old_format_error = aggregated_response.strip().startswith("[ERROR:")
-    is_new_format_error = aggregated_response.strip() == standardized_error_message
+    is_new_format_error = aggregated_response.strip().startswith(standardized_error_message)
     is_error = terminal_failure_applies or is_old_format_error or is_new_format_error
     
     is_server_error = terminal_failure_applies or (

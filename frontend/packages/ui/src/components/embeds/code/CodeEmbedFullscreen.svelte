@@ -3,6 +3,7 @@
   
   Fullscreen view for Code embeds.
   Uses UnifiedEmbedFullscreen as base and provides code-specific content.
+  figma-visual-proof: not-required. Project revision refresh uses the existing code viewer.
   
   Shows:
   - Code filename, language, and line count in header
@@ -20,11 +21,18 @@
   import 'highlight.js/styles/github-dark.css';
   // Import shared highlighting utilities (includes all language support + Svelte)
   import { highlightToLines } from './codeHighlighting';
+  import DiffFileView from './DiffFileView.svelte';
+  import { diffFileLines, diffStats, fullFileWithChanges, languageFromPath } from './diffFileView';
+  import { loadProjectFileText } from './diffProjectFile';
   import UnifiedEmbedFullscreen from '../UnifiedEmbedFullscreen.svelte';
   import { text } from '@repo/ui';
   import { downloadCodeFile } from '../../../services/zipExportService';
   import E2bConsentRunHost from '../../E2bConsentRunHost.svelte';
   import { notificationStore } from '../../../stores/notificationStore';
+  import { projectFileRevisionFromMessage } from '../../../services/projectBrowserEvents';
+  import { webSocketService } from '../../../services/websocketService';
+  import { getProject, readEncryptedProjectFile } from '../../../services/projectService';
+  import { getWorkspaceCacheIdentity } from '../../../services/workspaceQueryCache';
   import { countCodeLines, formatLanguageName, parseCodeEmbedContent } from './codeEmbedContent';
   import { restorePIIInText, replacePIIOriginalsWithPlaceholders } from '../../enter_message/services/piiDetectionService';
   import { includeOriginalPIIInDraftEmbed, loadEmbedPIIMappings } from '../../enter_message/services/codeEmbedService';
@@ -142,6 +150,13 @@
     chatId?: string;
     projectId?: string;
     teamId?: string | null;
+    /**
+     * Chat embeds in a chat with an active Project focus: shows "Open in Project".
+     * Separate from `projectId`, which turns on Project-scope editing.
+     */
+    projectFileLink: { projectId: string; path: string } | null;
+    /** Full file text for a diff embed when the host already has it (example chats, fixtures). */
+    diffFileText?: string | null;
   }
 
   let {
@@ -162,7 +177,9 @@
     piiRevealed = false,
     chatId,
     projectId,
-    teamId
+    teamId,
+    projectFileLink = null,
+    diffFileText = null
   }: Props = $props();
 
   // ── Extract fields from data.decodedContent (with attrs fallback) ───────────
@@ -278,6 +295,13 @@
    */
   let canEdit = $derived(!!embedId && (editScope?.kind === 'project' || liveMode && !!projectId) && data.embedData?.status !== 'processing' && dc.type !== 'remote_file_preview' && !onImport && !hasPII);
 
+  let openedInEditMode = false;
+  $effect(() => {
+    if (!data.openInEditMode || !canEdit || openedInEditMode) return;
+    openedInEditMode = true;
+    editing = true;
+  });
+
   let codeEditor = $state<ReturnType<typeof CodeEditor> | undefined>(undefined);
   let codeSaving = $state(false);
 
@@ -319,6 +343,38 @@
       throw new Error(editError);
     }
   }
+
+  $effect(() => {
+    const item = embedId;
+    const project = projectId;
+    const team = teamId ?? null;
+    if (!item || !project || !$authStore.isAuthenticated || sourceChatId && isExampleChat(sourceChatId)) return;
+    let active = true;
+    const revisionCommitted = (event: Event) => {
+      const revision = projectFileRevisionFromMessage(event);
+      // An open editor must save against the version it opened.
+      if (revision?.embedId !== item || revision.projectId !== project || editing || revision.revision <= versionNumber) return;
+      const workspace = getWorkspaceCacheIdentity();
+      void getProject(project, { teamId: team })
+        .then((projectView) => readEncryptedProjectFile(projectView, item, { teamId: team }))
+        .then((head) => {
+          if (!active || editing || !$authStore.isAuthenticated || workspace !== getWorkspaceCacheIdentity()
+              || embedId !== item || projectId !== project
+              || (teamId ?? null) !== team || head.revision < revision.revision || head.revision <= versionNumber
+              || typeof head.content.code !== 'string') return;
+          localCode = head.content.code;
+          localVersion = head.revision;
+          includedOriginalCodeContent = null;
+        })
+        .catch(() => console.warn("[CodeEmbedFullscreen] Project revision refresh failed"));
+    };
+    // The viewer may be open in a separate tab without the chat change-card relay.
+    webSocketService.addEventListener('message', revisionCommitted);
+    return () => {
+      active = false;
+      webSocketService.removeEventListener('message', revisionCommitted);
+    };
+  });
 
   function reloadAfterConflict() {
     window.location.reload();
@@ -375,6 +431,25 @@
    * Each element is a sanitized HTML string for one source line.
    */
   let highlightedLines = $derived(highlightToLines(renderCodeContent, renderLanguage));
+
+  // A Project file edit (```diff:<path>```) shows as the real file with its changes marked, never as raw diff text.
+  let isDiffEmbed = $derived(renderLanguage === 'diff' && !!renderFilename);
+  let diffFullText = $state<string | null>(null);
+  let diffLanguage = $derived(languageFromPath(renderFilename));
+  let diffViewLines = $derived(
+    isDiffEmbed ? ((diffFullText ?? diffFileText) !== null ? fullFileWithChanges((diffFullText ?? diffFileText) as string, renderCodeContent) : null) ?? diffFileLines(renderCodeContent) : []
+  );
+  $effect(() => {
+    const path = renderFilename;
+    const owner = chatId ?? sourceChatId;
+    diffFullText = null;
+    if (!isDiffEmbed || !path || !owner || data.embedData?.status === 'processing' || isExampleChat(owner)) return;
+    let active = true;
+    loadProjectFileText(owner, path)
+      .then((text) => { if (active) diffFullText = text; })
+      .catch(() => console.warn('[CodeEmbedFullscreen] Project file unavailable for the diff view'));
+    return () => { active = false; };
+  });
 
   /**
    * The line range to highlight, sourced from the global codeLineHighlightStore.
@@ -444,6 +519,10 @@
       ? $text('embeds.code_line_singular')
       : $text('embeds.code_line_plural');
     
+    if (isDiffEmbed) {
+      const { added, removed } = diffStats(renderCodeContent);
+      return `+${added} −${removed}`;
+    }
     const languageToShow = displayLanguage;
     return languageToShow ? `${lineCount} ${lineCountText}, ${languageToShow}` : `${lineCount} ${lineCountText}`;
   });
@@ -453,6 +532,12 @@
   
   // Handle copy code to clipboard.
   // Copies the PII-processed content (original values if revealed, placeholders if hidden).
+  /** Opens the Projects page at this file; ProjectsPage reads `project-file` from the hash. */
+  function openInProject(): void {
+    if (!projectFileLink) return;
+    window.location.hash = `project-id=${encodeURIComponent(projectFileLink.projectId)}&project-file=${encodeURIComponent(projectFileLink.path)}`;
+  }
+
   async function handleCopy() {
     try {
       const result = await copyToClipboard(renderCodeContent);
@@ -535,7 +620,8 @@
     skippedArtifacts?: CodeRunSkippedArtifact[];
   }
 
-  let isRunnable = $derived.by(() => isCodeRunSupported(renderLanguage, renderFilename));
+  // An edit (diff) is not a program: run the file from the Project instead.
+  let isRunnable = $derived.by(() => !isDiffEmbed && isCodeRunSupported(renderLanguage, renderFilename));
 
   const TERMINAL_RUN_STATUSES = new Set(['finished', 'failed', 'timeout', 'cancelled']);
   const CLIENT_CONTENT_REQUIRED_CODE = 'client_content_required';
@@ -578,7 +664,8 @@
   let codeRunOverlayActive = $derived(runPanelOpen || runSelectionOpen);
   let outputPaneActive = $derived(previewActive);
   let splitPaneActive = $derived(outputPaneActive || codeRunOverlayActive);
-  let hasCodeHeaderCta = $derived(((isRunnable && !!embedId && !codeRunOverlayActive) || isPreviewable));
+  // "Open in Project" is a round header button beside More and Close (in More on narrow bars; owner, 6 Dec).
+  let hasCodeHeaderCta = $derived((isRunnable && !!embedId && !codeRunOverlayActive) || isPreviewable);
   let savedRunOutput = $state<SavedCodeRunOutput | null>(null);
   let runDisplayEvents = $derived(buildCompactRunEvents(runEvents));
   let orderedRunArtifacts = $derived(
@@ -1616,6 +1703,25 @@
   
 </script>
 
+{#snippet codeHeaderCta()}
+  {#if hasCodeHeaderCta}
+    <div class="embed-header-cta-group">
+      {#if isRunnable && embedId}
+        <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
+        <EmbedHeaderCtaButton label={runCtaLabel} onclick={toggleRunOutput} testId="embed-run-button" />
+      {/if}
+      {#if isPreviewable}
+        <!-- ui-control-visibility: allow shared header CTA buttons expose their testId. -->
+        <EmbedHeaderCtaButton onclick={togglePreview /* ui-control-visibility: allow (testId below) */}
+          label={isInteractiveHtml ? $text(previewActive ? 'app_skills.code.view_code' : 'app_skills.code.view_visual') : $text(previewActive ? 'app_skills.code.preview_hide' : 'app_skills.code.preview_show')}
+          variant="secondary"
+          testId="embed-preview-button"
+        />
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <!-- 
   Pass BasicInfosBar props to UnifiedEmbedFullscreen for consistent bottom bar
   Code embeds show: filename + line count/language info
@@ -1645,29 +1751,15 @@
   {onShowChat}
   showPIIIncludeOriginal={canIncludeOriginalPII}
   onIncludeOriginalPII={includeOriginalPII}
-  skipInitialScrollReset={!!highlightRange}
+  skipInitialScrollReset={!!highlightRange || isDiffEmbed}
   onEdit={canEdit ? toggleCodeEdit : undefined}
+  embedHeaderCta={projectFileLink && !hasCodeHeaderCta ? undefined : codeHeaderCta}
+  onOpenInProject={projectFileLink ? openInProject : undefined}
+  openInProjectLabel={$text('embeds.open_in_project')}
   editActive={editing}
   editBusy={codeSaving}
   editTestId="code-edit-button"
 >
-  {#snippet embedHeaderCta()}
-    {#if hasCodeHeaderCta}
-      <div class="embed-header-cta-group">
-        {#if isRunnable && embedId}
-          <EmbedHeaderCtaButton label={runCtaLabel} onclick={toggleRunOutput} testId="embed-run-button" />
-        {/if}
-        {#if isPreviewable}
-          <EmbedHeaderCtaButton
-            label={isInteractiveHtml ? $text(previewActive ? 'app_skills.code.view_code' : 'app_skills.code.view_visual') : $text(previewActive ? 'app_skills.code.preview_hide' : 'app_skills.code.preview_show')}
-            onclick={togglePreview}
-            variant="secondary"
-            testId="embed-preview-button"
-          />
-        {/if}
-      </div>
-    {/if}
-  {/snippet}
 
   {#snippet content()}
     {#if editing && liveMode && embedId}
@@ -1689,6 +1781,7 @@
         class="code-fullscreen-container"
         class:output-pane-active={splitPaneActive}
         class:with-header-cta={hasCodeHeaderCta}
+        class:project-file={!!projectFileLink && !hasCodeHeaderCta}
       >
         {#if hasPII}
           <!-- PII reveal toggle bar -->
@@ -1737,6 +1830,9 @@
             class:code-panel-code-run-split={codeRunOverlayActive}
             data-testid="code-source-panel"
           >
+            {#if isDiffEmbed}
+              <DiffFileView lines={diffViewLines} language={diffLanguage} scrollToChange={true} testId="code-fullscreen-diff" />
+            {:else}
             <div class="code-lines-container" role="presentation" data-testid="code-fullscreen-code" bind:this={codeLinesContainer}>
               {#each highlightedLines as lineHtml, i}
                 {@const lineNum = i + 1}
@@ -1752,6 +1848,7 @@
                 </div>
               {/each}
             </div>
+            {/if}
           </div>
 
           <!-- Preview panel keeps the existing side-by-side rendering behavior. -->
@@ -2071,6 +2168,11 @@
 
   .code-fullscreen-container.with-header-cta {
     margin-top: 42px;
+  }
+
+  /* A Project file has no CTA row: its first code line sits right below the header. */
+  .code-fullscreen-container.project-file {
+    margin-top: 0;
   }
 
   /* When preview or terminal output is active, container fills available height.

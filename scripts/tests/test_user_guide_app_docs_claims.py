@@ -8,6 +8,7 @@ and app-store source files that implement the documented user-facing behavior.
 Architecture: docs/contributing/guides/docs-writing-guidelines.md
 """
 
+# contract-test-file: infrastructure
 from __future__ import annotations
 
 from pathlib import Path
@@ -42,8 +43,8 @@ APP_GUIDE_SOURCES: dict[str, list[str]] = {
     "user-guide-apps-pdf-source": ["backend/apps/pdf/app.yml"],
     "user-guide-apps-reminder-source": ["backend/apps/reminder/app.yml"],
     "user-guide-apps-settings-and-memories-source": [
-        "frontend/packages/ui/src/components/settings/AppSettingsMemoriesCategory.svelte",
-        "frontend/packages/ui/src/components/settings/AppSettingsMemoriesEntryDetail.svelte",
+        "frontend/packages/ui/src/components/settings/SettingsMemoriesHub.svelte",
+        "frontend/packages/ui/src/components/settings/MemoryEntryPage.svelte",
     ],
     "user-guide-apps-sheets-source": [
         "frontend/packages/ui/src/components/embeds/sheets/SheetEmbedPreview.svelte",

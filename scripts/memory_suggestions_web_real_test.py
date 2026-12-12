@@ -1,6 +1,10 @@
 # contract-test-file: infrastructure
 """Opt-in dev-only real-inference browser proof of memory suggestions.
 
+DEPRECATED: proof recordings run on isolated CI, not against dev. Use
+`python3 scripts/ci_coordinator.py submit --mode e2e --spec tests/real-inference-memory-suggestions.spec.ts`.
+This dev harness stays only for manual checks and is not a proof source.
+
 Runs frontend/apps/web_app/tests/real-inference-memory-suggestions.spec.ts without mocks against
 https://app.dev.openmates.org: five example chats (arithmetic, one-off fact, learning maths,
 an upcoming trip, a stated preference) show that a memory is suggested only for something that

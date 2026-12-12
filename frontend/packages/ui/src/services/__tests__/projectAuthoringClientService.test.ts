@@ -68,18 +68,35 @@ describe('Project authoring client', () => {
     expect(fetchMock.mock.calls.some(call => call[0].endsWith('/jobs'))).toBe(false);
   });
 
-  // contract-test: supporting surface=gui.web assertions=focus-modes.project-authoring-click,projects.files.write-policy-enforcement
-  it('starts only on click, displays the exact draft, and saves always-ask only after explicit Save', async () => {
+  // contract-test: supporting surface=gui.web assertions=focus-modes.project-authoring-click,focus-modes.project-authoring-persistence,projects.files.write-policy-enforcement
+  it.each([
+    ['always_ask', 'create'],
+    ['always_ask', 'update'],
+    ['apply_and_show', 'create'],
+    ['apply_and_show', 'update'],
+  ] as const)('in %s mode, %s saves the reviewed draft only after explicit Save', async (writeMode, action) => {
+    mocks.settings.mockResolvedValue({ writeMode });
+    const target = action === 'update' ? { target_id: 'selected', expected_revision: 'base' } : {};
+    if (action === 'update') {
+      mocks.selected.mockResolvedValue([{ id: 'selected', revision: 'base', document }]);
+      mocks.contents.mockResolvedValue({ items: [{ project_item_id: 'selected', metadata: { display_path: draft.path } }] });
+      mocks.revision.mockResolvedValue('base');
+    }
+    const proposal = { ...recommendation, action, ...target };
+    const job = { ...initialJob, ...proposal };
     const fetchMock = vi.fn(async (url: string, _options?: RequestInit) => Response.json({ job: url.endsWith('/saved')
-      ? { ...initialJob, status: 'ready', draft: undefined } : initialJob }));
+      ? { ...job, status: 'ready', draft: undefined } : job }));
     vi.stubGlobal('fetch', fetchMock);
-    await startProjectAuthoring(recommendation);
+    await startProjectAuthoring(proposal);
     await flush();
+    expect(fetchMock.mock.calls.some(call => call[0].endsWith('/jobs/job'))).toBe(true);
     expect(get(projectAuthoringJobs).job.draft?.markdown).toBe(draft.markdown);
     expect(mocks.save).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some(call => call[0].endsWith('/saved'))).toBe(false);
     const result = await saveProjectAuthoring('job');
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ document: draft.markdown,
       operationId: draft.save_operation_id, expectedEmbedRevision: 0, saveApproved: true,
+      ...(action === 'update' ? { itemId: 'selected', expectedItemRevision: 'base' } : {}),
       metadata: { focus_title: document.name, focus_description: document.description, focus_when_to_use: document.when_to_use } }));
     const ack = fetchMock.mock.calls.find(call => call[0].endsWith('/saved'));
     expect(JSON.parse(String(ack?.[1]?.body))).toMatchObject({ project_item_id: 'actual-item', embed_id: 'embed', saved_revision: 'new-revision' });

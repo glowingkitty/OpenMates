@@ -254,9 +254,21 @@ impl ViewHost<CacheBytes> for Actor {
         Box::pin(async move {
             use openmates::native_chat_open_trace::phase;
             phase("open.recovery.start", Ok(()));
-            let result = self.recover_before_view(&sink.replies, sink.epoch, Some(chat_id.to_owned()), true)
-                .await
-                .map(drop);
+            // Bounded like the cold open: a pending completion (an unanswered
+            // turn) must never hold back the canonical window of a cached chat.
+            // On timeout the durable pump retries; the strict read still runs.
+            let recovery = self.recover_before_view(&sink.replies, sink.epoch, Some(chat_id.to_owned()), true);
+            let result = match tokio::time::timeout(Duration::from_secs(3), recovery).await {
+                Ok(result) => result.map(drop),
+                Err(_) if sink.request.is_cancelled() => Err(Error::Cancelled),
+                Err(_) if self.core.client().session().is_none() => Err(Error::Expired),
+                Err(_) => {
+                    self.recovery_start_needed = false;
+                    self.recovery_blocked = false;
+                    self.recovery_retry_at = Some(tokio::time::Instant::now() + Duration::from_secs(5));
+                    Ok(())
+                }
+            };
             phase("open.recovery.finish", result);
             result
         })

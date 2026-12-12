@@ -48,19 +48,6 @@ export interface ProjectAuthoringSingleEvent extends ProjectAuthoringRecommendat
 
 export type AgentContextEvent = MemoriesLoadedEvent | RulesLoadedEvent | DirectionCorrectionEvent | ProjectAuthoringEvent | ProjectAuthoringSingleEvent;
 
-export interface ProjectAuthoringJobDisplay {
-  job_id: string;
-  recommendation_id: string;
-  chat_id: string;
-  kind: 'focus' | 'workflow';
-  status: string;
-  draft?: {
-    question?: string; markdown?: string;
-    collisions?: { topic: string; winner: 'focus' | 'project'; touches_project_constraint: boolean }[];
-    collision_check?: 'checked' | 'not_checked';
-  };
-}
-
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }

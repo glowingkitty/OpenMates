@@ -7,25 +7,8 @@ from typing import Optional
 
 import httpx
 
-GROQ_WORKFLOW_CORRECTION_MODEL = "openai/gpt-oss-20b"
-GROQ_WORKFLOW_CORRECTION_URL = "https://api.groq.com/openai/v1/chat/completions"
 CEREBRAS_WORKFLOW_CORRECTION_MODEL = "gpt-oss-120b"
 CEREBRAS_WORKFLOW_CORRECTION_URL = "https://api.cerebras.ai/v1/chat/completions"
-
-
-async def correct_workflow_transcript_with_groq(
-    raw_transcript: str,
-    api_key: str,
-    detected_language: Optional[str] = None,
-) -> dict[str, str]:
-    return await _correct_workflow_transcript(
-        raw_transcript,
-        api_key,
-        detected_language,
-        model=GROQ_WORKFLOW_CORRECTION_MODEL,
-        url=GROQ_WORKFLOW_CORRECTION_URL,
-        reasoning_effort="low",
-    )
 
 
 async def correct_workflow_transcript_with_cerebras(
@@ -49,7 +32,6 @@ async def _correct_workflow_transcript(
     *,
     model: str,
     url: str,
-    reasoning_effort: Optional[str] = None,
 ) -> dict[str, str]:
     """Remove speech disfluencies while retaining the speaker's final requirements."""
     if not raw_transcript.strip():
@@ -82,8 +64,6 @@ async def _correct_workflow_transcript(
         ),
         "response_format": {"type": "json_object"},
     }
-    if reasoning_effort:
-        body["reasoning_effort"] = reasoning_effort
     async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0)) as client:
         response = await client.post(
             url,

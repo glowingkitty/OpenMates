@@ -23,7 +23,7 @@ A *waiter* is one thing a chat waits on:
               it fires by itself once that time is reached. `--at usage-reset` takes the
               weekly Claude usage reset from claude_usage_guard (+5 minutes) and turns on
               the usage check; `--usage-check` does it for an explicit time. With the check,
-              a due timer whose weekly usage is still >= USAGE_AVAILABLE_BELOW is moved one
+              a due timer whose weekly usage is still >= USAGE_AVAILABLE_BELOW (the Claude reserve) is moved one
               hour later instead of waking the chat (no usage spent); if usage cannot be
               read, it fires and the wake line says so. A timer never keeps a chat from idle
               stop and is never stalled: the stopped chat is reopened when it fires.
@@ -74,6 +74,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import sqlite3
 import sys
 import time
@@ -84,13 +85,26 @@ from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import chat_wake_policy  # noqa: E402  (path set above; the units run python3 -I -S)
 import disk_coordinator_state  # noqa: E402  (path set above; the units run python3 -I -S)
 
 # A CI run takes 12-15 min (Nov 2026): a CI waiter times out at about twice that, and the
 # chat is then woken once with the job's real state (ci_overdue) instead of staying silent.
 TIMEOUT_MINUTES = {"disk": 360.0, "ci": 30.0, "handoff": 240.0, "background": 240.0, "timer": 0.0}
-REGISTERED_KINDS = ("handoff", "background", "timer")
-USAGE_AVAILABLE_BELOW = 95.0  # weekly used percent; a usage-checked timer waits while usage is at or above it
+REGISTERED_KINDS = ("handoff", "background", "timer", "disk")
+# A registered disk wait (a chat stopped by "No space left on device" or any other
+# disk shortage, TASK-6543) fires on its own once the dev filesystem has this much free:
+# the hard floor plus one build's margin. The chat is told to continue and check its state.
+DISK_READY_FREE_BYTES = 20 * 1024 ** 3
+DISK_READY_TEXT = "disk space is fixed, continue where you stopped and check your state first"
+# Weekly used percent; a usage-checked timer waits while usage is at or above it. It equals
+# claude_weekly_model.RESERVE_PERCENT: above it a woken Claude chat is handed to Codex
+# (claude_dispatch.resume_chat), which fails when Codex is used up too, so a timer meant to
+# run on Claude waited out the reserve band (90-95%) in a failing wake loop (2026-12-01).
+USAGE_AVAILABLE_BELOW = 90.0
+# A timer message is the full instruction the woken chat receives; a longer one is refused
+# instead of being cut (a 1,943-character owner brief was cut at 1,000 on 2026-12-01).
+TIMER_MESSAGE_MAX_CHARS = 4000
 USAGE_RETRY_SECONDS = 3600.0
 USAGE_RESET_MARGIN_SECONDS = 300.0
 CI_WAITING_STATES = ("queued", "dispatching", "submitted", "running", "attention")
@@ -274,6 +288,12 @@ def _scheduled_start_uses_codex(entry: dict, now: float) -> bool:
     return claude_weekly_model.queued_route(model, datetime.fromtimestamp(now, timezone.utc))[0] == "codex"
 
 
+def _codex_capacity_wait(entry: dict) -> bool:
+    # Recognize waits created before live readings replaced their stored reset dates.
+    return (entry.get("kind") == "timer"
+            and str(entry.get("on", "")).startswith("[chat lifecycle] Codex usage has reset."))
+
+
 def settle_timers(state: Path, now: float, usage: Callable[[], tuple[float, datetime]] | None = None,
                   log=lambda event: None) -> None:
     """Fire due timers; a due usage-checked timer whose weekly usage is still used up moves one hour later."""
@@ -282,8 +302,20 @@ def settle_timers(state: Path, now: float, usage: Callable[[], tuple[float, date
         data = _read_json(path)
         changed = False
         read: list = []  # one usage read per cycle, however many timers are due (the endpoint rate-limits)
+        codex_ready = None
         for key, entry in data.items():
-            if entry["kind"] != "timer" or entry.get("fired_at") or now < entry["timeout_at"]:
+            if entry["kind"] != "timer" or entry.get("fired_at"):
+                continue
+            if _codex_capacity_wait(entry):
+                if codex_ready is None:
+                    import codex_chats
+                    import claude_dispatch
+
+                    reading = codex_chats.usage()
+                    codex_ready = reading.get("known") and not claude_dispatch.codex_wait_reason(check_ready=False)
+                if not codex_ready:
+                    continue
+            elif now < entry["timeout_at"]:
                 continue
             if entry.get("usage_check") and not _scheduled_start_uses_codex(entry, now):
                 import claude_usage_guard  # noqa: E402  (sibling script)
@@ -315,6 +347,24 @@ def settle_timers(state: Path, now: float, usage: Callable[[], tuple[float, date
             _write_json(path, data)
 
 
+def settle_disk(state: Path, now: float, free_bytes: Callable[[], int] | None = None) -> list[str]:
+    """Fire registered disk waits once enough space is free; returns the woken chats."""
+    with _locked(state):
+        path = state / "registered.json"
+        data = _read_json(path)
+        due = [entry for entry in data.values() if entry["kind"] == "disk" and not entry.get("fired_at")]
+        if not due:
+            return []
+        free = (free_bytes or (lambda: shutil.disk_usage(state).free))()
+        if free < DISK_READY_FREE_BYTES:
+            return []
+        for entry in due:
+            entry["fired_at"] = now
+            entry["message"] = f"{DISK_READY_TEXT} ({free / 1024 ** 3:.0f} GiB free now)"
+        _write_json(path, data)
+        return [entry["chat_id"] for entry in due]
+
+
 def registered_waiters(state: Path) -> list[Waiter]:
     found = []
     for key, entry in _read_json(state / "registered.json").items():
@@ -343,6 +393,7 @@ def collect(sources: Sources, now: float, *, settle: bool = True) -> dict[str, l
     """chat id -> its waiters now, with CI jobs that ended since last cycle as ready waiters."""
     if settle:
         settle_timers(sources.state, now, sources.usage)
+        settle_disk(sources.state, now)
     current = (disk_waiters(sources.ledger or default_ledger(), now)
                + ci_waiters(sources.root, sources.sessions, now) + registered_waiters(sources.state))
     seen = {waiter.key for waiter in current}
@@ -414,13 +465,19 @@ def add(state: Path, chat_id: str, kind: str, on: str, key: str = "", timeout_mi
         raise ValueError("--at is required for a timer and only for a timer")
     if task_id and (kind == "timer" or not UUID_RE.fullmatch(task_id)):
         raise ValueError("--task requires a full Task UUID and a handoff or background wait")
+    on = " ".join(on.split())
+    if at is None:
+        on = on[:300]  # a wait label, shown in lists and wake lines
+    elif len(on) > TIMER_MESSAGE_MAX_CHARS:
+        raise ValueError(f"--message is {len(on)} characters; the limit is {TIMER_MESSAGE_MAX_CHARS}. Put long "
+                         "instructions in the chat's Task or a repo file and point the message to it.")
     now = time.time() if now is None else now
     key = key or uuid.uuid4().hex[:10]
     with _locked(state):
         path = state / "registered.json"
         data = _read_json(path)
         minutes = TIMEOUT_MINUTES[kind] if timeout_minutes is None else timeout_minutes
-        data[key] = {"chat_id": chat_id, "kind": kind, "on": " ".join(on.split())[:1000 if at else 300], "since": now,
+        data[key] = {"chat_id": chat_id, "kind": kind, "on": on, "since": now,
                      "timeout_at": at if at is not None else now + minutes * 60,
                      "responsible": ("timer" if at is not None else "linked Task" if task_id else "registered chat")}
         if at is not None:
@@ -563,7 +620,8 @@ PERMANENT_WAKE_FAILURES = ("no transcript on this host", "its folder is gone")
 def deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, dict], state: Path, now: float, *,
             type_into, resume, room: int, log, asks=lambda chat: False,
             priority: dict[str, int] | None = None,
-            resume_archived=lambda chat_id, ready: False, live_resume: set[str] | None = None) -> tuple[set[str], list[dict]]:
+            resume_archived=lambda chat_id, ready: False, live_resume: set[str] | None = None,
+            hold=lambda chat_id, ended_at: "") -> tuple[set[str], list[dict]]:
     """Serialize wakes from systemd, manual reap and admission."""
     state.mkdir(parents=True, exist_ok=True)
     with (state / "waiter-delivery.lock").open("a") as lock:
@@ -572,12 +630,13 @@ def deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, di
         except BlockingIOError:
             return set(), []
         return _deliver(waiters, live, registry, state, now, type_into=type_into, resume=resume, room=room,
-                        log=log, asks=asks, priority=priority, resume_archived=resume_archived, live_resume=live_resume)
+                        log=log, asks=asks, priority=priority, resume_archived=resume_archived, live_resume=live_resume,
+                        hold=hold)
 
 
 def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, dict], state: Path, now: float, *,
              type_into, resume, room: int, log, asks, priority, resume_archived,
-             live_resume) -> tuple[set[str], list[dict]]:
+             live_resume, hold) -> tuple[set[str], list[dict]]:
     """Wake every chat with ready waiters once. `live` maps chat id -> lifecycle Chat.
 
     type_into(chat, text) -> bool types into a live pane chat; resume(chat_id, text) -> 'ok'
@@ -585,8 +644,10 @@ def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, d
     whose last reply asks the owner something (`asks`) is not typed into: the owner's
     answer comes first and the chat retries then. Chats go in order: a finished job's
     result before a timer, then the rank of the chat's Task (`priority`: chat id -> 0
-    urgent .. 3 low), then the longest wait. Returns the delivered waiter keys and the
-    wake failures to list as stalled.
+    urgent .. 3 low), then the longest wait. `hold(chat_id, ended_at)` names why an old chat
+    must not be woken on its own (chat_wake_policy: wait ended long ago, Task done or taken
+    over); such a chat keeps its waiters and is listed for the owner instead. Returns the
+    delivered waiter keys and the wake failures to list as stalled.
     """
     marks = _read_json(state / "waiter_wakes.json")
     delivered: set[str] = set()
@@ -615,6 +676,12 @@ def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, d
         mark = f"{chat_id} {'+'.join(sorted(w.key for w in ready))}"
         if mark in marks:
             delivered |= {w.key for w in ready}
+            continue
+        if why := hold(chat_id, max(w.ready_at for w in ready)):  # 0: end unknown, not held for age
+            failures.append({"session_id": chat_id, "title": (chat.title or chat.name) if chat is not None else
+                             (registry.get(chat_id) or {}).get("title", ""),
+                             "reason": "wait is over but " + chat_wake_policy.listed(why), "held": True,
+                             "waits_on": [w.label(now) for w in ready]})
             continue
         text = wake_text(ready)
         if chat is not None:
