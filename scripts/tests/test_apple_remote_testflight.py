@@ -523,6 +523,40 @@ def test_release_archive_keeps_derived_data_in_its_release_directory() -> None:
     assert '"-derivedDataPath",\n    str(pathlib.Path(derived) / "DerivedData"),' in archive
 
 
+def test_remote_macos_release_uses_shared_archive_signing(tmp_path, monkeypatch) -> None:
+    import pathlib
+    from types import SimpleNamespace
+
+    script = load_apple_remote().TESTFLIGHT_IOS_SCRIPT
+    start = script.index("def stamp_unsigned_macos_archive_entitlements():")
+    source = script[start:script.index("\ndef ", start + 1)]
+    calls = []
+
+    def stamp(archive, log, team_id):
+        calls.append((archive, log, team_id))
+
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setitem(sys.modules, "apple_testflight_release", SimpleNamespace(
+        ReleaseError=RuntimeError, stamp_unsigned_macos_archive=stamp,
+    ))
+    archive = tmp_path / "OpenMatesMac.xcarchive"
+    namespace = {
+        "target_platform": "macos", "archive_path": archive, "derived": str(tmp_path),
+        "export_options": {"teamID": "TEAMID"}, "pathlib": pathlib, "sys": sys,
+    }
+    exec(source, namespace)
+    namespace["stamp_unsigned_macos_archive_entitlements"]()
+    assert calls == [(archive, tmp_path / "macos-entitlements.log", "TEAMID")]
+
+    macos_profiles = script[script.index('elif target_platform == "macos":'):
+                            script.index('elif target_platform == "watchos":')]
+    for identifier in ("org.openmates.app.sharemacos", "org.openmates.app.widgetmacos",
+                       "org.openmates.app.notification-servicemacos"):
+        assert f'"{identifier}"' in macos_profiles
+    archive_options = script[script.index("archive_cmd = ["):script.index('print("archive_status=started")')]
+    assert 'f"AppIdentifierPrefix={export_options[\'teamID\']}."' in archive_options
+
+
 def test_bundle_id_lookup_takes_only_the_exact_identifier() -> None:
     """App Store Connect's filter[identifier] also returns partial matches (org.openmates.app finds
     org.openmates.app.broadcast); a profile made for the wrong record fails the export."""

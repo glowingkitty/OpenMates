@@ -1220,6 +1220,8 @@ elif target_platform == "macos":
     BUNDLE_IDS = (
         "org.openmates.app",
         "org.openmates.app.sharemacos",
+        "org.openmates.app.widgetmacos",
+        "org.openmates.app.notification-servicemacos",
     )
     REQUIRED_APP_GROUP_BUNDLE_IDS = set(BUNDLE_IDS)
     REQUIRED_KEYCHAIN_GROUP_BUNDLE_IDS = set()
@@ -1940,31 +1942,21 @@ def restore_latest_openmates_profile_backup():
 def stamp_unsigned_macos_archive_entitlements():
     if target_platform != "macos":
         return
-    app_path = archive_path / "Products" / "Applications" / "OpenMates.app"
-    extension_path = app_path / "Contents" / "PlugIns" / "OpenMatesShareExtension_macOS.appex"
-    targets = (
-        (extension_path, pathlib.Path("apple/OpenMatesShareExtensionMacOS/OpenMatesShareExtensionMacOS.entitlements")),
-        (app_path, pathlib.Path("apple/OpenMates/Resources/OpenMatesPasskey.entitlements")),
-    )
-    for bundle_path, entitlements_path in targets:
-        sign = subprocess.run(
-            [
-                "codesign",
-                "--force",
-                "--sign",
-                "-",
-                "--entitlements",
-                str(entitlements_path),
-                "--timestamp=none",
-                str(bundle_path),
-            ],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if sign.returncode != 0:
-            print_tail("archive_entitlements_stamp", sign.stdout + sign.stderr, derived, limit=120)
-            sys.exit(sign.returncode)
+    from contextlib import redirect_stderr
+    from io import StringIO
+
+    sys.path.insert(0, str(pathlib.Path.cwd() / "scripts"))
+    from apple_testflight_release import ReleaseError, stamp_unsigned_macos_archive
+
+    diagnostics = StringIO()
+    try:
+        with redirect_stderr(diagnostics):
+            stamp_unsigned_macos_archive(
+                archive_path, pathlib.Path(derived) / "macos-entitlements.log", export_options["teamID"]
+            )
+    except (ReleaseError, subprocess.TimeoutExpired) as exc:
+        print_tail("archive_entitlements_stamp", f"{diagnostics.getvalue()}\n{exc}", derived, limit=120)
+        sys.exit(1)
     print("archive_entitlements_stamp=passed")
 
 
@@ -2157,7 +2149,10 @@ if build_keychain_path and not archive_without_signing:
 if requested_build_number:
     archive_cmd.insert(-1, f"CURRENT_PROJECT_VERSION={requested_build_number}")
 if target_platform == "macos":
-    archive_cmd.insert(-1, f"OPENMATES_ONNX_DERIVED_DATA={pathlib.Path(derived).resolve() / 'DerivedData'}")
+    archive_cmd[-1:-1] = [
+        f"AppIdentifierPrefix={export_options['teamID']}.",
+        f"OPENMATES_ONNX_DERIVED_DATA={pathlib.Path(derived).resolve() / 'DerivedData'}",
+    ]
 if target_platform == "watchos":
     watch_profile = profile_names.get("org.openmates.app.watch")
     if not watch_profile:

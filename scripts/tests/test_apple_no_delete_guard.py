@@ -99,12 +99,12 @@ def test_fixed_diagnostics_dispatch_without_stop(guard, command):
     assert guard.active_stop() is None
 
 
-def test_preflight_blocks_helper_before_config_credentials_or_dispatch(guard, monkeypatch):
+def test_preflight_blocks_helper_before_config_credentials_or_dispatch(guard, monkeypatch, capsys):
     remote = load_apple_remote()
     calls = []
     monkeypatch.setattr(remote, 'load_local_config', lambda: calls.append('config'))
-    with pytest.raises((guard.MacDeletionStop, guard.UnsupportedRemoteOperation)):
-        remote.main(['build-ios'])
+    assert remote.main(['build-ios']) == 2
+    assert 'apple_ci_queue.py request openmates' in capsys.readouterr().err
     assert calls == []
 
 
