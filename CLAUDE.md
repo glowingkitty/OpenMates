@@ -301,7 +301,9 @@ when a skill or this file points to it.
   `test-failure-triager`, `e2e-test-investigator`.
   Debug tooling reference: `.claude/rules/debugging.md`.
 - Skills, agents and hooks live in `.claude/`; edit them there directly.
-- Follow the shared chat engine, recovery, and usage instructions. For OpenMates
+- Follow the shared chat engine, recovery, and usage instructions. New work
+  defaults to Codex. Provider capacity and an explicit owner model determine
+  routing across all topics. For OpenMates
   session binding and dispatch tools see
   `docs/architecture/infrastructure/claude-dispatch.md`.
 - Sub-agent budget: use the lean `lane-worker` agent for implementation lanes

@@ -1,5 +1,4 @@
-"""The usage reserve shrinks as the weekly reset nears, new chats prefer the engine whose leftover
-expires first, and old chats are never woken on their own (owner, 6 Dec 2026)."""
+"""Voice reserve, engine priority and stale chat wake policy."""
 
 from datetime import datetime, timedelta, timezone
 
@@ -29,63 +28,29 @@ def _claude(used, resets):
 
 
 # contract-test: tooling
-def test_the_reserve_is_10_then_3_then_0_percent_as_the_reset_nears():
-    assert weekly.reserve_left(NOW + timedelta(days=4), NOW) == 10
-    assert weekly.reserve_left(NOW + timedelta(hours=72), NOW) == 3
-    assert weekly.reserve_left(NOW + timedelta(hours=30), NOW) == 3
-    assert weekly.reserve_left(NOW + timedelta(hours=24), NOW) == 0
-    assert weekly.reserve_left(None, NOW) == 10
+def test_claude_voice_reserve_stays_five_percent_until_the_reset():
+    reset = NOW + timedelta(days=4)
+    for remaining in (96, 72, 30, 5, 1):
+        now = reset - timedelta(hours=remaining)
+        assert weekly.reserve_left(reset, now) == 5
+        assert weekly.reserve_active(now, _claude(95, reset))
+        assert not weekly.reserve_active(now, _claude(94.9, reset))
+    assert not weekly.reserve_active(reset, _claude(98, reset))
 
 
 # contract-test: tooling
-def test_codex_at_91_percent_waits_until_3_days_before_its_reset_then_runs():
-    """6 Dec: Codex had 9% left 3.8 days before its reset and the 10% reserve held every chat."""
-    resets = datetime(2026, 12, 10, 7, 38, tzinfo=timezone.utc)
-    assert "the last 10% is reserved" in dispatch.codex_reserve_reason(_codex(91, resets), NOW)
-    assert dispatch.codex_reserve_reason(_codex(91, resets), resets - timedelta(hours=60)) == ""
-    assert "the last 3% is reserved" in dispatch.codex_reserve_reason(_codex(98, resets), resets - timedelta(hours=60))
-    assert dispatch.codex_reserve_reason(_codex(99.5, resets), resets - timedelta(hours=10)) == ""
+def test_reset_order_does_not_displace_codex():
+    codex_reset = NOW + timedelta(days=4)
+    claude = _claude(80, NOW + timedelta(hours=2))
+    assert weekly.route("claude-opus-5-5", now=NOW, reading=claude,
+                        codex_reading=_codex(97, codex_reset)) == ("codex", weekly.CODEX_MODEL)
+    assert weekly.route("claude-opus-5-5", now=NOW, reading=claude,
+                        codex_reading=_codex(99, codex_reset))[0] == "claude"
 
 
 # contract-test: tooling
-def test_the_claude_reserve_shrinks_the_same_way():
-    resets = NOW + timedelta(days=4)
-    record = _claude(92, resets)
-    assert weekly.reserve_active(NOW, record)
-    assert not weekly.reserve_active(resets - timedelta(hours=48), record)
-    assert weekly.reserve_active(resets - timedelta(hours=48), _claude(98, resets))
-    assert not weekly.reserve_active(resets - timedelta(hours=12), _claude(99.5, resets))
-
-
-# contract-test: tooling
-def test_within_3_days_new_chats_prefer_the_engine_whose_leftover_expires_first(monkeypatch):
-    codex_resets = datetime(2026, 12, 10, 7, 38, tzinfo=timezone.utc)
-    claude = _claude(59, datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc))
-    monday = codex_resets - timedelta(hours=60)
-    assert weekly.route("claude-opus-5-5", text="Fix the settings layout", now=NOW, reading=claude,
-                        codex_reading=_codex(91, codex_resets)) == ("claude", "claude-opus-5-5"), "Codex is 3.8 days out"
-    assert weekly.route("claude-opus-5-5", text="Fix the settings layout", now=monday, reading=claude,
-                        codex_reading=_codex(91, codex_resets)) == ("codex", weekly.CODEX_MODEL)
-    assert weekly.route("claude-opus-5-5", text="Fix the encryption key rotation", now=monday, reading=claude,
-                        codex_reading=_codex(91, codex_resets))[0] == "claude", "security stays on Claude"
-    assert weekly.route("claude-opus-5-5", explicit_model=True, now=monday, reading=claude,
-                        codex_reading=_codex(91, codex_resets)) == ("claude", "claude-opus-5-5"), "a named model wins"
-    assert weekly.route("claude-opus-5-5", text="x", now=monday, reading=claude,
-                        codex_reading=_codex(99, codex_resets))[0] == "claude", "no usable Codex leftover"
-    monkeypatch.setattr(weekly, "codex_used_up", lambda now=None: "Thu 08:38")
-    assert weekly.route("claude-opus-5-5", text="x", now=monday, reading=claude,
-                        codex_reading=_codex(91, codex_resets))[0] == "claude", "Codex cannot run a turn"
-
-
-# contract-test: tooling
-def test_claude_leftover_that_expires_first_brings_new_chats_back_to_claude():
-    resets = NOW + timedelta(hours=40)
-    claude = _claude(80, resets)  # past the 70% switch, but 17% usable expires in 40 h
-    assert weekly.route("claude-opus-5-5", text="Fix the settings layout", now=NOW, reading=claude,
-                        codex_reading=_codex(20, NOW + timedelta(days=6))) == ("claude", "claude-opus-5-5")
-    assert weekly.route("claude-opus-5-5", text="Fix the settings layout", now=NOW,
-                        reading=_claude(80, NOW + timedelta(days=4)),
-                        codex_reading=_codex(20, NOW + timedelta(days=6)))[0] == "codex"
+def test_codex_has_no_additional_weekly_reserve():
+    assert not dispatch.codex_reserve_reason(_codex(97, NOW + timedelta(hours=96)), NOW)
 
 
 TASKS = [

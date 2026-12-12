@@ -148,7 +148,6 @@ def seal_source(chat_id: str) -> None:
 
 
 def available_engine(entry: dict, claude: dict, codex: dict, now: datetime) -> str:
-    import claude_dispatch
     import claude_weekly_model
     import codex_chats
 
@@ -162,10 +161,8 @@ def available_engine(entry: dict, claude: dict, codex: dict, now: datetime) -> s
     codex_reset = guard.parse_ts(entry["window"])
     codex_usable = (week and now >= codex_reset and week[1] > now
                     and not guard.same_window(entry, week[1]) and not codex_chats.exhausted_windows(codex, now)
-                    and not owner_usage.hard_reason("codex", owner_usage.DEFAULT_FLOOR, codex)
-                    and not claude_dispatch.codex_reserve_reason(codex, now))
-    # If both reset between polls, honor the earlier reset.
-    if codex_usable and (not claude_usable or (claude_window and codex_reset < guard.parse_ts(claude_window))):
+                    and not owner_usage.hard_reason("codex", claude_weekly_model.CODEX_FLOOR, codex))
+    if codex_usable:
         return "codex"
     return "claude" if claude_usable else ""
 

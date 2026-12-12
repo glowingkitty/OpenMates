@@ -21,46 +21,24 @@ zellij --session claude action new-tab --name "<title>" -- \
   claude --remote-control "<title>" --model <model> --effort <effort> --permission-mode auto "<prompt>"
 ```
 
-Admin issue reports and AI test-user investigations share the scheduled-chat
-usage policy. Above 30% Claude usage remaining, the issue default is
-`claude-opus-5-5` at `medium` effort (`CLAUDE_DISPATCH_ISSUE_MODEL`,
-`CLAUDE_DISPATCH_ISSUE_EFFORT`). At 30% or less, they use `gpt-6.2-sol`.
-If Codex is exhausted, the issue waits in the pending queue and the owner gets
-one capacity notice per exhausted limit window. Production
-chat-failure chats and every other chat started through `launch_claude_chat`
-(the private voice connector, daily-meeting decision handovers) default to
-`claude-opus-5-5` at `medium` effort (`CLAUDE_DISPATCH_MODEL`, `CLAUDE_DISPATCH_EFFORT`).
+Admin issue reports, AI test-user investigations, and production chat-failure
+investigations use the same engine policy as other work chats. Codex is primary
+while its confirmed usage is above 1%. At 1%, Claude is the fallback when Claude
+can accept work and the project has budget. An explicit owner model is honored
+subject to admission checks. If neither route can run, the request waits.
 
 Effort cap (owner, 2026-11-22): no chat runs above `medium`. `cap_effort` lowers
 `high`, `xhigh`, `max` and unknown values, including environment overrides and
 queued starts. A resumed chat (waiter, WIP wake-up, connector reopen) keeps its
 original effort from its transcript (`chat_effort`), capped at `medium`.
 
-Engine routing uses the weekly Claude reading from `scripts/claude_usage_guard.py`
-and the owner’s explicit model choice. With more than 30% left, the host keeps Opus
-for complex work and Sonnet for simple work. At 30% or less, new chats default to
-`gpt-6.2-sol`. Security and encryption stay on Claude above 10% remaining. A model
-the owner names always wins.
-
-The reserve shrinks as the weekly reset nears (owner, 2026-12-06), for Claude and
-Codex alike, because unused usage is lost at the reset (`claude_weekly_model.reserve_left`):
-10% is kept for essential work until 3 days before the reset, 3% within the last
-3 days, and nothing in the last 24 hours. Within 3 days of a reset, a new chat without
-a named model goes to the engine whose usable leftover (above its current reserve)
-expires first (`expiring_engine`), even below the 30% switch; security and encryption
-work still stays on Claude, and Codex is chosen only while it can run a turn.
-
-OpenMates pauses at 25% or less weekly Claude usage left (owner, 2026-12-06 18:07;
-other projects come first; `scripts/openmates_pause.py`).
-The usage guard tells each active OpenMates chat (Claude and Codex) once per weekly
-window to finish its current step, write a handover into its Task, park and send no
-further turns. Until the weekly reset no OpenMates chat is woken (waiters, held
-prompts, WIP safety, recovery watchdog, resumes), new OpenMates starts queue, and the
-owner's connector messages to OpenMates chats queue and are delivered after the
-reset. A start or message with `[override usage: reason]` goes through and exempts
-that chat; a `STOP` message always goes through; the live voice call is exempt.
-Other projects keep running down to the owner's hard stop. host_status and
-chats_status show the rule's state ("OpenMates paused: Claude usage <=25% ...").
+Routing uses confirmed provider capacity for starts, queued starts and
+handovers. A task’s subject does not affect the engine. A running or resumed
+chat keeps its engine until a usage handover is required. If Codex recovers
+while a handover is queued, Codex is preferred. Claude’s last 5% is held for
+live voice. The connector also enforces its weekly Claude budgets per project.
+Unconfirmed usage and exhausted capacity remain queued until a usable reading
+or an authenticated owner override.
 
 Below the reserve, active Claude work writes its handover on the Task at the
 next turn boundary. The lifecycle suppresses Claude wake-ups and sends stopped

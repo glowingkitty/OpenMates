@@ -398,14 +398,14 @@ def test_a_usage_checked_timer_sleeps_an_hour_while_usage_is_used_up(tmp_path):
 
 
 def test_a_usage_checked_timer_waits_out_the_claude_reserve(tmp_path):
-    """Between the reserve (90%) and 95% a wake was handed to Codex and failed in a loop (2026-12-01)."""
+    """A usage-checked timer stays queued when Claude reaches the voice reserve."""
     from datetime import datetime, timezone
     import claude_weekly_model
 
-    assert cw.USAGE_AVAILABLE_BELOW == claude_weekly_model.RESERVE_PERCENT
+    assert cw.USAGE_AVAILABLE_BELOW == 100 - claude_weekly_model.CLAUDE_FLOOR
     reset = datetime.fromtimestamp(NOW + 7 * 24 * HOUR, timezone.utc)
     src = sources(tmp_path)
-    src.usage = lambda: (94.0, reset)
+    src.usage = lambda: (95.0, reset)
     cw.add(src.state, CHAT, "timer", "Continue on Claude.", now=NOW, at=NOW + HOUR, usage_check=True)
     found = cw.collect(src, NOW + HOUR + 1)
     assert not found[CHAT][0].ready and found[CHAT][0].timeout_at == NOW + 2 * HOUR + 1
@@ -537,10 +537,10 @@ def test_codex_start_keeps_scheduled_time_while_claude_is_low(tmp_path, monkeypa
 
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path))
     monkeypatch.setattr(claude_weekly_model, "current", lambda **_: claude_weekly_model.load())
-    monkeypatch.setattr(claude_weekly_model, "codex_used_up", lambda *args: "")
+    monkeypatch.setattr(claude_weekly_model, "_codex_usage", lambda: {"known": True})
     now = datetime.fromtimestamp(NOW, timezone.utc)
     claude_weekly_model.update(96, now + timedelta(days=3), now, notify=lambda _: "")
-    key = cw.add_start(tmp_path, {"verb": "start_chat", "args": {"model": "claude-opus-5-5"}},
+    key = cw.add_start(tmp_path, {"verb": "start_chat", "args": {}},
                       NOW + 60, ["explicit start time"], NOW)
     assert cw.due_starts(tmp_path, NOW + 59) == {}
     due = cw.due_starts(tmp_path, NOW + 60, usage=lambda: pytest.fail("asked for Claude usage"))

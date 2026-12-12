@@ -98,10 +98,8 @@ REGISTERED_KINDS = ("handoff", "background", "timer", "disk")
 DISK_READY_FREE_BYTES = 20 * 1024 ** 3
 DISK_READY_TEXT = "disk space is fixed, continue where you stopped and check your state first"
 # Weekly used percent; a usage-checked timer waits while usage is at or above it. It equals
-# claude_weekly_model.RESERVE_PERCENT: above it a woken Claude chat is handed to Codex
-# (claude_dispatch.resume_chat), which fails when Codex is used up too, so a timer meant to
-# run on Claude waited out the reserve band (90-95%) in a failing wake loop (2026-12-01).
-USAGE_AVAILABLE_BELOW = 90.0
+# Hold usage-checked Claude timers through the five-percent voice reserve.
+USAGE_AVAILABLE_BELOW = 95.0
 # A timer message is the full instruction the woken chat receives; a longer one is refused
 # instead of being cut (a 1,943-character owner brief was cut at 1,000 on 2026-12-01).
 TIMER_MESSAGE_MAX_CHARS = 4000
@@ -284,8 +282,12 @@ def _scheduled_start_uses_codex(entry: dict, now: float) -> bool:
         return False
     import claude_weekly_model
 
-    model = (request.get("args") or {}).get("model") or "claude"
-    return claude_weekly_model.queued_route(model, datetime.fromtimestamp(now, timezone.utc))[0] == "codex"
+    named_model = (request.get("args") or {}).get("model")
+    return claude_weekly_model.queued_route(
+        named_model or claude_weekly_model.SONNET_MODEL,
+        datetime.fromtimestamp(now, timezone.utc),
+        explicit_model=bool(named_model),
+    )[0] == "codex"
 
 
 def _codex_capacity_wait(entry: dict) -> bool:

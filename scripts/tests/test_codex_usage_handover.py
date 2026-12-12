@@ -84,6 +84,10 @@ def test_voice_floor_and_either_provider_reset(monkeypatch):
     assert handover.available_engine(codex_first, claude_reading(1, new_reset),
                                      codex_reading(2, new_reset), after) == "codex"
 
+    claude_reset_first = {**entry, "claude_window": (RESET - timedelta(days=1)).isoformat()}
+    assert handover.available_engine(claude_reset_first, claude_reading(1, new_reset),
+                                     codex_reading(2, new_reset), after) == "codex"
+
     monkeypatch.setattr(weekly_model, "current", lambda **_: claude_reading(95))
     assert "5% hard stop" in dispatch.claude_wait_reason(reserve_exempt=True, floor=1)
     assert not dispatch.claude_wait_reason(live_voice=True, reserve_exempt=True)

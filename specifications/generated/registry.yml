@@ -905,7 +905,7 @@ specifications:
     version: 1
     status: draft
     path: features/issue-reporting
-    fingerprint: 63e3b9f5af1e0c0131b3dced501354bb43f499bc6b4fc2b9f1ea32ca04d6b7c4
+    fingerprint: 048add46e837aa11d927a86dde7c4b8d058551727f755d7b8162f50c58fe50b3
     required_applies_to:
     - rest_api
     - gui.web
@@ -12135,7 +12135,7 @@ assertions:
     specification: feature.issue-reporting@1
     specification_id: feature.issue-reporting
     type: behavior
-    fingerprint: 37338724ad86d882511739d895286c9cad33b6c8c9021b68dd72b2d36c1ea475
+    fingerprint: 75e85e912c17757fe04211463fc6877fe6bc69a0f1e1d81c35cbc77950a98ea7
     required_applies_to:
     - rest_api
     - gui.web

@@ -12,12 +12,12 @@ scope:
   includes:
     - The first-party Report Issue form and its confirmation state.
     - The single free-text report field with image, UI-element, and dictation quick actions.
-    - The development-server administrator handoff of a report to a new Claude Code chat.
+    - The development-server administrator handoff of a report to a new coding chat.
     - Authenticated collection of compact client diagnostics for a submitted issue.
     - Role-aware visibility of administrator-only issue automation controls.
     - Durable issue identifiers, screenshots, and asynchronous debug-report status.
   excludes:
-    - What the Claude Code chat does after the handoff has been queued.
+    - What the coding chat does after the handoff has been queued.
     - Linear, email-provider, and object-storage interfaces beyond the reported persistence outcome.
     - Unconsented collection of private chat content or credentials.
 
@@ -84,7 +84,7 @@ assertions:
     depends_on: [models.ReportControls.report_text, examples.dictation_limits]
   - id: issue-reporting.automation.admin-dev-claude-chat
     type: behavior
-    must: On the development server, an administrator sees a "Send to Claude chat directly" toggle that is on by default; submitting with it on queues an identifier-only request that starts a new Claude Code chat for the report and the confirmation states whether the chat was queued, while non-administrators, production, and reports with the toggle off never queue a chat.
+    must: On the development server, an administrator sees a "Send to Claude chat directly" toggle that is on by default; submitting with it on queues an identifier-only request that starts a new coding chat for the report using the shared usage-based engine policy and the confirmation states whether the chat was queued, while non-administrators, production, and reports with the toggle off never queue a chat.
     depends_on: [models.ClaudeChatHandoff, examples.admin_claude_chat]
   - id: issue-reporting.input.long-title-preserved
     type: behavior

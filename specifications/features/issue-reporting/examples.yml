@@ -41,7 +41,7 @@ admin_claude_chat:
   - id: admin-dev-report-starts-claude-chat
     given: An administrator reports an issue on the development server with the default "Send to Claude chat directly" toggle on.
     when: The report is accepted.
-    then: An identifier-only request is queued, a new Claude Code chat opens for the issue within about a minute, and the confirmation says the chat was queued.
+    then: An identifier-only request is queued, a coding chat opens on Codex when its usage is above 1% for the issue within about a minute, and the confirmation says the chat was queued.
   - id: no-handoff-when-off-or-not-admin-dev
     given: An administrator switches the toggle off, or a non-administrator or any production user submits a request that claims send_to_claude_chat.
     when: The API processes the report.

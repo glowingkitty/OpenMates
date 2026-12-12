@@ -18,9 +18,9 @@ with a ``claude remote-control`` bridge tab), from the canonical checkout. It
 appears in the owner's Claude app and stays online while it waits for the
 admin's input. ``--bg`` is not used: background jobs retire after ~8h idle.
 
-Model policy: every chat started here defaults to Claude Opus; while 30% or less of the weekly
-Claude usage is left every NEW chat goes to Codex (gpt-6.2-sol) until the weekly reset, except
-security and encryption work, unless the owner named a model (scripts/claude_weekly_model.py).
+Model policy: new work goes to Codex until it reaches the one-percent handover
+threshold. Claude is the fallback, subject to capacity, or runs when the owner
+names a Claude model. Live voice has separate admission rules.
 Codex chats run in zellij tabs like Claude chats and share the slot cap (scripts/codex_chats.py).
 Running and resumed chats keep their engine and model. Fable is much more
 expensive and runs only when a caller passes ``explicit_model=True`` for a user's
@@ -309,12 +309,11 @@ def _start_pending(limit: int, force: bool) -> list[dict[str, Any]]:
         if why:
             results.append({"file": path.name, "status": "still queued", "why": why})
             break
-        if not entry.get("live_voice") and (paused := openmates_pause.reason()):
-            results.append({"file": path.name, "status": "still queued", "why": paused})
-            break
         explicit = bool(entry.get("explicit_model"))
         media = {"images": tuple(entry["images"])} if entry.get("images") else {}
-        engine, model = claude_weekly_model.queued_route(entry["model"])
+        engine, model = claude_weekly_model.queued_route(
+            entry["model"], explicit_model=explicit, live_voice=bool(entry.get("live_voice")),
+        )
         if engine == "codex":
             unavailable = codex_wait_reason()
             if unavailable:
@@ -322,7 +321,7 @@ def _start_pending(limit: int, force: bool) -> list[dict[str, Any]]:
                 continue
             where = _open_codex_tab(entry["title"], entry["prompt"], model, explicit, entry.get("change_scope", ""), **media)
         else:
-            if unavailable := claude_wait_reason(reserve_exempt=True, live_voice=bool(entry.get("live_voice"))):
+            if unavailable := claude_wait_reason(live_voice=bool(entry.get("live_voice"))):
                 results.append({"file": path.name, "status": "still queued", "why": unavailable})
                 continue
             where = _open_chat_tab(entry["title"], entry["prompt"], model, entry["effort"],
@@ -339,10 +338,12 @@ def launch_claude_chat(
     title: str, prompt: str, model: str = CLAUDE_MODEL, effort: str = CLAUDE_EFFORT, explicit_model: bool = False,
     change_scope: str = "", force: bool = False, *, live_voice: bool = False, admitted: bool = False,
     images: tuple[str, ...] = (), queue_if_unavailable: bool = True, usage_chat_id: str = "",
+    routed_engine: str = "",
 ) -> str:
     """Open the chat as an interactive Remote Control session in its own tab of the
     persistent zellij session; returns `<session>/<tab title>`.
 
+    A connector that already selected the engine passes `routed_engine`.
     `explicit_model` is set only by callers relaying a user's explicit model choice;
     without it a Fable model is refused (`check_chat_model`).
 
@@ -357,12 +358,16 @@ def launch_claude_chat(
     `force` (the owner's emergency start: connector run="now", scripts/force_chat.py) skips the
     slot check entirely; the launch log records it.
     """
-    engine, model = claude_weekly_model.route(model, explicit_model, f"{title}\n{prompt}", live_voice=live_voice,
-                                              usage_override=owner_usage.overridden(usage_chat_id))
+    if is_fable(model):
+        check_chat_model(model, explicit_model)
+    original_model = model
+    engine, model = (routed_engine, model) if routed_engine else claude_weekly_model.route(
+        model, explicit_model, live_voice=live_voice,
+    )
     return _launch_routed_chat(
         title, prompt, engine, model, effort, explicit_model, change_scope,
         force=force, live_voice=live_voice, admitted=admitted, images=images,
-        queue_if_unavailable=queue_if_unavailable, usage_chat_id=usage_chat_id,
+        queue_default=(original_model, effort), queue_if_unavailable=queue_if_unavailable, usage_chat_id=usage_chat_id,
     )
 
 
@@ -376,8 +381,6 @@ def _launch_routed_chat(title: str, prompt: str, engine: str, model: str, effort
         unavailable = codex_wait_reason(reserve_exempt=force, usage_chat_id=usage_chat_id)
     else:
         unavailable = claude_wait_reason(usage_chat_id=usage_chat_id, reserve_exempt=True, live_voice=live_voice)
-    if not live_voice:  # new OpenMates chats queue until the reset at <=25% Claude left (owner, 6 Dec)
-        unavailable = openmates_pause.reason(usage_chat_id) or unavailable
     if engine == "codex":
         model = codex_chats.check_model(model, explicit_model)
         effort = codex_chats.MAX_EFFORT
@@ -532,22 +535,7 @@ def codex_not_ready() -> str:
 
 
 def codex_reserve_reason(reading: dict | None = None, now: datetime | None = None) -> str:
-    """Why a new Codex start waits: its weekly usage is inside the reserve before the reset ('' if not).
-
-    The same rule as Claude (claude_weekly_model.reserve_left): 10% kept for essential work (the
-    owner's forced start), 3% within 3 days of the reset, nothing in its last 24 hours."""
-    reading = codex_chats.usage() if reading is None else reading
-    week = (reading.get("weekly") or {}) if reading.get("known") else {}
-    now = now or datetime.now(timezone.utc)
-    try:
-        resets = datetime.fromisoformat(str(week.get("resets_at")))
-    except ValueError:
-        return ""
-    used = float(week.get("used_percent") or 0)
-    kept = claude_weekly_model.reserve_left(resets, now)
-    if kept > 0 and used >= 100 - kept and now < resets:
-        return (f"Codex weekly usage is at {used:.0f}%: the last {kept:g}% is reserved for essential work until "
-                f"{resets.astimezone(claude_weekly_model.LOCAL_TZ):%a %H:%M}")
+    """Codex uses its capacity through the one-percent handover threshold."""
     return ""
 
 
@@ -568,6 +556,8 @@ def claude_wait_reason(*, usage_chat_id: str = "", reserve_exempt: bool = False,
         return ""
 
     reading = claude_weekly_model.current()
+    if not reading and not (owner_usage.overridden(usage_chat_id) or isinstance(floor, owner_usage._AuthenticatedFloor)):
+        return "Claude is waiting for a confirmed usage reading."
     if reading and (why := refusal(reading)):
         refreshed = claude_weekly_model.current(force=True)
         return refusal(refreshed) if refreshed else why
@@ -576,10 +566,15 @@ def claude_wait_reason(*, usage_chat_id: str = "", reserve_exempt: bool = False,
 
 def codex_wait_reason(reserve_exempt: bool = False, *, usage_chat_id: str = "", check_ready: bool = True,
                       floor: float | None = None) -> str:
-    """Hold work when Codex is unavailable or in its weekly reserve; notify once per exhausted window."""
+    """Hold work at the Codex capacity threshold; notify once per exhausted window."""
     reading = codex_chats.usage()
-    exempt = reserve_exempt or owner_usage.overridden(usage_chat_id)
-    floor = owner_usage.hard_floor(usage_chat_id) if floor is None else floor
+    override = owner_usage.overridden(usage_chat_id) or isinstance(floor, owner_usage._AuthenticatedFloor)
+    if not reading.get("known") and not override:
+        return "Codex is waiting for a confirmed usage reading."
+    exempt = reserve_exempt or override
+    if floor is None:
+        floor = (owner_usage.hard_floor(usage_chat_id) if owner_usage.settings(usage_chat_id)
+                 else claude_weekly_model.CODEX_FLOOR)
 
     def refusal(data: dict) -> str:
         return (owner_usage.hard_reason("codex", floor, data)

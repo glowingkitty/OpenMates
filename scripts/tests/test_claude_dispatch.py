@@ -24,8 +24,8 @@ def isolated_state(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch.host_load_guard, "gate", lambda _: None)
     monkeypatch.setattr(dispatch, "admit_new_chat", lambda: None)  # room for a new chat
     monkeypatch.setattr(dispatch.codex_chats, "exhausted_windows", lambda *_: [])
-    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda *a, **kw: {"known": False})  # never the host's
-    monkeypatch.setattr(dispatch.claude_weekly_model, "current", lambda **_: dispatch.claude_weekly_model.load())
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda *a, **kw: {"known": True, "weekly": {"used_percent": 99}})
+    monkeypatch.setattr(dispatch.claude_weekly_model, "current", lambda **_: dispatch.claude_weekly_model.load() or {"used": 0})
     monkeypatch.setenv("OPENMATES_USAGE_GUARD_DIR", str(tmp_path / "usage-guard"))  # weekly switch off
     # These tests cover engine routing at high usage, which still applies to starts with the owner's
     # override; the OpenMates pause at <=25% left that holds the rest has its own tests
@@ -186,8 +186,8 @@ def test_issue_chat_runs_on_opus_5_5_at_medium_effort(isolated_state, monkeypatc
 
 # contract-test: tooling
 @pytest.mark.parametrize(("remaining", "expected"), [
-    (31, "claude"), (30, "codex"), (29, "codex"), (10, "codex"), (9, "codex"),
-], ids=["31-percent-left", "30-percent-left", "29-percent-left", "10-percent-left", "9-percent-left"])
+    (99, "codex"), (10, "codex"), (3, "codex"), (1, "claude"), (0, "claude"),
+], ids=["99-percent-left", "10-percent-left", "3-percent-left", "1-percent-left", "0-percent-left"])
 def test_admin_issue_and_ai_triage_follow_scheduled_chat_policy(
     remaining, expected, isolated_state, monkeypatch,
 ):
@@ -199,9 +199,9 @@ def test_admin_issue_and_ai_triage_follow_scheduled_chat_policy(
     monkeypatch.setattr(dispatch, "codex_not_ready", lambda: "")
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *args, **kwargs: "claude tab")
     monkeypatch.setattr(dispatch, "_open_codex_tab", lambda *args, **kwargs: "codex tab")
-    dispatch.claude_weekly_model.update(
-        100 - remaining, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "",
-    )
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {
+        "known": True, "weekly": {"used_percent": 100 - remaining},
+    })
     _queue(isolated_state, "issue-ABCDE.json",
            {"kind": "issue", "issue_id": ISSUE_ID, "short_issue_id": "ABCDE"})
 
@@ -224,7 +224,7 @@ def test_admin_issue_and_ai_triage_follow_scheduled_chat_policy(
 # contract-test: tooling
 def test_issue_reports_wait_for_capacity_and_alert_once(isolated_state, monkeypatch):
     notifications = []
-    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "")
+    dispatch.claude_weekly_model.update(96, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "")
     monkeypatch.setattr(dispatch.claude_weekly_model, "push", lambda message: notifications.append(message) or "")
     monkeypatch.setattr(dispatch.codex_chats, "exhausted_windows", lambda *_: ["weekly:next"])
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *a, **kw: pytest.fail("Claude started below reserve"))
@@ -235,11 +235,12 @@ def test_issue_reports_wait_for_capacity_and_alert_once(isolated_state, monkeypa
     assert dispatch.dispatch_issues()[0]["status"] == "queued"
     assert dispatch.launch_test_user_chat(ISSUE_ID, "S6BEV", "dev")["status"] == "queued"
     pending = [json.loads(path.read_text()) for path in sorted(dispatch.PENDING_DIR.glob("*.json"))]
-    assert [record["engine"] for record in pending] == ["codex", "codex"]
+    assert [record["engine"] for record in pending] == ["claude", "claude"]
     assert pending[1]["change_scope"] == dispatch.CHANGE_SCOPE_SMALL_FIX
     assert [outcome["status"] for outcome in dispatch.start_pending()] == ["still queued", "still queued"]
-    assert len(notifications) == 1
+    assert notifications == []
 
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True})
     monkeypatch.setattr(dispatch.codex_chats, "exhausted_windows", lambda *_: [])
     monkeypatch.setattr(dispatch, "codex_not_ready", lambda: "")
     launches = []
@@ -253,9 +254,9 @@ def test_issue_reports_wait_for_capacity_and_alert_once(isolated_state, monkeypa
 # contract-test: tooling
 def test_issue_queued_on_codex_usage_rechecks_the_policy_after_claude_reset(isolated_state, monkeypatch):
     reset = datetime.now(timezone.utc) + timedelta(days=1)
-    dispatch.claude_weekly_model.update(93, reset, notify=lambda _: "")
+    dispatch.claude_weekly_model.update(96, reset, notify=lambda _: "")
     monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "Codex has no usage left")
-    with pytest.raises(dispatch.ChatQueued, match="no usage left"):
+    with pytest.raises(dispatch.ChatQueued, match="5% hard stop"):
         dispatch.launch_issue_chat("Issue ABCDE", "Investigate")
     dispatch.claude_weekly_model.update(0, reset + timedelta(days=7), now=reset, notify=lambda _: "")
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *a, **kw: "claude tab")
@@ -589,6 +590,7 @@ def _weekly_switch_on(monkeypatch, tmp_path):
 
 # contract-test: tooling
 def test_new_chats_go_to_codex_while_weekly_usage_is_high(tmp_path, monkeypatch):
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
     calls = _fake_zellij(monkeypatch, "claude [Created 1h ago] \n")
     _weekly_switch_on(monkeypatch, tmp_path)
     monkeypatch.setenv("OPENMATES_CODEX_CHATS_DIR", str(tmp_path / "codex-chats"))
@@ -599,7 +601,7 @@ def test_new_chats_go_to_codex_while_weekly_usage_is_high(tmp_path, monkeypatch)
     assert 'model_reasoning_effort="medium"' in chat and "OPENMATES_CHAT_ENGINE=codex" in chat
     dispatch.launch_claude_chat("sec", "Security fix for the login rate limit")
     chat = calls[-1][calls[-1].index("--") + 1:]
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5", "security work stays on Claude"
+    assert chat[chat.index("--model") + 1] == "gpt-6.2-sol"
     dispatch.launch_claude_chat("named", "prompt", model="claude-opus-5-5", explicit_model=True)
     chat = calls[-1][calls[-1].index("--") + 1:]
     assert chat[chat.index("--model") + 1] == "claude-opus-5-5", "a model the owner named is kept"
@@ -607,6 +609,7 @@ def test_new_chats_go_to_codex_while_weekly_usage_is_high(tmp_path, monkeypatch)
 
 # contract-test: tooling
 def test_codex_not_ready_queues_without_falling_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
     calls = _fake_zellij(monkeypatch, "claude [Created 1h ago] \n")
     _weekly_switch_on(monkeypatch, tmp_path)
     monkeypatch.setattr(dispatch, "codex_not_ready", lambda: "Codex is not logged in")
@@ -677,7 +680,7 @@ def test_reserve_wakes_claude_through_handover_instead_of_relaunching(tmp_path, 
     import chat_compaction_handoff as runtime_handoff
 
     _weekly_switch_on(monkeypatch, tmp_path)
-    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=5))
+    dispatch.claude_weekly_model.update(96, datetime.now(timezone.utc) + timedelta(days=5))
     cid = "0b6c7f1e-1111-4222-8333-944455556667"
     handed = []
     monkeypatch.setattr(runtime_handoff, "resume_on_codex",
@@ -685,7 +688,7 @@ def test_reserve_wakes_claude_through_handover_instead_of_relaunching(tmp_path, 
     monkeypatch.setattr(dispatch, "_zellij", lambda *args: pytest.fail("Claude was relaunched"))
     assert dispatch.resume_chat(cid, "CI finished", admitted=True) == "ok"
     assert handed == [(cid, "CI finished", True)]
-    with pytest.raises(dispatch.DispatchError, match="Task handover"):
+    with pytest.raises(dispatch.DispatchError, match="5% hard stop"):
         dispatch._chat_command("--resume", cid)
 
 
@@ -698,16 +701,17 @@ def test_exhausted_codex_queues_even_for_force_and_alerts_once(monkeypatch):
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *args: pytest.fail("fell back to Claude"))
     for title in ("Fix tests", "Review changes"):
         with pytest.raises(dispatch.ChatQueued, match="no usage left"):
-            dispatch.launch_claude_chat(title, "work", model="gpt-6.2-sol", force=True)
+            dispatch.launch_claude_chat(title, "work", model="gpt-6.2-sol", explicit_model=True, force=True)
     assert len(sent) == 1
     assert len(list(dispatch.PENDING_DIR.glob("*.json"))) == 2
 
 
 # contract-test: tooling
 def test_queued_claude_work_is_re_routed_under_reserve(tmp_path, monkeypatch):
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
     dispatch.queue_launch("Security patch", "Work", "claude-opus-5-5", "medium", False, "full")
     _weekly_switch_on(monkeypatch, tmp_path)
-    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=2))
+    dispatch.claude_weekly_model.update(96, datetime.now(timezone.utc) + timedelta(days=2))
     monkeypatch.setattr(dispatch, "codex_not_ready", lambda: "")
     seen = []
     monkeypatch.setattr(dispatch, "_open_codex_tab", lambda *args: seen.append(args) or "codex")
@@ -717,6 +721,7 @@ def test_queued_claude_work_is_re_routed_under_reserve(tmp_path, monkeypatch):
 
 # contract-test: tooling
 def test_queue_reroutes_on_weekly_switch_using_only_task_content(tmp_path, monkeypatch):
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
     monkeypatch.setattr(dispatch, "admit_new_chat", lambda: "No free slot")
     with pytest.raises(dispatch.ChatQueued):
         dispatch.launch_claude_chat("Update buttons", "Rename settings buttons")
@@ -759,22 +764,20 @@ def test_overload_refuses_even_forced_synchronous_chat(monkeypatch):
 
 
 # contract-test: tooling
-def test_codex_starts_wait_in_its_10_percent_reserve_unless_forced(monkeypatch):
-    now = datetime(2026, 11, 30, 1, 0, tzinfo=timezone.utc)
-    reading = {"known": True, "weekly": {"used_percent": 92.0, "resets_at": "2026-12-04T12:08:09+00:00"}}
-    assert "reserved for essential work" in dispatch.codex_reserve_reason(reading, now)
-    assert dispatch.codex_reserve_reason(reading, datetime(2026, 12, 4, 13, 0, tzinfo=timezone.utc)) == ""
-    assert dispatch.codex_reserve_reason({**reading, "weekly": {**reading["weekly"], "used_percent": 85.0}}, now) == ""
-    monkeypatch.setattr(dispatch.codex_chats, "exhausted_windows", lambda *_: [])
-    monkeypatch.setattr(dispatch, "codex_reserve_reason", lambda _: "Codex weekly usage is at 92%")
-    monkeypatch.setattr(dispatch, "codex_not_ready", lambda: "")
-    assert dispatch.codex_wait_reason().startswith("Codex weekly usage is at 92%")
-    assert dispatch.codex_wait_reason(reserve_exempt=True) == ""
+def test_codex_admission_uses_one_percent_floor(monkeypatch):
+    used = 97
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {
+        "known": True, "weekly": {"used_percent": used},
+    })
+    assert not dispatch.codex_wait_reason(check_ready=False)
+    used = 99
+    assert "1% hard stop" in dispatch.codex_wait_reason(check_ready=False)
 
 
 # contract-test: tooling
 def test_above_90_percent_new_chats_go_to_codex_and_wait_when_it_is_used_up(isolated_state, monkeypatch):
-    dispatch.claude_weekly_model.update(93, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "")
+    monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
+    dispatch.claude_weekly_model.update(96, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "")
     assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="fix the settings page")[0] == "codex"
     assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="encryption key rotation")[0] == "codex"
     monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "Codex has no usage left")
@@ -785,9 +788,9 @@ def test_above_90_percent_new_chats_go_to_codex_and_wait_when_it_is_used_up(isol
 
 
 # contract-test: tooling
-def test_owner_override_passes_both_reserves_at_92_and_stops_at_95(monkeypatch):
+def test_owner_override_lifts_defaults_and_can_set_a_five_percent_floor(monkeypatch):
     cid = "1b6c7f1e-1111-4222-8333-944455556667"
-    used = 92
+    used = 97
     reset = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
 
     def codex_usage(force=False):
@@ -798,8 +801,8 @@ def test_owner_override_passes_both_reserves_at_92_and_stops_at_95(monkeypatch):
 
     monkeypatch.setattr(dispatch.codex_chats, "usage", codex_usage)
     monkeypatch.setattr(dispatch.claude_weekly_model, "current", claude_usage)
-    assert "[override usage: reason]" in dispatch.claude_wait_reason(usage_chat_id=cid)
-    assert "[override usage: reason]" in dispatch.codex_wait_reason(usage_chat_id=cid, check_ready=False)
+    assert "5% hard stop" in dispatch.claude_wait_reason(usage_chat_id=cid)
+    assert not dispatch.codex_wait_reason(usage_chat_id=cid, check_ready=False)
     dispatch.owner_usage.record(cid, "finish the incident", None)
     assert not dispatch.claude_wait_reason(usage_chat_id=cid)
     assert not dispatch.codex_wait_reason(usage_chat_id=cid, check_ready=False)
@@ -818,7 +821,7 @@ def test_dispatch_refreshes_before_refusing_either_provider(monkeypatch):
 
     def claude_usage(force=False):
         calls.append(("claude", force))
-        return {"active": not force, "used": 0 if force else 92, "resets_at": reset}
+        return {"active": not force, "used": 0 if force else 96, "resets_at": reset}
 
     def codex_usage(force=False):
         calls.append(("codex", force))
