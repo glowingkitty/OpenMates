@@ -22,6 +22,17 @@ def test_schema_bundle_profile_runs_only_canonical_database_initializer():
     assert not any("ports" in service for service in profile["services"].values())
 
 
+def test_schema_bundle_profile_keeps_one_directus_process_without_redis(monkeypatch):
+    # A candidate that runs several Directus processes points the stack CMS at
+    # Redis; the schema profile has no cache service and needs one process.
+    monkeypatch.setitem(bundle.compose_profile.__globals__, "directus_processes", lambda *args: 2)
+    profile = bundle.producer_profile("a" * 40)
+    cms = profile["services"]["cms"]
+    assert set(cms.get("depends_on", {})) <= set(bundle.SCHEMA_SERVICES)
+    assert "PM2_INSTANCES" not in cms["environment"]
+    assert not any(key.startswith("REDIS_") for key in cms["environment"])
+
+
 def test_schema_bundle_rejects_non_github_hosted_runners(monkeypatch):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("RUNNER_ENVIRONMENT", "self-hosted")

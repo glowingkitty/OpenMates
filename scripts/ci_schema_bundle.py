@@ -120,6 +120,16 @@ def schema_profile(source: str, *, prepared_admin: bool) -> dict:
     profile["services"] = {name: profile["services"][name] for name in SCHEMA_SERVICES}
     for service in profile["services"].values():
         service.pop("ports", None)
+        if isinstance(service.get("depends_on"), dict):
+            service["depends_on"] = {
+                name: condition for name, condition in service["depends_on"].items()
+                if name in SCHEMA_SERVICES
+            }
+    # Schema generation needs one Directus process and no Redis bus: the
+    # stack's cache service is not part of this profile.
+    cms_environment = profile["services"]["cms"]["environment"]
+    for key in [key for key in cms_environment if key == "PM2_INSTANCES" or key.startswith("REDIS_")]:
+        cms_environment.pop(key)
     return profile
 
 
