@@ -643,6 +643,10 @@ phase_3:
       source: 77e26d2b8df668b96f7a5ce6eb0f7331e6ffd5c5
       github_run: 49109643568
       observed: Both architectures matched encrypted upsert and retention, including owner isolation, retries and rollback.
+    health_events_read:
+      source: 4a23c2212a2210ec9801b1d64d97c43b9cc426a8
+      github_run: 49110734249
+      observed: Both architectures matched prior status, filters, time ranges, incident summaries and error handling.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -778,6 +782,15 @@ phase_3:
       An unavailable prior status remains an error distinct from empty history.
       Keep the legacy snapshot size and time filtering order so the public
       and worker consumers see the same transitions.
+  health_events_write:
+    operations: [Append the existing transition record, clean up a bounded set of expired records.]
+    switch: OPENMATES_HEALTH_EVENTS_WRITE_BACKEND
+    authorization: Separate write credential with INSERT, DELETE and SELECT on identity and timestamp only.
+    safeguards: >-
+      Python retains the existing transition and expiry policy. The Rust prune
+      statement checks both row identity and the timestamp observed by cleanup
+      before removing a record in the bounded oldest window.
+      The legacy cleanup uses its existing ID-list bulk delete helper.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

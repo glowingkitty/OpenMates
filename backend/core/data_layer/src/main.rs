@@ -2,6 +2,7 @@
 //! Internal reads serve curated defaults and candidate selection for feature.daily-inspiration.
 //! Python continues to own the public route, policy, caching and writes.
 
+mod health_event_write;
 mod health_events;
 mod inspiration_audit;
 mod inspiration_defaults;
@@ -213,7 +214,7 @@ async fn run() -> Result<(), StartupError> {
             "OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN",
             &mut workload_tokens,
         )?;
-        let pool = postgres::connect_user_inspirations_writer(&url).await?;
+        let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(user_inspiration_opened::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL")? {
@@ -221,7 +222,7 @@ async fn run() -> Result<(), StartupError> {
             "OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN",
             &mut workload_tokens,
         )?;
-        let pool = postgres::connect_user_inspirations_writer(&url).await?;
+        let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(user_inspiration_write::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_HEALTH_DATABASE_URL")? {
@@ -233,6 +234,11 @@ async fn run() -> Result<(), StartupError> {
             token,
             HEALTH_CONNECTIONS as usize,
         ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_HEALTH_WRITE_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_HEALTH_WRITE_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(health_event_write::router(pool, token));
     }
     drop(workload_tokens);
     axum::serve(listener, router)

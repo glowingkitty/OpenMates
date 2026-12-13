@@ -42,7 +42,11 @@ from backend.core.api.app.services.directus.user_plan_methods import UserPlanMet
 from backend.core.api.app.services.directus.user_task_methods import UserTaskMethods
 from backend.core.api.app.services.directus.admin_methods import AdminMethods # Import AdminMethods class
 
-from backend.core.api.app.services.directus.health_event_methods import HealthEventMethods, create_health_event_reader
+from backend.core.api.app.services.directus.health_event_methods import (
+    HealthEventMethods,
+    create_health_event_reader,
+    create_health_event_writer,
+)
 from backend.core.api.app.services.directus.user_daily_inspiration_methods import UserDailyInspirationMethods # Import UserDailyInspirationMethods class
 from backend.core.api.app.services.directus.daily_inspiration_pool_methods import DailyInspirationPoolMethods  # Pool of cleartext inspirations for default selection
 from backend.core.api.app.services.directus.daily_inspiration_defaults_methods import DailyInspirationDefaultsMethods  # Daily-selected top 3 per language
@@ -205,7 +209,8 @@ class DirectusService:
         self.user_task = UserTaskMethods(self) # Initialize Tasks V1 user-facing task methods
         self.admin = AdminMethods(self) # Initialize AdminMethods
         self._health_event_reader = create_health_event_reader()
-        self.health_event = HealthEventMethods(self, self._health_event_reader)
+        self._health_event_writer = create_health_event_writer()
+        self.health_event = HealthEventMethods(self, self._health_event_reader, self._health_event_writer)
 
         self._user_inspirations_reader = create_user_inspirations_reader()
         self._user_inspirations_open_writer = create_user_inspirations_open_writer()
@@ -253,6 +258,8 @@ class DirectusService:
             await self._user_inspirations_writer.aclose()
         if self._health_event_reader is not None:
             await self._health_event_reader.aclose()
+        if self._health_event_writer is not None:
+            await self._health_event_writer.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

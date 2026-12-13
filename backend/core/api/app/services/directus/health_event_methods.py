@@ -20,6 +20,11 @@ def create_health_event_reader() -> httpx.AsyncClient | None:
     return create_client("OPENMATES_HEALTH_EVENTS_READ_BACKEND", "OPENMATES_DATA_HEALTH_READ_TOKEN")
 
 
+def create_health_event_writer() -> httpx.AsyncClient | None:
+    """Provision the independently scoped health event append and retention credential."""
+    return create_client("OPENMATES_HEALTH_EVENTS_WRITE_BACKEND", "OPENMATES_DATA_HEALTH_WRITE_TOKEN")
+
+
 def _created_at(event: Dict[str, Any]) -> datetime:
     """Parse an event's ISO created_at (stored by record_health_event as a string)."""
     parsed = datetime.fromisoformat(str(event["created_at"]).replace("Z", "+00:00"))
@@ -45,7 +50,9 @@ class HealthEventMethods:
     of service availability and incident frequency.
     """
     
-    def __init__(self, directus_service, reader: httpx.AsyncClient | None = None):
+    def __init__(
+        self, directus_service, reader: httpx.AsyncClient | None = None, writer: httpx.AsyncClient | None = None,
+    ):
         """
         Initialize HealthEventMethods.
         
@@ -54,6 +61,7 @@ class HealthEventMethods:
         """
         self.ds = directus_service
         self._reader = reader
+        self._writer = writer
 
     @staticmethod
     async def _read_rust_events(
@@ -72,6 +80,22 @@ class HealthEventMethods:
             raise HealthStatusUnavailable("Health event response was invalid")
         return events
     
+    @staticmethod
+    async def _write_rust_events(
+        writer: httpx.AsyncClient, path: str, payload: dict[str, Any], result_key: str, limit: int,
+    ) -> int:
+        """Return the committed count or surface a failed write to the caller."""
+        try:
+            response = await writer.post(f"{_RUST_HEALTH}/{path}", json=payload)
+            response.raise_for_status()
+            result = response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            raise HealthStatusUnavailable("Health event write unavailable") from error
+        count = result.get(result_key) if isinstance(result, dict) else None
+        if type(count) is not int or not 0 <= count <= limit:
+            raise HealthStatusUnavailable("Health event write response was invalid")
+        return count
+
     async def get_last_status(
         self,
         service_type: str,
@@ -165,7 +189,11 @@ class HealthEventMethods:
                 "created_at": created_at
             }
             
-            success, result = await self.ds.create_item("health_events", payload)
+            if self._writer is not None:
+                result = await self._write_rust_events(self._writer, "append", payload, "inserted", 1)
+                success = result == 1
+            else:
+                success, result = await self.ds.create_item("health_events", payload)
             
             if success:
                 logger.info(
@@ -354,6 +382,12 @@ class HealthEventMethods:
             from datetime import timedelta
             
             cutoff_dt = datetime.now(timezone.utc) - timedelta(days=retention_days)
+            if self._writer is not None:
+                candidates = await self._read_rust_events(self._writer, "oldest", {}, 1000)
+                expired = [event for event in candidates if _created_at(event) < cutoff_dt]
+                if not expired:
+                    return 0
+                return await self._write_rust_events(self._writer, "prune", {"rows": expired}, "deleted", len(expired))
             
             # First, get the IDs of events to delete: oldest first, bounded
             # here because Directus rejects _lt on the string created_at field.
@@ -377,13 +411,13 @@ class HealthEventMethods:
             
             # Delete in batch
             event_ids = [event["id"] for event in events]
-            success, result = await self.ds.delete_items("health_events", event_ids)
+            success = await self.ds.bulk_delete_items("health_events", event_ids)
             
             if success:
                 logger.info(f"[HEALTH_EVENT] Cleaned up {len(event_ids)} events older than {retention_days} days")
                 return len(event_ids)
             else:
-                logger.error(f"[HEALTH_EVENT] Failed to delete old events: {result}")
+                logger.error("[HEALTH_EVENT] Failed to delete old events")
                 return -1
                 
         except Exception as e:

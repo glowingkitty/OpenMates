@@ -14,7 +14,7 @@ OLD = {"id": "old", "service_type": "app", "service_id": "ai", "new_status": "un
 def _methods(rows):
     ds = MagicMock(base_url="http://cms")
     ds._make_api_request = AsyncMock(return_value=MagicMock(status_code=200, json=lambda: {"data": rows}))
-    ds.delete_items = AsyncMock(return_value=(True, None))
+    ds.bulk_delete_items = AsyncMock(return_value=True)
     return ds, HealthEventMethods(ds)
 
 
@@ -45,4 +45,4 @@ def test_cleanup_deletes_only_events_past_retention():
     from datetime import datetime, timezone
     days = (datetime.now(timezone.utc) - datetime(2023, 11, 8, tzinfo=timezone.utc)).days
     assert asyncio.run(m2.cleanup_old_events(retention_days=days)) == 1
-    assert ds2.delete_items.await_args.args[1] == ["old"]
+    assert ds2.bulk_delete_items.await_args.args[1] == ["old"]
