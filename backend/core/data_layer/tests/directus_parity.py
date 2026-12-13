@@ -90,6 +90,20 @@ async def verify_internal_access() -> None:
         assert (await client.post(INTERNAL_PATH, headers=headers)).status_code == 405
 
 
+async def verify_adapter_failure(adapter) -> None:
+    """Keep the caller's empty-result contract when the Rust workload token is rejected."""
+    valid_token = os.environ["OPENMATES_DATA_INSPIRATIONS_TOKEN"]
+    os.environ["OPENMATES_DATA_INSPIRATIONS_TOKEN"] = "0" * 64
+    try:
+        rejected = adapter(None)
+        try:
+            assert await rejected.get_defaults_for_date(DAY, "en") == []
+        finally:
+            await rejected.close()
+    finally:
+        os.environ["OPENMATES_DATA_INSPIRATIONS_TOKEN"] = valid_token
+
+
 def process_rss(pid: int) -> int:
     """Measure resident bytes for the named process on the Linux runner."""
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
@@ -124,6 +138,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                 assert new_rows == old_rows
 
             await verify_internal_access()
+            await verify_adapter_failure(adapter)
             samples = {"directus": [], "rust": []}
             for _ in range(50):
                 for name, reader in (("directus", old), ("rust", new)):

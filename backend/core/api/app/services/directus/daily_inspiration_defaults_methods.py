@@ -84,14 +84,15 @@ class DailyInspirationDefaultsMethods:
                     _DATA_LAYER_READ_PATH, params={"date": date_str, "language": language}
                 )
                 response.raise_for_status()
-            except httpx.HTTPError as error:
+                items = response.json()
+            except (httpx.HTTPError, ValueError) as error:
                 logger.warning("Rust inspiration defaults read failed: %s", type(error).__name__)
-                raise RuntimeError("Rust inspiration defaults read failed") from None
-            items = response.json()
+                return []
             if not isinstance(items, list) or len(items) > 10 or not all(
                 isinstance(item, dict) for item in items
             ):
-                raise RuntimeError("Invalid Rust inspiration defaults response")
+                logger.warning("Rust inspiration defaults returned an invalid response")
+                return []
             return items
 
         try:
