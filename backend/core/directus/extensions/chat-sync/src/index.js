@@ -13,6 +13,15 @@ const digest = value => createHash('sha256').update(value).digest();
 const NOTIFICATION = /^((?:personal|team|user):[0-9a-f]{64})\|(\d{1,19})$/;
 const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
+/**
+ * Directus may run as several PM2 cluster processes (DIRECTUS_PROCESSES). PM2
+ * numbers them from 0 and restarts a crashed process under the same number, so
+ * process 0 alone owns the commit listener and the retention pruning: one hint per commit, not one per process.
+ */
+export function ownsBackgroundWork(env = process.env) {
+  return (env.NODE_APP_INSTANCE ?? '0') === '0';
+}
+
 export function authorized(headers, configured) {
   const supplied = headers?.['x-internal-service-token'];
   return typeof configured === 'string' && configured.length > 0 && typeof supplied === 'string'
@@ -103,8 +112,10 @@ function route(router, path, operation, env, logger) {
 export default {
   id: 'chat-sync',
   handler(router, { database, env, logger }) {
-    listenForCommits(database, env, logger);
-    schedulePruning(database, logger);
+    if (ownsBackgroundWork()) {
+      listenForCommits(database, env, logger);
+      schedulePruning(database, logger);
+    }
     route(router, '/changes', body => readChanges(database, body), env, logger);
     route(router, '/clock', body => readClock(database, body), env, logger);
     route(router, '/overview', body => readOverview(database, body), env, logger);

@@ -1233,6 +1233,34 @@ def web_read_fixture_selected(specs: list[str]) -> bool:
     return True
 
 
+DIRECTUS_PROCESSES_DEFAULT = re.compile(r"PM2_INSTANCES:\s*['\"]?\$\{DIRECTUS_PROCESSES:-(\d+)\}")
+
+
+def directus_processes(source: str | Path | None = None) -> int:
+    """Run the candidate's Directus process count, read from its own compose file.
+
+    The stack tooling comes from the deployed harness, so the count follows the
+    source under test: a source that has not changed it keeps one process.
+    """
+    compose_file = Path(source or SOURCE) / "backend/core/docker-compose.yml"
+    if not compose_file.is_file():
+        return 1
+    match = DIRECTUS_PROCESSES_DEFAULT.search(compose_file.read_text(encoding="utf-8"))
+    return max(1, int(match.group(1))) if match else 1
+
+
+def directus_process_environment(processes: int, cache_password: str) -> dict[str, str]:
+    """Several Directus processes share their bus, locks and schema invalidation through Redis."""
+    if processes <= 1:
+        return {}
+    return {
+        "PM2_INSTANCES": str(processes),
+        "REDIS_HOST": "cache",
+        "REDIS_PORT": "6379",
+        "REDIS_PASSWORD": cache_password,
+    }
+
+
 def compose_profile(
     source_hash: str,
     *,
@@ -1603,7 +1631,8 @@ def compose_profile(
         "cms": {
             "build": {"context": f"{SOURCE}/backend/core/directus"},
             "image": "openmates-ci-cms:local",
-            "mem_limit": 768 * MIB,
+            # Each further Directus process gets its own Node heap headroom.
+            "mem_limit": (768 + 384 * (directus_processes() - 1)) * MIB,
             "environment": {
                 "KEY": credentials["key"],
                 "SECRET": credentials["key"],
@@ -1629,10 +1658,14 @@ def compose_profile(
                 "PUBLIC_URL": "http://localhost:8055",
                 "CACHE_ENABLED": "false",
                 "TELEMETRY": "false",
+                **directus_process_environment(directus_processes(), credentials["cache"]),
             },
             "volumes": ["uploads:/directus/uploads"],
             "ports": ["8055:8055"],
-            "depends_on": {"cms-database": {"condition": "service_healthy"}},
+            "depends_on": {
+                "cms-database": {"condition": "service_healthy"},
+                **({"cache": {"condition": "service_healthy"}} if directus_processes() > 1 else {}),
+            },
         },
         "cms-setup": {
             "build": {"context": f"{SOURCE}/backend/core/directus/setup"},

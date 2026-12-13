@@ -1242,3 +1242,19 @@ def test_every_voice_call_spec_selects_the_voice_call_stack():
         assert selects_voice_call_stack([spec]), spec
     for spec in ("voice-input.spec.ts", "chat-voice-call.spec.ts", "voice-call.spec.ts.bak"):
         assert not selects_voice_call_stack([spec]), spec
+
+
+def test_directus_processes_follow_the_candidate_compose_file(tmp_path):
+    from scripts.ci_environment import directus_process_environment, directus_processes
+
+    assert directus_processes(tmp_path) == 1
+    compose = tmp_path / "backend/core/docker-compose.yml"
+    compose.parent.mkdir(parents=True)
+    compose.write_text("  cms:\n    environment:\n      LOG_LEVEL: info\n", encoding="utf-8")
+    assert directus_processes(tmp_path) == 1
+    compose.write_text("  cms:\n    environment:\n      PM2_INSTANCES: ${DIRECTUS_PROCESSES:-2}\n", encoding="utf-8")
+    assert directus_processes(tmp_path) == 2
+    assert directus_process_environment(1, "unused") == {}
+    several = directus_process_environment(2, "cache-secret")
+    assert several["PM2_INSTANCES"] == "2" and several["REDIS_HOST"] == "cache"
+    assert several["REDIS_PASSWORD"] == "cache-secret"
