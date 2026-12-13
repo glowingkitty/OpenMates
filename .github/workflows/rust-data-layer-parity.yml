@@ -10,6 +10,8 @@ on:
       - "backend/core/data_layer/Dockerfile"
       - "backend/core/data_layer/.dockerignore"
       - "backend/core/data_layer/catalog.sql"
+      - "backend/core/docker-compose.data-layer.yml"
+      - "backend/core/docker-compose.selfhost.yml"
       - "backend/core/data_layer/access_roles.sql"
       - "backend/core/data_layer/src/*.rs"
       - "backend/core/data_layer/src/bin/*.rs"
@@ -85,6 +87,19 @@ jobs:
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate the private self-host Compose service
+        run: |
+          install -m 600 /dev/null .env
+          install -m 600 /dev/null "$RUNNER_TEMP/rust-data.env"
+          OPENMATES_DATA_ENV_FILE="$RUNNER_TEMP/rust-data.env" \
+            docker compose --env-file .env --profile rust-data-layer \
+            -f backend/core/docker-compose.selfhost.yml -f backend/core/docker-compose.data-layer.yml \
+            config --format json >"$RUNNER_TEMP/rust-data-compose.json"
+          jq -e '.services["data-layer"] |
+            .profiles == ["rust-data-layer"] and (.ports // [] | length == 0) and
+            (.networks | keys == ["openmates"]) and .read_only and .cap_drop == ["ALL"] and
+            .depends_on["cms-database"].condition == "service_healthy"' \
+            "$RUNNER_TEMP/rust-data-compose.json"
       - name: Build the locked data service image
         run: docker build --tag openmates-data-parity:local backend/core/data_layer
       - name: Start the pinned Directus version on the runner database
@@ -286,9 +301,9 @@ jobs:
             --directus-pid "$directus_pid" --rust-pid "$data_pid"
           docker stop parity-directus
           test "$(docker inspect --format '{{.State.Running}}' parity-directus)" = false
-          script --quiet --return --command \
-            ""$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_stop_trial.py" \
-            "$RUNNER_TEMP/rust-data-stop-trial.typescript"
+          printf -v stop_command '%q %q' "$RUNNER_TEMP/parity-python/bin/python" \
+            backend/core/data_layer/tests/directus_stop_trial.py
+          script --quiet --return --command "$stop_command" "$RUNNER_TEMP/rust-data-stop-trial.typescript"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

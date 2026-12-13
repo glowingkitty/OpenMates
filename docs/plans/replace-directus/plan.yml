@@ -659,6 +659,14 @@ phase_3:
       source: a429ea77d1b46dd62e36b4425acc800b7d83f3d5
       github_run: 49112186833
       observed: Both architectures matched anonymous event fields, popularity counts, tied ranks and date bounds.
+    packaged_workload_roles:
+      source: 8a944bb9ee0e14837e901c2f01c2af9e867c3582
+      github_run: 49112406297
+      observed: Both architectures rejected a conflicting login role, rolled back role setup and passed the repeated grant and workload checks.
+    daily_analytics_rollup:
+      source: 414e8386ee00eedb0333b449b796a3263ea22afd
+      github_run: 49112782902
+      observed: Both architectures matched UTC boundaries and dimension groups, serialized concurrent retries and preserved existing rows.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -847,6 +855,14 @@ phase_3:
       Keep its Postgres running and prove public and personal inspiration,
       operational health, onboarding feedback and anonymous analytics through
       their switched Python adapters. Retain the terminal recording.
+  opt_in_compose:
+    source: backend/core/docker-compose.data-layer.yml
+    procedure: >-
+      Extend the existing core or self-host Compose file with the Rust profile.
+      Keep its endpoint on the core network and attach the matching credential
+      file for enabled workloads. The consumer switches resolve the service at
+      http://data-layer:8073. Existing installs continue using their current
+      PostgreSQL volume and can switch any tested workload independently.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.
