@@ -46,6 +46,7 @@ from backend.core.api.app.services.directus.health_event_methods import HealthEv
 from backend.core.api.app.services.directus.user_daily_inspiration_methods import UserDailyInspirationMethods # Import UserDailyInspirationMethods class
 from backend.core.api.app.services.directus.daily_inspiration_pool_methods import DailyInspirationPoolMethods  # Pool of cleartext inspirations for default selection
 from backend.core.api.app.services.directus.daily_inspiration_defaults_methods import DailyInspirationDefaultsMethods  # Daily-selected top 3 per language
+from backend.core.api.app.services.inspiration_data_client import create_inspiration_data_client
 from backend.core.api.app.services.directus.reminder_methods import ReminderMethods  # Reminder CRUD (source of truth)
 from backend.core.api.app.services.directus.apple_iap_transaction_methods import AppleIAPTransactionMethods  # Apple IAP idempotency ledger
 from backend.core.api.app.services.directus.user.user_creation import create_user
@@ -197,8 +198,9 @@ class DirectusService:
         self.health_event = HealthEventMethods(self) # Initialize HealthEventMethods for historical health tracking
 
         self.user_daily_inspiration = UserDailyInspirationMethods(self) # User-specific received daily inspirations
-        self.inspiration_pool = DailyInspirationPoolMethods(self)  # Cleartext pool of inspirations for default selection
-        self.inspiration_defaults = DailyInspirationDefaultsMethods(self)  # Daily-selected top 3 per language
+        self._inspiration_data_client = create_inspiration_data_client()
+        self.inspiration_pool = DailyInspirationPoolMethods(self, self._inspiration_data_client)
+        self.inspiration_defaults = DailyInspirationDefaultsMethods(self, self._inspiration_data_client)
         self.reminder = ReminderMethods(self)  # Reminder CRUD (durable source of truth)
         self.apple_iap_transactions = AppleIAPTransactionMethods(self)  # Durable Apple IAP fulfillment ledger
         
@@ -208,7 +210,8 @@ class DirectusService:
 
     async def close(self):
         """Close the httpx client."""
-        await self.inspiration_defaults.close()
+        if self._inspiration_data_client is not None:
+            await self._inspiration_data_client.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

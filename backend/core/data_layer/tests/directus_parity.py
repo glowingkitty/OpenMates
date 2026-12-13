@@ -13,21 +13,23 @@ import time
 
 import httpx
 
+from backend.core.api.app.services.inspiration_data_client import create_inspiration_data_client
 from backend.core.directus.setup import setup_schemas
 
 ROOT = Path(__file__).resolve().parents[4]
 COLLECTION = "daily_inspiration_defaults"
+POOL_COLLECTION = "daily_inspiration_pool"
 DAY = "2026-01-03"
 INTERNAL_PATH = "/internal/v1/inspiration-defaults"
 
 
-def load_adapter():
+def load_adapter(collection: str, class_name: str):
     """Load the Python adapter without starting unrelated API dependencies."""
-    source = ROOT / f"backend/core/api/app/services/directus/{COLLECTION}_methods.py"
-    spec = importlib.util.spec_from_file_location("inspiration_defaults_adapter", source)
+    source = ROOT / f"backend/core/api/app/services/directus/{collection}_methods.py"
+    spec = importlib.util.spec_from_file_location(f"{collection}_adapter", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.DailyInspirationDefaultsMethods
+    return getattr(module, class_name)
 
 
 class DirectusRead:
@@ -37,7 +39,7 @@ class DirectusRead:
         self.client = client
 
     async def get_items(self, name: str, query: dict, *, admin_required: bool) -> list:
-        assert name == COLLECTION and admin_required
+        assert name in {COLLECTION, POOL_COLLECTION} and admin_required
         response = await self.client.get(f"/items/{name}", params={
             "filter": json.dumps(query["filter"]),
             "sort": ",".join(query["sort"]),
@@ -52,11 +54,24 @@ def configure_schema() -> None:
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
     token = setup_schemas.login()
     assert token
-    schema = ROOT / f"backend/core/directus/schemas/{COLLECTION}.yml"
-    ok, _ = setup_schemas.create_collection(token, schema)
-    assert ok
+    for collection in (COLLECTION, POOL_COLLECTION):
+        schema = ROOT / f"backend/core/directus/schemas/{collection}.yml"
+        ok, _ = setup_schemas.create_collection(token, schema)
+        assert ok
     headers = {"Authorization": f"Bearer {token}"}
     with httpx.Client(base_url=setup_schemas.CMS_URL, headers=headers, trust_env=False) as client:
+        for language, count in (("en", 56), ("de", 2)):
+            for position in range(count):
+                client.post(f"/items/{POOL_COLLECTION}", json={
+                    "language": language,
+                    "phrase": "How do tides work? 🌊",
+                    "title": None,
+                    "category": "general_knowledge",
+                    "content_type": "wiki",
+                    "wiki_metadata": json.dumps({"page": "Tide", "language": language}),
+                    "generated_at": 1767398400 + position,
+                    "created_at": "2026-01-03T00:00:00+00:00",
+                }).raise_for_status()
         for day, language, count in ((DAY, "en", 12), (DAY, "de", 1), ("2026-01-02", "en", 3)):
             for position in range(count, 0, -1):
                 response = client.post(f"/items/{COLLECTION}", json={
@@ -88,6 +103,9 @@ async def verify_internal_access() -> None:
         bad = {"date": "2026-02-31", "language": "en"}
         assert (await client.get(INTERNAL_PATH, params=bad, headers=headers)).status_code == 400
         assert (await client.post(INTERNAL_PATH, headers=headers)).status_code == 405
+        pool = "/internal/v1/inspiration-pool"
+        assert (await client.get(pool, params={"language": "en", "limit": 500})).status_code == 401
+        assert (await client.get(pool, params={"language": "en", "limit": 501}, headers=headers)).status_code == 400
 
 
 async def verify_adapter_failure(adapter) -> None:
@@ -95,11 +113,11 @@ async def verify_adapter_failure(adapter) -> None:
     valid_token = os.environ["OPENMATES_DATA_INSPIRATIONS_TOKEN"]
     os.environ["OPENMATES_DATA_INSPIRATIONS_TOKEN"] = "0" * 64
     try:
-        rejected = adapter(None)
-        try:
+        client = create_inspiration_data_client()
+        assert client is not None
+        async with client:
+            rejected = adapter(None, client)
             assert await rejected.get_defaults_for_date(DAY, "en") == []
-        finally:
-            await rejected.close()
     finally:
         os.environ["OPENMATES_DATA_INSPIRATIONS_TOKEN"] = valid_token
 
@@ -117,17 +135,22 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
     token = setup_schemas.login()
     assert token
-    adapter = load_adapter()
+    adapter = load_adapter(COLLECTION, "DailyInspirationDefaultsMethods")
+    pool_adapter = load_adapter(POOL_COLLECTION, "DailyInspirationPoolMethods")
     async with httpx.AsyncClient(
         base_url=setup_schemas.CMS_URL,
         headers={"Authorization": f"Bearer {token}"},
         trust_env=False,
     ) as directus_client:
-        os.environ["OPENMATES_INSPIRATION_DEFAULTS_BACKEND"] = "directus"
-        old = adapter(DirectusRead(directus_client))
+        directus = DirectusRead(directus_client)
+        old = adapter(directus)
+        old_pool = pool_adapter(directus)
         os.environ["OPENMATES_INSPIRATION_DEFAULTS_BACKEND"] = "rust"
-        new = adapter(None)
-        try:
+        rust_client = create_inspiration_data_client()
+        assert rust_client is not None
+        async with rust_client:
+            new = adapter(None, rust_client)
+            new_pool = pool_adapter(None, rust_client)
             for day, language, count in (
                 (DAY, "en", 10), (DAY, "de", 1), ("2026-01-02", "en", 3), (DAY, "fr", 0)
             ):
@@ -136,6 +159,12 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                 assert len(old_rows) == count
                 assert [row["position"] for row in old_rows] == list(range(1, count + 1))
                 assert new_rows == old_rows
+
+            for language, limit, count in (("en", 50, 50), ("en", 500, 56), ("de", 500, 2), ("fr", 500, 0)):
+                old_entries = await old_pool.get_pool_entries_by_language(language, limit)
+                assert len(old_entries) == count
+                assert all(row["language"] == language for row in old_entries)
+                assert await new_pool.get_pool_entries_by_language(language, limit) == old_entries
 
             await verify_internal_access()
             await verify_adapter_failure(adapter)
@@ -146,8 +175,6 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                     rows = await reader.get_defaults_for_date(DAY, "en")
                     assert len(rows) == 10
                     samples[name].append((time.perf_counter_ns() - start) / 1e6)
-        finally:
-            await new.close()
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():

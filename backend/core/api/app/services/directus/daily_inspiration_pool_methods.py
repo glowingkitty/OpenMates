@@ -15,6 +15,10 @@ import time
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional, TYPE_CHECKING
 
+import httpx
+
+from backend.core.api.app.services.inspiration_data_client import read_inspiration_records
+
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
 
@@ -27,8 +31,11 @@ MAX_POOL_SIZE = 500
 class DailyInspirationPoolMethods:
     """Directus CRUD for the daily_inspiration_pool collection."""
 
-    def __init__(self, directus_service_instance: "DirectusService") -> None:
+    def __init__(
+        self, directus_service_instance: "DirectusService", data_client: httpx.AsyncClient | None = None,
+    ) -> None:
         self.directus_service = directus_service_instance
+        self._data_client = data_client
 
     # ──────────────────────────────────────────────────────────────────────────
     # Write: add inspiration to pool (called after personalized generation)
@@ -143,6 +150,11 @@ class DailyInspirationPoolMethods:
 
         Used by the daily defaults selection job to score and pick top 3.
         """
+        if self._data_client is not None:
+            return await read_inspiration_records(
+                self._data_client, "/internal/v1/inspiration-pool", {"language": language, "limit": limit}, limit,
+            )
+
         try:
             items = await self.directus_service.get_items(
                 COLLECTION,

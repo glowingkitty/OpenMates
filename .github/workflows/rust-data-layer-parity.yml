@@ -13,10 +13,11 @@ on:
       - "backend/core/data_layer/src/*.rs"
       - "backend/core/data_layer/src/bin/*.rs"
       - "backend/core/data_layer/tests/directus_parity.py"
-      - "backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py"
+      - "backend/core/api/app/services/inspiration_data_client.py"
+      - "backend/core/api/app/services/directus/daily_inspiration_*_methods.py"
       - "backend/core/api/app/services/directus/directus.py"
       - "backend/core/directus/setup/**"
-      - "backend/core/directus/schemas/daily_inspiration_defaults.yml"
+      - "backend/core/directus/schemas/daily_inspiration_*.yml"
 
 permissions:
   contents: read
@@ -78,7 +79,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/parity-python"
           "$RUNNER_TEMP/parity-python/bin/pip" install 'httpx==0.28.1' 'PyYAML==6.0.3' 'requests==2.32.5' 'python-dotenv==1.2.2'
           "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py seed
-      - name: Grant only the inspiration table read to the Rust role
+      - name: Grant only the inspiration table reads to the Rust role
         env:
           DB_CONTAINER: ${{ job.services.postgres.id }}
         run: |
@@ -87,10 +88,12 @@ jobs:
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
           GRANT USAGE ON SCHEMA public TO inspirations_reader;
           GRANT SELECT ON public.daily_inspiration_defaults TO inspirations_reader;
+          GRANT SELECT ON public.daily_inspiration_pool TO inspirations_reader;
           SQL
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
             "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
                     AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'UPDATE')
+                    AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_pool', 'UPDATE')
                     AND NOT has_table_privilege('inspirations_reader', 'directus_users', 'SELECT')" | grep -Fx t
       - name: Compare both application adapters on the same database
         run: |

@@ -1,13 +1,19 @@
 //! Private Rust data service for OpenMates backend workloads.
-//! The first read serves curated defaults for feature.daily-inspiration.
+//! Internal reads serve curated defaults and candidate selection for feature.daily-inspiration.
 //! Python continues to own the public route, policy, caching and writes.
 
 mod inspiration_defaults;
+mod inspiration_pool;
 mod postgres;
 
 use std::{env, io, net::SocketAddr, sync::Arc, time::Duration};
 
-use axum::{Router, routing::get};
+use axum::{
+    Router,
+    http::{HeaderMap, StatusCode, header},
+    routing::get,
+};
+use subtle::ConstantTimeEq;
 use thiserror::Error;
 use tokio::{net::TcpListener, signal, sync::Semaphore};
 use zeroize::Zeroizing;
@@ -20,6 +26,23 @@ struct State {
     pool: sqlx::PgPool,
     read_token: Arc<Zeroizing<String>>,
     permits: Arc<Semaphore>,
+}
+
+impl State {
+    fn authorize(&self, headers: &HeaderMap) -> Result<(), StatusCode> {
+        let supplied = headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "))
+            .ok_or(StatusCode::UNAUTHORIZED)?;
+        if !bool::from(supplied.ct_eq(self.read_token.as_bytes())) {
+            return Err(StatusCode::UNAUTHORIZED);
+        }
+        Ok(())
+    }
+}
+
+fn valid_language(language: &str) -> bool {
+    (2..=10).contains(&language.len()) && language.bytes().all(|byte| byte.is_ascii_lowercase())
 }
 
 #[derive(Error, Debug)]
@@ -70,6 +93,7 @@ async fn run() -> Result<(), StartupError> {
             "/internal/v1/inspiration-defaults",
             get(inspiration_defaults::list),
         )
+        .route("/internal/v1/inspiration-pool", get(inspiration_pool::list))
         .with_state(State {
             pool,
             read_token: Arc::new(token),

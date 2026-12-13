@@ -578,12 +578,18 @@ phase_3:
         and 100 Directus permission records. No Directus files, folders, flows, operations,
         or webhooks were registered in this fixture.
     inspiration_defaults:
-      source: c8b85c03d99dc807015702a9b11ce6756d006658
-      github_run: 49102295701
-      directus_p95_ms: 4.634924
-      rust_p95_ms: 1.360326
-      directus_warm_process_rss_bytes: 218238976
-      rust_warm_process_rss_bytes: 6037504
+      source: 1c13d954ee6decf787c7ae401dcce740b0d0a6a4
+      github_run: 49103227901
+      amd64:
+        directus_p95_ms: 6.340197
+        rust_p95_ms: 1.883346
+        directus_warm_process_rss_bytes: 226594816
+        rust_warm_process_rss_bytes: 5816320
+      arm64:
+        directus_p95_ms: 5.904538
+        rust_p95_ms: 1.359179
+        directus_warm_process_rss_bytes: 222949376
+        rust_warm_process_rss_bytes: 4591616
       scope: 50 warm reads per adapter over the same isolated database and per-process RSS after the reads.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
@@ -601,13 +607,15 @@ phase_3:
       source inventory and test read-only verification, repeated stamping and
       rejection after an unexpected table appears.
   inspiration_defaults_pilot:
-    operation: Read up to 10 curated defaults for a date and language, ordered by position.
+    operations:
+      - Read up to 10 curated defaults for a date and language, ordered by position.
+      - Read up to 500 candidates for a language, newest first, for curation and provenance checks.
     callers: [default-inspirations public REST and SDK route, Apps workspace public recommendations, Celery default selection]
     source: backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py
-    table: public.daily_inspiration_defaults
+    tables: [public.daily_inspiration_defaults, public.daily_inspiration_pool]
     authorization: >-
       An internal credential scoped to this read, a dedicated Postgres role with only
-      SELECT on the defaults table, and the same Python route visibility and language
+      SELECT on the defaults and pool tables, and the same Python route visibility and language
       provenance checks. The Rust read role cannot read user data.
     switch: OPENMATES_INSPIRATION_DEFAULTS_BACKEND
     rollback: Set the switch to directus and restart the API and workers using that setting.

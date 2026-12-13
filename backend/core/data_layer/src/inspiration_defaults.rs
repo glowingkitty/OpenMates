@@ -5,14 +5,13 @@
 use axum::{
     Json,
     extract::{Query, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, StatusCode},
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use subtle::ConstantTimeEq;
 
-use crate::{REQUEST_TIMEOUT, State as AppState};
+use crate::{REQUEST_TIMEOUT, State as AppState, valid_language};
 
 #[derive(Deserialize)]
 pub(crate) struct Selection {
@@ -76,14 +75,7 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<Selection>, axum::extract::rejection::QueryRejection>,
 ) -> Result<Json<Vec<InspirationDefault>>, StatusCode> {
-    let supplied = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "))
-        .ok_or(StatusCode::UNAUTHORIZED)?;
-    if !bool::from(supplied.ct_eq(state.read_token.as_bytes())) {
-        return Err(StatusCode::UNAUTHORIZED);
-    }
-
+    state.authorize(&headers)?;
     let Query(selection) = query.map_err(|_| StatusCode::BAD_REQUEST)?;
     if !valid_selection(&selection) {
         return Err(StatusCode::BAD_REQUEST);
@@ -109,9 +101,5 @@ fn valid_selection(selection: &Selection) -> bool {
     selection.date.len() == 10
         && NaiveDate::parse_from_str(&selection.date, "%Y-%m-%d")
             .is_ok_and(|date| date.format("%Y-%m-%d").to_string() == selection.date)
-        && (2..=10).contains(&selection.language.len())
-        && selection
-            .language
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase())
+        && valid_language(&selection.language)
 }

@@ -10,12 +10,12 @@ Architecture:
 - The public /v1/default-inspirations endpoint reads from this table.
 """
 import logging
-import os
-import re
 from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Any, TYPE_CHECKING
 
 import httpx
+
+from backend.core.api.app.services.inspiration_data_client import read_inspiration_records
 
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
@@ -29,35 +29,11 @@ _DATA_LAYER_READ_PATH = "/internal/v1/inspiration-defaults"
 class DailyInspirationDefaultsMethods:
     """Directus CRUD for the daily_inspiration_defaults collection."""
 
-    def __init__(self, directus_service_instance: "DirectusService") -> None:
+    def __init__(
+        self, directus_service_instance: "DirectusService", data_client: httpx.AsyncClient | None = None,
+    ) -> None:
         self.directus_service = directus_service_instance
-        self._data_client: httpx.AsyncClient | None = None
-        backend = os.getenv("OPENMATES_INSPIRATION_DEFAULTS_BACKEND", "directus")
-        if backend == "rust":
-            url = os.getenv("OPENMATES_DATA_URL")
-            token = os.getenv("OPENMATES_DATA_INSPIRATIONS_TOKEN", "")
-            if not url or not re.fullmatch(r"[a-fA-F0-9]{64}", token):
-                raise ValueError("Rust inspiration defaults require a service URL and a read token")
-            service_url = httpx.URL(url)
-            if (
-                service_url.scheme not in {"http", "https"} or not service_url.host
-                or service_url.userinfo or service_url.query or service_url.fragment
-                or service_url.path != "/"
-            ):
-                raise ValueError("Rust inspiration defaults require a bare internal service origin")
-            self._data_client = httpx.AsyncClient(
-                base_url=service_url,
-                headers={"Authorization": f"Bearer {token}"},
-                timeout=6.0,
-                trust_env=False,
-            )
-        elif backend != "directus":
-            raise ValueError("Invalid inspiration defaults backend")
-
-    async def close(self) -> None:
-        """Close the optional, separately scoped internal service client."""
-        if self._data_client is not None:
-            await self._data_client.aclose()
+        self._data_client = data_client
 
     # ──────────────────────────────────────────────────────────────────────────
     # Read: get today's defaults for a given language
@@ -79,21 +55,9 @@ class DailyInspirationDefaultsMethods:
             List of up to 10 default inspiration records, ordered by position.
         """
         if self._data_client is not None:
-            try:
-                response = await self._data_client.get(
-                    _DATA_LAYER_READ_PATH, params={"date": date_str, "language": language}
-                )
-                response.raise_for_status()
-                items = response.json()
-            except (httpx.HTTPError, ValueError) as error:
-                logger.warning("Rust inspiration defaults read failed: %s", type(error).__name__)
-                return []
-            if not isinstance(items, list) or len(items) > 10 or not all(
-                isinstance(item, dict) for item in items
-            ):
-                logger.warning("Rust inspiration defaults returned an invalid response")
-                return []
-            return items
+            return await read_inspiration_records(
+                self._data_client, _DATA_LAYER_READ_PATH, {"date": date_str, "language": language}, 10,
+            )
 
         try:
             items = await self.directus_service.get_items(

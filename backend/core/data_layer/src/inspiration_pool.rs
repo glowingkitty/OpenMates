@@ -1,0 +1,93 @@
+//! Language-scoped candidate reads for feature.daily-inspiration.
+//! Python still checks whether a candidate may be published or used for provenance.
+
+use axum::{
+    Json,
+    extract::{Query, State},
+    http::{HeaderMap, StatusCode},
+};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+use crate::{REQUEST_TIMEOUT, State as AppState, valid_language};
+
+#[derive(Deserialize)]
+pub(crate) struct Selection {
+    language: String,
+    limit: u16,
+}
+
+#[derive(FromRow, Serialize)]
+pub(crate) struct PoolEntry {
+    id: String,
+    youtube_id: Option<String>,
+    language: String,
+    phrase: Option<String>,
+    title: Option<String>,
+    assistant_response: Option<String>,
+    category: Option<String>,
+    content_type: Option<String>,
+    video_title: Option<String>,
+    video_description: Option<String>,
+    video_thumbnail_url: Option<String>,
+    video_channel_name: Option<String>,
+    video_view_count: Option<i32>,
+    video_duration_seconds: Option<i32>,
+    video_published_at: Option<String>,
+    wiki_metadata: Option<String>,
+    feature_metadata: Option<String>,
+    follow_up_suggestions: Option<String>,
+    interaction_count: Option<i32>,
+    generated_at: Option<i32>,
+    created_at: Option<String>,
+}
+
+// The checked-in schema writes created_at as text. Native timestamp columns
+// in older installations retain Directus's millisecond wire representation.
+const POOL_QUERY: &str = r#"
+    SELECT id::text AS id, youtube_id, language, phrase, title, assistant_response,
+           category, content_type, video_title, video_description, video_thumbnail_url,
+           video_channel_name, video_view_count, video_duration_seconds, video_published_at,
+           wiki_metadata, feature_metadata, follow_up_suggestions, interaction_count,
+           generated_at,
+           CASE pg_typeof(created_at)
+               WHEN 'timestamp with time zone'::regtype THEN
+                   to_char(created_at::text::timestamptz AT TIME ZONE 'UTC',
+                           'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+               WHEN 'timestamp without time zone'::regtype THEN
+                   to_char(created_at::text::timestamp, 'YYYY-MM-DD"T"HH24:MI:SS.MS')
+               ELSE created_at::text
+           END AS created_at
+      FROM public.daily_inspiration_pool
+     WHERE language = $1
+     ORDER BY generated_at DESC
+     LIMIT $2
+"#;
+
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<Selection>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<Vec<PoolEntry>>, StatusCode> {
+    state.authorize(&headers)?;
+    let Query(selection) = query.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !valid_language(&selection.language) || !(1..=500).contains(&selection.limit) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+
+    let _permit = state
+        .permits
+        .try_acquire()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let rows = tokio::time::timeout(
+        REQUEST_TIMEOUT,
+        sqlx::query_as::<_, PoolEntry>(POOL_QUERY)
+            .bind(selection.language)
+            .bind(i64::from(selection.limit))
+            .fetch_all(&state.pool),
+    )
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(rows))
+}
