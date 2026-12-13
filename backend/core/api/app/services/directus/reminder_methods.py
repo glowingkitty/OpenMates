@@ -48,6 +48,11 @@ def create_reminder_owner_writer() -> httpx.AsyncClient | None:
     return create_client("OPENMATES_REMINDERS_OWNER_WRITE_BACKEND", "OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN")
 
 
+def create_reminder_system_writer() -> httpx.AsyncClient | None:
+    """Provision the separate scheduler and email delivery credential."""
+    return create_client("OPENMATES_REMINDERS_SYSTEM_WRITE_BACKEND", "OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN")
+
+
 class ReminderMethods:
     """
     Methods for CRUD operations on the reminders Directus collection.
@@ -61,6 +66,7 @@ class ReminderMethods:
         system_reader: httpx.AsyncClient | None = None,
         writer: httpx.AsyncClient | None = None,
         owner_writer: httpx.AsyncClient | None = None,
+        system_writer: httpx.AsyncClient | None = None,
     ):
         """
         Initialize ReminderMethods.
@@ -73,6 +79,18 @@ class ReminderMethods:
         self._system_reader = system_reader
         self._writer = writer
         self._owner_writer = owner_writer
+        self._system_writer = system_writer
+
+    @staticmethod
+    async def _write_rust_patch(
+        writer: httpx.AsyncClient, path: str, payload: dict[str, Any],
+    ) -> bool:
+        """Acknowledge the update only when exactly one row changed."""
+        response = await writer.post(f"/internal/v1/reminders/{path}", json=payload)
+        response.raise_for_status()
+        summary = response.json()
+        count = summary.get("updated") if isinstance(summary, dict) else None
+        return type(count) is int and count == 1
 
     @staticmethod
     async def _read_rust_reminders(
@@ -178,15 +196,15 @@ class ReminderMethods:
                 return False
 
             if owner_hash is not None and self._owner_writer is not None:
-                response = await self._owner_writer.post(
-                    "/internal/v1/reminders/update-owner",
-                    json={"id": reminder_id, "owner_hash": owner_hash,
-                          "expected_status": expected_status, "patch": update_data},
+                result = await self._write_rust_patch(
+                    self._owner_writer, "update-owner",
+                    {"id": reminder_id, "owner_hash": owner_hash,
+                     "expected_status": expected_status, "patch": update_data},
                 )
-                response.raise_for_status()
-                summary = response.json()
-                count = summary.get("updated") if isinstance(summary, dict) else None
-                result = type(count) is int and count == 1
+            elif owner_hash is None and self._system_writer is not None:
+                result = await self._write_rust_patch(
+                    self._system_writer, "update-system", {"id": reminder_id, "patch": update_data},
+                )
             else:
                 result = await self.ds.update_item(COLLECTION, reminder_id, update_data)
 

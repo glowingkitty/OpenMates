@@ -13,6 +13,7 @@ from backend.core.api.app.services.directus.reminder_methods import (
     create_reminder_owner_reader,
     create_reminder_owner_writer,
     create_reminder_system_reader,
+    create_reminder_system_writer,
     create_reminder_writer,
 )
 from backend.core.directus.setup import setup_schemas
@@ -147,6 +148,7 @@ async def verify_system_reminders(
         await verify_window(directus, old, new, owner_reader)
         await verify_create(old, new, reader)
         await verify_owner_update(old, new, reader)
+        await verify_system_update(old, new, reader)
 
 
 async def verify_window(
@@ -240,4 +242,43 @@ async def verify_owner_update(old: ReminderMethods, system: ReminderMethods, rea
         assert (await writer.post(path, json=payload)).status_code == 422
         assert (await writer.post(
             "/internal/v1/reminders/record", json={"id": new_id},
+        )).status_code == 401
+
+
+async def verify_system_update(old: ReminderMethods, system: ReminderMethods, reader: httpx.AsyncClient) -> None:
+    """Compare scheduling and expiry changes with the original metadata writes."""
+    os.environ["OPENMATES_REMINDERS_SYSTEM_WRITE_BACKEND"] = "rust"
+    writer = create_reminder_system_writer()
+    assert writer is not None
+    old_id = "bbbbbbbb-5555-4000-8000-000000000003"
+    new_id = "bbbbbbbb-5555-4000-8000-000000000004"
+    seed = {
+        "hashed_user_id": OWNERS[0], "encrypted_user_id": "opaque-user",
+        "encrypted_prompt": "opaque-system-fixture", "vault_key_id": "fixture",
+        "status": "pending", "trigger_at": 1767399000, "occurrence_count": 0,
+    }
+    assert await old.create_reminder({"id": old_id, **seed})
+    assert await old.create_reminder({"id": new_id, **seed})
+    async with writer:
+        new = ReminderMethods(None, system_writer=writer)
+        changes = (
+            {"status": "pending", "occurrence_count": 1, "trigger_at": 1767399300},
+            {"status": "fired", "occurrence_count": 2},
+            {"notification_preview_expires_at": 1767400100},
+        )
+        for patch in changes:
+            assert await old.update_reminder(old_id, patch)
+            assert await new.update_reminder(new_id, patch)
+            expected = await old.get_reminder(old_id)
+            assert expected is not None
+            assert await system.get_reminder(new_id) == {**expected, "id": new_id}
+        assert not await new.update_reminder("00000000-0000-4000-8000-000000000000", {"status": "failed"})
+        path = "/internal/v1/reminders/update-system"
+        assert (await reader.post(path, json={"id": new_id, "patch": {"status": "failed"}})).status_code == 401
+        assert (await writer.post(
+            path, json={"id": new_id, "patch": {"encrypted_prompt": "would overwrite"}},
+        )).status_code == 422
+        assert (await writer.post(
+            "/internal/v1/reminders/update-owner",
+            json={"id": new_id, "owner_hash": OWNERS[0], "patch": {"status": "cancelled"}},
         )).status_code == 401

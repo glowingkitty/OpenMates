@@ -940,6 +940,11 @@ phase_3:
       Preserve omitted fields and permit an explicit null to clear repeat
       configuration. The settings route removes the hot-cache entry after the
       database confirms cancellation.
+  reminder_system_update:
+    switch: OPENMATES_REMINDERS_SYSTEM_WRITE_BACKEND
+    operations: [Record the scheduler status and repeat time, renew the email preview expiry.]
+    authorization: Separate write credential with access only to the scheduled state and expiry columns.
+    safeguards: Preserve the Python worker's claim, owner-existence check and delivery sequence.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.
