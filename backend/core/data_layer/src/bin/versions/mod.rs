@@ -1,7 +1,10 @@
 //! Ordered forward migrations after a reviewed OpenMates schema baseline.
 //! The CLI holds the database migration lock. A migration and its receipt commit together.
 
-use std::path::Path;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -100,6 +103,38 @@ fn migration_version(path: &Path) -> Result<i64, Error> {
         .ok()
         .filter(|version| *version > 0)
         .ok_or(Error::MigrationOrder)
+}
+
+/// Read a complete numbered migration set before connecting to the database.
+pub(super) fn directory(path: &Path) -> Result<Vec<PathBuf>, Error> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(path).map_err(|_| Error::MigrationDirectory)? {
+        let entry = entry.map_err(|_| Error::MigrationDirectory)?;
+        let path = entry.path();
+        if path.extension().is_none_or(|extension| extension != "sql") {
+            continue;
+        }
+        if !entry
+            .file_type()
+            .map_err(|_| Error::MigrationDirectory)?
+            .is_file()
+        {
+            return Err(Error::MigrationDirectory);
+        }
+        files.push((migration_version(&path)?, path));
+    }
+    if files.is_empty() {
+        return Err(Error::MigrationDirectory);
+    }
+    files.sort_unstable_by_key(|(version, _)| *version);
+    if files
+        .iter()
+        .zip(1..)
+        .any(|((version, _), expected)| *version != expected)
+    {
+        return Err(Error::MigrationOrder);
+    }
+    Ok(files.into_iter().map(|(_, path)| path).collect())
 }
 
 /// Apply one ordered SQL file, or confirm that an exact retry is already recorded.

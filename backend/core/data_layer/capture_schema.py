@@ -14,7 +14,8 @@ import yaml
 from scripts import ci_schema_bundle as schema_bundle
 
 DATA_LAYER = Path(__file__).parent
-MIGRATIONS = sorted((DATA_LAYER / "migrations").glob("*.sql"))
+MIGRATION_DIRECTORY = DATA_LAYER / "migrations"
+MIGRATIONS = sorted(MIGRATION_DIRECTORY.glob("*.sql"))
 PRESERVATION_TABLES = (
     "chats", "messages", "embeds", "user_daily_inspirations", "reminders", "user_chat_preferences",
 )
@@ -174,10 +175,11 @@ def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> No
 
 
 def apply_access_roles(tool: Path, reference: Path, env: dict, database: str) -> None:
-    """Apply each packaged migration twice and check its receipt."""
-    for migration in MIGRATIONS:
-        for _ in range(2):
-            subprocess.run([tool, "apply", reference, migration], env=env, timeout=60, check=True)
+    """Apply the packaged migration set twice and check every receipt."""
+    for _ in range(2):
+        subprocess.run(
+            [tool, "apply-all", reference, MIGRATION_DIRECTORY], env=env, timeout=60, check=True,
+        )
     subprocess.run([tool, "verify", reference], env=env, timeout=60, check=True)
     if psql("SELECT count(*) FROM openmates_schema.migrations;", database=database).strip() != str(len(MIGRATIONS)):
         raise RuntimeError("Each packaged migration must have exactly one receipt")
@@ -194,9 +196,9 @@ def verify_versioned_migrations(tool: Path, reference: Path, env: dict, database
             "ALTER TABLE public.openmates_ci_missing ADD COLUMN fails integer;\n"
         )
 
-        def apply(path: Path, expected_failure: str | None = None) -> None:
+        def apply(path: Path, expected_failure: str | None = None, *, mode: str = "apply") -> None:
             result = subprocess.run(
-                [tool, "apply", reference, path], env=env, timeout=60,
+                [tool, mode, reference, path], env=env, timeout=60,
                 capture_output=True, text=True, check=False,
             )
             if expected_failure:
@@ -205,6 +207,17 @@ def verify_versioned_migrations(tool: Path, reference: Path, env: dict, database
             elif result.returncode:
                 raise RuntimeError(f"Could not apply {path.name}: {result.stderr}")
 
+        for migration in MIGRATIONS:
+            (Path(directory) / migration.name).write_bytes(migration.read_bytes())
+        first_sql = first.read_bytes()
+        first.unlink()
+        apply(Path(directory), "out of sequence", mode="apply-all")
+        first.write_bytes(first_sql)
+        apply(Path(directory), "failed and was rolled back", mode="apply-all")
+        if psql(
+            "SELECT to_regclass('public.openmates_ci_version_probe') IS NULL;", database=database
+        ).strip() != "t":
+            raise RuntimeError("The failed migration set committed an earlier migration")
         apply(second, "out of sequence")
         apply(first)
         apply(first)

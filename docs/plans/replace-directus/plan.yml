@@ -711,6 +711,10 @@ phase_3:
       source: 36befda3aba305d8b6166c6521bf08b6e25e509d
       github_run: 49116719017
       observed: Both architectures ran the ID-only account workload after Directus stopped and rejected startup with no workload or a missing credential.
+    chat_model_preference_reads:
+      source: b6476bf70a1a664101ff5d24bc61525a030b7a37
+      github_run: 49117177525
+      observed: Both architectures returned byte-identical ciphertext and versions for the same owner and chat, isolated owners and denied unrelated credentials.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -728,6 +732,10 @@ phase_3:
       in the same transaction. An exact retry is a no-op. Sequence gaps, changed
       applied SQL and untracked schema changes fail closed. DDL requiring an
       explicit commit needs a separately reviewed migration procedure.
+    apply_all: >-
+      Validate an entire numbered migration directory before connecting. Apply
+      it under one migration lock and transaction. If a later SQL file fails,
+      the database rolls back every new change and receipt in that invocation.
     verification: >-
       Start the current Directus setup in GitHub CI, compare its catalog to the
       source inventory and test read-only verification, repeated stamping and

@@ -36,7 +36,7 @@ struct Reference {
 #[derive(Error, Debug)]
 enum Error {
     #[error(
-        "usage: openmates-schema verify|stamp <catalog.json>, init-empty <catalog.json> <schema.sql>, or apply <catalog.json> <0001_name.sql>"
+        "usage: openmates-schema verify|stamp <catalog.json>, init-empty <catalog.json> <schema.sql>, apply <catalog.json> <0001_name.sql>, or apply-all <catalog.json> <migration-directory>"
     )]
     Usage,
     #[error("the expected catalog is invalid or too large")]
@@ -61,6 +61,8 @@ enum Error {
     Unstamped,
     #[error("migration version is invalid or out of sequence")]
     MigrationOrder,
+    #[error("the migration directory is unreadable or has no regular SQL files")]
+    MigrationDirectory,
     #[error("the already applied migration has a different checksum")]
     MigrationChecksum,
     #[error("installed schema differs from the last version receipt")]
@@ -79,11 +81,19 @@ async fn main() {
 
 async fn run() -> Result<(), Error> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let (path, stamp, schema, migration) = match args.as_slice() {
+    let (path, stamp, schema, migrations) = match args.as_slice() {
         [mode, path] if mode == "verify" => (path, false, None, None),
         [mode, path] if mode == "stamp" => (path, true, None, None),
         [mode, path, schema] if mode == "init-empty" => (path, true, Some(schema), None),
-        [mode, path, migration] if mode == "apply" => (path, false, None, Some(migration)),
+        [mode, path, migration] if mode == "apply" => {
+            (path, false, None, Some(vec![PathBuf::from(migration)]))
+        }
+        [mode, path, directory] if mode == "apply-all" => (
+            path,
+            false,
+            None,
+            Some(versions::directory(&PathBuf::from(directory))?),
+        ),
         _ => return Err(Error::Usage),
     };
     let bytes = read_bounded(PathBuf::from(path))?;
@@ -128,7 +138,7 @@ async fn run() -> Result<(), Error> {
         return Err(Error::Locked);
     }
 
-    let isolation = if stamp || migration.is_some() {
+    let isolation = if stamp || migrations.is_some() {
         "BEGIN ISOLATION LEVEL REPEATABLE READ"
     } else {
         "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
@@ -137,8 +147,11 @@ async fn run() -> Result<(), Error> {
         .begin_with(isolation)
         .await
         .map_err(|_| Error::Database)?;
-    if let Some(path) = migration {
-        let version = versions::apply(&mut tx, &reference, &PathBuf::from(path)).await?;
+    if let Some(paths) = migrations {
+        let mut version = 0;
+        for path in paths {
+            version = versions::apply(&mut tx, &reference, &path).await?;
+        }
         tx.commit().await.map_err(|_| Error::Database)?;
         println!("Postgres schema verified at migration {version}");
         return Ok(());
