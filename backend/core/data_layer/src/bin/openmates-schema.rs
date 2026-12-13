@@ -27,11 +27,14 @@ const CREATE_LEDGER: &str = "
 struct Reference {
     source: String,
     catalog: Value,
+    ddl_sha256: Option<String>,
 }
 
 #[derive(Error, Debug)]
 enum Error {
-    #[error("usage: openmates-schema verify|stamp <catalog.json>")]
+    #[error(
+        "usage: openmates-schema verify|stamp <catalog.json> or init-empty <catalog.json> <schema.sql>"
+    )]
     Usage,
     #[error("the expected catalog is invalid or too large")]
     Reference,
@@ -47,6 +50,10 @@ enum Error {
     Drift(String),
     #[error("the database is already stamped with a different catalog")]
     DifferentBaseline,
+    #[error("schema initialization requires an empty database")]
+    ExistingSchema,
+    #[error("schema SQL differs from the reviewed DDL or contains unexpected dump directives")]
+    SchemaSql,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -59,23 +66,13 @@ async fn main() {
 
 async fn run() -> Result<(), Error> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let [mode, path] = args.as_slice() else {
-        return Err(Error::Usage);
-    };
-    let stamp = match mode.to_str() {
-        Some("stamp") => true,
-        Some("verify") => false,
+    let (path, stamp, schema) = match args.as_slice() {
+        [mode, path] if mode == "verify" => (path, false, None),
+        [mode, path] if mode == "stamp" => (path, true, None),
+        [mode, path, schema] if mode == "init-empty" => (path, true, Some(schema)),
         _ => return Err(Error::Usage),
     };
-    let mut bytes = Vec::new();
-    File::open(PathBuf::from(path))
-        .map_err(|_| Error::Reference)?
-        .take(MAX_CATALOG_SIZE + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| Error::Reference)?;
-    if bytes.len() as u64 > MAX_CATALOG_SIZE {
-        return Err(Error::Reference);
-    }
+    let bytes = read_bounded(PathBuf::from(path))?;
     let reference: Reference = serde_json::from_slice(&bytes).map_err(|_| Error::Reference)?;
     let expected = reference.catalog.as_object().ok_or(Error::Reference)?;
     if reference.source.len() != 40
@@ -121,6 +118,14 @@ async fn run() -> Result<(), Error> {
         .begin_with(isolation)
         .await
         .map_err(|_| Error::Database)?;
+    if let Some(schema_path) = schema {
+        let schema_bytes = read_bounded(PathBuf::from(schema_path))?;
+        if reference.ddl_sha256.as_deref() != Some(digest(&mut tx, &schema_bytes).await?.as_str()) {
+            return Err(Error::SchemaSql);
+        }
+        apply_empty_schema(&mut tx, &schema_bytes).await?;
+    }
+
     let actual: Value = sqlx::query_scalar(CATALOG_SQL)
         .fetch_one(&mut *tx)
         .await
@@ -140,11 +145,7 @@ async fn run() -> Result<(), Error> {
 
     if stamp {
         let catalog_bytes = serde_json::to_vec(&reference.catalog).map_err(|_| Error::Reference)?;
-        let digest: String = sqlx::query_scalar("SELECT encode(sha256($1::bytea), 'hex')")
-            .bind(catalog_bytes)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|_| Error::Database)?;
+        let digest = digest(&mut tx, &catalog_bytes).await?;
         sqlx::raw_sql(CREATE_LEDGER)
             .execute(&mut *tx)
             .await
@@ -174,5 +175,77 @@ async fn run() -> Result<(), Error> {
         "Postgres catalog matches reviewed source {}",
         reference.source
     );
+    Ok(())
+}
+
+fn read_bounded(path: PathBuf) -> Result<Vec<u8>, Error> {
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(|_| Error::Reference)?
+        .take(MAX_CATALOG_SIZE + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| Error::Reference)?;
+    if bytes.len() as u64 > MAX_CATALOG_SIZE {
+        return Err(Error::Reference);
+    }
+    Ok(bytes)
+}
+
+async fn digest(connection: &mut PgConnection, bytes: &[u8]) -> Result<String, Error> {
+    sqlx::query_scalar("SELECT encode(sha256($1::bytea), 'hex')")
+        .bind(bytes)
+        .fetch_one(connection)
+        .await
+        .map_err(|_| Error::Database)
+}
+
+async fn apply_empty_schema(connection: &mut PgConnection, bytes: &[u8]) -> Result<(), Error> {
+    // An interrupted install or an unfamiliar schema must be reconciled in place.
+    let empty: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (
+             SELECT 1 FROM pg_namespace
+              WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'public')
+                AND left(nspname, 3) <> 'pg_'
+         )
+         AND NOT EXISTS (
+             SELECT 1 FROM pg_class WHERE relnamespace = 'public'::regnamespace
+         )
+         AND NOT EXISTS (
+             SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+         )
+         AND NOT EXISTS (
+             SELECT 1 FROM pg_type WHERE typnamespace = 'public'::regnamespace
+         )
+         AND NOT EXISTS (
+             SELECT 1 FROM pg_extension WHERE extname <> 'plpgsql'
+         )",
+    )
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(|_| Error::Database)?;
+    if !empty {
+        return Err(Error::ExistingSchema);
+    }
+    let dump = std::str::from_utf8(bytes).map_err(|_| Error::SchemaSql)?;
+    let mut ddl = String::with_capacity(dump.len());
+    for line in dump.lines() {
+        // Patched pg_dump uses these guards only when psql interprets the dump.
+        if line.starts_with("\\restrict ") || line.starts_with("\\unrestrict ") {
+            continue;
+        }
+        if line.trim_start().starts_with('\\') {
+            return Err(Error::SchemaSql);
+        }
+        ddl.push_str(line);
+        ddl.push('\n');
+    }
+    sqlx::raw_sql(&ddl)
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| Error::Database)?;
+    sqlx::raw_sql("SET LOCAL search_path TO pg_catalog; SET LOCAL TIME ZONE 'UTC';")
+        .execute(&mut *connection)
+        .await
+        .map_err(|_| Error::Database)?;
     Ok(())
 }

@@ -1,6 +1,7 @@
 """Capture the source-matched schema baseline on a disposable GitHub runner."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -29,7 +30,7 @@ FROM (
 """
 
 
-def psql(sql: str) -> str:
+def psql(sql: str, *, database: str = "openmates") -> str:
     """Read from the canonical isolated schema producer."""
     snapshot = f"""
         BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
@@ -40,7 +41,7 @@ def psql(sql: str) -> str:
     """
     return schema_bundle.compose(
         "exec", "-T", "cms-database", "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
-        "-U", "openmates", "-d", "openmates", input_bytes=snapshot.encode(),
+        "-U", "openmates", "-d", database, input_bytes=snapshot.encode(),
     ).stdout.decode()
 
 
@@ -53,18 +54,36 @@ def expected_tables(plan_file: Path) -> set[str]:
 
 
 def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> None:
-    """Prove read-only verification, idempotent stamping and drift refusal."""
+    """Prove baseline verification, idempotent stamping, drift and fresh initialization."""
     host_port = schema_bundle.compose("port", "cms-database", "5432").stdout.decode().strip()
     if not host_port.startswith("127.0.0.1:"):
         raise RuntimeError("The schema fixture must bind its database to loopback")
     user, password, name = (quote(database[field], safe="") for field in (
         "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB",
     ))
-    env = {**os.environ, "OPENMATES_SCHEMA_DATABASE_URL": f"postgresql://{user}:{password}@{host_port}/{name}"}
+    db_origin = f"postgresql://{user}:{password}@{host_port}"
+    env = {**os.environ, "OPENMATES_SCHEMA_DATABASE_URL": f"{db_origin}/{name}"}
     for mode in ("verify", "stamp", "stamp"):
         subprocess.run([schema_tool, mode, reference], env=env, timeout=60, check=True)
     if psql("SELECT count(*) FROM openmates_schema.baseline;").strip() != "1":
         raise RuntimeError("The schema tool must write exactly one baseline receipt")
+    init_command = [schema_tool, "init-empty", reference, reference.with_name("postgres-schema.sql")]
+    existing = subprocess.run(
+        init_command, env=env, timeout=60, capture_output=True, text=True, check=False,
+    )
+    if existing.returncode == 0 or "initialization requires an empty database" not in existing.stderr:
+        raise RuntimeError("Schema initialization must refuse any populated database")
+
+    fresh_db = "openmates_ci_rust_empty"
+    schema_bundle.compose(
+        "exec", "-T", "cms-database", "createdb", "-U", "openmates",
+        "--template=template0", fresh_db,
+    )
+    fresh_env = {**env, "OPENMATES_SCHEMA_DATABASE_URL": f"{db_origin}/{fresh_db}"}
+    subprocess.run(init_command, env=fresh_env, timeout=90, check=True)
+    if psql("SELECT count(*) FROM public.directus_users;", database=fresh_db).strip() != "0":
+        raise RuntimeError("Fresh schema initialization unexpectedly created product rows")
+    subprocess.run([schema_tool, "verify", reference], env=fresh_env, timeout=60, check=True)
     schema_bundle.compose(
         "exec", "-T", "cms-database", "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
         "-U", "openmates", "-d", "openmates",
@@ -98,13 +117,14 @@ def capture(output: Path, schema_tool: Path) -> None:
         additional = sorted(table for table in tables - expected if not table.startswith("directus_"))
         schema_only = schema_bundle.compose(
             "exec", "-T", "cms-database", "pg_dump", "--schema-only", "--no-owner",
-            "--no-privileges", "-U", "openmates", "-d", "openmates",
+            "-U", "openmates", "-d", "openmates",
         ).stdout
         output.mkdir(parents=True, exist_ok=True)
         (output / "postgres-schema.sql").write_bytes(schema_only)
         reference = output / "catalog.json"
         reference.write_text(json.dumps({
             "source": source, "catalog": catalog, "directus_metadata_count": counts,
+            "ddl_sha256": hashlib.sha256(schema_only).hexdigest(),
             "directus_permissions": json.loads(psql(DIRECTUS_PERMISSIONS)),
             "missing_expected_tables": missing, "additional_openmates_tables": additional,
         }, indent=2, sort_keys=True) + "\n")

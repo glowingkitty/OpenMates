@@ -568,6 +568,23 @@ phase_2:
     update specification coverage in the same commit for affected behaviors.
 
 phase_3:
+  isolated_evidence:
+    schema_catalog:
+      source: 0db9581bcf21778e0cf985e419bc15568893130c
+      github_run: 49101618295
+      observed: >-
+        The initialized fixture matched the planned tables. It had 261 catalog relations,
+        3,690 columns, 371 constraints, 531 indexes, 45 triggers, 14 Directus extensions,
+        and 100 Directus permission records. No Directus files, folders, flows, operations,
+        or webhooks were registered in this fixture.
+    inspiration_defaults:
+      source: c8b85c03d99dc807015702a9b11ce6756d006658
+      github_run: 49102295701
+      directus_p95_ms: 4.634924
+      rust_p95_ms: 1.360326
+      directus_warm_process_rss_bytes: 218238976
+      rust_warm_process_rss_bytes: 6037504
+      scope: 50 warm reads per adapter over the same isolated database and per-process RSS after the reads.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -575,6 +592,10 @@ phase_3:
       Acquire the migration advisory lock, compare the catalog and record its digest
       in openmates_schema.baseline. Repeating the operation keeps one receipt.
       An unexpected difference aborts before any application data or schema changes.
+    init_empty: >-
+      Apply reviewed, checksummed schema-only SQL inside a transaction on an empty
+      database. Verify the resulting catalog before recording the same baseline.
+      An existing database is eligible only for verification and stamping.
     verification: >-
       Start the current Directus setup in GitHub CI, compare its catalog to the
       source inventory and test read-only verification, repeated stamping and
