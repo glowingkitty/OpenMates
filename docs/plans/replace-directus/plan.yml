@@ -577,6 +577,13 @@ phase_3:
         3,690 columns, 371 constraints, 531 indexes, 45 triggers, 14 Directus extensions,
         and 100 Directus permission records. No Directus files, folders, flows, operations,
         or webhooks were registered in this fixture.
+    schema_initialization:
+      source: f338235dd10c77e78e7dc3eed3fe2c8d7dac507e
+      github_run: 49105018479
+      observed: >-
+        GitHub CI verified and stamped the existing catalog, refused to reinitialize
+        that database, initialized a separate empty Postgres with Directus stopped,
+        and rejected an intentional schema change.
     inspiration_defaults:
       source: 1c13d954ee6decf787c7ae401dcce740b0d0a6a4
       github_run: 49103227901
@@ -641,6 +648,13 @@ phase_3:
       verification: >-
         Compare both setters and retention paths, exercise rejected credentials and
         malformed entries, and race two valid replacements.
+    audit_removal:
+      operations:
+        - Delete one specifically rejected pool entry by its row identity.
+        - Delete one specifically rejected default by its row identity.
+      switch: OPENMATES_INSPIRATION_AUDIT_DELETE_BACKEND
+      authorization: Separate audit credential with DELETE and SELECT on identity columns only for the two tables.
+      verification: Compare both audit delete paths, reject other credentials, and prove repeat calls remove no additional rows.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

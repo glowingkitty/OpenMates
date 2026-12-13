@@ -4985,8 +4985,8 @@ features:
         missing: 12
         counted: 16
       key_tests: []
-      evidence: The optional Rust curation writer atomically replaces a date and language set. Admin and worker audit reads
-        use the same stable recent batches.
+      evidence: The optional Rust curation writer atomically replaces a date and language set. Audit reads use stable batches,
+        and removal requires a separate audit credential.
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_daily_inspiration_public_defaults.py

@@ -1,4 +1,4 @@
-"""Private Rust adapter for Daily Inspiration reads during the Directus transition."""
+"""Private Rust adapters for Daily Inspiration during the Directus transition."""
 
 import logging
 import os
@@ -18,6 +18,11 @@ def create_inspiration_data_client() -> httpx.AsyncClient | None:
 def create_inspiration_write_client() -> httpx.AsyncClient | None:
     """Provision the separate curation writer only on workloads configured for it."""
     return _create_client("OPENMATES_INSPIRATION_DEFAULTS_WRITE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN")
+
+
+def create_inspiration_audit_client() -> httpx.AsyncClient | None:
+    """Provision the separate audit credential for scheduled and scripted removals."""
+    return _create_client("OPENMATES_INSPIRATION_AUDIT_DELETE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN")
 
 
 def _create_client(switch: str, credential: str) -> httpx.AsyncClient | None:
@@ -63,3 +68,21 @@ async def read_inspiration_records(
         logger.warning("Rust inspiration read returned an invalid response")
         return []
     return items
+
+
+async def write_inspiration_count(
+    client: httpx.AsyncClient, path: str, payload: dict[str, Any], result_key: str, maximum: int,
+) -> int:
+    """Return the committed count without exposing internal credentials in logs."""
+    try:
+        response = await client.post(path, json=payload)
+        response.raise_for_status()
+        result = response.json()
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("Rust inspiration write failed: %s", type(error).__name__)
+        return 0
+    count = result.get(result_key) if isinstance(result, dict) else None
+    if type(count) is not int or not 0 <= count <= maximum:
+        logger.warning("Rust inspiration write returned an invalid row count")
+        return 0
+    return count

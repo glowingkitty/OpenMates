@@ -118,12 +118,16 @@ async def delete_violations(
     collection: str,
 ) -> int:
     """Delete rejected entries. Returns count deleted."""
+    delete = {
+        "daily_inspiration_pool": directus.inspiration_pool.delete_audit_entry,
+        "daily_inspiration_defaults": directus.inspiration_defaults.delete_audit_entry,
+    }[collection]
     rejects = [r for r in results if r["verdict"] == "REJECT"]
     deleted = 0
     for r in rejects:
         entry_id = r["entry_id"]
         try:
-            success = await directus.delete_item(collection, entry_id)
+            success = await delete(entry_id)
             if success:
                 deleted += 1
                 logger.info(f"  Deleted {collection}/{entry_id}")

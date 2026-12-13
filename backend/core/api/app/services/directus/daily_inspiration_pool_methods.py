@@ -17,7 +17,7 @@ from typing import List, Dict, Any, Optional, TYPE_CHECKING
 
 import httpx
 
-from backend.core.api.app.services.inspiration_data_client import read_inspiration_records
+from backend.core.api.app.services.inspiration_data_client import read_inspiration_records, write_inspiration_count
 
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
@@ -32,10 +32,14 @@ class DailyInspirationPoolMethods:
     """Directus CRUD for the daily_inspiration_pool collection."""
 
     def __init__(
-        self, directus_service_instance: "DirectusService", data_client: httpx.AsyncClient | None = None,
+        self,
+        directus_service_instance: "DirectusService",
+        data_client: httpx.AsyncClient | None = None,
+        audit_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.directus_service = directus_service_instance
         self._data_client = data_client
+        self._audit_client = audit_client
 
     # ──────────────────────────────────────────────────────────────────────────
     # Write: add inspiration to pool (called after personalized generation)
@@ -240,6 +244,14 @@ class DailyInspirationPoolMethods:
             )
 
         return []
+
+    async def delete_audit_entry(self, entry_id: str) -> bool:
+        """Remove one pool candidate already rejected by the Python audit."""
+        if self._audit_client is not None:
+            return await write_inspiration_count(
+                self._audit_client, "/internal/v1/inspiration-pool/audit/delete", {"id": entry_id}, "deleted", 1,
+            ) == 1
+        return await self.directus_service.delete_item(COLLECTION, entry_id)
 
     # ──────────────────────────────────────────────────────────────────────────
     # Interaction counter (aggregate, no user association)

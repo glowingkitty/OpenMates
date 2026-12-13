@@ -22,7 +22,7 @@ import json
 import logging
 import time
 from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from backend.core.api.app.tasks.celery_config import app
 from backend.core.api.app.tasks.base_task import BaseServiceTask
@@ -442,6 +442,7 @@ async def _audit_pool_async(task: BaseServiceTask) -> Dict[str, Any]:
         async def _audit_collection(
             collection: str,
             items: List[Dict[str, Any]],
+            delete: Callable[[str], Awaitable[bool]],
         ) -> Dict[str, int]:
             keyword_violations = 0
             age_violations = 0
@@ -471,7 +472,7 @@ async def _audit_pool_async(task: BaseServiceTask) -> Dict[str, Any]:
                     continue
 
                 try:
-                    success = await directus.delete_item(collection, entry_id)
+                    success = await delete(entry_id)
                     if success:
                         deleted += 1
                         logger.warning(
@@ -496,14 +497,16 @@ async def _audit_pool_async(task: BaseServiceTask) -> Dict[str, Any]:
 
         # ── Pass 1: daily_inspiration_pool ────────────────────────────────
         pool_items = await directus.inspiration_pool.get_audit_entries()
-        pool_stats = await _audit_collection("daily_inspiration_pool", pool_items or [])
+        pool_stats = await _audit_collection(
+            "daily_inspiration_pool", pool_items or [], directus.inspiration_pool.delete_audit_entry,
+        )
 
         # ── Pass 2: daily_inspiration_defaults ────────────────────────────
         # Defaults are denormalized snapshots, so stale rows must be purged
         # separately — they won't be rebuilt until the 06:30 selection runs.
         defaults_items = await directus.inspiration_defaults.get_audit_entries()
         defaults_stats = await _audit_collection(
-            "daily_inspiration_defaults", defaults_items or []
+            "daily_inspiration_defaults", defaults_items or [], directus.inspiration_defaults.delete_audit_entry,
         )
 
         if defaults_stats["deleted"] > 0:

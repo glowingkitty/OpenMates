@@ -2,6 +2,7 @@
 //! Internal reads serve curated defaults and candidate selection for feature.daily-inspiration.
 //! Python continues to own the public route, policy, caching and writes.
 
+mod inspiration_audit;
 mod inspiration_defaults;
 mod inspiration_pool;
 mod inspiration_write;
@@ -71,7 +72,7 @@ enum StartupError {
     Missing(&'static str),
     #[error("invalid configuration {0}")]
     Invalid(&'static str),
-    #[error("Postgres is unavailable to the read role")]
+    #[error("Postgres is unavailable to the configured data role")]
     Database,
     #[error("data layer listener failed: {0}")]
     Listener(#[from] io::Error),
@@ -89,6 +90,14 @@ fn scoped_token(name: &'static str) -> Result<Zeroizing<String>, StartupError> {
         return Err(StartupError::Invalid(name));
     }
     Ok(token)
+}
+
+fn optional_secret(name: &'static str) -> Result<Option<Zeroizing<String>>, StartupError> {
+    match env::var(name) {
+        Ok(value) => Ok(Some(Zeroizing::new(value))),
+        Err(env::VarError::NotPresent) => Ok(None),
+        Err(env::VarError::NotUnicode(_)) => Err(StartupError::Invalid(name)),
+    }
 }
 
 #[tokio::main(worker_threads = 2)]
@@ -136,21 +145,30 @@ async fn run() -> Result<(), StartupError> {
             read_token: token.clone(),
             permits: Arc::new(Semaphore::new(MAX_DATABASE_CONNECTIONS as usize)),
         });
-    const WRITER_URL: &str = "OPENMATES_DATA_WRITER_DATABASE_URL";
-    match env::var(WRITER_URL) {
-        Ok(url) => {
-            let url = Zeroizing::new(url);
-            let write_token = scoped_token("OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN")?;
-            if bool::from(token.as_bytes().ct_eq(write_token.as_bytes())) {
-                return Err(StartupError::Invalid(
-                    "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN",
-                ));
-            }
-            let writer_pool = postgres::connect_writer(&url).await?;
-            router = router.merge(inspiration_write::router(writer_pool, write_token));
+    let mut writer_token = None;
+    if let Some(url) = optional_secret("OPENMATES_DATA_WRITER_DATABASE_URL")? {
+        let write_token = scoped_token("OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN")?;
+        if bool::from(token.as_bytes().ct_eq(write_token.as_bytes())) {
+            return Err(StartupError::Invalid(
+                "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN",
+            ));
         }
-        Err(env::VarError::NotPresent) => {}
-        Err(env::VarError::NotUnicode(_)) => return Err(StartupError::Invalid(WRITER_URL)),
+        let writer_pool = postgres::connect_writer(&url).await?;
+        writer_token = Some(write_token.clone());
+        router = router.merge(inspiration_write::router(writer_pool, write_token));
+    }
+    const AUDIT_TOKEN: &str = "OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN";
+    if let Some(url) = optional_secret("OPENMATES_DATA_AUDIT_DATABASE_URL")? {
+        let audit_token = scoped_token(AUDIT_TOKEN)?;
+        if bool::from(token.as_bytes().ct_eq(audit_token.as_bytes()))
+            || writer_token
+                .as_ref()
+                .is_some_and(|writer| bool::from(writer.as_bytes().ct_eq(audit_token.as_bytes())))
+        {
+            return Err(StartupError::Invalid(AUDIT_TOKEN));
+        }
+        let audit_pool = postgres::connect_auditor(&url).await?;
+        router = router.merge(inspiration_audit::router(audit_pool, audit_token));
     }
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())

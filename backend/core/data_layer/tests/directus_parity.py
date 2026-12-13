@@ -14,6 +14,7 @@ import time
 import httpx
 
 from backend.core.api.app.services.inspiration_data_client import (
+    create_inspiration_audit_client,
     create_inspiration_data_client,
     create_inspiration_write_client,
 )
@@ -59,7 +60,7 @@ class DirectusRead:
         return True, response.json()["data"]
 
     async def delete_item(self, name: str, item_id: str) -> bool:
-        assert name == COLLECTION
+        assert name in {COLLECTION, POOL_COLLECTION}
         response = await self.client.delete(f"/items/{name}/{item_id}")
         response.raise_for_status()
         return True
@@ -211,6 +212,33 @@ async def verify_retention(old, new, directus, reader, writer, yesterday: str, t
     assert [await new.get_defaults_for_date(day, "en") for day in (yesterday, today)] == kept
 
 
+async def verify_audit_removals(
+    defaults_adapter, pool_adapter, directus: DirectusRead, reader: httpx.AsyncClient,
+) -> None:
+    """Audit deletion can remove one identified row from either inspiration table."""
+    os.environ["OPENMATES_INSPIRATION_AUDIT_DELETE_BACKEND"] = "rust"
+    auditor = create_inspiration_audit_client()
+    assert auditor is not None
+    async with auditor:
+        pairs = (
+            (defaults_adapter(directus), defaults_adapter(None, reader, audit_client=auditor), INTERNAL_PATH),
+            (pool_adapter(directus), pool_adapter(None, reader, auditor), "/internal/v1/inspiration-pool"),
+        )
+        for legacy, current, path in pairs:
+            before = await legacy.get_audit_entries()
+            old_id, new_id = (row["id"] for row in before[:2])
+            delete_path = path + "/audit/delete"
+            assert (await reader.post(delete_path, json={"id": new_id})).status_code == 401
+            assert (await auditor.get(path + "/audit", params={"limit": 1})).status_code == 401
+            assert (await auditor.post(delete_path, json={"id": "invalid-uuid"})).status_code == 422
+            assert await legacy.delete_audit_entry(old_id)
+            assert await current.delete_audit_entry(new_id)
+            assert not await current.delete_audit_entry(new_id)
+            expected = [row for row in before if row["id"] not in {old_id, new_id}]
+            assert await legacy.get_audit_entries() == expected
+            assert await current.get_audit_entries() == expected
+
+
 def process_rss(pid: int) -> int:
     """Measure resident bytes for the named process on the Linux runner."""
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
@@ -271,6 +299,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                     assert len(rows) == 10
                     samples[name].append((time.perf_counter_ns() - start) / 1e6)
             await verify_replacement(adapter, directus, rust_client, await old_pool.get_pool_entries_by_language("en"))
+            await verify_audit_removals(adapter, pool_adapter, directus, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():

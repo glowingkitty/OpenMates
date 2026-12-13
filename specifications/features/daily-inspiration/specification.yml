@@ -311,7 +311,8 @@ assertions:
     Content audits read recent defaults by UTC date and recent pool candidates by
     generation time. Records with the same date or time are ordered by row
     identity before applying the batch limit. The admin audit requires an admin
-    API key.
+    API key. The Rust audit writer can remove only the identified rejected row
+    and requires a separate audit workload credential.
   depends_on:
   - examples.public_defaults
 - id: daily-inspiration.encrypted-persistence

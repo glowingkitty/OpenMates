@@ -15,7 +15,7 @@ from typing import List, Dict, Any, TYPE_CHECKING
 
 import httpx
 
-from backend.core.api.app.services.inspiration_data_client import read_inspiration_records
+from backend.core.api.app.services.inspiration_data_client import read_inspiration_records, write_inspiration_count
 
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
@@ -36,10 +36,12 @@ class DailyInspirationDefaultsMethods:
         directus_service_instance: "DirectusService",
         data_client: httpx.AsyncClient | None = None,
         write_client: httpx.AsyncClient | None = None,
+        audit_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.directus_service = directus_service_instance
         self._data_client = data_client
         self._write_client = write_client
+        self._audit_client = audit_client
 
     # ──────────────────────────────────────────────────────────────────────────
     # Read: get today's defaults for a given language
@@ -101,6 +103,14 @@ class DailyInspirationDefaultsMethods:
             COLLECTION, {"sort": ["-date", "id"], "limit": limit}, admin_required=True,
         ) or []
 
+    async def delete_audit_entry(self, entry_id: str) -> bool:
+        """Remove one default already rejected by the Python audit."""
+        if self._audit_client is not None:
+            return await write_inspiration_count(
+                self._audit_client, f"{_DATA_LAYER_READ_PATH}/audit/delete", {"id": entry_id}, "deleted", 1,
+            ) == 1
+        return await self.directus_service.delete_item(COLLECTION, entry_id)
+
     # ──────────────────────────────────────────────────────────────────────────
     # Write: set today's defaults (called by the daily selection job)
     # ──────────────────────────────────────────────────────────────────────────
@@ -152,7 +162,7 @@ class DailyInspirationDefaultsMethods:
             for entry in pool_entries[:10]
         ]
         if self._write_client is not None:
-            written = await self._write_defaults(
+            written = await write_inspiration_count(
                 self._write_client, _DATA_LAYER_REPLACE_PATH,
                 {"date": date_str, "language": language, "entries": entries}, "written", len(entries),
             )
@@ -197,24 +207,6 @@ class DailyInspirationDefaultsMethods:
             )
         return created
 
-    @staticmethod
-    async def _write_defaults(
-        client: httpx.AsyncClient, path: str, payload: dict[str, Any], result_key: str, maximum: int,
-    ) -> int:
-        """Return the committed count without exposing internal credentials in logs."""
-        try:
-            response = await client.post(path, json=payload)
-            response.raise_for_status()
-            result = response.json()
-        except (httpx.HTTPError, ValueError) as error:
-            logger.warning("Rust inspiration write failed: %s", type(error).__name__)
-            return 0
-        count = result.get(result_key) if isinstance(result, dict) else None
-        if type(count) is not int or not 0 <= count <= maximum:
-            logger.warning("Rust inspiration write returned an invalid row count")
-            return 0
-        return count
-
     # ──────────────────────────────────────────────────────────────────────────
     # Cleanup: delete old dates
     # ──────────────────────────────────────────────────────────────────────────
@@ -237,7 +229,7 @@ class DailyInspirationDefaultsMethods:
             Number of deleted entries.
         """
         if self._write_client is not None:
-            return await self._write_defaults(
+            return await write_inspiration_count(
                 self._write_client, _DATA_LAYER_PRUNE_PATH, {"keep_date": keep_date_str}, "deleted", 500,
             )
 

@@ -19,6 +19,11 @@ pub(crate) async fn connect_writer(url: &str) -> Result<PgPool, StartupError> {
     connect_with_policy(url, 2, "off").await
 }
 
+/// Open the narrowly permissioned pool used by scheduled content audits.
+pub(crate) async fn connect_auditor(url: &str) -> Result<PgPool, StartupError> {
+    connect_with_policy(url, 1, "off").await
+}
+
 async fn connect_with_policy(
     url: &str,
     max_connections: u32,

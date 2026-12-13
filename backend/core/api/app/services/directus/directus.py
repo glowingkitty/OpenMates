@@ -47,6 +47,7 @@ from backend.core.api.app.services.directus.user_daily_inspiration_methods impor
 from backend.core.api.app.services.directus.daily_inspiration_pool_methods import DailyInspirationPoolMethods  # Pool of cleartext inspirations for default selection
 from backend.core.api.app.services.directus.daily_inspiration_defaults_methods import DailyInspirationDefaultsMethods  # Daily-selected top 3 per language
 from backend.core.api.app.services.inspiration_data_client import (
+    create_inspiration_audit_client,
     create_inspiration_data_client,
     create_inspiration_write_client,
 )
@@ -203,9 +204,12 @@ class DirectusService:
         self.user_daily_inspiration = UserDailyInspirationMethods(self) # User-specific received daily inspirations
         self._inspiration_data_client = create_inspiration_data_client()
         self._inspiration_write_client = create_inspiration_write_client()
-        self.inspiration_pool = DailyInspirationPoolMethods(self, self._inspiration_data_client)
+        self._inspiration_audit_client = create_inspiration_audit_client()
+        self.inspiration_pool = DailyInspirationPoolMethods(
+            self, self._inspiration_data_client, self._inspiration_audit_client,
+        )
         self.inspiration_defaults = DailyInspirationDefaultsMethods(
-            self, self._inspiration_data_client, self._inspiration_write_client,
+            self, self._inspiration_data_client, self._inspiration_write_client, self._inspiration_audit_client,
         )
         self.reminder = ReminderMethods(self)  # Reminder CRUD (durable source of truth)
         self.apple_iap_transactions = AppleIAPTransactionMethods(self)  # Durable Apple IAP fulfillment ledger
@@ -220,6 +224,8 @@ class DirectusService:
             await self._inspiration_data_client.aclose()
         if self._inspiration_write_client is not None:
             await self._inspiration_write_client.aclose()
+        if self._inspiration_audit_client is not None:
+            await self._inspiration_audit_client.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

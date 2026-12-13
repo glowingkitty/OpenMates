@@ -117,6 +117,15 @@ public_defaults:
   expect:
     selection: first_row_by_identity
     same_candidate_when_read_again: true
+- id: public-defaults-audit-removal
+  given:
+    rust_audit_writer: enabled
+    rejected_row: identified_by_audit
+    same_removal_requested_twice: true
+  expect:
+    total_deleted: 1
+    other_rows_preserved: true
+    read_credential_can_delete: false
 encrypted_persistence:
 - id: indexeddb-encrypts-content
   given:
