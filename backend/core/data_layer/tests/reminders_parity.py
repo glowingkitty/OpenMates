@@ -12,6 +12,7 @@ from backend.core.api.app.services.directus.reminder_methods import (
     ReminderMethods,
     create_reminder_owner_reader,
     create_reminder_system_reader,
+    create_reminder_writer,
 )
 from backend.core.directus.setup import setup_schemas
 
@@ -40,6 +41,12 @@ class DirectusReminders:
     async def _make_api_request(self, method: str, url: str) -> httpx.Response:
         assert method == "GET" and url.startswith(self.base_url + "/items/reminders?")
         return await self.client.request(method, url)
+
+    async def create_item(self, name: str, payload: dict) -> tuple[bool, dict]:
+        assert name == "reminders"
+        response = await self.client.post(f"/items/{name}", json=payload)
+        response.raise_for_status()
+        return True, response.json()["data"]
 
 
 def seed_reminders(client: httpx.Client, token: str) -> None:
@@ -131,6 +138,7 @@ async def verify_system_reminders(
         assert (await reader.post(record, json={"id": "invalid"})).status_code == 422
         assert (await reader.post(PATH, json={"owner_hash": OWNERS[0], "limit": 1})).status_code == 401
         await verify_window(directus, old, new, owner_reader)
+        await verify_create(old, new, reader)
 
 
 async def verify_window(
@@ -154,3 +162,36 @@ async def verify_window(
     partial = httpx.MockTransport(lambda _: httpx.Response(200, content=b'{"id":"partial-fixture"}\n'))
     async with httpx.AsyncClient(base_url="http://fixture", transport=partial) as interrupted:
         assert await ReminderMethods(None, system_reader=interrupted).get_pending_reminders_in_window() == []
+
+
+async def verify_create(old: ReminderMethods, system: ReminderMethods, reader: httpx.AsyncClient) -> None:
+    """Compare creation and prove repeated IDs preserve existing reminder bytes."""
+    os.environ["OPENMATES_REMINDERS_CREATE_BACKEND"] = "rust"
+    writer = create_reminder_writer()
+    assert writer is not None
+    payload = {
+        "id": "bbbbbbbb-5555-4000-8000-000000000001",
+        "hashed_user_id": OWNERS[0],
+        "encrypted_user_id": "vault:v1:fixture-owner==",
+        "encrypted_prompt": "vault:v1:fixture-prompt+/=",
+        "encrypted_notification_context": "vault:v1:fixture-context==",
+        "vault_key_id": "fixture-key",
+        "trigger_at": 1767399000,
+        "status": "pending",
+        "repeat_config": {"type": "daily", "interval": 1},
+    }
+    assert await old.create_reminder(payload)
+    expected = await old.get_reminder(payload["id"])
+    assert expected is not None
+    async with writer:
+        new = ReminderMethods(None, writer=writer)
+        equivalent = {**payload, "id": "bbbbbbbb-5555-4000-8000-000000000002"}
+        assert await new.create_reminder(equivalent)
+        expected["id"] = equivalent["id"]
+        assert await system.get_reminder(equivalent["id"]) == expected
+        assert not await new.create_reminder({**equivalent, "encrypted_prompt": "would overwrite"})
+        assert await system.get_reminder(equivalent["id"]) == expected
+        path = "/internal/v1/reminders/create"
+        assert (await reader.post(path, json=equivalent)).status_code == 401
+        assert (await writer.post(path, json={**equivalent, "user_id": "fixture"})).status_code == 422
+        assert (await writer.post("/internal/v1/reminders/record", json={"id": equivalent["id"]})).status_code == 401

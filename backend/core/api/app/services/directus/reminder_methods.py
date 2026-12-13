@@ -38,6 +38,11 @@ def create_reminder_system_reader() -> httpx.AsyncClient | None:
     return create_client("OPENMATES_REMINDERS_SYSTEM_READ_BACKEND", "OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN")
 
 
+def create_reminder_writer() -> httpx.AsyncClient | None:
+    """Provision the insert-only credential for new reminders."""
+    return create_client("OPENMATES_REMINDERS_CREATE_BACKEND", "OPENMATES_DATA_REMINDERS_CREATE_TOKEN")
+
+
 class ReminderMethods:
     """
     Methods for CRUD operations on the reminders Directus collection.
@@ -49,6 +54,7 @@ class ReminderMethods:
     def __init__(
         self, directus_service, owner_reader: httpx.AsyncClient | None = None,
         system_reader: httpx.AsyncClient | None = None,
+        writer: httpx.AsyncClient | None = None,
     ):
         """
         Initialize ReminderMethods.
@@ -59,6 +65,7 @@ class ReminderMethods:
         self.ds = directus_service
         self._owner_reader = owner_reader
         self._system_reader = system_reader
+        self._writer = writer
 
     @staticmethod
     async def _read_rust_reminders(
@@ -99,7 +106,7 @@ class ReminderMethods:
 
     async def create_reminder(self, reminder_data: Dict[str, Any]) -> bool:
         """
-        Create a new reminder in Directus.
+        Persist a new reminder in durable storage.
 
         Args:
             reminder_data: Dict with all reminder fields. Must include at minimum:
@@ -120,11 +127,18 @@ class ReminderMethods:
                 logger.error("[REMINDER_DB] Cannot create reminder: missing id")
                 return False
 
-            success, result = await self.ds.create_item(COLLECTION, reminder_data)
+            if self._writer is not None:
+                response = await self._writer.post("/internal/v1/reminders/create", json=reminder_data)
+                response.raise_for_status()
+                result = response.json()
+                inserted = result.get("inserted") if isinstance(result, dict) else None
+                success = type(inserted) is int and inserted == 1
+            else:
+                success, result = await self.ds.create_item(COLLECTION, reminder_data)
 
             if success:
                 logger.info(
-                    f"[REMINDER_DB] Created reminder {reminder_id} in Directus, "
+                    f"[REMINDER_DB] Created reminder {reminder_id} in durable storage, "
                     f"trigger_at={reminder_data.get('trigger_at')}"
                 )
             else:

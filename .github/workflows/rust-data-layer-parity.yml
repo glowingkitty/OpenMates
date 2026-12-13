@@ -88,6 +88,7 @@ jobs:
       OPENMATES_DATA_ANALYTICS_ROLLUP_DATABASE_URL: postgres://app_analytics_rollup:local_fixture_rollup_password@127.0.0.1:5432/directus
       OPENMATES_DATA_REMINDERS_READ_DATABASE_URL: postgres://reminders_reader:local_fixture_reminders_reader_password@127.0.0.1:5432/directus
       OPENMATES_DATA_REMINDERS_SYSTEM_DATABASE_URL: postgres://reminders_system:local_fixture_reminders_system_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_REMINDERS_CREATE_DATABASE_URL: postgres://reminders_create:local_fixture_reminders_create_password@127.0.0.1:5432/directus
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -169,6 +170,7 @@ jobs:
           CREATE ROLE app_analytics_rollup LOGIN PASSWORD 'local_fixture_rollup_password';
           CREATE ROLE reminders_reader LOGIN PASSWORD 'local_fixture_reminders_reader_password';
           CREATE ROLE reminders_system LOGIN PASSWORD 'local_fixture_reminders_system_password';
+          CREATE ROLE reminders_create LOGIN PASSWORD 'local_fixture_reminders_create_password';
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
           GRANT om_data_inspirations_read TO inspirations_reader;
           GRANT om_data_inspirations_write TO inspirations_writer;
@@ -186,6 +188,7 @@ jobs:
           GRANT om_data_analytics_rollup TO app_analytics_rollup;
           GRANT om_data_reminders_read TO reminders_reader;
           GRANT om_data_reminders_system TO reminders_system;
+          GRANT om_data_reminders_create TO reminders_create;
           SQL
           roles
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
@@ -257,7 +260,11 @@ jobs:
                     AND has_column_privilege('reminders_system', 'reminders', 'notification_preview_token_hash', 'SELECT')
                     AND NOT has_column_privilege('reminders_system', 'reminders', 'encrypted_notification_context', 'UPDATE')
                     AND NOT has_table_privilege('reminders_system', 'reminders', 'DELETE')
-                    AND NOT has_table_privilege('reminders_system', 'directus_users', 'SELECT')" | grep -Fx t
+                    AND NOT has_table_privilege('reminders_system', 'directus_users', 'SELECT')
+                    AND has_column_privilege('reminders_create', 'reminders', 'encrypted_prompt', 'INSERT')
+                    AND NOT has_column_privilege('reminders_create', 'reminders', 'encrypted_prompt', 'SELECT')
+                    AND NOT has_column_privilege('reminders_create', 'reminders', 'encrypted_prompt', 'UPDATE')
+                    AND NOT has_table_privilege('reminders_create', 'reminders', 'DELETE')" | grep -Fx t
       - name: Compare both application adapters on the same database
         run: |
           export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
@@ -276,6 +283,7 @@ jobs:
           export OPENMATES_DATA_ANALYTICS_ROLLUP_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_REMINDERS_READ_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_REMINDERS_CREATE_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN"
@@ -292,6 +300,7 @@ jobs:
           echo "::add-mask::$OPENMATES_DATA_ANALYTICS_ROLLUP_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_REMINDERS_READ_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_REMINDERS_CREATE_TOKEN"
           docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
             --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
             -e OPENMATES_DATA_INSPIRATIONS_TOKEN -e OPENMATES_DATA_DATABASE_URL \
@@ -310,6 +319,7 @@ jobs:
             -e OPENMATES_DATA_ANALYTICS_ROLLUP_TOKEN -e OPENMATES_DATA_ANALYTICS_ROLLUP_DATABASE_URL \
             -e OPENMATES_DATA_REMINDERS_READ_TOKEN -e OPENMATES_DATA_REMINDERS_READ_DATABASE_URL \
             -e OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN -e OPENMATES_DATA_REMINDERS_SYSTEM_DATABASE_URL \
+            -e OPENMATES_DATA_REMINDERS_CREATE_TOKEN -e OPENMATES_DATA_REMINDERS_CREATE_DATABASE_URL \
             openmates-data-parity:local
           if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
             -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \

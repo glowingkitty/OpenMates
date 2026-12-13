@@ -55,8 +55,10 @@ struct List {
     limit: u16,
 }
 
-#[derive(FromRow, Serialize)]
-struct Reminder {
+/// Existing stored reminder representation with opaque Vault fields.
+#[derive(Deserialize, FromRow, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Reminder {
     id: String,
     hashed_user_id: Option<String>,
     encrypted_user_id: Option<String>,
@@ -79,6 +81,25 @@ struct Reminder {
     response_type: Option<String>,
     occurrence_count: Option<i32>,
     created_at: Option<i32>,
+}
+
+impl Reminder {
+    /// Require the owner, ciphertext and scheduling metadata supplied by the skill.
+    pub(crate) fn valid_creation(&self) -> bool {
+        !self.id.is_empty()
+            && self.hashed_user_id.as_deref().is_some_and(valid_owner_hash)
+            && self
+                .encrypted_user_id
+                .as_deref()
+                .is_some_and(|id| !id.is_empty())
+            && self.encrypted_prompt.is_some()
+            && self
+                .vault_key_id
+                .as_deref()
+                .is_some_and(|key| !key.is_empty())
+            && self.trigger_at.is_some()
+            && self.status.is_some()
+    }
 }
 
 /// Register only the owner-scoped listing with its dedicated reader credentials.

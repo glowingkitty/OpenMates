@@ -675,6 +675,14 @@ phase_3:
       source: 061e4bd3f60301cf42ed443aaefebda40ef7826c
       github_run: 49113280310
       observed: Both architectures validated the opt-in profile, internal network, private port and read-only container configuration.
+    reminder_reads:
+      source: 14541fbbdb3e77f6df76a212e8600aab2568362c
+      github_run: 49114054243
+      observed: Both architectures matched owner listings, by-ID lookups, overdue selection and independent credential scopes.
+    reminder_hot_window:
+      source: 59d47f0d0f36d57f9e54e2d8aa613a4522e73ae0
+      github_run: 49114301535
+      observed: Both architectures returned all 509 fixture rows in the completed snapshot and discarded an interrupted stream.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -897,6 +905,14 @@ phase_3:
       pending rows for monitoring, using Directus's filtered metadata on the
       legacy path.
     directus_count_reference: https://github.com/directus/directus/blob/v11.5.0/api/src/services/meta.ts
+  reminder_create:
+    switch: OPENMATES_REMINDERS_CREATE_BACKEND
+    operations: [Persist a new reminder before the existing hot-cache admission.]
+    authorization: Separate insert-only role with an independent workload credential.
+    safeguards: >-
+      Keep the caller's primary key and Vault fields. Require the established
+      owner hash, ciphertext and scheduling metadata. A duplicate primary key
+      fails without changing the existing reminder.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.
