@@ -15,6 +15,7 @@ import httpx
 
 from adapter_fixture import load_adapter
 from app_analytics_parity import seed_app_analytics, verify_app_analytics
+from chat_preferences_parity import verify_chat_preferences
 from health_events_parity import seed_health_events, verify_health_events
 from reminders_parity import seed_reminders, verify_reminders
 from user_existence_parity import verify_user_existence
@@ -40,6 +41,7 @@ COLLECTION = "daily_inspiration_defaults"
 POOL_COLLECTION = "daily_inspiration_pool"
 USER_COLLECTION = "user_daily_inspirations"
 USECASE_COLLECTION = "onboarding_usecases"
+PREFERENCE_COLLECTION = "user_chat_preferences"
 DAY = "2026-01-03"
 FIXTURE_VIDEO_ID = "fixture-v01"
 INTERNAL_PATH = "/internal/v1/inspiration-defaults"
@@ -92,7 +94,7 @@ def configure_schema() -> None:
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
     token = setup_schemas.login()
     assert token
-    for collection in (COLLECTION, POOL_COLLECTION, USER_COLLECTION, USECASE_COLLECTION):
+    for collection in (COLLECTION, POOL_COLLECTION, USER_COLLECTION, USECASE_COLLECTION, PREFERENCE_COLLECTION):
         schema = ROOT / f"backend/core/directus/schemas/{collection}.yml"
         ok, _ = setup_schemas.create_collection(token, schema)
         assert ok
@@ -654,6 +656,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_app_analytics(directus_client, rust_client)
             await verify_reminders(directus_client, rust_client)
             await verify_user_existence(directus_client, rust_client)
+            await verify_chat_preferences(directus_client, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():

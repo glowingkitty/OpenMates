@@ -16,4 +16,10 @@ VALUES ('bbbbbbbb-6666-4000-8000-000000000004', 'proof-inspiration', repeat('a',
 INSERT INTO public.reminders (id, hashed_user_id, encrypted_user_id, encrypted_prompt, vault_key_id, status)
 VALUES ('bbbbbbbb-6666-4000-8000-000000000005', repeat('a', 64),
         'vault:v1:fixture-owner==', 'vault:v1:fixture-prompt==', 'fixture-key', 'pending');
+INSERT INTO public.user_chat_preferences (
+    id, hashed_user_id, chat_id, encrypted_selected_ai_model, preference_v, updated_at
+) VALUES (
+    'bbbbbbbb-6666-4000-8000-000000000006', repeat('a', 64), 'bbbbbbbb-6666-4000-8000-000000000001',
+    'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=', 3, 1767398400
+);
 COMMIT;

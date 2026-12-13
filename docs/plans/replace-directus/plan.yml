@@ -707,6 +707,10 @@ phase_3:
       source: 3ec1acbe75e6924a5faad1aeacf25afd325254ac
       github_run: 49115915461
       observed: Both architectures confirmed existing and missing account results, verified error handling and denied access to account attributes.
+    independent_service_startup:
+      source: 36befda3aba305d8b6166c6521bf08b6e25e509d
+      github_run: 49116719017
+      observed: Both architectures ran the ID-only account workload after Directus stopped and rejected startup with no workload or a missing credential.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -965,6 +969,17 @@ phase_3:
       An unavailable or malformed response raises an error and leaves the due
       reminder unclaimed. Confirmed absence permits the existing orphan
       retirement path. The endpoint returns existence only.
+  chat_model_preference_reads:
+    switch: OPENMATES_CHAT_PREFERENCES_READ_BACKEND
+    operations: [Read the existing encrypted model preference for an authorized user and chat.]
+    authorization: >-
+      The WebSocket handler still checks chat access and Team membership before
+      using this internal reader. The reader binds the authenticated owner's
+      hash and chat ID. Its role can read only the preference projection.
+    safeguards: >-
+      The response carries the existing client ciphertext and version.
+      The Python adapter checks both returned identifiers. Writes and recovery
+      coordination use the existing paths.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

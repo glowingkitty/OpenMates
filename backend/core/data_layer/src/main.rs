@@ -4,6 +4,7 @@
 
 mod app_analytics;
 mod app_analytics_rollup;
+mod chat_model_preferences;
 mod health_event_write;
 mod health_events;
 mod inspiration_audit;
@@ -315,6 +316,19 @@ async fn run() -> Result<(), StartupError> {
             pool,
             token,
             USER_EXISTENCE_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL")? {
+        const CHAT_PREFERENCE_CONNECTIONS: u32 = 2;
+        let token = register_token(
+            "OPENMATES_DATA_CHAT_PREFERENCES_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, CHAT_PREFERENCE_CONNECTIONS).await?;
+        router = router.merge(chat_model_preferences::router(
+            pool,
+            token,
+            CHAT_PREFERENCE_CONNECTIONS as usize,
         ));
     }
     if workload_tokens.is_empty() {

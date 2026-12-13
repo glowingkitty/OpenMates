@@ -29,7 +29,10 @@ from backend.core.api.app.services.directus.gift_card_methods import (
 )
 from backend.core.api.app.services.directus.chat_methods import ChatMethods # Import ChatMethods class
 from backend.core.api.app.services.directus.chat_key_wrapper_methods import ChatKeyWrapperMethods
-from backend.core.api.app.services.directus.chat_model_preference_methods import ChatModelPreferenceMethods
+from backend.core.api.app.services.directus.chat_model_preference_methods import (
+    ChatModelPreferenceMethods,
+    create_chat_preference_reader,
+)
 # from backend.core.api.app.services.directus.app_memory_methods import AppMemoryMethods # Old import, replaced
 from backend.core.api.app.services.directus.app_settings_and_memories_methods import AppSettingsAndMemoriesMethods # New import
 from backend.core.api.app.services.directus.usage import UsageMethods # Corrected import
@@ -224,7 +227,8 @@ class DirectusService:
         self.analytics_rollup = AppAnalyticsRollupMethods(self, self._analytics_rollup_writer)
         self.chat = ChatMethods(self) # Initialize ChatMethods
         self.chat_key_wrapper = ChatKeyWrapperMethods(self) # Initialize chat key wrapper migration/read helpers
-        self.chat_model_preference = ChatModelPreferenceMethods(self) # Encrypted owner/chat model selector
+        self._chat_preference_reader = create_chat_preference_reader()
+        self.chat_model_preference = ChatModelPreferenceMethods(self, self._chat_preference_reader)
         self.embed = EmbedMethods(self) # Initialize EmbedMethods
         self.project = ProjectMethods(self) # Initialize ProjectMethods
         self.project_commit = ProjectCommitMethods(self) # Native Project commits (append-only snapshots)
@@ -317,6 +321,8 @@ class DirectusService:
             await self._reminder_system_writer.aclose()
         if self._user_existence_reader is not None:
             await self._user_existence_reader.aclose()
+        if self._chat_preference_reader is not None:
+            await self._chat_preference_reader.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

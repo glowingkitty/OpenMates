@@ -23,6 +23,7 @@ on:
       - "backend/core/api/app/services/directus/health_event_methods.py"
       - "backend/core/api/app/services/directus/reminder_methods.py"
       - "backend/core/api/app/services/directus/user_identity_methods.py"
+      - "backend/core/api/app/services/directus/chat_model_preference_methods.py"
       - "backend/core/api/app/services/directus/analytics_methods.py"
       - "backend/core/api/app/services/directus/app_analytics_rollup_methods.py"
       - "backend/core/api/app/services/directus/onboarding_usecase_methods.py"
@@ -43,6 +44,7 @@ on:
       - "backend/core/directus/schemas/app_analytics.yml"
       - "backend/core/directus/schemas/app_analytics_daily.yml"
       - "backend/core/directus/schemas/reminders.yml"
+      - "backend/core/directus/schemas/user_chat_preferences.yml"
       - "backend/tests/test_health_event_*.py"
 
 permissions:
@@ -96,6 +98,7 @@ jobs:
       OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL: postgres://reminders_owner_writer:local_fixture_reminders_owner_password@127.0.0.1:5432/directus
       OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_DATABASE_URL: postgres://reminders_system_writer:local_fixture_reminders_system_write_password@127.0.0.1:5432/directus
       OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL: postgres://user_existence_reader:local_fixture_user_existence_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL: postgres://chat_preferences_reader:local_fixture_chat_preferences_password@127.0.0.1:5432/directus
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -181,6 +184,7 @@ jobs:
           CREATE ROLE reminders_owner_writer LOGIN PASSWORD 'local_fixture_reminders_owner_password';
           CREATE ROLE reminders_system_writer LOGIN PASSWORD 'local_fixture_reminders_system_write_password';
           CREATE ROLE user_existence_reader LOGIN PASSWORD 'local_fixture_user_existence_password';
+          CREATE ROLE chat_preferences_reader LOGIN PASSWORD 'local_fixture_chat_preferences_password';
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
           GRANT om_data_inspirations_read TO inspirations_reader;
           GRANT om_data_inspirations_write TO inspirations_writer;
@@ -204,6 +208,10 @@ jobs:
           GRANT om_data_user_existence TO user_existence_reader;
           SQL
           roles
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0002_chat_preference_reader.sql
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'GRANT om_data_chat_preferences_read TO chat_preferences_reader'
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
             "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
                     AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'UPDATE')
@@ -291,7 +299,11 @@ jobs:
                     AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'email', 'SELECT')
                     AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'password', 'SELECT')
                     AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'id', 'UPDATE')
-                    AND NOT has_table_privilege('user_existence_reader', 'reminders', 'SELECT')" | grep -Fx t
+                    AND NOT has_table_privilege('user_existence_reader', 'reminders', 'SELECT')
+                    AND has_column_privilege('chat_preferences_reader', 'user_chat_preferences', 'encrypted_selected_ai_model', 'SELECT')
+                    AND NOT has_column_privilege('chat_preferences_reader', 'user_chat_preferences', 'encrypted_selected_ai_model', 'UPDATE')
+                    AND NOT has_table_privilege('chat_preferences_reader', 'user_chat_preferences', 'INSERT')
+                    AND NOT has_table_privilege('chat_preferences_reader', 'directus_users', 'SELECT')" | grep -Fx t
       - name: Compare both application adapters on the same database
         run: |
           export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
@@ -314,6 +326,7 @@ jobs:
           export OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_USER_EXISTENCE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_CHAT_PREFERENCES_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN"
@@ -334,6 +347,7 @@ jobs:
           echo "::add-mask::$OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_USER_EXISTENCE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_CHAT_PREFERENCES_TOKEN"
           docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
             --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
             -e OPENMATES_DATA_INSPIRATIONS_TOKEN -e OPENMATES_DATA_DATABASE_URL \
@@ -356,6 +370,7 @@ jobs:
             -e OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN -e OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL \
             -e OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN -e OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_DATABASE_URL \
             -e OPENMATES_DATA_USER_EXISTENCE_TOKEN -e OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL \
+            -e OPENMATES_DATA_CHAT_PREFERENCES_TOKEN -e OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL \
             openmates-data-parity:local
           if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
             -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \

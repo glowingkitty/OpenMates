@@ -14,6 +14,10 @@ import logging
 import time
 from typing import Any, TYPE_CHECKING
 
+import httpx
+
+from backend.core.api.app.services.data_layer_client import create_client
+
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
 
@@ -77,12 +81,35 @@ def _record_matches_patch(record: dict[str, Any] | None, patch: dict[str, Any]) 
     return bool(record) and all(record.get(field) == value for field, value in patch.items())
 
 
+def create_chat_preference_reader() -> httpx.AsyncClient | None:
+    """Provision the independently scoped private preference reader."""
+    return create_client("OPENMATES_CHAT_PREFERENCES_READ_BACKEND", "OPENMATES_DATA_CHAT_PREFERENCES_TOKEN")
+
+
 class ChatModelPreferenceMethods:
-    def __init__(self, service: DirectusService):
+    def __init__(self, service: DirectusService, reader: httpx.AsyncClient | None = None):
         self._service = service
+        self._reader = reader
 
     async def get_preference(self, user_id: str, chat_id: str) -> dict[str, Any] | None:
         hashed_user_id = hash_user_id(user_id)
+        if self._reader is not None:
+            response = await self._reader.post(
+                "/internal/v1/chat-model-preferences/get",
+                json={"owner_hash": hashed_user_id, "chat_id": chat_id},
+            )
+            response.raise_for_status()
+            record = response.json()
+            if record is not None and (
+                not isinstance(record, dict)
+                or record.get("hashed_user_id") != hashed_user_id
+                or record.get("chat_id") != chat_id
+                or not isinstance(record.get("id"), str)
+                or "encrypted_selected_ai_model" not in record
+            ):
+                raise ValueError("Invalid encrypted chat preference response")
+            return normalize_preference_record(record)
+
         rows = await self._service.get_items(
             COLLECTION_NAME,
             params={

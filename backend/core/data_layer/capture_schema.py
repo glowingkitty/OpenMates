@@ -14,8 +14,10 @@ import yaml
 from scripts import ci_schema_bundle as schema_bundle
 
 DATA_LAYER = Path(__file__).parent
-ROLE_MIGRATION = DATA_LAYER / "migrations/0001_workload_roles.sql"
-PRESERVATION_TABLES = ("chats", "messages", "embeds", "user_daily_inspirations", "reminders")
+MIGRATIONS = sorted((DATA_LAYER / "migrations").glob("*.sql"))
+PRESERVATION_TABLES = (
+    "chats", "messages", "embeds", "user_daily_inspirations", "reminders", "user_chat_preferences",
+)
 OWNED_SYSTEM_TABLES = frozenset({"directus_users", "directus_sessions"})
 VENDOR_STATE = (
     "directus_access", "directus_activity", "directus_collections", "directus_extensions",
@@ -161,7 +163,7 @@ def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> No
         "existing_before_and_after_grants": existing_before,
         "fresh_after_initialization_before_and_after_migrations": fresh_before,
     }, indent=2, sort_keys=True) + "\n")
-    print("Opaque chat, message, embed, inspiration and reminder rows survived schema changes.")
+    print("Opaque chat, message, embed, inspiration, reminder and preference rows survived schema changes.")
     fixture_sql("CREATE TABLE public.openmates_ci_schema_drift (extra integer);")
     failure = subprocess.run(
         [schema_tool, "verify", reference], env=env, timeout=60,
@@ -172,19 +174,20 @@ def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> No
 
 
 def apply_access_roles(tool: Path, reference: Path, env: dict, database: str) -> None:
-    """Apply the packaged grant migration twice and verify its one receipt."""
-    for _ in range(2):
-        subprocess.run([tool, "apply", reference, ROLE_MIGRATION], env=env, timeout=60, check=True)
+    """Apply each packaged migration twice and check its receipt."""
+    for migration in MIGRATIONS:
+        for _ in range(2):
+            subprocess.run([tool, "apply", reference, migration], env=env, timeout=60, check=True)
     subprocess.run([tool, "verify", reference], env=env, timeout=60, check=True)
-    if psql("SELECT count(*) FROM openmates_schema.migrations;", database=database).strip() != "1":
-        raise RuntimeError("Workload grants must have exactly one migration receipt")
+    if psql("SELECT count(*) FROM openmates_schema.migrations;", database=database).strip() != str(len(MIGRATIONS)):
+        raise RuntimeError("Each packaged migration must have exactly one receipt")
 
 
 def verify_versioned_migrations(tool: Path, reference: Path, env: dict, database: str) -> None:
     """Prove ordered, repeatable and atomic DDL against the fresh fixture."""
     with TemporaryDirectory() as directory:
-        first = Path(directory) / "0002_create_probe.sql"
-        second = Path(directory) / "0003_rollback_probe.sql"
+        first = Path(directory) / f"{len(MIGRATIONS) + 1:04d}_create_probe.sql"
+        second = Path(directory) / f"{len(MIGRATIONS) + 2:04d}_rollback_probe.sql"
         first.write_text("CREATE TABLE public.openmates_ci_version_probe (id integer PRIMARY KEY);")
         second.write_text(
             "CREATE TABLE public.openmates_ci_rollback_probe (id integer);\n"
@@ -209,8 +212,8 @@ def verify_versioned_migrations(tool: Path, reference: Path, env: dict, database
         first.write_text("CREATE TABLE public.openmates_ci_version_probe (id bigint PRIMARY KEY);")
         apply(first, "different checksum")
         apply(second, "failed and was rolled back")
-        if psql("SELECT count(*) FROM openmates_schema.migrations;", database=database).strip() != "2":
-            raise RuntimeError("Expected exactly two committed migration receipts")
+        if psql("SELECT count(*) FROM openmates_schema.migrations;", database=database).strip() != str(len(MIGRATIONS) + 1):
+            raise RuntimeError("Expected exactly one more committed migration receipt")
         if psql(
             "SELECT to_regclass('public.openmates_ci_rollback_probe') IS NULL;", database=database
         ).strip() != "t":
