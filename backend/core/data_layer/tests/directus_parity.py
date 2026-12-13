@@ -40,11 +40,12 @@ class DirectusRead:
 
     async def get_items(self, name: str, query: dict, *, admin_required: bool) -> list:
         assert name in {COLLECTION, POOL_COLLECTION} and admin_required
-        response = await self.client.get(f"/items/{name}", params={
-            "filter": json.dumps(query["filter"]),
-            "sort": ",".join(query["sort"]),
-            "limit": query["limit"],
-        })
+        params = dict(query)
+        if "filter" in params:
+            params["filter"] = json.dumps(params["filter"])
+        if "sort" in params:
+            params["sort"] = ",".join(params["sort"])
+        response = await self.client.get(f"/items/{name}", params=params)
         response.raise_for_status()
         return response.json()["data"]
 
@@ -106,6 +107,7 @@ async def verify_internal_access() -> None:
         pool = "/internal/v1/inspiration-pool"
         assert (await client.get(pool, params={"language": "en", "limit": 500})).status_code == 401
         assert (await client.get(pool, params={"language": "en", "limit": 501}, headers=headers)).status_code == 400
+        assert (await client.get(pool + "/languages")).status_code == 401
 
 
 async def verify_adapter_failure(adapter) -> None:
@@ -165,6 +167,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                 assert len(old_entries) == count
                 assert all(row["language"] == language for row in old_entries)
                 assert await new_pool.get_pool_entries_by_language(language, limit) == old_entries
+            assert set(await old_pool.get_pool_languages()) == set(await new_pool.get_pool_languages()) == {"en", "de"}
 
             await verify_internal_access()
             await verify_adapter_failure(adapter)

@@ -94,6 +94,10 @@ async fn run() -> Result<(), StartupError> {
             get(inspiration_defaults::list),
         )
         .route("/internal/v1/inspiration-pool", get(inspiration_pool::list))
+        .route(
+            "/internal/v1/inspiration-pool/languages",
+            get(inspiration_pool::languages),
+        )
         .with_state(State {
             pool,
             read_token: Arc::new(token),

@@ -610,6 +610,7 @@ phase_3:
     operations:
       - Read up to 10 curated defaults for a date and language, ordered by position.
       - Read up to 500 candidates for a language, newest first, for curation and provenance checks.
+      - Read the set of non-empty languages with candidate stock for the curation job.
     callers: [default-inspirations public REST and SDK route, Apps workspace public recommendations, Celery default selection]
     source: backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py
     tables: [public.daily_inspiration_defaults, public.daily_inspiration_pool]

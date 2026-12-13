@@ -42,6 +42,11 @@ pub(crate) struct PoolEntry {
     created_at: Option<String>,
 }
 
+#[derive(FromRow, Serialize)]
+pub(crate) struct PoolLanguage {
+    language: String,
+}
+
 // The checked-in schema writes created_at as text. Native timestamp columns
 // in older installations retain Directus's millisecond wire representation.
 const POOL_QUERY: &str = r#"
@@ -64,6 +69,7 @@ const POOL_QUERY: &str = r#"
      LIMIT $2
 "#;
 
+/// Read a bounded set of candidates for one exact language.
 pub(crate) async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -85,6 +91,31 @@ pub(crate) async fn list(
             .bind(selection.language)
             .bind(i64::from(selection.limit))
             .fetch_all(&state.pool),
+    )
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(rows))
+}
+
+/// List languages with stock for the Daily Inspiration curation job.
+pub(crate) async fn languages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<PoolLanguage>>, StatusCode> {
+    state.authorize(&headers)?;
+    let _permit = state
+        .permits
+        .try_acquire()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let rows = tokio::time::timeout(
+        REQUEST_TIMEOUT,
+        sqlx::query_as::<_, PoolLanguage>(
+            "SELECT DISTINCT language FROM public.daily_inspiration_pool
+             WHERE language IS NOT NULL AND language <> ''
+             ORDER BY language LIMIT 100",
+        )
+        .fetch_all(&state.pool),
     )
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?

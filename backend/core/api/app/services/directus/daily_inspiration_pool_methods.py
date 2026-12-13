@@ -202,6 +202,12 @@ class DailyInspirationPoolMethods:
         Uses a GROUP BY query via Directus aggregate.
         Falls back to fetching all entries and extracting unique languages.
         """
+        if self._data_client is not None:
+            items = await read_inspiration_records(
+                self._data_client, "/internal/v1/inspiration-pool/languages", {}, 100,
+            )
+            return [item["language"] for item in items if isinstance(item.get("language"), str)]
+
         try:
             items = await self.directus_service.get_items(
                 COLLECTION,
