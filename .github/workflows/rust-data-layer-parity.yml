@@ -373,6 +373,32 @@ jobs:
           printf -v stop_command '%q %q' "$RUNNER_TEMP/parity-python/bin/python" \
             backend/core/data_layer/tests/directus_stop_trial.py
           script --quiet --return --command "$stop_command" "$RUNNER_TEMP/rust-data-stop-trial.typescript"
+      - name: Run a single workload with its own database role and credential
+        run: |
+          export OPENMATES_DATA_USER_EXISTENCE_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$OPENMATES_DATA_USER_EXISTENCE_TOKEN"
+          docker_options=(--network host --read-only --cap-drop=ALL --security-opt=no-new-privileges)
+          if docker run --rm "${docker_options[@]}" openmates-data-parity:local \
+            >"$RUNNER_TEMP/empty-data-config.log" 2>&1; then
+            exit 1
+          fi
+          grep -Fx 'no data layer workloads are configured' "$RUNNER_TEMP/empty-data-config.log"
+          if docker run --rm "${docker_options[@]}" -e OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL \
+            openmates-data-parity:local >"$RUNNER_TEMP/missing-data-token.log" 2>&1; then
+            exit 1
+          fi
+          grep -Fx 'required configuration OPENMATES_DATA_USER_EXISTENCE_TOKEN is missing' \
+            "$RUNNER_TEMP/missing-data-token.log"
+          docker run --detach --name parity-single-data "${docker_options[@]}" \
+            -e OPENMATES_DATA_BIND=127.0.0.1:8074 -e OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL \
+            -e OPENMATES_DATA_USER_EXISTENCE_TOKEN openmates-data-parity:local
+          base_url="http://127.0.0.1:8074/internal/v1"
+          curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent --show-error \
+            -H "Authorization: Bearer $OPENMATES_DATA_USER_EXISTENCE_TOKEN" \
+            -H 'Content-Type: application/json' --data '{"id":"00000000-0000-0000-0000-000000000000"}' \
+            "$base_url/users/exists" | jq -e '. == {"exists":false}'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            "$base_url/inspiration-defaults?date=2026-01-03&language=en")" = 404
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

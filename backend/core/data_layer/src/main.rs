@@ -1,6 +1,6 @@
 //! Private Rust data service for OpenMates backend workloads.
-//! Internal reads serve curated defaults and candidate selection for feature.daily-inspiration.
-//! Python continues to own the public route, policy, caching and writes.
+//! Each enabled workload has a separate credential, permission scope and Postgres pool.
+//! Python continues to own public routes, policy, caching and encryption.
 
 mod app_analytics;
 mod app_analytics_rollup;
@@ -95,6 +95,8 @@ enum StartupError {
     Missing(&'static str),
     #[error("invalid configuration {0}")]
     Invalid(&'static str),
+    #[error("no data layer workloads are configured")]
+    NoWorkloads,
     #[error("Postgres is unavailable to the configured data role")]
     Database,
     #[error("data layer listener failed: {0}")]
@@ -132,7 +134,6 @@ async fn main() {
 }
 
 async fn run() -> Result<(), StartupError> {
-    let token = Arc::new(scoped_token("OPENMATES_DATA_INSPIRATIONS_TOKEN")?);
     let bind: SocketAddr = match env::var("OPENMATES_DATA_BIND") {
         Ok(value) => value
             .parse()
@@ -142,41 +143,13 @@ async fn run() -> Result<(), StartupError> {
             return Err(StartupError::Invalid("OPENMATES_DATA_BIND"));
         }
     };
-    let database_url = env_secret("OPENMATES_DATA_DATABASE_URL")?;
-    let pool = postgres::connect(&database_url).await?;
-    let listener = TcpListener::bind(bind).await?;
-    let mut router = Router::new()
-        .route(
-            "/internal/v1/inspiration-defaults",
-            get(inspiration_defaults::list),
-        )
-        .route("/internal/v1/inspiration-pool", get(inspiration_pool::list))
-        .route(
-            "/internal/v1/inspiration-pool/by-video",
-            get(inspiration_pool::by_video),
-        )
-        .route(
-            "/internal/v1/inspiration-pool/audit",
-            get(inspiration_pool::audit),
-        )
-        .route(
-            "/internal/v1/inspiration-defaults/audit",
-            get(inspiration_defaults::audit),
-        )
-        .route(
-            "/internal/v1/inspiration-defaults/health",
-            get(inspiration_defaults::health),
-        )
-        .route(
-            "/internal/v1/inspiration-pool/languages",
-            get(inspiration_pool::languages),
-        )
-        .with_state(State {
-            pool,
-            read_token: token.clone(),
-            permits: Arc::new(Semaphore::new(MAX_DATABASE_CONNECTIONS as usize)),
-        });
-    let mut workload_tokens = vec![token.as_ref().clone()];
+    let mut router = Router::new();
+    let mut workload_tokens = Vec::new();
+    if let Some(url) = optional_secret("OPENMATES_DATA_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_INSPIRATIONS_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect(&url).await?;
+        router = router.merge(public_inspirations(pool, token));
+    }
     if let Some(url) = optional_secret("OPENMATES_DATA_WRITER_DATABASE_URL")? {
         let write_token = register_token(
             "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN",
@@ -344,11 +317,49 @@ async fn run() -> Result<(), StartupError> {
             USER_EXISTENCE_CONNECTIONS as usize,
         ));
     }
+    if workload_tokens.is_empty() {
+        return Err(StartupError::NoWorkloads);
+    }
     drop(workload_tokens);
+    let listener = TcpListener::bind(bind).await?;
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
+}
+
+fn public_inspirations(pool: sqlx::PgPool, token: Zeroizing<String>) -> Router {
+    Router::new()
+        .route(
+            "/internal/v1/inspiration-defaults",
+            get(inspiration_defaults::list),
+        )
+        .route("/internal/v1/inspiration-pool", get(inspiration_pool::list))
+        .route(
+            "/internal/v1/inspiration-pool/by-video",
+            get(inspiration_pool::by_video),
+        )
+        .route(
+            "/internal/v1/inspiration-pool/audit",
+            get(inspiration_pool::audit),
+        )
+        .route(
+            "/internal/v1/inspiration-defaults/audit",
+            get(inspiration_defaults::audit),
+        )
+        .route(
+            "/internal/v1/inspiration-defaults/health",
+            get(inspiration_defaults::health),
+        )
+        .route(
+            "/internal/v1/inspiration-pool/languages",
+            get(inspiration_pool::languages),
+        )
+        .with_state(State {
+            pool,
+            read_token: Arc::new(token),
+            permits: Arc::new(Semaphore::new(MAX_DATABASE_CONNECTIONS as usize)),
+        })
 }
 
 fn register_token(
