@@ -1,13 +1,12 @@
 -- Access groups for the typed OpenMates workloads. Assign each service login
 -- only its matching group. The deployer provisions and rotates login credentials.
-BEGIN;
 SET LOCAL search_path TO pg_catalog;
-SELECT pg_advisory_xact_lock(hashtext('openmates.data-layer.access-roles'), 0);
 
 DO $openmates_roles$
 DECLARE
     group_name text;
 BEGIN
+    PERFORM pg_advisory_xact_lock(hashtext('openmates.data-layer.access-roles'), 0);
     FOREACH group_name IN ARRAY ARRAY[
         'om_data_inspirations_read', 'om_data_inspirations_write',
         'om_data_inspirations_audit', 'om_data_inspirations_counter',
@@ -99,4 +98,3 @@ GRANT SELECT (id, status, trigger_at, occurrence_count, notification_preview_exp
     ON public.reminders TO om_data_reminders_system_write;
 GRANT SELECT (id) ON public.directus_users TO om_data_user_existence;
 
-COMMIT;

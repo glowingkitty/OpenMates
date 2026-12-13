@@ -7,6 +7,8 @@ on:
       - ".github/workflows/rust-data-layer-schema.yml"
       - "backend/core/data_layer/catalog.sql"
       - "backend/core/data_layer/capture_schema.py"
+      - "backend/core/data_layer/migrations/**"
+      - "backend/core/data_layer/tests/schema_preservation.sql"
       - "backend/core/data_layer/src/bin/openmates-schema.rs"
       - "backend/core/data_layer/src/bin/versions/**"
       - "backend/core/directus/**"

@@ -12,7 +12,7 @@ on:
       - "backend/core/data_layer/catalog.sql"
       - "backend/core/docker-compose.data-layer.yml"
       - "backend/core/docker-compose.selfhost.yml"
-      - "backend/core/data_layer/access_roles.sql"
+      - "backend/core/data_layer/migrations/**"
       - "backend/core/data_layer/src/*.rs"
       - "backend/core/data_layer/src/bin/*.rs"
       - "backend/core/data_layer/tests/*.py"
@@ -146,8 +146,8 @@ jobs:
           DB_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           roles() {
-            docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
-              < backend/core/data_layer/access_roles.sql
+            docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+              < backend/core/data_layer/migrations/0001_workload_roles.sql
           }
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
             -c 'CREATE ROLE om_data_health_read LOGIN'

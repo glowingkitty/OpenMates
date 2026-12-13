@@ -699,6 +699,14 @@ phase_3:
       create_run: 49114750658
       count_run: 49114478154
       observed: Both architectures preserved reminder ciphertext and rejected duplicate creation, and reported the filtered pending count.
+    reminder_updates:
+      owner_run: 49115356687
+      system_run: 49115626554
+      observed: Both architectures preserved the existing reminder schedule, expiry and ciphertext semantics, and enforced separate write credentials.
+    user_existence:
+      source: 3ec1acbe75e6924a5faad1aeacf25afd325254ac
+      github_run: 49115915461
+      observed: Both architectures confirmed existing and missing account results, verified error handling and denied access to account attributes.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -864,15 +872,19 @@ phase_3:
       order, so the earliest qualifying primary key breaks ties.
     directus_sort_reference: https://github.com/directus/directus/blob/v11.5.0/api/src/database/get-ast-from-query/utils/get-allowed-sort.ts
   workload_roles:
-    source: backend/core/data_layer/access_roles.sql
+    source: backend/core/data_layer/migrations/0001_workload_roles.sql
     procedure: >-
       Provision one database login per enabled workload and grant its matching
       access group. Store the login password and the independent service token in
-      the deployment secret store. Apply the groups under a transaction lock.
+      the deployment secret store. Apply the shipped SQL through the schema
+      migration ledger so the resulting grants are included in verification.
     verification: >-
       The parity jobs install the same SQL packaged with the image, reject an
       incompatible preexisting login, repeat installation, and verify allowed
       and denied access for each service login before exercising the adapters.
+      The schema job fingerprints synthetic encrypted rows and object references
+      before and after stamping, applying the grant migration and attempting
+      failed forward migrations.
   app_analytics_rollup:
     switch: OPENMATES_ANALYTICS_ROLLUP_BACKEND
     operations: [Aggregate one UTC day and insert or update its anonymous analytics summary rows.]

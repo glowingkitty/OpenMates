@@ -10,7 +10,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /data-layer/target/release/openmates-data-layer /usr/local/bin/
 COPY --from=build /data-layer/target/release/openmates-schema /usr/local/bin/
-COPY access_roles.sql /usr/local/share/openmates/access_roles.sql
+COPY migrations /usr/local/share/openmates/migrations/
 USER 65532:65532
 ENV OPENMATES_DATA_BIND=0.0.0.0:8073
 EXPOSE 8073
