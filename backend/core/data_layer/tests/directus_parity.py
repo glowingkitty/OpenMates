@@ -139,7 +139,7 @@ async def verify_internal_access() -> None:
         lookup = pool + "/by-video"
         assert (await client.get(lookup, params={"youtube_id": FIXTURE_VIDEO_ID})).status_code == 401
         assert (
-            await client.get(lookup, params={"youtube_id": "x" * 21}, headers=headers)
+            await client.get(lookup, params={"youtube_id": "x" * 256}, headers=headers)
         ).status_code == 400
         for path in (INTERNAL_PATH + "/audit", pool + "/audit"):
             assert (await client.get(path, params={"limit": 1})).status_code == 401
@@ -293,7 +293,7 @@ async def verify_interactions(pool_adapter, directus: DirectusRead, reader: http
         path = "/internal/v1/inspiration-pool/increment"
         assert (await reader.post(path, json={"by": "row", "id": row_id})).status_code == 401
         assert (await counter.post(path, json={"by": "row", "id": "invalid-uuid"})).status_code == 422
-        assert (await counter.post(path, json={"by": "video", "id": "x" * 21})).status_code == 422
+        assert (await counter.post(path, json={"by": "video", "id": "x" * 256})).status_code == 422
         assert (await counter.post(
             "/internal/v1/inspiration-pool/audit/delete", json={"id": row_id}
         )).status_code == 401
@@ -326,7 +326,7 @@ async def verify_pool_writes(pool_adapter, directus: DirectusRead, reader: httpx
             k: v for k, v in new_row.items() if k not in {"id", "created_at"}
         }
 
-        video = {**candidate, "youtube_id": "new-video01", "content_type": "video"}
+        video = {**candidate, "youtube_id": "legacy-video-fixture-01", "content_type": "video"}
         first, second = await asyncio.gather(new.add_to_pool(**video), new.add_to_pool(**video))
         assert first is not None and second == first
         assert await old.add_to_pool(**video) == first
@@ -353,7 +353,8 @@ async def verify_pool_writes(pool_adapter, directus: DirectusRead, reader: httpx
         removed = [row for row in overflow_fixture if row["id"] not in retained]
         assert len(removed) == 3
         await seed_pool_overflow(directus, removed)
-        assert await new.add_to_pool(youtube_id=None, **{**candidate, "title": "t" * 201}) is None
+        # PostgreSQL rejects NUL in JSONB text independently of pool column widths.
+        assert await new.add_to_pool(youtube_id=None, **{**candidate, "title": "t\x00"}) is None
         assert await new.enforce_pool_cap() == 3
         assert await new.get_audit_entries(500) == expected
 

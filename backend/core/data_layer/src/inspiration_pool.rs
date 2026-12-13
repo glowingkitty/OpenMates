@@ -114,9 +114,9 @@ pub(crate) async fn by_video(
     fetch_pool(&state, &mut query).await
 }
 
-/// Match the database's varchar(20) limit, including older stored values.
+/// Match the widest video ID column in the captured catalog and reject NUL for Postgres text.
 pub(crate) fn valid_video_id(id: &str) -> bool {
-    id.chars().count() <= 20 && !id.contains('\0')
+    id.chars().count() <= 255 && !id.contains('\0')
 }
 
 /// Read the newest pool candidates for the existing Python audit.
