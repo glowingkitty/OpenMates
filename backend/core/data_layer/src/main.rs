@@ -143,6 +143,10 @@ async fn run() -> Result<(), StartupError> {
             get(inspiration_defaults::audit),
         )
         .route(
+            "/internal/v1/inspiration-defaults/health",
+            get(inspiration_defaults::health),
+        )
+        .route(
             "/internal/v1/inspiration-pool/languages",
             get(inspiration_pool::languages),
         )

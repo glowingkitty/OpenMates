@@ -103,6 +103,29 @@ class DailyInspirationDefaultsMethods:
             COLLECTION, {"sort": ["-date", "id"], "limit": limit}, admin_required=True,
         ) or []
 
+    async def get_data_health(self, date_str: str) -> dict[str, int]:
+        """Return the capped daily and total counts reported by the admin route."""
+        daily_key, total_key = "daily_inspiration_today", "daily_inspiration_total"
+        if self._data_client is not None:
+            response = await self._data_client.get(f"{_DATA_LAYER_READ_PATH}/health", params={"date": date_str})
+            response.raise_for_status()
+            counts = response.json()
+            if not isinstance(counts, dict) or any(
+                type(counts.get(key)) is not int or not 0 <= counts[key] <= cap
+                for key, cap in ((daily_key, 100), (total_key, 500))
+            ):
+                raise ValueError("Invalid inspiration health response")
+            return {daily_key: counts[daily_key], total_key: counts[total_key]}
+        today_items = await self.directus_service.get_items(
+            COLLECTION,
+            {"filter": {"date": {"_eq": date_str}}, "fields": ["id"], "limit": 100},
+            admin_required=True,
+        )
+        all_items = await self.directus_service.get_items(
+            COLLECTION, {"fields": ["id"], "limit": 500}, admin_required=True,
+        )
+        return {daily_key: len(today_items or []), total_key: len(all_items or [])}
+
     async def delete_audit_entry(self, entry_id: str) -> bool:
         """Remove one default already rejected by the Python audit."""
         if self._audit_client is not None:

@@ -19,6 +19,17 @@ pub(crate) struct Selection {
     language: String,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct HealthDate {
+    date: String,
+}
+
+#[derive(FromRow, Serialize)]
+pub(crate) struct HealthCounts {
+    daily_inspiration_today: i64,
+    daily_inspiration_total: i64,
+}
+
 #[derive(FromRow, Serialize)]
 pub(crate) struct InspirationDefault {
     id: String,
@@ -102,6 +113,41 @@ pub(crate) async fn audit(
     fetch_defaults(&state, &mut query).await
 }
 
+/// Return bounded counts for the existing authenticated admin health report.
+pub(crate) async fn health(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<HealthDate>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<HealthCounts>, StatusCode> {
+    state.authorize(&headers)?;
+    let Query(query) = query.map_err(|_| StatusCode::BAD_REQUEST)?;
+    if !valid_date(&query.date) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let _permit = state
+        .permits
+        .try_acquire()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let counts = tokio::time::timeout(
+        REQUEST_TIMEOUT,
+        sqlx::query_as(
+            "SELECT
+                (SELECT count(*) FROM (
+                    SELECT 1 FROM public.daily_inspiration_defaults WHERE date = $1 LIMIT 100
+                ) AS daily) AS daily_inspiration_today,
+                (SELECT count(*) FROM (
+                    SELECT 1 FROM public.daily_inspiration_defaults LIMIT 500
+                ) AS all_defaults) AS daily_inspiration_total",
+        )
+        .bind(query.date)
+        .fetch_one(&state.pool),
+    )
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    Ok(Json(counts))
+}
+
 async fn fetch_defaults(
     state: &AppState,
     query: &mut QueryBuilder<'_, Postgres>,
@@ -123,8 +169,11 @@ async fn fetch_defaults(
 }
 
 fn valid_selection(selection: &Selection) -> bool {
-    selection.date.len() == 10
-        && NaiveDate::parse_from_str(&selection.date, "%Y-%m-%d")
-            .is_ok_and(|date| date.format("%Y-%m-%d").to_string() == selection.date)
-        && valid_language(&selection.language)
+    valid_date(&selection.date) && valid_language(&selection.language)
+}
+
+fn valid_date(value: &str) -> bool {
+    value.len() == 10
+        && NaiveDate::parse_from_str(value, "%Y-%m-%d")
+            .is_ok_and(|date| date.format("%Y-%m-%d").to_string() == value)
 }

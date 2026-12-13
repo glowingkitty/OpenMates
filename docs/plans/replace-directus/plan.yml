@@ -647,6 +647,7 @@ phase_3:
       - Read the set of non-empty languages with candidate stock for the curation job.
       - Resolve a candidate by exact YouTube ID for deduplication and interaction tracking.
       - Read the newest pool and default records for the existing Python content audits.
+      - Read the capped daily and total default counts for the existing admin health report.
     callers: [default-inspirations public REST and SDK route, Apps workspace public recommendations, Celery default selection]
     source: backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py
     tables: [public.daily_inspiration_defaults, public.daily_inspiration_pool]

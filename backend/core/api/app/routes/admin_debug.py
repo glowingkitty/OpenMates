@@ -2714,20 +2714,7 @@ async def get_server_stats(
 
     # ── Data Health ──────────────────────────────────────────────────────
     try:
-        today_items = await directus_service.get_items(
-            "daily_inspiration_defaults",
-            {"filter": {"date": {"_eq": today_str}}, "fields": ["id"], "limit": 100},
-            admin_required=True,
-        )
-        all_items = await directus_service.get_items(
-            "daily_inspiration_defaults",
-            {"fields": ["id"], "limit": 500},
-            admin_required=True,
-        )
-        result["sections"]["data_health"] = {
-            "daily_inspiration_today": len(today_items) if today_items else 0,
-            "daily_inspiration_total": len(all_items) if all_items else 0,
-        }
+        result["sections"]["data_health"] = await directus_service.inspiration_defaults.get_data_health(today_str)
     except Exception as e:
         logger.error(f"Data health query failed: {e}", exc_info=True)
         result["sections"]["data_health"] = {"error": str(e)}

@@ -144,6 +144,9 @@ async def verify_internal_access() -> None:
         for path in (INTERNAL_PATH + "/audit", pool + "/audit"):
             assert (await client.get(path, params={"limit": 1})).status_code == 401
             assert (await client.get(path, params={"limit": 501}, headers=headers)).status_code == 400
+        health = INTERNAL_PATH + "/health"
+        assert (await client.get(health, params={"date": DAY})).status_code == 401
+        assert (await client.get(health, params={"date": "2026-02-31"}, headers=headers)).status_code == 400
 
 
 async def verify_adapter_failure(adapter) -> None:
@@ -367,6 +370,24 @@ async def seed_pool_overflow(directus: DirectusRead, rows: list[dict]) -> None:
     response.raise_for_status()
 
 
+async def verify_health_caps(old, new, directus: DirectusRead) -> None:
+    """Prove the reported counts retain both legacy query limits."""
+    date = "2026-01-08"
+    for batch in range(5):
+        response = await directus.client.post(f"/items/{COLLECTION}", json=[
+            {
+                "date": date, "language": "en", "position": batch * 100 + position,
+                "pool_entry_id": "00000000-0000-4000-8000-000000000001",
+                "phrase": "How do tides work?", "category": "general_knowledge",
+            }
+            for position in range(1, 101)
+        ])
+        response.raise_for_status()
+    expected = {"daily_inspiration_today": 100, "daily_inspiration_total": 500}
+    assert await old.get_data_health(date) == expected
+    assert await new.get_data_health(date) == expected
+
+
 async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
     """Compare exact records and measure each warm read on an identical fixture."""
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
@@ -396,6 +417,10 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                 assert len(old_rows) == count
                 assert [row["position"] for row in old_rows] == list(range(1, count + 1))
                 assert new_rows == old_rows
+            expected_counts = {"daily_inspiration_today": 13, "daily_inspiration_total": 16}
+            assert await old.get_data_health(DAY) == expected_counts
+            assert await new.get_data_health(DAY) == expected_counts
+            assert await new.get_data_health("2026-01-01") == {**expected_counts, "daily_inspiration_today": 0}
 
             for language, limit, count in (("en", 50, 50), ("en", 500, 56), ("de", 500, 2), ("fr", 500, 0)):
                 old_entries = await old_pool.get_pool_entries_by_language(language, limit)
@@ -437,6 +462,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_interactions(pool_adapter, directus, rust_client, video)
             await verify_audit_removals(adapter, pool_adapter, directus, rust_client)
             await verify_pool_writes(pool_adapter, directus, rust_client)
+            await verify_health_caps(old, new, directus)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():
