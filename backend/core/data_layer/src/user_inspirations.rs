@@ -19,6 +19,16 @@ use crate::{REQUEST_TIMEOUT, State as ReadState};
 
 const MAX_RECORDS: u16 = 30;
 
+/// Same opaque fields on both the read path and committed write receipts.
+pub(crate) const SELECT_ENCRYPTED: &str = "
+    SELECT id::text AS id, daily_inspiration_id, hashed_user_id, embed_id, encrypted_phrase,
+           encrypted_assistant_response, encrypted_title, encrypted_category, encrypted_icon,
+           encrypted_video_metadata, encrypted_wiki_metadata, encrypted_feature_metadata,
+           encrypted_follow_up_suggestions, is_opened, opened_chat_id, generated_at, content_type,
+           created_at, updated_at
+      FROM public.user_daily_inspirations
+";
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Selection {
@@ -28,7 +38,7 @@ struct Selection {
 }
 
 #[derive(FromRow, Serialize)]
-struct EncryptedInspiration {
+pub(crate) struct EncryptedInspiration {
     id: String,
     daily_inspiration_id: Option<String>,
     hashed_user_id: Option<String>,
@@ -73,15 +83,10 @@ async fn list(
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
 
-    let mut query = QueryBuilder::new(
-        "SELECT id::text AS id, daily_inspiration_id, hashed_user_id, embed_id, encrypted_phrase,
-                encrypted_assistant_response, encrypted_title, encrypted_category, encrypted_icon,
-                encrypted_video_metadata, encrypted_wiki_metadata, encrypted_feature_metadata,
-                encrypted_follow_up_suggestions, is_opened, opened_chat_id, generated_at,
-                content_type, created_at, updated_at
-           FROM public.user_daily_inspirations WHERE hashed_user_id = ",
-    );
-    query.push_bind(selection.owner_hash);
+    let mut query = QueryBuilder::new(SELECT_ENCRYPTED);
+    query
+        .push(" WHERE hashed_user_id = ")
+        .push_bind(selection.owner_hash);
     if let Some(since) = selection.since {
         query.push(" AND generated_at >= ").push_bind(since);
     }

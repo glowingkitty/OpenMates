@@ -631,6 +631,10 @@ phase_3:
         Both architectures matched candidate creation, concurrent duplicate
         reuse, bounded cap pruning and admin health counts. Invalid text rejected
         by Postgres left the pool unchanged.
+    encrypted_inspirations_read:
+      source: fbaf82063417d2426e3a6104bcb0f809fa7f7ede
+      github_run: 49108867515
+      observed: Both architectures matched ciphertext, owner isolation, timestamps and limits against Directus.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -738,6 +742,18 @@ phase_3:
     verification: >-
       Compare both opened-state paths, check that an omitted chat ID preserves
       the prior ID, and reject cross-owner, missing-record and wrong-token requests.
+  user_inspirations_write:
+    operations: [Upsert one encrypted record, prune the owner's older records within the existing 100-row window.]
+    switch: OPENMATES_USER_INSPIRATIONS_WRITE_BACKEND
+    authorization: >-
+      An independent workload token and a writer with access to the personalized
+      inspiration table. Each upsert and pruning query binds the authenticated
+      owner's hash. The writer cannot change the stored owner or decrypt fields.
+    safeguards: >-
+      One transaction and advisory lock per owner serialize matching upserts and
+      cap enforcement without assuming a unique client ID constraint. Retention
+      keeps the same 100-row inspection window. Drain both legacy writes before
+      switching and drain Rust writers before reverting to Directus.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

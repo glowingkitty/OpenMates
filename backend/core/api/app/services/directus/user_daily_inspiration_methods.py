@@ -16,7 +16,11 @@ from typing import List, Dict, Any, Optional, TYPE_CHECKING
 
 import httpx
 
-from backend.core.api.app.services.inspiration_data_client import read_user_inspirations, write_inspiration_count
+from backend.core.api.app.services.inspiration_data_client import (
+    read_user_inspirations,
+    write_inspiration_count,
+    write_inspiration_record,
+)
 
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
@@ -60,10 +64,12 @@ class UserDailyInspirationMethods:
     def __init__(
         self, directus_service_instance: "DirectusService", reader: httpx.AsyncClient | None = None,
         opened_writer: httpx.AsyncClient | None = None,
+        writer: httpx.AsyncClient | None = None,
     ) -> None:
         self.directus_service = directus_service_instance
         self._reader = reader
         self._opened_writer = opened_writer
+        self._writer = writer
 
     # ──────────────────────────────────────────────────────────────────────────
     # Write operations (called by POST /v1/daily-inspirations)
@@ -97,12 +103,7 @@ class UserDailyInspirationMethods:
         now_ts = int(time.time())
 
         try:
-            # Check whether the record already exists so we can update vs create
-            existing = await self._get_by_inspiration_id(daily_inspiration_id, hashed_user_id)
-
             payload: Dict[str, Any] = {
-                "daily_inspiration_id": daily_inspiration_id,
-                "hashed_user_id": hashed_user_id,
                 "embed_id": inspiration.get("embed_id"),
                 "encrypted_phrase": inspiration.get("encrypted_phrase"),
                 "encrypted_assistant_response": inspiration.get("encrypted_assistant_response"),
@@ -120,6 +121,21 @@ class UserDailyInspirationMethods:
                 "updated_at": now_ts,
             }
 
+            if self._writer is not None:
+                record = await write_inspiration_record(
+                    self._writer, "/internal/v1/user-inspirations/upsert",
+                    {"owner_hash": hashed_user_id, "daily_inspiration_id": daily_inspiration_id, "entry": payload},
+                )
+                if record is not None and (
+                    record.get("hashed_user_id") != hashed_user_id
+                    or record.get("daily_inspiration_id") != daily_inspiration_id
+                ):
+                    logger.warning("Rust inspiration upsert returned a different record or owner")
+                    return None
+                return record
+
+            existing = await self._get_by_inspiration_id(daily_inspiration_id, hashed_user_id)
+            payload.update(daily_inspiration_id=daily_inspiration_id, hashed_user_id=hashed_user_id)
             if existing:
                 # Update the existing record
                 record_id = existing.get("id")
@@ -294,6 +310,11 @@ class UserDailyInspirationMethods:
         Returns the number of deleted records.
         """
         hashed_user_id = _hash_user_id(user_id)
+        if self._writer is not None:
+            return await write_inspiration_count(
+                self._writer, "/internal/v1/user-inspirations/prune",
+                {"owner_hash": hashed_user_id, "max_count": max_count}, "deleted", 100,
+            )
 
         try:
             # Fetch all records for this user, newest first

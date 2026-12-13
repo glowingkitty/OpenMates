@@ -62,6 +62,7 @@ jobs:
       OPENMATES_DATA_POOL_WRITER_DATABASE_URL: postgres://inspirations_pool_writer:local_fixture_pool_password@127.0.0.1:5432/directus
       OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL: postgres://user_inspirations_reader:local_fixture_user_reader_password@127.0.0.1:5432/directus
       OPENMATES_DATA_USER_INSPIRATIONS_OPEN_DATABASE_URL: postgres://user_inspirations_open_writer:local_fixture_user_open_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL: postgres://user_inspirations_writer:local_fixture_user_write_password@127.0.0.1:5432/directus
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -102,6 +103,7 @@ jobs:
           CREATE ROLE inspirations_pool_writer LOGIN PASSWORD 'local_fixture_pool_password';
           CREATE ROLE user_inspirations_reader LOGIN PASSWORD 'local_fixture_user_reader_password';
           CREATE ROLE user_inspirations_open_writer LOGIN PASSWORD 'local_fixture_user_open_password';
+          CREATE ROLE user_inspirations_writer LOGIN PASSWORD 'local_fixture_user_write_password';
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
           GRANT USAGE ON SCHEMA public TO inspirations_reader;
           GRANT SELECT ON public.daily_inspiration_defaults TO inspirations_reader;
@@ -128,6 +130,14 @@ jobs:
           GRANT SELECT (id, daily_inspiration_id, hashed_user_id, opened_chat_id),
                 UPDATE (is_opened, updated_at, opened_chat_id)
             ON public.user_daily_inspirations TO user_inspirations_open_writer;
+          GRANT USAGE ON SCHEMA public TO user_inspirations_writer;
+          GRANT SELECT, INSERT, DELETE ON public.user_daily_inspirations TO user_inspirations_writer;
+          GRANT UPDATE (
+              embed_id, encrypted_phrase, encrypted_assistant_response, encrypted_title,
+              encrypted_category, encrypted_icon, encrypted_video_metadata, encrypted_wiki_metadata,
+              encrypted_feature_metadata, encrypted_follow_up_suggestions, is_opened, opened_chat_id,
+              generated_at, content_type, updated_at
+          ) ON public.user_daily_inspirations TO user_inspirations_writer;
           SQL
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
             "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
@@ -160,7 +170,12 @@ jobs:
                     AND NOT has_column_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'hashed_user_id', 'UPDATE')
                     AND NOT has_column_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'encrypted_phrase', 'UPDATE')
                     AND NOT has_column_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'encrypted_phrase', 'SELECT')
-                    AND NOT has_table_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'DELETE')" | grep -Fx t
+                    AND NOT has_table_privilege('user_inspirations_open_writer', 'user_daily_inspirations', 'DELETE')
+                    AND has_table_privilege('user_inspirations_writer', 'user_daily_inspirations', 'DELETE')
+                    AND NOT has_column_privilege('user_inspirations_writer', 'user_daily_inspirations', 'hashed_user_id', 'UPDATE')
+                    AND NOT has_column_privilege('user_inspirations_writer', 'user_daily_inspirations', 'daily_inspiration_id', 'UPDATE')
+                    AND NOT has_table_privilege('user_inspirations_writer', 'directus_users', 'SELECT')
+                    AND NOT has_table_privilege('user_inspirations_writer', 'daily_inspiration_defaults', 'DELETE')" | grep -Fx t
       - name: Compare both application adapters on the same database
         run: |
           export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
@@ -170,6 +185,7 @@ jobs:
           export OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_USER_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN"
@@ -177,6 +193,7 @@ jobs:
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN"
           docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
             --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
             -e OPENMATES_DATA_INSPIRATIONS_TOKEN -e OPENMATES_DATA_DATABASE_URL \
@@ -186,6 +203,7 @@ jobs:
             -e OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN -e OPENMATES_DATA_POOL_WRITER_DATABASE_URL \
             -e OPENMATES_DATA_USER_INSPIRATIONS_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL \
             -e OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_OPEN_DATABASE_URL \
+            -e OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL \
             openmates-data-parity:local
           if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
             -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \

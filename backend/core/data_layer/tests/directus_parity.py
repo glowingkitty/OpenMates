@@ -22,6 +22,7 @@ from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_write_client,
     create_user_inspirations_open_writer,
     create_user_inspirations_reader,
+    create_user_inspirations_writer,
 )
 from backend.core.directus.setup import setup_schemas
 
@@ -66,13 +67,13 @@ class DirectusRead:
         return response.json()["data"]
 
     async def create_item(self, name: str, payload: dict) -> tuple[bool, dict]:
-        assert name in {COLLECTION, POOL_COLLECTION}
+        assert name in {COLLECTION, POOL_COLLECTION, USER_COLLECTION}
         response = await self.client.post(f"/items/{name}", json=payload)
         response.raise_for_status()
         return True, response.json()["data"]
 
     async def delete_item(self, name: str, item_id: str) -> bool:
-        assert name in {COLLECTION, POOL_COLLECTION}
+        assert name in {COLLECTION, POOL_COLLECTION, USER_COLLECTION}
         response = await self.client.delete(f"/items/{name}/{item_id}")
         response.raise_for_status()
         return True
@@ -445,6 +446,7 @@ async def verify_user_inspirations(directus: DirectusRead, public_reader: httpx.
         assert (await private_reader.post(path, json={**request, "limit": 31})).status_code == 422
         assert (await private_reader.get(INTERNAL_PATH, params={"date": DAY, "language": "en"})).status_code == 401
         await verify_user_opened(adapter, directus, private_reader)
+        await verify_user_writes(adapter, directus, private_reader)
 
 
 async def verify_user_opened(adapter, directus: DirectusRead, reader: httpx.AsyncClient) -> None:
@@ -490,6 +492,81 @@ async def verify_user_opened(adapter, directus: DirectusRead, reader: httpx.Asyn
         assert (await writer.post(
             "/internal/v1/user-inspirations/list", json={"owner_hash": original["hashed_user_id"], "limit": 1}
         )).status_code == 401
+
+
+async def verify_user_writes(adapter, directus: DirectusRead, reader: httpx.AsyncClient) -> None:
+    """Compare encrypted inserts, updates, rejected writes and scoped retention."""
+    os.environ["OPENMATES_USER_INSPIRATIONS_WRITE_BACKEND"] = "rust"
+    writer = create_user_inspirations_writer()
+    assert writer is not None
+    old = adapter(directus)
+    owner, other_owner = OWNER_IDS
+    owner_hash = hashlib.sha256(owner.encode()).hexdigest()
+    entry = {
+        "daily_inspiration_id": "bbbbbbbb-1111-4000-8000-012345678900",
+        "encrypted_phrase": "opaque-phrase+/=🔒",
+        "encrypted_title": "opaque-title",
+        "encrypted_assistant_response": "opaque-message",
+        "encrypted_category": "opaque-category",
+        "generated_at": FIRST_GENERATION + 100,
+        "content_type": "wiki",
+    }
+
+    old_created = await old.upsert_inspiration(owner, entry)
+    assert old_created is not None
+    revised = {**entry, "encrypted_phrase": "different-ciphertext+/=", "encrypted_title": None}
+    old_revised = await old.upsert_inspiration(owner, revised)
+    assert old_revised is not None and old_revised["id"] == old_created["id"]
+    await directus.delete_item(USER_COLLECTION, old_created["id"])
+    comparison_exclusions = {"id", "created_at", "updated_at"}
+
+    async with writer:
+        new = adapter(None, reader, writer=writer)
+        # Two simultaneous first writes must resolve to one row, even on catalogs
+        # that lack the historical client-ID uniqueness declaration.
+        first, second = await asyncio.gather(
+            new.upsert_inspiration(owner, entry),
+            new.upsert_inspiration(owner, entry),
+        )
+        assert first is not None and second is not None and first["id"] == second["id"]
+        actual = await new.upsert_inspiration(owner, revised)
+        assert actual is not None and actual["id"] == first["id"]
+        assert actual["created_at"] == first["created_at"]
+        for expected, result in ((old_created, first), (old_revised, actual)):
+            assert {k: v for k, v in expected.items() if k not in comparison_exclusions} == {
+                k: v for k, v in result.items() if k not in comparison_exclusions
+            }
+        assert await new.upsert_inspiration(owner, {**revised, "encrypted_phrase": "bad\x00"}) is None
+        assert (await new.get_user_inspirations(owner, limit=1)) == [actual]
+
+        # The legacy catalog can allow the same client ID for different owners,
+        # but writing in that scope must never update the existing owner's row.
+        other_entry = {**entry, "encrypted_phrase": "other-owner-ciphertext"}
+        old_other = await old.upsert_inspiration(other_owner, other_entry)
+        if old_other is not None:
+            await directus.delete_item(USER_COLLECTION, old_other["id"])
+        other = await new.upsert_inspiration(other_owner, other_entry)
+        assert (other is None) == (old_other is None)
+        if other is not None:
+            assert other["id"] != actual["id"] and other["encrypted_phrase"] == other_entry["encrypted_phrase"]
+        assert (await new.get_user_inspirations(owner, limit=1)) == [actual]
+        other_before = await new.get_user_inspirations(other_owner)
+
+        old_rows = await directus.get_items(USER_COLLECTION, {
+            "filter": {"hashed_user_id": {"_eq": owner_hash}}, "sort": "-generated_at", "limit": 100,
+        })
+        assert len(old_rows) == 35
+        assert await old.enforce_max_records(owner, 30) == 5
+        expected = await old.get_user_inspirations(owner, limit=30)
+        response = await directus.client.post(f"/items/{USER_COLLECTION}", json=old_rows[30:])
+        response.raise_for_status()
+        assert await new.enforce_max_records(owner, 30) == 5
+        assert await new.get_user_inspirations(owner, limit=30) == expected
+        assert await new.get_user_inspirations(other_owner) == other_before
+        assert await new.enforce_max_records(owner, 30) == 0
+        path = "/internal/v1/user-inspirations/prune"
+        assert (await reader.post(path, json={"owner_hash": owner_hash, "max_count": 30})).status_code == 401
+        assert (await writer.post(path, json={"owner_hash": owner_hash, "max_count": 101})).status_code == 422
 
 
 async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
