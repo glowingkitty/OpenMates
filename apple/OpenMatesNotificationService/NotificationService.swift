@@ -7,63 +7,57 @@
 // If decryption fails, the safe fallback body remains unchanged.
 
 import UserNotifications
+import Foundation
 import OSLog
 
 @available(macOS 10.14, iOS 10.0, *)
 final class NotificationService: UNNotificationServiceExtension {
     private static let logger = Logger(subsystem: "org.openmates.app", category: "notification_service")
-    private var contentHandler: ((UNNotificationContent) -> Void)?
-    private var bestAttemptContent: UNMutableNotificationContent?
+    private let deliveryLock = NSLock()
+    private var delivery: (handler: (UNNotificationContent) -> Void, fallback: UNNotificationContent)?
 
     override func didReceive(
         _ request: UNNotificationRequest,
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
-        self.contentHandler = contentHandler
+        deliveryLock.withLock { delivery = (contentHandler, request.content) }
+        let started = ProcessInfo.processInfo.systemUptime
 
-        guard let bestAttemptContent = request.content.mutableCopy() as? UNMutableNotificationContent else {
-            Self.logger.warning("Notification preview content could not be copied")
-            contentHandler(request.content)
+        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
+            Self.logger.warning("Notification preview fallback reason=content_copy_failed")
+            finish(with: nil)
             return
         }
 
-        self.bestAttemptContent = bestAttemptContent
-        if let envelope = NotificationPreviewCrypto.decryptEnvelope(userInfo: request.content.userInfo) {
-            // Legacy preview-only envelopes retain display compatibility. An
-            // explicitly new but malformed/mismatched context cannot expose a
-            // different recipient's preview or authorize its reply editor.
-            var mayDisplayPreview = !envelope.hasReplyContext
-            if request.content.categoryIdentifier == "OPENMATES_CHAT_MESSAGE",
-               request.content.userInfo["type"] as? String != "workflow.run_completed",
-               let context = envelope.replyContext,
-               let digest = NotificationReplyStore.payloadDigest(userInfo: request.content.userInfo) {
-                do {
-                    try NotificationReplyStore().saveValidatedTarget(context, requestID: request.identifier,
-                        payloadDigest: digest, keyFingerprint: envelope.keyFingerprint)
-                    mayDisplayPreview = true
-                } catch { mayDisplayPreview = false }
+        do {
+            let preview = try NotificationPreviewCrypto.previewForDelivery(
+                userInfo: request.content.userInfo, category: request.content.categoryIdentifier, requestID: request.identifier)
+            if let title = preview.title { content.title = title }
+            content.body = preview.body
+            if finish(with: content) {
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                Self.logger.notice("Notification preview applied duration_ms=\(elapsed, privacy: .public)")
             }
-            if mayDisplayPreview, let preview = envelope.display {
-                if let title = preview.title { bestAttemptContent.title = title }
-                bestAttemptContent.body = preview.body
-                Self.logger.notice("Notification preview applied")
-            } else if !mayDisplayPreview {
-                Self.logger.warning("Notification preview reply binding rejected")
-            } else {
-                Self.logger.notice("Notification preview has no display content")
+        } catch {
+            let reason = (error as? NotificationPreviewCrypto.Failure)?.reason ?? "unexpected_failure"
+            if finish(with: nil) {
+                Self.logger.warning("Notification preview fallback reason=\(reason, privacy: .public)")
             }
-        } else if request.content.userInfo["encrypted_notification"] != nil {
-            Self.logger.warning("Encrypted notification preview could not be decrypted; using safe fallback")
-        } else {
-            Self.logger.notice("Notification preview envelope absent")
         }
-        contentHandler(bestAttemptContent)
     }
 
     override func serviceExtensionTimeWillExpire() {
-        Self.logger.warning("Notification preview service extension expired")
-        if let contentHandler, let bestAttemptContent {
-            contentHandler(bestAttemptContent)
+        if finish(with: nil) { Self.logger.warning("Notification preview fallback reason=service_extension_timeout") }
+    }
+
+    @discardableResult
+    private func finish(with content: UNNotificationContent?) -> Bool {
+        let pending = deliveryLock.withLock {
+            defer { delivery = nil }
+            return delivery
         }
+        guard let pending else { return false }
+        pending.handler(content ?? pending.fallback)
+        return true
     }
 }

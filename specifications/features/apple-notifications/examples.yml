@@ -23,6 +23,10 @@ payload_privacy:
     given: George finishes a long answer about raised beds in the Garden planning notes chat.
     when: An English-language iPhone receives the notification with both preview options enabled.
     then: The encrypted preview shows Garden planning notes as the title and George above the first lines of the answer. Markdown and code do not appear. APNs receives only the generic OpenMates alert and ciphertext, and the complete payload fits within 4096 bytes.
+  - id: background-app-completion
+    given: George finishes an answer in Garden planning notes while the background app still receives chat updates.
+    when: The iPhone schedules a notification and confirms that the account allows both preview fields.
+    then: The notification shows Garden planning notes and the start of George's answer. If the device cannot load the current preferences, the notification stays generic.
   - id: skill-labels-only-without-prose
     given: {first_app: web, first_skill: search, first_query: GPT6.1 Astra, additional_skill_uses: 3, answer_prose: null}
     expect: {device_body_starts_with: "Web | Search: 'GPT6.1 Astra' & 3 other app skills", raw_json_visible: false, internal_ids_visible: false}

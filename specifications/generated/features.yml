@@ -21016,7 +21016,7 @@ features:
 - id: apple-notifications
   name: Apple Push Notifications
   kind: apple
-  description: Apple push notifications with privacy-safe content and open/reply actions.
+  description: Apple push and background completion notifications with private previews and open/reply actions.
   specifications:
   - id: feature.apple-notifications
     status: draft
@@ -21062,9 +21062,9 @@ features:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/NotificationReplyContextTests.swift
+      - apple/OpenMatesTests/PushCompletionNoticePolicyTests.swift
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
       - apple/OpenMatesTests/NotificationPreviewCryptoTests.swift
-      - apple/OpenMatesTests/PushCompletionNoticePolicyTests.swift
       - backend/tests/test_completion_push_cache_fallback.py
       unit_test_files: 19
       platforms:
@@ -21124,17 +21124,18 @@ features:
       assertions:
         passing: 3
         failing: 0
-        not_run: 2
-        missing: 3
+        not_run: 3
+        missing: 2
         counted: 8
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/push-subscription-lifecycle.spec.ts
       key_unit_tests:
+      - backend/tests/test_completion_push_cache_fallback.py
       - backend/tests/test_unified_notifications.py
       - backend/tests/test_push_notification_preview_pq.py
       - scripts/tests/test_apple_notification_contract_test.py
-      unit_test_files: 3
+      unit_test_files: 4
     sdk_npm:
       status: not_planned
       source: intent

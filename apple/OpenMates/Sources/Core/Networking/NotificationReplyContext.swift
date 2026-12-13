@@ -80,7 +80,10 @@ struct NotificationReplySubmission: Codable, Equatable {
     var id: String { "notification-reply-" + NotificationReplyStore.digest(Data((target.requestID + "\u{0}" + target.payloadDigest).utf8)) }
 }
 
-enum NotificationReplyStoreError: Error { case invalidContext, conflictingSubmission, unavailable }
+enum NotificationReplyStoreError: Error {
+    case invalidContext, conflictingSubmission, unavailable
+    case registrationMissing, registrationMismatch, keyMismatch
+}
 
 /// A separate service confines notification policy without changing global key
 /// accessibility. Records never synchronize. SecItemAdd gives handoff records
@@ -186,8 +189,10 @@ struct NotificationReplyStore {
     }
     func saveValidatedTarget(_ context: NotificationReplyContext, requestID: String, payloadDigest: String,
                              keyFingerprint: String) throws {
-        guard !requestID.isEmpty, payloadDigest.count == 64, let binding = try registration(),
-              binding.permits(context), binding.keyFingerprint == keyFingerprint else { throw NotificationReplyStoreError.invalidContext }
+        guard !requestID.isEmpty, payloadDigest.count == 64 else { throw NotificationReplyStoreError.invalidContext }
+        guard let binding = try registration() else { throw NotificationReplyStoreError.registrationMissing }
+        guard binding.permits(context) else { throw NotificationReplyStoreError.registrationMismatch }
+        guard binding.keyFingerprint == keyFingerprint else { throw NotificationReplyStoreError.keyMismatch }
         let target = NotificationReplyTarget(requestID: requestID, payloadDigest: payloadDigest, binding: binding, context: context)
         try insert(target, key: targetKey(requestID: requestID, digest: payloadDigest), unlocked: false)
     }

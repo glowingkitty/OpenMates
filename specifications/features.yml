@@ -1539,7 +1539,7 @@ features:
   - id: apple-notifications
     name: "Apple Push Notifications"
     kind: apple
-    description: "Apple push notifications with privacy-safe content and open/reply actions."
+    description: "Apple push and background completion notifications with private previews and open/reply actions."
     specifications: [feature.apple-notifications]
     flags: ["platform:ios"]
     release: unreleased

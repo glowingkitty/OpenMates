@@ -6191,7 +6191,7 @@ struct MainAppView: View {
                 let chat = try await pushManager.workflowMessageForNotification(chatId: chatID,
                     messageId: messageID, isCurrent: isCurrent)
                 guard isCurrent(), let message = chatStore.messages(for: chatID).first(where: { $0.id == messageID }) else { continue }
-                if freshlyCommitted { await showAssistantNotificationIfNeeded(chat: chat, message: message, source: "pending") }
+                if freshlyCommitted { showAssistantNotificationIfNeeded(chat: chat, message: message, source: "pending") }
             } catch {
                 NativeDiagnostics.warning("Workflow message recovery remains pending: \(type(of: error))", category: "push_notifications")
             }
@@ -6257,7 +6257,9 @@ struct MainAppView: View {
             isSubChat: payload.isSubChat ?? existing?.isSubChat,
             encryptedFocusPhaseState: existing?.encryptedFocusPhaseState,
             encryptedActiveFocusId: existing?.encryptedActiveFocusId,
-            activeFocusId: existing?.activeFocusId
+            activeFocusId: existing?.activeFocusId,
+            isHidden: existing?.isHidden,
+            isHiddenCandidate: existing?.isHiddenCandidate
         )
         chat = await decryptChatMetadata(chat)
         guard authManager.hasNetworkAuthority, authority == authManager.networkAuthority?.generation,
@@ -6279,7 +6281,7 @@ struct MainAppView: View {
             encryptedPIIMappings: payload.encryptedPiiMappings
         )
         chatStore.appendMessage(message, to: payload.chatId)
-        if !hadMessage { await showAssistantNotificationIfNeeded(chat: chat, message: message, source: "background") }
+        if !hadMessage { showAssistantNotificationIfNeeded(chat: chat, message: message, source: "background") }
         if let pendingTyping = pendingTypingMetadata.take(for: payload.messageId) {
             await applyTypingStartedMetadata(pendingTyping)
         }
@@ -6451,7 +6453,8 @@ struct MainAppView: View {
             appId: category ?? existingChat.category ?? existingChat.appId,
             isStreaming: false,
             embedRefs: nil,
-            modelName: modelName
+            modelName: modelName,
+            category: category
         )
         let message = rawMessage
 
@@ -6496,7 +6499,7 @@ struct MainAppView: View {
         // The accepted store merge preserves Team/count/share identity when a
         // completion payload only carries response metadata.
         let acceptedChat = chatStore.chat(for: chatId) ?? updatedChat
-        if !continuesTurn { await showAssistantNotificationIfNeeded(chat: acceptedChat, message: message, source: source) }
+        if !continuesTurn { showAssistantNotificationIfNeeded(chat: acceptedChat, message: message, source: source) }
 
         if !wsManager.ownsRecoveryPersistence(messageId: messageId) {
             do {
@@ -6512,7 +6515,7 @@ struct MainAppView: View {
         }
     }
 
-    private func showAssistantNotificationIfNeeded(chat: Chat, message: Message, source: String) async {
+    private func showAssistantNotificationIfNeeded(chat: Chat, message: Message, source: String) {
         guard source == "background" || source == "pending" else { return }
         guard message.role == .assistant, chat.teamId == teamContext.teamID, isAuthenticated else { return }
         if !UnreadMessagesStore.shared.isActivelyViewing(chatID: chat.id, teamID: chat.teamId) {
@@ -6522,8 +6525,8 @@ struct MainAppView: View {
         }
         guard scenePhase != .active else { return }
 
-        await pushManager.showChatMessageNotification(
-            chatId: chat.id, messageID: message.id
+        pushManager.showChatMessageNotification(
+            chatId: chat.id, message: message
         )
     }
 

@@ -542,7 +542,7 @@ Optional pinned speech and privacy assets support the native laboratory and an e
 ### Apple Push Notifications
 <a id="apple-notifications"></a>
 
-Apple push notifications with privacy-safe content and open/reply actions.
+Apple push and background completion notifications with private previews and open/reply actions.
 
 - Specifications: [feature.apple-notifications](../../specifications/features/apple-notifications/specification.yml) (draft) · 8 assertion(s)
 - Flags: `platform:ios` · dev off · prod off · release unreleased
@@ -552,11 +552,11 @@ Apple push notifications with privacy-safe content and open/reply actions.
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
 | Web | — | — | — |
-| Apple | partial 7/8 | 7 pass · 0 fail · 0 not run · 1 no test | [BackgroundChatNotificationUITests.swift](../../apple/OpenMatesUITests/BackgroundChatNotificationUITests.swift)<br>[ChatNavigationParityUITests.swift](../../apple/OpenMatesUITests/ChatNavigationParityUITests.swift)<br>[DevComponentPreviewUITests.swift](../../apple/OpenMatesUITests/DevComponentPreviewUITests.swift)<br>19 unit test file(s), e.g. [NotificationReplyContextTests.swift](../../apple/OpenMatesTests/NotificationReplyContextTests.swift), [ChatSendPipelineParityTests.swift](../../apple/OpenMatesTests/ChatSendPipelineParityTests.swift) |
+| Apple | partial 7/8 | 7 pass · 0 fail · 0 not run · 1 no test | [BackgroundChatNotificationUITests.swift](../../apple/OpenMatesUITests/BackgroundChatNotificationUITests.swift)<br>[ChatNavigationParityUITests.swift](../../apple/OpenMatesUITests/ChatNavigationParityUITests.swift)<br>[DevComponentPreviewUITests.swift](../../apple/OpenMatesUITests/DevComponentPreviewUITests.swift)<br>19 unit test file(s), e.g. [NotificationReplyContextTests.swift](../../apple/OpenMatesTests/NotificationReplyContextTests.swift), [PushCompletionNoticePolicyTests.swift](../../apple/OpenMatesTests/PushCompletionNoticePolicyTests.swift) |
 | Watch | partial 3/4 | 3 pass · 0 fail · 1 not run · 0 no test | [WatchChatLayoutUITests.swift](../../apple/OpenMatesWatchUITests/WatchChatLayoutUITests.swift)<br>[WatchLiveNotificationUITests.swift](../../apple/OpenMatesWatchUITests/WatchLiveNotificationUITests.swift)<br>2 unit test file(s), e.g. [WatchChatRuntimeTests.swift](../../apple/OpenMatesTests/WatchChatRuntimeTests.swift), [WatchPushLifecycleTests.swift](../../apple/OpenMatesTests/WatchPushLifecycleTests.swift) |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | partial 3/8 | 3 pass · 0 fail · 2 not run · 3 no test | [push-subscription-lifecycle.spec.ts](../../frontend/apps/web_app/tests/push-subscription-lifecycle.spec.ts)<br>3 unit test file(s), e.g. [test_unified_notifications.py](../../backend/tests/test_unified_notifications.py), [test_push_notification_preview_pq.py](../../backend/tests/test_push_notification_preview_pq.py) |
+| REST API | partial 3/8 | 3 pass · 0 fail · 3 not run · 2 no test | [push-subscription-lifecycle.spec.ts](../../frontend/apps/web_app/tests/push-subscription-lifecycle.spec.ts)<br>4 unit test file(s), e.g. [test_completion_push_cache_fallback.py](../../backend/tests/test_completion_push_cache_fallback.py), [test_unified_notifications.py](../../backend/tests/test_unified_notifications.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

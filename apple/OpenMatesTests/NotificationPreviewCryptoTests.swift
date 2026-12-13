@@ -81,6 +81,20 @@ final class NotificationPreviewCryptoTests: XCTestCase {
         XCTAssertEqual(NotificationPreviewCrypto.decryptDisplay(userInfo: named,
             privateKeyData: recipient.rawRepresentation),
             .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+        let delivery = try NotificationPreviewCrypto.previewForDelivery(
+            userInfo: named, category: "OPENMATES_CHAT_MESSAGE", requestID: "synthetic-apns-request",
+            loadPrivateKey: { recipient.rawRepresentation })
+        XCTAssertEqual(delivery, .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+        let failures: [(NotificationPreviewCrypto.Failure, () throws -> Data?)] = [
+            (.keyMissing, { nil }),
+            (.keychain(errSecInteractionNotAllowed), { throw KeychainError.loadFailed(errSecInteractionNotAllowed) }),
+            (.authenticationFailed, { Curve25519.KeyAgreement.PrivateKey().rawRepresentation })
+        ]
+        for (expected, loadKey) in failures {
+            XCTAssertThrowsError(try NotificationPreviewCrypto.previewForDelivery(
+                userInfo: named, category: "OPENMATES_CHAT_MESSAGE", requestID: "synthetic-apns-request",
+                loadPrivateKey: loadKey)) { XCTAssertEqual($0 as? NotificationPreviewCrypto.Failure, expected) }
+        }
         let onlyProtocol = try payload(["preview": "```json\n{\"embed_id\":\"truncated"])
         XCTAssertNil(NotificationPreviewCrypto.decryptPreview(userInfo: onlyProtocol,
             privateKeyData: recipient.rawRepresentation))

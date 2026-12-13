@@ -230,6 +230,27 @@ def test_apns_chat_without_title_stays_generic_for_the_extension(monkeypatch):
     assert opened() == {'preview': 'Garden answer is ready.'}
 
 
+@pytest.mark.parametrize("target_fields,reason", [
+    ({"notification_public_key": None}, "preview_key_missing"),
+    ({"encryption_version": "synthetic-unsupported-version"}, "preview_version_unsupported"),
+    ({"notification_public_key": "malformed"}, "encryption_failed"),
+    ({"preview_enabled": False}, "device_preview_disabled"),
+])
+# contract-test: supporting surface=gui.apple assertions=apple-notifications.payload.privacy-safe
+def test_apns_chat_fallback_has_generic_wire_fields_and_safe_reason(monkeypatch, caplog, target_fields, reason):
+    service, target, calls, _ = _apns_with_device_key(monkeypatch, target_fields)
+    caplog.set_level(logging.INFO)
+    assert service._send_apns_notification(
+        target, "OpenMates", "Synthetic private text", "synthetic-chat", APNS_CHAT_CATEGORY, None,
+    )
+    assert calls[0]["aps"]["alert"] == {"title": "OpenMates", "body": APNS_CHAT_MESSAGE_BODY}
+    assert "mutable-content" not in calls[0]["aps"]
+    assert "encrypted_notification" not in calls[0]
+    assert f"fallback_reason={reason}" in caplog.text
+    assert "mutable_content=0 envelope_version=none" in caplog.text
+    assert "Synthetic private text" not in caplog.text
+
+
 @pytest.mark.parametrize('prefs,expect_title', [
     ({'aiResponses': True}, True),
     ({'aiResponses': True, 'includeChatTitle': True}, True),

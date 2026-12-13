@@ -21,6 +21,30 @@ enum NotificationPreviewCrypto {
         let hasReplyContext: Bool
         let keyFingerprint: String
     }
+    enum Failure: Error, Equatable {
+        case envelopeMissing, envelopeMalformed, unsupportedVersion
+        case keyMissing, keychain(OSStatus), authenticationFailed, plaintextMalformed
+        case invalidReplyContext, replyRegistrationMissing, replyRegistrationMismatch
+        case replyKeyMismatch, replyStoreUnavailable, displayMissing
+
+        var reason: String {
+            switch self {
+            case .envelopeMissing: "envelope_missing"
+            case .envelopeMalformed: "envelope_malformed"
+            case .unsupportedVersion: "unsupported_version"
+            case .keyMissing: "key_missing"
+            case .keychain(let status): "keychain_\(status)"
+            case .authenticationFailed: "authentication_failed"
+            case .plaintextMalformed: "plaintext_malformed"
+            case .invalidReplyContext: "reply_context_invalid"
+            case .replyRegistrationMissing: "reply_registration_missing"
+            case .replyRegistrationMismatch: "reply_registration_mismatch"
+            case .replyKeyMismatch: "reply_key_mismatch"
+            case .replyStoreUnavailable: "reply_store_unavailable"
+            case .displayMissing: "display_missing"
+            }
+        }
+    }
     static let encryptionVersion = "x25519-aesgcm-v1"
 
     static let maximumDisplayCharacters = 4096
@@ -36,6 +60,9 @@ enum NotificationPreviewCrypto {
             let privateKey = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: privateKeyData)
             return encodeBase64URL(privateKey.publicKey.rawRepresentation)
             #else
+            guard KeychainHelper.queryAccessGroup != nil else {
+                throw KeychainError.loadFailed(errSecMissingEntitlement)
+            }
             if let existingPrivateKeyData = try KeychainHelper.load(key: privateKeyKeychainKey) {
                 let privateKey = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: existingPrivateKeyData)
                 return encodeBase64URL(privateKey.publicKey.rawRepresentation)
@@ -68,12 +95,60 @@ enum NotificationPreviewCrypto {
     }
 
     static func decryptEnvelope(userInfo: [AnyHashable: Any]) -> Envelope? {
+        try? openEnvelope(userInfo: userInfo)
+    }
+
+    static func openEnvelope(userInfo: [AnyHashable: Any], loadPrivateKey: () throws -> Data? = loadSharedPrivateKey) throws -> Envelope {
+        guard let raw = userInfo["encrypted_notification"] else { throw Failure.envelopeMissing }
+        guard let encrypted = raw as? [String: Any], let version = encrypted["version"] as? String else {
+            throw Failure.envelopeMalformed
+        }
+        guard version == encryptionVersion else { throw Failure.unsupportedVersion }
+        let key: Data?
+        do {
+            key = try loadPrivateKey()
+        } catch KeychainError.loadFailed(let status) {
+            throw Failure.keychain(status)
+        }
+        guard let key else { throw Failure.keyMissing }
+        return try openClassicalEnvelope(encrypted, privateKeyData: key)
+    }
+
+    static func previewForDelivery(
+        userInfo: [AnyHashable: Any], category: String, requestID: String,
+        loadPrivateKey: () throws -> Data? = loadSharedPrivateKey, replyStore: NotificationReplyStore = .init()
+    ) throws -> Display {
+        let envelope = try openEnvelope(userInfo: userInfo, loadPrivateKey: loadPrivateKey)
+        if envelope.hasReplyContext {
+            guard category == "OPENMATES_CHAT_MESSAGE", userInfo["type"] as? String != "workflow.run_completed",
+                  let context = envelope.replyContext, let digest = NotificationReplyStore.payloadDigest(userInfo: userInfo)
+            else { throw Failure.invalidReplyContext }
+            do {
+                try replyStore.saveValidatedTarget(context, requestID: requestID, payloadDigest: digest,
+                                                   keyFingerprint: envelope.keyFingerprint)
+            } catch NotificationReplyStoreError.registrationMissing {
+                throw Failure.replyRegistrationMissing
+            } catch NotificationReplyStoreError.registrationMismatch {
+                throw Failure.replyRegistrationMismatch
+            } catch NotificationReplyStoreError.keyMismatch {
+                throw Failure.replyKeyMismatch
+            } catch {
+                throw Failure.replyStoreUnavailable
+            }
+        }
+        guard let display = envelope.display else { throw Failure.displayMissing }
+        return display
+    }
+
+    private static func loadSharedPrivateKey() throws -> Data? {
         #if os(macOS)
-        guard let privateKeyData = try? NotificationPreviewKeychain().loadShared() else { return nil }
+        try NotificationPreviewKeychain().loadShared()
         #else
-        guard let privateKeyData = try? KeychainHelper.load(key: privateKeyKeychainKey) else { return nil }
+        guard KeychainHelper.queryAccessGroup != nil else {
+            throw KeychainError.loadFailed(errSecMissingEntitlement)
+        }
+        return try KeychainHelper.load(key: privateKeyKeychainKey)
         #endif
-        return decryptEnvelope(userInfo: userInfo, privateKeyData: privateKeyData)
     }
 
     // Explicit key input lets tests use authenticated ciphertext without changing
@@ -87,20 +162,25 @@ enum NotificationPreviewCrypto {
     }
 
     static func decryptEnvelope(userInfo: [AnyHashable: Any], privateKeyData: Data) -> Envelope? {
-        guard let encrypted = userInfo["encrypted_notification"] as? [String: Any],
-              encrypted["version"] as? String == encryptionVersion,
-              let ephemeralPublicKeyValue = encrypted["ephemeral_public_key"] as? String,
+        try? openEnvelope(userInfo: userInfo, loadPrivateKey: { privateKeyData })
+    }
+
+    private static func openClassicalEnvelope(_ encrypted: [String: Any], privateKeyData: Data) throws -> Envelope {
+        guard let ephemeralPublicKeyValue = encrypted["ephemeral_public_key"] as? String,
               let nonceValue = encrypted["nonce"] as? String,
               let ciphertextValue = encrypted["ciphertext"] as? String,
               let ephemeralPublicKeyData = decodeBase64URL(ephemeralPublicKeyValue),
               let nonceData = decodeBase64URL(nonceValue),
               let encryptedData = decodeBase64URL(ciphertextValue),
-              encryptedData.count > 16 else {
-            return nil
+              ephemeralPublicKeyData.count == 32, nonceData.count == 12, encryptedData.count > 16 else {
+            throw Failure.envelopeMalformed
         }
+        guard privateKeyData.count == 32 else { throw Failure.keychain(errSecDecode) }
 
+        let plaintext: Data
+        let privateKey: Curve25519.KeyAgreement.PrivateKey
         do {
-            let privateKey = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: privateKeyData)
+            privateKey = try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: privateKeyData)
             let ephemeralPublicKey = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: ephemeralPublicKeyData)
             let sharedSecret = try privateKey.sharedSecretFromKeyAgreement(with: ephemeralPublicKey)
             let symmetricKey = sharedSecret.hkdfDerivedSymmetricKey(
@@ -114,16 +194,18 @@ enum NotificationPreviewCrypto {
                 ciphertext: encryptedData.dropLast(16),
                 tag: encryptedData.suffix(16)
             )
-            let plaintext = try AES.GCM.open(sealedBox, using: symmetricKey)
-            guard let fields = try? JSONSerialization.jsonObject(with: plaintext) as? [String: Any] else { return nil }
-            let context = (try? JSONDecoder().decode(ReplyEnvelope.self, from: plaintext))?.replyContext
-            return Envelope(display: displayFromDecryptedEnvelope(plaintext),
-                replyContext: context.flatMap { $0.isValid ? $0 : nil },
-                hasReplyContext: fields["reply_context"] != nil,
-                keyFingerprint: NotificationReplyStore.digest(privateKey.publicKey.rawRepresentation))
+            plaintext = try AES.GCM.open(sealedBox, using: symmetricKey)
         } catch {
-            return nil
+            throw Failure.authenticationFailed
         }
+        guard let fields = try? JSONSerialization.jsonObject(with: plaintext) as? [String: Any] else {
+            throw Failure.plaintextMalformed
+        }
+        let context = (try? JSONDecoder().decode(ReplyEnvelope.self, from: plaintext))?.replyContext
+        return Envelope(display: displayFromDecryptedEnvelope(plaintext),
+            replyContext: context.flatMap { $0.isValid ? $0 : nil },
+            hasReplyContext: fields["reply_context"] != nil,
+            keyFingerprint: NotificationReplyStore.digest(privateKey.publicKey.rawRepresentation))
     }
 
     private struct ReplyEnvelope: Decodable {

@@ -77,10 +77,10 @@ def test_paired_dispatch_keeps_safe_routing_and_watch_topic(monkeypatch):
     monkeypatch.setattr(service, "_build_apns_jwt", lambda **kwargs: "fixture-jwt")
     encrypted = []
 
-    def encrypt(target, body, *, reply_context, language):
+    def encrypt(target, body, *, title, context_line, reply_context, language, on_fallback):
         assert reply_context is None
         encrypted.append(target["platform"])
-        return {"ciphertext": "fixture-ciphertext"}
+        return {"version": "x25519-aesgcm-v1", "ciphertext": "fixture-ciphertext"}
 
     monkeypatch.setattr(service, "_build_encrypted_apns_payload", encrypt)
     targets = [

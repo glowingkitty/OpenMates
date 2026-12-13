@@ -983,6 +983,15 @@ async def _send_push_notification_if_enabled(
         return False
 
     push_prefs = cached_user.get("push_notification_preferences", {}) or {}
+    if isinstance(push_prefs, str):
+        try:
+            push_prefs = json.loads(push_prefs)
+        except ValueError:
+            logger.warning("[PUSH_NOTIFY] Assistant completion skipped reason=preferences_invalid")
+            return False
+    if not isinstance(push_prefs, dict):
+        logger.warning("[PUSH_NOTIFY] Assistant completion skipped reason=preferences_invalid")
+        return False
     if not push_prefs.get("aiResponses", True):
         logger.debug(f"{log_prefix} AI response push notifications disabled in preferences")
         return False
@@ -992,11 +1001,13 @@ async def _send_push_notification_if_enabled(
     # (never inferred from absent metadata or a client profile URL).
     workspace = None
     hidden = False
+    visibility = "unknown"
     directus_service = getattr(app.state, "directus_service", None)
     if directus_service is not None:
         try:
             metadata = await directus_service.chat.get_chat_metadata(chat_id, admin_required=True)
             hidden = not isinstance(metadata, dict) or bool(metadata.get("is_hidden") or metadata.get("is_hidden_candidate"))
+            visibility = "unknown" if not isinstance(metadata, dict) else "hidden" if hidden else "visible"
             if message_id:
                 from backend.core.api.app.services.push_reply_context import reply_workspace
 
@@ -1044,7 +1055,10 @@ async def _send_push_notification_if_enabled(
             },
             queue="push",
         )
-        logger.info(f"{log_prefix} Dispatched push notification task")
+        logger.info(
+            "%s Dispatched push notification task visibility=%s title=%s answer=%s answer_enabled=%s",
+            log_prefix, visibility, bool(content.sealed_title), bool(content.body), push_preview_enabled(push_prefs),
+        )
         return True
     except Exception as e:
         logger.error(f"{log_prefix} Failed to dispatch push task: {e}", exc_info=True)

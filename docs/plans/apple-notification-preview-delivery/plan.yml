@@ -1,0 +1,25 @@
+schema_version: 2
+profile: concise
+id: apple-notification-preview-delivery
+title: Restore Apple assistant notification previews
+status: implementing
+goal: >
+  A real push to Marco's iPhone shows the Mate's name, the chat title and the
+  assistant's actual answer. Include the fix in the next TestFlight build and
+  preserve encryption.
+scope:
+  in:
+    - Trace assistant completion delivery, Apple registration, the signed notification service extension and its device key.
+    - Restore private previews for background completions and log fallback reasons on both sides.
+    - Verify the server payload and extension decryption in isolated CI, then verify the release on the connected iPhone.
+  out:
+    - New notification UI, new cryptographic formats, or changes to Watch notification content.
+decisions:
+  - Keep APNs alerts generic and seal optional preview text to the registered device key.
+  - For local completion notices, read the authenticated account's current preview preferences and use the accepted message already on-device.
+  - Send no tokens, encryption material or private preview text to diagnostics.
+required_checks:
+  - Isolated backend CI verifies wire fields, authenticated preview ciphertext, consent and fallback diagnostics.
+  - Hosted macOS CI verifies extension preview processing, decryption failure reasons and the local formatting policy.
+  - The next TestFlight archive contains the signed extension and is available to install.
+  - Private physical-device evidence shows a real APNs delivery with chat title, Mate name and answer on the iPhone. Correlate with the provider and extension diagnostics.

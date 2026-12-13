@@ -11,7 +11,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from fastapi import HTTPException
 
+from backend.core.api.app.services.notification_email_preferences import push_chat_title_enabled, push_preview_enabled
 from backend.core.api.app.services.push_notification_service import apns_topic_for_platform
 from backend.core.api.app.services.push_subscription_targets import merge_push_subscription_target
 
@@ -33,6 +35,32 @@ def load_coroutines(filename, names, namespace):
             argument.annotation = None
     exec(compile(ast.fix_missing_locations(ast.Module(body=nodes, type_ignores=[])), str(source), "exec"), namespace)
     return [namespace[name] for name in names]
+
+
+@pytest.mark.parametrize("stored_preferences,expected", [
+    (None, (True, True, True)),
+    ({}, (True, True, True)),
+    ('{"includeChatTitle": false}', (True, False, True)),
+    ({"includeAnswerText": False}, (True, True, False)),
+    ({"aiResponses": False}, (False, False, False)),
+])
+# contract-test: supporting surface=rest_api assertions=apple-notifications.preview.readable,apple-notifications.payload.privacy-safe
+def test_local_completion_reads_current_authenticated_preview_preferences(stored_preferences, expected):
+    read, = load_coroutines("push.py", ["get_push_preview_preferences"], {
+        "AppleNotificationPreviewPreferences": SimpleNamespace,
+        "HTTPException": HTTPException,
+        "push_chat_title_enabled": push_chat_title_enabled,
+        "push_preview_enabled": push_preview_enabled,
+        "json": json,
+    })
+    directus = SimpleNamespace(get_user_fields_direct=AsyncMock(return_value={
+        "push_notification_enabled": True, "push_notification_preferences": stored_preferences,
+    }))
+    reply = asyncio.run(read(SimpleNamespace(id="fixture-account"), directus))
+    assert (reply.alertsEnabled, reply.includeChatTitle, reply.includeAnswerText) == expected
+    directus.get_user_fields_direct.assert_awaited_once_with(
+        "fixture-account", ["push_notification_enabled", "push_notification_preferences"], no_cache=True,
+    )
 
 
 @pytest.fixture

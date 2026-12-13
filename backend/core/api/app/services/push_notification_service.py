@@ -624,16 +624,19 @@ class PushNotificationService:
         if category == APNS_CHAT_CATEGORY and platform != "watchos":
             reply_context = build_reply_context(subscription_info, recipient_account_id, chat_id, message_id, workspace)
         # Watch has no notification service extension; always retain generic text.
-        if category in {"OPENMATES_WORKFLOW_COMPLETED", APNS_CHAT_CATEGORY} and encrypted_title and platform != "watchos":
+        preview_category = category in {APNS_CHAT_CATEGORY, "OPENMATES_WORKFLOW_COMPLETED"}
+        fallback_reasons = []
+        encrypted_payload = None
+        if platform == "watchos":
+            fallback_reasons.append("watch_no_extension")
+        elif not preview_category:
+            fallback_reasons.append("category_has_no_preview")
+        else:
             encrypted_payload = self._build_encrypted_apns_payload(
                 subscription_info, body, title=encrypted_title, context_line=encrypted_context,
-                reply_context=reply_context, language=language,
+                reply_context=reply_context, language=language, on_fallback=fallback_reasons.append,
             )
-        else:
-            encrypted_payload = None if platform == "watchos" else self._build_encrypted_apns_payload(
-                subscription_info, body, reply_context=reply_context, language=language,
-            )
-        if (category == APNS_CHAT_CATEGORY or category == "OPENMATES_WORKFLOW_COMPLETED") and encrypted_payload:
+        if encrypted_payload:
             payload["aps"]["mutable-content"] = 1
             payload["encrypted_notification"] = encrypted_payload
             # Apple caps the entire UTF-8 JSON payload at 4096 bytes. Ciphertext
@@ -661,6 +664,7 @@ class PushNotificationService:
                 if best is None:
                     payload.pop("encrypted_notification", None)
                     payload["aps"].pop("mutable-content", None)
+                    fallback_reasons.append("payload_too_large")
                 else:
                     payload["encrypted_notification"] = best
         if len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > APNS_MAX_PAYLOAD_BYTES:
@@ -689,14 +693,16 @@ class PushNotificationService:
                     headers=headers,
                 )
             if 200 <= response.status_code < 300:
-                sealed = "encrypted_notification" in payload
+                envelope = payload.get("encrypted_notification")
                 logger.info(
                     "[PushNotificationService] APNs notification accepted platform=%s sandbox=%s "
-                    "preview_requested=%s has_preview_key=%s compatible_preview_version=%s sealed=%s",
-                    platform, use_sandbox, bool(body or encrypted_title),
-                    bool(subscription_info.get("notification_public_key")),
-                    (subscription_info.get("encryption_version") or APNS_ENCRYPTION_VERSION) == APNS_ENCRYPTION_VERSION,
-                    sealed,
+                    "category=%s route=%s alert_is_generic_chat=%s mutable_content=%s envelope_version=%s "
+                    "title_requested=%s answer_requested=%s reply_context=%s fallback_reason=%s",
+                    platform, use_sandbox, category,
+                    "workflow" if workflow_routing else "standard",
+                    category == APNS_CHAT_CATEGORY, payload["aps"].get("mutable-content", 0),
+                    envelope["version"] if envelope else "none", bool(encrypted_title), bool(body),
+                    bool(reply_context), fallback_reasons[-1] if fallback_reasons else "none",
                 )
                 if on_apns_result:
                     on_apns_result("accepted")
@@ -710,7 +716,7 @@ class PushNotificationService:
                 on_apns_result("retryable_reject" if response.status_code == 429 or response.status_code >= 500 else "permanent_reject")
             return False
         except Exception as exc:
-            logger.error(f"[PushNotificationService] APNs delivery failed: {exc}", exc_info=True)
+            logger.error("[PushNotificationService] APNs delivery failed error_type=%s", type(exc).__name__)
             if on_apns_result:
                 on_apns_result("uncertain")
             return False
@@ -718,20 +724,30 @@ class PushNotificationService:
     def _build_encrypted_apns_payload(
         self, subscription_info: dict, preview_text: str, *,
         title: str | None = None, context_line: str | None = None, reply_context: dict | None = None,
-        language: str | None = None,
+        language: str | None = None, on_fallback: Callable[[str], None] | None = None,
     ) -> Optional[dict]:
         """Encrypt optional Apple notification content to the device public key.
 
         `context_line` is the already-composed chat title line: it is sealed
         verbatim as the last body line, never run through the answer-text projection.
         """
-        preview_text = notification_preview_text(preview_text) if subscription_info.get("preview_enabled") is not False else ""
+        preview_enabled = subscription_info.get("preview_enabled") is not False
+        preview_text = notification_preview_text(preview_text) if preview_enabled else ""
         if title:
             # The extension needs a body: excerpt (or generic text), chat line last.
             preview_text = chat_notification_body(preview_text, context_line, language)
         public_key_b64 = (subscription_info.get("notification_public_key") or "").strip()
         encryption_version = (subscription_info.get("encryption_version") or APNS_ENCRYPTION_VERSION).strip()
-        if not public_key_b64 or encryption_version != APNS_ENCRYPTION_VERSION or (not preview_text and reply_context is None):
+        reason = None
+        if not public_key_b64:
+            reason = "preview_key_missing"
+        elif encryption_version != APNS_ENCRYPTION_VERSION:
+            reason = "preview_version_unsupported"
+        elif not preview_text and reply_context is None:
+            reason = "no_display_content" if preview_enabled else "device_preview_disabled"
+        if reason:
+            if on_fallback:
+                on_fallback(reason)
             return None
 
         try:
@@ -757,6 +773,8 @@ class PushNotificationService:
             content = ({"title": title[:200], "body": preview_text} if title else {"preview": preview_text}) if preview_text else {}
             if reply_context is not None:
                 content["reply_context"] = reply_context
+            if not preview_text and on_fallback:
+                on_fallback("reply_context_only")
             plaintext = json.dumps(
                 content,
                 separators=(",", ":"), ensure_ascii=False,
@@ -776,7 +794,9 @@ class PushNotificationService:
                 "ciphertext": _encode_base64url(ciphertext),
             }
         except Exception as exc:
-            logger.warning("[PushNotificationService] Could not encrypt APNs notification preview: %s", exc)
+            logger.warning("[PushNotificationService] APNs preview encryption failed error_type=%s", type(exc).__name__)
+            if on_fallback:
+                on_fallback("encryption_failed")
             return None
 
     def _build_apns_jwt(self, team_id: str, key_id: str, private_key_pem: str) -> str:

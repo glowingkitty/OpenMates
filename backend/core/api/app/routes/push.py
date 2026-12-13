@@ -25,6 +25,7 @@ from backend.core.api.app.routes.auth_routes.auth_utils import verify_auth_clien
 from backend.core.api.app.models.user import User
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.cache import CacheService
+from backend.core.api.app.services.notification_email_preferences import push_chat_title_enabled, push_preview_enabled
 from backend.core.api.app.services.push_subscription_targets import (
     merge_push_subscription_target,
     remove_push_subscription_target,
@@ -66,6 +67,12 @@ class PushPreferencesRequest(BaseModel):
     """Per-channel push content switches; send one or both. Nothing else is writable."""
     includeChatTitle: Optional[StrictBool] = None
     includeAnswerText: Optional[StrictBool] = None
+
+
+class AppleNotificationPreviewPreferences(BaseModel):
+    alertsEnabled: bool
+    includeChatTitle: bool
+    includeAnswerText: bool
 
 
 class NativeDeviceRegisterResponse(PushSubscribeResponse):
@@ -237,6 +244,33 @@ async def unregister_native_device(
         raise HTTPException(status_code=500, detail="Internal server error")
 
 
+@router.get("/preferences", response_model=AppleNotificationPreviewPreferences, dependencies=[Depends(verify_auth_client)])
+async def get_push_preview_preferences(
+    current_user: User = Depends(get_current_user),
+    directus_service: DirectusService = Depends(get_directus_service),
+) -> AppleNotificationPreviewPreferences:
+    """First-party, session-authenticated read of the caller's preview choices."""
+    row = await directus_service.get_user_fields_direct(
+        str(current_user.id), ["push_notification_enabled", "push_notification_preferences"], no_cache=True,
+    )
+    if not isinstance(row, dict) or "push_notification_preferences" not in row:
+        raise HTTPException(status_code=503, detail="Push preview preferences unavailable")
+    preferences = row["push_notification_preferences"]
+    if isinstance(preferences, str):
+        try:
+            preferences = json.loads(preferences)
+        except ValueError as exc:
+            raise HTTPException(status_code=503, detail="Push preview preferences unavailable") from exc
+    if preferences is not None and not isinstance(preferences, dict):
+        raise HTTPException(status_code=503, detail="Push preview preferences unavailable")
+    enabled = row.get("push_notification_enabled") is True and (preferences or {}).get("aiResponses", True) is not False
+    return AppleNotificationPreviewPreferences(
+        alertsEnabled=enabled,
+        includeChatTitle=enabled and push_chat_title_enabled(preferences),
+        includeAnswerText=enabled and push_preview_enabled(preferences),
+    )
+
+
 @router.patch("/preferences", response_model=PushSubscribeResponse, dependencies=[Depends(verify_auth_client)])
 async def update_push_preferences(
     body: PushPreferencesRequest,
@@ -394,11 +428,13 @@ async def register_native_device(
                 raise HTTPException(status_code=500, detail="Failed to save device token")
 
             # Notification updates must not invalidate authenticated sessions or chat caches.
-            await cache_service.update_user(user_id, {
-                "push_notification_enabled": True,
-                "push_notification_subscription": subscription_json,
-            })
-        logger.info(f"[PushRoutes] Saved native APNs token for user {user_id[:6]}...")
+            await cache_service.update_user(user_id, values)
+        logger.info(
+            "[PushRoutes] Native APNs registration saved platform=%s production=%s has_preview_key=%s "
+            "preview_enabled=%s reply_context=%s",
+            platform, body.environment == "production", bool(body.notification_public_key),
+            target["preview_enabled"], "reply_context_id" in target,
+        )
         return NativeDeviceRegisterResponse(
             success=True, message="Device registered",
             reply_context_id=getattr(body, "reply_context_id", None),

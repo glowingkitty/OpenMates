@@ -3,6 +3,29 @@ import XCTest
 
 @MainActor
 final class PushCompletionNoticePolicyTests: XCTestCase {
+    // contract-test: supporting surface=gui.apple assertions=apple-notifications.preview.readable,apple-notifications.payload.privacy-safe
+    func testLocalCompletionShowsMateAndPreviewOnlyWithAccountPreferences() {
+        func chat(hidden: Bool = false) -> Chat {
+            Chat(id: "fixture-chat", title: "Garden planning notes", lastMessageAt: nil, createdAt: "",
+                 updatedAt: nil, isArchived: false, isPinned: false, appId: nil, encryptedTitle: nil,
+                 encryptedChatKey: nil, isHiddenCandidate: hidden)
+        }
+        let message = Message(id: "fixture-message", chatId: "fixture-chat", role: .assistant,
+            content: "**A raised bed works well.**\n\n```json\n{\"embed_id\":\"private-fixture\"}\n```",
+            encryptedContent: nil, createdAt: "", updatedAt: nil, appId: nil, isStreaming: false,
+            embedRefs: nil, senderName: "George")
+        let enabled = PushCompletionNoticePolicy.PreviewPreferences(alertsEnabled: true, includeChatTitle: true, includeAnswerText: true)
+        XCTAssertEqual(PushCompletionNoticePolicy.display(chat: chat(), message: message, preferences: enabled),
+                       .init(title: "Garden planning notes", body: "George\nA raised bed works well."))
+        XCTAssertNil(PushCompletionNoticePolicy.display(chat: chat(hidden: true), message: message, preferences: enabled))
+        let titleOnly = PushCompletionNoticePolicy.PreviewPreferences(alertsEnabled: true, includeChatTitle: true, includeAnswerText: false)
+        XCTAssertEqual(PushCompletionNoticePolicy.display(chat: chat(), message: message, preferences: titleOnly),
+                       .init(title: "Garden planning notes", body: AppStrings.newMessageReceived))
+        let answerOnly = PushCompletionNoticePolicy.PreviewPreferences(alertsEnabled: true, includeChatTitle: false, includeAnswerText: true)
+        XCTAssertEqual(PushCompletionNoticePolicy.display(chat: chat(), message: message, preferences: answerOnly),
+                       .init(title: nil, body: "George\nA raised bed works well."))
+    }
+
     // contract-test: supporting surface=gui.apple assertions=apple-notifications.action.routing-coherent,apple-notifications.delivery.idempotent-visible,chats.message.identity-idempotent
     func testAcknowledgedCardCleanupRequiresExactRecipientWorkspaceChatAndMessage() {
         let scope = PushReadCardPolicy.scopeID(accountID: "fixture-owner", profile: .development, teamID: "team-a")
