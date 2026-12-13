@@ -1,6 +1,6 @@
 {
   "schema": "openmates.disk-policy/1",
-  "version": "2026-12-12.2",
+  "version": "2026-12-13.1",
   "machine": "build-mac",
   "owner_decision": "Disk cleanup is automatic and never a question for Marco (owner, 5 Dec 2026, TASK-6543).",
   "thresholds": {
@@ -276,6 +276,15 @@
         ],
         "whole": true,
         "reason": "DerivedData (dd) of a per-run Apple build folder that is kept (it holds a worktree or release files); rebuilt on the next run."
+      },
+      {
+        "id": "simulator-derived-data-products",
+        "globs": [
+          "~/git/*/.local/*-simulator/*/dd/Build",
+          "~/git/*/.local/*-simulator/*/dd/SourcePackages/artifacts"
+        ],
+        "whole": true,
+        "reason": "Generated Xcode build products and downloaded Swift packages from old simulator jobs; keep package checkouts and source worktrees."
       }
     ]
   },

@@ -119,8 +119,13 @@ BUILD_OUTPUT_RULES = tuple((rule['id'], tuple(glob[2:] for glob in rule['globs']
 for _rule_id, _globs, _reason in BUILD_OUTPUT_RULES:
     for _glob in _globs:
         _last = _glob.rsplit('/', 1)[-1]
+        _simulator_products = _glob in {
+            'git/*/.local/*-simulator/*/dd/Build',
+            'git/*/.local/*-simulator/*/dd/SourcePackages/artifacts',
+        }
         if ('..' in _glob.split('/') or _glob.startswith('/') or '**' in _glob
-                or not (_last == 'dd' or _last.endswith('-build') or _glob.split('/')[-2:-1] == ['build'])):
+                or not (_last == 'dd' or _last.endswith('-build')
+                        or _glob.split('/')[-2:-1] == ['build'] or _simulator_products)):
             raise CleanupRefused(f'build output rule {_rule_id}: only build folders may be matched ({_glob})')
 BUILD_OUTPUT_MIN_AGE = _BUILD.get('min_age_minutes', 60) * 60
 BUILD_PROTECT_NAMES = tuple(_BUILD.get('protect_names', ()))

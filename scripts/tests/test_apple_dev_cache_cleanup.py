@@ -590,6 +590,23 @@ def test_build_output_of_nested_local_worktrees_is_deleted(cleanup, home, checko
                       'git/Proj/.local/diagnostics-sim/cce94d96e35f/apple/build/kept/dd'}
 
 
+def test_shared_simulator_derived_data_keeps_swift_package_checkouts(cleanup, home, checkout):
+    run = home / 'git/Proj/.local/diagnostics-simulator/old-run'
+    derived_data = run / 'dd'
+    _file(run / 'source/.git')
+    _file(derived_data / 'SourcePackages/checkouts/dependency/.git')
+    _file(derived_data / 'SourcePackages/artifacts/dependency/Framework.xcframework/Info.plist')
+    _file(derived_data / 'Build/Products/App.app/Info.plist')
+    _file(derived_data / 'Build/Intermediates.noindex/Object.o')
+
+    items, refused = cleanup.plan(home, checkout, now=time.time() + 10 ** 6)
+
+    chosen = {path for rule, path, _ in items if rule == 'simulator-derived-data-products'}
+    assert chosen == {derived_data / 'Build', derived_data / 'SourcePackages/artifacts'}
+    assert not any(path in {run, derived_data, derived_data / 'SourcePackages'} for _, path, _ in items)
+    assert ('project-derived-data', derived_data, 'holds a Git worktree') in refused
+
+
 def test_derived_data_directly_inside_local_worktrees_is_deleted(cleanup, home, checkout):
     """12 Dec 2026: 12.5 GB of DerivedData sat in ~/git/<project>/.local/<name>/<id>/dd."""
     git = home / 'git'
