@@ -671,6 +671,10 @@ phase_3:
       source: 04f218a5eb99f496488c3c28a05faa9f4878e253
       github_run: 49113012929
       observed: Both architectures completed representative inspiration, health, feedback and analytics operations using the same Postgres after Directus stopped.
+    opt_in_compose:
+      source: 061e4bd3f60301cf42ed443aaefebda40ef7826c
+      github_run: 49113280310
+      observed: Both architectures validated the opt-in profile, internal network, private port and read-only container configuration.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -876,6 +880,14 @@ phase_3:
       owner hash. The Rust query requires it, and Python verifies the owner on
       each returned record before using it.
     safeguards: Vault-encrypted fields and the existing Python decryption paths are preserved.
+  reminder_system_read:
+    switch: OPENMATES_REMINDERS_SYSTEM_READ_BACKEND
+    operations: [Fetch one reminder for an existing authorized workflow, scan the 500 oldest overdue pending reminders.]
+    authorization: >-
+      An independent system reader credential. Python retains the existing
+      owner check for settings and the constant-time hash, expiry and status
+      checks for email previews.
+    safeguards: Vault-encrypted records keep their existing wire shape and scheduler ordering.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

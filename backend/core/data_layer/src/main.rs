@@ -293,6 +293,19 @@ async fn run() -> Result<(), StartupError> {
             REMINDER_CONNECTIONS as usize,
         ));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_SYSTEM_DATABASE_URL")? {
+        const REMINDER_SYSTEM_CONNECTIONS: u32 = 2;
+        let token = register_token(
+            "OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, REMINDER_SYSTEM_CONNECTIONS).await?;
+        router = router.merge(reminders::system_reader(
+            pool,
+            token,
+            REMINDER_SYSTEM_CONNECTIONS as usize,
+        ));
+    }
     drop(workload_tokens);
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())

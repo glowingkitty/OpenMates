@@ -11,11 +11,33 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::{FromRow, PgPool, QueryBuilder, types::Json as SqlJson};
+use sqlx::{FromRow, PgPool, Postgres, QueryBuilder, types::Json as SqlJson};
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
-use crate::{REQUEST_TIMEOUT, State as ReadState, valid_owner_hash};
+use crate::{REQUEST_TIMEOUT, State as ReadState, postgres::database_error, valid_owner_hash};
+
+const SELECT_REMINDERS: &str = "
+    SELECT id::text AS id, hashed_user_id, encrypted_user_id, encrypted_prompt,
+           encrypted_chat_history, encrypted_new_chat_title, encrypted_notification_context,
+           notification_preview_token_hash, notification_preview_expires_at,
+           encrypted_target_chat_id, encrypted_created_in_chat_id, vault_key_id,
+           trigger_at, trigger_type, timezone, target_type, repeat_config, random_config,
+           status, response_type, occurrence_count, created_at
+      FROM public.reminders
+";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ById {
+    id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cutoff {
+    due_before: i64,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,6 +85,53 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>, max_connections: us
         })
 }
 
+/// Register single-record and scheduler lookups separately from the owner listing.
+pub(crate) fn system_reader(
+    pool: PgPool,
+    token: Zeroizing<String>,
+    max_connections: usize,
+) -> Router {
+    Router::new()
+        .route("/internal/v1/reminders/record", post(by_id))
+        .route("/internal/v1/reminders/overdue", post(overdue))
+        .layer(DefaultBodyLimit::max(2048))
+        .with_state(ReadState {
+            pool,
+            read_token: Arc::new(token),
+            permits: Arc::new(Semaphore::new(max_connections)),
+        })
+}
+
+async fn by_id(
+    State(state): State<ReadState>,
+    headers: HeaderMap,
+    body: Result<Json<ById>, JsonRejection>,
+) -> Result<Json<Vec<Reminder>>, StatusCode> {
+    state.authorize(&headers)?;
+    let Json(selection) = body.map_err(|rejection| rejection.status())?;
+    let mut query = QueryBuilder::new(SELECT_REMINDERS);
+    query
+        .push(" WHERE id = ")
+        .push_bind(selection.id)
+        .push("::uuid");
+    fetch(&state, &mut query).await
+}
+
+async fn overdue(
+    State(state): State<ReadState>,
+    headers: HeaderMap,
+    body: Result<Json<Cutoff>, JsonRejection>,
+) -> Result<Json<Vec<Reminder>>, StatusCode> {
+    state.authorize(&headers)?;
+    let Json(selection) = body.map_err(|rejection| rejection.status())?;
+    let mut query = QueryBuilder::new(SELECT_REMINDERS);
+    query
+        .push(" WHERE status = 'pending' AND trigger_at <= ")
+        .push_bind(selection.due_before)
+        .push(" ORDER BY trigger_at ASC LIMIT 500");
+    fetch(&state, &mut query).await
+}
+
 async fn list(
     State(state): State<ReadState>,
     headers: HeaderMap,
@@ -74,16 +143,10 @@ async fn list(
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
 
-    let mut query = QueryBuilder::new(
-        "SELECT id::text AS id, hashed_user_id, encrypted_user_id, encrypted_prompt,
-                encrypted_chat_history, encrypted_new_chat_title, encrypted_notification_context,
-                notification_preview_token_hash, notification_preview_expires_at,
-                encrypted_target_chat_id, encrypted_created_in_chat_id, vault_key_id,
-                trigger_at, trigger_type, timezone, target_type, repeat_config, random_config,
-                status, response_type, occurrence_count, created_at
-         FROM public.reminders WHERE hashed_user_id = ",
-    );
-    query.push_bind(selection.owner_hash);
+    let mut query = QueryBuilder::new(SELECT_REMINDERS);
+    query
+        .push(" WHERE hashed_user_id = ")
+        .push_bind(selection.owner_hash);
     if let Some(status) = selection.status {
         query.push(" AND status = ").push_bind(status);
     }
@@ -91,6 +154,13 @@ async fn list(
         .push(" ORDER BY trigger_at ASC LIMIT ")
         .push_bind(i64::from(selection.limit));
 
+    fetch(&state, &mut query).await
+}
+
+async fn fetch(
+    state: &ReadState,
+    query: &mut QueryBuilder<'_, Postgres>,
+) -> Result<Json<Vec<Reminder>>, StatusCode> {
     let _permit = state
         .permits
         .try_acquire()
@@ -101,6 +171,6 @@ async fn list(
     )
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
-    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    .map_err(database_error)?;
     Ok(Json(rows))
 }

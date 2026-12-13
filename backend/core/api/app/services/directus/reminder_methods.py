@@ -32,6 +32,11 @@ def create_reminder_owner_reader() -> httpx.AsyncClient | None:
     return create_client("OPENMATES_REMINDERS_OWNER_READ_BACKEND", "OPENMATES_DATA_REMINDERS_READ_TOKEN")
 
 
+def create_reminder_system_reader() -> httpx.AsyncClient | None:
+    """Provision the separate credential for authorized lookups and scheduler reads."""
+    return create_client("OPENMATES_REMINDERS_SYSTEM_READ_BACKEND", "OPENMATES_DATA_REMINDERS_SYSTEM_TOKEN")
+
+
 class ReminderMethods:
     """
     Methods for CRUD operations on the reminders Directus collection.
@@ -40,7 +45,10 @@ class ReminderMethods:
     All methods access Directus via the parent DirectusService instance (self.ds).
     """
 
-    def __init__(self, directus_service, owner_reader: httpx.AsyncClient | None = None):
+    def __init__(
+        self, directus_service, owner_reader: httpx.AsyncClient | None = None,
+        system_reader: httpx.AsyncClient | None = None,
+    ):
         """
         Initialize ReminderMethods.
 
@@ -49,6 +57,21 @@ class ReminderMethods:
         """
         self.ds = directus_service
         self._owner_reader = owner_reader
+        self._system_reader = system_reader
+
+    @staticmethod
+    async def _read_rust_reminders(
+        reader: httpx.AsyncClient, path: str, payload: dict[str, Any], limit: int,
+    ) -> list[dict[str, Any]]:
+        """Validate the bounded reply without logging reminder payloads."""
+        response = await reader.post(f"/internal/v1/reminders/{path}", json=payload)
+        response.raise_for_status()
+        items = response.json()
+        if not isinstance(items, list) or len(items) > limit or any(
+            not isinstance(item, dict) for item in items
+        ):
+            raise ValueError("Invalid Rust reminder response")
+        return items
 
     async def create_reminder(self, reminder_data: Dict[str, Any]) -> bool:
         """
@@ -131,6 +154,10 @@ class ReminderMethods:
             if not reminder_id:
                 return None
 
+            if self._system_reader is not None:
+                items = await self._read_rust_reminders(self._system_reader, "record", {"id": reminder_id}, 1)
+                return items[0] if items else None
+
             items = await self.ds.get_items(COLLECTION, {
                 "filter[id][_eq]": reminder_id,
                 "limit": 1,
@@ -167,16 +194,12 @@ class ReminderMethods:
 
             if self._owner_reader is not None:
                 page_size = min(max(1, limit), 1000)
-                response = await self._owner_reader.post(
-                    "/internal/v1/reminders/list",
-                    json={"owner_hash": hashed_user_id, "status": status_filter or None, "limit": page_size},
+                items = await self._read_rust_reminders(
+                    self._owner_reader, "list",
+                    {"owner_hash": hashed_user_id, "status": status_filter or None, "limit": page_size},
+                    page_size,
                 )
-                response.raise_for_status()
-                items = response.json()
-                if not isinstance(items, list) or len(items) > page_size or any(
-                    not isinstance(item, dict) or item.get("hashed_user_id") != hashed_user_id
-                    for item in items
-                ):
+                if any(item.get("hashed_user_id") != hashed_user_id for item in items):
                     raise ValueError("Invalid owner reminder response")
                 return items
 
@@ -256,18 +279,22 @@ class ReminderMethods:
         try:
             current_time = int(time.time())
 
-            params: Dict[str, Any] = {
-                "filter": {
-                    "_and": [
-                        {"status": {"_eq": "pending"}},
-                        {"trigger_at": {"_lte": current_time}},
-                    ]
-                },
-                "sort": "trigger_at",
-                "limit": 500,  # Safety limit per batch
-            }
-
-            items = await self.ds.get_items(COLLECTION, params)
+            if self._system_reader is not None:
+                items = await self._read_rust_reminders(
+                    self._system_reader, "overdue", {"due_before": current_time}, 500,
+                )
+            else:
+                params: Dict[str, Any] = {
+                    "filter": {
+                        "_and": [
+                            {"status": {"_eq": "pending"}},
+                            {"trigger_at": {"_lte": current_time}},
+                        ]
+                    },
+                    "sort": "trigger_at",
+                    "limit": 500,
+                }
+                items = await self.ds.get_items(COLLECTION, params)
             count = len(items) if items else 0
             if count > 0:
                 logger.warning(

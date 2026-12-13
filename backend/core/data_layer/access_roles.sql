@@ -15,7 +15,7 @@ BEGIN
         'om_data_user_inspirations_open', 'om_data_user_inspirations_write',
         'om_data_health_read', 'om_data_health_write', 'om_data_onboarding_write',
         'om_data_analytics_read', 'om_data_analytics_write', 'om_data_analytics_rollup',
-        'om_data_reminders_read'
+        'om_data_reminders_read', 'om_data_reminders_system'
     ]
     LOOP
         IF EXISTS (
@@ -80,6 +80,6 @@ GRANT SELECT (
     notification_preview_expires_at, encrypted_target_chat_id, encrypted_created_in_chat_id,
     vault_key_id, trigger_at, trigger_type, timezone, target_type, repeat_config, random_config,
     status, response_type, occurrence_count, created_at
-) ON public.reminders TO om_data_reminders_read;
+) ON public.reminders TO om_data_reminders_read, om_data_reminders_system;
 
 COMMIT;

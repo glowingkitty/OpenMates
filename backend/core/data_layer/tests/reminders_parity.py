@@ -1,14 +1,17 @@
 """Verify exact reminder records for two owners on both backends."""
 
 import hashlib
+import json
 import os
 from pathlib import Path
+import time
 
 import httpx
 
 from backend.core.api.app.services.directus.reminder_methods import (
     ReminderMethods,
     create_reminder_owner_reader,
+    create_reminder_system_reader,
 )
 from backend.core.directus.setup import setup_schemas
 
@@ -23,8 +26,12 @@ class DirectusReminders:
     def __init__(self, client: httpx.AsyncClient):
         self.client = client
 
-    async def get_items(self, name: str, params: dict) -> list:
+    async def get_items(self, name: str, params: dict, *, no_cache: bool = True) -> list:
         assert name == "reminders"
+        assert no_cache
+        params = dict(params)
+        if isinstance(params.get("filter"), dict):
+            params["filter"] = json.dumps(params["filter"])
         response = await self.client.get(f"/items/{name}", params=params)
         response.raise_for_status()
         return response.json()["data"]
@@ -83,3 +90,35 @@ async def verify_reminders(directus: httpx.AsyncClient, public_reader: httpx.Asy
         assert (await public_reader.post(PATH, json=request)).status_code == 401
         assert (await reader.post(PATH, json={**request, "owner_hash": "*"})).status_code == 422
         assert (await reader.post(PATH, json={**request, "limit": 1001})).status_code == 422
+        await verify_system_reminders(directus, reader, pending[0])
+
+
+async def verify_system_reminders(
+    directus: httpx.AsyncClient, owner_reader: httpx.AsyncClient, sample: dict,
+) -> None:
+    """Compare by-ID and overdue reads while checking the credential boundary."""
+    os.environ["OPENMATES_REMINDERS_SYSTEM_READ_BACKEND"] = "rust"
+    reader = create_reminder_system_reader()
+    assert reader is not None
+    old = ReminderMethods(DirectusReminders(directus))
+    response = await directus.post("/items/reminders", json={
+        "hashed_user_id": OWNERS[0], "encrypted_prompt": "opaque-future",
+        "status": "pending", "trigger_at": int(time.time()) + 86400,
+    })
+    response.raise_for_status()
+    async with reader:
+        new = ReminderMethods(None, system_reader=reader)
+        lookup = sample["id"]
+        assert await old.get_reminder(lookup) == sample
+        assert await new.get_reminder(lookup) == sample
+        assert await new.get_reminder("00000000-0000-4000-8000-000000000000") is None
+        expected = await old.get_overdue_pending_reminders()
+        assert len(expected) == 3 and all(row["status"] == "pending" for row in expected)
+        assert await new.get_overdue_pending_reminders() == expected
+
+        record = "/internal/v1/reminders/record"
+        overdue = "/internal/v1/reminders/overdue"
+        assert (await owner_reader.post(record, json={"id": lookup})).status_code == 401
+        assert (await owner_reader.post(overdue, json={"due_before": 1767399000})).status_code == 401
+        assert (await reader.post(record, json={"id": "invalid"})).status_code == 422
+        assert (await reader.post(PATH, json={"owner_hash": OWNERS[0], "limit": 1})).status_code == 401
