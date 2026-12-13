@@ -30,6 +30,7 @@ from backend.apps.images import enhance_jobs as jobs
 from backend.apps.images.tasks import enhance_task
 from backend.apps.images.tasks.image_revision import billing_event_id
 from backend.core.api.app.routes import images_enhance as route
+from backend.core.api.app.services.directus.upload_image_index_methods import UploadImageIndexMethods
 from backend.shared.providers.google import gemini_image_enhance as provider
 from backend.shared.python_utils.media_encryption import encrypt_media_variants
 
@@ -93,6 +94,7 @@ class Directus:
     def __init__(self, collections: Dict[str, List[Dict[str, Any]]]) -> None:
         self.collections = collections
         self.chat = SimpleNamespace(check_chat_ownership=self._owns_chat)
+        self.upload_image_index = UploadImageIndexMethods(self)
 
     async def _owns_chat(self, chat_id: str, user_id: str) -> bool:
         return chat_id == CHAT_ID and user_id == USER_ID

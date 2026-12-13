@@ -167,21 +167,6 @@ async def _live_project_file_links(directus: Any, *, embed_id: str, project_id: 
     return links
 
 
-async def _is_image(directus: Any, *, embed_id: str, user_id: str) -> bool:
-    """True when the owner's file index holds exactly one image record for this embed.
-
-    The embed row carries no server-readable type (its content is client-encrypted);
-    the file index written by image generation and by uploads names the content type.
-    """
-    rows = await directus.get_items("upload_files", params={
-        "filter[embed_id][_eq]": embed_id, "filter[user_id][_eq]": user_id,
-        "fields": "id,content_type", "limit": 2,
-    }, admin_required=True, no_cache=True, raise_on_error=True)
-    if not isinstance(rows, list) or len(rows) != 1:
-        return False
-    return str(rows[0].get("content_type") or "").startswith("image/")
-
-
 async def _require_scope(directus: Any, *, scope: ChatScope | ProjectScope, embed: Dict[str, Any], user_id: str) -> str:
     """Return the scope id after checking the requester may change the embed there."""
     if isinstance(scope, ChatScope):
@@ -259,7 +244,7 @@ async def start_enhance(
 
     _validate_source_encoding(body.source)
     embed = await _owned_embed(directus, embed_id=body.embed_id, owner_hash=owner_hash)
-    if not await _is_image(directus, embed_id=body.embed_id, user_id=current_user.id):
+    if not await directus.upload_image_index.is_owned_image(embed_id=body.embed_id, user_id=current_user.id):
         raise HTTPException(status_code=422, detail="not_an_image")
     scope_id = await _require_scope(directus, scope=body.scope, embed=embed, user_id=current_user.id)
     head = _logical_version(embed.get("version_number"))

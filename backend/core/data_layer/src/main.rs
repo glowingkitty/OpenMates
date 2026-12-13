@@ -19,6 +19,7 @@ mod reminder_create;
 mod reminder_owner_write;
 mod reminder_system_write;
 mod reminders;
+mod upload_image_index;
 mod user_existence;
 mod user_inspiration_opened;
 mod user_inspiration_write;
@@ -329,6 +330,19 @@ async fn run() -> Result<(), StartupError> {
             pool,
             token,
             CHAT_PREFERENCE_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_UPLOAD_IMAGE_INDEX_DATABASE_URL")? {
+        const UPLOAD_IMAGE_CONNECTIONS: u32 = 2;
+        let token = register_token(
+            "OPENMATES_DATA_UPLOAD_IMAGE_INDEX_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_workload(&url, UPLOAD_IMAGE_CONNECTIONS).await?;
+        router = router.merge(upload_image_index::router(
+            pool,
+            token,
+            UPLOAD_IMAGE_CONNECTIONS as usize,
         ));
     }
     if workload_tokens.is_empty() {

@@ -675,6 +675,10 @@ phase_3:
       source: 8a944bb9ee0e14837e901c2f01c2af9e867c3582
       github_run: 49112406297
       observed: Both architectures rejected a conflicting login role, rolled back role setup and passed the repeated grant and workload checks.
+    workload_grants_and_row_integrity:
+      source: b7b92434615619652964c137e38cc7afda5bbb57
+      github_run: 49116367111
+      observed: Both the populated and fresh isolated databases preserved complete digests of the seeded chat, message, embed, inspiration and reminder rows across schema checks and migrations.
     daily_analytics_rollup:
       source: 414e8386ee00eedb0333b449b796a3263ea22afd
       github_run: 49112782902
@@ -988,6 +992,17 @@ phase_3:
       The response carries the existing client ciphertext and version.
       The Python adapter checks both returned identifiers. Writes and recovery
       coordination use the existing paths.
+  upload_image_index:
+    switch: OPENMATES_UPLOAD_IMAGE_INDEX_BACKEND
+    operations: [Classify an uploaded file as an image for a caller who owns the embed.]
+    authorization: >-
+      The Enhance route obtains the user from the authenticated session and
+      checks embed ownership before looking up the file. The lookup binds the
+      same user and embed. Its SQL role can read only ownership, embed ID and
+      MIME type from the file index.
+    safeguards: >-
+      Only a boolean leaves the data service. Enhance still checks chat or
+      Project scope and the source object before billing or starting a job.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.
