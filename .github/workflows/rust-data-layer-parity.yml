@@ -22,6 +22,7 @@ on:
       - "backend/core/api/app/services/directus/user_daily_inspiration_methods.py"
       - "backend/core/api/app/services/directus/health_event_methods.py"
       - "backend/core/api/app/services/directus/reminder_methods.py"
+      - "backend/core/api/app/services/directus/user_identity_methods.py"
       - "backend/core/api/app/services/directus/analytics_methods.py"
       - "backend/core/api/app/services/directus/app_analytics_rollup_methods.py"
       - "backend/core/api/app/services/directus/onboarding_usecase_methods.py"
@@ -30,6 +31,7 @@ on:
       - "backend/core/api/app/routes/admin_debug.py"
       - "backend/core/api/app/routes/settings.py"
       - "backend/apps/reminder/skills/cancel_reminder_skill.py"
+      - "backend/apps/reminder/tasks.py"
       - "backend/core/api/app/tasks/default_inspiration_tasks.py"
       - "backend/core/api/app/tasks/app_analytics_tasks.py"
       - "backend/scripts/audit_inspiration_pool.py"
@@ -93,6 +95,7 @@ jobs:
       OPENMATES_DATA_REMINDERS_CREATE_DATABASE_URL: postgres://reminders_create:local_fixture_reminders_create_password@127.0.0.1:5432/directus
       OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL: postgres://reminders_owner_writer:local_fixture_reminders_owner_password@127.0.0.1:5432/directus
       OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_DATABASE_URL: postgres://reminders_system_writer:local_fixture_reminders_system_write_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL: postgres://user_existence_reader:local_fixture_user_existence_password@127.0.0.1:5432/directus
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -177,6 +180,7 @@ jobs:
           CREATE ROLE reminders_create LOGIN PASSWORD 'local_fixture_reminders_create_password';
           CREATE ROLE reminders_owner_writer LOGIN PASSWORD 'local_fixture_reminders_owner_password';
           CREATE ROLE reminders_system_writer LOGIN PASSWORD 'local_fixture_reminders_system_write_password';
+          CREATE ROLE user_existence_reader LOGIN PASSWORD 'local_fixture_user_existence_password';
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
           GRANT om_data_inspirations_read TO inspirations_reader;
           GRANT om_data_inspirations_write TO inspirations_writer;
@@ -197,6 +201,7 @@ jobs:
           GRANT om_data_reminders_create TO reminders_create;
           GRANT om_data_reminders_owner_write TO reminders_owner_writer;
           GRANT om_data_reminders_system_write TO reminders_system_writer;
+          GRANT om_data_user_existence TO user_existence_reader;
           SQL
           roles
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
@@ -281,7 +286,12 @@ jobs:
                     AND has_column_privilege('reminders_system_writer', 'reminders', 'notification_preview_expires_at', 'UPDATE')
                     AND NOT has_column_privilege('reminders_system_writer', 'reminders', 'encrypted_notification_context', 'SELECT')
                     AND NOT has_column_privilege('reminders_system_writer', 'reminders', 'encrypted_prompt', 'UPDATE')
-                    AND NOT has_table_privilege('reminders_system_writer', 'reminders', 'DELETE')" | grep -Fx t
+                    AND NOT has_table_privilege('reminders_system_writer', 'reminders', 'DELETE')
+                    AND has_column_privilege('user_existence_reader', 'directus_users', 'id', 'SELECT')
+                    AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'email', 'SELECT')
+                    AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'password', 'SELECT')
+                    AND NOT has_column_privilege('user_existence_reader', 'directus_users', 'id', 'UPDATE')
+                    AND NOT has_table_privilege('user_existence_reader', 'reminders', 'SELECT')" | grep -Fx t
       - name: Compare both application adapters on the same database
         run: |
           export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
@@ -303,6 +313,7 @@ jobs:
           export OPENMATES_DATA_REMINDERS_CREATE_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_USER_EXISTENCE_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN"
@@ -322,6 +333,7 @@ jobs:
           echo "::add-mask::$OPENMATES_DATA_REMINDERS_CREATE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_USER_EXISTENCE_TOKEN"
           docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
             --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
             -e OPENMATES_DATA_INSPIRATIONS_TOKEN -e OPENMATES_DATA_DATABASE_URL \
@@ -343,6 +355,7 @@ jobs:
             -e OPENMATES_DATA_REMINDERS_CREATE_TOKEN -e OPENMATES_DATA_REMINDERS_CREATE_DATABASE_URL \
             -e OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN -e OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL \
             -e OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN -e OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_USER_EXISTENCE_TOKEN -e OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL \
             openmates-data-parity:local
           if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
             -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \

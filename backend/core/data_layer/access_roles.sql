@@ -16,7 +16,8 @@ BEGIN
         'om_data_health_read', 'om_data_health_write', 'om_data_onboarding_write',
         'om_data_analytics_read', 'om_data_analytics_write', 'om_data_analytics_rollup',
         'om_data_reminders_read', 'om_data_reminders_system', 'om_data_reminders_create',
-        'om_data_reminders_owner_write', 'om_data_reminders_system_write'
+        'om_data_reminders_owner_write', 'om_data_reminders_system_write',
+        'om_data_user_existence'
     ]
     LOOP
         IF EXISTS (
@@ -96,5 +97,6 @@ GRANT SELECT (id, hashed_user_id, status), UPDATE (
 GRANT SELECT (id, status, trigger_at, occurrence_count, notification_preview_expires_at),
       UPDATE (status, trigger_at, occurrence_count, notification_preview_expires_at)
     ON public.reminders TO om_data_reminders_system_write;
+GRANT SELECT (id) ON public.directus_users TO om_data_user_existence;
 
 COMMIT;

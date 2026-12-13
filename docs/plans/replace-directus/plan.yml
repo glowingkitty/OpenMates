@@ -945,6 +945,14 @@ phase_3:
     operations: [Record the scheduler status and repeat time, renew the email preview expiry.]
     authorization: Separate write credential with access only to the scheduled state and expiry columns.
     safeguards: Preserve the Python worker's claim, owner-existence check and delivery sequence.
+  user_existence:
+    switch: OPENMATES_USER_EXISTENCE_BACKEND
+    operations: [Confirm that the account referenced by a due reminder still exists.]
+    authorization: Independent internal credential with SELECT on the user table's primary key only.
+    safeguards: >-
+      An unavailable or malformed response raises an error and leaves the due
+      reminder unclaimed. Confirmed absence permits the existing orphan
+      retirement path. The endpoint returns existence only.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

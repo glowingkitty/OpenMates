@@ -80,6 +80,7 @@ from backend.core.api.app.services.directus.reminder_methods import (
     create_reminder_system_writer,
     create_reminder_writer,
 )
+from backend.core.api.app.services.directus.user_identity_methods import UserIdentityMethods, create_user_existence_reader
 from backend.core.api.app.services.directus.apple_iap_transaction_methods import AppleIAPTransactionMethods  # Apple IAP idempotency ledger
 from backend.core.api.app.services.directus.user.user_creation import create_user
 from backend.core.api.app.services.directus.user.user_authentication import login_user, login_user_with_lookup_hash, create_trusted_user_session, logout_user, logout_all_sessions, refresh_token
@@ -266,6 +267,8 @@ class DirectusService:
             self._reminder_owner_writer,
             self._reminder_system_writer,
         )
+        self._user_existence_reader = create_user_existence_reader()
+        self.user_identity = UserIdentityMethods(self, self._user_existence_reader)
         self.apple_iap_transactions = AppleIAPTransactionMethods(self)  # Durable Apple IAP fulfillment ledger
         
         # Initialize server stats service
@@ -312,6 +315,8 @@ class DirectusService:
             await self._reminder_owner_writer.aclose()
         if self._reminder_system_writer is not None:
             await self._reminder_system_writer.aclose()
+        if self._user_existence_reader is not None:
+            await self._user_existence_reader.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

@@ -17,6 +17,7 @@ from adapter_fixture import load_adapter
 from app_analytics_parity import seed_app_analytics, verify_app_analytics
 from health_events_parity import seed_health_events, verify_health_events
 from reminders_parity import seed_reminders, verify_reminders
+from user_existence_parity import verify_user_existence
 
 from backend.core.api.app.services.directus.onboarding_usecase_methods import (
     OnboardingUsecaseMethods,
@@ -652,6 +653,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_onboarding_usecases(directus, rust_client)
             await verify_app_analytics(directus_client, rust_client)
             await verify_reminders(directus_client, rust_client)
+            await verify_user_existence(directus_client, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():
