@@ -9,7 +9,7 @@ use axum::{
     extract::{DefaultBodyLimit, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -40,6 +40,11 @@ struct ById {
 #[serde(deny_unknown_fields)]
 struct Cutoff {
     due_before: i64,
+}
+
+#[derive(Serialize)]
+struct PendingCount {
+    pending: i64,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +103,7 @@ pub(crate) fn system_reader(
         .route("/internal/v1/reminders/record", post(by_id))
         .route("/internal/v1/reminders/overdue", post(overdue))
         .route("/internal/v1/reminders/window", post(window))
+        .route("/internal/v1/reminders/pending-count", get(pending_count))
         .layer(DefaultBodyLimit::max(2048))
         .with_state(ReadState {
             pool,
@@ -164,6 +170,26 @@ async fn window(
         Body::from_stream(ReceiverStream::new(receiver)),
     )
         .into_response())
+}
+
+async fn pending_count(
+    State(state): State<ReadState>,
+    headers: HeaderMap,
+) -> Result<Json<PendingCount>, StatusCode> {
+    state.authorize(&headers)?;
+    let _permit = state
+        .permits
+        .try_acquire()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let pending = tokio::time::timeout(
+        REQUEST_TIMEOUT,
+        sqlx::query_scalar("SELECT count(*) FROM public.reminders WHERE status = 'pending'")
+            .fetch_one(&state.pool),
+    )
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    .map_err(database_error)?;
+    Ok(Json(PendingCount { pending }))
 }
 
 async fn stream_window(

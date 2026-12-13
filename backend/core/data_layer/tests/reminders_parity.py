@@ -25,6 +25,7 @@ class DirectusReminders:
 
     def __init__(self, client: httpx.AsyncClient):
         self.client = client
+        self.base_url = str(client.base_url).rstrip("/")
 
     async def get_items(self, name: str, params: dict, *, no_cache: bool = True) -> list:
         assert name == "reminders"
@@ -35,6 +36,10 @@ class DirectusReminders:
         response = await self.client.get(f"/items/{name}", params=params)
         response.raise_for_status()
         return response.json()["data"]
+
+    async def _make_api_request(self, method: str, url: str) -> httpx.Response:
+        assert method == "GET" and url.startswith(self.base_url + "/items/reminders?")
+        return await self.client.request(method, url)
 
 
 def seed_reminders(client: httpx.Client, token: str) -> None:
@@ -115,11 +120,14 @@ async def verify_system_reminders(
         expected = await old.get_overdue_pending_reminders()
         assert len(expected) == 3 and all(row["status"] == "pending" for row in expected)
         assert await new.get_overdue_pending_reminders() == expected
+        assert await old.count_pending_reminders() == 4
+        assert await new.count_pending_reminders() == 4
 
         record = "/internal/v1/reminders/record"
         overdue = "/internal/v1/reminders/overdue"
         assert (await owner_reader.post(record, json={"id": lookup})).status_code == 401
         assert (await owner_reader.post(overdue, json={"due_before": 1767399000})).status_code == 401
+        assert (await owner_reader.get("/internal/v1/reminders/pending-count")).status_code == 401
         assert (await reader.post(record, json={"id": "invalid"})).status_code == 422
         assert (await reader.post(PATH, json={"owner_hash": OWNERS[0], "limit": 1})).status_code == 401
         await verify_window(directus, old, new, owner_reader)

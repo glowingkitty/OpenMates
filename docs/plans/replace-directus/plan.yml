@@ -884,7 +884,8 @@ phase_3:
     switch: OPENMATES_REMINDERS_SYSTEM_READ_BACKEND
     operations: >-
       Fetch one reminder for an existing authorized workflow, scan the oldest
-      500 overdue pending reminders, or stream the full hot-cache window.
+      500 overdue pending reminders, stream the full hot-cache window, or count
+      pending records for monitoring.
     authorization: >-
       An independent system reader credential. Python retains the existing
       owner check for settings and the constant-time hash, expiry and status
@@ -892,7 +893,10 @@ phase_3:
     safeguards: >-
       Vault-encrypted records keep their scheduler ordering. The Rust service
       streams a single Postgres snapshot with a bounded buffer and the existing
-      Python cache loader receives only a completed window.
+      Python cache loader receives only a completed window. Both paths count
+      pending rows for monitoring, using Directus's filtered metadata on the
+      legacy path.
+    directus_count_reference: https://github.com/directus/directus/blob/v11.5.0/api/src/services/meta.ts
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

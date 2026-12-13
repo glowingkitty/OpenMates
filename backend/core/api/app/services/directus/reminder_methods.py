@@ -342,14 +342,22 @@ class ReminderMethods:
             Number of pending reminders.
         """
         try:
+            if self._system_reader is not None:
+                response = await self._system_reader.get("/internal/v1/reminders/pending-count")
+                response.raise_for_status()
+                summary = response.json()
+                count = summary.get("pending") if isinstance(summary, dict) else None
+                if type(count) is not int or count < 0:
+                    raise ValueError("Invalid pending reminder count")
+                return count
 
-            url = f"{self.ds.base_url}/items/{COLLECTION}?filter[status][_eq]=pending&limit=0&meta=total_count"
+            url = f"{self.ds.base_url}/items/{COLLECTION}?filter[status][_eq]=pending&limit=0&meta=filter_count"
             response = await self.ds._make_api_request("GET", url)
 
             if response.status_code == 200:
                 data = response.json()
                 meta = data.get("meta", {})
-                return meta.get("total_count", 0) or meta.get("filter_count", 0)
+                return meta.get("filter_count", 0)
 
             return 0
 
