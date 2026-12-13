@@ -123,6 +123,9 @@ async def verify_internal_access() -> None:
         assert (await client.get(pool, params={"language": "en", "limit": 500})).status_code == 401
         assert (await client.get(pool, params={"language": "en", "limit": 501}, headers=headers)).status_code == 400
         assert (await client.get(pool + "/languages")).status_code == 401
+        for path in (INTERNAL_PATH + "/audit", pool + "/audit"):
+            assert (await client.get(path, params={"limit": 1})).status_code == 401
+            assert (await client.get(path, params={"limit": 501}, headers=headers)).status_code == 400
 
 
 async def verify_adapter_failure(adapter) -> None:
@@ -252,6 +255,11 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                 assert all(row["language"] == language for row in old_entries)
                 assert await new_pool.get_pool_entries_by_language(language, limit) == old_entries
             assert set(await old_pool.get_pool_languages()) == set(await new_pool.get_pool_languages()) == {"en", "de"}
+            for legacy, current, expected in ((old, new, 16), (old_pool, new_pool, 58)):
+                rows = await legacy.get_audit_entries()
+                assert len(rows) == expected
+                assert await current.get_audit_entries() == rows
+                assert await current.get_audit_entries(3) == rows[:3]
 
             await verify_internal_access()
             await verify_adapter_failure(adapter)

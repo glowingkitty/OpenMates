@@ -91,6 +91,16 @@ class DailyInspirationDefaultsMethods:
             )
             return []
 
+    async def get_audit_entries(self, limit: int = 200) -> list[dict[str, Any]]:
+        """Return recent curated defaults in stable order for the Python audit."""
+        if self._data_client is not None:
+            return await read_inspiration_records(
+                self._data_client, f"{_DATA_LAYER_READ_PATH}/audit", {"limit": limit}, limit,
+            )
+        return await self.directus_service.get_items(
+            COLLECTION, {"sort": ["-date", "id"], "limit": limit}, admin_required=True,
+        ) or []
+
     # ──────────────────────────────────────────────────────────────────────────
     # Write: set today's defaults (called by the daily selection job)
     # ──────────────────────────────────────────────────────────────────────────

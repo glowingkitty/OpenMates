@@ -95,15 +95,14 @@ async def audit_table(
     collection: str,
     limit: int = 200,
 ) -> List[Dict[str, Any]]:
-    """Fetch all entries from a Directus collection and check them."""
+    """Fetch recent inspiration entries and check them."""
     logger.info(f"Fetching entries from {collection}...")
 
-    sort_key = "-generated_at" if collection == "daily_inspiration_pool" else "-date"
-    items = await directus.get_items(
-        collection,
-        {"sort": [sort_key], "limit": limit},
-        admin_required=True,
-    )
+    repository = {
+        "daily_inspiration_pool": directus.inspiration_pool,
+        "daily_inspiration_defaults": directus.inspiration_defaults,
+    }[collection]
+    items = await repository.get_audit_entries(limit)
 
     if not items:
         logger.info(f"  No entries found in {collection}")

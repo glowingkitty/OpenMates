@@ -16,6 +16,9 @@ on:
       - "backend/core/api/app/services/inspiration_data_client.py"
       - "backend/core/api/app/services/directus/daily_inspiration_*_methods.py"
       - "backend/core/api/app/services/directus/directus.py"
+      - "backend/core/api/app/routes/admin_debug.py"
+      - "backend/core/api/app/tasks/default_inspiration_tasks.py"
+      - "backend/scripts/audit_inspiration_pool.py"
       - "backend/core/directus/setup/**"
       - "backend/core/directus/schemas/daily_inspiration_*.yml"
 

@@ -9,9 +9,9 @@ use axum::{
 };
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, Postgres, QueryBuilder};
 
-use crate::{REQUEST_TIMEOUT, State as AppState, valid_language};
+use crate::{REQUEST_TIMEOUT, ReadLimit, State as AppState, valid_language};
 
 #[derive(Deserialize)]
 pub(crate) struct Selection {
@@ -22,8 +22,8 @@ pub(crate) struct Selection {
 #[derive(FromRow, Serialize)]
 pub(crate) struct InspirationDefault {
     id: String,
-    date: String,
-    language: String,
+    date: Option<String>,
+    language: Option<String>,
     position: Option<i32>,
     pool_entry_id: Option<String>,
     phrase: Option<String>,
@@ -49,7 +49,7 @@ pub(crate) struct InspirationDefault {
 
 // The Directus YAML setup's "timestamp" fallback stores created_at as text.
 // Preserve those bytes. Older schemas may already have a native timestamp.
-const DEFAULTS_QUERY: &str = r#"
+const DEFAULTS_SELECT: &str = r#"
     SELECT id::text AS id, date, language, position, pool_entry_id::text AS pool_entry_id,
            phrase, title, assistant_response, category, content_type, youtube_id,
            video_title, video_description, editorial_review, video_thumbnail_url,
@@ -65,9 +65,6 @@ const DEFAULTS_QUERY: &str = r#"
                ELSE created_at::text
            END AS created_at
       FROM public.daily_inspiration_defaults
-     WHERE date = $1 AND language = $2
-     ORDER BY position ASC
-     LIMIT 10
 "#;
 
 pub(crate) async fn list(
@@ -80,15 +77,43 @@ pub(crate) async fn list(
     if !valid_selection(&selection) {
         return Err(StatusCode::BAD_REQUEST);
     }
+    let mut query = QueryBuilder::new(DEFAULTS_SELECT);
+    query
+        .push(" WHERE date = ")
+        .push_bind(selection.date)
+        .push(" AND language = ")
+        .push_bind(selection.language)
+        .push(" ORDER BY position ASC LIMIT 10");
+    fetch_defaults(&state, &mut query).await
+}
+
+/// Read the newest default sets for the existing Python audit.
+pub(crate) async fn audit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<ReadLimit>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<Vec<InspirationDefault>>, StatusCode> {
+    state.authorize(&headers)?;
+    let Query(page) = query.map_err(|_| StatusCode::BAD_REQUEST)?;
+    let mut query = QueryBuilder::new(DEFAULTS_SELECT);
+    query
+        .push(" ORDER BY date DESC, id LIMIT ")
+        .push_bind(page.checked()?);
+    fetch_defaults(&state, &mut query).await
+}
+
+async fn fetch_defaults(
+    state: &AppState,
+    query: &mut QueryBuilder<'_, Postgres>,
+) -> Result<Json<Vec<InspirationDefault>>, StatusCode> {
     let _permit = state
         .permits
         .try_acquire()
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,
-        sqlx::query_as::<_, InspirationDefault>(DEFAULTS_QUERY)
-            .bind(selection.date)
-            .bind(selection.language)
+        query
+            .build_query_as::<InspirationDefault>()
             .fetch_all(&state.pool),
     )
     .await

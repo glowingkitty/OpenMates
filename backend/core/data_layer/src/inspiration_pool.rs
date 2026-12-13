@@ -7,9 +7,9 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, Postgres, QueryBuilder};
 
-use crate::{REQUEST_TIMEOUT, State as AppState, valid_language};
+use crate::{REQUEST_TIMEOUT, ReadLimit, State as AppState, valid_language};
 
 #[derive(Deserialize)]
 pub(crate) struct Selection {
@@ -21,7 +21,7 @@ pub(crate) struct Selection {
 pub(crate) struct PoolEntry {
     id: String,
     youtube_id: Option<String>,
-    language: String,
+    language: Option<String>,
     phrase: Option<String>,
     title: Option<String>,
     assistant_response: Option<String>,
@@ -49,7 +49,7 @@ pub(crate) struct PoolLanguage {
 
 // The checked-in schema writes created_at as text. Native timestamp columns
 // in older installations retain Directus's millisecond wire representation.
-const POOL_QUERY: &str = r#"
+const POOL_SELECT: &str = r#"
     SELECT id::text AS id, youtube_id, language, phrase, title, assistant_response,
            category, content_type, video_title, video_description, video_thumbnail_url,
            video_channel_name, video_view_count, video_duration_seconds, video_published_at,
@@ -64,9 +64,6 @@ const POOL_QUERY: &str = r#"
                ELSE created_at::text
            END AS created_at
       FROM public.daily_inspiration_pool
-     WHERE language = $1
-     ORDER BY generated_at DESC
-     LIMIT $2
 "#;
 
 /// Read a bounded set of candidates for one exact language.
@@ -77,20 +74,49 @@ pub(crate) async fn list(
 ) -> Result<Json<Vec<PoolEntry>>, StatusCode> {
     state.authorize(&headers)?;
     let Query(selection) = query.map_err(|_| StatusCode::BAD_REQUEST)?;
-    if !valid_language(&selection.language) || !(1..=500).contains(&selection.limit) {
+    if !valid_language(&selection.language) {
         return Err(StatusCode::BAD_REQUEST);
     }
+    let mut query = QueryBuilder::new(POOL_SELECT);
+    query
+        .push(" WHERE language = ")
+        .push_bind(selection.language)
+        .push(" ORDER BY generated_at DESC LIMIT ")
+        .push_bind(
+            ReadLimit {
+                limit: selection.limit,
+            }
+            .checked()?,
+        );
+    fetch_pool(&state, &mut query).await
+}
 
+/// Read the newest pool candidates for the existing Python audit.
+pub(crate) async fn audit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<ReadLimit>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<Vec<PoolEntry>>, StatusCode> {
+    state.authorize(&headers)?;
+    let Query(page) = query.map_err(|_| StatusCode::BAD_REQUEST)?;
+    let mut query = QueryBuilder::new(POOL_SELECT);
+    query
+        .push(" ORDER BY generated_at DESC, id LIMIT ")
+        .push_bind(page.checked()?);
+    fetch_pool(&state, &mut query).await
+}
+
+async fn fetch_pool(
+    state: &AppState,
+    query: &mut QueryBuilder<'_, Postgres>,
+) -> Result<Json<Vec<PoolEntry>>, StatusCode> {
     let _permit = state
         .permits
         .try_acquire()
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,
-        sqlx::query_as::<_, PoolEntry>(POOL_QUERY)
-            .bind(selection.language)
-            .bind(i64::from(selection.limit))
-            .fetch_all(&state.pool),
+        query.build_query_as::<PoolEntry>().fetch_all(&state.pool),
     )
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?

@@ -178,15 +178,7 @@ class DailyInspirationPoolMethods:
     async def get_all_pool_entries(self, limit: int = 100) -> List[Dict[str, Any]]:
         """Get all pool entries, ordered newest first."""
         try:
-            items = await self.directus_service.get_items(
-                COLLECTION,
-                {
-                    "sort": ["-generated_at"],
-                    "limit": limit,
-                },
-                admin_required=True,
-            )
-            return items or []
+            return await self.get_audit_entries(limit)
         except Exception as exc:
             logger.error(
                 "[InspirationPool] get_all_pool_entries failed: %s",
@@ -194,6 +186,16 @@ class DailyInspirationPoolMethods:
                 exc_info=True,
             )
             return []
+
+    async def get_audit_entries(self, limit: int = 200) -> list[dict[str, Any]]:
+        """Return recent pool entries in stable order for the Python audit."""
+        if self._data_client is not None:
+            return await read_inspiration_records(
+                self._data_client, "/internal/v1/inspiration-pool/audit", {"limit": limit}, limit,
+            )
+        return await self.directus_service.get_items(
+            COLLECTION, {"sort": ["-generated_at", "id"], "limit": limit}, admin_required=True,
+        ) or []
 
     async def get_pool_languages(self) -> List[str]:
         """

@@ -110,6 +110,13 @@ public_defaults:
     written: 0
     preserves_previous_ordered_set: true
     preserves_other_dates_and_languages: true
+- id: public-defaults-audit-order
+  given:
+    two_default_rows_share_a_date: true
+    audit_limit: 1
+  expect:
+    selection: first_row_by_identity
+    same_candidate_when_read_again: true
 encrypted_persistence:
 - id: indexeddb-encrypts-content
   given:

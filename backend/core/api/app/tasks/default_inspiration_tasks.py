@@ -495,21 +495,13 @@ async def _audit_pool_async(task: BaseServiceTask) -> Dict[str, Any]:
             }
 
         # ── Pass 1: daily_inspiration_pool ────────────────────────────────
-        pool_items = await directus.get_items(
-            "daily_inspiration_pool",
-            {"sort": ["-generated_at"], "limit": 200},
-            admin_required=True,
-        )
+        pool_items = await directus.inspiration_pool.get_audit_entries()
         pool_stats = await _audit_collection("daily_inspiration_pool", pool_items or [])
 
         # ── Pass 2: daily_inspiration_defaults ────────────────────────────
         # Defaults are denormalized snapshots, so stale rows must be purged
         # separately — they won't be rebuilt until the 06:30 selection runs.
-        defaults_items = await directus.get_items(
-            "daily_inspiration_defaults",
-            {"sort": ["-date"], "limit": 200},
-            admin_required=True,
-        )
+        defaults_items = await directus.inspiration_defaults.get_audit_entries()
         defaults_stats = await _audit_collection(
             "daily_inspiration_defaults", defaults_items or []
         )

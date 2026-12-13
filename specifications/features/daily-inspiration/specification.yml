@@ -305,6 +305,15 @@ assertions:
     leave one complete set in the requested order.
   depends_on:
   - examples.public_defaults
+- id: daily-inspiration.audit-batch-order
+  type: invariant
+  must: >-
+    Content audits read recent defaults by UTC date and recent pool candidates by
+    generation time. Records with the same date or time are ordered by row
+    identity before applying the batch limit. The admin audit requires an admin
+    API key.
+  depends_on:
+  - examples.public_defaults
 - id: daily-inspiration.encrypted-persistence
   type: privacy
   must: Personalized Daily Inspiration content is encrypted before IndexedDB or authenticated REST persistence;

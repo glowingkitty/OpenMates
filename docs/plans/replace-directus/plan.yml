@@ -611,6 +611,7 @@ phase_3:
       - Read up to 10 curated defaults for a date and language, ordered by position.
       - Read up to 500 candidates for a language, newest first, for curation and provenance checks.
       - Read the set of non-empty languages with candidate stock for the curation job.
+      - Read the newest pool and default records for the existing Python content audits.
     callers: [default-inspirations public REST and SDK route, Apps workspace public recommendations, Celery default selection]
     source: backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py
     tables: [public.daily_inspiration_defaults, public.daily_inspiration_pool]
@@ -618,6 +619,8 @@ phase_3:
       An internal credential scoped to this read, a dedicated Postgres role with only
       SELECT on the defaults and pool tables, and the same Python route visibility and language
       provenance checks. The Rust read role cannot read user data.
+      The admin audit retains its API-key check. Audit reads retain date or generation
+      ordering and use row identity to break ties at the batch boundary.
     switch: OPENMATES_INSPIRATION_DEFAULTS_BACKEND
     rollback: Set the switch to directus and restart the API and workers using that setting.
     verification: >-

@@ -14,6 +14,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     routing::get,
 };
+use serde::Deserialize;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 use tokio::{net::TcpListener, signal, sync::Semaphore};
@@ -21,6 +22,20 @@ use zeroize::Zeroizing;
 
 const MAX_DATABASE_CONNECTIONS: u32 = 8;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[derive(Deserialize)]
+struct ReadLimit {
+    limit: u16,
+}
+
+impl ReadLimit {
+    fn checked(self) -> Result<i64, StatusCode> {
+        (1..=500)
+            .contains(&self.limit)
+            .then_some(i64::from(self.limit))
+            .ok_or(StatusCode::BAD_REQUEST)
+    }
+}
 
 #[derive(Clone)]
 struct State {
@@ -104,6 +119,14 @@ async fn run() -> Result<(), StartupError> {
             get(inspiration_defaults::list),
         )
         .route("/internal/v1/inspiration-pool", get(inspiration_pool::list))
+        .route(
+            "/internal/v1/inspiration-pool/audit",
+            get(inspiration_pool::audit),
+        )
+        .route(
+            "/internal/v1/inspiration-defaults/audit",
+            get(inspiration_defaults::audit),
+        )
         .route(
             "/internal/v1/inspiration-pool/languages",
             get(inspiration_pool::languages),
