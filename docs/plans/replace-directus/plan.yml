@@ -841,6 +841,12 @@ phase_3:
       Acquire the date-scoped lock and apply one transaction. Normalize empty
       dimensions as before, update the earliest matching row and preserve
       existing duplicates, absent groups and the rest of the table.
+  migrated_workload_stop_trial:
+    procedure: >-
+      Stop Directus on the disposable parity runner after the comparisons.
+      Keep its Postgres running and prove public and personal inspiration,
+      operational health, onboarding feedback and anonymous analytics through
+      their switched Python adapters. Retain the terminal recording.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

@@ -284,8 +284,16 @@ jobs:
           "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py \
             --output "$RUNNER_TEMP/inspiration-metrics.json" \
             --directus-pid "$directus_pid" --rust-pid "$data_pid"
+          docker stop parity-directus
+          test "$(docker inspect --format '{{.State.Running}}' parity-directus)" = false
+          script --quiet --return --command \
+            ""$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_stop_trial.py" \
+            "$RUNNER_TEMP/rust-data-stop-trial.typescript"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with:
           name: inspiration-defaults-metrics-${{ runner.arch }}
-          path: ${{ runner.temp }}/inspiration-metrics.json
+          path: |
+            ${{ runner.temp }}/inspiration-metrics.json
+            ${{ runner.temp }}/rust-data-stop-trial.typescript
           retention-days: 1
