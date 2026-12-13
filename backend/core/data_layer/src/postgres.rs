@@ -1,0 +1,34 @@
+//! Connection policy for the server-only Postgres repository.
+//! The curated inspiration pilot uses one small read-only pool.
+
+use std::{str::FromStr, time::Duration};
+
+use sqlx::{
+    ConnectOptions, PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
+
+use crate::{MAX_DATABASE_CONNECTIONS, StartupError};
+
+pub(crate) async fn connect(url: &str) -> Result<PgPool, StartupError> {
+    let connection = PgConnectOptions::from_str(url)
+        .map_err(|_| StartupError::Invalid("OPENMATES_DATA_DATABASE_URL"))?
+        .application_name("openmates-data-layer")
+        .options([
+            ("search_path", "pg_catalog"),
+            ("default_transaction_read_only", "on"),
+            ("statement_timeout", "3000"),
+            ("idle_in_transaction_session_timeout", "5000"),
+        ])
+        .disable_statement_logging();
+
+    PgPoolOptions::new()
+        .max_connections(MAX_DATABASE_CONNECTIONS)
+        .min_connections(0)
+        .acquire_timeout(Duration::from_secs(1))
+        .idle_timeout(Duration::from_secs(30))
+        .max_lifetime(Duration::from_secs(900))
+        .connect_with(connection)
+        .await
+        .map_err(|_| StartupError::Database)
+}

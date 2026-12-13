@@ -1,0 +1,19 @@
+[package]
+name = "openmates-data-layer"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# The data service is server-only. Its SQL client and runtime stay outside the SDK lockfile.
+[workspace]
+resolver = "3"
+
+[dependencies]
+axum = { version = "0.8.6", default-features = false, features = ["http1", "json", "query", "tokio"] }
+chrono = { version = "0.4.42", default-features = false, features = ["std"] }
+serde = { version = "1.0", features = ["derive"] }
+sqlx = { version = "=0.8.6", default-features = false, features = ["derive", "postgres", "runtime-tokio", "tls-rustls-ring-native-roots"] }
+subtle = { version = "2.6.1", default-features = false }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+zeroize = { version = "1.8", default-features = false, features = ["alloc"] }

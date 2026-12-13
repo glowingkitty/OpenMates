@@ -568,6 +568,21 @@ phase_2:
     update specification coverage in the same commit for affected behaviors.
 
 phase_3:
+  inspiration_defaults_pilot:
+    operation: Read up to 10 curated defaults for a date and language, ordered by position.
+    callers: [default-inspirations public REST and SDK route, Apps workspace public recommendations, Celery default selection]
+    source: backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py
+    table: public.daily_inspiration_defaults
+    authorization: >-
+      An internal credential scoped to this read, a dedicated Postgres role with only
+      SELECT on the defaults table, and the same Python route visibility and language
+      provenance checks. The Rust read role cannot read user data.
+    switch: OPENMATES_INSPIRATION_DEFAULTS_BACKEND
+    rollback: Set the switch to directus and restart the API and workers using that setting.
+    verification: >-
+      The branch workflow seeds through Directus and compares exact response rows,
+      ordering, nulls and limits against the Rust-backed adapter on that same database.
+      It also checks denied credentials, invalid inputs, denied writes and per-read latency.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.
@@ -588,12 +603,10 @@ phase_3:
     with count/key/ciphertext digests, sequence and schema checks and expected
     mutations isolated. Review any delta before promotion.
   release_and_rollback: >-
-    Work on the approved isolated feature branch once the repository guard supports
-    it. Keep the 22 Dec release branch and shared release checks independent. Use
+    Commit to feat/rust-data-layer, the only branch exception for this work.
+    Keep the 22 Dec release branch and shared release checks independent. Use
     branch-only isolated CI/E2B as the proof environment. Hold until after Congress
-    if proof is incomplete. After stability and authorized integration, verify dev
-    deployment by exact proven revision, then finish the Task and notify Marco.
-    Production is outside scope.
+    if proof is incomplete. This branch is never deployed to dev or production.
 
 verifications:
   - id: V-INVENTORY

@@ -208,6 +208,7 @@ class DirectusService:
 
     async def close(self):
         """Close the httpx client."""
+        await self.inspiration_defaults.close()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

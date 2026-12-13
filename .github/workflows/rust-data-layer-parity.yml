@@ -1,0 +1,93 @@
+# Compare the private Rust read service against Directus on the same runner database.
+name: Rust data layer parity
+
+on:
+  push:
+    branches: [feat/rust-data-layer]
+    paths:
+      - ".github/workflows/rust-data-layer-parity.yml"
+      - "backend/core/data_layer/**"
+      - "backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py"
+      - "backend/core/directus/setup/**"
+      - "backend/core/directus/schemas/daily_inspiration_defaults.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspiration-defaults:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:13-alpine
+        env:
+          POSTGRES_USER: directus
+          POSTGRES_PASSWORD: local_fixture_password
+          POSTGRES_DB: directus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U directus -d directus"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      CI_FAST_SCHEMA_SETUP: "1"
+      DATABASE_ADMIN_EMAIL: parity-fixture@example.invalid
+      DATABASE_ADMIN_PASSWORD: local_fixture_admin_password
+      OM_PARITY_DIRECTUS_URL: http://127.0.0.1:8055
+      OPENMATES_DATA_URL: http://127.0.0.1:8073
+      OPENMATES_DATA_DATABASE_URL: postgres://inspirations_reader:local_fixture_reader_password@127.0.0.1:5432/directus
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build the locked data service
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          cargo +1.98.1 build --release --locked --manifest-path backend/core/data_layer/Cargo.toml
+      - name: Start the pinned Directus version on the runner database
+        run: |
+          docker run --detach --name parity-directus --network host \
+            -e "KEY=$(openssl rand -hex 32)" -e "SECRET=$(openssl rand -hex 32)" \
+            -e "ADMIN_EMAIL=$DATABASE_ADMIN_EMAIL" -e "ADMIN_PASSWORD=$DATABASE_ADMIN_PASSWORD" \
+            -e HOST=127.0.0.1 -e DB_CLIENT=pg -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
+            -e DB_DATABASE=directus -e DB_USER=directus -e DB_PASSWORD=local_fixture_password \
+            -e TELEMETRY=false directus/directus:11.5@sha256:23f2f526599bff1746121fd7e4e1101744661c7ce35d90370a738bc5c48bea3e
+          curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 2 --fail --silent \
+            "$OM_PARITY_DIRECTUS_URL/server/health" >/dev/null
+      - name: Create the real Directus table and seed curated defaults
+        run: |
+          python3 -m venv "$RUNNER_TEMP/parity-python"
+          "$RUNNER_TEMP/parity-python/bin/pip" install 'httpx==0.28.1' 'PyYAML==6.0.3' 'requests==2.32.5' 'python-dotenv==1.2.2'
+          "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py seed
+      - name: Grant only the inspiration table read to the Rust role
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE inspirations_reader LOGIN PASSWORD 'local_fixture_reader_password';
+          REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+          GRANT USAGE ON SCHEMA public TO inspirations_reader;
+          GRANT SELECT ON public.daily_inspiration_defaults TO inspirations_reader;
+          SQL
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
+            "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
+                    AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'UPDATE')
+                    AND NOT has_table_privilege('inspirations_reader', 'directus_users', 'SELECT')" | grep -Fx t
+      - name: Compare both application adapters on the same database
+        run: |
+          export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
+          backend/core/data_layer/target/release/openmates-data-layer &
+          data_pid=$!
+          trap 'kill "$data_pid" 2>/dev/null || true' EXIT
+          curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
+            -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \
+            "$OPENMATES_DATA_URL/internal/v1/inspiration-defaults?date=2026-01-03&language=en" >/dev/null
+          "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py "$RUNNER_TEMP/inspiration-latency.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: inspiration-defaults-latency
+          path: ${{ runner.temp }}/inspiration-latency.json
+          retention-days: 7
