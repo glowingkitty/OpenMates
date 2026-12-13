@@ -608,7 +608,13 @@ phase_3:
     init_empty: >-
       Apply reviewed, checksummed schema-only SQL inside a transaction on an empty
       database. Verify the resulting catalog before recording the same baseline.
-      An existing database is eligible only for verification and stamping.
+      An existing database uses the verification and stamping path to establish its baseline.
+    apply: >-
+      Apply reviewed, sequentially numbered DDL after a matching baseline under
+      the migration lock. Record the SQL checksum and resulting catalog digest
+      in the same transaction. An exact retry is a no-op. Sequence gaps, changed
+      applied SQL and untracked schema changes fail closed. DDL requiring an
+      explicit commit needs a separately reviewed migration procedure.
     verification: >-
       Start the current Directus setup in GitHub CI, compare its catalog to the
       source inventory and test read-only verification, repeated stamping and

@@ -2,6 +2,8 @@
 //! This one-off migration executable uses credentials separate from the data service.
 //! The baseline receipt changes only migration metadata after a verified match.
 
+mod versions;
+
 use std::{env, fs::File, io::Read, path::PathBuf, str::FromStr};
 
 use serde::Deserialize;
@@ -34,7 +36,7 @@ struct Reference {
 #[derive(Error, Debug)]
 enum Error {
     #[error(
-        "usage: openmates-schema verify|stamp <catalog.json> or init-empty <catalog.json> <schema.sql>"
+        "usage: openmates-schema verify|stamp <catalog.json>, init-empty <catalog.json> <schema.sql>, or apply <catalog.json> <0001_name.sql>"
     )]
     Usage,
     #[error("the expected catalog is invalid or too large")]
@@ -55,6 +57,16 @@ enum Error {
     ExistingSchema,
     #[error("schema SQL differs from the reviewed DDL or contains unexpected dump directives")]
     SchemaSql,
+    #[error("the database has no baseline receipt")]
+    Unstamped,
+    #[error("migration version is invalid or out of sequence")]
+    MigrationOrder,
+    #[error("the already applied migration has a different checksum")]
+    MigrationChecksum,
+    #[error("installed schema differs from the last version receipt")]
+    MigrationDrift,
+    #[error("migration SQL failed and was rolled back")]
+    MigrationSql,
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -67,10 +79,11 @@ async fn main() {
 
 async fn run() -> Result<(), Error> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let (path, stamp, schema) = match args.as_slice() {
-        [mode, path] if mode == "verify" => (path, false, None),
-        [mode, path] if mode == "stamp" => (path, true, None),
-        [mode, path, schema] if mode == "init-empty" => (path, true, Some(schema)),
+    let (path, stamp, schema, migration) = match args.as_slice() {
+        [mode, path] if mode == "verify" => (path, false, None, None),
+        [mode, path] if mode == "stamp" => (path, true, None, None),
+        [mode, path, schema] if mode == "init-empty" => (path, true, Some(schema), None),
+        [mode, path, migration] if mode == "apply" => (path, false, None, Some(migration)),
         _ => return Err(Error::Usage),
     };
     let bytes = read_bounded(PathBuf::from(path))?;
@@ -115,7 +128,7 @@ async fn run() -> Result<(), Error> {
         return Err(Error::Locked);
     }
 
-    let isolation = if stamp {
+    let isolation = if stamp || migration.is_some() {
         "BEGIN ISOLATION LEVEL REPEATABLE READ"
     } else {
         "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"
@@ -124,6 +137,17 @@ async fn run() -> Result<(), Error> {
         .begin_with(isolation)
         .await
         .map_err(|_| Error::Database)?;
+    if let Some(path) = migration {
+        let version = versions::apply(&mut tx, &reference, &PathBuf::from(path)).await?;
+        tx.commit().await.map_err(|_| Error::Database)?;
+        println!("Postgres schema verified at migration {version}");
+        return Ok(());
+    }
+    if !stamp && versions::verify(&mut tx, &reference).await? {
+        tx.commit().await.map_err(|_| Error::Database)?;
+        println!("Postgres catalog matches the last migration receipt");
+        return Ok(());
+    }
     if let Some(schema_path) = schema {
         let schema_bytes = read_bounded(PathBuf::from(schema_path))?;
         if reference.ddl_sha256.as_deref() != Some(digest(&mut tx, &schema_bytes).await?.as_str()) {

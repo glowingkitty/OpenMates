@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
 import yaml
@@ -114,6 +115,7 @@ def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> No
     if psql("SELECT count(*) FROM public.directus_users;", database=fresh_db).strip() != "0":
         raise RuntimeError("Fresh schema initialization unexpectedly created product rows")
     subprocess.run([schema_tool, "verify", reference], env=fresh_env, timeout=60, check=True)
+    verify_versioned_migrations(schema_tool, reference, fresh_env, fresh_db)
     schema_bundle.compose(
         "exec", "-T", "cms-database", "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
         "-U", "openmates", "-d", "openmates",
@@ -125,6 +127,50 @@ def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> No
     )
     if failure.returncode == 0 or "installed schema differs" not in failure.stderr:
         raise RuntimeError("The schema tool failed to report unexpected database drift")
+
+
+def verify_versioned_migrations(tool: Path, reference: Path, env: dict, database: str) -> None:
+    """Prove ordered, repeatable and atomic DDL against the fresh fixture."""
+    with TemporaryDirectory() as directory:
+        first = Path(directory) / "0001_create_probe.sql"
+        second = Path(directory) / "0002_rollback_probe.sql"
+        first.write_text("CREATE TABLE public.openmates_ci_version_probe (id integer PRIMARY KEY);")
+        second.write_text(
+            "CREATE TABLE public.openmates_ci_rollback_probe (id integer);\n"
+            "ALTER TABLE public.openmates_ci_missing ADD COLUMN fails integer;\n"
+        )
+
+        def apply(path: Path, expected_failure: str | None = None) -> None:
+            result = subprocess.run(
+                [tool, "apply", reference, path], env=env, timeout=60,
+                capture_output=True, text=True, check=False,
+            )
+            if expected_failure:
+                if result.returncode == 0 or expected_failure not in result.stderr:
+                    raise RuntimeError(f"Expected {path.name} to fail with {expected_failure!r}: {result.stderr}")
+            elif result.returncode:
+                raise RuntimeError(f"Could not apply {path.name}: {result.stderr}")
+
+        apply(second, "out of sequence")
+        apply(first)
+        apply(first)
+        subprocess.run([tool, "verify", reference], env=env, timeout=60, check=True)
+        first.write_text("CREATE TABLE public.openmates_ci_version_probe (id bigint PRIMARY KEY);")
+        apply(first, "different checksum")
+        apply(second, "failed and was rolled back")
+        if psql("SELECT count(*) FROM openmates_schema.migrations;", database=database).strip() != "1":
+            raise RuntimeError("Expected exactly one committed migration receipt")
+        if psql(
+            "SELECT to_regclass('public.openmates_ci_rollback_probe') IS NULL;", database=database
+        ).strip() != "t":
+            raise RuntimeError("A failed migration left a partial table")
+        second.write_text("CREATE TABLE public.openmates_ci_commit_probe (id integer);\nCOMMIT;\n")
+        apply(second, "failed and was rolled back")
+        if psql(
+            "SELECT to_regclass('public.openmates_ci_commit_probe') IS NULL;", database=database
+        ).strip() != "t":
+            raise RuntimeError("A migration committed before its receipt")
+        subprocess.run([tool, "verify", reference], env=env, timeout=60, check=True)
 
 
 def capture(output: Path, schema_tool: Path) -> None:
