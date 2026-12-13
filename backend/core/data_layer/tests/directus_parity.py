@@ -14,6 +14,8 @@ import time
 
 import httpx
 
+from health_events_parity import seed_health_events, verify_health_events
+
 from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_audit_client,
     create_inspiration_counter_client,
@@ -97,6 +99,7 @@ def configure_schema() -> None:
         assert ok
     headers = {"Authorization": f"Bearer {token}"}
     with httpx.Client(base_url=setup_schemas.CMS_URL, headers=headers, trust_env=False) as client:
+        seed_health_events(client, token)
         for language, count in (("en", 56), ("de", 2)):
             for position in range(count):
                 client.post(f"/items/{POOL_COLLECTION}", json={
@@ -645,6 +648,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_pool_writes(pool_adapter, directus, rust_client)
             await verify_health_caps(old, new, directus)
             await verify_user_inspirations(directus, rust_client)
+            await verify_health_events(directus_client, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():

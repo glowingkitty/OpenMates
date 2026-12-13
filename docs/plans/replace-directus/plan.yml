@@ -639,6 +639,10 @@ phase_3:
       source: ebd8f32968e430b1d5360a9eddb879d487c3b937
       github_run: 49109202941
       observed: Both architectures preserved the stored chat ID, denied cross-owner updates and protected ciphertext.
+    encrypted_inspirations_write:
+      source: 77e26d2b8df668b96f7a5ce6eb0f7331e6ffd5c5
+      github_run: 49109643568
+      observed: Both architectures matched encrypted upsert and retention, including owner isolation, retries and rollback.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -766,6 +770,14 @@ phase_3:
       Postgres instance and repeat the same warm-idle protocol. Keep the two
       per-service sample sets in the scoped job output.
     scope: Early overlap benchmark for the Rust read pilot. Final Rust-only and ARM64 Lite proof remain separate requirements.
+  health_events_read:
+    operations: [Read prior durable service status, read scoped history, read incidents for the current Python summary.]
+    switch: OPENMATES_HEALTH_EVENTS_READ_BACKEND
+    authorization: Separate internal token and SELECT-only health events role, with the existing public status redaction in Python.
+    safeguards: >-
+      An unavailable prior status remains an error distinct from empty history.
+      Keep the legacy snapshot size and time filtering order so the public
+      and worker consumers see the same transitions.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

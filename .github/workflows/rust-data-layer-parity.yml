@@ -12,10 +12,12 @@ on:
       - "backend/core/data_layer/catalog.sql"
       - "backend/core/data_layer/src/*.rs"
       - "backend/core/data_layer/src/bin/*.rs"
-      - "backend/core/data_layer/tests/directus_parity.py"
+      - "backend/core/data_layer/tests/*.py"
+      - "backend/core/api/app/services/data_layer_client.py"
       - "backend/core/api/app/services/inspiration_data_client.py"
       - "backend/core/api/app/services/directus/daily_inspiration_*_methods.py"
       - "backend/core/api/app/services/directus/user_daily_inspiration_methods.py"
+      - "backend/core/api/app/services/directus/health_event_methods.py"
       - "backend/core/api/app/services/directus/directus.py"
       - "backend/core/api/app/routes/admin_debug.py"
       - "backend/core/api/app/tasks/default_inspiration_tasks.py"
@@ -23,6 +25,7 @@ on:
       - "backend/core/directus/setup/**"
       - "backend/core/directus/schemas/daily_inspiration_*.yml"
       - "backend/core/directus/schemas/user_daily_inspirations.yml"
+      - "backend/core/directus/schemas/health_events.yml"
 
 permissions:
   contents: read
@@ -63,6 +66,7 @@ jobs:
       OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL: postgres://user_inspirations_reader:local_fixture_user_reader_password@127.0.0.1:5432/directus
       OPENMATES_DATA_USER_INSPIRATIONS_OPEN_DATABASE_URL: postgres://user_inspirations_open_writer:local_fixture_user_open_password@127.0.0.1:5432/directus
       OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL: postgres://user_inspirations_writer:local_fixture_user_write_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_HEALTH_DATABASE_URL: postgres://health_events_reader:local_fixture_health_reader_password@127.0.0.1:5432/directus
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -104,6 +108,7 @@ jobs:
           CREATE ROLE user_inspirations_reader LOGIN PASSWORD 'local_fixture_user_reader_password';
           CREATE ROLE user_inspirations_open_writer LOGIN PASSWORD 'local_fixture_user_open_password';
           CREATE ROLE user_inspirations_writer LOGIN PASSWORD 'local_fixture_user_write_password';
+          CREATE ROLE health_events_reader LOGIN PASSWORD 'local_fixture_health_reader_password';
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
           GRANT USAGE ON SCHEMA public TO inspirations_reader;
           GRANT SELECT ON public.daily_inspiration_defaults TO inspirations_reader;
@@ -138,6 +143,8 @@ jobs:
               encrypted_feature_metadata, encrypted_follow_up_suggestions, is_opened, opened_chat_id,
               generated_at, content_type, updated_at
           ) ON public.user_daily_inspirations TO user_inspirations_writer;
+          GRANT USAGE ON SCHEMA public TO health_events_reader;
+          GRANT SELECT ON public.health_events TO health_events_reader;
           SQL
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
             "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
@@ -175,7 +182,11 @@ jobs:
                     AND NOT has_column_privilege('user_inspirations_writer', 'user_daily_inspirations', 'hashed_user_id', 'UPDATE')
                     AND NOT has_column_privilege('user_inspirations_writer', 'user_daily_inspirations', 'daily_inspiration_id', 'UPDATE')
                     AND NOT has_table_privilege('user_inspirations_writer', 'directus_users', 'SELECT')
-                    AND NOT has_table_privilege('user_inspirations_writer', 'daily_inspiration_defaults', 'DELETE')" | grep -Fx t
+                    AND NOT has_table_privilege('user_inspirations_writer', 'daily_inspiration_defaults', 'DELETE')
+                    AND has_table_privilege('health_events_reader', 'health_events', 'SELECT')
+                    AND NOT has_table_privilege('health_events_reader', 'health_events', 'INSERT')
+                    AND NOT has_table_privilege('health_events_reader', 'health_events', 'DELETE')
+                    AND NOT has_table_privilege('health_events_reader', 'user_daily_inspirations', 'SELECT')" | grep -Fx t
       - name: Compare both application adapters on the same database
         run: |
           export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
@@ -186,6 +197,7 @@ jobs:
           export OPENMATES_DATA_USER_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_HEALTH_READ_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN"
@@ -194,6 +206,7 @@ jobs:
           echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_HEALTH_READ_TOKEN"
           docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
             --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
             -e OPENMATES_DATA_INSPIRATIONS_TOKEN -e OPENMATES_DATA_DATABASE_URL \
@@ -204,6 +217,7 @@ jobs:
             -e OPENMATES_DATA_USER_INSPIRATIONS_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL \
             -e OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_OPEN_DATABASE_URL \
             -e OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN -e OPENMATES_DATA_USER_INSPIRATIONS_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_HEALTH_READ_TOKEN -e OPENMATES_DATA_HEALTH_DATABASE_URL \
             openmates-data-parity:local
           if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
             -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \

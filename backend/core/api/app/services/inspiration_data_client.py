@@ -1,88 +1,62 @@
 """Private Rust adapters for Daily Inspiration during the Directus transition."""
 
 import logging
-import os
-import re
 from typing import Any
 
 import httpx
+
+from backend.core.api.app.services.data_layer_client import create_client
 
 logger = logging.getLogger(__name__)
 
 
 def create_inspiration_data_client() -> httpx.AsyncClient | None:
     """Choose the existing or Rust read path once per backend service instance."""
-    return _create_client("OPENMATES_INSPIRATION_DEFAULTS_BACKEND", "OPENMATES_DATA_INSPIRATIONS_TOKEN")
+    return create_client("OPENMATES_INSPIRATION_DEFAULTS_BACKEND", "OPENMATES_DATA_INSPIRATIONS_TOKEN")
 
 
 def create_inspiration_write_client() -> httpx.AsyncClient | None:
     """Provision the separate curation writer only on workloads configured for it."""
-    return _create_client("OPENMATES_INSPIRATION_DEFAULTS_WRITE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN")
+    return create_client("OPENMATES_INSPIRATION_DEFAULTS_WRITE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN")
 
 
 def create_inspiration_audit_client() -> httpx.AsyncClient | None:
     """Provision the separate audit credential for scheduled and scripted removals."""
-    return _create_client("OPENMATES_INSPIRATION_AUDIT_DELETE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN")
+    return create_client("OPENMATES_INSPIRATION_AUDIT_DELETE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN")
 
 
 def create_inspiration_counter_client() -> httpx.AsyncClient | None:
     """Provision the separate credential for interaction tracking."""
-    return _create_client(
+    return create_client(
         "OPENMATES_INSPIRATION_COUNTER_BACKEND", "OPENMATES_DATA_INSPIRATIONS_COUNTER_TOKEN"
     )
 
 
 def create_inspiration_pool_writer() -> httpx.AsyncClient | None:
     """Provision the separate credential for publishing candidates and pruning the pool."""
-    return _create_client(
+    return create_client(
         "OPENMATES_INSPIRATION_POOL_WRITE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN"
     )
 
 
 def create_user_inspirations_reader() -> httpx.AsyncClient | None:
     """Provision the separate credential for reading personalized ciphertext."""
-    return _create_client(
+    return create_client(
         "OPENMATES_USER_INSPIRATIONS_READ_BACKEND", "OPENMATES_DATA_USER_INSPIRATIONS_TOKEN"
     )
 
 
 def create_user_inspirations_open_writer() -> httpx.AsyncClient | None:
     """Provision the separate credential for opened-state metadata updates."""
-    return _create_client(
+    return create_client(
         "OPENMATES_USER_INSPIRATIONS_OPEN_BACKEND", "OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN"
     )
 
 
 def create_user_inspirations_writer() -> httpx.AsyncClient | None:
     """Provision the separate credential for ciphertext upserts and retention."""
-    return _create_client(
+    return create_client(
         "OPENMATES_USER_INSPIRATIONS_WRITE_BACKEND", "OPENMATES_DATA_USER_INSPIRATIONS_WRITE_TOKEN"
-    )
-
-
-def _create_client(switch: str, credential: str) -> httpx.AsyncClient | None:
-    backend = os.getenv(switch, "directus")
-    if backend == "directus":
-        return None
-    if backend != "rust":
-        raise ValueError(f"Invalid value for {switch}")
-
-    url = os.getenv("OPENMATES_DATA_URL")
-    token = os.getenv(credential, "")
-    if not url or not re.fullmatch(r"[a-fA-F0-9]{64}", token):
-        raise ValueError(f"Rust inspiration access requires a service URL and {credential}")
-    service_url = httpx.URL(url)
-    if (
-        service_url.scheme not in {"http", "https"} or not service_url.host
-        or service_url.userinfo or service_url.query or service_url.fragment
-        or service_url.path != "/"
-    ):
-        raise ValueError("Rust inspiration reads require a bare internal service origin")
-    return httpx.AsyncClient(
-        base_url=service_url,
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=6.0,
-        trust_env=False,
     )
 
 

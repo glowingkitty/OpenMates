@@ -6,7 +6,18 @@ import uuid
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List
 
+import httpx
+
+from backend.core.api.app.services.data_layer_client import create_client
+
 logger = logging.getLogger(__name__)
+
+_RUST_HEALTH = "/internal/v1/health-events"
+
+
+def create_health_event_reader() -> httpx.AsyncClient | None:
+    """Provision the independently scoped internal health event read credential."""
+    return create_client("OPENMATES_HEALTH_EVENTS_READ_BACKEND", "OPENMATES_DATA_HEALTH_READ_TOKEN")
 
 
 def _created_at(event: Dict[str, Any]) -> datetime:
@@ -34,7 +45,7 @@ class HealthEventMethods:
     of service availability and incident frequency.
     """
     
-    def __init__(self, directus_service):
+    def __init__(self, directus_service, reader: httpx.AsyncClient | None = None):
         """
         Initialize HealthEventMethods.
         
@@ -42,6 +53,24 @@ class HealthEventMethods:
             directus_service: The parent DirectusService instance
         """
         self.ds = directus_service
+        self._reader = reader
+
+    @staticmethod
+    async def _read_rust_events(
+        reader: httpx.AsyncClient, path: str, params: dict[str, Any], limit: int,
+    ) -> list[dict[str, Any]]:
+        """Report a transport failure distinctly from an empty durable history."""
+        try:
+            response = await reader.get(f"{_RUST_HEALTH}/{path}", params=params)
+            response.raise_for_status()
+            events = response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            raise HealthStatusUnavailable("Health event data unavailable") from error
+        if not isinstance(events, list) or len(events) > limit or any(
+            not isinstance(event, dict) for event in events
+        ):
+            raise HealthStatusUnavailable("Health event response was invalid")
+        return events
     
     async def get_last_status(
         self,
@@ -62,22 +91,24 @@ class HealthEventMethods:
             Dict with last event data (new_status, created_at) or None if no events exist
         """
         try:
-            query_string = (
-                f'filter[service_type][_eq]={service_type}'
-                f'&filter[service_id][_eq]={service_id}'
-                f'&limit=1'
-                f'&sort=-created_at'
-                f'&fields=new_status,created_at'
-            )
-            
-            url = f"{self.ds.base_url}/items/health_events?{query_string}"
-            
-            response = await self.ds._make_api_request("GET", url)
-            
-            if response.status_code != 200:
-                raise HealthStatusUnavailable(f"Prior health status unavailable (HTTP {response.status_code})")
-            data = response.json()
-            events = data.get("data") if isinstance(data, dict) else None
+            if self._reader is not None:
+                events = await self._read_rust_events(
+                    self._reader, "last", {"service_type": service_type, "service_id": service_id}, 1,
+                )
+            else:
+                query_string = (
+                    f'filter[service_type][_eq]={service_type}'
+                    f'&filter[service_id][_eq]={service_id}'
+                    f'&limit=1'
+                    f'&sort=-created_at'
+                    f'&fields=new_status,created_at'
+                )
+                url = f"{self.ds.base_url}/items/health_events?{query_string}"
+                response = await self.ds._make_api_request("GET", url)
+                if response.status_code != 200:
+                    raise HealthStatusUnavailable(f"Prior health status unavailable (HTTP {response.status_code})")
+                data = response.json()
+                events = data.get("data") if isinstance(data, dict) else None
             if not isinstance(events, list) or len(events) > 1 or any(
                 not isinstance(event, dict) or not isinstance(event.get("new_status"), str)
                 for event in events
@@ -175,6 +206,16 @@ class HealthEventMethods:
             List of health events, sorted by created_at descending (newest first)
         """
         try:
+            if self._reader is not None:
+                limit = min(max(1, limit), 1000)
+                params: dict[str, Any] = {"limit": limit}
+                if service_type:
+                    params["service_type"] = service_type
+                if service_id:
+                    params["service_id"] = service_id
+                events = await self._read_rust_events(self._reader, "history", params, limit)
+                return _events_since(events, since_timestamp) if since_timestamp else events
+
             # Build filter
             filters = []
             if service_type:
@@ -231,30 +272,32 @@ class HealthEventMethods:
             Dict with incident counts per service and overall statistics
         """
         try:
-            # Get all events where new_status is unhealthy
-            filters = ['filter[new_status][_eq]=unhealthy']
-            if service_type:
-                filters.append(f'filter[service_type][_eq]={service_type}')
-            # created_at is a Directus string field: bound it after the read.
-            
-            query_parts = [
-                'limit=1000',
-                'sort=-created_at',
-                'fields=service_type,service_id,created_at,duration_seconds'
-            ]
-            query_parts.extend(filters)
-            query_string = '&'.join(query_parts)
-            
-            url = f"{self.ds.base_url}/items/health_events?{query_string}"
-            
-            response = await self.ds._make_api_request("GET", url)
-            
-            if response.status_code != 200:
-                logger.error(f"[HEALTH_EVENT] Failed to get incident summary: {response.status_code}")
-                return {"error": "Failed to retrieve data"}
-            
-            data = response.json()
-            events = data.get("data", [])
+            if self._reader is not None:
+                params: dict[str, Any] = {"limit": 1000, "unhealthy_only": True}
+                if service_type:
+                    params["service_type"] = service_type
+                try:
+                    events = await self._read_rust_events(self._reader, "history", params, 1000)
+                except HealthStatusUnavailable:
+                    logger.warning("[HEALTH_EVENT] Rust incident summary read unavailable")
+                    return {"error": "Failed to retrieve data"}
+            else:
+                query_parts = [
+                    'limit=1000',
+                    'sort=-created_at',
+                    'fields=service_type,service_id,created_at,duration_seconds',
+                    'filter[new_status][_eq]=unhealthy',
+                ]
+                if service_type:
+                    query_parts.append(f'filter[service_type][_eq]={service_type}')
+                query_string = '&'.join(query_parts)
+                url = f"{self.ds.base_url}/items/health_events?{query_string}"
+                response = await self.ds._make_api_request("GET", url)
+                if response.status_code != 200:
+                    logger.error(f"[HEALTH_EVENT] Failed to get incident summary: {response.status_code}")
+                    return {"error": "Failed to retrieve data"}
+                data = response.json()
+                events = data.get("data", [])
             if since_timestamp:
                 events = _events_since(events, since_timestamp)
             
