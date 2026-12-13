@@ -17,4 +17,5 @@ sqlx = { version = "=0.8.6", default-features = false, features = ["derive", "js
 subtle = { version = "2.6.1", default-features = false }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-stream = "0.1.19"
 zeroize = { version = "1.8", default-features = false, features = ["alloc"] }

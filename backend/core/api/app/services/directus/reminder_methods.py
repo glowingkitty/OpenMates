@@ -10,6 +10,7 @@
 #
 # Reference: docs/apps/reminder.md
 
+import json
 import logging
 import time
 from typing import Dict, Any, Optional, List
@@ -72,6 +73,29 @@ class ReminderMethods:
         ):
             raise ValueError("Invalid Rust reminder response")
         return items
+
+    @staticmethod
+    async def _read_rust_window(reader: httpx.AsyncClient, due_before: int) -> list[dict[str, Any]]:
+        """Only return a complete snapshot to the hot-cache loader."""
+        reminders = []
+        complete = None
+        async with reader.stream(
+            "POST", "/internal/v1/reminders/window", json={"due_before": due_before},
+        ) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                record = json.loads(line)
+                if complete is not None or not isinstance(record, dict):
+                    raise ValueError("Invalid reminder snapshot stream")
+                if "complete" in record:
+                    complete = record["complete"]
+                    if type(complete) is not int:
+                        raise ValueError("Invalid reminder snapshot count")
+                else:
+                    reminders.append(record)
+        if complete != len(reminders):
+            raise ValueError("Incomplete reminder snapshot")
+        return reminders
 
     async def create_reminder(self, reminder_data: Dict[str, Any]) -> bool:
         """
@@ -242,18 +266,20 @@ class ReminderMethods:
             current_time = int(time.time())
             window_end = current_time + window_seconds
 
-            params: Dict[str, Any] = {
-                "filter": {
-                    "_and": [
-                        {"status": {"_eq": "pending"}},
-                        {"trigger_at": {"_lte": window_end}},
-                    ]
-                },
-                "sort": "trigger_at",
-                "limit": -1,  # No limit — we need all of them for cache loading
-            }
-
-            items = await self.ds.get_items(COLLECTION, params)
+            if self._system_reader is not None:
+                items = await self._read_rust_window(self._system_reader, window_end)
+            else:
+                params: Dict[str, Any] = {
+                    "filter": {
+                        "_and": [
+                            {"status": {"_eq": "pending"}},
+                            {"trigger_at": {"_lte": window_end}},
+                        ]
+                    },
+                    "sort": "trigger_at",
+                    "limit": -1,
+                }
+                items = await self.ds.get_items(COLLECTION, params)
             count = len(items) if items else 0
             logger.info(
                 f"[REMINDER_DB] Found {count} pending reminders within "

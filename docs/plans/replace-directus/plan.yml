@@ -882,12 +882,17 @@ phase_3:
     safeguards: Vault-encrypted fields and the existing Python decryption paths are preserved.
   reminder_system_read:
     switch: OPENMATES_REMINDERS_SYSTEM_READ_BACKEND
-    operations: [Fetch one reminder for an existing authorized workflow, scan the 500 oldest overdue pending reminders.]
+    operations: >-
+      Fetch one reminder for an existing authorized workflow, scan the oldest
+      500 overdue pending reminders, or stream the full hot-cache window.
     authorization: >-
       An independent system reader credential. Python retains the existing
       owner check for settings and the constant-time hash, expiry and status
       checks for email previews.
-    safeguards: Vault-encrypted records keep their existing wire shape and scheduler ordering.
+    safeguards: >-
+      Vault-encrypted records keep their scheduler ordering. The Rust service
+      streams a single Postgres snapshot with a bounded buffer and the existing
+      Python cache loader receives only a completed window.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

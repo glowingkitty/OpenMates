@@ -122,3 +122,27 @@ async def verify_system_reminders(
         assert (await owner_reader.post(overdue, json={"due_before": 1767399000})).status_code == 401
         assert (await reader.post(record, json={"id": "invalid"})).status_code == 422
         assert (await reader.post(PATH, json={"owner_hash": OWNERS[0], "limit": 1})).status_code == 401
+        await verify_window(directus, old, new, owner_reader)
+
+
+async def verify_window(
+    directus: httpx.AsyncClient, old: ReminderMethods, new: ReminderMethods, owner_reader: httpx.AsyncClient,
+) -> None:
+    """Verify an unbounded warm-up window and reject a partial transport response."""
+    now = int(time.time())
+    response = await directus.post("/items/reminders", json=[
+        {"hashed_user_id": OWNERS[1], "encrypted_prompt": "opaque-window-fixture",
+         "status": "pending", "trigger_at": now + 60 + index}
+        for index in range(505)
+    ])
+    response.raise_for_status()
+    expected = await old.get_pending_reminders_in_window()
+    assert len(expected) == 509
+    assert await new.get_pending_reminders_in_window() == expected
+    assert (await owner_reader.post(
+        "/internal/v1/reminders/window", json={"due_before": now + 86400},
+    )).status_code == 401
+
+    partial = httpx.MockTransport(lambda _: httpx.Response(200, content=b'{"id":"partial-fixture"}\n'))
+    async with httpx.AsyncClient(base_url="http://fixture", transport=partial) as interrupted:
+        assert await ReminderMethods(None, system_reader=interrupted).get_pending_reminders_in_window() == []

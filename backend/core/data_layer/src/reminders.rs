@@ -1,18 +1,21 @@
 //! Owner-scoped reads for reminder settings, skills and sync.
 //! Vault ciphertext and decryption policy remain owned by the existing Python callers.
 
-use std::sync::Arc;
+use std::{io, sync::Arc};
 
 use axum::{
     Json, Router,
+    body::Body,
     extract::{DefaultBodyLimit, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
     routing::post,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, PgPool, Postgres, QueryBuilder, types::Json as SqlJson};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, mpsc};
+use tokio_stream::{StreamExt, wrappers::ReceiverStream};
 use zeroize::Zeroizing;
 
 use crate::{REQUEST_TIMEOUT, State as ReadState, postgres::database_error, valid_owner_hash};
@@ -94,6 +97,7 @@ pub(crate) fn system_reader(
     Router::new()
         .route("/internal/v1/reminders/record", post(by_id))
         .route("/internal/v1/reminders/overdue", post(overdue))
+        .route("/internal/v1/reminders/window", post(window))
         .layer(DefaultBodyLimit::max(2048))
         .with_state(ReadState {
             pool,
@@ -130,6 +134,59 @@ async fn overdue(
         .push_bind(selection.due_before)
         .push(" ORDER BY trigger_at ASC LIMIT 500");
     fetch(&state, &mut query).await
+}
+
+async fn window(
+    State(state): State<ReadState>,
+    headers: HeaderMap,
+    body: Result<Json<Cutoff>, JsonRejection>,
+) -> Result<Response, StatusCode> {
+    state.authorize(&headers)?;
+    let Json(selection) = body.map_err(|rejection| rejection.status())?;
+    let permit = state
+        .permits
+        .try_acquire_owned()
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let (sender, receiver) = mpsc::channel(16);
+    tokio::spawn(async move {
+        let _permit = permit;
+        let result = tokio::time::timeout(
+            REQUEST_TIMEOUT,
+            stream_window(&state.pool, selection.due_before, &sender),
+        )
+        .await;
+        if !matches!(result, Ok(Ok(()))) {
+            let _ = sender.try_send(Err(io::Error::other("Reminder snapshot unavailable")));
+        }
+    });
+    Ok((
+        [(header::CONTENT_TYPE, "application/x-ndjson")],
+        Body::from_stream(ReceiverStream::new(receiver)),
+    )
+        .into_response())
+}
+
+async fn stream_window(
+    pool: &PgPool,
+    due_before: i64,
+    sender: &mpsc::Sender<Result<Vec<u8>, io::Error>>,
+) -> Result<(), ()> {
+    let mut query = QueryBuilder::new(SELECT_REMINDERS);
+    query
+        .push(" WHERE status = 'pending' AND trigger_at <= ")
+        .push_bind(due_before)
+        .push(" ORDER BY trigger_at ASC");
+    let mut rows = query.build_query_as::<Reminder>().fetch(pool);
+    let mut count = 0u64;
+    while let Some(row) = rows.next().await {
+        let mut line = serde_json::to_vec(&row.map_err(|_| ())?).map_err(|_| ())?;
+        line.push(b'\n');
+        sender.send(Ok(line)).await.map_err(|_| ())?;
+        count += 1;
+    }
+    // The consumer checks the final count before using a snapshot.
+    let done = format!("{{\"complete\":{count}}}\n");
+    sender.send(Ok(done.into_bytes())).await.map_err(|_| ())
 }
 
 async fn list(
