@@ -48,7 +48,7 @@ const FLUSH_INTERVAL_MS = 5_000;
 const EPHEMERAL_FLUSH_INTERVAL_MS = 10_000;
 
 /** Maximum entries per batch (matches backend validation limit). */
-const MAX_BATCH_SIZE = 50;
+const MAX_BATCH_SIZE = 200;
 
 /** Maximum batches sent in one flush cycle to avoid request spikes. */
 const MAX_BATCHES_PER_FLUSH = 25;
@@ -376,7 +376,10 @@ class ClientLogForwarderService {
       if (this.e2eMode || generation === this.authenticatedGeneration) this.volatileQueue.push(queued);
     }
 
-    if (this.running || this.e2eMode) {
+    // The admin/debug uploader sends on its FLUSH_INTERVAL_MS timer: every request pays a
+    // full session check on the server, so a send per log line loaded the API and the CMS
+    // during chat turns. The token-scoped E2E-only uploader still sends at once.
+    if (this.e2eMode && !this.running) {
       void this.flush();
     }
   }

@@ -63,6 +63,10 @@ pub struct IoState {
     pub kinds: HashMap<String, LiveItemKind>,
     /// Server head version read when the key was resolved (base of the first checkpoint).
     heads: HashMap<String, i64>,
+    /// The text of the last committed version this replica read per item. Committed
+    /// versions never change, so a later Project commit whose base is this version adopts
+    /// without reading the base back from the server.
+    pub(super) committed_texts: HashMap<String, (i64, Zeroizing<String>)>,
     /// Last observed local outbox for each replica. Only those entries may be retired
     /// by this replica, even if another tab has since queued more writes.
     outboxes: HashMap<String, Vec<SealedUpdate>>,
@@ -234,6 +238,17 @@ impl<'a> ClientLiveIo<'a> {
         project: &str,
         embed_id: &str,
     ) -> Result<(EmbedHead, Option<String>), UserRevisionError> {
+        let (head, _) = self.project_file_head_answer(project, embed_id).await?;
+        Ok((head, None))
+    }
+
+    /// [`Self::project_file_head`] plus the whole answer, whose Project wrapper yields the
+    /// file key without a second head read.
+    async fn project_file_head_answer(
+        &mut self,
+        project: &str,
+        embed_id: &str,
+    ) -> Result<(EmbedHead, Value), UserRevisionError> {
         let team = self.team_of(embed_id);
         let response = self
             .client
@@ -245,7 +260,7 @@ impl<'a> ClientLiveIo<'a> {
         let now_seconds = i64::try_from(crate::client::now_ms() / 1000).unwrap_or(i64::MAX);
         let head = EmbedHead::from_cached_row(embed_id, &row, now_seconds)?;
         self.client.embeds.insert(embed_id.to_owned(), row);
-        Ok((head, None))
+        Ok((head, response))
     }
 
     /// The key of `embed_id`: the Project wrapper first for a Project file, then the master,
@@ -489,7 +504,18 @@ impl LiveIo for ClientLiveIo<'_> {
             .edit_item(item_id)
             .await
             .map_err(|_| LiveError::Io("live_read_failed"))?;
-        text_from_content(kind, &item.fields["content"])
+        let text = text_from_content(kind, &item.fields["content"])?;
+        // The decrypted row is the cached head: remember its version's text.
+        let now_seconds = i64::try_from(crate::client::now_ms() / 1000).unwrap_or(i64::MAX);
+        if let Some(head) = self
+            .client
+            .embeds
+            .get(item_id)
+            .and_then(|row| EmbedHead::from_cached_row(item_id, row, now_seconds).ok())
+        {
+            self.remember_committed(item_id, head.version, &text);
+        }
+        Ok(text)
     }
 
     async fn write_checkpoint(&mut self, request: &CheckpointRequest) -> CheckpointResult {
@@ -565,17 +591,28 @@ impl LiveIo for ClientLiveIo<'_> {
             .project_of(item_id)
             .ok_or(LiveError::Io("live_scope_unavailable"))?;
         let kind = self.kind_of(item_id).await?;
-        let (head, _) = self
-            .project_file_head(&project, item_id)
+        // One authorized head read serves the head, its row and the Project-wrapped key.
+        let (head, response) = self
+            .project_file_head_answer(&project, item_id)
             .await
             .map_err(|_| LiveError::Io("live_read_failed"))?;
         if revision < 2 || revision > head.version {
             return Err(LiveError::Io("live_read_failed"));
         }
-        let key = self
-            .edit_key(item_id)
-            .await
-            .map_err(|_| LiveError::Io("live_key_unavailable"))?;
+        let team = self.team_of(item_id);
+        let wrapped = self
+            .client
+            .projects()
+            .with_filters(restore_filters(team.as_deref()))
+            .project_embed_key_from_head(&project, item_id, &response)
+            .await;
+        let key = match wrapped {
+            Ok(Some(key)) => Ok(key),
+            // An older link carries no Project wrapper: the master, chat and parent wrappers.
+            Ok(None) | Err(Error::Crypto) => self.client.edit_embed_key(item_id).await,
+            Err(error) => Err(error),
+        }
+        .map_err(|_| LiveError::Io("live_key_unavailable"))?;
         // Use the same authorized encrypted head and key for this pair only.
         // Historical versions still go through their scoped endpoint and replay.
         let edited = if revision == head.version {
@@ -588,9 +625,20 @@ impl LiveIo for ClientLiveIo<'_> {
             self.read_project_history_text(&project, item_id, revision, kind, &key)
                 .await?
         };
-        let base = self
-            .read_project_history_text(&project, item_id, revision - 1, kind, &key)
-            .await?;
+        let remembered = self
+            .state
+            .committed_texts
+            .get(item_id)
+            .filter(|(version, _)| *version == revision - 1)
+            .map(|(_, text)| text.to_string());
+        let base = match remembered {
+            Some(text) => text,
+            None => {
+                self.read_project_history_text(&project, item_id, revision - 1, kind, &key)
+                    .await?
+            }
+        };
+        self.remember_committed(item_id, revision, &edited);
         Ok((base, edited))
     }
 
@@ -620,9 +668,36 @@ impl LiveIo for ClientLiveIo<'_> {
     fn opened_project(&self, item_id: &str) -> Option<&str> {
         self.state.projects.get(item_id).map(String::as_str)
     }
+
+    fn remembered_text(&self, item_id: &str, version: i64) -> Option<String> {
+        self.state
+            .committed_texts
+            .get(item_id)
+            .filter(|(known, _)| *known == version)
+            .map(|(_, text)| text.to_string())
+    }
+
+    fn remember_text(&mut self, item_id: &str, version: i64, text: &str) {
+        self.remember_committed(item_id, version, text);
+    }
 }
 
 impl ClientLiveIo<'_> {
+    /// Remembers the text of committed `version`, keeping the newest version per item.
+    fn remember_committed(&mut self, item_id: &str, version: i64, text: &str) {
+        let newer = self
+            .state
+            .committed_texts
+            .get(item_id)
+            .is_none_or(|(known, _)| *known <= version);
+        if newer {
+            self.state.committed_texts.insert(
+                item_id.to_owned(),
+                (version, Zeroizing::new(text.to_owned())),
+            );
+        }
+    }
+
     async fn read_project_history_text(
         &mut self,
         project: &str,

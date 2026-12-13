@@ -15,7 +15,7 @@ import time
 from typing import Any
 from uuid import UUID
 
-from backend.apps.ai.processing.warm_speculation import start_warm_speculation
+from backend.apps.ai.processing.warm_speculation import begin_speculative_read, start_warm_speculation
 from backend.core.api.app.services.ai_cached_history import load_cached_ai_history
 from backend.core.api.app.services.project_warm_prime import WarmPrime, take_warm_prime
 from backend.core.api.app.services.project_warm_worker import WarmProjectSession
@@ -56,9 +56,14 @@ async def _predicted_request(previous: Any, prime: WarmPrime, cache: Any, direct
         history.append(AIHistoryMessage(message_id=prime.message_id, role="user", sender_name=sender,
                                         content=prime.content, created_at=int(time.time())))
     payload = previous.model_dump()
-    payload.update(message_id=prime.message_id,
+    payload.update(message_id=prime.message_id, current_user_content=prime.content,
                    message_history=[message.model_dump() for message in history])
     return AskSkillRequest.model_validate(payload)
+
+
+def _read_request(previous: Any, prime: WarmPrime) -> Any:
+    """The previous request naming the new message: enough to pick and read its file."""
+    return previous.model_copy(update={"message_id": prime.message_id, "current_user_content": prime.content})
 
 
 async def prime_warm_project_turn(
@@ -77,7 +82,16 @@ async def prime_warm_project_turn(
     user_id = str(previous.user_id)
     turn_timeline.bind_turn(await turn_timeline.resolve_turn(str(prime.message_id), user_id), user_id)
     turn_timeline.mark("speculative_prime_taken")
-    request = await _predicted_request(previous, prime, cache, directus, encryption, vault_key_id)
+    async with session.resources.activate():
+        # The file read runs while the history loads; its task keeps the daemon binding.
+        early_read = begin_speculative_read(session, _read_request(previous, prime),
+                                            cache_service=cache, directus_service=directus)
+    try:
+        request = await _predicted_request(previous, prime, cache, directus, encryption, vault_key_id)
+    except BaseException:
+        if early_read is not None:
+            early_read.cancel()
+        raise
     turn_timeline.mark("speculative_history_ready")
     if session.primed is not None:
         stale, session.primed = session.primed, None
@@ -85,7 +99,7 @@ async def prime_warm_project_turn(
     async with session.resources.activate():
         # The read and the call run in their own task, which keeps the daemon binding.
         speculation = start_warm_speculation(session, request, cache_service=cache, directus_service=directus,
-                                             is_output=_is_output)
+                                             is_output=_is_output, early_read=early_read)
     if speculation.skipped:
         await speculation.close()
         return

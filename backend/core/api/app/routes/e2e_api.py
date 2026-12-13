@@ -84,7 +84,7 @@ class E2ELogMetadata(BaseModel):
 class E2EClientLogsRequest(BaseModel):
     """Request body for the E2E client log forwarding endpoint."""
     run_id: str = Field(..., min_length=1, max_length=200, description="E2E test run correlation ID")
-    logs: List[E2ELogEntry] = Field(..., max_length=50, description="Batch of log entries (max 50)")
+    logs: List[E2ELogEntry] = Field(..., max_length=200, description="Batch of log entries (max 200)")
     metadata: Optional[E2ELogMetadata] = Field(default=None)
 
     @field_validator("logs")

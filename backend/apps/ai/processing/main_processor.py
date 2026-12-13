@@ -5216,8 +5216,9 @@ async def handle_main_processing(
         task_methods = getattr(directus_service, "user_task", None)
         if task_methods is None:
             return None, ""
+        started = getattr(request_data, "_early_task_context", None)
         try:
-            context = await resolve_task_tool_context(
+            context = await started if started is not None else await resolve_task_tool_context(
                 task_methods=task_methods,
                 user_id=request_data.user_id,
                 chat_id=request_data.chat_id,
@@ -5240,6 +5241,8 @@ async def handle_main_processing(
     early_task_context_read = asyncio.ensure_future(read_task_context()) if (
         task_tools_enabled and not request_data.is_incognito
     ) else None
+    if early_task_context_read is None and getattr(request_data, "_early_task_context", None) is not None:
+        request_data._early_task_context.cancel()
     focus_phase_runtimes = []
     project_phase_prompt_section = None
     phase_state_in = getattr(request_data, "focus_phase_state", None) or {}
@@ -5354,6 +5357,8 @@ async def handle_main_processing(
         task_context_read = None
         if early_task_context_read is not None:
             early_task_context_read.cancel()
+        if getattr(request_data, "_early_task_context", None) is not None:
+            request_data._early_task_context.cancel()
     request_data.current_project = (
         {
             **{

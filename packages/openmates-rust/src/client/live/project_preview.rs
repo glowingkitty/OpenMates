@@ -21,6 +21,9 @@ pub(super) struct PendingPreview {
     /// Built by the client from streamed embed data (`project_preview_stream`); the
     /// server's own preview of the same edit replaces it.
     pub(super) local: bool,
+    /// The decrypted text of a complete server preview. Its sealed version number matched
+    /// the proposed revision, so it is that revision's committed text if the commit lands.
+    pub(super) committed_text: Option<zeroize::Zeroizing<String>>,
 }
 
 pub(super) fn emit(
@@ -296,9 +299,27 @@ impl LiveSession {
             seq,
             partial,
             local: false,
+            committed_text: (!partial).then(|| zeroize::Zeroizing::new(text.clone())),
         });
         let status = if partial { "pending" } else { "saving" };
         Ok(vec![emit(item_id, operation_id, Some(text), status)])
+    }
+
+    /// The base revision and text of `operation_id`'s complete server preview when it
+    /// proposed exactly `revision`: what the durable commit of that operation stored.
+    pub(super) fn previewed_commit(
+        &self,
+        item_id: &str,
+        operation_id: &str,
+        revision: i64,
+    ) -> Option<(i64, String)> {
+        let preview = self.slots.get(item_id)?.project_preview.as_ref()?;
+        let text = preview.committed_text.as_ref()?;
+        let proposed = preview.base_revision.checked_add(1);
+        if preview.operation_id != operation_id || proposed != Some(revision) {
+            return None;
+        }
+        Some((preview.base_revision, text.to_string()))
     }
 
     pub(super) fn expire_project_previews(

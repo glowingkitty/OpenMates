@@ -6865,7 +6865,7 @@ class DebugSessionResponse(BaseModel):
 
 class DebugLogsRequest(BaseModel):
     """Request body for pushing debug-session console logs to OpenObserve."""
-    logs: List[Dict[str, Any]] = Field(..., max_length=50, description="Log entries (same format as admin client-logs)")
+    logs: List[Dict[str, Any]] = Field(..., max_length=200, description="Log entries (same format as admin client-logs)")
     metadata: Optional[Dict[str, str]] = Field(None, description="Client metadata (userAgent, pageUrl, tabId)")
     debugging_id: str = Field(..., max_length=20, description="Active debug session ID")
 

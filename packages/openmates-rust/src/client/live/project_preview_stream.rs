@@ -291,6 +291,7 @@ impl LiveSession {
                 seq,
                 partial: true,
                 local: true,
+                committed_text: None,
             });
         }
         events.push(emit(&item_id, &operation_id, Some(text), "pending"));

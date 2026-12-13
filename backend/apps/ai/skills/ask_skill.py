@@ -140,6 +140,8 @@ class AskSkillRequest(BaseModel):
     _project_warm_attach: Any = PrivateAttr(default=None)
     _project_warm_read: Any = PrivateAttr(default=None)
     _project_warm_read_check: Any = PrivateAttr(default=None)
+    # The read of this user's Tasks attached to the chat, started when the worker claims the turn.
+    _early_task_context: Any = PrivateAttr(default=None)
     _project_warm_update_attach: Any = PrivateAttr(default=None)
     # A warm Project session's early model call, used only on identical inputs.
     _warm_speculation: Any = PrivateAttr(default=None)
@@ -634,7 +636,7 @@ class AskSkill(BaseSkill):
                     WARM_PROJECT_BROKER_FALLBACK_HEADER, try_warm_project_dispatch,
                 )
 
-                direct = await try_warm_project_dispatch(request, dispatch_task_id, dispatch_kwargs)
+                direct = await try_warm_project_dispatch(request, dispatch_task_id, dispatch_kwargs, timeline_turn)
                 turn_timeline.mark({True: "api_warm_claimed", False: "api_warm_declined"}.get(direct, "api_warm_ineligible"),
                                    **timeline_turn)
                 if direct is True:

@@ -187,6 +187,22 @@ impl Projects<'_> {
         project_wrapped_embed_key(&response, embed_id, project_id, &project.key)
     }
 
+    /// The embed key from a head answer [`Self::project_embed_head`] already returned, so a
+    /// caller that needs both the head and the key reads the file once. Same wrapper and
+    /// checks as [`Self::project_embed_key`].
+    ///
+    /// # Errors
+    /// The Project read's errors and the wrapper errors.
+    pub(crate) async fn project_embed_key_from_head(
+        &mut self,
+        project_id: &str,
+        embed_id: &str,
+        response: &Value,
+    ) -> Result<Option<Key>> {
+        let project = self.resolve(project_id).await?;
+        project_wrapped_embed_key(response, embed_id, project_id, &project.key)
+    }
+
     /// Encrypted rows that rebuild `version`: the bounded window from the
     /// nearest snapshot, or the full chain when the server answers that the
     /// window has no snapshot yet (`409 snapshot_required`).

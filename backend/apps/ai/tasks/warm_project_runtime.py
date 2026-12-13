@@ -9,6 +9,7 @@ from threading import Thread
 from uuid import UUID, uuid4
 
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
+from backend.apps.ai.tasks.loop_stall_watch import watch_loop_stalls
 from backend.apps.ai.tasks.warm_project_execution import execute_warm_project_turn
 from backend.apps.ai.tasks.warm_project_prime import prime_warm_project_turn
 from backend.apps.ai.tasks.warm_project_turn import _personal_focus_identity, warm_project_transport_enabled
@@ -163,6 +164,7 @@ class WarmProjectRuntime:
             self._loop = asyncio.get_running_loop()
             listener = asyncio.create_task(self._worker.serve())
             stopping = asyncio.create_task(self._stop.wait())
+            stall_watch = asyncio.create_task(watch_loop_stalls("warm_project"))
             try:
                 finished, _ = await asyncio.wait((listener, stopping), return_when=asyncio.FIRST_COMPLETED)
                 if listener in finished:
@@ -170,7 +172,7 @@ class WarmProjectRuntime:
             finally:
                 self._loop = None
                 self._stop.set()
-                pending = (listener, stopping, *self._background)
+                pending = (listener, stopping, stall_watch, *self._background)
                 for task in pending:
                     task.cancel()
                 await asyncio.gather(*pending, return_exceptions=True)

@@ -307,8 +307,30 @@ async fn project_commit_reads_both_exact_versions_without_reloading_the_head_for
         .iter()
         .filter(|request| request.contains(&format!("/v1/embeds/{EMBED}/encrypted")))
         .count();
-    // One authorized head and one wrapper read, instead of repeating both for each version.
-    assert_eq!(heads, 2);
+    // One authorized head read serves the head, its row and the Project-wrapped key.
+    assert_eq!(heads, 1);
+    drop(requests);
+
+    // The next commit's base is the version just read: it is not read back from the server.
+    peer.requests.lock().unwrap().clear();
+    let remembered = zeroize::Zeroizing::new(BASE_TEXT.to_owned());
+    state.committed_texts.insert(EMBED.into(), (2, remembered));
+    let mut io = ClientLiveIo::new(&mut client, &mut state);
+    let (base, committed) = io.read_project_commit_text(EMBED, 3).await.unwrap();
+    assert_eq!((base.as_str(), committed.as_str()), (BASE_TEXT, TEXT));
+    let requests = peer.requests.lock().unwrap().clone();
+    assert!(
+        !requests.iter().any(|request| request.contains("/versions/")),
+        "a remembered base version needs no history read: {requests:?}"
+    );
+    assert_eq!(
+        state
+            .committed_texts
+            .get(EMBED)
+            .map(|(version, text)| (*version, text.as_str())),
+        Some((3, TEXT)),
+        "the committed version is remembered as the next base"
+    );
     peer.task.abort();
 }
 

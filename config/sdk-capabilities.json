@@ -8118,6 +8118,8 @@
             "client.live.driver.LiveIo.read_content",
             "client.live.driver.LiveIo.read_project_commit_text",
             "client.live.driver.LiveIo.read_version_text",
+            "client.live.driver.LiveIo.remember_text",
+            "client.live.driver.LiveIo.remembered_text",
             "client.live.driver.LiveIo.resolve_key",
             "client.live.driver.LiveIo.send",
             "client.live.driver.LiveIo.write_checkpoint",

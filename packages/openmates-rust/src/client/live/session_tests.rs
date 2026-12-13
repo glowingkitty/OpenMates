@@ -958,5 +958,12 @@ fn project_preview_outcome_names_the_gate_that_decided() {
         .unwrap();
     session.set_base_version(ID, Some(3));
     assert_eq!(gate(&mut session, &frame), PreviewGate::Accepted.as_str());
+    // The complete preview is the committed text of exactly its operation and revision.
+    assert_eq!(
+        session.previewed_commit(ID, "gate-1", 4),
+        Some((3, "let edited = true;\n".to_owned()))
+    );
+    assert_eq!(session.previewed_commit(ID, "gate-1", 5), None);
+    assert_eq!(session.previewed_commit(ID, "other-op", 4), None);
     assert_eq!(gate(&mut session, &frame), "duplicate");
 }

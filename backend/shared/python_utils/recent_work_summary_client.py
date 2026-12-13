@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import ssl
 import time
 
+import certifi
 import httpx
 
 from backend.shared.python_utils.recent_work_summary_cache import RecentChatSummary, SummarySource, PRIVATE_CONTEXT_FIELDS
@@ -205,6 +207,21 @@ async def write_response_summary_completion(request: object, task_id: str, summa
 CONTEXT_HANDOFF_TIMEOUT_SECONDS = 20.0
 
 
+
+_TLS_CONTEXT: ssl.SSLContext | None = None
+
+
+def _tls_context() -> ssl.SSLContext:
+    """One CA-verifying TLS context per process.
+
+    A new httpx client otherwise loads the CA bundle each time, which is CPU
+    work on the event loop for every summary call of a turn.
+    """
+    global _TLS_CONTEXT
+    if _TLS_CONTEXT is None:
+        _TLS_CONTEXT = ssl.create_default_context(cafile=certifi.where())
+    return _TLS_CONTEXT
+
 class RecentWorkSummaryClient:
     """Worker-facing runtime IPC. Errors are optional cache misses without logging."""
 
@@ -224,7 +241,7 @@ class RecentWorkSummaryClient:
         try:
             async with httpx.AsyncClient(transport=self._transport,
                                          timeout=CONTEXT_HANDOFF_TIMEOUT_SECONDS if handoff else 5.0,
-                                         trust_env=False) as client:
+                                         trust_env=False, verify=_tls_context()) as client:
                 response = await client.post(
                     f"{self._base_url}/internal/recent-work/{path}", json=payload,
                     headers={"X-Internal-Service-Token": self._token},

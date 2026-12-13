@@ -132,7 +132,7 @@ async def test_api_dispatch_requires_explicit_dev_and_in_process_released_outbox
     with warm_project_turn.bind_released_warm_project_turn(*ids, cache):
         assert await warm_project_turn.try_warm_project_dispatch(request, str(uuid4()), {}) is None
         assert await warm_project_turn.try_warm_project_dispatch(request, ids[0], invocation) is True
-    claim.assert_awaited_once_with(turn, scope, "vault-key", invocation)
+    claim.assert_awaited_once_with(turn, scope, "vault-key", invocation, None)
     assert await warm_project_turn.try_warm_project_dispatch(request, ids[0], {}) is None
 
 

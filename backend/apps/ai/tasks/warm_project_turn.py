@@ -92,6 +92,7 @@ def bind_released_warm_project_turn(
 
 async def try_warm_project_dispatch(
     request: AskSkillRequest, task_id: str, invocation: dict[str, Any],
+    timeline: dict[str, Any] | None = None,
 ) -> bool | None:
     """Attempt direct dispatch for an exact admitted turn or keep ordinary routing."""
     admission = _admitted_turn.get()
@@ -110,7 +111,7 @@ async def try_warm_project_dispatch(
             WarmProjectSessionDirectory(redis),
             WarmProjectTurnEnvelope(redis, EncryptionService(cache_service=cache)),
         )
-        return await transport.dispatch(turn, scope, vault_key, invocation)
+        return await transport.dispatch(turn, scope, vault_key, invocation, timeline)
     except RedisError:
         # A cache outage cannot turn this optional lane into an admission error.
         return False

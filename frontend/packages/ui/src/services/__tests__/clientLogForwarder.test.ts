@@ -57,6 +57,20 @@ describe("authenticated diagnostic uploads", () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=auth.session.lifecycle
+  it("sends log lines of one interval as one authenticated request, not one per line", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { clientLogForwarder } = await import("../clientLogForwarder");
+    clientLogForwarder.start();
+    for (let line = 0; line < 5; line += 1) warn(`Diagnostic ${line}`);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).logs).toHaveLength(5);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=auth.session.lifecycle
   it("retries a sanitized batch after a temporary server failure", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(null, { status: 503 }))

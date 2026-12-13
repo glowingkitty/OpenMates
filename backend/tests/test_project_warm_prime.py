@@ -146,3 +146,49 @@ async def test_a_turn_takes_only_the_early_call_started_for_its_own_message():
     session.priming = asyncio.create_task(opening())
     asyncio.get_running_loop().call_later(0.05, gate.set)
     assert await warm_project_prime.take_primed_speculation(session, SimpleNamespace(message_id="m-2")) is early
+
+
+@pytest.mark.asyncio
+async def test_the_early_call_reads_the_file_its_own_message_names(monkeypatch):
+    """The primed request carries the new message, not the previous turn's, and its read starts before the history."""
+    previous = SimpleNamespace(model_copy=lambda update: SimpleNamespace(**update))
+    prime = project_warm_prime.WarmPrime(message_id="message-2", content="Update docs/guide.md")
+    read_request = warm_project_prime._read_request(previous, prime)
+    assert read_request.message_id == "message-2"
+    assert read_request.current_user_content == "Update docs/guide.md"
+
+    order: list[str] = []
+    session = SimpleNamespace(last_request=SimpleNamespace(user_id="user-1"), busy=False, primed=None,
+                              scope=SimpleNamespace(owner_id="user-1"), lease=object(),
+                              resources=SimpleNamespace(activate=_Activation))
+    cache = SimpleNamespace(get_user_vault_key_id=AsyncMock(return_value="vault"), client=_client())
+    monkeypatch.setattr(warm_project_prime, "take_warm_prime", AsyncMock(return_value=prime))
+    monkeypatch.setattr(warm_project_prime, "_read_request", lambda previous, prime: "read-request")
+    monkeypatch.setattr(warm_project_prime, "begin_speculative_read",
+                        lambda session, request, **_: order.append(f"read:{request}") or "read-task")
+
+    async def predicted(*_args):
+        order.append("history")
+        return "request"
+
+    started = {}
+    monkeypatch.setattr(warm_project_prime, "_predicted_request", predicted)
+    monkeypatch.setattr(warm_project_prime, "start_warm_speculation",
+                        lambda session, request, **kwargs: started.update(request=request, **kwargs)
+                        or SimpleNamespace(skipped=False))
+    monkeypatch.setattr(warm_project_prime.turn_timeline, "resolve_turn", AsyncMock(return_value="turn"))
+    await warm_project_prime.prime_warm_project_turn(session, uuid4(), cache, object(), object())
+    assert order == ["read:read-request", "history"]
+    assert started["request"] == "request" and started["early_read"] == "read-task"
+
+
+class _Activation:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return False
+
+
+async def _client():
+    return object()

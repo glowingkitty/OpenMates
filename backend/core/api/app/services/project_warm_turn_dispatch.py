@@ -11,6 +11,8 @@ from uuid import UUID
 
 from redis.exceptions import RedisError
 
+from backend.shared.python_utils import turn_timeline
+
 from backend.core.api.app.services.project_warm_session_directory import (
     WarmProjectLease,
     WarmProjectScope,
@@ -50,18 +52,24 @@ class WarmProjectTurnDispatch:
 
     async def dispatch(
         self, turn: WarmProjectTurn, scope: WarmProjectScope, vault_key_id: str,
-        invocation: dict[str, Any],
+        invocation: dict[str, Any], timeline: dict[str, Any] | None = None,
     ) -> bool:
-        """Return whether the owning worker proved an exact durable claim."""
+        """Return whether the owning worker proved an exact durable claim.
+
+        ``timeline`` names the turn for content-free timing marks of each step.
+        """
+        marks = timeline or {}
         started = time.monotonic()
         try:
             async with asyncio.timeout(_RECEIPT_BUDGET_SECONDS):
                 lease = await self.directory.locate(scope)
+                turn_timeline.mark("api_warm_located", **marks)
                 if lease is None or not await self.envelope.put(
                     turn, scope, lease, vault_key_id, invocation,
                 ):
                     return False
-                claimed = await self._notify_and_wait(turn, scope, lease)
+                turn_timeline.mark("api_warm_envelope_stored", **marks)
+                claimed = await self._notify_and_wait(turn, scope, lease, marks)
                 logger.info("[project_warm_session] offered task=%s claimed=%s duration_ms=%.1f",
                             turn.task_id, claimed, (time.monotonic() - started) * 1000)
                 return claimed
@@ -72,6 +80,7 @@ class WarmProjectTurnDispatch:
 
     async def _notify_and_wait(
         self, turn: WarmProjectTurn, scope: WarmProjectScope, lease: WarmProjectLease,
+        marks: dict[str, Any],
     ) -> bool:
         channel = _receipt_channel(turn)
         expected = _receipt_value(lease, turn)
@@ -85,6 +94,7 @@ class WarmProjectTurnDispatch:
                         scope, lease, turn.task_id, turn.outbox_id, turn.turn_id,
                     ):
                         return False
+                    turn_timeline.mark("api_warm_notified", **marks)
                 elif message["type"] == "message":
                     data = message["data"]
                     if data in (expected, expected.decode("ascii")):

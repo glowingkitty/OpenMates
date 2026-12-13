@@ -3401,6 +3401,9 @@ async def _async_process_ai_skill_ask_task(
     logger.info("[Task ID: %s] [PRE_MAIN] stage=user_cache elapsed_ms=%.1f",
                 task_id, (time.monotonic() - user_cache_started) * 1000)
     turn_timeline.mark("worker_user_cache_read")
+    if directus_service_instance is not None:
+        from backend.apps.ai.processing.task_tool_context import start_task_context_read
+        start_task_context_read(request_data, directus_service_instance)
 
     skip_chat_enrichment = independent_reply or fixed_active_input_reply
     delayed_first_turn_summary = not skip_chat_enrichment and _can_overlap_first_turn_reads(

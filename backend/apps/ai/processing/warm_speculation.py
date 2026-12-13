@@ -397,9 +397,13 @@ def predicted_history(request: Any) -> list[dict[str, Any]]:
 
 def start_warm_speculation(
     session: Any, request: Any, *, cache_service: Any, directus_service: Any,
-    is_output: Callable[[Any], bool],
+    is_output: Callable[[Any], bool], early_read: asyncio.Task | None = None,
 ) -> WarmSpeculation:
-    """Start the early call for a named edit whose session kept matching options."""
+    """Start the early call for a named edit whose session kept matching options.
+
+    ``early_read`` is the Project read ``begin_speculative_read`` started for this
+    same message; it is used only when it read the path this request names.
+    """
     from backend.apps.ai.processing.project_edit_prefetch import _edit_prompt, named_edit_path
 
     trace = str(request.message_id or "")
@@ -417,6 +421,8 @@ def start_warm_speculation(
         reason = "not_named_edit"
     if reason is not None:
         logger.info("[project_edit] stage=speculative_skipped trace=%s reason=%s", trace, reason)
+        if early_read is not None:
+            early_read.cancel()
         return WarmSpeculation(session=session, trace=trace, skipped=True)
     speculation = WarmSpeculation(session=session, trace=trace)
     # Taken now, before the pipeline rewrites the request's history.
@@ -424,40 +430,88 @@ def start_warm_speculation(
     own_request = request.model_copy()
     speculation.task = asyncio.create_task(_run(
         speculation, remembered, own_request, history, focus, cache_service, directus_service,
-        is_output,
+        is_output, early_read,
     ))
     return speculation
+
+
+def begin_speculative_read(
+    session: Any, request: Any, *, cache_service: Any, directus_service: Any,
+) -> asyncio.Task | None:
+    """Start a likely speculation's Project read before its history is ready.
+
+    The read takes the same prefetch path (and its authorization) the early call
+    would take a moment later; nothing is done with it unless that call starts
+    for the same message and path. Call it inside the session's daemon binding.
+    """
+    from backend.apps.ai.processing.project_edit_prefetch import _edit_prompt, named_edit_path
+
+    remembered = getattr(session, "prompt", None)
+    rights = getattr(session, "rights", None)
+    focus = request.active_project_focus
+    if (remembered is None or rights is None or rights.epoch != remembered.rights_epoch
+            or rights.focus != remembered.focus or not isinstance(focus, dict)
+            or not named_edit_path(_edit_prompt(request, focus))):
+        return None
+    read = asyncio.create_task(_speculative_read(request, focus, cache_service, directus_service,
+                                                 str(request.message_id or "")))
+    # A read that is never used still has its outcome retrieved.
+    read.add_done_callback(lambda done: done.cancelled() or done.exception())
+    return read
+
+
+async def _speculative_read(
+    request: Any, focus: dict[str, Any], cache_service: Any, directus_service: Any, trace: str,
+) -> tuple[Any, Any, str]:
+    """Read the named file for an early call; returns (result, secrets manager, path)."""
+    from backend.apps.ai.processing.project_edit_prefetch import _edit_prompt, named_edit_path
+    from backend.apps.ai.processing.project_sandbox_executor import run_project_tool_in_sandbox
+    from backend.core.api.app.utils.secrets_manager import SecretsManager
+
+    turn_timeline.bind_turn(await turn_timeline.resolve_turn(str(request.message_id), str(request.user_id)),
+                            str(request.user_id))
+    secrets_manager = SecretsManager()
+    await secrets_manager.initialize()
+    turn_timeline.mark("speculative_secrets_ready")
+    path = named_edit_path(_edit_prompt(request, focus))
+    result = await run_project_tool_in_sandbox(
+        request_data=request, operation="read_text", operation_arguments={"path": path},
+        dispatch_focus=focus, cache_service=cache_service, directus_service=directus_service,
+        secrets_manager=secrets_manager, log_prefix=f"[{trace}] speculative read", prefetch_only=True,
+    )
+    turn_timeline.mark("speculative_read_done")
+    return result, secrets_manager, path
 
 
 async def _run(
     speculation: WarmSpeculation, remembered: WarmCallOptions, request: Any, history: list[dict[str, Any]],
     focus: dict[str, Any], cache_service: Any, directus_service: Any,
-    is_output: Callable[[Any], bool],
+    is_output: Callable[[Any], bool], early_read: asyncio.Task | None = None,
 ) -> None:
     from backend.apps.ai.processing.project_edit_prefetch import _edit_prompt, _named_read_result, named_edit_path
-    from backend.apps.ai.processing.project_sandbox_executor import run_project_tool_in_sandbox
     from backend.apps.ai.utils.llm_utils import call_main_llm_stream
-
-    from backend.core.api.app.utils.secrets_manager import SecretsManager
 
     # A primed request is copied from the previous turn and still names that
     # turn; the message id's alias names the turn this call belongs to.
     turn_timeline.bind_turn(await turn_timeline.resolve_turn(str(request.message_id), str(request.user_id)),
                             str(request.user_id))
     turn_timeline.mark("speculative_run_started")
-    secrets_manager = SecretsManager()
-    await secrets_manager.initialize()
-    turn_timeline.mark("speculative_secrets_ready")
     path = named_edit_path(_edit_prompt(request, focus))
     if not history or history[-1].get("role") != "user" or not isinstance(history[-1].get("content"), str):
+        if early_read is not None:
+            early_read.cancel()
         speculation.call_inputs.set_result(None)
         return
-    result = await run_project_tool_in_sandbox(
-        request_data=request, operation="read_text", operation_arguments={"path": path},
-        dispatch_focus=focus, cache_service=cache_service, directus_service=directus_service,
-        secrets_manager=secrets_manager, log_prefix=f"[{speculation.trace}] speculative read", prefetch_only=True,
-    )
-    turn_timeline.mark("speculative_read_done")
+    result = secrets_manager = None
+    if early_read is not None:
+        result, secrets_manager, read_path = await early_read
+        if read_path != path:
+            # Read for another file than this request names: read again.
+            result = secrets_manager = None
+    if secrets_manager is None:
+        result, secrets_manager, path = await _speculative_read(
+            request, focus, cache_service, directus_service, speculation.trace,
+        )
     read = _named_read_result(result, path)
     if read is None:
         logger.info("[project_edit] stage=speculative_skipped trace=%s reason=read_unavailable", speculation.trace)

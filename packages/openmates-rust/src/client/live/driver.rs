@@ -137,6 +137,15 @@ pub trait LiveIo {
     fn opened_project(&self, _item_id: &str) -> Option<&str> {
         None
     }
+
+    /// The text of committed `version` this replica already read, if it still holds it.
+    /// Committed versions never change, so it spares reading that version back.
+    fn remembered_text(&self, _item_id: &str, _version: i64) -> Option<String> {
+        None
+    }
+
+    /// Records the text of committed `version` for [`Self::remembered_text`].
+    fn remember_text(&mut self, _item_id: &str, _version: i64, _text: &str) {}
 }
 
 /// A [`LiveSession`] plus the [`LiveIo`] that performs its actions.
@@ -487,7 +496,23 @@ impl<I: LiveIo> LiveDriver<I> {
             {
                 return Ok(Some(Vec::new()));
             }
-            let (base, committed) = self.io.read_project_commit_text(item, revision).await?;
+            // The complete server preview of this operation is the committed text, and the
+            // base is the version this replica holds: adopt without reading either back.
+            let held = self
+                .session
+                .previewed_commit(item, operation, revision)
+                .and_then(|(base_revision, committed)| {
+                    self.io
+                        .remembered_text(item, base_revision)
+                        .map(|base| (base, committed))
+                });
+            let (base, committed) = match held {
+                Some(pair) => {
+                    self.io.remember_text(item, revision, &pair.1);
+                    pair
+                }
+                None => self.io.read_project_commit_text(item, revision).await?,
+            };
             let actions = self
                 .session
                 .adopt_project_commit(item, operation, revision, &base, &committed, now_ms)?;
