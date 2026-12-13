@@ -647,6 +647,10 @@ phase_3:
       source: 4a23c2212a2210ec9801b1d64d97c43b9cc426a8
       github_run: 49110734249
       observed: Both architectures matched prior status, filters, time ranges, incident summaries and error handling.
+    health_events_write:
+      source: b4d7a0b6666dee0879420d4fea75ff812592eba3
+      github_run: 49111221901
+      observed: Both architectures matched inserts and retention and proved timestamp mismatch and malformed timestamps preserve the rows.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -791,6 +795,14 @@ phase_3:
       statement checks both row identity and the timestamp observed by cleanup
       before removing a record in the bounded oldest window.
       The legacy cleanup uses its existing ID-list bulk delete helper.
+  onboarding_usecases:
+    operations: [Record one anonymized onboarding feedback submission.]
+    switch: OPENMATES_ONBOARDING_WRITE_BACKEND
+    authorization: Separate internal token and INSERT-only role for the anonymous feedback table.
+    safeguards: >-
+      Persist only summary text, language and submission time. The existing skill
+      validates and normalizes input and schedules the anonymous email after a
+      successful write. The internal adapter has no read operation.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

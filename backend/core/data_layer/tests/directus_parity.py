@@ -16,6 +16,10 @@ import httpx
 
 from health_events_parity import seed_health_events, verify_health_events
 
+from backend.core.api.app.services.directus.onboarding_usecase_methods import (
+    OnboardingUsecaseMethods,
+    create_onboarding_usecase_writer,
+)
 from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_audit_client,
     create_inspiration_counter_client,
@@ -32,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[4]
 COLLECTION = "daily_inspiration_defaults"
 POOL_COLLECTION = "daily_inspiration_pool"
 USER_COLLECTION = "user_daily_inspirations"
+USECASE_COLLECTION = "onboarding_usecases"
 DAY = "2026-01-03"
 FIXTURE_VIDEO_ID = "fixture-v01"
 INTERNAL_PATH = "/internal/v1/inspiration-defaults"
@@ -69,7 +74,7 @@ class DirectusRead:
         return response.json()["data"]
 
     async def create_item(self, name: str, payload: dict) -> tuple[bool, dict]:
-        assert name in {COLLECTION, POOL_COLLECTION, USER_COLLECTION}
+        assert name in {COLLECTION, POOL_COLLECTION, USER_COLLECTION, USECASE_COLLECTION}
         response = await self.client.post(f"/items/{name}", json=payload)
         response.raise_for_status()
         return True, response.json()["data"]
@@ -93,7 +98,7 @@ def configure_schema() -> None:
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
     token = setup_schemas.login()
     assert token
-    for collection in (COLLECTION, POOL_COLLECTION, USER_COLLECTION):
+    for collection in (COLLECTION, POOL_COLLECTION, USER_COLLECTION, USECASE_COLLECTION):
         schema = ROOT / f"backend/core/directus/schemas/{collection}.yml"
         ok, _ = setup_schemas.create_collection(token, schema)
         assert ok
@@ -649,6 +654,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_health_caps(old, new, directus)
             await verify_user_inspirations(directus, rust_client)
             await verify_health_events(directus_client, rust_client)
+            await verify_onboarding_usecases(directus, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():
@@ -664,6 +670,33 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
     output_file.write_text(json.dumps(summary, indent=2) + "\n")
     print("Inspiration defaults parity passed for dates, languages, ordering, nulls and limits.")
     print(json.dumps(summary))
+
+
+async def verify_onboarding_usecases(directus: DirectusRead, public_reader: httpx.AsyncClient) -> None:
+    """Compare committed submissions and reject identity fields on the Rust path."""
+    os.environ["OPENMATES_ONBOARDING_WRITE_BACKEND"] = "rust"
+    writer = create_onboarding_usecase_writer()
+    assert writer is not None
+    old = OnboardingUsecaseMethods(directus)
+    sample = {
+        "summary": "Je veux préparer des repas pour la semaine et limiter le gaspillage.",
+        "language": "fr",
+        "timestamp": FIRST_GENERATION,
+    }
+    async with writer:
+        new = OnboardingUsecaseMethods(None, writer)
+        assert await old.record(**sample)
+        assert await new.record(**sample)
+        path = "/internal/v1/onboarding-usecases"
+        assert (await public_reader.post(path, json=sample)).status_code == 401
+        assert (await writer.post(path, json={**sample, "user_id": "fixture"})).status_code == 422
+        assert (await writer.get(path)).status_code == 405
+        assert await new.record(**{**sample, "summary": "x" * 3001}) is False
+        response = await directus.client.get(f"/items/{USECASE_COLLECTION}", params={"limit": 10})
+        response.raise_for_status()
+        rows = response.json()["data"]
+        assert len(rows) == 2 and rows[0]["id"] != rows[1]["id"]
+        assert [{key: value for key, value in row.items() if key != "id"} for row in rows] == [sample, sample]
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ mod inspiration_interactions;
 mod inspiration_pool;
 mod inspiration_pool_write;
 mod inspiration_write;
+mod onboarding_usecases;
 mod postgres;
 mod user_inspiration_opened;
 mod user_inspiration_write;
@@ -239,6 +240,14 @@ async fn run() -> Result<(), StartupError> {
         let token = register_token("OPENMATES_DATA_HEALTH_WRITE_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(health_event_write::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ONBOARDING_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_ONBOARDING_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(onboarding_usecases::router(pool, token));
     }
     drop(workload_tokens);
     axum::serve(listener, router)
