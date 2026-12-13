@@ -1366,6 +1366,7 @@ jobs:
             subject/test-results/ci-stack-spec-*.log
             subject/test-results/ci-codex.json
             subject/test-results/ci-cleanup.json
+            subject/test-results/ci-container-memory.json
             subject/test-results/ci-selfhost-steps.json
             subject/test-results/cargo-install-smoke.json
             subject/test-results/ci-selfhost-scope.json
@@ -1418,6 +1419,7 @@ jobs:
             subject/test-results/ci-results.json
             subject/test-results/ci-stack.log
             subject/test-results/ci-cleanup.json
+            subject/test-results/ci-container-memory.json
             ${{ steps.scoped_proof.outcome == 'success' && steps.scoped_proof.outputs.paths || '' }}
             ${{ steps.scoped_recipe_progress.outcome == 'success' && steps.scoped_recipe_progress.outputs.path || '' }}
             ${{ steps.scoped_web_voice_progress.outcome == 'success' && steps.scoped_web_voice_progress.outputs.path || '' }}

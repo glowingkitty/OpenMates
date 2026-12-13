@@ -2179,6 +2179,52 @@ def require_runner():
         )
 
 
+def container_memory_peak(container_id: str) -> int | None:
+    """Peak bytes of one container's cgroup (v2), when the runner exposes it."""
+    for scope in (f"system.slice/docker-{container_id}.scope", f"docker/{container_id}"):
+        peak = Path("/sys/fs/cgroup") / scope / "memory.peak"
+        if peak.is_file():
+            return int(peak.read_text(encoding="ascii").strip())
+    return None
+
+
+def record_container_memory(path: Path) -> None:
+    """Write each service's current and peak memory before the stack stops.
+
+    Only service names and byte counts are written. A runner that cannot read
+    them leaves the file out; the stop itself never depends on it.
+    """
+    docker = (["/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
+              if scoped_codex_run() else ["docker"])
+    try:
+        listed = compose("ps", "-q", capture=True, timeout=20)
+        ids = listed.stdout.split() if listed is not None else []
+        if not ids:
+            return
+        listing = subprocess.run(
+            [*docker, "inspect", "--format",
+             '{{.Id}} {{index .Config.Labels "com.docker.compose.service"}}', *ids],
+            check=True, text=True, capture_output=True, timeout=20,
+        ).stdout
+        stats = subprocess.run(
+            [*docker, "stats", "--no-stream", "--no-trunc", "--format", "{{.ID}} {{.MemUsage}}", *ids],
+            check=True, text=True, capture_output=True, timeout=60,
+        ).stdout
+    except (subprocess.SubprocessError, OSError):
+        return
+    current = {line.split(" ", 1)[0]: line.split(" ", 1)[1].split(" / ")[0].strip()
+               for line in stats.splitlines() if " " in line}
+    services = {}
+    for line in listing.splitlines():
+        container_id, _, service = line.partition(" ")
+        try:
+            peak = container_memory_peak(container_id)
+        except (OSError, ValueError):
+            peak = None
+        services[service or container_id[:12]] = {"current": current.get(container_id), "peak_bytes": peak}
+    path.write_text(json.dumps({"services": services}, indent=2, sort_keys=True), encoding="utf-8")
+
+
 def compose(*args, capture=False, timeout=90):
     require_runner()
     scoped = scoped_codex_run()
@@ -3545,6 +3591,7 @@ def run_action(action: str):
                         os.kill(pid, signal.SIGTERM)
                 except (OSError, ValueError, UnicodeError):
                     pass
+            record_container_memory(Path(SOURCE) / "test-results/ci-container-memory.json")
             compose("down", "--volumes", "--remove-orphans", "--timeout", "20")
             for kind, command in (
                 ("containers", ["docker", "ps", "-aq"]),

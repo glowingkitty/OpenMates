@@ -1258,3 +1258,9 @@ def test_directus_processes_follow_the_candidate_compose_file(tmp_path):
     several = directus_process_environment(2, "cache-secret")
     assert several["PM2_INSTANCES"] == "2" and several["REDIS_HOST"] == "cache"
     assert several["REDIS_PASSWORD"] == "cache-secret"
+
+
+def test_container_memory_is_left_out_without_a_readable_cgroup():
+    from scripts.ci_environment import container_memory_peak
+
+    assert container_memory_peak("0" * 64) is None
