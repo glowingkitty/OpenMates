@@ -7,7 +7,11 @@ on:
     paths:
       - ".github/workflows/rust-data-layer-parity.yml"
       - "backend/core/data_layer/Cargo.*"
+      - "backend/core/data_layer/Dockerfile"
+      - "backend/core/data_layer/.dockerignore"
+      - "backend/core/data_layer/catalog.sql"
       - "backend/core/data_layer/src/*.rs"
+      - "backend/core/data_layer/src/bin/*.rs"
       - "backend/core/data_layer/tests/directus_parity.py"
       - "backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py"
       - "backend/core/api/app/services/directus/directus.py"
@@ -45,10 +49,8 @@ jobs:
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Build the locked data service
-        run: |
-          rustup toolchain install 1.98.1 --profile minimal
-          cargo +1.98.1 build --release --locked --manifest-path backend/core/data_layer/Cargo.toml
+      - name: Build the locked data service image
+        run: docker build --tag openmates-data-parity:local backend/core/data_layer
       - name: Start the pinned Directus version on the runner database
         run: |
           cms_key="$(openssl rand -hex 32)"
@@ -90,13 +92,17 @@ jobs:
         run: |
           export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
-          backend/core/data_layer/target/release/openmates-data-layer &
-          data_pid=$!
-          trap 'kill "$data_pid" 2>/dev/null || true' EXIT
-          curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
+          docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
+            -e OPENMATES_DATA_INSPIRATIONS_TOKEN -e OPENMATES_DATA_DATABASE_URL openmates-data-parity:local
+          if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
             -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \
-            "$OPENMATES_DATA_URL/internal/v1/inspiration-defaults?date=2026-01-03&language=en" >/dev/null
+            "$OPENMATES_DATA_URL/internal/v1/inspiration-defaults?date=2026-01-03&language=en" >/dev/null; then
+            docker logs --tail 40 parity-data
+            exit 1
+          fi
           directus_pid="$(docker inspect --format '{{.State.Pid}}' parity-directus)"
+          data_pid="$(docker inspect --format '{{.State.Pid}}' parity-data)"
           "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py \
             --output "$RUNNER_TEMP/inspiration-metrics.json" \
             --directus-pid "$directus_pid" --rust-pid "$data_pid"
