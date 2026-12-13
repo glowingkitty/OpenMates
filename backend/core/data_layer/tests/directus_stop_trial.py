@@ -14,6 +14,10 @@ from backend.core.api.app.services.directus.app_analytics_rollup_methods import 
     AppAnalyticsRollupMethods,
     create_analytics_rollup_writer,
 )
+from backend.core.api.app.services.directus.chat_model_preference_methods import (
+    ChatModelPreferenceMethods,
+    create_chat_preference_reader,
+)
 from backend.core.api.app.services.directus.health_event_methods import (
     HealthEventMethods,
     create_health_event_reader,
@@ -22,6 +26,10 @@ from backend.core.api.app.services.directus.health_event_methods import (
 from backend.core.api.app.services.directus.onboarding_usecase_methods import (
     OnboardingUsecaseMethods,
     create_onboarding_usecase_writer,
+)
+from backend.core.api.app.services.directus.upload_image_index_methods import (
+    UploadImageIndexMethods,
+    create_upload_image_index_reader,
 )
 from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_data_client,
@@ -33,6 +41,8 @@ from backend.core.api.app.services.inspiration_data_client import (
 )
 
 from adapter_fixture import load_adapter
+from chat_preferences_parity import CHAT as PREFERENCE_CHAT, OWNER as PREFERENCE_OWNER
+from upload_image_index_parity import IMAGE as UPLOAD_IMAGE, OWNER as UPLOAD_OWNER
 
 
 async def stop_trial() -> None:
@@ -42,6 +52,7 @@ async def stop_trial() -> None:
         "USER_INSPIRATIONS_READ", "USER_INSPIRATIONS_OPEN", "USER_INSPIRATIONS_WRITE",
         "HEALTH_EVENTS_READ", "HEALTH_EVENTS_WRITE", "ONBOARDING_WRITE",
         "ANALYTICS_READ", "ANALYTICS_WRITE", "ANALYTICS_ROLLUP",
+        "CHAT_PREFERENCES_READ", "UPLOAD_IMAGE_INDEX",
     ):
         os.environ[f"OPENMATES_{switch}_BACKEND"] = "rust"
 
@@ -110,6 +121,15 @@ async def stop_trial() -> None:
         counts = await rollup.aggregate_day(now.date().isoformat())
         assert counts["events"] >= 1 and counts["aggregated"] >= 1
         print("Anonymous data: accepted feedback, ranked an app event and committed its UTC rollup.")
+
+        preferences = ChatModelPreferenceMethods(None, await open_client(create_chat_preference_reader))
+        saved = await preferences.get_preference(PREFERENCE_OWNER, PREFERENCE_CHAT)
+        assert saved is not None and saved["preference_v"] == 1
+        assert await preferences.get_preference("isolated-other-owner", PREFERENCE_CHAT) is None
+        uploads = UploadImageIndexMethods(None, await open_client(create_upload_image_index_reader))
+        assert await uploads.is_owned_image(embed_id=UPLOAD_IMAGE, user_id=UPLOAD_OWNER)
+        assert not await uploads.is_owned_image(embed_id=UPLOAD_IMAGE, user_id="isolated-other-owner")
+        print("Private reads: restored an owner-scoped chat preference and classified an owned image.")
 
 
 if __name__ == "__main__":

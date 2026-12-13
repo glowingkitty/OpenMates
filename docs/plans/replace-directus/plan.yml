@@ -543,12 +543,13 @@ phase_2:
     both implementations must read each other's writes. Retain the old writer for
     rollback until the stop trial passes.
   pool_and_memory: >-
-    Use one shared bounded SQLx pool per process with low minimum connections,
-    short acquisition/statement/idle transaction deadlines, bounded request
-    concurrency, and database connection budget shared with existing services
-    during overlap. Start Lite at zero idle minimum and at most eight work
-    connections, plus dedicated LISTEN connections within the budget. Tune from
-    load tests. Cap body sizes and queue depth, page/stream large results, keep
+    Run one Rust process with a bounded SQLx pool for each enabled workload role.
+    Workloads start at zero minimum idle connections. The public inspiration
+    reader caps at eight connections and the other current pools cap at one or
+    two each. Use short acquisition, statement and idle transaction deadlines.
+    Size the combined runtime connection budget, including dedicated LISTEN
+    connections and existing services, against the final Lite workload. Cap
+    body sizes and queue depth, page/stream large results, keep
     telemetry cardinality bounded, and avoid in-process copies of Redis or schema
     caches. Measure both coexistence and final topology. The final complete minimal
     Lite stack must stay at or below 2,500,000,000 bytes warm idle.
