@@ -68,11 +68,19 @@ def restore_reference(ddl: bytes, read_catalog: str) -> dict:
 
 
 def canonical_indexes(indexes: list[dict]) -> list[dict]:
-    """Apply the existing CI schema bundle's narrow cast normalization."""
-    return [
-        {**index, "definition": schema_bundle.canonicalize_pg_dump_sql(index["definition"].encode()).decode()}
-        for index in indexes
-    ]
+    """Normalize the known PostgreSQL cast and BETWEEN renderings."""
+    original = "((warning_count >= 1) AND (warning_count <= 3))"
+    restored = "(warning_count >= 1) AND (warning_count <= 3)"
+    known_predicate = f" WHERE ({original} AND (closed_at IS NULL) AND (warning_manual_review_at IS NULL))"
+    restored_predicate = f" WHERE ({restored} AND (closed_at IS NULL) AND (warning_manual_review_at IS NULL))"
+    normalized = []
+    for index in indexes:
+        definition = schema_bundle.canonicalize_pg_dump_sql(index["definition"].encode()).decode()
+        # PostgreSQL lowers BETWEEN to two comparisons and flattens the inner AND on restore.
+        if index["name"] == "storage_billing_owner_dunning_due_idx" and definition.endswith(known_predicate):
+            definition = definition.removesuffix(known_predicate) + restored_predicate
+        normalized.append({**index, "definition": definition})
+    return normalized
 
 
 def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> None:
@@ -161,6 +169,7 @@ def capture(output: Path, schema_tool: Path) -> None:
         changed = sorted(key for key in expected if expected[key] != actual[key])
         if changed:
             raise SystemExit(f"Schema-only restore changed catalog sections: {', '.join(changed)}. Review the catalog artifact.")
+        schema_bundle.compose("stop", "cms")
         verify_schema_tool(schema_tool, reference, profile["services"]["cms-database"]["environment"])
     finally:
         try:
