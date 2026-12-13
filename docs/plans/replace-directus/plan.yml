@@ -819,6 +819,16 @@ phase_3:
       within tied usage counts. The legacy query returns rows in primary-key
       order, so the earliest qualifying primary key breaks ties.
     directus_sort_reference: https://github.com/directus/directus/blob/v11.5.0/api/src/database/get-ast-from-query/utils/get-allowed-sort.ts
+  workload_roles:
+    source: backend/core/data_layer/access_roles.sql
+    procedure: >-
+      Provision one database login per enabled workload and grant its matching
+      access group. Store the login password and the independent service token in
+      the deployment secret store. Apply the groups under a transaction lock.
+    verification: >-
+      The parity jobs install the same SQL packaged with the image, reject an
+      incompatible preexisting login, repeat installation, and verify allowed
+      and denied access for each service login before exercising the adapters.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

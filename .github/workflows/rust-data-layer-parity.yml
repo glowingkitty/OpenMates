@@ -10,6 +10,7 @@ on:
       - "backend/core/data_layer/Dockerfile"
       - "backend/core/data_layer/.dockerignore"
       - "backend/core/data_layer/catalog.sql"
+      - "backend/core/data_layer/access_roles.sql"
       - "backend/core/data_layer/src/*.rs"
       - "backend/core/data_layer/src/bin/*.rs"
       - "backend/core/data_layer/tests/*.py"
@@ -113,6 +114,21 @@ jobs:
         env:
           DB_CONTAINER: ${{ job.services.postgres.id }}
         run: |
+          roles() {
+            docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+              < backend/core/data_layer/access_roles.sql
+          }
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'CREATE ROLE om_data_health_read LOGIN'
+          if roles; then
+            echo "Access setup unexpectedly accepted a login as an access group"
+            exit 1
+          fi
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
+            "SELECT to_regrole('om_data_inspirations_read') IS NULL" | grep -Fx t
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'DROP ROLE om_data_health_read'
+          roles
           docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE inspirations_reader LOGIN PASSWORD 'local_fixture_reader_password';
           CREATE ROLE inspirations_writer LOGIN PASSWORD 'local_fixture_writer_password';
@@ -128,49 +144,21 @@ jobs:
           CREATE ROLE app_analytics_reader LOGIN PASSWORD 'local_fixture_analytics_reader_password';
           CREATE ROLE app_analytics_writer LOGIN PASSWORD 'local_fixture_analytics_writer_password';
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-          GRANT USAGE ON SCHEMA public TO inspirations_reader;
-          GRANT SELECT ON public.daily_inspiration_defaults TO inspirations_reader;
-          GRANT SELECT ON public.daily_inspiration_pool TO inspirations_reader;
-          GRANT USAGE ON SCHEMA public TO inspirations_writer;
-          GRANT SELECT, INSERT, DELETE ON public.daily_inspiration_defaults TO inspirations_writer;
-          GRANT USAGE ON SCHEMA public TO inspirations_auditor;
-          GRANT SELECT (id) ON public.daily_inspiration_defaults, public.daily_inspiration_pool TO inspirations_auditor;
-          GRANT DELETE ON public.daily_inspiration_defaults, public.daily_inspiration_pool TO inspirations_auditor;
-          GRANT USAGE ON SCHEMA public TO inspirations_counter;
-          GRANT SELECT (id, youtube_id, interaction_count), UPDATE (interaction_count)
-            ON public.daily_inspiration_pool TO inspirations_counter;
-          GRANT USAGE ON SCHEMA public TO inspirations_pool_writer;
-          GRANT SELECT, INSERT, DELETE ON public.daily_inspiration_pool TO inspirations_pool_writer;
-          GRANT USAGE ON SCHEMA public TO user_inspirations_reader;
-          GRANT SELECT (
-              id, daily_inspiration_id, hashed_user_id, embed_id, encrypted_phrase,
-              encrypted_assistant_response, encrypted_title, encrypted_category, encrypted_icon,
-              encrypted_video_metadata, encrypted_wiki_metadata, encrypted_feature_metadata,
-              encrypted_follow_up_suggestions, is_opened, opened_chat_id, generated_at,
-              content_type, created_at, updated_at
-          ) ON public.user_daily_inspirations TO user_inspirations_reader;
-          GRANT USAGE ON SCHEMA public TO user_inspirations_open_writer;
-          GRANT SELECT (id, daily_inspiration_id, hashed_user_id, opened_chat_id),
-                UPDATE (is_opened, updated_at, opened_chat_id)
-            ON public.user_daily_inspirations TO user_inspirations_open_writer;
-          GRANT USAGE ON SCHEMA public TO user_inspirations_writer;
-          GRANT SELECT, INSERT, DELETE ON public.user_daily_inspirations TO user_inspirations_writer;
-          GRANT UPDATE (
-              embed_id, encrypted_phrase, encrypted_assistant_response, encrypted_title,
-              encrypted_category, encrypted_icon, encrypted_video_metadata, encrypted_wiki_metadata,
-              encrypted_feature_metadata, encrypted_follow_up_suggestions, is_opened, opened_chat_id,
-              generated_at, content_type, updated_at
-          ) ON public.user_daily_inspirations TO user_inspirations_writer;
-          GRANT USAGE ON SCHEMA public TO health_events_reader;
-          GRANT SELECT ON public.health_events TO health_events_reader;
-          GRANT USAGE ON SCHEMA public TO health_events_writer;
-          GRANT SELECT (id, created_at), INSERT, DELETE ON public.health_events TO health_events_writer;
-          GRANT USAGE ON SCHEMA public TO onboarding_writer;
-          GRANT INSERT (id, summary, language, timestamp) ON public.onboarding_usecases TO onboarding_writer;
-          GRANT USAGE ON SCHEMA public TO app_analytics_reader, app_analytics_writer;
-          GRANT SELECT (id, app_id, timestamp) ON public.app_analytics TO app_analytics_reader;
-          GRANT SELECT (id), INSERT ON public.app_analytics TO app_analytics_writer;
+          GRANT om_data_inspirations_read TO inspirations_reader;
+          GRANT om_data_inspirations_write TO inspirations_writer;
+          GRANT om_data_inspirations_audit TO inspirations_auditor;
+          GRANT om_data_inspirations_counter TO inspirations_counter;
+          GRANT om_data_inspirations_pool_write TO inspirations_pool_writer;
+          GRANT om_data_user_inspirations_read TO user_inspirations_reader;
+          GRANT om_data_user_inspirations_open TO user_inspirations_open_writer;
+          GRANT om_data_user_inspirations_write TO user_inspirations_writer;
+          GRANT om_data_health_read TO health_events_reader;
+          GRANT om_data_health_write TO health_events_writer;
+          GRANT om_data_onboarding_write TO onboarding_writer;
+          GRANT om_data_analytics_read TO app_analytics_reader;
+          GRANT om_data_analytics_write TO app_analytics_writer;
           SQL
+          roles
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
             "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
                     AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'UPDATE')
