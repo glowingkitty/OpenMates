@@ -34,7 +34,7 @@ jobs:
           --health-retries 15
     env:
       CI_FAST_SCHEMA_SETUP: "1"
-      DATABASE_ADMIN_EMAIL: parity-fixture@example.invalid
+      DATABASE_ADMIN_EMAIL: parity-fixture@example.com
       DATABASE_ADMIN_PASSWORD: local_fixture_admin_password
       OM_PARITY_DIRECTUS_URL: http://127.0.0.1:8055
       OPENMATES_DATA_URL: http://127.0.0.1:8073
@@ -48,14 +48,22 @@ jobs:
           cargo +1.98.1 build --release --locked --manifest-path backend/core/data_layer/Cargo.toml
       - name: Start the pinned Directus version on the runner database
         run: |
-          docker run --detach --name parity-directus --network host \
-            -e "KEY=$(openssl rand -hex 32)" -e "SECRET=$(openssl rand -hex 32)" \
+          cms_key="$(openssl rand -hex 32)"
+          cms_secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$cms_key"
+          echo "::add-mask::$cms_secret"
+          docker run --detach --name parity-directus --network host --entrypoint /bin/sh \
+            -e "KEY=$cms_key" -e "SECRET=$cms_secret" -e "PUBLIC_URL=$OM_PARITY_DIRECTUS_URL" \
             -e "ADMIN_EMAIL=$DATABASE_ADMIN_EMAIL" -e "ADMIN_PASSWORD=$DATABASE_ADMIN_PASSWORD" \
             -e HOST=127.0.0.1 -e DB_CLIENT=pg -e DB_HOST=127.0.0.1 -e DB_PORT=5432 \
             -e DB_DATABASE=directus -e DB_USER=directus -e DB_PASSWORD=local_fixture_password \
-            -e TELEMETRY=false directus/directus:11.5@sha256:23f2f526599bff1746121fd7e4e1101744661c7ce35d90370a738bc5c48bea3e
-          curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 2 --fail --silent \
-            "$OM_PARITY_DIRECTUS_URL/server/health" >/dev/null
+            -e TELEMETRY=false directus/directus:11.5@sha256:23f2f526599bff1746121fd7e4e1101744661c7ce35d90370a738bc5c48bea3e \
+            -ec 'node cli.js bootstrap && exec node cli.js start'
+          if ! curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 2 --fail --silent \
+            "$OM_PARITY_DIRECTUS_URL/server/health" >/dev/null; then
+            docker logs --tail 80 parity-directus
+            exit 1
+          fi
       - name: Create the real Directus table and seed curated defaults
         run: |
           python3 -m venv "$RUNNER_TEMP/parity-python"
