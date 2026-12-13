@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgPool, types::Json as SqlJson};
 use zeroize::Zeroizing;
 
-use crate::{REQUEST_TIMEOUT, authorize, valid_language};
+use crate::{REQUEST_TIMEOUT, authorize, postgres::database_error, valid_language};
 
 const REPLACE_SQL: &str = "
     INSERT INTO public.daily_inspiration_defaults (
@@ -211,15 +211,4 @@ async fn replace_set(pool: &PgPool, batch: Batch) -> Result<u64, StatusCode> {
         .rows_affected();
     tx.commit().await.map_err(database_error)?;
     Ok(written)
-}
-
-/// Report invalid data without disclosing database errors to callers.
-pub(crate) fn database_error(error: sqlx::Error) -> StatusCode {
-    let database = error.as_database_error();
-    let code = database.and_then(|failure| failure.code());
-    if code.is_some_and(|code| code.starts_with("22") || code.starts_with("23")) {
-        StatusCode::UNPROCESSABLE_ENTITY
-    } else {
-        StatusCode::SERVICE_UNAVAILABLE
-    }
 }

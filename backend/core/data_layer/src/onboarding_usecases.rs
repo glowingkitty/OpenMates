@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use zeroize::Zeroizing;
 
-use crate::{REQUEST_TIMEOUT, authorize, inspiration_write::database_error};
+use crate::{REQUEST_TIMEOUT, authorize, postgres::database_error};
 
 const MAX_SUMMARY_LENGTH: usize = 3000;
 

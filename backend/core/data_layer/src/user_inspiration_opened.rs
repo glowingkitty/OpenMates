@@ -14,8 +14,7 @@ use sqlx::PgPool;
 use zeroize::Zeroizing;
 
 use crate::{
-    REQUEST_TIMEOUT, authorize, inspiration_write::database_error,
-    user_inspirations::valid_owner_hash,
+    REQUEST_TIMEOUT, authorize, postgres::database_error, user_inspirations::valid_owner_hash,
 };
 
 #[derive(Clone)]

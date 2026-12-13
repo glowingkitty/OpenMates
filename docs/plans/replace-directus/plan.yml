@@ -651,6 +651,10 @@ phase_3:
       source: b4d7a0b6666dee0879420d4fea75ff812592eba3
       github_run: 49111221901
       observed: Both architectures matched inserts and retention and proved timestamp mismatch and malformed timestamps preserve the rows.
+    anonymous_onboarding:
+      source: 3d21357d46c7a7868db5b0c82b073534aa4542be
+      github_run: 49111703200
+      observed: Both architectures stored the same anonymous values, rejected identity fields and enforced the insert-only role.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -803,6 +807,18 @@ phase_3:
       Persist only summary text, language and submission time. The existing skill
       validates and normalizes input and schedules the anonymous email after a
       successful write. The internal adapter has no read operation.
+  app_analytics:
+    operations: [Append an anonymous app event, aggregate the cached public popularity ranking in Postgres.]
+    switches: [OPENMATES_ANALYTICS_READ_BACKEND, OPENMATES_ANALYTICS_WRITE_BACKEND]
+    authorization: >-
+      Separate internal credentials for popularity reads and event inserts.
+      The reader uses only the app identifier, record identity and timestamp.
+      The writer can read only the inserted row's ID as its write receipt.
+    safeguards: >-
+      Preserve the existing cutoff, cache, public fallback, and stable ordering
+      within tied usage counts. The legacy query returns rows in primary-key
+      order, so the earliest qualifying primary key breaks ties.
+    directus_sort_reference: https://github.com/directus/directus/blob/v11.5.0/api/src/database/get-ast-from-query/utils/get-allowed-sort.ts
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

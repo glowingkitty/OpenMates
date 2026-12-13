@@ -14,6 +14,7 @@ import time
 
 import httpx
 
+from app_analytics_parity import seed_app_analytics, verify_app_analytics
 from health_events_parity import seed_health_events, verify_health_events
 
 from backend.core.api.app.services.directus.onboarding_usecase_methods import (
@@ -105,6 +106,7 @@ def configure_schema() -> None:
     headers = {"Authorization": f"Bearer {token}"}
     with httpx.Client(base_url=setup_schemas.CMS_URL, headers=headers, trust_env=False) as client:
         seed_health_events(client, token)
+        seed_app_analytics(client, token)
         for language, count in (("en", 56), ("de", 2)):
             for position in range(count):
                 client.post(f"/items/{POOL_COLLECTION}", json={
@@ -655,6 +657,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_user_inspirations(directus, rust_client)
             await verify_health_events(directus_client, rust_client)
             await verify_onboarding_usecases(directus, rust_client)
+            await verify_app_analytics(directus_client, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():

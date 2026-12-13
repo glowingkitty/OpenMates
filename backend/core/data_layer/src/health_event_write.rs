@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool, types::Json as SqlJson};
 use zeroize::Zeroizing;
 
-use crate::{REQUEST_TIMEOUT, authorize, inspiration_write::database_error};
+use crate::{REQUEST_TIMEOUT, authorize, postgres::database_error};
 
 const RETENTION_WINDOW: usize = 1000;
 

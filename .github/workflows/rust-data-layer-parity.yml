@@ -18,6 +18,7 @@ on:
       - "backend/core/api/app/services/directus/daily_inspiration_*_methods.py"
       - "backend/core/api/app/services/directus/user_daily_inspiration_methods.py"
       - "backend/core/api/app/services/directus/health_event_methods.py"
+      - "backend/core/api/app/services/directus/analytics_methods.py"
       - "backend/core/api/app/services/directus/onboarding_usecase_methods.py"
       - "backend/apps/openmates/skills/share_usecase_skill.py"
       - "backend/core/api/app/services/directus/directus.py"
@@ -29,6 +30,7 @@ on:
       - "backend/core/directus/schemas/user_daily_inspirations.yml"
       - "backend/core/directus/schemas/health_events.yml"
       - "backend/core/directus/schemas/onboarding_usecases.yml"
+      - "backend/core/directus/schemas/app_analytics.yml"
       - "backend/tests/test_health_event_*.py"
 
 permissions:
@@ -73,6 +75,8 @@ jobs:
       OPENMATES_DATA_HEALTH_DATABASE_URL: postgres://health_events_reader:local_fixture_health_reader_password@127.0.0.1:5432/directus
       OPENMATES_DATA_HEALTH_WRITE_DATABASE_URL: postgres://health_events_writer:local_fixture_health_writer_password@127.0.0.1:5432/directus
       OPENMATES_DATA_ONBOARDING_DATABASE_URL: postgres://onboarding_writer:local_fixture_onboarding_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_ANALYTICS_READ_DATABASE_URL: postgres://app_analytics_reader:local_fixture_analytics_reader_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_ANALYTICS_WRITE_DATABASE_URL: postgres://app_analytics_writer:local_fixture_analytics_writer_password@127.0.0.1:5432/directus
       PYTHONPATH: .
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -121,6 +125,8 @@ jobs:
           CREATE ROLE health_events_reader LOGIN PASSWORD 'local_fixture_health_reader_password';
           CREATE ROLE health_events_writer LOGIN PASSWORD 'local_fixture_health_writer_password';
           CREATE ROLE onboarding_writer LOGIN PASSWORD 'local_fixture_onboarding_password';
+          CREATE ROLE app_analytics_reader LOGIN PASSWORD 'local_fixture_analytics_reader_password';
+          CREATE ROLE app_analytics_writer LOGIN PASSWORD 'local_fixture_analytics_writer_password';
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
           GRANT USAGE ON SCHEMA public TO inspirations_reader;
           GRANT SELECT ON public.daily_inspiration_defaults TO inspirations_reader;
@@ -161,6 +167,9 @@ jobs:
           GRANT SELECT (id, created_at), INSERT, DELETE ON public.health_events TO health_events_writer;
           GRANT USAGE ON SCHEMA public TO onboarding_writer;
           GRANT INSERT (id, summary, language, timestamp) ON public.onboarding_usecases TO onboarding_writer;
+          GRANT USAGE ON SCHEMA public TO app_analytics_reader, app_analytics_writer;
+          GRANT SELECT (id, app_id, timestamp) ON public.app_analytics TO app_analytics_reader;
+          GRANT SELECT (id), INSERT ON public.app_analytics TO app_analytics_writer;
           SQL
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
             "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
@@ -211,7 +220,14 @@ jobs:
                     AND NOT has_column_privilege('onboarding_writer', 'onboarding_usecases', 'summary', 'SELECT')
                     AND NOT has_column_privilege('onboarding_writer', 'onboarding_usecases', 'summary', 'UPDATE')
                     AND NOT has_table_privilege('onboarding_writer', 'onboarding_usecases', 'DELETE')
-                    AND NOT has_table_privilege('onboarding_writer', 'user_daily_inspirations', 'SELECT')" | grep -Fx t
+                    AND NOT has_table_privilege('onboarding_writer', 'user_daily_inspirations', 'SELECT')
+                    AND has_column_privilege('app_analytics_reader', 'app_analytics', 'app_id', 'SELECT')
+                    AND NOT has_column_privilege('app_analytics_reader', 'app_analytics', 'model_used', 'SELECT')
+                    AND NOT has_table_privilege('app_analytics_reader', 'app_analytics', 'INSERT')
+                    AND has_table_privilege('app_analytics_writer', 'app_analytics', 'INSERT')
+                    AND NOT has_column_privilege('app_analytics_writer', 'app_analytics', 'app_id', 'SELECT')
+                    AND NOT has_table_privilege('app_analytics_writer', 'app_analytics', 'DELETE')
+                    AND NOT has_table_privilege('app_analytics_reader', 'user_daily_inspirations', 'SELECT')" | grep -Fx t
       - name: Compare both application adapters on the same database
         run: |
           export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
@@ -225,6 +241,8 @@ jobs:
           export OPENMATES_DATA_HEALTH_READ_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_HEALTH_WRITE_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_ONBOARDING_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_ANALYTICS_READ_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_ANALYTICS_WRITE_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN"
@@ -236,6 +254,8 @@ jobs:
           echo "::add-mask::$OPENMATES_DATA_HEALTH_READ_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_HEALTH_WRITE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_ONBOARDING_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_ANALYTICS_READ_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_ANALYTICS_WRITE_TOKEN"
           docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
             --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
             -e OPENMATES_DATA_INSPIRATIONS_TOKEN -e OPENMATES_DATA_DATABASE_URL \
@@ -249,6 +269,8 @@ jobs:
             -e OPENMATES_DATA_HEALTH_READ_TOKEN -e OPENMATES_DATA_HEALTH_DATABASE_URL \
             -e OPENMATES_DATA_HEALTH_WRITE_TOKEN -e OPENMATES_DATA_HEALTH_WRITE_DATABASE_URL \
             -e OPENMATES_DATA_ONBOARDING_WRITE_TOKEN -e OPENMATES_DATA_ONBOARDING_DATABASE_URL \
+            -e OPENMATES_DATA_ANALYTICS_READ_TOKEN -e OPENMATES_DATA_ANALYTICS_READ_DATABASE_URL \
+            -e OPENMATES_DATA_ANALYTICS_WRITE_TOKEN -e OPENMATES_DATA_ANALYTICS_WRITE_DATABASE_URL \
             openmates-data-parity:local
           if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
             -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \

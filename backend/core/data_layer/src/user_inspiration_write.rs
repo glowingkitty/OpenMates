@@ -15,7 +15,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     REQUEST_TIMEOUT, authorize,
-    inspiration_write::database_error,
+    postgres::database_error,
     user_inspirations::{EncryptedInspiration, SELECT_ENCRYPTED, valid_owner_hash},
 };
 

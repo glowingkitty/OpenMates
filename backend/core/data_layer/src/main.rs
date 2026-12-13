@@ -2,6 +2,7 @@
 //! Internal reads serve curated defaults and candidate selection for feature.daily-inspiration.
 //! Python continues to own the public route, policy, caching and writes.
 
+mod app_analytics;
 mod health_event_write;
 mod health_events;
 mod inspiration_audit;
@@ -248,6 +249,21 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(onboarding_usecases::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_READ_DATABASE_URL")? {
+        const ANALYTICS_CONNECTIONS: u32 = 2;
+        let token = register_token("OPENMATES_DATA_ANALYTICS_READ_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_workload(&url, ANALYTICS_CONNECTIONS).await?;
+        router = router.merge(app_analytics::reader(
+            pool,
+            token,
+            ANALYTICS_CONNECTIONS as usize,
+        ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_WRITE_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_ANALYTICS_WRITE_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(app_analytics::writer(pool, token));
     }
     drop(workload_tokens);
     axum::serve(listener, router)

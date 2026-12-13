@@ -33,7 +33,11 @@ from backend.core.api.app.services.directus.chat_model_preference_methods import
 # from backend.core.api.app.services.directus.app_memory_methods import AppMemoryMethods # Old import, replaced
 from backend.core.api.app.services.directus.app_settings_and_memories_methods import AppSettingsAndMemoriesMethods # New import
 from backend.core.api.app.services.directus.usage import UsageMethods # Corrected import
-from backend.core.api.app.services.directus.analytics_methods import AnalyticsMethods
+from backend.core.api.app.services.directus.analytics_methods import (
+    AnalyticsMethods,
+    create_analytics_reader,
+    create_analytics_writer,
+)
 from backend.core.api.app.services.directus.embed_methods import EmbedMethods # Import EmbedMethods class
 from backend.core.api.app.services.directus.project_methods import ProjectMethods
 from backend.core.api.app.services.directus.project_commit_methods import ProjectCommitMethods
@@ -201,7 +205,9 @@ class DirectusService:
         # Initialize method groups
         self.app_settings_and_memories = AppSettingsAndMemoriesMethods(self) # New combined methods
         self.usage = UsageMethods(self, self.encryption_service)
-        self.analytics = AnalyticsMethods(self) # Anonymous analytics methods
+        self._analytics_reader = create_analytics_reader()
+        self._analytics_writer = create_analytics_writer()
+        self.analytics = AnalyticsMethods(self, self._analytics_reader, self._analytics_writer)
         self.chat = ChatMethods(self) # Initialize ChatMethods
         self.chat_key_wrapper = ChatKeyWrapperMethods(self) # Initialize chat key wrapper migration/read helpers
         self.chat_model_preference = ChatModelPreferenceMethods(self) # Encrypted owner/chat model selector
@@ -268,6 +274,10 @@ class DirectusService:
             await self._health_event_writer.aclose()
         if self._onboarding_usecase_writer is not None:
             await self._onboarding_usecase_writer.aclose()
+        if self._analytics_reader is not None:
+            await self._analytics_reader.aclose()
+        if self._analytics_writer is not None:
+            await self._analytics_writer.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

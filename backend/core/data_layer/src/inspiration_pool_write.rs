@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 use crate::{
     REQUEST_TIMEOUT, authorize,
     inspiration_pool::{POOL_SELECT, PoolEntry, valid_video_id},
-    inspiration_write::database_error,
+    postgres::database_error,
 };
 
 const INSERT_SQL: &str = "

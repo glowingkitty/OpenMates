@@ -3,6 +3,7 @@
 
 use std::{str::FromStr, time::Duration};
 
+use axum::http::StatusCode;
 use sqlx::{
     ConnectOptions, PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -72,4 +73,15 @@ async fn connect_with_policy(
         .connect_with(connection)
         .await
         .map_err(|_| StartupError::Database)
+}
+
+/// Report invalid data without disclosing database errors to callers.
+pub(crate) fn database_error(error: sqlx::Error) -> StatusCode {
+    let database = error.as_database_error();
+    let code = database.and_then(|failure| failure.code());
+    if code.is_some_and(|code| code.starts_with("22") || code.starts_with("23")) {
+        StatusCode::UNPROCESSABLE_ENTITY
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
 }
