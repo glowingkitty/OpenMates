@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 COLLECTION = "daily_inspiration_defaults"
 _DATA_LAYER_READ_PATH = "/internal/v1/inspiration-defaults"
+_DATA_LAYER_REPLACE_PATH = f"{_DATA_LAYER_READ_PATH}/replace"
+_DATA_LAYER_PRUNE_PATH = f"{_DATA_LAYER_READ_PATH}/prune"
 
 
 class DailyInspirationDefaultsMethods:
@@ -140,20 +142,14 @@ class DailyInspirationDefaultsMethods:
             for entry in pool_entries[:10]
         ]
         if self._write_client is not None:
-            try:
-                response = await self._write_client.post(
-                    "/internal/v1/inspiration-defaults/replace",
-                    json={"date": date_str, "language": language, "entries": entries},
-                )
-                response.raise_for_status()
-                result = response.json()
-            except (httpx.HTTPError, ValueError) as error:
-                logger.warning("Rust inspiration replacement failed: %s", type(error).__name__)
+            written = await self._write_defaults(
+                self._write_client, _DATA_LAYER_REPLACE_PATH,
+                {"date": date_str, "language": language, "entries": entries}, "written", len(entries),
+            )
+            if written != len(entries):
+                logger.warning("Rust inspiration replacement did not confirm the entire batch")
                 return 0
-            if not isinstance(result, dict) or type(result.get("written")) is not int or result["written"] != len(entries):
-                logger.warning("Rust inspiration replacement returned an invalid row count")
-                return 0
-            return result["written"]
+            return written
 
         await self._delete_for_date_language(date_str, language)
         created = 0
@@ -191,6 +187,24 @@ class DailyInspirationDefaultsMethods:
             )
         return created
 
+    @staticmethod
+    async def _write_defaults(
+        client: httpx.AsyncClient, path: str, payload: dict[str, Any], result_key: str, maximum: int,
+    ) -> int:
+        """Return the committed count without exposing internal credentials in logs."""
+        try:
+            response = await client.post(path, json=payload)
+            response.raise_for_status()
+            result = response.json()
+        except (httpx.HTTPError, ValueError) as error:
+            logger.warning("Rust inspiration write failed: %s", type(error).__name__)
+            return 0
+        count = result.get(result_key) if isinstance(result, dict) else None
+        if type(count) is not int or not 0 <= count <= maximum:
+            logger.warning("Rust inspiration write returned an invalid row count")
+            return 0
+        return count
+
     # ──────────────────────────────────────────────────────────────────────────
     # Cleanup: delete old dates
     # ──────────────────────────────────────────────────────────────────────────
@@ -212,6 +226,11 @@ class DailyInspirationDefaultsMethods:
         Returns:
             Number of deleted entries.
         """
+        if self._write_client is not None:
+            return await self._write_defaults(
+                self._write_client, _DATA_LAYER_PRUNE_PATH, {"keep_date": keep_date_str}, "deleted", 500,
+            )
+
         try:
             # Keep today and yesterday (yesterday serves as fallback)
             yesterday_str = (

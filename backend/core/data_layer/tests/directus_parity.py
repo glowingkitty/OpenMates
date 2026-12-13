@@ -183,6 +183,29 @@ async def verify_replacement(adapter, directus: DirectusRead, reader: httpx.Asyn
         assert [row["pool_entry_id"] for row in rows] in (
             [row["id"] for row in valid], [row["id"] for row in reversed_entries],
         )
+        await verify_retention(old, new, directus, reader, writer, reference_day, candidate_day)
+
+
+async def verify_retention(old, new, directus, reader, writer, yesterday: str, today: str) -> None:
+    """Re-seed expired synthetic rows to compare both retention operations."""
+    retention = "/internal/v1/inspiration-defaults/prune"
+    assert (await reader.post(retention, json={"keep_date": today})).status_code == 401
+    assert (await writer.post(retention, json={"keep_date": "2026-02-31"})).status_code == 422
+    expired = await directus.get_items(
+        COLLECTION, {"filter": {"date": {"_nin": [today, yesterday]}}, "limit": 500},
+        admin_required=True,
+    )
+    kept = [
+        await old.get_defaults_for_date(day, "en")
+        for day in (yesterday, today)
+    ]
+    assert expired and all(kept)
+    assert await old.delete_old_defaults(today) == len(expired)
+    for row in expired:
+        await directus.create_item(COLLECTION, {key: value for key, value in row.items() if key != "id"})
+    assert await new.delete_old_defaults(today) == len(expired)
+    assert await new.delete_old_defaults(today) == 0
+    assert [await new.get_defaults_for_date(day, "en") for day in (yesterday, today)] == kept
 
 
 def process_rss(pid: int) -> int:
@@ -232,7 +255,6 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
 
             await verify_internal_access()
             await verify_adapter_failure(adapter)
-            await verify_replacement(adapter, directus, rust_client, await old_pool.get_pool_entries_by_language("en"))
             samples = {"directus": [], "rust": []}
             for _ in range(50):
                 for name, reader in (("directus", old), ("rust", new)):
@@ -240,6 +262,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                     rows = await reader.get_defaults_for_date(DAY, "en")
                     assert len(rows) == 10
                     samples[name].append((time.perf_counter_ns() - start) / 1e6)
+            await verify_replacement(adapter, directus, rust_client, await old_pool.get_pool_entries_by_language("en"))
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():

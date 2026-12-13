@@ -79,10 +79,22 @@ struct Outcome {
     written: u64,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Retention {
+    keep_date: String,
+}
+
+#[derive(Serialize)]
+struct RetentionOutcome {
+    deleted: u64,
+}
+
 /// Register the curation write only when its credentials and pool are provisioned.
 pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
     Router::new()
         .route("/internal/v1/inspiration-defaults/replace", post(replace))
+        .route("/internal/v1/inspiration-defaults/prune", post(prune))
         .layer(DefaultBodyLimit::max(256 * 1024))
         .with_state(Writer {
             pool,
@@ -97,9 +109,7 @@ async fn replace(
 ) -> Result<Json<Outcome>, StatusCode> {
     authorize(&headers, &writer.token)?;
     let Json(batch) = body.map_err(|rejection| rejection.status())?;
-    if batch.date.len() != 10
-        || !NaiveDate::parse_from_str(&batch.date, "%Y-%m-%d")
-            .is_ok_and(|date| date.format("%Y-%m-%d").to_string() == batch.date)
+    if utc_date(&batch.date).is_none()
         || !valid_language(&batch.language)
         || batch.entries.len() > 10
         || batch.entries.iter().any(|entry| {
@@ -116,6 +126,49 @@ async fn replace(
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)??;
     Ok(Json(Outcome { written }))
+}
+
+fn utc_date(value: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .ok()
+        .filter(|date| value.len() == 10 && date.format("%Y-%m-%d").to_string() == value)
+}
+
+async fn prune(
+    State(writer): State<Writer>,
+    headers: HeaderMap,
+    body: Result<Json<Retention>, JsonRejection>,
+) -> Result<Json<RetentionOutcome>, StatusCode> {
+    authorize(&headers, &writer.token)?;
+    let Json(retention) = body.map_err(|rejection| rejection.status())?;
+    let yesterday = utc_date(&retention.keep_date)
+        .and_then(|date| date.pred_opt())
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?
+        .to_string();
+
+    // Keep the existing bounded batch. DELETE takes the row locks itself so the
+    // retention workload needs no UPDATE grant.
+    let result = tokio::time::timeout(
+        REQUEST_TIMEOUT,
+        sqlx::query(
+            "DELETE FROM public.daily_inspiration_defaults
+             WHERE date NOT IN ($1, $2) AND id IN (
+                 SELECT id FROM public.daily_inspiration_defaults
+                 WHERE date NOT IN ($1, $2)
+                 ORDER BY id
+                 LIMIT 500
+             )",
+        )
+        .bind(&retention.keep_date)
+        .bind(yesterday)
+        .execute(&writer.pool),
+    )
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    .map_err(database_error)?;
+    Ok(Json(RetentionOutcome {
+        deleted: result.rows_affected(),
+    }))
 }
 
 async fn replace_set(pool: &PgPool, batch: Batch) -> Result<u64, StatusCode> {

@@ -625,7 +625,9 @@ phase_3:
       ordering, nulls and limits against the Rust-backed adapter on that same database.
       It also checks denied credentials, invalid inputs, denied writes and per-read latency.
     writer:
-      operation: Replace one date and language set atomically using the existing defaults table.
+      operations:
+        - Replace one date and language set atomically using the existing defaults table.
+        - Delete up to 500 expired defaults per run while retaining today's and yesterday's selections.
       switch: OPENMATES_INSPIRATION_DEFAULTS_WRITE_BACKEND
       authorization: Separate write credential and database role scoped to selecting, inserting and deleting defaults.
       safeguards: >-
@@ -633,7 +635,9 @@ phase_3:
         rather than deleting extra rows. Preserve the previous set on validation
         or insertion failure and leave all other scopes unchanged.
       rollback: Drain active curation runs, switch the writer to directus and resume the job against the same table.
-      verification: Compare both setters, exercise rejected credentials and malformed entries, and race two valid replacements.
+      verification: >-
+        Compare both setters and retention paths, exercise rejected credentials and
+        malformed entries, and race two valid replacements.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.
