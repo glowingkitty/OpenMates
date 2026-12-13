@@ -38,7 +38,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-SENDING_CHAT: ContextVar[tuple[str, str]] = ContextVar("notification_sending_chat", default=("", ""))
+SENDING_CHAT: ContextVar[tuple[str, str, str]] = ContextVar("notification_sending_chat", default=("", "", ""))
 
 RETENTION_SECONDS = 14 * 24 * 3600
 PRUNE_INTERVAL_SECONDS = 3600
@@ -48,6 +48,7 @@ MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 TEXT_SUFFIXES = {".txt", ".log", ".json", ".md", ".yml", ".yaml", ".csv", ".html"}
 DISCORD_HOSTS = {"discord.com", "discordapp.com", "canary.discord.com", "ptb.discord.com"}
 CHAT_MENTION_RE = re.compile(r"\bchats?\s+([0-9a-f]{8})\b", re.IGNORECASE)
+CHAT_PREFIX = re.compile(r"^\[[a-zA-Z0-9_. -]+\] [^\n]*? — ")
 SECRET_PATTERNS = (
     re.compile(r"https?://(?:[\w.-]+\.)?discord(?:app)?\.com/api/webhooks/\S+"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
@@ -62,9 +63,9 @@ SECRET_PATTERNS = (
 
 
 @contextmanager
-def sending_chat(chat_id: str, title: str):
+def sending_chat(chat_id: str, title: str, project: str = ""):
     """Attribute outgoing pushes to the chat that asked, including queue flushes."""
-    token = SENDING_CHAT.set((chat_id, title))
+    token = SENDING_CHAT.set((chat_id, title, project))
     try:
         yield
     finally:
@@ -74,6 +75,10 @@ def sending_chat(chat_id: str, title: str):
 def store_dir() -> Path:
     override = os.environ.get("OPENMATES_NOTIFICATION_DIR")
     return Path(override) if override else Path.home() / ".openmates" / "notifications"
+
+
+def current_chat_id() -> str:
+    return os.environ.get("OPENMATES_CHAT_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
 
 
 def redact(text: str) -> str:
@@ -88,11 +93,13 @@ def redact(text: str) -> str:
 
 def derive_kind(text: str, source: str) -> str:
     """done / ask for agent pushes (✅/❓), otherwise alert, report or other by source and text."""
-    head = text.lstrip()[:2]
+    head = CHAT_PREFIX.sub("", text.lstrip(), count=1)[:2]
     if head.startswith("✅"):
         return "done"
     if head.startswith("❓"):
         return "ask"
+    if head.startswith("⏸"):
+        return "parked"
     lowered = f"{source} {text[:200]}".lower()
     if any(word in lowered for word in ("security", "cve", "vulnerab")):
         return "security"
@@ -108,7 +115,7 @@ def derive_kind(text: str, source: str) -> str:
 def linked_chats(text: str, explicit: list[str] | None = None) -> list[str]:
     """Chat ids (8-char prefixes) from the explicit list, the running chat and chat mentions."""
     found: list[str] = []
-    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    session = current_chat_id()
     for candidate in [*(explicit or []), session]:
         if candidate and not any(c[:8] == candidate[:8] for c in found):
             found.append(candidate)
@@ -166,8 +173,8 @@ def _record(source: str, text: str, *, kind: str, chats: list[str] | None, attac
     entry_id = entry_id or f"n{int(ts)}{secrets.token_hex(8)}"
     if not re.fullmatch(r"[a-z0-9]+", entry_id):
         raise ValueError("invalid notification ID")
-    origin_chat, origin_title = SENDING_CHAT.get()
-    chat_id = chat_id or origin_chat or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    origin_chat, origin_title, _ = SENDING_CHAT.get()
+    chat_id = chat_id or origin_chat or current_chat_id()
     title = title or origin_title
     text = redact(text)
     entry = {

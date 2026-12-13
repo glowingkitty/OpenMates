@@ -142,8 +142,11 @@ an explicit reason the pause deserves Marco's attention. A paused chat keeps
 its work and can resume. For example, a release waiting for tomorrow's usage
 reset can send ⏸️ if Marco is expecting it today.
 
-Progress and milestones belong in the Task or chat. The push contains only
-the short title, plain-language text and relevant private proof.
+Progress and milestones belong in the Task or chat. The shared sender starts
+each chat push with the repository or folder name in brackets and the beginning
+of the chat title. The icon, plain-language text and any private proof follow.
+The same format applies to direct pushes, queued retries and automatic alerts
+about an individual chat.
 
 The Claude app's Remote Control sessions belong to Claude Code. Forward images
 from that app to a Codex chat through the connector. Native Codex app access uses

@@ -30,7 +30,7 @@ def test_details_go_below_the_short_line_and_do_not_count_toward_the_limit(root)
     text = aq.send(args(dry_run=True, question="Create 2 smoke accounts on staging?", recommendation="yes",
                         details=details), root, "chat-1", 1000.0, post=lambda **_: pytest.fail("posted"))
     first, _, rest = text.partition("\n")
-    assert first.startswith("❓") and "smoke accounts" in first and "Options" not in first
+    assert first.startswith("[Unknown project] unnamed chat — ❓") and "smoke accounts" in first and "Options" not in first
     assert rest.startswith("Options:\n1. Yes, create them (recommended)")
 
 

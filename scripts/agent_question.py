@@ -13,8 +13,8 @@ never asks the user anything: a done text with a question mark or an ask aimed a
 go-ahead", "should I", "decisions for you", "waiting on Marco") is refused (exit 1), because the user
 reads ✅ as nothing-to-do and misses it; the question goes out as its own ❓ push. The chat
 writes the short text itself (scripts/discord_summary.py): done at most SUMMARY_MAX characters, ask
-(question plus recommendation) at most ASK_MAX, title shortened to TITLE_MAX; markdown, ids and
-icons the chat wrote are stripped (the script adds exactly one icon). Longer text is rejected with a
+(question plus recommendation) at most ASK_MAX. The project and shortened chat title precede the
+icon and text. Markdown, ids and author-supplied icons are stripped. Longer text is rejected with a
 rewrite instruction (exit 1); after two rejections one cheap model call shortens it, then a cut at a
 word boundary with "…". --option values go to the push log only. Every text is scrubbed (secrets,
 personal data) before it is sent, logged or given to the model.
@@ -64,6 +64,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
+import discord_chat
 import discord_summary
 import discord_webhook
 import notification_log
@@ -262,7 +263,7 @@ def build_body(kind: str, text: str, recommendation: str = "", paused_until: str
     return body
 
 def build_message(kind: str, title: str, body: str) -> str:
-    """One compact push with exactly one icon: '✅ title: result.' or '❓ title: decision. Recommendation: …'."""
+    """Keep the original queue format readable by older senders during a deploy."""
     return f"{kind} {short_title(title)}: {body}"
 
 def push_line(value: str, limit: int = 180) -> str:
@@ -319,8 +320,10 @@ def chat_push_context(root: Path, chat_id: str, title: str, task_id: str) -> dic
     linked = matches[0] if len(matches) == 1 else read_explicit_task(task_id) if task_id else {}
     rows = transcript(chat_id, {}, {chat_id: record} if record else {}) if chat_id else []
     reply, owner, _, _ = evidence(rows)
+    project, chat_title = discord_chat.identity(chat_id, title or local_task or "", root=root)
     return {
-        "title": title or (record or {}).get("title") or local_task,
+        "title": chat_title,
+        "project": project,
         "task": linked.get("short_id") or linked.get("task_id") or task_id,
         "task_id": task_id or linked.get("task_id") or "",
         "task_title": linked.get("title") or discord_summary.clean_title_text(local_task),
@@ -331,7 +334,8 @@ def chat_push_context(root: Path, chat_id: str, title: str, task_id: str) -> dic
 def render_chat_push(kind: str, body: str, context: dict) -> str:
     if not context.get("task") and TASK_REFERENCE.search(body):
         raise QuestionError("Name the linked Task in the tool arguments, or say what Marco should do in the chat.")
-    return build_message(ICONS[kind], context.get("title", ""), body)
+    header = discord_chat.header(context.get("project") or discord_chat.UNKNOWN_PROJECT, context.get("title", ""))
+    return f"{header}{ICONS[kind]} {body}"
 
 
 def rejection_path(root: Path, chat_id: str) -> Path:
@@ -464,6 +468,9 @@ def _flush(root, now, post, sleep, post_files) -> list[str]:
                                    merged_revision=entry.get("merged_revision", ""))
             context = entry.get("context") or chat_push_context(
                 root, entry["chat_id"], entry.get("title", ""), entry.get("task", ""))
+            if not context.get("project"):
+                project, title = discord_chat.identity(entry["chat_id"], context.get("title", ""), root=root)
+                context = {**context, "project": project, "title": title}
             rendered = render_chat_push(entry["kind"], body, context)
             message = rendered + message[len(first):]
         except (QuestionError, IndexError) as error:
@@ -488,13 +495,13 @@ def _flush(root, now, post, sleep, post_files) -> list[str]:
                         print(f"agent_question: skipped queued completion with missing proof: {error}", file=sys.stderr)
                         continue
                     message += f"\n⚠️ Proof could not be attached when the queued push went out: {error}"[:300]
-                with notification_log.sending_chat(entry["chat_id"], entry.get("title", "")):
+                with notification_log.sending_chat(entry["chat_id"], context["title"], context["project"]):
                     deliver(webhook(root), message, post, sleep, files=files, post_files=post_files)
         except QuestionError as error:
             kept.append({**entry, "due": now + QUEUE_RETRY_SECONDS, "attempts": int(entry.get("attempts", 0)) + 1,
                          "last_error": str(error)[:200]})
             continue
-        record_push(root, message, now, chat_id=entry["chat_id"], title=entry.get("title", ""),
+        record_push(root, message, now, chat_id=entry["chat_id"], title=context["title"],
                     asks=entry.get("asks", ""), recommendation=entry.get("recommendation", ""),
                     options=entry.get("options") or [], task_id=context.get("task_id") or context["task"], kind=entry.get("kind", ""),
                     source="agent_question_queue", verification=entry.get("verification", ""))
@@ -699,7 +706,7 @@ def send(args: argparse.Namespace, root: Path, chat_id: str, now: float,
             for note in prepared.notes:
                 print(f"agent_question: {note}", file=sys.stderr)
             sent_message = "\n".join([message, *prepared.link_lines()])
-            with notification_log.sending_chat(chat_id, title):
+            with notification_log.sending_chat(chat_id, title, context.get("project", discord_chat.UNKNOWN_PROJECT)):
                 deliver(url, sent_message, post, sleep, files=prepared.files, post_files=post_files)
             message = sent_message
     except QuestionError as error:
@@ -847,7 +854,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
     try:
-        message = send_with_loop_brake(args, canonical_root(), os.environ.get("CLAUDE_CODE_SESSION_ID", ""))
+        message = send_with_loop_brake(args, canonical_root(), notification_log.current_chat_id())
     except (QuestionError, discord_summary.SummaryTooLong, push_proof.ProofError) as error:
         print(f"agent_question: {error}", file=sys.stderr)
         return 1

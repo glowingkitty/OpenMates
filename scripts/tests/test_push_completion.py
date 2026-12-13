@@ -86,7 +86,7 @@ def test_live_task_and_private_verification_required(state, capsys, monkeypatch)
 
 def test_verified_completion_preview_and_progress_refusal(state, capsys):
     assert done("--dry-run", "--verification", "private deploy evidence") == 0
-    assert capsys.readouterr().out.strip() == "✅ Delivery settings: Delivery settings are ready."
+    assert capsys.readouterr().out.strip() == "[repo] Delivery settings — ✅ Delivery settings are ready."
     assert sender.main(["done", "--summary", "Step 2 done, now testing.", "--dry-run"]) == 1
     assert "Put progress and next steps" in capsys.readouterr().err
 
@@ -98,7 +98,7 @@ def test_parked_is_separate_and_requires_a_blocker(state, capsys):
     assert "Register what will resume" in capsys.readouterr().err
     policy.claude_chat_waiters.add(lifecycle, CHAT, "background", "Usage reset")
     assert sender.main(args) == 0
-    assert capsys.readouterr().out.strip() == "⏸️ Delivery settings: Delivery will wait for tomorrow."
+    assert capsys.readouterr().out.strip() == "[repo] Delivery settings — ⏸️ Delivery will wait for tomorrow."
     assert done("--paused-until", "tomorrow", "--dry-run") == 1
     assert "Use parked" in capsys.readouterr().err
 
@@ -148,7 +148,7 @@ def test_git_project_completion_checks_merged_revision_and_proof(state, git_proj
     assert_refused(capsys, "supplied commit is not on origin/main",
                    extra=["--dry-run", "--merged-revision", unmerged])
     assert done("--dry-run", "--verification", "Tests passed.", "--merged-revision", merged) == 0
-    assert "✅ Delivery settings:" in capsys.readouterr().out
+    assert "[repo] Delivery settings — ✅" in capsys.readouterr().out
 
 
 def test_git_project_completion_still_checks_waits(state, git_project, capsys):
