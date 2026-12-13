@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[4]
 COLLECTION = "daily_inspiration_defaults"
 POOL_COLLECTION = "daily_inspiration_pool"
 DAY = "2026-01-03"
+FIXTURE_VIDEO_ID = "fixture-v01"
 INTERNAL_PATH = "/internal/v1/inspiration-defaults"
 
 
@@ -84,7 +85,8 @@ def configure_schema() -> None:
                     "phrase": "How do tides work? 🌊",
                     "title": None,
                     "category": "general_knowledge",
-                    "content_type": "wiki",
+                    "content_type": "video" if language == "en" and position == 0 else "wiki",
+                    "youtube_id": FIXTURE_VIDEO_ID if language == "en" and position == 0 else None,
                     "wiki_metadata": json.dumps({"page": "Tide", "language": language}),
                     "generated_at": 1767398400 + position,
                     "created_at": "2026-01-03T00:00:00+00:00",
@@ -124,6 +126,11 @@ async def verify_internal_access() -> None:
         assert (await client.get(pool, params={"language": "en", "limit": 500})).status_code == 401
         assert (await client.get(pool, params={"language": "en", "limit": 501}, headers=headers)).status_code == 400
         assert (await client.get(pool + "/languages")).status_code == 401
+        lookup = pool + "/by-video"
+        assert (await client.get(lookup, params={"youtube_id": FIXTURE_VIDEO_ID})).status_code == 401
+        assert (
+            await client.get(lookup, params={"youtube_id": "x" * 21}, headers=headers)
+        ).status_code == 400
         for path in (INTERNAL_PATH + "/audit", pool + "/audit"):
             assert (await client.get(path, params={"limit": 1})).status_code == 401
             assert (await client.get(path, params={"limit": 501}, headers=headers)).status_code == 400
@@ -283,6 +290,21 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                 assert all(row["language"] == language for row in old_entries)
                 assert await new_pool.get_pool_entries_by_language(language, limit) == old_entries
             assert set(await old_pool.get_pool_languages()) == set(await new_pool.get_pool_languages()) == {"en", "de"}
+            video = await old_pool._get_by_youtube_id(FIXTURE_VIDEO_ID)
+            assert video is not None and video["content_type"] == "video"
+            assert await new_pool._get_by_youtube_id(FIXTURE_VIDEO_ID) == video
+            assert await old_pool._get_by_youtube_id("missing-v01") is None
+            assert await new_pool._get_by_youtube_id("missing-v01") is None
+            for pool in (old_pool, new_pool):
+                assert await pool.add_to_pool(
+                    youtube_id=FIXTURE_VIDEO_ID,
+                    language="en",
+                    phrase="A duplicate should keep the existing record",
+                    title="Tides",
+                    assistant_response="",
+                    category="general_knowledge",
+                    content_type="video",
+                ) == video
             for legacy, current, expected in ((old, new, 16), (old_pool, new_pool, 58)):
                 rows = await legacy.get_audit_entries()
                 assert len(rows) == expected

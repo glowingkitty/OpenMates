@@ -393,12 +393,18 @@ class DailyInspirationPoolMethods:
 
     async def _get_by_youtube_id(self, youtube_id: str) -> Optional[Dict[str, Any]]:
         """Fetch a pool entry by its YouTube video ID."""
+        if self._data_client is not None:
+            items = await read_inspiration_records(
+                self._data_client, "/internal/v1/inspiration-pool/by-video", {"youtube_id": youtube_id}, 1,
+            )
+            return items[0] if items else None
         try:
             items = await self.directus_service.get_items(
                 COLLECTION,
                 {
                     "filter": {"youtube_id": {"_eq": youtube_id}},
                     "limit": 1,
+                    "sort": ["id"],
                 },
                 admin_required=True,
             )

@@ -129,6 +129,10 @@ async fn run() -> Result<(), StartupError> {
         )
         .route("/internal/v1/inspiration-pool", get(inspiration_pool::list))
         .route(
+            "/internal/v1/inspiration-pool/by-video",
+            get(inspiration_pool::by_video),
+        )
+        .route(
             "/internal/v1/inspiration-pool/audit",
             get(inspiration_pool::audit),
         )

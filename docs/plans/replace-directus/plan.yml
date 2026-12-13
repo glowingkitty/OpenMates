@@ -624,6 +624,7 @@ phase_3:
       - Read up to 10 curated defaults for a date and language, ordered by position.
       - Read up to 500 candidates for a language, newest first, for curation and provenance checks.
       - Read the set of non-empty languages with candidate stock for the curation job.
+      - Resolve a candidate by exact YouTube ID for deduplication and interaction tracking.
       - Read the newest pool and default records for the existing Python content audits.
     callers: [default-inspirations public REST and SDK route, Apps workspace public recommendations, Celery default selection]
     source: backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py

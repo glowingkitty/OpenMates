@@ -17,6 +17,11 @@ pub(crate) struct Selection {
     limit: u16,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct VideoLookup {
+    youtube_id: String,
+}
+
 #[derive(FromRow, Serialize)]
 pub(crate) struct PoolEntry {
     id: String,
@@ -88,6 +93,26 @@ pub(crate) async fn list(
             }
             .checked()?,
         );
+    fetch_pool(&state, &mut query).await
+}
+
+/// Read the record with this video ID for deduplication and interaction tracking.
+pub(crate) async fn by_video(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<VideoLookup>, axum::extract::rejection::QueryRejection>,
+) -> Result<Json<Vec<PoolEntry>>, StatusCode> {
+    state.authorize(&headers)?;
+    let Query(video) = query.map_err(|_| StatusCode::BAD_REQUEST)?;
+    // Match the database's varchar(20) limit, including older stored values.
+    if video.youtube_id.chars().count() > 20 || video.youtube_id.contains('\0') {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let mut query = QueryBuilder::new(POOL_SELECT);
+    query
+        .push(" WHERE youtube_id = ")
+        .push_bind(video.youtube_id)
+        .push(" ORDER BY id LIMIT 1");
     fetch_pool(&state, &mut query).await
 }
 
