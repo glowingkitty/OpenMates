@@ -2821,6 +2821,14 @@ async def call_main_llm_stream(
                 and sanitized_cacheable_prefix
                 and _cache_checkpoint_allowed(tariff_snapshot, server_provider_prefix)):
             server_llm_input_details["cacheable_system_prefix"] = sanitized_cacheable_prefix
+        elif (prepared_native_context is None and server_provider_prefix == "anthropic"
+                and sanitized_cacheable_prefix):
+            # Without a verified cache tariff the direct provider still marks the
+            # system prompt as one cached block, and the per-turn clock inside it
+            # changes that block's hash every minute (cache_read 0 on warm turns).
+            # Splitting at the stable prefix adds no checkpoint, it only moves the
+            # existing one in front of the volatile tail.
+            server_llm_input_details["cacheable_system_prefix"] = sanitized_cacheable_prefix
         if (prepared_native_context is None and server_provider_prefix == "openai" and sanitized_cacheable_prefix
                 and _cache_checkpoint_allowed(tariff_snapshot, "openai")):
             server_llm_input_details["cacheable_system_prefix"] = sanitized_cacheable_prefix

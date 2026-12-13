@@ -30,6 +30,7 @@ export function bindLiveMirror(
 	onPeers?: (peers: LivePeer[]) => void,
 	projectId?: string,
 	teamId?: string,
+	projectPath?: string,
 ): LiveMirror {
 	const doc = new Y.Doc();
 	const awareness = new Awareness(doc);
@@ -86,7 +87,7 @@ export function bindLiveMirror(
 		}),
 		client.on('liveStatus', (e) => { if (e.itemId === itemId) onStatus?.(e.status); }),
 	];
-	client.liveOpen(itemId, kind, projectId, teamId).catch((error: unknown) => {
+	client.liveOpen(itemId, kind, projectId, teamId, projectPath).catch((error: unknown) => {
 		console.warn('[live] open failed', itemId, error);
 		// The core never opened the item: show it as offline instead of spinning on "saving".
 		onStatus?.('offline');

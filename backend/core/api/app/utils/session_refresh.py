@@ -110,15 +110,19 @@ async def _wait_for_publication(cache_service, directus_service, refresh_token: 
     return result
 
 
-async def resolve_session_credential(cache_service, directus_service, refresh_token: str, *, allow_risk: bool = True) -> str:
+async def resolve_session_credential(cache_service, directus_service, refresh_token: str, *, allow_risk: bool = True,
+                                     reads=None) -> str:
     """Authorize an active credential or its published 15-second successor.
 
     Retirement is never a cache-miss fallback. The encrypted result proves the
     caller held the source secret; durable lineage and successor authority are
-    checked again before any protected operation can run.
+    checked again before any protected operation can run. ``reads`` (a
+    ``LedgerReads`` of the same authorization) lets its later session check
+    reuse this request's source row.
     """
     source = await get_rotation_source_state(
         directus_service, hashlib.sha256(refresh_token.encode()).hexdigest(), allow_risk=allow_risk,
+        reads=reads,
     )
     encoded = await cache_service.get(_keys(refresh_token)[0])
     if encoded:

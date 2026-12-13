@@ -130,6 +130,21 @@ def alias(message_id: str, turn_id: str, user_id: str) -> None:
     task.add_done_callback(_settle)
 
 
+async def resolve_turn(message_id: str, user_id: str) -> str:
+    """The turn a user message id was aliased to by its owner, else the message id itself."""
+    if not enabled():
+        return str(message_id)
+    client = await _client()
+    if client is None:
+        return str(message_id)
+    owner, target = await client.hmget(f"{KEY_PREFIX}{message_id}", OWNER_FIELD, TURN_FIELD)
+    owner = owner.decode() if isinstance(owner, bytes) else owner
+    target = target.decode() if isinstance(target, bytes) else target
+    if owner != owner_digest(str(user_id)) or not target:
+        return str(message_id)
+    return target
+
+
 def _settle(task: asyncio.Task[Any]) -> None:
     _pending.discard(task)
     if not task.cancelled() and task.exception() is not None:

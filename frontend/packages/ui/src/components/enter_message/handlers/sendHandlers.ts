@@ -2378,6 +2378,11 @@ export async function handleSend(
       } else {
         // Update regular chat in IndexedDB
         if (!contextIsCurrent()) return;
+        // The chat row read does not depend on the message write (saveMessage
+        // never touches the chat store), so it overlaps the encrypt + duplicate
+        // scan + put. The chat update still waits for the saved message.
+        const existingChatRead = chatDB.getChat(chatIdToUse);
+        existingChatRead.catch(() => undefined); // surfaced below when awaited
         await chatDB.saveMessage(messagePayload);
         recordSendPreparationPhase('message_local_saved');
         persistedMessageId = messagePayload.message_id;
@@ -2408,7 +2413,7 @@ export async function handleSend(
             console.error('[handleSend:Broadcast] Error broadcasting to siblings:', err);
           }
         }
-        existingChat = await chatDB.getChat(chatIdToUse);
+        existingChat = await existingChatRead;
         recordSendPreparationPhase('message_local_chat_read');
         if (existingChat) {
           existingChat.messages_v = (existingChat.messages_v || 0) + 1;

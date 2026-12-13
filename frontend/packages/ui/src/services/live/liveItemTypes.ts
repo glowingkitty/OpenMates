@@ -38,7 +38,7 @@ export interface LiveEvents {
 		itemId: string;
 		operationId: string;
 		text: string | null;
-		status: 'saving' | 'cleared' | 'superseded' | 'failed' | 'unconfirmed';
+		status: 'pending' | 'saving' | 'cleared' | 'superseded' | 'failed' | 'unconfirmed';
 	};
 }
 export type LiveEventName = keyof LiveEvents;
@@ -46,7 +46,8 @@ export type LiveEventName = keyof LiveEvents;
 /** The calls the editors need from the core's live item (forwarding only). */
 export interface LiveItemClient {
 	/** `projectId`: the (Team) Project the item is opened in; checkpoints then use its scope. */
-	liveOpen(itemId: string, kind: LiveItemKind, projectId?: string, teamId?: string): Promise<void>;
+	/** `projectPath`: the Project-relative path of an open Project file; the core matches streamed edits to it. */
+	liveOpen(itemId: string, kind: LiveItemKind, projectId?: string, teamId?: string, projectPath?: string): Promise<void>;
 	liveApplyMirrorUpdate(itemId: string, bytes: Uint8Array): Promise<void>;
 	liveApplyOp(itemId: string, op: unknown): Promise<void>;
 	liveSetPresence(itemId: string, presence: LivePresence): Promise<void>;

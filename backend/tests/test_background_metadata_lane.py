@@ -146,11 +146,72 @@ async def test_embed_key_writes_join_the_lane_and_the_next_turn_passes_them():
     for frame in TURN_FRAMES:
         await asyncio.wait_for(lane.before(frame), timeout=0.1)
     order.append("turn_admitted")
-    # An embed diff for the same embeds still waits for the keys.
-    diff = asyncio.ensure_future(lane.before("store_embed_diff"))
+    # An embed diff for the same embeds joins the lane behind the keys.
+    await asyncio.wait_for(lane.before("store_embed_diff"), timeout=0.1)
+
+    async def diff_write():
+        order.append("diff_handled")
+
+    lane.submit(diff_write)
     await asyncio.sleep(0)
-    assert not diff.done()
+    assert order == ["turn_admitted"]
     release.set()
-    await asyncio.wait_for(diff, timeout=1)
-    order.append("diff_handled")
+    await asyncio.wait_for(lane.drain(), timeout=1)
     assert order == ["turn_admitted", "keys_written", "diff_handled"]
+
+
+@pytest.mark.asyncio
+# contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission
+async def test_plain_embed_writes_are_passed_by_turn_frames_but_other_frames_wait():
+    from backend.core.api.app.routes.handlers.websocket_handlers.background_metadata_lane import (
+        LANE_FRAMES, TURN_FRAMES, carries_recovery_bundle,
+    )
+
+    assert {"store_embed", "store_embed_diff"} <= LANE_FRAMES
+    assert not carries_recovery_bundle({"embed_id": "e1", "request_id": "r1"})
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def slow_embed():
+        await release.wait()
+        order.append("embed_written")
+
+    lane = BackgroundMetadataLane(_never_fails)
+    lane.submit(slow_embed)
+    for frame in TURN_FRAMES:
+        await asyncio.wait_for(lane.before(frame), timeout=0.1)
+    order.append("turn_admitted")
+    other = asyncio.ensure_future(lane.before("commit_embed_revision"))
+    await asyncio.sleep(0)
+    assert not other.done()
+    release.set()
+    await asyncio.wait_for(other, timeout=1)
+    assert order == ["turn_admitted", "embed_written"]
+
+
+@pytest.mark.asyncio
+# contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission
+async def test_recovery_bundle_embed_is_not_passed_by_turn_frames():
+    from backend.core.api.app.routes.handlers.websocket_handlers.background_metadata_lane import (
+        carries_recovery_bundle,
+    )
+
+    for field in ("recovery_record_id", "recovery_key_wrappers", "recovery_message_id"):
+        assert carries_recovery_bundle({"embed_id": "e1", field: "x"})
+    release = asyncio.Event()
+    order: list[str] = []
+
+    async def slow_embed():
+        await release.wait()
+        order.append("embed_written")
+
+    lane = BackgroundMetadataLane(_never_fails)
+    lane.submit(slow_embed)
+    # The receive loop drains the lane before handling a bundle inline.
+    drain = asyncio.ensure_future(lane.drain())
+    await asyncio.sleep(0)
+    assert not drain.done()
+    release.set()
+    await asyncio.wait_for(drain, timeout=1)
+    order.append("bundle_inline")
+    assert order == ["embed_written", "bundle_inline"]

@@ -45,6 +45,7 @@ RECOVERY_OPERATIONS = {
     "persist_metadata_job",
     "prepare_preflight",
     "admit_first_personal",
+    "admit_saved_personal",
     "verify_committed_team_message",
     "enqueue_inference",
     "release_inference_outbox",

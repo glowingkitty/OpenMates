@@ -217,7 +217,7 @@ from .handlers.websocket_handlers.chat_compression_checkpoint_handler import (
     handle_store_chat_compression_checkpoint,
 )
 from .handlers.websocket_handlers.chat_model_preference_handler import handle_chat_model_preference
-from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane
+from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane, carries_recovery_bundle
 from .handlers.websocket_handlers.chat_model_preference_lane import ChatModelPreferenceLane
 
 logger = logging.getLogger(__name__)
@@ -5340,17 +5340,33 @@ async def websocket_endpoint(
                         user_id, device_fingerprint_hash,
                     )
                     continue
-                # Handle storing encrypted embed in Directus (zero-knowledge)
-                await handle_store_embed(
-                    websocket=websocket,
-                    manager=manager,
-                    cache_service=cache_service,
-                    directus_service=directus_service,
-                    user_id=user_id,
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
-                    user_otel_attrs=user_otel_attrs,
-                )
+                # Handle storing encrypted embed in Directus (zero-knowledge).
+                # Plain writes run on the background lane (admission never reads them);
+                # a recovery bundle touches the chat's message, so it runs inline.
+                if carries_recovery_bundle(payload):
+                    await metadata_lane.drain()
+                    await handle_store_embed(
+                        websocket=websocket,
+                        manager=manager,
+                        cache_service=cache_service,
+                        directus_service=directus_service,
+                        user_id=user_id,
+                        device_fingerprint_hash=device_fingerprint_hash,
+                        payload=payload,
+                        user_otel_attrs=user_otel_attrs,
+                    )
+                else:
+                    embed_payload = payload
+                    metadata_lane.submit(lambda embed_payload=embed_payload: handle_store_embed(
+                        websocket=websocket,
+                        manager=manager,
+                        cache_service=cache_service,
+                        directus_service=directus_service,
+                        user_id=user_id,
+                        device_fingerprint_hash=device_fingerprint_hash,
+                        payload=embed_payload,
+                        user_otel_attrs=user_otel_attrs,
+                    ))
             elif message_type == "store_embed_keys":
                 if not permits_canonical_embed_write(
                     supports_receipts=supports_canonical_embed_receipts,
@@ -5392,16 +5408,17 @@ async def websocket_endpoint(
                     )
                     continue
                 # Handle storing encrypted embed version rows in Directus (zero-knowledge)
-                await handle_store_embed_diff(
+                diff_payload = payload
+                metadata_lane.submit(lambda diff_payload=diff_payload: handle_store_embed_diff(
                     websocket=websocket,
                     manager=manager,
                     cache_service=cache_service,
                     directus_service=directus_service,
                     user_id=user_id,
                     device_fingerprint_hash=device_fingerprint_hash,
-                    payload=payload,
+                    payload=diff_payload,
                     user_otel_attrs=user_otel_attrs,
-                )
+                ))
             elif message_type == "slides_present_state":
                 await handle_slides_present_state(
                     manager=manager,

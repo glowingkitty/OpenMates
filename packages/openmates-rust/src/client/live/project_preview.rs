@@ -11,12 +11,24 @@ const MAX_CIPHERTEXT_CHARS: usize = 128 * 1024;
 const PREVIEW_TIMEOUT_MS: u64 = 12_000;
 
 pub(super) struct PendingPreview {
-    operation_id: String,
-    base_revision: i64,
-    expires_at: u64,
+    pub(super) operation_id: String,
+    pub(super) base_revision: i64,
+    pub(super) expires_at: u64,
+    /// Highest `seq` accepted so far for this operation (0 for a single complete frame).
+    pub(super) seq: u64,
+    /// True while only progressive frames arrived; the complete frame ends that phase.
+    pub(super) partial: bool,
+    /// Built by the client from streamed embed data (`project_preview_stream`); the
+    /// server's own preview of the same edit replaces it.
+    pub(super) local: bool,
 }
 
-fn emit(item_id: &str, operation_id: &str, text: Option<String>, status: &'static str) -> Event {
+pub(super) fn emit(
+    item_id: &str,
+    operation_id: &str,
+    text: Option<String>,
+    status: &'static str,
+) -> Event {
     Event::ProjectPreview {
         item_id: item_id.to_owned(),
         operation_id: operation_id.to_owned(),
@@ -43,6 +55,8 @@ pub enum PreviewGate {
     NotConnected,
     /// A preview is pending or this operation was already previewed.
     Duplicate,
+    /// A progressive frame's `seq` did not exceed the newest one already shown.
+    StaleSeq,
     /// The item is not a code editor.
     NotCode,
     /// The editor has not subscribed to the item.
@@ -69,6 +83,16 @@ pub enum PreviewGate {
     VersionMismatch,
     /// The decrypted content has no code text.
     BadContent,
+    /// A streamed edit names a Project path that no open editor has (stream previews).
+    NoOpenPath,
+    /// The streamed edit was stopped: a diff failed or the server's preview took over.
+    StreamStopped,
+    /// A server-built preview is already pending for the item (stream previews).
+    ServerPreview,
+    /// No hunk of the streamed diff is complete yet (stream previews).
+    PatchIncomplete,
+    /// The streamed diff did not apply to the editor's text (stream previews).
+    PatchFailed,
     /// The preview was shown.
     Accepted,
 }
@@ -84,6 +108,7 @@ impl PreviewGate {
             Self::BadRevision => "bad_revision",
             Self::NotConnected => "not_connected",
             Self::Duplicate => "duplicate",
+            Self::StaleSeq => "stale_seq",
             Self::NotCode => "not_code",
             Self::NotSubscribed => "not_subscribed",
             Self::ReadOnly => "read_only",
@@ -97,12 +122,17 @@ impl PreviewGate {
             Self::DecryptFailed => "decrypt_failed",
             Self::VersionMismatch => "version_mismatch",
             Self::BadContent => "bad_content",
+            Self::NoOpenPath => "no_open_path",
+            Self::StreamStopped => "stream_stopped",
+            Self::ServerPreview => "server_preview",
+            Self::PatchIncomplete => "patch_incomplete",
+            Self::PatchFailed => "patch_failed",
             Self::Accepted => "accepted",
         }
     }
 }
 
-fn editor_gate(slot: &Slot, revision: i64) -> Option<PreviewGate> {
+pub(super) fn editor_gate(slot: &Slot, revision: i64) -> Option<PreviewGate> {
     if slot.kind != LiveItemKind::Code {
         Some(PreviewGate::NotCode)
     } else if !slot.subscribed {
@@ -150,7 +180,13 @@ impl LiveSession {
         now_ms: u64,
     ) -> (Vec<Event>, PreviewGate) {
         match self.project_preview_inner(opening, payload, now_ms) {
-            Ok(events) => (events, PreviewGate::Accepted),
+            Ok(events) => {
+                if opening {
+                    let item = payload["embed_id"].as_str().unwrap_or_default();
+                    self.stream_superseded_by_server(item);
+                }
+                (events, PreviewGate::Accepted)
+            }
             Err(gate) => (Vec::new(), gate),
         }
     }
@@ -201,10 +237,26 @@ impl LiveSession {
         if !connected {
             return Err(PreviewGate::NotConnected);
         }
-        if slot.project_preview.is_some()
-            || slot.last_project_preview.as_deref() == Some(operation_id)
-        {
-            return Err(PreviewGate::Duplicate);
+        let partial = payload["partial"].as_bool() == Some(true);
+        let seq = payload["seq"].as_u64();
+        if partial && seq.is_none() {
+            return Err(PreviewGate::BadFrame);
+        }
+        let seq = seq.unwrap_or(0);
+        match slot.project_preview.as_ref() {
+            // A client-built streaming preview yields to the server's frame.
+            Some(pending) if pending.local => {}
+            // Progressive frames of the pending operation: newer text replaces older text.
+            Some(pending) if pending.operation_id == operation_id && pending.partial => {
+                if partial && seq <= pending.seq {
+                    return Err(PreviewGate::StaleSeq);
+                }
+            }
+            Some(_) => return Err(PreviewGate::Duplicate),
+            None if slot.last_project_preview.as_deref() == Some(operation_id) => {
+                return Err(PreviewGate::Duplicate);
+            }
+            None => {}
         }
         if let Some(gate) = editor_gate(slot, revision) {
             return Err(gate);
@@ -241,8 +293,12 @@ impl LiveSession {
             operation_id: operation_id.to_owned(),
             base_revision: revision,
             expires_at: now_ms.saturating_add(PREVIEW_TIMEOUT_MS),
+            seq,
+            partial,
+            local: false,
         });
-        Ok(vec![emit(item_id, operation_id, Some(text), "saving")])
+        let status = if partial { "pending" } else { "saving" };
+        Ok(vec![emit(item_id, operation_id, Some(text), status)])
     }
 
     pub(super) fn expire_project_previews(

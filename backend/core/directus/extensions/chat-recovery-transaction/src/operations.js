@@ -4,6 +4,7 @@
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { metadataOperations } from './metadata_operations.js';
+import { savedAdmissionOperations } from './saved_admission.js';
 
 const PREFLIGHTS = 'chat_turn_preflights';
 const ROUTING_PROOFS = 'chat_routing_proofs';
@@ -159,6 +160,11 @@ const OPERATION_FIELDS = Object.freeze({
     'device_hash', 'chat_key_version', 'wrapped_chat_key', 'recovery_public_key',
     'inference_commitment', 'commitment_version', 'expected_messages_v',
     'encrypted_user_message', 'encrypted_chat_metadata',
+  ]),
+  admit_saved_personal: new Set([
+    'protocol_version', 'hashed_user_id', 'chat_id', 'turn_id', 'user_message_id',
+    'device_hash', 'chat_key_version', 'wrapped_chat_key', 'recovery_public_key',
+    'inference_commitment', 'commitment_version', 'expected_messages_v', 'encrypted_user_message',
   ]),
   enqueue_inference: new Set([
     'protocol_version', 'preflight_id', 'hashed_user_id', 'device_hash',
@@ -6153,6 +6159,9 @@ export const operations = Object.freeze({
   disqualify_call_cleanup_owner: disqualifyCallCleanupOwner,
   persist_call_lifecycle: persistCallLifecycle,
   enqueue_inference: enqueueInference, admit_first_personal: admitFirstPersonal,
+  ...savedAdmissionOperations({ fail, PREFLIGHTS, parsePreflightData, requireUnfencedRecoveryAccount,
+    sharedAdmissionProtocolState, preparePreflightInTransaction, authorizedOutputChat, directChatMarked,
+    holdInferenceOutbox, initializeRoutingProof, responseForPreflight, stablePreflightUuid }),
   verify_routing_admission: verifyRoutingAdmission,
   claim_inference: claimInference, mark_outbox_dispatched: markOutboxDispatched,
   pause_inference_for_skill: pauseInferenceForSkill,

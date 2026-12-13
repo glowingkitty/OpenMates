@@ -357,3 +357,36 @@ def test_socket_lineage_follows_rotation_but_not_revocation_or_foreign_chains(mo
         assert not await _session_still_valid(websocket, authority)
 
     asyncio.run(run())
+
+
+# contract-test: direct surface=rest_api assertions=auth.session.authoritative-enforcement
+def test_one_authorization_reads_the_ledger_once_and_the_next_sees_a_revocation(monkeypatch):
+    async def run():
+        monkeypatch.setattr(state.time, "time", lambda: 1000)
+        directus, cache = Directus(), Cache()
+        await state.register_session_state(directus, cache, "tok", "u1", ttl_seconds=86400)
+        reads_made = []
+        original = directus.get_items
+
+        async def counted(collection, *, params, **kwargs):
+            reads_made.append(collection)
+            return await original(collection, params=params, **kwargs)
+        directus.get_items = counted
+        digest = state.token_hash("tok")
+
+        one = state.LedgerReads()
+        await state.get_rotation_source_state(directus, digest, reads=one)
+        await state.ensure_legacy_session_state(directus, cache, "tok", "u1", reads=one)
+        assert len(reads_made) == 1
+        # The shared row is still checked: a foreign owner is refused from it.
+        with pytest.raises(HTTPException):
+            await state.get_session_state_cached(directus, cache, digest, user_id="u2", reads=one)
+
+        await state.revoke_session_state(directus, cache, digest, "u1")
+        reads_made.clear()
+        with pytest.raises(HTTPException) as error:
+            await state.get_rotation_source_state(directus, digest, reads=state.LedgerReads())
+        assert error.value.status_code == 401
+        assert len(reads_made) == 1
+
+    asyncio.run(run())

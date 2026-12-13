@@ -334,6 +334,9 @@ class ChatMethods:
         Returns:
             Chat metadata dict if found, None otherwise
         """
+        from backend.shared.python_utils import read_callers
+
+        read_callers.count("chat_metadata")
         # Validate chat_id is a UUID format before querying Directus
         # Static public-chat IDs are not stored in Directus.
         import re

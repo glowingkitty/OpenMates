@@ -18,7 +18,12 @@ struct Store(StdMutex<HashMap<String, String>>);
 impl LiveOutboxStorage for Store {
     fn keys(&self, prefix: String) -> Option<Vec<String>> {
         let map = self.0.lock().unwrap();
-        Some(map.keys().filter(|k| k.starts_with(&prefix)).cloned().collect())
+        Some(
+            map.keys()
+                .filter(|k| k.starts_with(&prefix))
+                .cloned()
+                .collect(),
+        )
     }
     fn read(&self, key: String) -> LiveOutboxReadRecord {
         match self.0.lock().unwrap().get(&key) {
@@ -93,10 +98,19 @@ fn sender_failure_is_a_not_connected_error() {
 #[tokio::test]
 async fn outbox_adapter_round_trips_and_reports_conflicts() {
     let outbox = AppleOutbox(Arc::new(Store::default()));
-    assert!(outbox.compare_and_put("a:1", None, Some("x")).await.unwrap());
-    assert!(!outbox.compare_and_put("a:1", None, Some("y")).await.unwrap());
+    assert!(outbox
+        .compare_and_put("a:1", None, Some("x"))
+        .await
+        .unwrap());
+    assert!(!outbox
+        .compare_and_put("a:1", None, Some("y"))
+        .await
+        .unwrap());
     assert_eq!(outbox.read("a:1").await.unwrap(), Some("x".to_owned()));
     assert_eq!(outbox.keys("a:").await.unwrap(), vec!["a:1".to_owned()]);
-    assert!(outbox.compare_and_put("a:1", Some("x"), None).await.unwrap());
+    assert!(outbox
+        .compare_and_put("a:1", Some("x"), None)
+        .await
+        .unwrap());
     assert_eq!(outbox.read("a:1").await.unwrap(), None);
 }

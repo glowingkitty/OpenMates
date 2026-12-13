@@ -20,11 +20,15 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from backend.core.api.app.routes.handlers.websocket_handlers.saved_personal_admission import (
+    saved_personal_admission_exclusions,
+)
 from backend.core.api.app.routes.handlers.websocket_handlers.finished_turn_resend import (
     find_finished_turn,
     log_finished_turn_resend,
     send_finished_turn_frames,
 )
+from backend.shared.python_utils import turn_timeline
 from backend.core.api.app.services.chat_recovery_service import (
     ChatRecoveryProtocolError,
     ChatRecoveryService,
@@ -361,6 +365,59 @@ async def prepare_chat_turn(
                 await send_debug_phase("prepare_completed")
                 await send_response({"type": "chat_turn_preflight_ack", "payload": public_result})
                 logger.info("Chat preflight phase=ack_sent turn=%s", turn_id[:8])
+                return result
+        saved_exclusions = saved_personal_admission_exclusions(
+            payload, inference_request_payload, queued_after_task_id=server_queued_after_task_id,
+        ) if allow_atomic_first_personal and not atomic_first_personal else ["not_admit_frame"]
+        if allow_atomic_first_personal and not atomic_first_personal:
+            logger.info("Chat preflight saved_admission turn=%s excluded=%s",
+                        turn_id[:8], ",".join(saved_exclusions) or "none")
+        if allow_atomic_first_personal and not saved_exclusions:
+            # One transaction prepares the turn and holds its outbox; anything it
+            # cannot admit that way rolls back and takes the path below.
+            saved_request = dict(inference_request_payload)
+            saved_request["client_capabilities"] = server_client_capabilities(
+                manager, user_id, device_fingerprint_hash,
+            )
+            saved_request["current_project"] = None
+            saved_request["active_project_focus"] = None
+            saved_commitment = build_inference_commitment(saved_request)
+            saved_message = dict(payload["encrypted_user_message"])
+            saved_message["hashed_user_id"] = user_id_hash
+            started_at = start_recovery_timing()
+            turn_timeline.mark("api_saved_admission_start", turn_id=payload["turn_id"], user_id=user_id)
+            try:
+                try:
+                    result = await ChatRecoveryService(directus_service).execute("admit_saved_personal", {
+                        "protocol_version": payload["protocol_version"], "hashed_user_id": user_id_hash,
+                        "chat_id": payload["chat_id"], "turn_id": payload["turn_id"],
+                        "user_message_id": payload["message_id"], "device_hash": device_fingerprint_hash,
+                        "chat_key_version": payload["chat_key_version"],
+                        "wrapped_chat_key": payload["encrypted_chat_key"],
+                        "recovery_public_key": payload["recovery_public_key"],
+                        "inference_commitment": saved_commitment, "commitment_version": COMMITMENT_VERSION,
+                        "expected_messages_v": payload["expected_messages_v"],
+                        "encrypted_user_message": saved_message,
+                    })
+                except ChatRecoveryProtocolError as exc:
+                    if exc.code != "unsupported_operation":
+                        raise
+                    # Rolling API/CMS updates retain the established path.
+                    result = {"atomic_fallback": True}
+            finally:
+                record_recovery_duration("durable_preflight", started_at)
+                turn_timeline.mark("api_saved_admission_done", turn_id=payload["turn_id"], user_id=user_id)
+            if not result.get("atomic_fallback"):
+                if atomic_before_ack is not None:
+                    result["client_context_binding_ref"] = await atomic_before_ack(result)
+                result["turn_id"] = payload["turn_id"]
+                public_result = {key: value for key, value in result.items()
+                                 if key != "client_context_binding_ref"}
+                await send_debug_phase("prepare_completed")
+                await send_response({"type": "chat_turn_preflight_ack", "payload": public_result})
+                logger.info("Chat preflight phase=ack_sent turn=%s atomic=saved", turn_id[:8])
+                # Server-only: the receive path checks its request against this commitment.
+                result["admission_commitment"] = saved_commitment
                 return result
         logger.info("Chat preflight phase=cutover_started turn=%s", turn_id[:8])
         recovery_service = ChatRecoveryService(directus_service)

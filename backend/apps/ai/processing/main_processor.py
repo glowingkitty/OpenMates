@@ -233,6 +233,7 @@ from backend.apps.ai.processing.task_tool_executor import (
     task_tool_name_variants,
 )
 from backend.apps.ai.processing.model_usage_tracker import ModelUsageTracker, calculate_model_usage_credits
+from backend.apps.ai.processing.warm_speculation import warm_main_llm_stream
 from backend.apps.ai.processing.chat_compressor import model_history_token_budget, model_total_input_token_budget
 from backend.apps.ai.processing.audio_recording_guard import (
     AUDIO_TRANSCRIBE_SKILL_ID,
@@ -4253,6 +4254,40 @@ def _optimistic_warm_fence_edit(request_data: Any, preprocessing_results: Any) -
     return wellbeing_instruction_for(wellbeing_assess(request_data, preprocessing_results)) is None
 
 
+def validated_user_timezone(user_preferences: Optional[dict[str, Any]]) -> Optional[str]:
+    """The user's timezone name, or None when it is unset or unrecognised (UTC is used)."""
+    user_timezone = user_preferences.get("timezone") if user_preferences else None
+    if not user_timezone:
+        return None
+    try:
+        zoneinfo.ZoneInfo(user_timezone)
+    except (zoneinfo.ZoneInfoNotFoundError, KeyError):
+        logger.warning(f"Unrecognised timezone '{user_timezone}', falling back to UTC")
+        return None
+    return user_timezone
+
+
+def build_clock_instruction(user_timezone: Optional[str], now_utc: datetime.datetime) -> str:
+    """The system prompt's clock line, in the user's (validated) timezone when it is known."""
+    user_tz = zoneinfo.ZoneInfo(user_timezone) if user_timezone else datetime.timezone.utc
+
+    # Convert current time to user's local timezone so the LLM works in local time directly
+    now_local = now_utc.astimezone(user_tz)
+    date_time_str = now_local.strftime("%Y-%m-%d %H:%M %Z")
+
+    if user_timezone:
+        # Include both local time and timezone name so the LLM never needs to convert
+        clock_instruction = (
+            f"Current date and time (in user's timezone): {date_time_str}\n"
+            f"User's timezone: {user_timezone}"
+        )
+    else:
+        # No timezone info — fall back to UTC and note it
+        date_time_str_utc = now_utc.strftime("%Y-%m-%d %H:%M %Z")
+        clock_instruction = f"Current date and time: {date_time_str_utc} (user timezone unknown)"
+    return clock_instruction
+
+
 async def handle_main_processing(
     task_id: str,
     request_data: AskSkillRequest,
@@ -4876,28 +4911,8 @@ async def handle_main_processing(
         )
 
     # Resolve user's timezone — fall back to UTC if not set or unrecognised
-    user_timezone = request_data.user_preferences.get("timezone") if request_data.user_preferences else None
-    try:
-        user_tz = zoneinfo.ZoneInfo(user_timezone) if user_timezone else datetime.timezone.utc
-    except (zoneinfo.ZoneInfoNotFoundError, KeyError):
-        logger.warning(f"Unrecognised timezone '{user_timezone}', falling back to UTC")
-        user_tz = datetime.timezone.utc
-        user_timezone = None  # Don't include an invalid tz name in the prompt
-
-    # Convert current time to user's local timezone so the LLM works in local time directly
-    now_local = now_utc.astimezone(user_tz)
-    date_time_str = now_local.strftime("%Y-%m-%d %H:%M %Z")
-
-    if user_timezone:
-        # Include both local time and timezone name so the LLM never needs to convert
-        clock_instruction = (
-            f"Current date and time (in user's timezone): {date_time_str}\n"
-            f"User's timezone: {user_timezone}"
-        )
-    else:
-        # No timezone info — fall back to UTC and note it
-        date_time_str_utc = now_utc.strftime("%Y-%m-%d %H:%M %Z")
-        clock_instruction = f"Current date and time: {date_time_str_utc} (user timezone unknown)"
+    user_timezone = validated_user_timezone(request_data.user_preferences)
+    clock_instruction = build_clock_instruction(user_timezone, now_utc)
     # The clock and heard-context change every turn; they are appended last
     # (see the volatile tail below) so the prompt prefix stays cache-identical.
     volatile_prompt_tail: list[str] = [clock_instruction]
@@ -7897,6 +7912,7 @@ async def handle_main_processing(
             if current_tool_choice == "required" and delegated_primary_read.enabled
             else allowed_tool_names
         )
+        turn_timeline.mark("worker_main_iteration_prepared")
         if not await refresh_agentic_context():
             yield "Project Focus changed while preparing this edit. Send it again from the active Project."
             return
@@ -8000,6 +8016,7 @@ async def handle_main_processing(
         last_model_error = None
         current_ai_operation_id: Optional[str] = None
 
+        turn_timeline.mark("worker_main_pre_model_loop")
         while current_model_index < len(models_to_try):
             try:
                 current_model_id = models_to_try[current_model_index]
@@ -8166,6 +8183,7 @@ async def handle_main_processing(
                     if event:
                         yield {"__chat_context_applied__": True,
                                "receipt": agentic_context.receipt_event(request_data, event)}
+                turn_timeline.mark("worker_main_direction_reviewed")
                 if memory_runtime is not None:
                     await memory_runtime.refresh()
                     next_memory_prompt = ("--- On-demand Memory context ---\n" + memory_runtime.prompt
@@ -8430,7 +8448,8 @@ async def handle_main_processing(
                     pre_dispatch_admission=admit_actual_provider,
                 )
                 if llm_stream is None:
-                    llm_stream = call_main_llm_stream(
+                    llm_stream = warm_main_llm_stream(
+                        call_main_llm_stream, request_data, iteration == 0 and model_fallback_attempts == 1,
                         task_id=task_id,
                         system_prompt=iteration_system_prompt,
                         message_history=current_message_history,

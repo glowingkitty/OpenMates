@@ -975,3 +975,35 @@ async def test_a_focus_change_invalidates_warm_sessions_kept_rights(rights_bumps
     # Turning the focus on (or off, or switching it) moves the account's rights epoch,
     # so the next warm edit checks focus, consent and sources again.
     assert rights_bumps == ["user-1"]
+
+
+# contract-test: supporting surface=rest_api assertions=projects.files.chat-focus-required,focus-modes.project-write-gate
+@pytest.mark.anyio
+async def test_write_decision_reads_together_and_the_first_failing_check_still_decides() -> None:
+    settings_ref = {"value": project_settings()}
+    directus = personal_directus(settings_ref)
+    service = ProjectWriteAuthorizationService(directus, MemoryCache())
+    await activate(service)
+    started: list[str] = []
+    chat_may_finish = asyncio.Event()
+
+    async def slow_chat(*_args, **_kwargs):
+        started.append("chat")
+        await chat_may_finish.wait()
+        return None  # The chat is gone.
+
+    async def settings_read(*_args, **_kwargs):
+        started.append("settings")
+        chat_may_finish.set()
+        return None  # The policy is missing too.
+
+    directus.chat.get_chat_metadata = AsyncMock(side_effect=slow_chat)
+    directus.project.get_project_settings = AsyncMock(side_effect=settings_read)
+    # The settings read starts while the chat read is still waiting ...
+    with pytest.raises(ProjectWriteAuthorizationError, match="CHAT_NOT_FOUND"):
+        await service.require_write_authorization(
+            requester_user_id="user-1", chat_id="chat-a", project_id="project-a",
+            operation_id="operation-1", proposal_digest=DIGEST_A,
+        )
+    # ... yet the chat check, first in order, is the error that is raised.
+    assert started == ["chat", "settings"]

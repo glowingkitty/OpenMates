@@ -310,6 +310,19 @@ async def handle_chat_turn_admit(
     )) if (explicit_project is None and payload.get("team_id") is None
            and not queued_after_task_id and request.get("client_context_pending") is True
            and message.get("chat_has_title") is True and message.get("role") == "user") else None
+    if early_focus is not None and len(_warm_tasks) < 32:
+        # The warm worker may start the model now; the admitted turn adopts it only on identical inputs.
+        from backend.core.api.app.services.project_warm_prime import offer_warm_prime
+
+        # The early call resolves its turn through this alias before admission ends.
+        turn_timeline.alias(payload["message_id"], payload["turn_id"], user_id)
+        prime = asyncio.create_task(offer_warm_prime(
+            cache_service, encryption_service, user_id=user_id, chat_id=payload["chat_id"],
+            message_id=payload["message_id"], content=message.get("content"),
+        ))
+        _warm_tasks.add(prime)
+        prime.add_done_callback(_warm_tasks.discard)
+        prime.add_done_callback(ContextAdmissionLane._capture_completion)
     try:
         acknowledgement = await handle_chat_turn_preflight(
             websocket=websocket, manager=manager, directus_service=directus_service,
@@ -347,7 +360,9 @@ async def handle_chat_turn_admit(
             logger.info("Project admission context turn=%s predecessor=%s focus_confirmed=%s",
                         payload["turn_id"], queued_after_task_id is not None, bool(acknowledgement.get("project_focus")))
     if (explicit_project is None and payload.get("team_id") is None and not queued_after_task_id
-            and acknowledgement.get("state") == "PREPARED" and request.get("client_context_pending") is True
+            and (acknowledgement.get("state") == "PREPARED"
+                 or (acknowledgement.get("state") == "ENQUEUED" and acknowledgement.get("newly_enqueued") is True))
+            and request.get("client_context_pending") is True
             and message.get("chat_has_title") is True and message.get("role") == "user"
             and isinstance(content, str) and len(_warm_tasks) < 32):
         from backend.core.api.app.services.project_sandbox_service import prewarm_admitted_project_edit
@@ -414,6 +429,13 @@ async def handle_chat_turn_admit(
                 **({"enqueue_result": acknowledgement}
                    if acknowledgement.get("state") == "ENQUEUED" else {}),
             }
+    # A saved Personal turn admitted in one transaction: the receive path uses its enqueue result.
+    saved_personal_admission = {
+        "chat_id": payload["chat_id"], "turn_id": payload["turn_id"], "message_id": payload["message_id"],
+        "preflight_id": acknowledgement["preflight_id"], "commitment": acknowledgement["admission_commitment"],
+        "enqueue_result": acknowledgement,
+    } if (acknowledgement.get("state") == "ENQUEUED"
+          and isinstance(acknowledgement.get("admission_commitment"), str)) else None
     if isinstance(payload.get("inline_context"), dict):
         # Same checks as the separate frames, stored before dispatch can start.
         await store_inline_context(
@@ -448,6 +470,7 @@ async def handle_chat_turn_admit(
             client_context_binding_ref=binding_ref,
             client_context_turn_id=payload["turn_id"] if binding_ref else None,
             first_personal_admission=first_personal_admission,
+            saved_personal_admission=saved_personal_admission,
         )
         # Metadata refresh is best-effort and never precedes dispatch. Keep a
         # bounded strong reference while fresh-scoped renewal completes.

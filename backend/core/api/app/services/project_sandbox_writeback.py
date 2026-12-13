@@ -119,10 +119,9 @@ async def commit_revisions(
 
 
 async def _authorize(authorization, *, user_id, chat_id, project_id, team_id, operation_id, digest) -> None:
-    await authorization.authorize_sandbox_write(
-        user_id=user_id, chat_id=chat_id, project_id=project_id, operation_id=operation_id,
-        proposal_digest=digest, team_id=team_id)
-    await authorization.consume_sandbox_write(
+    # The commit follows at once in this process: one current decision covers
+    # what the record-then-consume pair checked twice back to back.
+    await authorization.authorize_sandbox_commit(
         user_id=user_id, chat_id=chat_id, project_id=project_id, operation_id=operation_id,
         proposal_digest=digest, team_id=team_id)
 

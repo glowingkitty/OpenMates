@@ -16,6 +16,8 @@ import uuid
 import pyotp
 from fastapi import HTTPException
 
+from backend.shared.python_utils import read_callers
+
 COLLECTION = "session_security_states"
 STRONG_PROOF_SECONDS = 300
 
@@ -24,7 +26,23 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-async def _row(directus, digest: str) -> dict | None:
+class LedgerReads:
+    """The ledger rows one authorization has read, shared by its checks.
+
+    One ``get_current_user`` call checks its credential twice (rotation source,
+    then session state) against the same row. Created per call and passed
+    explicitly, never stored in a context or across requests, so every request
+    still reads the durable row and a revocation applies to the next request.
+    """
+
+    def __init__(self) -> None:
+        self.rows: dict[str, dict | None] = {}
+
+
+async def _row(directus, digest: str, reads: LedgerReads | None = None) -> dict | None:
+    if reads is not None and digest in reads.rows:
+        return reads.rows[digest]
+    read_callers.count("session_ledger")
     try:
         rows = await directus.get_items(
             COLLECTION,
@@ -37,7 +55,10 @@ async def _row(directus, digest: str) -> dict | None:
         )
     except Exception as exc:
         raise HTTPException(503, "Session verification temporarily unavailable") from exc
-    return rows[0] if rows else None
+    row = rows[0] if rows else None
+    if reads is not None:
+        reads.rows[digest] = row
+    return row
 
 
 def _check(row: dict, user_id: str | None = None, *, allow_risk: bool = True) -> dict:
@@ -54,13 +75,14 @@ def _check(row: dict, user_id: str | None = None, *, allow_risk: bool = True) ->
     return row
 
 
-async def get_rotation_source_state(directus, digest: str, *, allow_risk: bool = True) -> dict | None:
+async def get_rotation_source_state(directus, digest: str, *, allow_risk: bool = True,
+                                    reads: LedgerReads | None = None) -> dict | None:
     """Inspect rotation lineage without authorizing a retired credential.
 
     Only the encrypted, published successor resolver may use this read. Expiry,
     revocation and risk still apply to the source; ordinary reads reject retired.
     """
-    row = await _row(directus, digest)
+    row = await _row(directus, digest, reads)
     if row:
         _check({**row, "retired": False}, allow_risk=allow_risk)
     return row
@@ -74,7 +96,8 @@ async def get_session_state(directus, digest: str, *, user_id: str | None = None
 
 async def get_session_state_cached(directus, cache, digest: str, *,
                                    user_id: str | None = None,
-                                   allow_risk: bool = True) -> dict | None:
+                                   allow_risk: bool = True,
+                                   reads: LedgerReads | None = None) -> dict | None:
     """Read durable authority for every authorization, including legacy absence.
 
     Redis cannot atomically publish a Directus revocation with an in-flight cache
@@ -82,7 +105,7 @@ async def get_session_state_cached(directus, cache, digest: str, *,
     written after revocation; the latter would permit the legacy-session path.
     Ignore existing cache entries during rollout and never republish either kind.
     """
-    row = await _row(directus, digest)
+    row = await _row(directus, digest, reads)
     return _check(row, user_id, allow_risk=allow_risk) if row else None
 
 
@@ -205,14 +228,16 @@ async def _register_session_hash_state(directus, cache, digest: str, user_id: st
     return row
 
 
-async def ensure_legacy_session_state(directus, cache, token: str, user_id: str) -> dict:
+async def ensure_legacy_session_state(directus, cache, token: str, user_id: str, *,
+                                      reads: LedgerReads | None = None) -> dict:
     """Migrate a valid pre-ledger session once without resetting its new deadline."""
-    return await ensure_legacy_session_hash_state(directus, cache, token_hash(token), user_id)
+    return await ensure_legacy_session_hash_state(directus, cache, token_hash(token), user_id, reads=reads)
 
 
-async def ensure_legacy_session_hash_state(directus, cache, digest: str, user_id: str) -> dict:
+async def ensure_legacy_session_hash_state(directus, cache, digest: str, user_id: str, *,
+                                           reads: LedgerReads | None = None) -> dict:
     """Migrate an already authenticated cached session known only by its digest."""
-    state = await get_session_state_cached(directus, cache, digest, user_id=user_id)
+    state = await get_session_state_cached(directus, cache, digest, user_id=user_id, reads=reads)
     if state is not None:
         return state
     token_map = await cache.get(f"user_tokens:{user_id}") or {}

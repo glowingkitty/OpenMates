@@ -74,6 +74,15 @@ export function prepareChatForSend(input: {
 } = {}): void {
   const scope = currentScope();
   if (scope) warmPersonalPrivacyForSend();
+  // Resolve the encrypted account-directory presence while the composer is idle,
+  // for loaded chats too: a focused Project turn's inline details wait for this
+  // lookup, which otherwise starts at Send and holds the frame (~30-180 ms). The
+  // lookup carries no draft, is cached per scope and mutation epoch, and never gates focus.
+  if (scope) {
+    void import("./chatSyncService").then(({ chatSyncService }) =>
+      chatSyncService.beginEmptyConnectedAccountLookup(),
+    ).catch((error) => console.warn("[PreparedChatForSend] Account inventory warmup failed", error));
+  }
   const draftId = input.draftChatId ?? get(draftEditorUIState).currentChatId;
   // ActiveChat preallocates an ID for an unsent new-chat shell. A loaded chat
   // cannot opt into preparation without the fresh-shell signal and same draft ID.
@@ -84,11 +93,6 @@ export function prepareChatForSend(input: {
     return;
   }
   if (prepared && matchesScope(prepared, scope) && (!draftId || prepared.chatId === draftId)) return;
-  // Resolve the encrypted account-directory presence once while the composer
-  // is idle. The metadata lookup carries no draft and never gates focus.
-  void import("./chatSyncService").then(({ chatSyncService }) =>
-    chatSyncService.beginEmptyConnectedAccountLookup(),
-  ).catch((error) => console.warn("[PreparedChatForSend] Account inventory warmup failed", error));
   const chatId = draftId || crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
   const shell: Chat = {

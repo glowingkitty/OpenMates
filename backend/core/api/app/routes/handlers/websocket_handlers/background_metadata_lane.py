@@ -17,6 +17,17 @@ lane's writes, which are client ciphertext with their own ``metadata_v`` and
 ``title_v`` and never touch ``messages_v``. A frame that does wait blocks the
 receive loop, so the lane only takes writes the next turn would otherwise wait
 for inline anyway. A failed write closes the socket, as an inline failure did.
+
+``store_embed`` and ``store_embed_diff`` writes join the lane (after
+``store_embed_keys``, in client order) because admission never reads them:
+they write only the embeds / embed_diffs rows and their cache entries, never
+chat ``messages_v`` or chat metadata versions, which are all admission checks
+and locks. The one chat-facing step, closing a direct-skill intent
+(``complete_authorized_direct_by_embed``), flips only that intent's state and
+the admission transaction does not read it. A ``store_embed`` that carries a
+recovery bundle (``recovery_record_id``, key wrappers or message id) is
+different: it runs the recovery transaction against the chat and its message,
+so it is handled inline after ``drain()`` (see ``carries_recovery_bundle``).
 """
 
 from __future__ import annotations
@@ -33,7 +44,8 @@ logger = logging.getLogger(__name__)
 # Wrapped embed key writes (``store_embed_keys``) arrive after each turn and
 # take one to three seconds; admission reads only the wrappers carried inside
 # its own message, never these rows, so the next turn's frames may pass them.
-LANE_FRAMES = frozenset({"update_post_processing_metadata", "metadata_job_persist", "store_embed_keys"})
+LANE_FRAMES = frozenset({"update_post_processing_metadata", "metadata_job_persist", "store_embed_keys",
+                        "store_embed", "store_embed_diff"})
 # Read-only (or independent per-user preference) frames that never touch chat
 # versions or chat metadata. The warmups only fill read caches. The lifecycle
 # and active-chat frames change presence, foreground state and the last-opened
@@ -51,6 +63,14 @@ FRAMES_THAT_MAY_PASS = frozenset({
 })
 # A sent turn's admission and context frames; they never wait for a lane write.
 TURN_FRAMES = frozenset({"chat_turn_admit", "chat_turn_context_ready", "chat_turn_context_failed"})
+RECOVERY_BUNDLE_FIELDS = ("recovery_record_id", "recovery_key_wrappers", "recovery_message_id")
+
+
+def carries_recovery_bundle(payload: object) -> bool:
+    """True when a store_embed frame runs the chat recovery transaction."""
+    return isinstance(payload, dict) and any(payload.get(field) is not None for field in RECOVERY_BUNDLE_FIELDS)
+
+
 class BackgroundMetadataLane:
     """Serial background writes that later chat frames wait for."""
 
@@ -79,6 +99,10 @@ class BackgroundMetadataLane:
         error = task.exception()
         logger.error("Background post-processing metadata write failed: %s", error, exc_info=error)
         asyncio.ensure_future(self._on_failure(error))
+
+    async def drain(self) -> None:
+        """Wait for every pending write, for a frame that must stay ordered after them."""
+        await self.before(None)
 
     async def before(self, message_type: str | None) -> None:
         """Wait for pending writes unless this frame may pass them."""

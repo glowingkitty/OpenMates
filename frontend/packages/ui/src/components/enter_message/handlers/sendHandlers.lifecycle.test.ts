@@ -616,6 +616,30 @@ describe('handleSend authenticated acceptance lifecycle', () => {
     expect(dispatch).not.toHaveBeenCalledWith('sendMessageRejected', expect.anything());
   });
 
+  // contract-test: direct surface=gui.web assertions=message-input.send.ownership
+  it('reads the chat row while the local message write is still pending', async () => {
+    mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
+    let release!: () => void;
+    mocks.chatDB.saveMessage.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { release = resolve; }),
+    );
+    const { editor } = makeEditor(false);
+    const sending = handleSend(editor, vi.fn(), vi.fn(), 'chat-auth');
+    await vi.waitFor(() => expect(mocks.chatDB.saveMessage).toHaveBeenCalled());
+    expect(mocks.chatDB.getChat).toHaveBeenCalledWith('chat-auth');
+    expect(mocks.chatDB.updateChat).not.toHaveBeenCalled();
+    release();
+    await sending;
+  });
+
+  // contract-test: direct surface=gui.web assertions=message-input.send.ownership
+  it('still reports a failed local message write', async () => {
+    mocks.chatDB.saveMessage.mockRejectedValueOnce(new Error('idb write failed'));
+    const { editor } = makeEditor(false);
+    await expect(handleSend(editor, vi.fn(), vi.fn(), 'chat-auth')).resolves.not.toBe(true);
+    expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+  });
+
   // contract-test: direct surface=gui.web assertions=teams.chat.encrypted-until-invoked,message-input.send.ownership
   it('carries new Team chat provenance through an upload-delayed first AI invocation', async () => {
     mocks.teamContext.teamId = 'team-one';

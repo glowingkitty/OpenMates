@@ -497,6 +497,38 @@ impl<I: LiveIo> LiveDriver<I> {
         self.run(actions, now_ms).await.map(Some)
     }
 
+    /// Routes a turn frame the chat handler also receives: `send_embed_data` builds the
+    /// streaming preview, cancel/error frames and a refusal note withdraw it.
+    pub fn on_stream_frame(
+        &mut self,
+        message_type: &str,
+        payload: &Value,
+        now_ms: u64,
+    ) -> Vec<Event> {
+        if message_type == "send_embed_data" {
+            return self.on_embed_stream(payload, now_ms);
+        }
+        if message_type == super::project_preview_stream::PREVIEW_FRAME {
+            return self.session.on_project_preview_frame(payload, now_ms);
+        }
+        if super::project_preview_stream::stream_frame_withdraws(message_type, payload) {
+            return self.withdraw_stream_previews();
+        }
+        Vec::new()
+    }
+
+    /// A `send_embed_data` frame seen by the host (it is not consumed here, unlike live
+    /// frames): builds the streaming Project edit preview from a code embed in progress.
+    pub fn on_embed_stream(&mut self, payload: &Value, now_ms: u64) -> Vec<Event> {
+        self.session.on_project_stream_embed(payload, now_ms)
+    }
+
+    /// The turn errored or was cancelled, or a refusal note arrived: withdraws the
+    /// client-built streaming previews.
+    pub fn withdraw_stream_previews(&mut self) -> Vec<Event> {
+        self.session.withdraw_project_stream_previews()
+    }
+
     /// Periodic clock tick (the host calls it every 2 seconds): presence expiry and due
     /// checkpoints.
     ///
@@ -506,4 +538,10 @@ impl<I: LiveIo> LiveDriver<I> {
         let actions = self.session.tick(now_ms);
         self.run(actions, now_ms).await
     }
+}
+
+/// Whether [`LiveDriver::on_stream_frame`] has something to do with this frame type; the
+/// frame is never consumed.
+pub fn is_stream_frame(message_type: &str) -> bool {
+    super::project_preview_stream::is_stream_frame(message_type)
 }

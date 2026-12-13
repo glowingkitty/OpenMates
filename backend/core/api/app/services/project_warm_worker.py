@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from backend.shared.python_utils import turn_timeline
@@ -18,6 +18,7 @@ from backend.core.api.app.services.project_warm_session_directory import (
     WarmProjectSessionDirectory,
     WarmWorkerAddress,
 )
+from backend.core.api.app.services.project_warm_prime import parse_prime_signal
 from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights
 from backend.core.api.app.services.project_warm_turn_envelope import WarmProjectTurn
 
@@ -47,11 +48,21 @@ class WarmProjectSession:
     retired: bool = False
     # Rights verified at a revocation epoch; reused by later turns until it moves.
     rights: WarmProjectRights | None = None
+    # Options of the last first model call (no history or file content), kept in
+    # worker memory only and dropped when the rights epoch moves.
+    prompt: Any = None
+    # The last admitted request (worker memory only): the base a prime predicts the next turn from.
+    last_request: Any = None
+    # (message id, early model call) started from a prime before its turn was admitted.
+    primed: tuple[str, Any] | None = None
+    # A prime still opening; its turn waits briefly for it.
+    priming: asyncio.Task[None] | None = None
     # Called by the running turn once its response is published.
     release_foreground: Callable[[], None] = lambda: None
 
 
 RunWarmTurn = Callable[[WarmProjectSession, WarmProjectTurn], Awaitable[bool]]
+PrimeWarmTurn = Callable[[WarmProjectSession, UUID], Awaitable[None]]
 DeclineWarmTurn = Callable[[WarmProjectSession, WarmProjectTurn], Awaitable[None]]
 
 
@@ -66,11 +77,13 @@ class WarmProjectWorker:
     def __init__(
         self, directory: WarmProjectSessionDirectory, address: WarmWorkerAddress,
         run_turn: RunWarmTurn, decline_turn: DeclineWarmTurn | None = None,
+        prime_turn: PrimeWarmTurn | None = None,
     ) -> None:
         self.directory = directory
         self.address = address
         self._run_turn = run_turn
         self._decline_turn = decline_turn
+        self._prime_turn = prime_turn
         self._sessions: dict[str, WarmProjectSession] = {}
         self._running: asyncio.Task[None] | None = None
         self._turns: set[asyncio.Task[None]] = set()
@@ -131,7 +144,10 @@ class WarmProjectWorker:
         self._sessions.pop(session.scope.key)
         if session.idle_timer is not None:
             session.idle_timer.cancel()
+        primed, session.primed, session.last_request = session.primed, None, None
         try:
+            if primed is not None:
+                await primed[1].close()
             await session.resources.aclose()
         finally:
             await self.directory.release(session.scope, session.lease)
@@ -192,6 +208,9 @@ class WarmProjectWorker:
                 signal = signal.decode("ascii")
             if not isinstance(signal, str) or len(signal) > 256:
                 return False
+            if (prime := parse_prime_signal(signal)) is not None:
+                self._prime(*prime)
+                return False
             scope_key, session_id, task_id, outbox_id, turn_id = signal.rsplit(":", 4)
             turn = WarmProjectTurn(UUID(task_id), UUID(outbox_id), UUID(turn_id))
         except (ValueError, UnicodeError):
@@ -221,6 +240,18 @@ class WarmProjectWorker:
         self._turns.add(self._running)
         self._running.add_done_callback(self._finish_turn)
         return True
+
+    def _prime(self, scope_key: str, session_id: str, prime_id: UUID) -> None:
+        """Let an idle session start the next turn's model call early; no turn is accepted."""
+        session = self._sessions.get(scope_key)
+        if (self._prime_turn is None or session is None or self._closing or session.busy
+                or session.retired or session.lease.session_id.hex != session_id
+                or (session.priming is not None and not session.priming.done())):
+            return
+        session.priming = asyncio.create_task(self._prime_turn(session, prime_id))
+        self._cleanup.add(session.priming)
+        session.priming.add_done_callback(self._cleanup.discard)
+        session.priming.add_done_callback(self._report_background_error)
 
     def _finish_turn(self, task: asyncio.Task[None]) -> None:
         self._turns.discard(task)

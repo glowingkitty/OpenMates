@@ -824,6 +824,91 @@ fn project_preview_only_projects_the_exact_clean_head_and_never_adopts_it() {
 }
 
 #[test]
+fn project_preview_progressive_frames_replace_older_text_by_seq() {
+    use super::stored_form::stored_with_text;
+    use crate::crypto::server_fields;
+
+    let peer = create(LiveItemKind::Code, "let original = true;\n");
+    let (mut session, _) = connected_session(LiveItemKind::Code);
+    session
+        .on_frame(
+            "live_item_state",
+            &state("edit", Some(&snapshot_of(&peer)), &[]),
+            0,
+        )
+        .unwrap();
+    session.set_base_version(ID, Some(3));
+    let frame = |text: &str, extra: serde_json::Value| {
+        let content = stored_with_text(LiveItemKind::Code, &json!({}), text, 4).unwrap();
+        let mut frame = json!({
+            "embed_id": ID, "operation_id": "stream-1", "base_revision": 3, "proposed_revision": 4,
+            "encrypted_content": server_fields::encrypt_text(&content, &KEY, &[]).unwrap(),
+        });
+        frame
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        frame
+    };
+    let status_text = |events: Vec<Event>| match events.as_slice() {
+        [
+            Event::ProjectPreview {
+                text: Some(text),
+                status,
+                ..
+            },
+        ] => Some((text.clone(), *status)),
+        _ => None,
+    };
+    let partial = |seq: u64| json!({"partial": true, "seq": seq});
+
+    // A progressive frame without seq is a bad frame.
+    assert!(
+        session
+            .on_project_preview(true, &frame("a", json!({"partial": true})), 1)
+            .is_empty()
+    );
+    assert_eq!(
+        status_text(session.on_project_preview(true, &frame("let a", partial(1)), 1)),
+        Some(("let a".into(), "pending"))
+    );
+    assert_eq!(
+        status_text(session.on_project_preview(true, &frame("let ab", partial(2)), 2)),
+        Some(("let ab".into(), "pending"))
+    );
+    // Stale and repeated seq are ignored.
+    assert!(
+        session
+            .on_project_preview(true, &frame("old", partial(1)), 3)
+            .is_empty()
+    );
+    assert!(
+        session
+            .on_project_preview(true, &frame("old", partial(2)), 3)
+            .is_empty()
+    );
+    // The complete frame replaces the partial text and ends the progressive phase.
+    assert_eq!(
+        status_text(session.on_project_preview(true, &frame("let abc", json!({})), 4)),
+        Some(("let abc".into(), "saving"))
+    );
+    assert!(
+        session
+            .on_project_preview(true, &frame("late", partial(9)), 5)
+            .is_empty()
+    );
+    assert!(
+        session
+            .on_project_preview(true, &frame("again", json!({})), 5)
+            .is_empty()
+    );
+    // Other gates still apply to progressive frames (another operation while one is pending).
+    let mut other = frame("x", partial(1));
+    other["operation_id"] = json!("stream-2");
+    assert!(session.on_project_preview(true, &other, 6).is_empty());
+}
+
+#[test]
 fn project_preview_outcome_names_the_gate_that_decided() {
     use super::project_preview::PreviewGate;
     use super::stored_form::stored_with_text;

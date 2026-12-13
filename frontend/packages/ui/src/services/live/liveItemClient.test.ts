@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLiveItemClient, type LiveItemTransport } from './liveItemClient';
 
+// The client module watches the signed-in account when it loads; give it a signed-out one.
+vi.mock('../../stores/authStore', async () => {
+	const { readable } = await import('svelte/store');
+	return { authStore: readable({ isAuthenticated: false, isInitialized: true }) };
+});
+vi.mock('../../stores/userProfile', async () => {
+	const { readable } = await import('svelte/store');
+	return { userProfile: readable({ user_id: undefined }) };
+});
+
 function fakeTransport() {
 	let sink: ((name: string, payload: unknown) => void) | null = null;
 	const request = vi.fn(async () => true);
@@ -46,6 +56,14 @@ describe('liveItemClient', () => {
 		const client = createLiveItemClient(transport);
 		await client.liveOpen('i', 'doc', 'p', 't');
 		expect(request.mock.calls).toEqual([['liveOpen', { itemId: 'i', kind: 'doc', projectId: 'p', teamId: 't' }]]);
+	});
+
+	// contract-test: supporting surface=gui.web assertions=live-collab.access.roles
+	it('passes the Project path of an open file so the core matches streamed edits', async () => {
+		const { transport, request } = fakeTransport();
+		const client = createLiveItemClient(transport);
+		await client.liveOpen('i', 'code', 'p', undefined, 'src/app.ts');
+		expect(request.mock.calls).toEqual([['liveOpen', { itemId: 'i', kind: 'code', projectId: 'p', projectPath: 'src/app.ts' }]]);
 	});
 
 	// contract-test: supporting surface=gui.web assertions=live-collab.core.one-shared-model,live-collab.saving.automatic

@@ -25,6 +25,8 @@
     itemId: string;
     projectId?: string;
     teamId?: string;
+    /** Project-relative path of the open file; the core matches streamed edits to it. */
+    projectPath?: string;
     /** File name or language label, used for highlighting only. */
     filename?: string;
     self: Pick<LivePeer, 'display_name' | 'color'>;
@@ -35,7 +37,7 @@
     peers?: LivePeer[];
   }
 
-  let { itemId, projectId, teamId, filename, self, onCancel, error = '', client = liveItemClient(), status = $bindable('saving'), peers = $bindable([]) }: Props = $props();
+  let { itemId, projectId, teamId, projectPath, filename, self, onCancel, error = '', client = liveItemClient(), status = $bindable('saving'), peers = $bindable([]) }: Props = $props();
 
   let host: HTMLDivElement | undefined = $state(undefined);
   let view: EditorView | null = null;
@@ -111,7 +113,7 @@
 
   onMount(() => {
     if (!host) return;
-    mirror = bindLiveMirror(client, itemId, 'code', self, (s) => { status = s; }, (p) => { peers = p; }, projectId, teamId);
+    mirror = bindLiveMirror(client, itemId, 'code', self, (s) => { status = s; }, (p) => { peers = p; }, projectId, teamId, projectPath);
     const ytext = mirror.doc.getText('content');
     view = new EditorView({
       parent: host,
@@ -157,7 +159,7 @@
   {#if error}
     <div class="code-editor-error" data-testid="code-editor-error" role="alert"><span>{error}</span></div>
   {/if}
-  {#if projectPreview?.status === 'saving' && projectPreview.text !== null}
+  {#if (projectPreview?.status === 'saving' || projectPreview?.status === 'pending') && projectPreview.text !== null}
     <section class="project-preview" data-testid="project-edit-preview" aria-label={$text('embed_user_edits.project_preview_pending')}>
       <div role="status">{$text('embed_user_edits.project_preview_pending')}</div>
       <pre data-testid="project-edit-preview-source">{projectPreview.text}</pre>

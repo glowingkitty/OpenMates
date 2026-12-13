@@ -53,7 +53,7 @@ export function createLiveItemClient(transport: LiveItemTransport): WorkerLiveIt
 
 	return {
 		async scanRevokedPrivateCopies() { ensureEvents(); await transport.request('liveScanRecovery', undefined); },
-		async liveOpen(itemId: string, kind: LiveItemKind, projectId?: string, teamId?: string) { ensureEvents(); await transport.request('liveOpen', { itemId, kind, ...(projectId ? { projectId } : {}), ...(teamId ? { teamId } : {}) }); },
+		async liveOpen(itemId: string, kind: LiveItemKind, projectId?: string, teamId?: string, projectPath?: string) { ensureEvents(); await transport.request('liveOpen', { itemId, kind, ...(projectId ? { projectId } : {}), ...(teamId ? { teamId } : {}), ...(projectPath ? { projectPath } : {}) }); },
 		async liveApplyMirrorUpdate(itemId: string, bytes: Uint8Array) { await bestEffort(transport.request('liveApplyMirrorUpdate', { itemId, bytes })); },
 		async liveApplyOp(itemId: string, op: unknown) { await transport.request('liveApplyOp', { itemId, op }); },
 		async liveSetPresence(itemId: string, presence: LivePresence) {
@@ -115,7 +115,8 @@ export function createWorkerLiveTransport(): LiveItemTransport {
 		// Forward the socket's frames and connection state to the core (it consumes live frames).
 		const onMessage = (event: Event) => {
 			const frame = (event as CustomEvent<{ type?: string; payload?: unknown }>).detail;
-			if (typeof frame?.type === 'string' && frame.type.startsWith('embed_assistant_project_preview')) {
+			if (typeof frame?.type === 'string' && (frame.type.startsWith('embed_assistant_project_preview')
+				|| frame.type === 'project_stream_preview')) {
 				console.debug('[viewer-live-frame] received', frame.type, Date.now());
 			}
 			if (typeof frame?.type === 'string') void forward('liveFrame', { type: frame.type, payload: frame.payload }).catch(() => {});

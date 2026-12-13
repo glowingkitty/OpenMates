@@ -252,6 +252,28 @@ async def test_always_ask_mode_refuses_sandbox_write(monkeypatch):
     assert directus.commits == [] and result.rejected[0]["code"] == "PROJECT_WRITE_APPROVAL_REQUIRED"
 
 
+
+# contract-test: direct surface=rest_api assertions=projects.sandbox.write-back
+@pytest.mark.asyncio
+async def test_each_sandbox_commit_takes_one_current_decision_and_a_revoked_focus_refuses_it(monkeypatch):
+    decisions = []
+    revoked = False
+
+    async def decision(self, *, user_id, chat_id, project_id, team_id):
+        decisions.append((user_id, chat_id, project_id, team_id))
+        if revoked:
+            raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUIRED")
+        return {"write_mode": "apply_and_show", "focus_id_hash": "f", "settings_revision": "s"}
+
+    monkeypatch.setattr(ProjectWriteAuthorizationService, "_current_write_decision", decision)
+    directus, cache, client = FakeDirectus(), FakeCache(), FakeClient()
+    result = await run_commit(client, directus, cache, [client.rev(1)])
+    assert result.committed == ["a.txt"] and decisions == [("u1", "chat-1", "p1", None)]
+    revoked = True
+    result = await run_commit(client, directus, cache, [client.rev(2)])
+    assert result.rejected[0]["code"] == "PROJECT_FOCUS_REQUIRED"
+    assert len(directus.commits) == 1
+
 # -- executor ---------------------------------------------------------------------------
 
 class FakeService:

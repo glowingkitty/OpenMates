@@ -120,7 +120,9 @@ from .stream_consumer import (
 )
 
 # Import override parser for @ mentioning syntax (e.g., @ai-model:claude-opus-4-5)
-from backend.core.api.app.utils.override_parser import parse_overrides, parse_overrides_from_messages, UserOverrides
+from backend.core.api.app.utils.override_parser import (
+    UserOverrides, last_user_override_cleaning, parse_history_overrides, parse_overrides,
+)
 
 # Import embed service for cleanup on task failure
 from backend.core.api.app.services.embed_service import EmbedService
@@ -3550,11 +3552,8 @@ async def _async_process_ai_skill_ask_task(
     try:
         if request_data.message_history:
             # Convert AIHistoryMessage objects to dicts for parsing
-            from backend.shared.python_utils.recent_work_summary_client import override_safe_message_dicts
-            message_dicts = override_safe_message_dicts(request_data.message_history)
-            user_overrides, cleaned_messages = parse_overrides_from_messages(
-                message_dicts,
-                log_prefix=f"[Task ID: {task_id}]"
+            user_overrides, cleaned_messages = parse_history_overrides(
+                request_data.message_history, log_prefix=f"[Task ID: {task_id}]",
             )
 
             if user_overrides and user_overrides.has_overrides:
@@ -3569,17 +3568,14 @@ async def _async_process_ai_skill_ask_task(
 
                 # Update the last user message with cleaned content (override syntax removed)
                 # This ensures the LLM sees the actual query without the override commands
-                if cleaned_messages:
-                    for i in range(len(request_data.message_history) - 1, -1, -1):
-                        if (request_data.message_history[i].role == "user"
-                                and request_data.message_history[i].sender_name != "async_tool_result"):
-                            # Update the content of the Pydantic model directly
-                            request_data.message_history[i].content = cleaned_messages[i]["content"]
-                            logger.debug(
-                                f"[Task ID: {task_id}] Updated last user message content "
-                                f"after removing override syntax. New length: {len(cleaned_messages[i]['content'])}"
-                            )
-                            break
+                cleaned = last_user_override_cleaning(request_data.message_history, cleaned_messages)
+                if cleaned is not None:
+                    # Update the content of the Pydantic model directly
+                    request_data.message_history[cleaned[0]].content = cleaned[1]
+                    logger.debug(
+                        f"[Task ID: {task_id}] Updated last user message content "
+                        f"after removing override syntax. New length: {len(cleaned[1])}"
+                    )
 
         if (not user_overrides or not user_overrides.has_overrides) and request_data.current_user_content:
             user_overrides = parse_overrides(

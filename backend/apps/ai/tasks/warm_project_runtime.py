@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 
 from backend.apps.ai.processing.project_sandbox_gate import sandbox_applies_to_project
 from backend.apps.ai.tasks.warm_project_execution import execute_warm_project_turn
+from backend.apps.ai.tasks.warm_project_prime import prime_warm_project_turn
 from backend.apps.ai.tasks.warm_project_turn import _personal_focus_identity, warm_project_transport_enabled
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus import DirectusService
@@ -153,9 +154,12 @@ class WarmProjectRuntime:
             async def decline_turn(session, turn) -> None:
                 await dispatch.decline(turn, session.scope, session.lease)
 
+            async def prime_turn(session, prime_id) -> None:
+                await prime_warm_project_turn(session, prime_id, cache, directus, encryption)
+
             self._cache, self._directus, self._sandbox = cache, directus, sandbox
             self._stop = asyncio.Event()
-            self._worker = WarmProjectWorker(directory, self.address, run_turn, decline_turn)
+            self._worker = WarmProjectWorker(directory, self.address, run_turn, decline_turn, prime_turn)
             self._loop = asyncio.get_running_loop()
             listener = asyncio.create_task(self._worker.serve())
             stopping = asyncio.create_task(self._stop.wait())

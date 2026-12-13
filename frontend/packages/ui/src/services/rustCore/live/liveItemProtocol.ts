@@ -8,7 +8,7 @@ import type { LiveItemKind, LivePresence } from '../../live/liveItemTypes';
 
 export interface LiveItemUnitProtocol extends UnitProtocol {
 	liveScanRecovery: { request: undefined; response: true };
-	liveOpen: { request: { itemId: string; kind: LiveItemKind; projectId?: string; teamId?: string }; response: true };
+	liveOpen: { request: { itemId: string; kind: LiveItemKind; projectId?: string; teamId?: string; projectPath?: string }; response: true };
 	liveApplyMirrorUpdate: { request: { itemId: string; bytes: Uint8Array }; response: true };
 	liveApplyOp: { request: { itemId: string; op: unknown }; response: true };
 	liveSetPresence: { request: { itemId: string; presence: LivePresence }; response: true };
@@ -31,7 +31,7 @@ export interface LiveItemUnitProtocol extends UnitProtocol {
 /** Calls on the admitted core client (browser_live_item.rs); each runs the core's `LiveDriver`. */
 export interface LiveCoreClient {
 	live_scan_recovery(connection: string, handle: string, generation: number): Promise<void>;
-	live_open(connection: string, handle: string, generation: number, itemId: string, kind: string, projectId?: string, teamId?: string): Promise<void>;
+	live_open(connection: string, handle: string, generation: number, itemId: string, kind: string, projectId?: string, teamId?: string, projectPath?: string): Promise<void>;
 	live_apply_mirror_update(connection: string, handle: string, generation: number, itemId: string, bytes: Uint8Array): Promise<void>;
 	live_apply_op(connection: string, handle: string, generation: number, itemId: string, opJson: string): Promise<void>;
 	live_set_presence(connection: string, handle: string, generation: number, itemId: string, presenceJson: string): Promise<void>;
@@ -58,6 +58,7 @@ export interface LiveItemBinding {
 	live_dispose(connection: string): void;
 	live_set_user(connection: string, userId: string): void;
 	live_is_frame(messageType: string): boolean;
+	live_is_stream_frame(messageType: string): boolean;
 }
 
 export function isLiveItemBinding(value: unknown): value is LiveItemBinding {

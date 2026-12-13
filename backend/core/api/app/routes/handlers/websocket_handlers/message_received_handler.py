@@ -16,6 +16,7 @@ import hashlib # Import hashlib for hashing user_id
 import uuid
 import time # Import time for performance timing
 from backend.shared.python_utils import turn_timeline
+from backend.core.api.app.services.ai_cached_history import load_cached_ai_history
 import os
 from typing import Dict, Any, Optional, List
 from datetime import datetime, timezone
@@ -34,7 +35,12 @@ from backend.shared.python_utils.independent_chat_reply import (
     independent_reply_is_active, release_independent_reply, reserve_independent_reply, supports_parallel_chat_turns,
 )
 from backend.shared.python_utils.learning_mode import build_learning_mode_context
-from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import enqueue_chat_turn
+from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import (
+    build_inference_commitment, enqueue_chat_turn,
+)
+from backend.core.api.app.routes.handlers.websocket_handlers.saved_personal_admission import (
+    saved_personal_enqueue_result,
+)
 from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import server_client_capabilities
 from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError, ChatRecoveryService
 from backend.core.api.app.routes.handlers.websocket_handlers.finished_turn_resend import (
@@ -735,6 +741,7 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
     client_context_binding_ref: str | None = None,
     client_context_turn_id: str | None = None,
     first_personal_admission: dict[str, Any] | None = None,
+    saved_personal_admission: dict[str, Any] | None = None,
 ) -> str | None:
     """
     Handles a new message sent from the client (now via "chat_message_added" type).
@@ -1182,13 +1189,20 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             try:
                 if is_team_chat:
                     inference_request = normalize_team_ai_inference_request(inference_request)
-                recovery_enqueue_result = await enqueue_chat_turn(
-                    directus_service=directus_service,
-                    user_id_hash=hashlib.sha256(user_id.encode()).hexdigest(),
-                    device_fingerprint_hash=device_fingerprint_hash,
-                    preflight_id=payload["preflight_id"],
-                    inference_request=inference_request,
-                )
+                # A saved Personal turn whose admission already enqueued it (one transaction).
+                recovery_enqueue_result = saved_personal_enqueue_result(
+                    saved_personal_admission, payload, message_payload_from_client, chat_id=chat_id,
+                    is_team_chat=is_team_chat, is_incognito=is_incognito,
+                    commitment=build_inference_commitment(inference_request),
+                ) if saved_personal_admission is not None else None
+                if recovery_enqueue_result is None:
+                    recovery_enqueue_result = await enqueue_chat_turn(
+                        directus_service=directus_service,
+                        user_id_hash=hashlib.sha256(user_id.encode()).hexdigest(),
+                        device_fingerprint_hash=device_fingerprint_hash,
+                        preflight_id=payload["preflight_id"],
+                        inference_request=inference_request,
+                    )
             except ValueError:
                 await manager.send_personal_message(
                     {"type": "error", "payload": {
@@ -2253,154 +2267,27 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 # 1. Fetch message history for the chat FROM AI CACHE ONLY (vault-encrypted)
                 # AI cache contains encrypted_content (encrypted with encryption_key_user_server from Vault)
                 # Server decrypts for AI processing, maintaining security
-                cache_fetch_start = time.time()
-                cached_messages_str_list = (
-                    [message_for_cache.model_dump_json()]
-                    if reuse_atomic_first_message
-                    else await cache_service.get_ai_messages_history(user_id, chat_id)
+                cached_history = await load_cached_ai_history(
+                    cache_service=cache_service,
+                    encryption_service=encryption_service,
+                    directus_service=directus_service,
+                    user_id=user_id,
+                    chat_id=chat_id,
+                    user_vault_key_id=user_vault_key_id,
+                    message_id=message_id,
+                    final_sender_name=final_sender_name,
+                    seen_embed_refs=_seen_embed_refs,
+                    embed_file_path_index=_embed_file_path_index,
+                    reuse_atomic_first_message=reuse_atomic_first_message,
+                    atomic_first_message_json=message_for_cache.model_dump_json() if reuse_atomic_first_message else None,
+                    atomic_first_message_plaintext=content_to_encrypt_str if reuse_atomic_first_message else None,
                 )
-                cache_fetch_time = time.time() - cache_fetch_start
-                if reuse_atomic_first_message:
-                    logger.info(
-                        "[PERF] Reused atomic first Personal message for AI history in %.3fs "
-                        "for user_id=%s, chat_id=%s",
-                        cache_fetch_time, user_id, chat_id,
-                    )
-                else:
-                    logger.info(f"[PERF] Cache fetch for AI history took {cache_fetch_time:.3f}s, found {len(cached_messages_str_list) if cached_messages_str_list else 0} messages for user_id={user_id}, chat_id={chat_id}")
-                
-                if cached_messages_str_list:
-                    logger.info(f"Found {len(cached_messages_str_list)} encrypted messages in AI cache for chat {chat_id}. Loading in chronological order (oldest first).")
-                    decryption_failures = 0
-                    # CRITICAL: Cache stores newest first (LPUSH), so we reverse to get chronological order (oldest first)
-                    # This ensures message history is in the correct order for AI processing
-                    for msg_str in reversed(cached_messages_str_list):
-                        try:
-                            msg_cache_data = json.loads(msg_str)
-                            
-                            # Decrypt content using encryption_key_user_server (Vault)
-                            encrypted_content = msg_cache_data.get("encrypted_content")
-                            if not encrypted_content:
-                                logger.debug(f"Cached message missing encrypted_content for chat {chat_id}, skipping for AI history")
-                                continue
-                            
-                            try:
-                                # The atomic one-message row was just encrypted from
-                                # this sanitized plaintext in this request.
-                                decrypted_content = (
-                                    content_to_encrypt_str if reuse_atomic_first_message
-                                    else await encryption_service.decrypt_with_user_key(
-                                        encrypted_content, user_vault_key_id,
-                                    )
-                                )
-                                
-                                if not decrypted_content:
-                                    logger.warning(f"Failed to decrypt cached message content for chat {chat_id} (vault_key: {user_vault_key_id[:20]}...), skipping")
-                                    decryption_failures += 1
-                                    continue
-                                    
-                            except Exception as e_decrypt:
-                                logger.warning(f"Error decrypting cached message for AI history in chat {chat_id} (vault_key: {user_vault_key_id[:20]}...): {e_decrypt}")
-                                decryption_failures += 1
-                                continue
-                        
-                            # Determine role and category for history messages
-                            history_role = msg_cache_data.get("role", "user" if msg_cache_data.get("sender_name") == final_sender_name else "assistant")
-                            history_category = msg_cache_data.get("category")
-                            cached_sender_name = msg_cache_data.get("sender_name", "user" if history_role == "user" else "assistant")
+                message_history_for_ai.extend(cached_history.history)
+                cached_message_count = cached_history.cached_message_count
+                decryption_failures = cached_history.decryption_failures
+                _current_message_resolved_in_history = cached_history.current_message_resolved
 
-                            # Ensure timestamp is an int
-                            history_timestamp_val: int
-                            try:
-                                history_timestamp_val = int(msg_cache_data.get("created_at"))
-                            except (ValueError, TypeError):
-                                logger.warning(f"Cached message for chat {chat_id} has non-integer or missing timestamp '{msg_cache_data.get('created_at')}'. Defaulting to current time.")
-                                history_timestamp_val = int(datetime.now(timezone.utc).timestamp())
-
-                            # CRITICAL: Resolve embed references in message content before adding to AI history
-                            # According to embeds architecture, messages contain embed references (JSON blocks)
-                            # that need to be replaced with actual embed content for LLM context
-                            canonical_content_digest = canonical_content_sha256(decrypted_content)
-                            decrypted_content = sanitize_agent_context_message({
-                                "role": history_role, "category": history_category, "content": decrypted_content,
-                            })["content"]
-                            resolved_content = decrypted_content
-                            try:
-                                from backend.core.api.app.services.embed_service import EmbedService
-                                embed_service = EmbedService(
-                                    cache_service=cache_service,
-                                    directus_service=directus_service,
-                                    encryption_service=encryption_service
-                                )
-                                resolved_content, _msg_fp_index = await embed_service.resolve_embed_references_in_content(
-                                    content=decrypted_content,
-                                    user_vault_key_id=user_vault_key_id,
-                                    log_prefix=f"[Chat {chat_id}]",
-                                    seen_embed_refs=_seen_embed_refs,
-                                )
-                                _embed_file_path_index.update(_msg_fp_index)
-
-                                # If this history entry IS the current user message (matched by
-                                # message_id), record its already-resolved content so we can reuse
-                                # it below instead of resolving the same message a second time.
-                                # Re-resolving after the seen_embed_refs counter was already updated
-                                # would assign "(2)" suffixes to the same embed_refs, creating
-                                # duplicate file_path_index entries → duplicate LLM TOON blocks →
-                                # skills like images.view called once per duplicate entry.
-                                if msg_cache_data.get("id") == message_id:
-                                    _current_message_resolved_in_history = resolved_content
-                                    logger.debug(
-                                        f"[Chat {chat_id}] Current message {message_id} was resolved "
-                                        f"as part of history — will reuse resolved content to avoid "
-                                        f"duplicate embed_ref suffixes."
-                                    )
-
-                                # Log if any embed references were found but not resolved
-                                if "```json" in decrypted_content and "```json" in resolved_content:
-                                    logger.debug(
-                                        f"[Chat {chat_id}] Some embed references may not have been resolved "
-                                        f"(embeds may be missing from cache). Original content length: {len(decrypted_content)}, "
-                                        f"resolved length: {len(resolved_content)}"
-                                    )
-                            except Exception as e_resolve:
-                                logger.error(
-                                    f"Failed to resolve embed references in message for chat {chat_id}: {e_resolve}. "
-                                    f"Using original content. This may cause LLM context issues.",
-                                    exc_info=True
-                                )
-                                # Continue with original content if resolution fails
-
-                            message_history_for_ai.append(
-                                AIHistoryMessage(
-                                    message_id=msg_cache_data.get("id") or msg_cache_data.get("message_id"),
-                                    role=history_role,
-                                    category=history_category,
-                                    sender_name=cached_sender_name,
-                                    content=resolved_content, # Resolved content with embeds replaced
-                                    created_at=history_timestamp_val,
-                                    encrypted_native_cache_context=(
-                                        msg_cache_data.get("encrypted_native_cache_context")
-                                        if history_role == "assistant" else None
-                                    ),
-                                    native_cache_canonical_content_sha256=canonical_content_digest,
-                                )
-                            )
-                        except json.JSONDecodeError:
-                            logger.warning(
-                                f"Could not parse cached message string for chat {chat_id} "
-                                f"(message_length={len(msg_str) if isinstance(msg_str, str) else 0})"
-                            )
-                        except Exception as e_hist_parse:
-                            logger.warning(f"Error processing cached message for AI history: {e_hist_parse}")
-                    
-                    logger.info(
-                        "%s %s messages for AI history in chat %s (failures: %s/%s). "
-                        "Message roles: %s",
-                        "Reused" if reuse_atomic_first_message else "Successfully decrypted",
-                        len(message_history_for_ai), chat_id, decryption_failures,
-                        len(cached_messages_str_list),
-                        [msg.role for msg in message_history_for_ai],
-                    )
+                if cached_message_count:
                     
                     # messages_v is a sync revision, not a row count: queued edits and
                     # dispatch-status changes advance it without adding messages.
@@ -2485,13 +2372,13 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                     if len(message_history_for_ai) < 1:
                         if not is_team_chat and is_existing_chat:
                             # Existing chat with no history at all - request it
-                            logger.warning(f"No messages successfully decrypted from cache for chat {chat_id} ({decryption_failures} decryption failures out of {len(cached_messages_str_list)} cached). Requesting full history from client.")
+                            logger.warning(f"No messages successfully decrypted from cache for chat {chat_id} ({decryption_failures} decryption failures out of {cached_message_count} cached). Requesting full history from client.")
                             await manager.send_personal_message(
                                 {
                                     "type": "request_chat_history",
                                     "payload": {
                                         "chat_id": chat_id,
-                                        "reason": "cache_miss" if len(cached_messages_str_list) == 0 else "decryption_failed",
+                                        "reason": "cache_miss" if cached_message_count == 0 else "decryption_failed",
                                         "message": "Please resend your message with full chat history included"
                                     }
                                 },
@@ -3152,7 +3039,6 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                 await admit_fixed_active_input_reply(cache_service, ai_request_payload)
             queued_payload = ai_request_payload.model_dump()
             if recovery_enqueue_result:
-                from backend.core.api.app.routes.handlers.websocket_handlers.chat_turn_preflight_handler import build_inference_commitment
                 committed_request = inference_request if inference_request is not None else _recovery_inference_request(
                     payload, manager, user_id, device_fingerprint_hash,
                 )

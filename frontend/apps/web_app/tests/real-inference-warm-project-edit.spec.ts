@@ -330,6 +330,16 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 
 		// Second tab: the file open in the live editor, recording when the pending preview shows.
 		filePage = await page.context().newPage();
+		// Content-free: which core gate decided each preview in the editor tab, with its time.
+		// Its own cap: the chat tab's lines fill theirs before this tab opens.
+		let fileConsoleLines = 0;
+		filePage.on('console', message => {
+			const text = message.text();
+			if (fileConsoleLines < 400 && text.startsWith('[viewer-live-frame]')) {
+				fileConsoleLines += 1;
+				console.log('[warm-edit-file-console]', Date.now(), text.slice(0, 200));
+			}
+		});
 		await filePage.addInitScript(() => window.localStorage.setItem('om_live_collaboration', '1'));
 		await filePage.addInitScript(() => {
 			const observed: Array<{ text: string; at: number }> = [];

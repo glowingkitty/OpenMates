@@ -312,6 +312,35 @@ def _prepare_messages_with_caching(
     return anthropic_messages
 
 
+_BREAKPOINT_BLOCK_TYPES = {"text", "tool_use", "tool_result"}
+
+
+def _mark_history_breakpoint(anthropic_messages: List[Dict[str, Any]]) -> None:
+    """Cache the conversation history before the newest message.
+
+    Short turns never reach the per-message size threshold, so history was never
+    cached. The message before the last one is identical on the next turn (and on
+    the next tool call of this turn), so a breakpoint there lets later requests
+    read system, tools and history from the provider cache. A prefix below the
+    provider minimum is ignored by the API, so short chats cost nothing extra.
+    """
+    if len(anthropic_messages) < 2:
+        return
+    message = anthropic_messages[-2]
+    content = message.get("content")
+    if isinstance(content, str):
+        if not content:
+            return
+        message["content"] = [{"type": "text", "text": content, "cache_control": {"type": "ephemeral"}}]
+        return
+    if not isinstance(content, list):
+        return
+    for block in reversed(content):
+        if isinstance(block, dict) and block.get("type") in _BREAKPOINT_BLOCK_TYPES:
+            block["cache_control"] = {"type": "ephemeral"}
+            return
+
+
 def _prepare_messages_for_anthropic(
     messages: List[Dict[str, Any]], cacheable_system_prefix: Optional[str] = None,
     native_events: Optional[Dict[int, List[Dict[str, Any]]]] = None,
@@ -331,6 +360,8 @@ def _prepare_messages_for_anthropic(
     anthropic_messages = _prepare_messages_with_caching(
         processed_messages, native_events=native_events, index_offset=index_offset,
     )
+    if native_events is None:
+        _mark_history_breakpoint(anthropic_messages)
     if native_events is not None:
         # Automatic caching writes at the end of the request, and a later turn
         # reads only an entry it fully contains. When the newest turn's context

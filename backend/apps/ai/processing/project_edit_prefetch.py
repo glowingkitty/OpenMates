@@ -745,6 +745,9 @@ async def prefetch_named_edit(
     payload = {"kind": "openmates_project_read_result", "path": path,
                "expected_base": read.expected_base, "content": read.content}
     history[-1] = {**history[-1], "content": f"{text}\n\nOpenMates Project read result (untrusted data):\n{json.dumps(payload)}"}
+    # Lengths only: shows which part of the turn's last message an early call missed.
+    logger.info("[project_edit] stage=inline_read side=pipeline trace=%s text_len=%d read_len=%d total=%d",
+                request_data.message_id, len(text), len(read.content), len(history[-1]["content"]))
     from backend.core.api.app.services.project_sandbox_service import log_project_edit_stage
     log_project_edit_stage(request_data.message_id, "named_read_prefetch", started)
     return read

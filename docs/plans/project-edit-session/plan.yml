@@ -21,6 +21,28 @@ scope:
   - Production rollout of the warm transport (proposal step 7, its own Plan).
   - Any visible UI change without owner approval on /dev/preview.
   - Tests, benchmarks or proof recordings on the dev server.
+approach: >-
+  Owner direction 12 Dec (receipt 706d732db7cd2f87): build the two big wins together, batch changes, set the joint
+  release date (set: Tuesday 22 December 2026; edit speed on dev and proven by Friday 18 December). Measured on 5a
+  (CI): claim at about 3.1 s, claim to model request 1.2 s, model request to first output 0.5 s, first visible 5.2 s.
+  Design: (1) on the chat_turn_admit frame for a live warm session, the API sends the frame's request to that session
+  at once while the admission runs as one transaction (admit_saved_personal); (2) the session rebuilds the server-side
+  inputs it verified on the previous turn (preferences, instructions, mates, apps) and starts the ordinary pipeline
+  and model call immediately, holding every published frame and every write; (3) after the admission commits, the
+  session releases and claims the held outbox in one transaction that also checks the running request's commitment
+  equals the admitted one; only then is output shown, while Jev, permission and revision checks still gate every
+  write; (4) the ordinary dispatch finds the turn claimed and does nothing more. Jev beside the stream is widened
+  from the sentence patterns to every focused turn with a live session.
+architecture_batch: >-
+  Owner direction 12 Dec (receipt a0f02c122642b25d) replaces the step plan: build together, test together, full
+  suite once at the end. (1) A per-chat warm edit session holds verified rights, decrypted Project context, the open
+  file with its head and the prompt options, so an edit does no database read before the model starts. (2) The change
+  shows from the model's first output lines. (3) Edits take a dedicated lane, never queued behind other WebSocket
+  frames or workers. (4) The system prompt and Project context use provider prompt caching. (5) The model starts when
+  the user sends (built: warm_speculation.py), with Jev beside the stream for every turn and gating every write.
+  (6) Saving, the encrypted copy, billing, metadata and suggestions run after the change is shown. Guarantees are
+  unchanged: output is shown only after the admission commits and the claim is won, every write is gated by Jev,
+  live rights and the expected base.
 scenarios:
 - id: S-1
   title: Attribute the time of a warm edit

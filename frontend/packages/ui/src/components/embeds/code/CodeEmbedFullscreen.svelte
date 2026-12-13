@@ -1764,7 +1764,7 @@
   {#snippet content()}
     {#if editing && liveMode && embedId}
       <LiveHeaderStatus status={liveStatus} peers={livePeers} />
-      <CodeLiveEditor itemId={embedId} {projectId} teamId={teamId ?? undefined} filename={language} self={liveSelf} bind:status={liveStatus} bind:peers={livePeers} onCancel={() => { editing = false; }} />
+      <CodeLiveEditor itemId={embedId} {projectId} teamId={teamId ?? undefined} projectPath={projectId ? filename : undefined} filename={language} self={liveSelf} bind:status={liveStatus} bind:peers={livePeers} onCancel={() => { editing = false; }} />
     {:else if editing}
       <CodeEditor
         bind:this={codeEditor}

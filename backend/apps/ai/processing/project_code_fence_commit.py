@@ -19,6 +19,7 @@ import logging
 import re
 from uuid import UUID
 from typing import Any
+from backend.shared.python_utils import turn_timeline
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,10 @@ async def _sandbox_op(request_data: Any, focus: dict[str, Any], operation: str, 
         from backend.apps.ai.processing import warm_edit_safety
 
         # Output streams before this turn's Jev verdict; nothing is written until it allows it.
-        if not await warm_edit_safety.write_allowed(request_data):
+        turn_timeline.mark("fence_write_verdict_wait")
+        allowed = await warm_edit_safety.write_allowed(request_data)
+        turn_timeline.mark("fence_write_verdict_done")
+        if not allowed:
             logger.info("%s [PROJECT_FENCE] write refused: this turn's safety verdict withdrew the output",
                         log_prefix)
             return None
@@ -258,6 +262,7 @@ async def apply_project_diff_fence(
         return None
     from backend.apps.ai.processing.project_fence_patch import canonical_fence_patch
 
+    turn_timeline.mark("fence_diff_closed")
     patch = canonical_fence_patch(path, patch)
     known_base = (getattr(request_data, "project_fence_bases", None) or {}).get(path)
     if isinstance(known_base, str) and known_base:
@@ -290,6 +295,7 @@ async def _update(request_data: Any, focus: dict[str, Any], path: str, patch: st
                                 {"path": path, "expected_base": expected_base, "patch": patch},
                                 cache_service=cache_service, directus_service=directus_service,
                                 log_prefix=log_prefix, secrets_manager=secrets_manager)
+    turn_timeline.mark("fence_update_done")
     if focus.get("source_id"):
         if (updated or {}).get("status") == "completed":
             await _mark_written(request_data, cache_service)

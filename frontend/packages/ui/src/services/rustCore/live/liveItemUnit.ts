@@ -81,7 +81,9 @@ export function createLiveItemHandlers(binding: LiveItemBinding, connection: str
 			if (projectId !== undefined && (typeof projectId !== 'string' || projectId.length === 0 || projectId.length > 256)) throw new UnitRefusal('protocol');
 			const teamId = record(p).teamId;
 			if (teamId !== undefined && (typeof teamId !== 'string' || teamId.length === 0 || teamId.length > 256)) throw new UnitRefusal('protocol');
-			await withClient((c, h, g) => c.live_open(connection, h, g, id, kind, projectId as string | undefined, teamId as string | undefined));
+			const projectPath = record(p).projectPath;
+			if (projectPath !== undefined && (typeof projectPath !== 'string' || projectPath.length === 0 || projectPath.length > 1024)) throw new UnitRefusal('protocol');
+			await withClient((c, h, g) => c.live_open(connection, h, g, id, kind, projectId as string | undefined, teamId as string | undefined, projectPath as string | undefined));
 			return true;
 		},
 		liveApplyMirrorUpdate: async (p) => {
@@ -125,7 +127,7 @@ export function createLiveItemHandlers(binding: LiveItemBinding, connection: str
 		liveUndoLatestAssistant: (p) => withClient((c, h, g) => c.live_undo_latest_assistant(connection, h, g, itemOf(p))),
 		liveFrame: async (p) => {
 			const type = record(p).type;
-			if (typeof type !== 'string' || !binding.live_is_frame(type)) return false;
+			if (typeof type !== 'string' || !(binding.live_is_frame(type) || binding.live_is_stream_frame(type))) return false;
 			return withClient((c) => c.live_on_frame(connection, type, JSON.stringify(record(p).payload ?? {})),
 				FRAME_BORROW_TIMEOUT_MS, { betweenSendPhases: true });
 		},

@@ -94,3 +94,17 @@ def test_message_id_alias_reads_the_turn_for_its_owner_only(cache):
         assert await turn_timeline.read(message, "someone-else") is None
 
     asyncio.run(run())
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.edit-latency-timeline
+def test_a_message_id_resolves_to_its_turn_for_its_owner_only(cache):
+    message = "6b5f4e3d-2c1b-4a0f-9e8d-7c6b5a4f3e2d"
+
+    async def run():
+        turn_timeline.alias(message, TURN, "owner")
+        await turn_timeline.flush()
+        assert await turn_timeline.resolve_turn(message, "owner") == TURN
+        assert await turn_timeline.resolve_turn(message, "someone-else") == message
+        assert await turn_timeline.resolve_turn("unknown-message", "owner") == "unknown-message"
+
+    asyncio.run(run())

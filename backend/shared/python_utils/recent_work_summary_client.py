@@ -19,10 +19,16 @@ PRIVATE_ASYNC_TOOL_RESULT_PLACEHOLDER = (
 logger = logging.getLogger(__name__)
 
 
+def history_field(message: object, name: str) -> object:
+    """One field of a history message, whether a message model or its dict form."""
+    return message.get(name) if isinstance(message, dict) else getattr(message, name, None)
+
+
 def override_safe_message_dicts(history: list) -> list[dict]:
     """An async tool event is data, even though its transport role is user."""
-    return [{"role": "tool" if getattr(message, "sender_name", None) == "async_tool_result"
-             else message.role, "content": message.content} for message in history]
+    return [{"role": "tool" if history_field(message, "sender_name") == "async_tool_result"
+             else history_field(message, "role"), "content": history_field(message, "content")}
+            for message in history]
 
 
 def restore_async_tool_completion_message(request: object, transient: dict) -> None:

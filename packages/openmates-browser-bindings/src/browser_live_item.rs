@@ -8,7 +8,9 @@ use js_sys::{Array, Function, Object, Promise, Reflect, Uint8Array};
 use openmates_sdk::client::live::client_io::{
     ClientLiveIo, IoState, LiveSend, OutboxStorage, OutboxStorageFuture,
 };
-use openmates_sdk::client::live::driver::{ASSISTANT_FRAME_PREFIX, FRAME_PREFIX, LiveDriver};
+use openmates_sdk::client::live::driver::{
+    ASSISTANT_FRAME_PREFIX, FRAME_PREFIX, LiveDriver, is_stream_frame,
+};
 use openmates_sdk::client::live::session::LiveSession;
 use openmates_sdk::client::live::session_types::{Action, Event};
 use openmates_sdk::client::live::session_wire::action_event;
@@ -240,6 +242,13 @@ pub fn live_is_frame(message_type: &str) -> bool {
     message_type.starts_with(FRAME_PREFIX) || message_type.starts_with(ASSISTANT_FRAME_PREFIX)
 }
 
+/// Whether `message_type` is a turn frame the core observes without consuming it
+/// (streamed code embeds, early edit previews, and the frames that withdraw them).
+#[wasm_bindgen]
+pub fn live_is_stream_frame(message_type: &str) -> bool {
+    is_stream_frame(message_type)
+}
+
 #[wasm_bindgen]
 impl BrowserCoreClient {
     fn live_writable(&self, handle: &str, generation: f64) -> Result<(), JsValue> {
@@ -300,6 +309,7 @@ impl BrowserCoreClient {
         kind: &str,
         project_id: Option<String>,
         team_id: Option<String>,
+        project_path: Option<String>,
     ) -> Result<(), JsValue> {
         self.live_writable(handle, generation)?;
         let kind = js(LiveItemKind::parse(kind))?;
@@ -319,7 +329,12 @@ impl BrowserCoreClient {
                 };
             }
         });
-        drive!(connection, self.client, d => async { d.open(item_id, kind, now()).await.map(|e| (e, ())) })
+        drive!(connection, self.client, d => async {
+            if let Some(path) = project_path.as_deref() {
+                d.session_mut().set_item_path(item_id, path);
+            }
+            d.open(item_id, kind, now()).await.map(|e| (e, ()))
+        })
     }
 
     /// Update bytes from the page's Yjs mirror (documents and code).
@@ -432,7 +447,17 @@ impl BrowserCoreClient {
         payload_json: &str,
     ) -> Result<bool, JsValue> {
         if !live_is_frame(message_type) {
-            return Ok(false);
+            if !is_stream_frame(message_type) {
+                return Ok(false);
+            }
+            // A turn frame the chat handler still needs: never consumed here.
+            let Ok(payload) = serde_json::from_str::<serde_json::Value>(payload_json) else {
+                return Ok(false);
+            };
+            return drive!(connection, self.client, d => async {
+                Ok((d.on_stream_frame(message_type, &payload, now()), ()))
+            })
+            .map(|_| false);
         }
         let payload: serde_json::Value =
             serde_json::from_str(payload_json).map_err(|_| JsValue::from_str("protocol"))?;

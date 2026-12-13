@@ -572,6 +572,27 @@ class ProjectWriteAuthorizationService:
             raise ProjectWriteAuthorizationError("PROJECT_WRITE_APPROVAL_CACHE_UNAVAILABLE", status_code=503)
         return decision
 
+    async def authorize_sandbox_commit(
+        self, *, user_id: str, chat_id: str, project_id: str, operation_id: str,
+        proposal_digest: str, team_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Authorize one hosted-sandbox revision that is committed right after, in this process.
+
+        Equivalent to ``authorize_sandbox_write`` followed at once by
+        ``consume_sandbox_write``, with one current write decision taken right
+        before the durable commit instead of two back to back: every check of
+        both (chat, Project, focus, role, write mode, and the binding to user,
+        chat, Project, operation and digest) applies to that one decision, which
+        is as fresh as the later of the two was. Nothing is recorded, because
+        nothing else consumes it.
+        """
+        _validate_write_binding(operation_id, proposal_digest)
+        decision = await self._current_write_decision(
+            user_id=user_id, chat_id=chat_id, project_id=project_id, team_id=team_id)
+        if decision["write_mode"] != "apply_and_show":
+            raise ProjectWriteAuthorizationError("PROJECT_WRITE_APPROVAL_REQUIRED", status_code=409)
+        return decision
+
     async def consume_sandbox_write(
         self, *, user_id: str, chat_id: str, project_id: str, operation_id: str,
         proposal_digest: str, team_id: str | None = None,
@@ -601,9 +622,32 @@ class ProjectWriteAuthorizationService:
         project_id: str,
         team_id: str | None,
     ) -> dict[str, Any]:
-        await self._require_chat_access(user_id, chat_id, team_id)
-        _project, membership = await self._require_project_access(user_id, project_id, team_id, write=True)
-        binding = await self.cache_service.get(self._focus_key(user_id, chat_id))
+        from backend.core.api.app.services.project_focus_request_service import ProjectFocusRequestService
+
+        # The reads are independent, so they run together; every check below
+        # still runs, in the original order, and the first failing one raises.
+        binding_read = asyncio.ensure_future(self.cache_service.get(self._focus_key(user_id, chat_id)))
+
+        async def activation_current() -> bool | None:
+            found = await binding_read
+            if not isinstance(found, dict):
+                return None
+            return await ProjectFocusRequestService(self.cache_service, self.directus_service).activation_is_current(
+                user_id=user_id, chat_id=chat_id, binding=found,
+            )
+
+        chat_access, project_access, binding, settings, activation = await asyncio.gather(
+            self._require_chat_access(user_id, chat_id, team_id),
+            self._require_project_access(user_id, project_id, team_id, write=True),
+            binding_read,
+            self.directus_service.project.get_project_settings(project_id, user_id, team_id=team_id),
+            activation_current(),
+            return_exceptions=True,
+        )
+        for result in (chat_access, project_access, binding):
+            if isinstance(result, BaseException):
+                raise result
+        _project, membership = project_access
         # Deliberately no DB fallback; see get_active_focus. Focus authority is
         # an ephemeral, explicitly activated server state.
         if not isinstance(binding, dict):
@@ -613,7 +657,8 @@ class ProjectWriteAuthorizationService:
             or binding.get("team_id_hash") != (_hash(team_id) if team_id else None)
         ):
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_MISMATCH")
-        settings = await self.directus_service.project.get_project_settings(project_id, user_id, team_id=team_id)
+        if isinstance(settings, BaseException):
+            raise settings
         if not settings:
             raise ProjectWriteAuthorizationError("PROJECT_WRITE_MODE_REQUIRED", status_code=409)
         stored_mode = settings.get("write_mode")
@@ -627,10 +672,9 @@ class ProjectWriteAuthorizationService:
             or settings.get("default_focus_id_hash") != binding.get("focus_id_hash")
         ):
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_MISMATCH")
-        from backend.core.api.app.services.project_focus_request_service import ProjectFocusRequestService
-        if not await ProjectFocusRequestService(self.cache_service, self.directus_service).activation_is_current(
-            user_id=user_id, chat_id=chat_id, binding=binding,
-        ):
+        if isinstance(activation, BaseException):
+            raise activation
+        if not activation:
             raise ProjectWriteAuthorizationError("PROJECT_FOCUS_REQUIRED")
         return {
             "authorized": True,

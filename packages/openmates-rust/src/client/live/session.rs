@@ -76,6 +76,8 @@ pub struct LiveSession {
     pub(super) assistant: super::assistant_session::AssistantSession,
     /// Items the core opened itself for an assistant change (no editor holds them).
     headless: HashSet<String>,
+    /// Client-built previews of a streaming Project edit (`project_preview_stream`).
+    pub(super) stream: super::project_preview_stream::StreamState,
     policy: Box<dyn CheckpointPolicy>,
 }
 
@@ -102,6 +104,7 @@ impl LiveSession {
             user_id: None,
             assistant: Default::default(),
             headless: HashSet::new(),
+            stream: Default::default(),
             policy,
         }
     }

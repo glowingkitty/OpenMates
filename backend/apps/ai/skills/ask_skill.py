@@ -141,6 +141,8 @@ class AskSkillRequest(BaseModel):
     _project_warm_read: Any = PrivateAttr(default=None)
     _project_warm_read_check: Any = PrivateAttr(default=None)
     _project_warm_update_attach: Any = PrivateAttr(default=None)
+    # A warm Project session's early model call, used only on identical inputs.
+    _warm_speculation: Any = PrivateAttr(default=None)
     voice_turn_id: Optional[str] = Field(default=None, max_length=64)
     voice_heard_boundary: Optional[VoiceHeardBoundary] = None
     assistant_speech_lazy_dispatch: bool = Field(default=False, description="The owner client can request registered speech chapters as playback advances.")

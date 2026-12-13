@@ -69,6 +69,13 @@ describe('new personal chat preparation', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
+  it('warms the account-directory lookup for a loaded chat without preparing a new shell', async () => {
+    prepareChatForSend({ currentChatId: 'loaded-chat' });
+    await vi.waitFor(() => expect(mocks.warmAccounts).toHaveBeenCalled());
+    expect(mocks.createKey).not.toHaveBeenCalled();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
   it('primes the key for the exact preallocated new-chat shell ID', async () => {
     mocks.draftChatId = 'reserved-new-chat';
     prepareChatForSend({ currentChatId: 'reserved-new-chat', draftChatId: 'reserved-new-chat',

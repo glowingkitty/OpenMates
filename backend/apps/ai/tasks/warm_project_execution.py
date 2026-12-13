@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from backend.apps.ai.processing.warm_speculation import start_warm_speculation
+from backend.apps.ai.tasks.warm_project_prime import take_primed_speculation
 from backend.apps.ai.tasks.warm_project_turn import (
     WarmProjectClaim,
     open_verified_project_turn,
@@ -51,12 +53,22 @@ async def execute_warm_project_turn(
     # use from the next turn's task, and the session is only closed after the
     # last running turn ends.
     timing.on_final_marker = session.release_foreground
+    speculation = None
     token = active_recovery_output_context.set(output)
     try:
         with standard.ai_phase_span("turn") as span:
             terminal = "worker_interrupted"
             try:
                 async with asyncio.timeout(300), session.resources.activate():
+                    # The model call starts now and stays buffered; the pipeline
+                    # below takes it only at its own call with identical inputs.
+                    speculation = await take_primed_speculation(session, request) or start_warm_speculation(
+                        session, request, cache_service=cache, directus_service=directus,
+                        is_output=lambda item: isinstance(item, str) and bool(item),
+                    )
+                    request._warm_speculation = speculation
+                    # The next turn's prime predicts its request from this one (worker memory only).
+                    session.last_request = request
                     result = await standard._async_process_ai_skill_ask_task(
                         task_id, request, config, completion_timing=timing, direct_project_claim=claim,
                     )
@@ -88,6 +100,8 @@ async def execute_warm_project_turn(
                 )
     finally:
         active_recovery_output_context.reset(token)
+        if speculation is not None:
+            await speculation.close()
     return claim.owns_turn
 
 
