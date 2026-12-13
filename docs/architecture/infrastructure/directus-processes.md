@@ -7,6 +7,10 @@ chooses how many Node processes serve the CMS port in cluster mode.
 - One process serves every Directus request of the stack. Under an edit turn
   it handles about 250 requests every 5 seconds, so transactions that take
   20 ms alone wait up to 0.6 s. A second process halves that queue.
+- Measured in the isolated warm-edit benchmark (same code, 13 Dec 2026):
+  one process used 320 MiB (peak 443 MiB), two processes 476 MiB (peak
+  635 MiB), about +160 MiB at rest. Save transactions fell from 20-673 ms to
+  9-180 ms and the edit was saved after 3.0-3.4 s instead of 4.3-5.1 s.
 - Several processes share their bus, locks and schema invalidation through
   Redis: Directus switches to Redis as soon as a `REDIS_*` setting is present.
   Dev, production and the self-hosted stacks already set one for the cache.
