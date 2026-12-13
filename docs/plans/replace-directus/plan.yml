@@ -635,6 +635,10 @@ phase_3:
       source: fbaf82063417d2426e3a6104bcb0f809fa7f7ede
       github_run: 49108867515
       observed: Both architectures matched ciphertext, owner isolation, timestamps and limits against Directus.
+    encrypted_inspirations_open:
+      source: ebd8f32968e430b1d5360a9eddb879d487c3b937
+      github_run: 49109202941
+      observed: Both architectures preserved the stored chat ID, denied cross-owner updates and protected ciphertext.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -754,6 +758,14 @@ phase_3:
       cap enforcement without assuming a unique client ID constraint. Retention
       keeps the same 100-row inspection window. Drain both legacy writes before
       switching and drain Rust writers before reverting to Directus.
+  lite_overlap_measurement:
+    source: scripts/check_selfhost_data_layer.py
+    procedure: >-
+      Install the exact branch version on an isolated GitHub runner. Sample the
+      Directus-based Lite stack, then start the Rust reader against the same
+      Postgres instance and repeat the same warm-idle protocol. Keep the two
+      per-service sample sets in the scoped job output.
+    scope: Early overlap benchmark for the Rust read pilot. Final Rust-only and ARM64 Lite proof remain separate requirements.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.
