@@ -11,6 +11,7 @@ import httpx
 from backend.core.api.app.services.directus.reminder_methods import (
     ReminderMethods,
     create_reminder_owner_reader,
+    create_reminder_owner_writer,
     create_reminder_system_reader,
     create_reminder_writer,
 )
@@ -47,6 +48,12 @@ class DirectusReminders:
         response = await self.client.post(f"/items/{name}", json=payload)
         response.raise_for_status()
         return True, response.json()["data"]
+
+    async def update_item(self, name: str, reminder_id: str, payload: dict) -> dict:
+        assert name == "reminders"
+        response = await self.client.patch(f"/items/{name}/{reminder_id}", json=payload)
+        response.raise_for_status()
+        return response.json()["data"]
 
 
 def seed_reminders(client: httpx.Client, token: str) -> None:
@@ -139,6 +146,7 @@ async def verify_system_reminders(
         assert (await reader.post(PATH, json={"owner_hash": OWNERS[0], "limit": 1})).status_code == 401
         await verify_window(directus, old, new, owner_reader)
         await verify_create(old, new, reader)
+        await verify_owner_update(old, new, reader)
 
 
 async def verify_window(
@@ -195,3 +203,41 @@ async def verify_create(old: ReminderMethods, system: ReminderMethods, reader: h
         assert (await reader.post(path, json=equivalent)).status_code == 401
         assert (await writer.post(path, json={**equivalent, "user_id": "fixture"})).status_code == 422
         assert (await writer.post("/internal/v1/reminders/record", json={"id": equivalent["id"]})).status_code == 401
+
+
+async def verify_owner_update(old: ReminderMethods, system: ReminderMethods, reader: httpx.AsyncClient) -> None:
+    """Compare owner edits and prove wrong owners and stale state leave rows intact."""
+    os.environ["OPENMATES_REMINDERS_OWNER_WRITE_BACKEND"] = "rust"
+    writer = create_reminder_owner_writer()
+    assert writer is not None
+    old_id = "bbbbbbbb-5555-4000-8000-000000000001"
+    new_id = "bbbbbbbb-5555-4000-8000-000000000002"
+    patch = {"trigger_at": 1767399300, "encrypted_prompt": "vault:v1:edited-prompt", "repeat_config": None}
+    old_original = await old.get_reminder(old_id)
+    original = await system.get_reminder(new_id)
+    assert old_original is not None and original is not None
+    assert original["repeat_config"] is not None
+    assert await old.update_reminder(old_id, patch, owner_hash=OWNERS[0], expected_status="pending")
+    expected = await old.get_reminder(old_id)
+    assert expected is not None
+    expected["id"] = new_id
+
+    async with writer:
+        new = ReminderMethods(None, owner_writer=writer)
+        assert not await new.update_reminder(new_id, patch, owner_hash=OWNERS[1], expected_status="pending")
+        assert not await new.update_reminder(new_id, patch, owner_hash=OWNERS[0], expected_status="fired")
+        assert await system.get_reminder(new_id) == original
+        assert await new.update_reminder(new_id, patch, owner_hash=OWNERS[0], expected_status="pending")
+        assert await system.get_reminder(new_id) == expected
+
+        assert await old.update_reminder(old_id, {"status": "cancelled"}, owner_hash=OWNERS[0])
+        assert await new.update_reminder(new_id, {"status": "cancelled"}, owner_hash=OWNERS[0])
+        assert not await new.update_reminder(new_id, patch, owner_hash=OWNERS[0], expected_status="pending")
+        assert await system.get_reminder(new_id) == {**expected, "status": "cancelled"}
+        path = "/internal/v1/reminders/update-owner"
+        payload = {"id": new_id, "owner_hash": OWNERS[0], "patch": {"status": "fired"}}
+        assert (await reader.post(path, json=payload)).status_code == 401
+        assert (await writer.post(path, json=payload)).status_code == 422
+        assert (await writer.post(
+            "/internal/v1/reminders/record", json={"id": new_id},
+        )).status_code == 401

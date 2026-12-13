@@ -43,6 +43,11 @@ def create_reminder_writer() -> httpx.AsyncClient | None:
     return create_client("OPENMATES_REMINDERS_CREATE_BACKEND", "OPENMATES_DATA_REMINDERS_CREATE_TOKEN")
 
 
+def create_reminder_owner_writer() -> httpx.AsyncClient | None:
+    """Provision the separate credential for settings and owner cancellation."""
+    return create_client("OPENMATES_REMINDERS_OWNER_WRITE_BACKEND", "OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN")
+
+
 class ReminderMethods:
     """
     Methods for CRUD operations on the reminders Directus collection.
@@ -55,6 +60,7 @@ class ReminderMethods:
         self, directus_service, owner_reader: httpx.AsyncClient | None = None,
         system_reader: httpx.AsyncClient | None = None,
         writer: httpx.AsyncClient | None = None,
+        owner_writer: httpx.AsyncClient | None = None,
     ):
         """
         Initialize ReminderMethods.
@@ -66,6 +72,7 @@ class ReminderMethods:
         self._owner_reader = owner_reader
         self._system_reader = system_reader
         self._writer = writer
+        self._owner_writer = owner_writer
 
     @staticmethod
     async def _read_rust_reminders(
@@ -150,13 +157,18 @@ class ReminderMethods:
             logger.error(f"[REMINDER_DB] Error creating reminder: {e}", exc_info=True)
             return False
 
-    async def update_reminder(self, reminder_id: str, update_data: Dict[str, Any]) -> bool:
+    async def update_reminder(
+        self, reminder_id: str, update_data: Dict[str, Any],
+        *, owner_hash: str | None = None, expected_status: str | None = None,
+    ) -> bool:
         """
         Update fields on an existing reminder.
 
         Args:
             reminder_id: The reminder UUID.
             update_data: Dict of fields to update (e.g., status, trigger_at, occurrence_count).
+            owner_hash: The authenticated owner for a user-facing edit.
+            expected_status: The prior state the caller checked, when required by the operation.
 
         Returns:
             True if updated successfully, False otherwise.
@@ -165,7 +177,18 @@ class ReminderMethods:
             if not reminder_id:
                 return False
 
-            result = await self.ds.update_item(COLLECTION, reminder_id, update_data)
+            if owner_hash is not None and self._owner_writer is not None:
+                response = await self._owner_writer.post(
+                    "/internal/v1/reminders/update-owner",
+                    json={"id": reminder_id, "owner_hash": owner_hash,
+                          "expected_status": expected_status, "patch": update_data},
+                )
+                response.raise_for_status()
+                summary = response.json()
+                count = summary.get("updated") if isinstance(summary, dict) else None
+                result = type(count) is int and count == 1
+            else:
+                result = await self.ds.update_item(COLLECTION, reminder_id, update_data)
 
             if result:
                 logger.debug(f"[REMINDER_DB] Updated reminder {reminder_id}: {list(update_data.keys())}")

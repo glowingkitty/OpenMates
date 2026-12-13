@@ -603,6 +603,18 @@ phase_3:
         three whole-stack cgroup working-set samples taken after 60 seconds of idle,
         spaced 15 seconds apart. The paired Rust stack and ARM64 Lite measurements
         remain open.
+    lite_overlap:
+      source: 776fc10b320d1c030d279ac6e8c254062c1f750c
+      github_run: 49110208560
+      runner_architecture: x86_64
+      directus_stack_samples_bytes: [2066931712, 2066739200, 2067275776]
+      overlap_stack_samples_bytes: [2062721024, 1951531008, 2011394048]
+      rust_reader_samples_bytes: [1216512, 954368, 954368]
+      observed: >-
+        The installed stack stayed below 2.5 GB before and after the reader was
+        added on one runner. The reader used the installed Postgres instance.
+        Later samples include changes in unrelated worker cgroups. The final
+        ARM64 and Rust-only measurements remain open.
     inspiration_defaults:
       source: 1c13d954ee6decf787c7ae401dcce740b0d0a6a4
       github_run: 49103227901
@@ -683,6 +695,10 @@ phase_3:
       source: 59d47f0d0f36d57f9e54e2d8aa613a4522e73ae0
       github_run: 49114301535
       observed: Both architectures returned all 509 fixture rows in the completed snapshot and discarded an interrupted stream.
+    reminder_create_and_count:
+      create_run: 49114750658
+      count_run: 49114478154
+      observed: Both architectures preserved reminder ciphertext and rejected duplicate creation, and reported the filtered pending count.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -913,6 +929,17 @@ phase_3:
       Keep the caller's primary key and Vault fields. Require the established
       owner hash, ciphertext and scheduling metadata. A duplicate primary key
       fails without changing the existing reminder.
+  reminder_owner_update:
+    switch: OPENMATES_REMINDERS_OWNER_WRITE_BACKEND
+    operations: [Edit a reminder's permitted settings, cancel an authenticated owner's reminder.]
+    authorization: >-
+      An independent credential can read only identity and status fields and
+      update the existing owner-editable fields. Rust checks the authenticated
+      owner hash and any caller-required state in the update itself.
+    safeguards: >-
+      Preserve omitted fields and permit an explicit null to clear repeat
+      configuration. The settings route removes the hot-cache entry after the
+      database confirms cancellation.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

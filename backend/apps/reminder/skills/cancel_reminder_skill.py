@@ -173,7 +173,7 @@ class CancelReminderSkill(BaseSkill):
             db_success = True
             if directus_service:
                 db_success = await directus_service.reminder.update_reminder(
-                    reminder_id, {"status": "cancelled"}
+                    reminder_id, {"status": "cancelled"}, owner_hash=hashed_user_id, expected_status=current_status,
                 )
 
             if not db_success:

@@ -15,7 +15,8 @@ BEGIN
         'om_data_user_inspirations_open', 'om_data_user_inspirations_write',
         'om_data_health_read', 'om_data_health_write', 'om_data_onboarding_write',
         'om_data_analytics_read', 'om_data_analytics_write', 'om_data_analytics_rollup',
-        'om_data_reminders_read', 'om_data_reminders_system', 'om_data_reminders_create'
+        'om_data_reminders_read', 'om_data_reminders_system', 'om_data_reminders_create',
+        'om_data_reminders_owner_write'
     ]
     LOOP
         IF EXISTS (
@@ -88,5 +89,9 @@ GRANT INSERT (
     vault_key_id, trigger_at, trigger_type, timezone, target_type, repeat_config, random_config,
     status, response_type, occurrence_count, created_at
 ) ON public.reminders TO om_data_reminders_create;
+GRANT SELECT (id, hashed_user_id, status), UPDATE (
+    trigger_at, timezone, encrypted_prompt, encrypted_new_chat_title,
+    target_type, response_type, repeat_config, status
+) ON public.reminders TO om_data_reminders_owner_write;
 
 COMMIT;

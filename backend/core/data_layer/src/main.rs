@@ -15,6 +15,7 @@ mod inspiration_write;
 mod onboarding_usecases;
 mod postgres;
 mod reminder_create;
+mod reminder_owner_write;
 mod reminders;
 mod user_inspiration_opened;
 mod user_inspiration_write;
@@ -314,6 +315,14 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(reminder_create::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_OWNER_WRITE_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(reminder_owner_write::router(pool, token));
     }
     drop(workload_tokens);
     axum::serve(listener, router)

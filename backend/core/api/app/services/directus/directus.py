@@ -75,6 +75,7 @@ from backend.core.api.app.services.inspiration_data_client import (
 from backend.core.api.app.services.directus.reminder_methods import (
     ReminderMethods,
     create_reminder_owner_reader,
+    create_reminder_owner_writer,
     create_reminder_system_reader,
     create_reminder_writer,
 )
@@ -257,8 +258,10 @@ class DirectusService:
         self._reminder_owner_reader = create_reminder_owner_reader()
         self._reminder_system_reader = create_reminder_system_reader()
         self._reminder_writer = create_reminder_writer()
+        self._reminder_owner_writer = create_reminder_owner_writer()
         self.reminder = ReminderMethods(
             self, self._reminder_owner_reader, self._reminder_system_reader, self._reminder_writer,
+            self._reminder_owner_writer,
         )
         self.apple_iap_transactions = AppleIAPTransactionMethods(self)  # Durable Apple IAP fulfillment ledger
         
@@ -302,6 +305,8 @@ class DirectusService:
             await self._reminder_system_reader.aclose()
         if self._reminder_writer is not None:
             await self._reminder_writer.aclose()
+        if self._reminder_owner_writer is not None:
+            await self._reminder_owner_writer.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:
