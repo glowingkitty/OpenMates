@@ -708,6 +708,19 @@ phase_3:
         existing prune batch bound and use record identity to break timestamp ties.
         Keep the previous pool intact when a candidate fails validation or the write rolls back.
       rollback: Drain pool inserts and cap maintenance before switching writers against the same pool.
+  user_inspirations_read:
+    operations: [Read the scoped personalized inspiration snapshot, optionally from a generation timestamp.]
+    switch: OPENMATES_USER_INSPIRATIONS_READ_BACKEND
+    authorization: >-
+      The authenticated Python REST and WebSocket callers and the existing sync
+      cache warmer supply the trusted user identity. The adapter sends only the
+      stored owner hash in the private request body. Rust requires a separate
+      reader credential and binds that hash in the database query. The database
+      transaction policy is read-only, with SELECT granted only on this table.
+    verification: >-
+      Compare both readers against two independently seeded owners and a missing
+      owner. Check exact ciphertext strings, nulls, cursor, ordering, limits and
+      denied credentials on the isolated stack.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

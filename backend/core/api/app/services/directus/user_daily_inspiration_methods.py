@@ -14,6 +14,10 @@ import hashlib
 import time
 from typing import List, Dict, Any, Optional, TYPE_CHECKING
 
+import httpx
+
+from backend.core.api.app.services.inspiration_data_client import read_user_inspirations
+
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
 
@@ -53,8 +57,11 @@ def _hash_user_id(user_id: str) -> str:
 class UserDailyInspirationMethods:
     """Directus CRUD for the user_daily_inspirations collection."""
 
-    def __init__(self, directus_service_instance: "DirectusService") -> None:
+    def __init__(
+        self, directus_service_instance: "DirectusService", reader: httpx.AsyncClient | None = None,
+    ) -> None:
         self.directus_service = directus_service_instance
+        self._reader = reader
 
     # ──────────────────────────────────────────────────────────────────────────
     # Write operations (called by POST /v1/daily-inspirations)
@@ -219,6 +226,8 @@ class UserDailyInspirationMethods:
         Returns list of inspiration dicts (may be empty).
         """
         hashed_user_id = _hash_user_id(user_id)
+        if self._reader is not None:
+            return await read_user_inspirations(self._reader, hashed_user_id, since_timestamp, limit)
 
         filter_obj: Dict[str, Any] = {
             "hashed_user_id": {"_eq": hashed_user_id}

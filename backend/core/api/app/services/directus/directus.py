@@ -52,6 +52,7 @@ from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_data_client,
     create_inspiration_pool_writer,
     create_inspiration_write_client,
+    create_user_inspirations_reader,
 )
 from backend.core.api.app.services.directus.reminder_methods import ReminderMethods  # Reminder CRUD (source of truth)
 from backend.core.api.app.services.directus.apple_iap_transaction_methods import AppleIAPTransactionMethods  # Apple IAP idempotency ledger
@@ -203,7 +204,8 @@ class DirectusService:
         self.admin = AdminMethods(self) # Initialize AdminMethods
         self.health_event = HealthEventMethods(self) # Initialize HealthEventMethods for historical health tracking
 
-        self.user_daily_inspiration = UserDailyInspirationMethods(self) # User-specific received daily inspirations
+        self._user_inspirations_reader = create_user_inspirations_reader()
+        self.user_daily_inspiration = UserDailyInspirationMethods(self, self._user_inspirations_reader)
         self._inspiration_data_client = create_inspiration_data_client()
         self._inspiration_write_client = create_inspiration_write_client()
         self._inspiration_audit_client = create_inspiration_audit_client()
@@ -235,6 +237,8 @@ class DirectusService:
             await self._inspiration_counter_client.aclose()
         if self._inspiration_pool_writer is not None:
             await self._inspiration_pool_writer.aclose()
+        if self._user_inspirations_reader is not None:
+            await self._user_inspirations_reader.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

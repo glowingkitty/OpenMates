@@ -9,6 +9,7 @@ mod inspiration_pool;
 mod inspiration_pool_write;
 mod inspiration_write;
 mod postgres;
+mod user_inspirations;
 
 use std::{env, io, net::SocketAddr, sync::Arc, time::Duration};
 
@@ -190,6 +191,19 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool_writer = postgres::connect_pool_writer(&url).await?;
         router = router.merge(inspiration_pool_write::router(pool_writer, pool_token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_USER_INSPIRATIONS_DATABASE_URL")? {
+        const USER_INSPIRATIONS_CONNECTIONS: u32 = 2;
+        let token = register_token(
+            "OPENMATES_DATA_USER_INSPIRATIONS_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_user_inspirations(&url, USER_INSPIRATIONS_CONNECTIONS).await?;
+        router = router.merge(user_inspirations::router(
+            pool,
+            token,
+            USER_INSPIRATIONS_CONNECTIONS as usize,
+        ));
     }
     drop(workload_tokens);
     axum::serve(listener, router)

@@ -34,6 +34,14 @@ pub(crate) async fn connect_pool_writer(url: &str) -> Result<PgPool, StartupErro
     connect_with_policy(url, 1, "off").await
 }
 
+/// Open the SELECT-only pool for authenticated personalized inspiration reads.
+pub(crate) async fn connect_user_inspirations(
+    url: &str,
+    max_connections: u32,
+) -> Result<PgPool, StartupError> {
+    connect_with_policy(url, max_connections, "on").await
+}
+
 async fn connect_with_policy(
     url: &str,
     max_connections: u32,

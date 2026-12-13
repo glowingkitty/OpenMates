@@ -39,6 +39,13 @@ def create_inspiration_pool_writer() -> httpx.AsyncClient | None:
     )
 
 
+def create_user_inspirations_reader() -> httpx.AsyncClient | None:
+    """Provision the separate credential for reading personalized ciphertext."""
+    return _create_client(
+        "OPENMATES_USER_INSPIRATIONS_READ_BACKEND", "OPENMATES_DATA_USER_INSPIRATIONS_TOKEN"
+    )
+
+
 def _create_client(switch: str, credential: str) -> httpx.AsyncClient | None:
     backend = os.getenv(switch, "directus")
     if backend == "directus":
@@ -72,10 +79,33 @@ async def read_inspiration_records(
     try:
         response = await client.get(path, params=params)
         response.raise_for_status()
-        items = response.json()
+        return _inspiration_records(response.json(), limit)
     except (httpx.HTTPError, ValueError) as error:
         logger.warning("Rust inspiration read failed: %s", type(error).__name__)
         return []
+
+
+async def read_user_inspirations(
+    client: httpx.AsyncClient, owner_hash: str, since: int | None, limit: int,
+) -> list[dict[str, Any]]:
+    """Send only the established owner hash and keep it out of the request URL."""
+    try:
+        response = await client.post(
+            "/internal/v1/user-inspirations/list",
+            json={"owner_hash": owner_hash, "since": since, "limit": limit},
+        )
+        response.raise_for_status()
+        records = _inspiration_records(response.json(), limit)
+        if any(record.get("hashed_user_id") != owner_hash for record in records):
+            logger.warning("Rust personalized inspiration read returned an unexpected owner")
+            return []
+        return records
+    except (httpx.HTTPError, ValueError) as error:
+        logger.warning("Rust personalized inspiration read failed: %s", type(error).__name__)
+        return []
+
+
+def _inspiration_records(items: Any, limit: int) -> list[dict[str, Any]]:
     if not isinstance(items, list) or len(items) > limit or not all(
         isinstance(item, dict) for item in items
     ):

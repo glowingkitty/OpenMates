@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import importlib.util
 import json
 import math
@@ -19,21 +20,25 @@ from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_data_client,
     create_inspiration_pool_writer,
     create_inspiration_write_client,
+    create_user_inspirations_reader,
 )
 from backend.core.directus.setup import setup_schemas
 
 ROOT = Path(__file__).resolve().parents[4]
 COLLECTION = "daily_inspiration_defaults"
 POOL_COLLECTION = "daily_inspiration_pool"
+USER_COLLECTION = "user_daily_inspirations"
 DAY = "2026-01-03"
 FIXTURE_VIDEO_ID = "fixture-v01"
 INTERNAL_PATH = "/internal/v1/inspiration-defaults"
+OWNER_IDS = ("fixture-inspiration-owner", "fixture-other-owner")
+FIRST_GENERATION = 1767398400
 
 
-def load_adapter(collection: str, class_name: str):
+def load_adapter(module: str, class_name: str):
     """Load the Python adapter without starting unrelated API dependencies."""
-    source = ROOT / f"backend/core/api/app/services/directus/{collection}_methods.py"
-    spec = importlib.util.spec_from_file_location(f"{collection}_adapter", source)
+    source = ROOT / f"backend/core/api/app/services/directus/{module}_methods.py"
+    spec = importlib.util.spec_from_file_location(f"{module}_adapter", source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return getattr(module, class_name)
@@ -45,14 +50,15 @@ class DirectusRead:
     def __init__(self, client: httpx.AsyncClient):
         self.client = client
 
-    async def get_items(self, name: str, query: dict, *, admin_required: bool) -> list:
-        assert name in {COLLECTION, POOL_COLLECTION} and admin_required
-        params = dict(query)
+    async def get_items(self, name: str, params: dict, *, admin_required: bool = False) -> list:
+        assert name in {COLLECTION, POOL_COLLECTION, USER_COLLECTION}
+        assert admin_required == (name != USER_COLLECTION)
+        params = dict(params)
         if "filter" in params:
             params["filter"] = json.dumps(params["filter"])
-        if "sort" in params:
+        if isinstance(params.get("sort"), list):
             params["sort"] = ",".join(params["sort"])
-        if "fields" in params:
+        if isinstance(params.get("fields"), list):
             params["fields"] = ",".join(params["fields"])
         response = await self.client.get(f"/items/{name}", params=params)
         response.raise_for_status()
@@ -82,7 +88,7 @@ def configure_schema() -> None:
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
     token = setup_schemas.login()
     assert token
-    for collection in (COLLECTION, POOL_COLLECTION):
+    for collection in (COLLECTION, POOL_COLLECTION, USER_COLLECTION):
         schema = ROOT / f"backend/core/directus/schemas/{collection}.yml"
         ok, _ = setup_schemas.create_collection(token, schema)
         assert ok
@@ -118,6 +124,23 @@ def configure_schema() -> None:
                     "created_at": "2026-01-03T00:00:00+00:00",
                 })
                 response.raise_for_status()
+        for owner_index, owner_id in enumerate(OWNER_IDS):
+            owner_hash = hashlib.sha256(owner_id.encode()).hexdigest()
+            response = client.post(f"/items/{USER_COLLECTION}", json=[
+                {
+                    "hashed_user_id": owner_hash,
+                    "daily_inspiration_id": f"bbbbbbbb-1111-4000-800{owner_index}-{position:012d}",
+                    "encrypted_phrase": f"opaque-{owner_index}-{position}+/=🔒",
+                    "encrypted_title": None if position == 0 else "opaque-title",
+                    "encrypted_follow_up_suggestions": "opaque-suggestions==",
+                    "content_type": "wiki",
+                    "generated_at": FIRST_GENERATION + position,
+                    "is_opened": position == 1,
+                    "created_at": FIRST_GENERATION + position,
+                }
+                for position in range(34 if owner_index == 0 else 2)
+            ])
+            response.raise_for_status()
 
 
 async def verify_internal_access() -> None:
@@ -389,6 +412,38 @@ async def verify_health_caps(old, new, directus: DirectusRead) -> None:
     assert await new.get_data_health(date) == expected
 
 
+async def verify_user_inspirations(directus: DirectusRead, public_reader: httpx.AsyncClient) -> None:
+    """Compare exact ciphertext and prove that each authenticated owner resolves independently."""
+    os.environ["OPENMATES_USER_INSPIRATIONS_READ_BACKEND"] = "rust"
+    private_reader = create_user_inspirations_reader()
+    assert private_reader is not None
+    adapter = load_adapter("user_daily_inspiration", "UserDailyInspirationMethods")
+    old = adapter(directus)
+    async with private_reader:
+        new = adapter(None, private_reader)
+        for owner, since, limit, count in (
+            (OWNER_IDS[0], None, 30, 30),
+            (OWNER_IDS[0], FIRST_GENERATION + 32, 30, 2),
+            (OWNER_IDS[1], FIRST_GENERATION, 10, 2),
+            ("missing-owner", None, 10, 0),
+        ):
+            expected = await old.get_user_inspirations(owner, since, limit)
+            assert len(expected) == count
+            actual = await new.get_user_inspirations(owner, since, limit)
+            assert actual == expected
+            assert all(row["hashed_user_id"] == hashlib.sha256(owner.encode()).hexdigest() for row in actual)
+
+        other_rows = await new.get_user_inspirations(OWNER_IDS[1])
+        assert other_rows[-1]["encrypted_phrase"] == "opaque-1-0+/=🔒"
+        assert other_rows[-1]["encrypted_title"] is None
+        path = "/internal/v1/user-inspirations/list"
+        request = {"owner_hash": hashlib.sha256(OWNER_IDS[0].encode()).hexdigest(), "limit": 1}
+        assert (await public_reader.post(path, json=request)).status_code == 401
+        assert (await private_reader.post(path, json={**request, "owner_hash": "*"})).status_code == 422
+        assert (await private_reader.post(path, json={**request, "limit": 31})).status_code == 422
+        assert (await private_reader.get(INTERNAL_PATH, params={"date": DAY, "language": "en"})).status_code == 401
+
+
 async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
     """Compare exact records and measure each warm read on an identical fixture."""
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
@@ -464,6 +519,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_audit_removals(adapter, pool_adapter, directus, rust_client)
             await verify_pool_writes(pool_adapter, directus, rust_client)
             await verify_health_caps(old, new, directus)
+            await verify_user_inspirations(directus, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():
