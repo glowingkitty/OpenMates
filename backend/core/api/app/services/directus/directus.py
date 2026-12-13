@@ -48,6 +48,7 @@ from backend.core.api.app.services.directus.daily_inspiration_pool_methods impor
 from backend.core.api.app.services.directus.daily_inspiration_defaults_methods import DailyInspirationDefaultsMethods  # Daily-selected top 3 per language
 from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_audit_client,
+    create_inspiration_counter_client,
     create_inspiration_data_client,
     create_inspiration_write_client,
 )
@@ -205,8 +206,10 @@ class DirectusService:
         self._inspiration_data_client = create_inspiration_data_client()
         self._inspiration_write_client = create_inspiration_write_client()
         self._inspiration_audit_client = create_inspiration_audit_client()
+        self._inspiration_counter_client = create_inspiration_counter_client()
         self.inspiration_pool = DailyInspirationPoolMethods(
             self, self._inspiration_data_client, self._inspiration_audit_client,
+            self._inspiration_counter_client,
         )
         self.inspiration_defaults = DailyInspirationDefaultsMethods(
             self, self._inspiration_data_client, self._inspiration_write_client, self._inspiration_audit_client,
@@ -226,6 +229,8 @@ class DirectusService:
             await self._inspiration_write_client.aclose()
         if self._inspiration_audit_client is not None:
             await self._inspiration_audit_client.aclose()
+        if self._inspiration_counter_client is not None:
+            await self._inspiration_counter_client.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

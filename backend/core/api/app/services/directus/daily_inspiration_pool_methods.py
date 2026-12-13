@@ -36,10 +36,12 @@ class DailyInspirationPoolMethods:
         directus_service_instance: "DirectusService",
         data_client: httpx.AsyncClient | None = None,
         audit_client: httpx.AsyncClient | None = None,
+        counter_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.directus_service = directus_service_instance
         self._data_client = data_client
         self._audit_client = audit_client
+        self._counter_client = counter_client
 
     # ──────────────────────────────────────────────────────────────────────────
     # Write: add inspiration to pool (called after personalized generation)
@@ -266,6 +268,8 @@ class DailyInspirationPoolMethods:
 
         Returns True on success, False on failure.
         """
+        if self._counter_client is not None:
+            return await self._increment_with_rust(self._counter_client, "row", pool_entry_id)
         try:
             # Fetch current count
             items = await self.directus_service.get_items(
@@ -309,6 +313,8 @@ class DailyInspirationPoolMethods:
         Convenience method used when we only know the video ID (from the
         inspiration the user opened), not the pool entry's Directus UUID.
         """
+        if self._counter_client is not None:
+            return await self._increment_with_rust(self._counter_client, "video", youtube_id)
         try:
             entry = await self._get_by_youtube_id(youtube_id)
             if not entry:
@@ -325,6 +331,14 @@ class DailyInspirationPoolMethods:
                 exc_info=True,
             )
             return False
+
+    @staticmethod
+    async def _increment_with_rust(client: httpx.AsyncClient, by: str, identifier: str) -> bool:
+        """Report success only if the service updated one pool row."""
+        return await write_inspiration_count(
+            client, "/internal/v1/inspiration-pool/increment",
+            {"by": by, "id": identifier}, "updated", 1,
+        ) == 1
 
     # ──────────────────────────────────────────────────────────────────────────
     # Cap enforcement

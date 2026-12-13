@@ -4,6 +4,7 @@
 
 mod inspiration_audit;
 mod inspiration_defaults;
+mod inspiration_interactions;
 mod inspiration_pool;
 mod inspiration_write;
 mod postgres;
@@ -149,35 +150,54 @@ async fn run() -> Result<(), StartupError> {
             read_token: token.clone(),
             permits: Arc::new(Semaphore::new(MAX_DATABASE_CONNECTIONS as usize)),
         });
-    let mut writer_token = None;
+    let mut workload_tokens = vec![token.as_ref().clone()];
     if let Some(url) = optional_secret("OPENMATES_DATA_WRITER_DATABASE_URL")? {
-        let write_token = scoped_token("OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN")?;
-        if bool::from(token.as_bytes().ct_eq(write_token.as_bytes())) {
-            return Err(StartupError::Invalid(
-                "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN",
-            ));
-        }
+        let write_token = register_token(
+            "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
         let writer_pool = postgres::connect_writer(&url).await?;
-        writer_token = Some(write_token.clone());
         router = router.merge(inspiration_write::router(writer_pool, write_token));
     }
-    const AUDIT_TOKEN: &str = "OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN";
     if let Some(url) = optional_secret("OPENMATES_DATA_AUDIT_DATABASE_URL")? {
-        let audit_token = scoped_token(AUDIT_TOKEN)?;
-        if bool::from(token.as_bytes().ct_eq(audit_token.as_bytes()))
-            || writer_token
-                .as_ref()
-                .is_some_and(|writer| bool::from(writer.as_bytes().ct_eq(audit_token.as_bytes())))
-        {
-            return Err(StartupError::Invalid(AUDIT_TOKEN));
-        }
+        let audit_token = register_token(
+            "OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN",
+            &mut workload_tokens,
+        )?;
         let audit_pool = postgres::connect_auditor(&url).await?;
         router = router.merge(inspiration_audit::router(audit_pool, audit_token));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_COUNTER_DATABASE_URL")? {
+        let counter_token = register_token(
+            "OPENMATES_DATA_INSPIRATIONS_COUNTER_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let counter_pool = postgres::connect_counter(&url).await?;
+        router = router.merge(inspiration_interactions::router(
+            counter_pool,
+            counter_token,
+        ));
+    }
+    drop(workload_tokens);
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
+}
+
+fn register_token(
+    name: &'static str,
+    existing: &mut Vec<Zeroizing<String>>,
+) -> Result<Zeroizing<String>, StartupError> {
+    let token = scoped_token(name)?;
+    if existing
+        .iter()
+        .any(|other| bool::from(other.as_bytes().ct_eq(token.as_bytes())))
+    {
+        return Err(StartupError::Invalid(name));
+    }
+    existing.push(token.clone());
+    Ok(token)
 }
 
 async fn shutdown() {

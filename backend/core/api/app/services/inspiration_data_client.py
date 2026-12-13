@@ -25,6 +25,13 @@ def create_inspiration_audit_client() -> httpx.AsyncClient | None:
     return _create_client("OPENMATES_INSPIRATION_AUDIT_DELETE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_AUDIT_TOKEN")
 
 
+def create_inspiration_counter_client() -> httpx.AsyncClient | None:
+    """Provision the separate credential for interaction tracking."""
+    return _create_client(
+        "OPENMATES_INSPIRATION_COUNTER_BACKEND", "OPENMATES_DATA_INSPIRATIONS_COUNTER_TOKEN"
+    )
+
+
 def _create_client(switch: str, credential: str) -> httpx.AsyncClient | None:
     backend = os.getenv(switch, "directus")
     if backend == "directus":

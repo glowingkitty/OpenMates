@@ -662,6 +662,14 @@ phase_3:
       switch: OPENMATES_INSPIRATION_AUDIT_DELETE_BACKEND
       authorization: Separate audit credential with DELETE and SELECT on identity columns only for the two tables.
       verification: Compare both audit delete paths, reject other credentials, and prove repeat calls remove no additional rows.
+    pool_interactions:
+      operations:
+        - Increment one aggregate counter by pool row identity or exact YouTube ID.
+      switch: OPENMATES_INSPIRATION_COUNTER_BACKEND
+      authorization: >-
+        The authenticated Python route retains its current handling. A separate internal
+        credential and database role can update only the interaction count column.
+      verification: Compare each identifier path, check absent and rejected targets, and race increments against the same row.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

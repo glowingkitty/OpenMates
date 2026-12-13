@@ -15,6 +15,7 @@ import httpx
 
 from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_audit_client,
+    create_inspiration_counter_client,
     create_inspiration_data_client,
     create_inspiration_write_client,
 )
@@ -50,6 +51,8 @@ class DirectusRead:
             params["filter"] = json.dumps(params["filter"])
         if "sort" in params:
             params["sort"] = ",".join(params["sort"])
+        if "fields" in params:
+            params["fields"] = ",".join(params["fields"])
         response = await self.client.get(f"/items/{name}", params=params)
         response.raise_for_status()
         return response.json()["data"]
@@ -65,6 +68,12 @@ class DirectusRead:
         response = await self.client.delete(f"/items/{name}/{item_id}")
         response.raise_for_status()
         return True
+
+    async def update_item(self, name: str, item_id: str, payload: dict, *, admin_required: bool) -> dict:
+        assert name == POOL_COLLECTION and admin_required
+        response = await self.client.patch(f"/items/{name}/{item_id}", json=payload)
+        response.raise_for_status()
+        return response.json()["data"]
 
 
 def configure_schema() -> None:
@@ -254,6 +263,43 @@ def process_rss(pid: int) -> int:
     raise RuntimeError("The isolated service process did not report resident memory")
 
 
+async def verify_interactions(pool_adapter, directus: DirectusRead, reader: httpx.AsyncClient, video: dict) -> None:
+    """Compare increments from a null count and prove concurrent writes accumulate."""
+    os.environ["OPENMATES_INSPIRATION_COUNTER_BACKEND"] = "rust"
+    counter = create_inspiration_counter_client()
+    assert counter is not None
+    old = pool_adapter(directus)
+    row_id = video["id"]
+    await directus.update_item(POOL_COLLECTION, row_id, {"interaction_count": None}, admin_required=True)
+    assert await old.increment_interaction(row_id)
+    assert await old.increment_interaction_by_youtube_id(FIXTURE_VIDEO_ID)
+    expected = await old._get_by_youtube_id(FIXTURE_VIDEO_ID)
+    assert expected["interaction_count"] == 2
+    await directus.update_item(POOL_COLLECTION, row_id, {"interaction_count": None}, admin_required=True)
+
+    async with counter:
+        new = pool_adapter(None, reader, counter_client=counter)
+        assert await new.increment_interaction(row_id)
+        assert await new.increment_interaction_by_youtube_id(FIXTURE_VIDEO_ID)
+        assert await new._get_by_youtube_id(FIXTURE_VIDEO_ID) == expected
+        missing_row = "00000000-0000-4000-8000-000000000000"
+        assert await old.increment_interaction(missing_row) is await new.increment_interaction(missing_row) is False
+        assert await old.increment_interaction_by_youtube_id("missing-v01") is False
+        assert await new.increment_interaction_by_youtube_id("missing-v01") is False
+        path = "/internal/v1/inspiration-pool/increment"
+        assert (await reader.post(path, json={"by": "row", "id": row_id})).status_code == 401
+        assert (await counter.post(path, json={"by": "row", "id": "invalid-uuid"})).status_code == 422
+        assert (await counter.post(path, json={"by": "video", "id": "x" * 21})).status_code == 422
+        assert (await counter.post(
+            "/internal/v1/inspiration-pool/audit/delete", json={"id": row_id}
+        )).status_code == 401
+        assert await asyncio.gather(
+            new.increment_interaction(row_id),
+            new.increment_interaction_by_youtube_id(FIXTURE_VIDEO_ID),
+        ) == [True, True]
+        assert (await new._get_by_youtube_id(FIXTURE_VIDEO_ID))["interaction_count"] == 4
+
+
 async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
     """Compare exact records and measure each warm read on an identical fixture."""
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
@@ -321,6 +367,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
                     assert len(rows) == 10
                     samples[name].append((time.perf_counter_ns() - start) / 1e6)
             await verify_replacement(adapter, directus, rust_client, await old_pool.get_pool_entries_by_language("en"))
+            await verify_interactions(pool_adapter, directus, rust_client, video)
             await verify_audit_removals(adapter, pool_adapter, directus, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}

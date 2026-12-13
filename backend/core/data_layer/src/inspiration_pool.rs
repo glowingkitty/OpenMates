@@ -104,8 +104,7 @@ pub(crate) async fn by_video(
 ) -> Result<Json<Vec<PoolEntry>>, StatusCode> {
     state.authorize(&headers)?;
     let Query(video) = query.map_err(|_| StatusCode::BAD_REQUEST)?;
-    // Match the database's varchar(20) limit, including older stored values.
-    if video.youtube_id.chars().count() > 20 || video.youtube_id.contains('\0') {
+    if !valid_video_id(&video.youtube_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
     let mut query = QueryBuilder::new(POOL_SELECT);
@@ -114,6 +113,11 @@ pub(crate) async fn by_video(
         .push_bind(video.youtube_id)
         .push(" ORDER BY id LIMIT 1");
     fetch_pool(&state, &mut query).await
+}
+
+/// Match the database's varchar(20) limit, including older stored values.
+pub(crate) fn valid_video_id(id: &str) -> bool {
+    id.chars().count() <= 20 && !id.contains('\0')
 }
 
 /// Read the newest pool candidates for the existing Python audit.
