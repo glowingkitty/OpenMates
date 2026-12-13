@@ -7,6 +7,7 @@ on:
       - ".github/workflows/rust-data-layer-schema.yml"
       - "backend/core/data_layer/catalog.sql"
       - "backend/core/data_layer/capture_schema.py"
+      - "backend/core/data_layer/src/bin/openmates-schema.rs"
       - "backend/core/directus/**"
 
 permissions:
@@ -22,11 +23,17 @@ jobs:
         run: |
           docker build --tag openmates-ci-cms:local --file backend/core/directus/Dockerfile backend/core/directus
           docker build --tag openmates-ci-setup:local --file backend/core/directus/Dockerfile.setup.selfhost backend/core/directus
+      - name: Build the locked schema verifier
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal
+          cargo +1.98.1 build --release --locked --manifest-path backend/core/data_layer/Cargo.toml --bin openmates-schema
       - name: Capture the disposable database catalog
         run: |
           python3 -m venv "$RUNNER_TEMP/catalog-python"
           "$RUNNER_TEMP/catalog-python/bin/pip" install 'PyYAML==6.0.3'
-          PYTHONPATH=. "$RUNNER_TEMP/catalog-python/bin/python" backend/core/data_layer/capture_schema.py --output "$RUNNER_TEMP/openmates-baseline"
+          PYTHONPATH=. "$RUNNER_TEMP/catalog-python/bin/python" backend/core/data_layer/capture_schema.py \
+            --schema-tool backend/core/data_layer/target/release/openmates-schema \
+            --output "$RUNNER_TEMP/openmates-baseline"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

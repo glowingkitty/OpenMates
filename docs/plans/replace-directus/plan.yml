@@ -568,6 +568,17 @@ phase_2:
     update specification coverage in the same commit for affected behaviors.
 
 phase_3:
+  schema_baseline_tool:
+    source: backend/core/data_layer/src/bin/openmates-schema.rs
+    verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
+    stamp: >-
+      Acquire the migration advisory lock, compare the catalog and record its digest
+      in openmates_schema.baseline. Repeating the operation keeps one receipt.
+      An unexpected difference aborts before any application data or schema changes.
+    verification: >-
+      Start the current Directus setup in GitHub CI, compare its catalog to the
+      source inventory and test read-only verification, repeated stamping and
+      rejection after an unexpected table appears.
   inspiration_defaults_pilot:
     operation: Read up to 10 curated defaults for a date and language, ordered by position.
     callers: [default-inspirations public REST and SDK route, Apps workspace public recommendations, Celery default selection]

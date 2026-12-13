@@ -1,8 +1,4 @@
 -- Schema-only snapshot from an isolated Directus installation. No application values are read.
-BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
-SET LOCAL search_path TO pg_catalog;
-SET LOCAL TIME ZONE 'UTC';
-
 WITH relations AS (
     SELECT class.oid, class.relname, class.relkind, class.relrowsecurity,
            class.relforcerowsecurity, class.relacl
@@ -68,4 +64,3 @@ SELECT jsonb_build_object(
                   WHERE nspname = 'public' AND prokind IN ('f', 'p')),
     'extensions', (SELECT jsonb_object_agg(extname, extversion) FROM pg_extension)
 );
-COMMIT;

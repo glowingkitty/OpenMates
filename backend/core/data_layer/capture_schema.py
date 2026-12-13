@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
+from urllib.parse import quote
 
 import yaml
 
@@ -29,9 +31,16 @@ FROM (
 
 def psql(sql: str) -> str:
     """Read from the canonical isolated schema producer."""
+    snapshot = f"""
+        BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+        SET LOCAL search_path TO pg_catalog;
+        SET LOCAL TIME ZONE 'UTC';
+        {sql}
+        COMMIT;
+    """
     return schema_bundle.compose(
         "exec", "-T", "cms-database", "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
-        "-U", "openmates", "-d", "openmates", input_bytes=sql.encode(),
+        "-U", "openmates", "-d", "openmates", input_bytes=snapshot.encode(),
     ).stdout.decode()
 
 
@@ -43,11 +52,38 @@ def expected_tables(plan_file: Path) -> set[str]:
     return declared | set(inventory["sql_only_tables"]) | OWNED_SYSTEM_TABLES
 
 
-def capture(output: Path) -> None:
+def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> None:
+    """Prove read-only verification, idempotent stamping and drift refusal."""
+    host_port = schema_bundle.compose("port", "cms-database", "5432").stdout.decode().strip()
+    if not host_port.startswith("127.0.0.1:"):
+        raise RuntimeError("The schema fixture must bind its database to loopback")
+    user, password, name = (quote(database[field], safe="") for field in (
+        "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB",
+    ))
+    env = {**os.environ, "OPENMATES_SCHEMA_DATABASE_URL": f"postgresql://{user}:{password}@{host_port}/{name}"}
+    for mode in ("verify", "stamp", "stamp"):
+        subprocess.run([schema_tool, mode, reference], env=env, timeout=60, check=True)
+    if psql("SELECT count(*) FROM openmates_schema.baseline;").strip() != "1":
+        raise RuntimeError("The schema tool must write exactly one baseline receipt")
+    schema_bundle.compose(
+        "exec", "-T", "cms-database", "psql", "-XAtq", "-v", "ON_ERROR_STOP=1",
+        "-U", "openmates", "-d", "openmates",
+        input_bytes=b"CREATE TABLE public.openmates_ci_schema_drift (extra integer);",
+    )
+    failure = subprocess.run(
+        [schema_tool, "stamp", reference], env=env, timeout=60,
+        capture_output=True, text=True, check=False,
+    )
+    if failure.returncode == 0 or "installed schema differs" not in failure.stderr:
+        raise RuntimeError("The schema tool failed to report unexpected database drift")
+
+
+def capture(output: Path, schema_tool: Path) -> None:
     """Record DDL and Directus metadata counts without retaining any product rows."""
     schema_bundle.require_runner()
     source = schema_bundle.run("git", "rev-parse", "HEAD").stdout.decode().strip()
     profile = schema_bundle.producer_profile(source)
+    profile["services"]["cms-database"]["ports"] = ["127.0.0.1::5432"]
     schema_bundle.write_profile(profile)
     try:
         schema_bundle.start_producer(profile)
@@ -66,7 +102,8 @@ def capture(output: Path) -> None:
         ).stdout
         output.mkdir(parents=True, exist_ok=True)
         (output / "postgres-schema.sql").write_bytes(schema_only)
-        (output / "catalog.json").write_text(json.dumps({
+        reference = output / "catalog.json"
+        reference.write_text(json.dumps({
             "source": source, "catalog": catalog, "directus_metadata_count": counts,
             "directus_permissions": json.loads(psql(DIRECTUS_PERMISSIONS)),
             "missing_expected_tables": missing, "additional_openmates_tables": additional,
@@ -74,6 +111,7 @@ def capture(output: Path) -> None:
         print(f"Captured {len(tables)} tables. Missing from Postgres: {missing}. Unmapped: {additional}.")
         if missing or additional:
             raise SystemExit("Source and isolated schema catalogs differ. Review the catalog artifact.")
+        verify_schema_tool(schema_tool, reference, profile["services"]["cms-database"]["environment"])
     finally:
         try:
             schema_bundle.compose("down", "--volumes", "--remove-orphans")
@@ -85,4 +123,6 @@ def capture(output: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    capture(parser.parse_args().output)
+    parser.add_argument("--schema-tool", type=Path, required=True)
+    args = parser.parse_args()
+    capture(args.output, args.schema_tool)
