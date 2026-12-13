@@ -1240,7 +1240,7 @@ class _ChatStub:
     def __init__(self, chats: dict[str, dict[str, Any]]) -> None:
         self.chats = chats
 
-    async def get_chat_metadata(self, chat_id: str, admin_required: bool = False):
+    async def get_chat_metadata(self, chat_id: str, admin_required: bool = False, fields: str | None = None):
         return self.chats.get(chat_id)
 
 

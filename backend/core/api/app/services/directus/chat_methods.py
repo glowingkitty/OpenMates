@@ -102,6 +102,10 @@ CHAT_LIST_ITEM_FIELDS = "id,hashed_team_id,chat_visibility,participant_user_hash
 # Fallback field sets for when encrypted fields are not accessible due to permissions
 CHAT_METADATA_FIELDS_FALLBACK = "id,hashed_user_id,hashed_team_id,chat_visibility,participant_user_hashes,participant_key_envelopes,encrypted_title,encrypted_slug,slug_lookup_hash,created_at,updated_at,messages_v,title_v,last_edited_overall_timestamp,unread_count,parent_id,creator_chat_id,is_sub_chat,budget_limit,budget_spent"
 CHAT_LIST_ITEM_FIELDS_FALLBACK = "id,encrypted_title,encrypted_slug,slug_lookup_hash,unread_count,parent_id,creator_chat_id,is_sub_chat,budget_limit,budget_spent"
+# The fields an access check reads from a fresh chat row: owner, Team, version and
+# sub-chat parent. All are in CHAT_METADATA_FIELDS_FALLBACK, so they are readable
+# wherever the full metadata read succeeds.
+CHAT_ACCESS_FIELDS = "id,hashed_user_id,hashed_team_id,messages_v,is_sub_chat,parent_id"
 CHAT_METADATA_FIELD_SETS = (
     CHAT_METADATA_FIELDS,
     CHAT_METADATA_FIELDS.replace(",title_is_manual", ""),
@@ -324,12 +328,16 @@ class ChatMethods:
             logger.error(f"DB Fallback: Error fetching chat list item data for {chat_id}: {e}", exc_info=True)
             return None
 
-    async def get_chat_metadata(self, chat_id: str, admin_required: bool = False) -> Optional[Dict[str, Any]]:
+    async def get_chat_metadata(
+        self, chat_id: str, admin_required: bool = False, fields: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
         """
         Fetches metadata for a specific chat from Directus, excluding content.
         
         Args:
             chat_id: The chat ID (must be a valid UUID format for Directus queries)
+            fields: Read only these fields (one attempt) instead of the full
+                metadata field sets; for checks that need a few fields of a fresh row.
             
         Returns:
             Chat metadata dict if found, None otherwise
@@ -352,9 +360,9 @@ class ChatMethods:
         }
         try:
             response = None
-            for fields in CHAT_METADATA_FIELD_SETS:
+            for field_set in ((fields,) if fields else CHAT_METADATA_FIELD_SETS):
                 params = dict(base_params)
-                params['fields'] = fields
+                params['fields'] = field_set
                 response = await self.directus_service.get_items(
                     'chats',
                     params=params,

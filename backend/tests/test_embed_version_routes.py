@@ -536,7 +536,7 @@ async def test_chat_embed_window_returns_only_one_authorized_ciphertext_page_and
         async def check_chat_ownership(self, chat_id, user_id):
             return chat_id == "chat-1" and user_id == OWNER_ID
 
-        async def get_chat_metadata(self, chat_id, admin_required=False):
+        async def get_chat_metadata(self, chat_id, admin_required=False, fields=None):
             return {"id": chat_id, "hashed_user_id": OWNER_HASH, "hashed_team_id": None} if chat_id == "chat-1" else None
 
     class Embed:
@@ -590,7 +590,7 @@ async def test_team_embed_window_rechecks_membership_and_exact_chat_scope():
                 raise embeds_api.TeamPermissionError("denied")
 
     class Chat:
-        async def get_chat_metadata(self, chat_id, admin_required=False):
+        async def get_chat_metadata(self, chat_id, admin_required=False, fields=None):
             return {"hashed_team_id": hashlib.sha256(b"other-team").hexdigest()}
 
     async def get_items(collection, params, **kwargs):
@@ -619,7 +619,7 @@ async def test_team_creator_cannot_read_rest_window_as_personal_even_with_owners
             calls.append("ownership-cache")
             return True
 
-        async def get_chat_metadata(self, chat_id, admin_required=False):
+        async def get_chat_metadata(self, chat_id, admin_required=False, fields=None):
             calls.append("authoritative-chat")
             return {"hashed_user_id": OWNER_HASH,
                     "hashed_team_id": hashlib.sha256(b"team-1").hexdigest(),
@@ -661,7 +661,7 @@ async def test_embed_key_continuation_rechecks_chat_membership_and_exact_embed_s
         async def check_chat_ownership(self, chat_id, user_id):
             return chat_id == "chat-1" and user_id == OWNER_ID
 
-        async def get_chat_metadata(self, chat_id, admin_required=False):
+        async def get_chat_metadata(self, chat_id, admin_required=False, fields=None):
             return {"id": chat_id, "hashed_user_id": OWNER_HASH, "hashed_team_id": None} if chat_id == "chat-1" else None
 
     class Embed:
@@ -957,7 +957,7 @@ class ReferenceDirectus:
     async def check_chat_ownership(self, chat_id, user_id):
         return chat_id == PERSONAL_CHAT and user_id == OWNER_ID
 
-    async def get_chat_metadata(self, chat_id, admin_required=False):
+    async def get_chat_metadata(self, chat_id, admin_required=False, fields=None):
         return self.chats.get(chat_id)
 
     async def validate_embed_ids_in_chat(self, _chat_hash, _embed_ids):
@@ -1950,7 +1950,7 @@ async def test_chat_embed_window_after_cursor_returns_changed_embeds_with_scoped
     calls = []
 
     class Chat:
-        async def get_chat_metadata(self, chat_id, admin_required=False):
+        async def get_chat_metadata(self, chat_id, admin_required=False, fields=None):
             return {"id": chat_id, "hashed_user_id": OWNER_HASH, "hashed_team_id": None} if chat_id == "chat-1" else None
 
     class Embed:
@@ -2048,7 +2048,7 @@ async def test_chat_embed_window_accepts_larger_client_limit_and_defaults_stay_u
     window_calls, key_calls = [], []
 
     class Chat:
-        async def get_chat_metadata(self, chat_id, admin_required=False):
+        async def get_chat_metadata(self, chat_id, admin_required=False, fields=None):
             return {"id": chat_id, "hashed_user_id": OWNER_HASH, "hashed_team_id": None}
 
     class Embed:

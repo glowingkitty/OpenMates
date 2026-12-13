@@ -97,7 +97,7 @@ class FakeChatMetadata:
     def __init__(self, team_id: str | None = None) -> None:
         self.team_id = team_id
 
-    async def get_chat_metadata(self, chat_id: str, *, admin_required: bool = False) -> dict:
+    async def get_chat_metadata(self, chat_id: str, *, admin_required: bool = False, fields: str | None = None) -> dict:
         assert admin_required is True
         assert chat_id == _payload()["chat_id"]
         return {

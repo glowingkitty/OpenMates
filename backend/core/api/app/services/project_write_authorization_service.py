@@ -17,6 +17,7 @@ import time
 import uuid
 from typing import Any
 
+from backend.core.api.app.services.directus.chat_methods import CHAT_ACCESS_FIELDS
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError
 
 
@@ -118,7 +119,10 @@ class ProjectWriteAuthorizationService:
     async def _require_chat_access(self, user_id: str, chat_id: str, team_id: str | None) -> dict[str, Any]:
         # This deliberately queries Directus. A historical client frame or stale
         # user chat-list cache must never establish focus authority.
-        chat = await self.directus_service.chat.get_chat_metadata(chat_id, admin_required=True)
+        # Only the fields checked here and by callers (version, sub-chat parent);
+        # the full metadata row carries large encrypted fields this never uses.
+        chat = await self.directus_service.chat.get_chat_metadata(
+            chat_id, admin_required=True, fields=CHAT_ACCESS_FIELDS)
         if not chat:
             raise ProjectWriteAuthorizationError("CHAT_NOT_FOUND", status_code=404)
         if team_id:
