@@ -336,7 +336,7 @@ async def verify_pool_writes(pool_adapter, directus: DirectusRead, reader: httpx
         assert (await reader.post(path + "/prune", json={})).status_code == 401
         assert (await writer.post(path + "/increment", json={"by": "row", "id": first["id"]})).status_code == 401
 
-        original_count = len(await old.get_audit_entries())
+        original_count = len(await old.get_audit_entries(500))
         overflow_fixture = [
             {
                 "id": f"bbbbbbbb-0000-4000-8000-{index:012d}",
@@ -347,7 +347,7 @@ async def verify_pool_writes(pool_adapter, directus: DirectusRead, reader: httpx
         ]
         await seed_pool_overflow(directus, overflow_fixture)
         assert await old.enforce_pool_cap() == 3
-        expected = await old.get_audit_entries()
+        expected = await old.get_audit_entries(500)
         assert len(expected) == 500
         retained = {row["id"] for row in expected}
         removed = [row for row in overflow_fixture if row["id"] not in retained]
@@ -355,10 +355,10 @@ async def verify_pool_writes(pool_adapter, directus: DirectusRead, reader: httpx
         await seed_pool_overflow(directus, removed)
         assert await new.add_to_pool(youtube_id=None, **{**candidate, "title": "t" * 201}) is None
         assert await new.enforce_pool_cap() == 3
-        assert await new.get_audit_entries() == expected
+        assert await new.get_audit_entries(500) == expected
 
         newest = await new.add_to_pool(youtube_id=None, **{**candidate, "generated_at": 1767398501})
-        after_insert = await new.get_audit_entries()
+        after_insert = await new.get_audit_entries(500)
         assert newest is not None and after_insert[0] == newest
         assert len(after_insert) == 500
         assert await new.enforce_pool_cap() == 0

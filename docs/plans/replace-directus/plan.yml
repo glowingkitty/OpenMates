@@ -594,10 +594,15 @@ phase_3:
     lite_directus_smoke:
       source: e505d07468dd88a8b7b029fc70fbf8397f9ce4cf
       github_run: 49101796273
+      warm_idle_stack_samples_bytes: [2394300416, 2035113984, 2075713536]
+      warm_idle_cms_samples_bytes: [628654080, 269422592, 309501952]
+      warm_idle_stack_peak_bytes: 2394300416
       observed: >-
         The isolated image-mode self-host recipe installed the existing Directus
-        stack and passed its browser smoke checks. Its artifact omitted the
-        warm-idle samples, so paired memory evidence remains open.
+        stack and passed its browser smoke checks. The archived stack log contains
+        three whole-stack cgroup working-set samples taken after 60 seconds of idle,
+        spaced 15 seconds apart. The paired Rust stack and ARM64 Lite measurements
+        remain open.
     inspiration_defaults:
       source: 1c13d954ee6decf787c7ae401dcce740b0d0a6a4
       github_run: 49103227901
