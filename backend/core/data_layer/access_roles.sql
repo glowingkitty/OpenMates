@@ -14,7 +14,7 @@ BEGIN
         'om_data_inspirations_pool_write', 'om_data_user_inspirations_read',
         'om_data_user_inspirations_open', 'om_data_user_inspirations_write',
         'om_data_health_read', 'om_data_health_write', 'om_data_onboarding_write',
-        'om_data_analytics_read', 'om_data_analytics_write'
+        'om_data_analytics_read', 'om_data_analytics_write', 'om_data_analytics_rollup'
     ]
     LOOP
         IF EXISTS (
@@ -67,5 +67,11 @@ GRANT SELECT (id, created_at), INSERT, DELETE ON public.health_events TO om_data
 GRANT INSERT (id, summary, language, timestamp) ON public.onboarding_usecases TO om_data_onboarding_write;
 GRANT SELECT (id, app_id, timestamp) ON public.app_analytics TO om_data_analytics_read;
 GRANT SELECT (id), INSERT ON public.app_analytics TO om_data_analytics_write;
+GRANT SELECT (app_id, skill_id, model_used, focus_mode_id, settings_memory_type, timestamp)
+    ON public.app_analytics TO om_data_analytics_rollup;
+GRANT SELECT (id, date, app_id, skill_id, model_used, focus_mode_id, settings_memory_type),
+      INSERT (id, date, app_id, skill_id, model_used, focus_mode_id, settings_memory_type, count),
+      UPDATE (count)
+    ON public.app_analytics_daily TO om_data_analytics_rollup;
 
 COMMIT;

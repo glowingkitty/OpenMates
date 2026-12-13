@@ -655,6 +655,10 @@ phase_3:
       source: 3d21357d46c7a7868db5b0c82b073534aa4542be
       github_run: 49111703200
       observed: Both architectures stored the same anonymous values, rejected identity fields and enforced the insert-only role.
+    anonymous_analytics:
+      source: a429ea77d1b46dd62e36b4425acc800b7d83f3d5
+      github_run: 49112186833
+      observed: Both architectures matched anonymous event fields, popularity counts, tied ranks and date bounds.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -829,6 +833,14 @@ phase_3:
       The parity jobs install the same SQL packaged with the image, reject an
       incompatible preexisting login, repeat installation, and verify allowed
       and denied access for each service login before exercising the adapters.
+  app_analytics_rollup:
+    switch: OPENMATES_ANALYTICS_ROLLUP_BACKEND
+    operations: [Aggregate one UTC day and insert or update its anonymous analytics summary rows.]
+    authorization: Separate internal token with source dimension reads and summary inserts or count updates.
+    safeguards: >-
+      Acquire the date-scoped lock and apply one transaction. Normalize empty
+      dimensions as before, update the earliest matching row and preserve
+      existing duplicates, absent groups and the rest of the table.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

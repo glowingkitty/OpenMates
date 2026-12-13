@@ -3,6 +3,7 @@
 //! Python continues to own the public route, policy, caching and writes.
 
 mod app_analytics;
+mod app_analytics_rollup;
 mod health_event_write;
 mod health_events;
 mod inspiration_audit;
@@ -264,6 +265,14 @@ async fn run() -> Result<(), StartupError> {
         let token = register_token("OPENMATES_DATA_ANALYTICS_WRITE_TOKEN", &mut workload_tokens)?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(app_analytics::writer(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_ANALYTICS_ROLLUP_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_ANALYTICS_ROLLUP_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(app_analytics_rollup::router(pool, token));
     }
     drop(workload_tokens);
     axum::serve(listener, router)
