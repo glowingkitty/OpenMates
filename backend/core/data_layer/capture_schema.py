@@ -53,6 +53,28 @@ def expected_tables(plan_file: Path) -> set[str]:
     return declared | set(inventory["sql_only_tables"]) | OWNED_SYSTEM_TABLES
 
 
+def restore_reference(ddl: bytes, read_catalog: str) -> dict:
+    """Derive the exact fresh catalog through PostgreSQL's own restore parser."""
+    database = "openmates_ci_reference_restore"
+    schema_bundle.compose(
+        "exec", "-T", "cms-database", "createdb", "-U", "openmates",
+        "--template=template0", database,
+    )
+    schema_bundle.compose(
+        "exec", "-T", "cms-database", "psql", "-Xq", "-v", "ON_ERROR_STOP=1",
+        "-U", "openmates", "-d", database, input_bytes=ddl,
+    )
+    return json.loads(psql(read_catalog, database=database))
+
+
+def canonical_indexes(indexes: list[dict]) -> list[dict]:
+    """Apply the existing CI schema bundle's narrow cast normalization."""
+    return [
+        {**index, "definition": schema_bundle.canonicalize_pg_dump_sql(index["definition"].encode()).decode()}
+        for index in indexes
+    ]
+
+
 def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> None:
     """Prove baseline verification, idempotent stamping, drift and fresh initialization."""
     host_port = schema_bundle.compose("port", "cms-database", "5432").stdout.decode().strip()
@@ -106,7 +128,8 @@ def capture(output: Path, schema_tool: Path) -> None:
     schema_bundle.write_profile(profile)
     try:
         schema_bundle.start_producer(profile)
-        catalog = json.loads(psql(Path(__file__).with_name("catalog.sql").read_text()))
+        read_catalog = Path(__file__).with_name("catalog.sql").read_text()
+        catalog = json.loads(psql(read_catalog))
         tables = {name for name, metadata in catalog["relations"].items() if metadata["kind"] in {"r", "p"}}
         expected = expected_tables(schema_bundle.ROOT / "docs/plans/replace-directus/plan.yml")
         counts = {
@@ -121,9 +144,11 @@ def capture(output: Path, schema_tool: Path) -> None:
         ).stdout
         output.mkdir(parents=True, exist_ok=True)
         (output / "postgres-schema.sql").write_bytes(schema_only)
+        fresh_catalog = restore_reference(schema_only, read_catalog)
         reference = output / "catalog.json"
         reference.write_text(json.dumps({
-            "source": source, "catalog": catalog, "directus_metadata_count": counts,
+            "source": source, "catalog": catalog, "fresh_catalog": fresh_catalog,
+            "directus_metadata_count": counts,
             "ddl_sha256": hashlib.sha256(schema_only).hexdigest(),
             "directus_permissions": json.loads(psql(DIRECTUS_PERMISSIONS)),
             "missing_expected_tables": missing, "additional_openmates_tables": additional,
@@ -131,6 +156,11 @@ def capture(output: Path, schema_tool: Path) -> None:
         print(f"Captured {len(tables)} tables. Missing from Postgres: {missing}. Unmapped: {additional}.")
         if missing or additional:
             raise SystemExit("Source and isolated schema catalogs differ. Review the catalog artifact.")
+        expected = {**catalog, "indexes": canonical_indexes(catalog["indexes"])}
+        actual = {**fresh_catalog, "indexes": canonical_indexes(fresh_catalog["indexes"])}
+        changed = sorted(key for key in expected if expected[key] != actual[key])
+        if changed:
+            raise SystemExit(f"Schema-only restore changed catalog sections: {', '.join(changed)}. Review the catalog artifact.")
         verify_schema_tool(schema_tool, reference, profile["services"]["cms-database"]["environment"])
     finally:
         try:

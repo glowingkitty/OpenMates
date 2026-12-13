@@ -27,6 +27,7 @@ const CREATE_LEDGER: &str = "
 struct Reference {
     source: String,
     catalog: Value,
+    fresh_catalog: Option<Value>,
     ddl_sha256: Option<String>,
 }
 
@@ -74,7 +75,12 @@ async fn run() -> Result<(), Error> {
     };
     let bytes = read_bounded(PathBuf::from(path))?;
     let reference: Reference = serde_json::from_slice(&bytes).map_err(|_| Error::Reference)?;
-    let expected = reference.catalog.as_object().ok_or(Error::Reference)?;
+    let expected = if schema.is_some() {
+        reference.fresh_catalog.as_ref().and_then(Value::as_object)
+    } else {
+        reference.catalog.as_object()
+    }
+    .ok_or(Error::Reference)?;
     if reference.source.len() != 40
         || !reference
             .source
@@ -131,7 +137,9 @@ async fn run() -> Result<(), Error> {
         .await
         .map_err(|_| Error::Database)?;
     let actual = actual.as_object().ok_or(Error::Database)?;
-    if expected != actual {
+    let fresh_match = schema.is_none()
+        && reference.fresh_catalog.as_ref().and_then(Value::as_object) == Some(actual);
+    if expected != actual && !fresh_match {
         let sections: std::collections::BTreeSet<_> = expected
             .keys()
             .chain(actual.keys())
@@ -144,7 +152,7 @@ async fn run() -> Result<(), Error> {
     }
 
     if stamp {
-        let catalog_bytes = serde_json::to_vec(&reference.catalog).map_err(|_| Error::Reference)?;
+        let catalog_bytes = serde_json::to_vec(actual).map_err(|_| Error::Reference)?;
         let digest = digest(&mut tx, &catalog_bytes).await?;
         sqlx::raw_sql(CREATE_LEDGER)
             .execute(&mut *tx)
