@@ -14,6 +14,10 @@ import logging
 import time
 from typing import Dict, Any, Optional, List
 
+import httpx
+
+from backend.core.api.app.services.data_layer_client import create_client
+
 logger = logging.getLogger(__name__)
 
 # Directus collection name
@@ -21,6 +25,11 @@ COLLECTION = "reminders"
 
 # Hot cache window: reminders due within this many seconds are loaded into cache
 HOT_CACHE_WINDOW_SECONDS = 48 * 3600  # 48 hours
+
+
+def create_reminder_owner_reader() -> httpx.AsyncClient | None:
+    """Provision the separate credential for authorized owner listings."""
+    return create_client("OPENMATES_REMINDERS_OWNER_READ_BACKEND", "OPENMATES_DATA_REMINDERS_READ_TOKEN")
 
 
 class ReminderMethods:
@@ -31,7 +40,7 @@ class ReminderMethods:
     All methods access Directus via the parent DirectusService instance (self.ds).
     """
 
-    def __init__(self, directus_service):
+    def __init__(self, directus_service, owner_reader: httpx.AsyncClient | None = None):
         """
         Initialize ReminderMethods.
 
@@ -39,6 +48,7 @@ class ReminderMethods:
             directus_service: The parent DirectusService instance.
         """
         self.ds = directus_service
+        self._owner_reader = owner_reader
 
     async def create_reminder(self, reminder_data: Dict[str, Any]) -> bool:
         """
@@ -154,6 +164,21 @@ class ReminderMethods:
         try:
             if not hashed_user_id:
                 return []
+
+            if self._owner_reader is not None:
+                page_size = min(max(1, limit), 1000)
+                response = await self._owner_reader.post(
+                    "/internal/v1/reminders/list",
+                    json={"owner_hash": hashed_user_id, "status": status_filter or None, "limit": page_size},
+                )
+                response.raise_for_status()
+                items = response.json()
+                if not isinstance(items, list) or len(items) > page_size or any(
+                    not isinstance(item, dict) or item.get("hashed_user_id") != hashed_user_id
+                    for item in items
+                ):
+                    raise ValueError("Invalid owner reminder response")
+                return items
 
             params: Dict[str, Any] = {
                 "filter[hashed_user_id][_eq]": hashed_user_id,

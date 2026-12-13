@@ -15,7 +15,7 @@ use sqlx::{FromRow, PgPool, QueryBuilder};
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
-use crate::{REQUEST_TIMEOUT, State as ReadState};
+use crate::{REQUEST_TIMEOUT, State as ReadState, valid_owner_hash};
 
 const MAX_RECORDS: u16 = 30;
 
@@ -107,12 +107,4 @@ async fn list(
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(Json(rows))
-}
-
-/// Accept the lowercase SHA-256 representation already used by the Python adapters.
-pub(crate) fn valid_owner_hash(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }

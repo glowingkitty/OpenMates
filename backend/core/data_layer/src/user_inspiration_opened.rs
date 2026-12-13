@@ -13,9 +13,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use zeroize::Zeroizing;
 
-use crate::{
-    REQUEST_TIMEOUT, authorize, postgres::database_error, user_inspirations::valid_owner_hash,
-};
+use crate::{REQUEST_TIMEOUT, authorize, postgres::database_error, valid_owner_hash};
 
 #[derive(Clone)]
 struct Writer {

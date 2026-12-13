@@ -14,6 +14,7 @@ mod inspiration_pool_write;
 mod inspiration_write;
 mod onboarding_usecases;
 mod postgres;
+mod reminders;
 mod user_inspiration_opened;
 mod user_inspiration_write;
 mod user_inspirations;
@@ -74,6 +75,14 @@ fn authorize(headers: &HeaderMap, token: &str) -> Result<(), StatusCode> {
 
 fn valid_language(language: &str) -> bool {
     (2..=10).contains(&language.len()) && language.bytes().all(|byte| byte.is_ascii_lowercase())
+}
+
+/// Validate the canonical lowercase SHA-256 form shared by the existing owner lookups.
+fn valid_owner_hash(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[derive(Error, Debug)]
@@ -273,6 +282,16 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(app_analytics_rollup::router(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_REMINDERS_READ_DATABASE_URL")? {
+        const REMINDER_CONNECTIONS: u32 = 2;
+        let token = register_token("OPENMATES_DATA_REMINDERS_READ_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_read_workload(&url, REMINDER_CONNECTIONS).await?;
+        router = router.merge(reminders::router(
+            pool,
+            token,
+            REMINDER_CONNECTIONS as usize,
+        ));
     }
     drop(workload_tokens);
     axum::serve(listener, router)

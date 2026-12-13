@@ -32,7 +32,7 @@ from backend.core.api.app.services.inspiration_data_client import (
     create_user_inspirations_writer,
 )
 
-from directus_parity import COLLECTION, POOL_COLLECTION, load_adapter
+from adapter_fixture import load_adapter
 
 
 async def stop_trial() -> None:
@@ -52,10 +52,10 @@ async def stop_trial() -> None:
             return await stack.enter_async_context(client)
 
         reader = await open_client(create_inspiration_data_client)
-        defaults = load_adapter(COLLECTION, "DailyInspirationDefaultsMethods")(
+        defaults = load_adapter("daily_inspiration_defaults", "DailyInspirationDefaultsMethods")(
             None, reader, await open_client(create_inspiration_write_client),
         )
-        pool = load_adapter(POOL_COLLECTION, "DailyInspirationPoolMethods")(
+        pool = load_adapter("daily_inspiration_pool", "DailyInspirationPoolMethods")(
             None, reader, pool_writer=await open_client(create_inspiration_pool_writer),
         )
         candidate = await pool.add_to_pool(

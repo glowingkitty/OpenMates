@@ -16,7 +16,8 @@ use zeroize::Zeroizing;
 use crate::{
     REQUEST_TIMEOUT, authorize,
     postgres::database_error,
-    user_inspirations::{EncryptedInspiration, SELECT_ENCRYPTED, valid_owner_hash},
+    user_inspirations::{EncryptedInspiration, SELECT_ENCRYPTED},
+    valid_owner_hash,
 };
 
 const INSERT_SQL: &str = "

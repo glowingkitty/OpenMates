@@ -3,7 +3,6 @@
 import argparse
 import asyncio
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -14,8 +13,10 @@ import time
 
 import httpx
 
+from adapter_fixture import load_adapter
 from app_analytics_parity import seed_app_analytics, verify_app_analytics
 from health_events_parity import seed_health_events, verify_health_events
+from reminders_parity import seed_reminders, verify_reminders
 
 from backend.core.api.app.services.directus.onboarding_usecase_methods import (
     OnboardingUsecaseMethods,
@@ -43,15 +44,6 @@ FIXTURE_VIDEO_ID = "fixture-v01"
 INTERNAL_PATH = "/internal/v1/inspiration-defaults"
 OWNER_IDS = ("fixture-inspiration-owner", "fixture-other-owner")
 FIRST_GENERATION = 1767398400
-
-
-def load_adapter(module: str, class_name: str):
-    """Load the Python adapter without starting unrelated API dependencies."""
-    source = ROOT / f"backend/core/api/app/services/directus/{module}_methods.py"
-    spec = importlib.util.spec_from_file_location(f"{module}_adapter", source)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return getattr(module, class_name)
 
 
 class DirectusRead:
@@ -107,6 +99,7 @@ def configure_schema() -> None:
     with httpx.Client(base_url=setup_schemas.CMS_URL, headers=headers, trust_env=False) as client:
         seed_health_events(client, token)
         seed_app_analytics(client, token)
+        seed_reminders(client, token)
         for language, count in (("en", 56), ("de", 2)):
             for position in range(count):
                 client.post(f"/items/{POOL_COLLECTION}", json={
@@ -658,6 +651,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_health_events(directus_client, rust_client)
             await verify_onboarding_usecases(directus, rust_client)
             await verify_app_analytics(directus_client, rust_client)
+            await verify_reminders(directus_client, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():

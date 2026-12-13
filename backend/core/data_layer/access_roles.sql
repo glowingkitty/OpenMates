@@ -14,7 +14,8 @@ BEGIN
         'om_data_inspirations_pool_write', 'om_data_user_inspirations_read',
         'om_data_user_inspirations_open', 'om_data_user_inspirations_write',
         'om_data_health_read', 'om_data_health_write', 'om_data_onboarding_write',
-        'om_data_analytics_read', 'om_data_analytics_write', 'om_data_analytics_rollup'
+        'om_data_analytics_read', 'om_data_analytics_write', 'om_data_analytics_rollup',
+        'om_data_reminders_read'
     ]
     LOOP
         IF EXISTS (
@@ -73,5 +74,12 @@ GRANT SELECT (id, date, app_id, skill_id, model_used, focus_mode_id, settings_me
       INSERT (id, date, app_id, skill_id, model_used, focus_mode_id, settings_memory_type, count),
       UPDATE (count)
     ON public.app_analytics_daily TO om_data_analytics_rollup;
+GRANT SELECT (
+    id, hashed_user_id, encrypted_user_id, encrypted_prompt, encrypted_chat_history,
+    encrypted_new_chat_title, encrypted_notification_context, notification_preview_token_hash,
+    notification_preview_expires_at, encrypted_target_chat_id, encrypted_created_in_chat_id,
+    vault_key_id, trigger_at, trigger_type, timezone, target_type, repeat_config, random_config,
+    status, response_type, occurrence_count, created_at
+) ON public.reminders TO om_data_reminders_read;
 
 COMMIT;
