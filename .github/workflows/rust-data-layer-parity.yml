@@ -6,8 +6,11 @@ on:
     branches: [feat/rust-data-layer]
     paths:
       - ".github/workflows/rust-data-layer-parity.yml"
-      - "backend/core/data_layer/**"
+      - "backend/core/data_layer/Cargo.*"
+      - "backend/core/data_layer/src/*.rs"
+      - "backend/core/data_layer/tests/directus_parity.py"
       - "backend/core/api/app/services/directus/daily_inspiration_defaults_methods.py"
+      - "backend/core/api/app/services/directus/directus.py"
       - "backend/core/directus/setup/**"
       - "backend/core/directus/schemas/daily_inspiration_defaults.yml"
 
@@ -93,9 +96,12 @@ jobs:
           curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \
             -H "Authorization: Bearer $OPENMATES_DATA_INSPIRATIONS_TOKEN" \
             "$OPENMATES_DATA_URL/internal/v1/inspiration-defaults?date=2026-01-03&language=en" >/dev/null
-          "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py "$RUNNER_TEMP/inspiration-latency.json"
+          directus_pid="$(docker inspect --format '{{.State.Pid}}' parity-directus)"
+          "$RUNNER_TEMP/parity-python/bin/python" backend/core/data_layer/tests/directus_parity.py \
+            --output "$RUNNER_TEMP/inspiration-metrics.json" \
+            --directus-pid "$directus_pid" --rust-pid "$data_pid"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: inspiration-defaults-latency
-          path: ${{ runner.temp }}/inspiration-latency.json
-          retention-days: 7
+          name: inspiration-defaults-metrics
+          path: ${{ runner.temp }}/inspiration-metrics.json
+          retention-days: 1

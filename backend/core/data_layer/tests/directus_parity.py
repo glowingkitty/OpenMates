@@ -1,5 +1,6 @@
 """Compare both inspiration defaults adapters against the same isolated Postgres."""
 
+import argparse
 import asyncio
 import importlib.util
 import json
@@ -89,7 +90,15 @@ async def verify_internal_access() -> None:
         assert (await client.post(INTERNAL_PATH, headers=headers)).status_code == 405
 
 
-async def compare(output_file: Path) -> None:
+def process_rss(pid: int) -> int:
+    """Measure resident bytes for the named process on the Linux runner."""
+    for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+        if line.startswith("VmRSS:"):
+            return int(line.split()[1]) * 1024
+    raise RuntimeError("The isolated service process did not report resident memory")
+
+
+async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
     """Compare exact records and measure each warm read on an identical fixture."""
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
     token = setup_schemas.login()
@@ -125,7 +134,7 @@ async def compare(output_file: Path) -> None:
         finally:
             await new.close()
 
-    summary = {}
+    summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():
         durations.sort()
         summary[name] = {
@@ -133,6 +142,9 @@ async def compare(output_file: Path) -> None:
             "p95_ms": durations[math.ceil(len(durations) * 0.95) - 1],
             "p99_ms": durations[math.ceil(len(durations) * 0.99) - 1],
         }
+    await asyncio.sleep(10)
+    summary["directus"]["warm_idle_process_rss_bytes"] = process_rss(directus_pid)
+    summary["rust"]["warm_idle_process_rss_bytes"] = process_rss(rust_pid)
     output_file.write_text(json.dumps(summary, indent=2) + "\n")
     print("Inspiration defaults parity passed for dates, languages, ordering, nulls and limits.")
     print(json.dumps(summary))
@@ -142,4 +154,9 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["seed"]:
         configure_schema()
     else:
-        asyncio.run(compare(Path(sys.argv[1])))
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--output", type=Path, required=True)
+        parser.add_argument("--directus-pid", type=int, required=True)
+        parser.add_argument("--rust-pid", type=int, required=True)
+        args = parser.parse_args()
+        asyncio.run(compare(args.output, args.directus_pid, args.rust_pid))
