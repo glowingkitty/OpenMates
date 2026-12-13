@@ -23,7 +23,11 @@ permissions:
 
 jobs:
   inspiration-defaults:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 18
     services:
       postgres:
@@ -108,6 +112,6 @@ jobs:
             --directus-pid "$directus_pid" --rust-pid "$data_pid"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: inspiration-defaults-metrics
+          name: inspiration-defaults-metrics-${{ runner.arch }}
           path: ${{ runner.temp }}/inspiration-metrics.json
           retention-days: 1
