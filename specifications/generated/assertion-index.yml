@@ -6460,12 +6460,12 @@ assertions:
       surface: rest_api
     - &id841
       path: backend/tests/test_provider_capability_boundaries.py
-      line: 132
+      line: 134
       name: test_jobs_retained_source_preserves_strict_filters
       surface: rest_api
     - &id842
       path: backend/tests/test_provider_capability_boundaries.py
-      line: 191
+      line: 193
       name: test_social_default_search_calls_only_remaining_sources
       surface: rest_api
     - &id843
@@ -6520,12 +6520,12 @@ assertions:
       surface: rest_api
     - &id851
       path: backend/tests/test_provider_capability_boundaries.py
-      line: 95
+      line: 97
       name: test_jobs_uncovered_country_never_calls_remaining_source
       surface: rest_api
     - &id852
       path: backend/tests/test_provider_capability_boundaries.py
-      line: 115
+      line: 117
       name: test_social_unavailable_platform_has_no_fallback
       surface: rest_api
     - &id853

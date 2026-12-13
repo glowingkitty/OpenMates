@@ -75,11 +75,13 @@ async def test_empty_capability_metadata_and_execution_agree(
 
 
 # contract-test: supporting surface=rest_api assertions=app-skills.providers.permitted-only
-def test_jobs_allowlist_is_country_scoped_and_filters_fail_closed():
+def test_jobs_allowlist_is_country_scoped_and_filters_fail_closed(monkeypatch):
+    # No operator-installed providers: only the built-in country coverage decides.
+    monkeypatch.setattr(jobs, "_installed_provider_labels", lambda: {})
     assert set(jobs.PROVIDER_SEARCH) == {"jobtech"}
-    assert jobs._provider_names(
+    assert jobs._provider_selection(
         jobs.JobsSearchRequestItem(query="engineer"), ["SE"]
-    ) == ["jobtech"]
+    ).providers == ["jobtech"]
     for request, countries in [
         ({"query": "engineer"}, ["DE"]),
         ({"query": "engineer", "radius_km": 10, "location": "Stockholm"}, ["SE"]),
@@ -87,7 +89,7 @@ def test_jobs_allowlist_is_country_scoped_and_filters_fail_closed():
         ({"query": "engineer", "provider": "unsupported"}, ["SE"]),
     ]:
         with pytest.raises(ValueError):
-            jobs._provider_names(jobs.JobsSearchRequestItem(**request), countries)
+            jobs._provider_selection(jobs.JobsSearchRequestItem(**request), countries)
 
 
 @pytest.mark.asyncio
