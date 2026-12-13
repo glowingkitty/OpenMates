@@ -17,6 +17,7 @@ from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_audit_client,
     create_inspiration_counter_client,
     create_inspiration_data_client,
+    create_inspiration_pool_writer,
     create_inspiration_write_client,
 )
 from backend.core.directus.setup import setup_schemas
@@ -58,7 +59,7 @@ class DirectusRead:
         return response.json()["data"]
 
     async def create_item(self, name: str, payload: dict) -> tuple[bool, dict]:
-        assert name == COLLECTION
+        assert name in {COLLECTION, POOL_COLLECTION}
         response = await self.client.post(f"/items/{name}", json=payload)
         response.raise_for_status()
         return True, response.json()["data"]
@@ -300,6 +301,72 @@ async def verify_interactions(pool_adapter, directus: DirectusRead, reader: http
         assert (await new._get_by_youtube_id(FIXTURE_VIDEO_ID))["interaction_count"] == 4
 
 
+async def verify_pool_writes(pool_adapter, directus: DirectusRead, reader: httpx.AsyncClient) -> None:
+    """Compare inserted records and cap results, then race two same-video inserts."""
+    os.environ["OPENMATES_INSPIRATION_POOL_WRITE_BACKEND"] = "rust"
+    writer = create_inspiration_pool_writer()
+    assert writer is not None
+    old = pool_adapter(directus)
+    candidate = {
+        "language": "en", "phrase": "How do tides work?", "title": "Tides",
+        "assistant_response": "Water moves with the Moon's gravity.",
+        "category": "general_knowledge", "content_type": "wiki", "generated_at": 1767398500,
+        "wiki_metadata": {"page": "Tide"}, "follow_up_suggestions": ["When is high tide?"],
+    }
+
+    async with writer:
+        new = pool_adapter(None, reader, pool_writer=writer)
+        old_row = await old.add_to_pool(youtube_id=None, **candidate)
+        new_row = await new.add_to_pool(youtube_id=None, **candidate)
+        assert old_row and new_row and new_row["id"] != old_row["id"]
+        assert {k: v for k, v in old_row.items() if k not in {"id", "created_at"}} == {
+            k: v for k, v in new_row.items() if k not in {"id", "created_at"}
+        }
+
+        video = {**candidate, "youtube_id": "new-video01", "content_type": "video"}
+        first, second = await asyncio.gather(new.add_to_pool(**video), new.add_to_pool(**video))
+        assert first is not None and second == first
+        assert await old.add_to_pool(**video) == first
+
+        path = "/internal/v1/inspiration-pool"
+        assert (await reader.post(path + "/add", json={})).status_code == 401
+        assert (await reader.post(path + "/prune", json={})).status_code == 401
+        assert (await writer.post(path + "/increment", json={"by": "row", "id": first["id"]})).status_code == 401
+
+        original_count = len(await old.get_audit_entries())
+        overflow_fixture = [
+            {
+                "id": f"bbbbbbbb-0000-4000-8000-{index:012d}",
+                "language": "en", "phrase": "An older pool entry", "category": "general_knowledge",
+                "generated_at": 1700000000 + index // 2, "content_type": "wiki",
+            }
+            for index in range(503 - original_count)
+        ]
+        await seed_pool_overflow(directus, overflow_fixture)
+        assert await old.enforce_pool_cap() == 3
+        expected = await old.get_audit_entries()
+        assert len(expected) == 500
+        retained = {row["id"] for row in expected}
+        removed = [row for row in overflow_fixture if row["id"] not in retained]
+        assert len(removed) == 3
+        await seed_pool_overflow(directus, removed)
+        assert await new.add_to_pool(youtube_id=None, **{**candidate, "title": "t" * 201}) is None
+        assert await new.enforce_pool_cap() == 3
+        assert await new.get_audit_entries() == expected
+
+        newest = await new.add_to_pool(youtube_id=None, **{**candidate, "generated_at": 1767398501})
+        after_insert = await new.get_audit_entries()
+        assert newest is not None and after_insert[0] == newest
+        assert len(after_insert) == 500
+        assert await new.enforce_pool_cap() == 0
+
+
+async def seed_pool_overflow(directus: DirectusRead, rows: list[dict]) -> None:
+    """Seed older rows in one Directus request against the isolated fixture database."""
+    response = await directus.client.post(f"/items/{POOL_COLLECTION}", json=rows)
+    response.raise_for_status()
+
+
 async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
     """Compare exact records and measure each warm read on an identical fixture."""
     setup_schemas.CMS_URL = os.environ["OM_PARITY_DIRECTUS_URL"]
@@ -369,6 +436,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
             await verify_replacement(adapter, directus, rust_client, await old_pool.get_pool_entries_by_language("en"))
             await verify_interactions(pool_adapter, directus, rust_client, video)
             await verify_audit_removals(adapter, pool_adapter, directus, rust_client)
+            await verify_pool_writes(pool_adapter, directus, rust_client)
 
     summary = {"measurement_scope": "paired warm reads and per-process RSS on the same runner"}
     for name, durations in samples.items():

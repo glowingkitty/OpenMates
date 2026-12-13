@@ -50,6 +50,7 @@ from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_audit_client,
     create_inspiration_counter_client,
     create_inspiration_data_client,
+    create_inspiration_pool_writer,
     create_inspiration_write_client,
 )
 from backend.core.api.app.services.directus.reminder_methods import ReminderMethods  # Reminder CRUD (source of truth)
@@ -207,9 +208,10 @@ class DirectusService:
         self._inspiration_write_client = create_inspiration_write_client()
         self._inspiration_audit_client = create_inspiration_audit_client()
         self._inspiration_counter_client = create_inspiration_counter_client()
+        self._inspiration_pool_writer = create_inspiration_pool_writer()
         self.inspiration_pool = DailyInspirationPoolMethods(
             self, self._inspiration_data_client, self._inspiration_audit_client,
-            self._inspiration_counter_client,
+            self._inspiration_counter_client, self._inspiration_pool_writer,
         )
         self.inspiration_defaults = DailyInspirationDefaultsMethods(
             self, self._inspiration_data_client, self._inspiration_write_client, self._inspiration_audit_client,
@@ -231,6 +233,8 @@ class DirectusService:
             await self._inspiration_audit_client.aclose()
         if self._inspiration_counter_client is not None:
             await self._inspiration_counter_client.aclose()
+        if self._inspiration_pool_writer is not None:
+            await self._inspiration_pool_writer.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

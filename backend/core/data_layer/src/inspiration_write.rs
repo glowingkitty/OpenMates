@@ -213,7 +213,8 @@ async fn replace_set(pool: &PgPool, batch: Batch) -> Result<u64, StatusCode> {
     Ok(written)
 }
 
-fn database_error(error: sqlx::Error) -> StatusCode {
+/// Report invalid data without disclosing database errors to callers.
+pub(crate) fn database_error(error: sqlx::Error) -> StatusCode {
     let database = error.as_database_error();
     let code = database.and_then(|failure| failure.code());
     if code.is_some_and(|code| code.starts_with("22") || code.starts_with("23")) {

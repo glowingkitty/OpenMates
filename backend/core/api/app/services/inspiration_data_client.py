@@ -32,6 +32,13 @@ def create_inspiration_counter_client() -> httpx.AsyncClient | None:
     )
 
 
+def create_inspiration_pool_writer() -> httpx.AsyncClient | None:
+    """Provision the separate credential for publishing candidates and pruning the pool."""
+    return _create_client(
+        "OPENMATES_INSPIRATION_POOL_WRITE_BACKEND", "OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN"
+    )
+
+
 def _create_client(switch: str, credential: str) -> httpx.AsyncClient | None:
     backend = os.getenv(switch, "directus")
     if backend == "directus":
@@ -81,15 +88,38 @@ async def write_inspiration_count(
     client: httpx.AsyncClient, path: str, payload: dict[str, Any], result_key: str, maximum: int,
 ) -> int:
     """Return the committed count without exposing internal credentials in logs."""
+    result = await _post_inspiration(client, path, payload)
+    if result is None:
+        return 0
+    count = result.get(result_key)
+    if type(count) is not int or not 0 <= count <= maximum:
+        logger.warning("Rust inspiration write returned an invalid row count")
+        return 0
+    return count
+
+
+async def write_inspiration_record(
+    client: httpx.AsyncClient, path: str, payload: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Return the committed candidate or the existing duplicate."""
+    result = await _post_inspiration(client, path, payload)
+    if result is not None and not isinstance(result.get("id"), str):
+        logger.warning("Rust inspiration write returned an invalid record")
+        return None
+    return result
+
+
+async def _post_inspiration(
+    client: httpx.AsyncClient, path: str, payload: dict[str, Any],
+) -> dict[str, Any] | None:
     try:
         response = await client.post(path, json=payload)
         response.raise_for_status()
         result = response.json()
     except (httpx.HTTPError, ValueError) as error:
         logger.warning("Rust inspiration write failed: %s", type(error).__name__)
-        return 0
-    count = result.get(result_key) if isinstance(result, dict) else None
-    if type(count) is not int or not 0 <= count <= maximum:
-        logger.warning("Rust inspiration write returned an invalid row count")
-        return 0
-    return count
+        return None
+    if not isinstance(result, dict):
+        logger.warning("Rust inspiration write returned an invalid response")
+        return None
+    return result

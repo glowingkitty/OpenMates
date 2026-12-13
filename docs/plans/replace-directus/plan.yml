@@ -584,6 +584,20 @@ phase_3:
         GitHub CI verified and stamped the existing catalog, refused to reinitialize
         that database, initialized a separate empty Postgres with Directus stopped,
         and rejected an intentional schema change.
+    forward_schema_migration:
+      source: c07a5fb16d4ca0dfacdd6085eb4fe3975d4282fd
+      github_run: 49106876439
+      observed: >-
+        GitHub CI applied and verified versioned SQL, accepted an exact retry,
+        rejected a sequence gap and changed applied SQL, and rolled back DDL on
+        both a SQL error and an attempted explicit commit.
+    lite_directus_smoke:
+      source: e505d07468dd88a8b7b029fc70fbf8397f9ce4cf
+      github_run: 49101796273
+      observed: >-
+        The isolated image-mode self-host recipe installed the existing Directus
+        stack and passed its browser smoke checks. Its artifact omitted the
+        warm-idle samples, so paired memory evidence remains open.
     inspiration_defaults:
       source: 1c13d954ee6decf787c7ae401dcce740b0d0a6a4
       github_run: 49103227901
@@ -598,6 +612,13 @@ phase_3:
         directus_warm_process_rss_bytes: 222949376
         rust_warm_process_rss_bytes: 4591616
       scope: 50 warm reads per adapter over the same isolated database and per-process RSS after the reads.
+    inspiration_pool_interactions:
+      source: fede1d3e6e445fb041d887f9989cc3dec4b1bd22
+      github_run: 49107390664
+      observed: >-
+        Directus and Rust produced the same increments and missing-record results
+        on amd64 and arm64. Concurrent Rust increments accumulated on the same row.
+        The counter credential could not delete rows or update other columns.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -670,6 +691,17 @@ phase_3:
         The authenticated Python route retains its current handling. A separate internal
         credential and database role can update only the interaction count column.
       verification: Compare each identifier path, check absent and rejected targets, and race increments against the same row.
+    pool_writer:
+      operations:
+        - Insert a candidate, return an existing video duplicate, and prune up to 50 rows beyond the 500-row cap.
+        - Run bounded cap maintenance independently of candidate insertion.
+      switch: OPENMATES_INSPIRATION_POOL_WRITE_BACKEND
+      authorization: Separate writer credential and database role scoped to selecting, inserting and deleting public pool rows.
+      safeguards: >-
+        Lock the pool for the full check, insert and cap transaction. Keep the
+        existing prune batch bound and use record identity to break timestamp ties.
+        Keep the previous pool intact when a candidate fails validation or the write rolls back.
+      rollback: Drain pool inserts and cap maintenance before switching writers against the same pool.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

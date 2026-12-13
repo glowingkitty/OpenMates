@@ -6,6 +6,7 @@ mod inspiration_audit;
 mod inspiration_defaults;
 mod inspiration_interactions;
 mod inspiration_pool;
+mod inspiration_pool_write;
 mod inspiration_write;
 mod postgres;
 
@@ -177,6 +178,14 @@ async fn run() -> Result<(), StartupError> {
             counter_pool,
             counter_token,
         ));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_POOL_WRITER_DATABASE_URL")? {
+        let pool_token = register_token(
+            "OPENMATES_DATA_INSPIRATIONS_POOL_WRITE_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool_writer = postgres::connect_pool_writer(&url).await?;
+        router = router.merge(inspiration_pool_write::router(pool_writer, pool_token));
     }
     drop(workload_tokens);
     axum::serve(listener, router)

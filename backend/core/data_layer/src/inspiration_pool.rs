@@ -52,9 +52,8 @@ pub(crate) struct PoolLanguage {
     language: String,
 }
 
-// The checked-in schema writes created_at as text. Native timestamp columns
-// in older installations retain Directus's millisecond wire representation.
-const POOL_SELECT: &str = r#"
+/// Native timestamp columns in older installations retain the legacy millisecond wire representation.
+pub(crate) const POOL_SELECT: &str = r#"
     SELECT id::text AS id, youtube_id, language, phrase, title, assistant_response,
            category, content_type, video_title, video_description, video_thumbnail_url,
            video_channel_name, video_view_count, video_duration_seconds, video_published_at,
