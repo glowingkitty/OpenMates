@@ -4,6 +4,7 @@
 
 mod inspiration_defaults;
 mod inspiration_pool;
+mod inspiration_write;
 mod postgres;
 
 use std::{env, io, net::SocketAddr, sync::Arc, time::Duration};
@@ -30,15 +31,19 @@ struct State {
 
 impl State {
     fn authorize(&self, headers: &HeaderMap) -> Result<(), StatusCode> {
-        let supplied = headers
-            .get(header::AUTHORIZATION)
-            .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "))
-            .ok_or(StatusCode::UNAUTHORIZED)?;
-        if !bool::from(supplied.ct_eq(self.read_token.as_bytes())) {
-            return Err(StatusCode::UNAUTHORIZED);
-        }
-        Ok(())
+        authorize(headers, &self.read_token)
     }
+}
+
+fn authorize(headers: &HeaderMap, token: &str) -> Result<(), StatusCode> {
+    let supplied = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "))
+        .ok_or(StatusCode::UNAUTHORIZED)?;
+    if !bool::from(supplied.ct_eq(token.as_bytes())) {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    Ok(())
 }
 
 fn valid_language(language: &str) -> bool {
@@ -63,6 +68,14 @@ fn env_secret(name: &'static str) -> Result<Zeroizing<String>, StartupError> {
         .map_err(|_| StartupError::Missing(name))
 }
 
+fn scoped_token(name: &'static str) -> Result<Zeroizing<String>, StartupError> {
+    let token = env_secret(name)?;
+    if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(StartupError::Invalid(name));
+    }
+    Ok(token)
+}
+
 #[tokio::main(worker_threads = 2)]
 async fn main() {
     if let Err(error) = run().await {
@@ -72,10 +85,7 @@ async fn main() {
 }
 
 async fn run() -> Result<(), StartupError> {
-    let token = env_secret("OPENMATES_DATA_INSPIRATIONS_TOKEN")?;
-    if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(StartupError::Invalid("OPENMATES_DATA_INSPIRATIONS_TOKEN"));
-    }
+    let token = Arc::new(scoped_token("OPENMATES_DATA_INSPIRATIONS_TOKEN")?);
     let bind: SocketAddr = match env::var("OPENMATES_DATA_BIND") {
         Ok(value) => value
             .parse()
@@ -88,7 +98,7 @@ async fn run() -> Result<(), StartupError> {
     let database_url = env_secret("OPENMATES_DATA_DATABASE_URL")?;
     let pool = postgres::connect(&database_url).await?;
     let listener = TcpListener::bind(bind).await?;
-    let router = Router::new()
+    let mut router = Router::new()
         .route(
             "/internal/v1/inspiration-defaults",
             get(inspiration_defaults::list),
@@ -100,9 +110,25 @@ async fn run() -> Result<(), StartupError> {
         )
         .with_state(State {
             pool,
-            read_token: Arc::new(token),
+            read_token: token.clone(),
             permits: Arc::new(Semaphore::new(MAX_DATABASE_CONNECTIONS as usize)),
         });
+    const WRITER_URL: &str = "OPENMATES_DATA_WRITER_DATABASE_URL";
+    match env::var(WRITER_URL) {
+        Ok(url) => {
+            let url = Zeroizing::new(url);
+            let write_token = scoped_token("OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN")?;
+            if bool::from(token.as_bytes().ct_eq(write_token.as_bytes())) {
+                return Err(StartupError::Invalid(
+                    "OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN",
+                ));
+            }
+            let writer_pool = postgres::connect_writer(&url).await?;
+            router = router.merge(inspiration_write::router(writer_pool, write_token));
+        }
+        Err(env::VarError::NotPresent) => {}
+        Err(env::VarError::NotUnicode(_)) => return Err(StartupError::Invalid(WRITER_URL)),
+    }
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await?;

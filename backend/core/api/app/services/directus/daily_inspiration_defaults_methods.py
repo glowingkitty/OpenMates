@@ -30,10 +30,14 @@ class DailyInspirationDefaultsMethods:
     """Directus CRUD for the daily_inspiration_defaults collection."""
 
     def __init__(
-        self, directus_service_instance: "DirectusService", data_client: httpx.AsyncClient | None = None,
+        self,
+        directus_service_instance: "DirectusService",
+        data_client: httpx.AsyncClient | None = None,
+        write_client: httpx.AsyncClient | None = None,
     ) -> None:
         self.directus_service = directus_service_instance
         self._data_client = data_client
+        self._write_client = write_client
 
     # ──────────────────────────────────────────────────────────────────────────
     # Read: get today's defaults for a given language
@@ -108,18 +112,9 @@ class DailyInspirationDefaultsMethods:
         Returns:
             Number of entries successfully written.
         """
-        # Delete existing entries for this date + language
-        await self._delete_for_date_language(date_str, language)
-
         now_iso = datetime.now(timezone.utc).isoformat()
-        created = 0
-
-        for idx, entry in enumerate(pool_entries[:10]):
-            position = idx + 1
-            payload: Dict[str, Any] = {
-                "date": date_str,
-                "language": language,
-                "position": position,
+        entries = [
+            {
                 "pool_entry_id": str(entry.get("id", "")),
                 # Denormalized content
                 "phrase": entry.get("phrase", ""),
@@ -142,7 +137,28 @@ class DailyInspirationDefaultsMethods:
                 "generated_at": entry.get("generated_at", 0),
                 "created_at": now_iso,
             }
+            for entry in pool_entries[:10]
+        ]
+        if self._write_client is not None:
+            try:
+                response = await self._write_client.post(
+                    "/internal/v1/inspiration-defaults/replace",
+                    json={"date": date_str, "language": language, "entries": entries},
+                )
+                response.raise_for_status()
+                result = response.json()
+            except (httpx.HTTPError, ValueError) as error:
+                logger.warning("Rust inspiration replacement failed: %s", type(error).__name__)
+                return 0
+            if not isinstance(result, dict) or type(result.get("written")) is not int or result["written"] != len(entries):
+                logger.warning("Rust inspiration replacement returned an invalid row count")
+                return 0
+            return result["written"]
 
+        await self._delete_for_date_language(date_str, language)
+        created = 0
+        for position, entry in enumerate(entries, start=1):
+            payload = {**entry, "date": date_str, "language": language, "position": position}
             try:
                 success, _result = await self.directus_service.create_item(
                     COLLECTION, payload

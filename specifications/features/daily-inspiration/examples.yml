@@ -100,6 +100,16 @@ public_defaults:
     fallback_sources:
     - static_wiki
     deterministic_shuffle_seed: date_and_language
+- id: public-defaults-transaction-rejection
+  given:
+    rust_curation_writer: enabled
+    existing_default_count: 2
+    requested_default_count: 2
+    second_pool_entry: invalid
+  expect:
+    written: 0
+    preserves_previous_ordered_set: true
+    preserves_other_dates_and_languages: true
 encrypted_persistence:
 - id: indexeddb-encrypts-content
   given:

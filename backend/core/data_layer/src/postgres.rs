@@ -11,19 +11,32 @@ use sqlx::{
 use crate::{MAX_DATABASE_CONNECTIONS, StartupError};
 
 pub(crate) async fn connect(url: &str) -> Result<PgPool, StartupError> {
+    connect_with_policy(url, MAX_DATABASE_CONNECTIONS, "on").await
+}
+
+/// Open the separately permissioned pool for the optional curation writer.
+pub(crate) async fn connect_writer(url: &str) -> Result<PgPool, StartupError> {
+    connect_with_policy(url, 2, "off").await
+}
+
+async fn connect_with_policy(
+    url: &str,
+    max_connections: u32,
+    read_only: &str,
+) -> Result<PgPool, StartupError> {
     let connection = PgConnectOptions::from_str(url)
         .map_err(|_| StartupError::Invalid("OPENMATES_DATA_DATABASE_URL"))?
         .application_name("openmates-data-layer")
         .options([
             ("search_path", "pg_catalog"),
-            ("default_transaction_read_only", "on"),
+            ("default_transaction_read_only", read_only),
             ("statement_timeout", "3000"),
             ("idle_in_transaction_session_timeout", "5000"),
         ])
         .disable_statement_logging();
 
     PgPoolOptions::new()
-        .max_connections(MAX_DATABASE_CONNECTIONS)
+        .max_connections(max_connections)
         .min_connections(0)
         .acquire_timeout(Duration::from_secs(1))
         .idle_timeout(Duration::from_secs(30))

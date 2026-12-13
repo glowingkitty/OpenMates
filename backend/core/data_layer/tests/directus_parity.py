@@ -13,7 +13,10 @@ import time
 
 import httpx
 
-from backend.core.api.app.services.inspiration_data_client import create_inspiration_data_client
+from backend.core.api.app.services.inspiration_data_client import (
+    create_inspiration_data_client,
+    create_inspiration_write_client,
+)
 from backend.core.directus.setup import setup_schemas
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -48,6 +51,18 @@ class DirectusRead:
         response = await self.client.get(f"/items/{name}", params=params)
         response.raise_for_status()
         return response.json()["data"]
+
+    async def create_item(self, name: str, payload: dict) -> tuple[bool, dict]:
+        assert name == COLLECTION
+        response = await self.client.post(f"/items/{name}", json=payload)
+        response.raise_for_status()
+        return True, response.json()["data"]
+
+    async def delete_item(self, name: str, item_id: str) -> bool:
+        assert name == COLLECTION
+        response = await self.client.delete(f"/items/{name}/{item_id}")
+        response.raise_for_status()
+        return True
 
 
 def configure_schema() -> None:
@@ -124,6 +139,52 @@ async def verify_adapter_failure(adapter) -> None:
         os.environ["OPENMATES_DATA_INSPIRATIONS_TOKEN"] = valid_token
 
 
+async def verify_replacement(adapter, directus: DirectusRead, reader: httpx.AsyncClient, entries: list[dict]) -> None:
+    """Compare successful writes and exercise scoped authorization, rollback and concurrency."""
+    os.environ["OPENMATES_INSPIRATION_DEFAULTS_WRITE_BACKEND"] = "rust"
+    writer = create_inspiration_write_client()
+    assert writer is not None
+    valid = entries[:2]
+    reference_day, candidate_day = "2026-01-05", "2026-01-06"
+    old = adapter(directus)
+    async with writer:
+        new = adapter(None, reader, writer)
+        assert await old.set_defaults_for_date(reference_day, "en", valid[:1]) == 1
+        assert await new.set_defaults_for_date(candidate_day, "en", valid[:1]) == 1
+        assert await old.set_defaults_for_date(reference_day, "en", valid) == 2
+        assert await new.set_defaults_for_date(candidate_day, "en", valid) == 2
+        old_rows = await old.get_defaults_for_date(reference_day, "en")
+        committed = await new.get_defaults_for_date(candidate_day, "en")
+        generated = {"id", "date", "created_at"}
+        assert len(committed) == len(old_rows) == 2
+        assert [
+            {key: value for key, value in row.items() if key not in generated} for row in committed
+        ] == [{key: value for key, value in row.items() if key not in generated} for row in old_rows]
+
+        # An invalid UUID fails inside the transaction after the old set was locked.
+        bad = {**valid[1], "id": "invalid-uuid"}
+        assert await new.set_defaults_for_date(candidate_day, "en", [valid[0], bad]) == 0
+        assert await new.get_defaults_for_date(candidate_day, "en") == committed
+        assert await old.get_defaults_for_date(reference_day, "en") == old_rows
+
+        replacement = "/internal/v1/inspiration-defaults/replace"
+        request = {"date": candidate_day, "language": "en", "entries": []}
+        assert (await reader.post(replacement, json=request)).status_code == 401
+        assert (await writer.get(INTERNAL_PATH, params={"date": candidate_day, "language": "en"})).status_code == 401
+        assert (await writer.post(replacement, json={**request, "date": DAY})).status_code == 409
+
+        reversed_entries = valid[::-1]
+        assert await asyncio.gather(
+            new.set_defaults_for_date(candidate_day, "en", valid),
+            new.set_defaults_for_date(candidate_day, "en", reversed_entries),
+        ) == [2, 2]
+        rows = await new.get_defaults_for_date(candidate_day, "en")
+        assert [row["position"] for row in rows] == [1, 2]
+        assert [row["pool_entry_id"] for row in rows] in (
+            [row["id"] for row in valid], [row["id"] for row in reversed_entries],
+        )
+
+
 def process_rss(pid: int) -> int:
     """Measure resident bytes for the named process on the Linux runner."""
     for line in Path(f"/proc/{pid}/status").read_text().splitlines():
@@ -171,6 +232,7 @@ async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:
 
             await verify_internal_access()
             await verify_adapter_failure(adapter)
+            await verify_replacement(adapter, directus, rust_client, await old_pool.get_pool_entries_by_language("en"))
             samples = {"directus": [], "rust": []}
             for _ in range(50):
                 for name, reader in (("directus", old), ("rust", new)):
