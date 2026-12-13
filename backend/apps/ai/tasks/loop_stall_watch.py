@@ -19,8 +19,8 @@ from backend.shared.python_utils import turn_timeline
 
 logger = logging.getLogger(__name__)
 
-_BEAT_SECONDS = 0.05
-_STALL_SECONDS = 0.25
+_BEAT_SECONDS = 0.02
+_STALL_SECONDS = 0.1
 _FRAMES = 14
 
 

@@ -33,6 +33,8 @@ ROOT = Path("/w/repo")
     ["npm", "run", "build:translations"],
     ["npm", "--prefix", "/w/repo/frontend/packages/ui", "run", "build:translations"],
     ["node", "scripts/build-translations.js"],
+    ["node", "--test", "backend/core/directus/extensions/a/test/b.test.js"],
+    ["bash", "-c", "cd backend/core/directus/extensions/a && node --test test/b.test.js 2>&1 | grep -E '^# (pass|fail)'"],
     ["pnpm", "exec", "svelte-check", "--threshold", "error"],
     ["bash", "-c", "cargo build && cargo test"],
     # 2026-11-13: quoted `|` in grep patterns and `;` sent these to the local queue.
@@ -63,6 +65,8 @@ def test_result_only_commands_run_remotely(argv: list[str]) -> None:
     ["bash", "-c", "cargo test $(echo -p x)"],
     ["bash", "-c", "cargo test && npx vitest run"],  # two kinds in one run
     ["npx", "playwright", "test", "--config", "/etc/hosts"],  # config outside worktree and /tmp
+    ["node", "--test"],  # no test file named
+    ["node", "scripts/other.js", "--test"],
 ])
 def test_other_commands_stay_local(argv: list[str]) -> None:
     assert plan.plan_command(argv, ROOT, ROOT) is None

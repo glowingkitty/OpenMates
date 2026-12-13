@@ -73,6 +73,13 @@ function routingDatabase({ fenced = false, proof = false } = {}) {
   return { transaction: async (callback) => callback(trx) };
 }
 
+
+/** The printed message is the label and exactly the numeric fields, nothing else. */
+function assertTimingMessage(message, fields, label) {
+  assert.equal(message, `${label} ${Object.entries(fields).map(([name, value]) => `${name}=${Math.round(value)}`).join(' ')}`);
+  assert.ok(Object.values(fields).every((value) => typeof value === 'number' && Number.isFinite(value)));
+}
+
 test('operation marks success, optional proof and locked-account failure without changing results', async () => {
   const phases = [];
   let failedAt;
@@ -98,7 +105,7 @@ test('authenticated failure is attributed to transaction setup with numeric-only
   assert.equal(testCase.response.statusCode, 500);
   assert.equal(testCase.logs.length, 1);
   const [fields, message] = testCase.logs[0];
-  assert.equal(message, 'Routing admission timing');
+  assertTimingMessage(message, fields, 'Routing admission timing');
   assert.equal(fields.failed, 1);
   assert.equal(fields.terminal_phase, 2);
   assert.ok(fields.transaction_setup_ms >= 0);
@@ -205,6 +212,8 @@ function firstPersonalDatabase({ proofSchema = false, accountFenced = false, del
         filter((row) => Object.entries(criteria).every(([key, value]) => row[key] === value)); return query; },
       whereNull(key) { calls.push(`${table}.whereNull`); filter((row) => row[key] == null); return query; },
       orderBy() { calls.push(`${table}.orderBy`); return query; },
+      async select(columns) { calls.push(`${table}.select`);
+        return matching().map((row) => Object.fromEntries(columns.map((column) => [column, row[column]]))); },
       forUpdate() { calls.push(`${table}.forUpdate`); return query; },
       forShare() { calls.push(`${table}.forShare`); return query; },
       async first() { calls.push(`${table}.first`); return matching()[0]; },
@@ -257,7 +266,11 @@ test('atomic first Personal reuses only its held protocol read when writing a ro
 
   const replay = await executeOperation(database, 'admit_first_personal', firstPersonalBody.data,
     new Date(at.getTime() + 1_000));
-  assert.deepEqual(replay, first);
+  // A replay answers with the same admitted turn, but only the first call enqueued it.
+  const { newly_enqueued: firstEnqueued, ...admitted } = first;
+  assert.equal(firstEnqueued, true);
+  assert.equal(replay.newly_enqueued, undefined);
+  assert.deepEqual(replay, admitted);
   assert.equal(database.rows.chat_routing_proofs.length, 1);
   assert.equal(database.rows.messages.length, 1);
   await assert.rejects(executeOperation(database, 'admit_first_personal',
@@ -282,14 +295,14 @@ test('first Personal endpoint emits numeric timing only after auth, including fa
   assert.equal(success.response.statusCode, 200);
   assert.equal(success.logs[0][0].failed, 0);
   assert.equal(success.logs[0][0].terminal_phase, 23);
-  assert.equal(success.logs[0][1], 'First Personal admission timing');
+  assertTimingMessage(success.logs[0][1], success.logs[0][0], 'First Personal admission timing');
   for (const requestBody of [firstPersonalBody,
     { operation: 'admit_first_personal', data: {} }]) {
     const item = fixture({ requestBody });
     await item.run();
     assert.equal(item.logs.length, 1);
     const [fields, label] = item.logs[0];
-    assert.equal(label, 'First Personal admission timing');
+    assertTimingMessage(label, fields, 'First Personal admission timing');
     assert.equal(fields.failed, 1);
     assert.ok(fields.operation_total_ms >= 0);
     assert.ok(fields.total_ms >= fields.operation_total_ms);
@@ -339,4 +352,33 @@ test('saved-chat preflight timing preserves the result and exact database call s
     'chat_insert', 'canonical_preflight_read', 'message_identity_read',
     'message_insert', 'chat_version_cas', 'preflight_schema_check',
     'preflight_write', 'commit_result']);
+});
+
+/** Run one admission whose transaction belongs to `client`, counting schema catalog queries. */
+async function admitCountingSchemaQueries(client, proofSchema) {
+  const database = firstPersonalDatabase({ proofSchema });
+  const transaction = database.transaction;
+  let queries = 0;
+  database.transaction = (callback) => transaction(async (trx) => {
+    trx.client = client;
+    const { hasTable, hasColumn } = trx.schema;
+    trx.schema = {
+      hasTable: async (...args) => { queries += 1; return hasTable(...args); },
+      hasColumn: async (...args) => { queries += 1; return hasColumn(...args); },
+    };
+    return callback(trx);
+  });
+  const result = await executeOperation(database, 'admit_first_personal', firstPersonalBody.data,
+    new Date('2029-01-01T00:00:00Z'));
+  assert.equal(result.state, 'ENQUEUED');
+  return queries;
+}
+
+test('a database seen with the routing-proof schema is not asked again; an absent schema is', async () => {
+  const withSchema = {};
+  assert.ok(await admitCountingSchemaQueries(withSchema, true) > 0);
+  assert.equal(await admitCountingSchemaQueries(withSchema, true), 0);
+  const withoutSchema = {};
+  assert.ok(await admitCountingSchemaQueries(withoutSchema, false) > 0);
+  assert.ok(await admitCountingSchemaQueries(withoutSchema, false) > 0);
 });

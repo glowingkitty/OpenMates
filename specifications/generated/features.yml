@@ -17174,11 +17174,11 @@ features:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
       key_unit_tests:
       - backend/tests/test_project_write_authorization.py
-      - backend/tests/test_project_remote_sources.py
       - backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
+      - backend/tests/test_project_remote_sources.py
       - backend/tests/test_project_edit_prefetch.py
       - backend/tests/test_embed_version_routes.py
-      unit_test_files: 81
+      unit_test_files: 83
     sdk_npm:
       status: not_run
       source: tests

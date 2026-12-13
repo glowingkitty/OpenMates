@@ -1358,13 +1358,32 @@ export async function commitChatDiagramRevision(database, raw) {
   });
 }
 
-export async function commitEmbedRevision(database, raw) {
+/**
+ * Content-free stage clock for one commit: stage names and integer
+ * milliseconds since the request began, never ids or payload values.
+ */
+export function stageClock() {
+  const started = performance.now();
+  const stages = {};
+  return {
+    stages,
+    mark(name) { stages[name] = Math.round(performance.now() - started); },
+  };
+}
+
+const NO_CLOCK = { mark() {} };
+
+export async function commitEmbedRevision(database, raw, clock = NO_CLOCK) {
   const body = validateRequest(raw);
   const digest = payloadDigest(body);
   const commitIdentity = sha256(`${body.embed_id}\0${body.operation_id}`);
-  return database.transaction(async (trx) => {
+  clock.mark('validated');
+  const result = await database.transaction(async (trx) => {
+    clock.mark('transaction_open');
     const scope = await authorize(trx, body);
+    clock.mark('authorized');
     await lockIdentity(trx, `embed:${body.embed_id}`);
+    clock.mark('identity_locked');
     const receipt = await trx(RECEIPTS).where({ commit_identity: commitIdentity }).first();
     if (receipt) {
       if (receipt.payload_digest !== digest) fail(409, 'operation_payload_mismatch');
@@ -1376,6 +1395,7 @@ export async function commitEmbedRevision(database, raw) {
     if (scope.team?.rotation_pending) fail(409, 'team_key_rotation_pending');
 
     let embed = await trx(EMBEDS).where({ embed_id: body.embed_id }).forUpdate().first();
+    clock.mark('head_locked');
     if (!embed && !body.create) fail(404, 'embed_not_found');
     if (embed && !scope.teamHash && embed.hashed_user_id !== body.actor_user_hash) {
       fail(403, 'embed_access_denied');
@@ -1474,9 +1494,11 @@ export async function commitEmbedRevision(database, raw) {
         });
       }
     }
+    clock.mark('history_written');
     const historyCount = await trx(DIFFS).where({ embed_id: body.embed_id })
       .where('version_number', '<=', newRevision).count({ count: '*' }).first();
     if (Number(historyCount?.count ?? 0) !== newRevision) fail(409, 'incomplete_history');
+    clock.mark('history_counted');
 
     if (embed.id !== null) {
       const head = { ...body.head, version_number: newRevision };
@@ -1495,11 +1517,14 @@ export async function commitEmbedRevision(database, raw) {
       expected_revision: body.expected_revision, committed_revision: newRevision,
       created_at: Math.floor(Date.now() / 1000),
     });
+    clock.mark('receipt_written');
     return {
       status: 'committed', operation_id: body.operation_id, embed_id: body.embed_id,
       current_revision: newRevision, idempotent: false,
     };
   });
+  clock.mark('committed');
+  return result;
 }
 
 /** Attach one immutable client-encrypted checkpoint without changing the revision graph. */

@@ -422,13 +422,27 @@ const routingMessageDigest = (message) => digest(Object.fromEntries(
     ? (message[field] ?? false) : (message[field] ?? null)]),
 ));
 const ROUTING_SCHEMA_CACHE = Symbol('routing-proof-schema');
+// Migrations only add the routing-proof table and column, never drop them, so a
+// process that has seen them once keeps that answer; an absent schema is asked
+// again (per transaction) until a migration adds it. Each catalog query costs a
+// round trip inside every admission transaction otherwise.
+const routingSchemaSeen = new WeakSet();
+
 async function routingProofSchemaAvailable(trx) {
+  const schema = trx.schema;
+  if (schema && routingSchemaSeen.has(schemaOwner(trx))) return true;
   if (trx[ROUTING_SCHEMA_CACHE] === undefined) {
-    trx[ROUTING_SCHEMA_CACHE] = Boolean(trx.schema?.hasTable && trx.schema?.hasColumn
-      && await trx.schema.hasTable(ROUTING_PROOFS)
-      && await trx.schema.hasColumn(PREFLIGHTS, 'routing_message_digest'));
+    trx[ROUTING_SCHEMA_CACHE] = Boolean(schema?.hasTable && schema?.hasColumn
+      && await schema.hasTable(ROUTING_PROOFS)
+      && await schema.hasColumn(PREFLIGHTS, 'routing_message_digest'));
+    if (trx[ROUTING_SCHEMA_CACHE]) routingSchemaSeen.add(schemaOwner(trx));
   }
   return trx[ROUTING_SCHEMA_CACHE];
+}
+
+/** The database a transaction belongs to: one schema answer per database, not per process. */
+function schemaOwner(trx) {
+  return trx.client ?? trx;
 }
 
 const tokenDigest = (value) => createHash('sha256').update(value, 'utf8').digest('hex');

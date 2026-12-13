@@ -86,7 +86,8 @@ The `is_admin` flag comes from `/v1/auth/login` and `/v1/auth/session` responses
 ### Batching
 
 - Flush interval: 5 seconds
-- Max batch size: 50 entries
+- Max batch size: 200 entries (the server accepts up to 200 per request)
+- Admin warnings and errors wait for the next 5-second flush, so one interval sends one request; only E2E log capture sends a line at once when no flush is running
 - Max batches per flush cycle: 25
 - Durable IndexedDB queue (`openmates_admin_client_log_queue`) survives page refreshes
 

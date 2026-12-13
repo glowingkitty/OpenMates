@@ -4,7 +4,7 @@ import { readScopedEmbedPage } from './scoped-reads.js';
 import { adoptProjectEmbed, deleteProjectItem, renameProjectItem } from './project-items.js';
 import { commitUserEmbedRevision } from './user-revisions.js';
 import { applyTeamKeyRotation, removeTeamMember } from './team-key-rotation.js';
-import { activateEmbedArchiveReader, commitChatDiagramRevision, commitEmbedRevision, finalizeEmbedArchiveCopy,
+import { activateEmbedArchiveReader, commitChatDiagramRevision, commitEmbedRevision, stageClock, finalizeEmbedArchiveCopy,
   prepareEmbedArchiveCopy, retireEmbedArchiveCopy,
   pruneEmbedArchivePayload, publishEmbedSnapshot, writeLegacyEmbed, writeLegacyEmbedKey, writeLegacyEmbedDiff, ProtocolError } from './operations.js';
 
@@ -46,8 +46,12 @@ export default {
         logger.warn({ code: 'internal_auth_failed' }, 'Embed revision transaction rejected');
         return res.status(401).json({ error: { code: 'internal_auth_failed' } });
       }
+      const clock = stageClock();
       try {
-        return res.status(200).json({ data: await commitEmbedRevision(database, req.body) });
+        const data = await commitEmbedRevision(database, req.body, clock);
+        // Stage names and milliseconds only: where a commit waits (pool, locks, writes).
+        logger.info(clock.stages, `Embed revision transaction timing ${Object.entries(clock.stages).map(([name, ms]) => `${name}=${ms}`).join(' ')}`);
+        return res.status(200).json({ data });
       } catch (error) {
         if (error instanceof ProtocolError) {
           logger.warn({ code: error.code }, 'Embed revision transaction rejected');

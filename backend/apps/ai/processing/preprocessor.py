@@ -19,6 +19,7 @@ from backend.core.api.app.services.directus.directus import DirectusService # Ad
 from backend.core.api.app.utils.encryption import EncryptionService # Added for type hinting and reuse
 from backend.core.api.app.services.translations import TranslationService # For loading translations
 from backend.apps.ai.processing.metadata_language import resolve_metadata_language
+from backend.apps.ai.processing.skill_mention_patterns import named_skill_pattern, skill_alias_pattern
 
 # Import the new LLM utility
 from backend.apps.ai.utils.llm_utils import call_preprocessing_llm, LLMPreprocessingCallResult
@@ -644,10 +645,7 @@ def _resolve_explicit_skill_mentions_from_latest_user_text(
     for alias, skill_id in sorted(resolver_map.items(), key=lambda item: len(item[0]), reverse=True):
         if len(alias) < 3:
             continue
-        alias_pattern = re.compile(
-            rf"(?<![\w-]){re.escape(alias)}(?![\w-])",
-            re.IGNORECASE,
-        )
+        alias_pattern = skill_alias_pattern(alias)
         for match in alias_pattern.finditer(latest_user_text):
             before = latest_user_text[max(0, match.start() - 48):match.start()]
             if not EXPLICIT_SKILL_DIRECTIVE_PATTERN.search(before):
@@ -656,10 +654,7 @@ def _resolve_explicit_skill_mentions_from_latest_user_text(
                 resolved_mentions.append(skill_id)
 
     for alias, skill_id in _named_skill_aliases(available_skill_ids).items():
-        alias_pattern = re.compile(
-            rf"(?<![\w-]){alias}\s+skill(?![\w-])",
-            re.IGNORECASE,
-        )
+        alias_pattern = named_skill_pattern(alias)
         for match in alias_pattern.finditer(latest_user_text):
             before = latest_user_text[max(0, match.start() - 48):match.start()]
             if EXPLICIT_SKILL_DIRECTIVE_PATTERN.search(before) and skill_id not in resolved_mentions:
@@ -3793,6 +3788,7 @@ async def _handle_preprocessing(
                     request_data, directus_service, cache_service, app_ids,
                 )
 
+            turn_timeline.mark("worker_pp_credit_wait")
             credit_rejection = await _credit.settle()
             if credit_rejection is not None:
                 return credit_rejection

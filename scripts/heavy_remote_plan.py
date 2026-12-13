@@ -127,6 +127,10 @@ def command_kind(argv: list[str]) -> str | None:
             return "node"
         if tool == "node" and len(argv) >= 2 and os.path.basename(argv[1]) == "build-translations.js":
             return "node"
+        if tool == "node" and len(argv) >= 3 and argv[1] == "--test":
+            # node:test unit files (e.g. the Directus extensions' in-memory database
+            # tests); they need no installed packages beyond Node itself.
+            return "node"
         if NODE_TOOLS & {os.path.basename(a) for a in argv}:
             return "node"
     return None

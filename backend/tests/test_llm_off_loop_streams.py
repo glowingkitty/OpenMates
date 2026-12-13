@@ -2,11 +2,13 @@
 # contract-test-file: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
 
 import asyncio
+import contextvars
+import threading
 import time
 
 import pytest
 
-from backend.apps.ai.llm_providers.off_loop import events_off_loop
+from backend.apps.ai.llm_providers.off_loop import call_off_loop, events_off_loop
 
 
 class _SlowStream:
@@ -51,3 +53,24 @@ async def test_a_stream_left_early_is_closed():
     assert await anext(events) == "a"
     await events.aclose()
     assert stream.closed
+
+
+_MARK = contextvars.ContextVar("off_loop_mark", default=None)
+
+
+# contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline
+@pytest.mark.asyncio
+async def test_a_provider_call_starts_while_the_default_pool_is_full():
+    """Streams waiting on the network must not delay a new provider call."""
+    release = threading.Event()
+    loop = asyncio.get_running_loop()
+    busy = [loop.run_in_executor(None, release.wait) for _ in range(64)]
+    try:
+        _MARK.set("turn-1")
+        started = time.monotonic()
+        seen = await asyncio.wait_for(call_off_loop(lambda: _MARK.get()), timeout=2)
+        assert seen == "turn-1"
+        assert time.monotonic() - started < 1
+    finally:
+        release.set()
+        await asyncio.gather(*busy)

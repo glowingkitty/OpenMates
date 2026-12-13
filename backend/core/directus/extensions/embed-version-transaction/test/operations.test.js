@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
 import { isAuthorized } from '../src/index.js';
-import { activateEmbedArchiveReader, commitChatDiagramRevision, commitEmbedRevision, finalizeEmbedArchiveCopy,
+import { activateEmbedArchiveReader, commitChatDiagramRevision, commitEmbedRevision, stageClock, finalizeEmbedArchiveCopy,
   prepareEmbedArchiveCopy, retireEmbedArchiveCopy, pruneEmbedArchivePayload,
   publishEmbedSnapshot, writeLegacyEmbed, writeLegacyEmbedKey, writeLegacyEmbedDiff, ProtocolError, testing } from '../src/operations.js';
 
@@ -2597,4 +2597,18 @@ test('an image version row may be at most one ahead of its head', async () => {
   await assert.rejects(writeLegacyEmbedDiff(database, row(3)),
     (error) => error instanceof ProtocolError && error.code === 'invalid_version');
   assert.equal((await writeLegacyEmbedDiff(database, row(2))).idempotent, false);
+});
+
+// contract-test: supporting surface=rest_api assertions=projects.agentic.edit-latency-timeline
+test('a committed revision reports its stage times as names and whole milliseconds only', async () => {
+  const database = fakeDatabase(existingSeed());
+  const clock = stageClock();
+  const result = await commitEmbedRevision(database, updateBody(), clock);
+  assert.equal(result.status, 'committed');
+  const names = Object.keys(clock.stages);
+  assert.deepEqual(names, ['validated', 'transaction_open', 'authorized', 'identity_locked', 'head_locked',
+    'history_written', 'history_counted', 'receipt_written', 'committed']);
+  const values = Object.values(clock.stages);
+  assert.ok(values.every((value) => Number.isInteger(value) && value >= 0));
+  assert.deepEqual(values, [...values].sort((a, b) => a - b));
 });

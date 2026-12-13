@@ -10,7 +10,6 @@
 #
 # Architecture: docs/architecture/ai/ai-model-selection.md
 
-import asyncio
 import logging
 import copy
 import json
@@ -35,7 +34,7 @@ from .bedrock_shared import (
 )
 from .openai_shared import calculate_token_breakdown
 from .anthropic_reasoning import claude_reasoning_body
-from .off_loop import events_off_loop
+from .off_loop import call_off_loop, events_off_loop
 
 logger = logging.getLogger(__name__)
 
@@ -257,7 +256,7 @@ async def _process_converse_response(
 ) -> UnifiedBedrockResponse:
     """Process non-streaming response from Bedrock Converse API."""
     try:
-        response = await asyncio.to_thread(_bedrock_runtime_client.converse, **request_kwargs)
+        response = await call_off_loop(_bedrock_runtime_client.converse, **request_kwargs)
         logger.info(f"{log_prefix} Received non-streamed response from Bedrock Converse API.")
 
         # Calculate token breakdown estimate from input messages
@@ -364,7 +363,7 @@ async def _iterate_converse_stream(
 
     try:
         # boto3 is synchronous: the call and each stream read run in a thread (see off_loop).
-        response = await asyncio.to_thread(_bedrock_runtime_client.converse_stream, **request_kwargs)
+        response = await call_off_loop(_bedrock_runtime_client.converse_stream, **request_kwargs)
         provider_request_id = response.get("ResponseMetadata", {}).get("RequestId")
 
         # Calculate token breakdown estimate from input messages

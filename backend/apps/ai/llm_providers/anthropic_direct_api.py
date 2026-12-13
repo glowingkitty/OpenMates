@@ -1,13 +1,12 @@
 # backend/apps/ai/llm_providers/anthropic_direct_api.py
 # Direct API implementation for Anthropic Claude models
 
-import asyncio
 import logging
 import json
 import copy
 
 from .anthropic_reasoning import claude_reasoning_body
-from .off_loop import events_off_loop
+from .off_loop import call_off_loop, events_off_loop
 from typing import Dict, Any, List, Optional, Union, AsyncIterator
 import tiktoken
 import anthropic
@@ -284,7 +283,7 @@ async def _process_direct_api_response(
         logger.info(f"{log_prefix} Making request to Anthropic API with model '{model_id}'")
         endpoint = anthropic_client.beta.messages if native_cache_context is not None else anthropic_client.messages
         # The SDK client is synchronous: its network wait runs in a thread so this event loop keeps serving.
-        response = await asyncio.to_thread(endpoint.create, **request_kwargs)
+        response = await call_off_loop(endpoint.create, **request_kwargs)
         logger.info(f"{log_prefix} Received non-streamed response from Anthropic direct API.")
         
         # Calculate token breakdown from input messages (estimate)
@@ -399,7 +398,7 @@ async def _iterate_direct_api_stream(
         endpoint = anthropic_client.beta.messages if native_cache_context is not None else anthropic_client.messages
         # The SDK client is synchronous: opening the stream and each read of it run
         # in a thread, so this event loop keeps serving while the model is answering.
-        stream = await asyncio.to_thread(endpoint.create, **request_kwargs)
+        stream = await call_off_loop(endpoint.create, **request_kwargs)
         
         # Calculate token breakdown from input messages (estimate)
         token_breakdown = calculate_token_breakdown(messages, model_id, tools=tools)

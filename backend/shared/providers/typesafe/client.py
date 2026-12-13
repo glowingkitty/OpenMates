@@ -23,6 +23,8 @@ from typing import TYPE_CHECKING, Any, Literal, Mapping, Optional
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
+from backend.shared.python_utils.http_tls import default_tls_context
+
 from backend.shared.providers.openmates_cloud.client import (
     DECIDE_PATH, classify_error, cloud_enabled, load_cloud_settings, record_cloud_result,
 )
@@ -338,7 +340,7 @@ class JevDecisionClient:
                 record_cache_hit()
                 return fixture
         owns_client = self._http_client is None
-        client = self._http_client or httpx.AsyncClient(timeout=self._timeout_seconds)
+        client = self._http_client or httpx.AsyncClient(timeout=self._timeout_seconds, verify=default_tls_context())
         try:
             gemini = await self._try_gemini(client, state, questions, validated_assets, None)
             if gemini is not None:
@@ -402,7 +404,7 @@ class JevDecisionClient:
                               "data_base64": base64.b64encode(content).decode("ascii")}
                   for reference, content in images.items()}
         owns_client = self._http_client is None
-        client = self._http_client or httpx.AsyncClient(timeout=self._timeout_seconds)
+        client = self._http_client or httpx.AsyncClient(timeout=self._timeout_seconds, verify=default_tls_context())
         try:
             gemini = await self._try_gemini(client, state, questions, None,
                                             {reference: (content, "jpg") for reference, content in images.items()})

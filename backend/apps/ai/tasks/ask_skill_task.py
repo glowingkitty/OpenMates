@@ -2434,6 +2434,49 @@ async def _compress_for_selected_model(
     return True
 
 
+def _start_warm_project_attach(request_data: Any, cache_service: Any, directus_service: Any,
+                               secrets_manager: Any) -> tuple[asyncio.Task, Any]:
+    """Start preparing the warm Project sandbox attach for this claimed turn."""
+    from backend.core.api.app.services.project_sandbox_service import ProjectSandboxService
+
+    sandbox = ProjectSandboxService(cache_service, directus_service, secrets_manager=secrets_manager)
+    attach_task = asyncio.create_task(sandbox.prepare_warm_attach(
+        user_id=request_data.user_id, chat_id=request_data.chat_id,
+        project_id=request_data.active_project_focus["project_id"], trace_id=request_data.message_id,
+    ))
+    request_data._project_warm_attach = attach_task
+    _owned_metadata_tasks.get().append(attach_task)
+    return attach_task, sandbox
+
+
+def _start_warm_project_reads(request_data: Any, cache_service: Any, directus_service: Any,
+                              secrets_manager: Any) -> None:
+    """Start a warm edit's attach and staged file read right after the claim.
+
+    They used to wait for the chat setup reads. The staged read is still used
+    only after its full re-check, and only when the turn's routing still names
+    the same path for the same focus; otherwise the edit reads afresh.
+    """
+    from backend.apps.ai.processing.project_edit_prefetch import (
+        WARM_EDIT_ROUTING_FIELDS, closed_warm_target_path, prepare_warm_named_read, warm_project_edit_path,
+    )
+    from backend.shared.python_utils import turn_timeline
+
+    if (_owned_metadata_tasks.get() is None or getattr(request_data, "_project_warm_attach", None) is not None
+            or not warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS))):
+        return
+    focus = request_data.active_project_focus
+    target_path = closed_warm_target_path(request_data, focus)
+    attach_task, sandbox = _start_warm_project_attach(request_data, cache_service, directus_service, secrets_manager)
+    if target_path:
+        early_read = asyncio.create_task(prepare_warm_named_read(
+            request_data, focus, target_path, attach_task, sandbox,
+        ))
+        request_data._project_warm_read = early_read
+        _owned_metadata_tasks.get().append(early_read)
+    turn_timeline.mark("worker_warm_reads_started")
+
+
 def _defers_active_summary(request_data: Any) -> bool:
     """True for a warm Project edit, whose routing skips the related-summary reads."""
     from backend.apps.ai.processing.project_edit_prefetch import (
@@ -3404,6 +3447,7 @@ async def _async_process_ai_skill_ask_task(
     if directus_service_instance is not None:
         from backend.apps.ai.processing.task_tool_context import start_task_context_read
         start_task_context_read(request_data, directus_service_instance)
+        _start_warm_project_reads(request_data, cache_service_instance, directus_service_instance, secrets_manager)
 
     skip_chat_enrichment = independent_reply or fixed_active_input_reply
     delayed_first_turn_summary = not skip_chat_enrichment and _can_overlap_first_turn_reads(
@@ -3819,19 +3863,13 @@ async def _async_process_ai_skill_ask_task(
                 WARM_EDIT_ROUTING_FIELDS, closed_warm_target_path, prepare_warm_named_read, warm_project_edit_path,
             )
 
-            attach_task = None
+            attach_task = getattr(request_data, "_project_warm_attach", None)
+            sandbox = None
 
-            if warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)):
-                from backend.core.api.app.services.project_sandbox_service import ProjectSandboxService
-
-                sandbox = ProjectSandboxService(cache_service_instance, directus_service_instance,
-                                                secrets_manager=secrets_manager)
-                attach_task = asyncio.create_task(sandbox.prepare_warm_attach(
-                    user_id=request_data.user_id, chat_id=request_data.chat_id,
-                    project_id=request_data.active_project_focus["project_id"], trace_id=request_data.message_id,
-                ))
-                request_data._project_warm_attach = attach_task
-                _owned_metadata_tasks.get().append(attach_task)
+            if attach_task is None and warm_project_edit_path(request_data.model_dump(include=WARM_EDIT_ROUTING_FIELDS)):
+                attach_task, sandbox = _start_warm_project_attach(
+                    request_data, cache_service_instance, directus_service_instance, secrets_manager,
+                )
 
             from backend.core.api.app.services.client_context_continuation import await_client_context_phase
             await await_client_context_phase(
@@ -3840,7 +3878,7 @@ async def _async_process_ai_skill_ask_task(
             )
             turn_timeline.mark("worker_routing_context_phase_done")
 
-            if attach_task is not None:
+            if attach_task is not None and sandbox is not None:
                 admitted_focus = request_data.active_project_focus
                 target_path = closed_warm_target_path(request_data, admitted_focus)
                 if target_path:
