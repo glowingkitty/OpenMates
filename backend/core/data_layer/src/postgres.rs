@@ -42,6 +42,11 @@ pub(crate) async fn connect_user_inspirations(
     connect_with_policy(url, max_connections, "on").await
 }
 
+/// Open the narrow state writer for personalized inspiration metadata.
+pub(crate) async fn connect_user_inspirations_writer(url: &str) -> Result<PgPool, StartupError> {
+    connect_with_policy(url, 1, "off").await
+}
+
 async fn connect_with_policy(
     url: &str,
     max_connections: u32,

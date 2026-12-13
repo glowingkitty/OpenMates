@@ -624,6 +624,13 @@ phase_3:
         Directus and Rust produced the same increments and missing-record results
         on amd64 and arm64. Concurrent Rust increments accumulated on the same row.
         The counter credential could not delete rows or update other columns.
+    inspiration_pool_and_health:
+      source: 9ee6fe8ccbf54995de62c0e883878fd3a3c98263
+      github_run: 49108698797
+      observed: >-
+        Both architectures matched candidate creation, concurrent duplicate
+        reuse, bounded cap pruning and admin health counts. Invalid text rejected
+        by Postgres left the pool unchanged.
   schema_baseline_tool:
     source: backend/core/data_layer/src/bin/openmates-schema.rs
     verify: Read the exact Postgres catalog under a read-only repeatable snapshot and compare it with the reviewed baseline.
@@ -721,6 +728,16 @@ phase_3:
       Compare both readers against two independently seeded owners and a missing
       owner. Check exact ciphertext strings, nulls, cursor, ordering, limits and
       denied credentials on the isolated stack.
+  user_inspirations_open:
+    operations: [Mark the authenticated owner's selected inspiration as opened.]
+    switch: OPENMATES_USER_INSPIRATIONS_OPEN_BACKEND
+    authorization: >-
+      An independent workload token and a writer with access only to identity
+      lookup and the opened-state columns. The owner and inspiration identity
+      match in the update statement. Encrypted columns stay inaccessible to it.
+    verification: >-
+      Compare both opened-state paths, check that an omitted chat ID preserves
+      the prior ID, and reject cross-owner, missing-record and wrong-token requests.
   order:
     - Capture isolated schema and workload baselines, operation ledger and permission matrix. Reconcile all runtime dependencies.
     - Commit shared SQLx transport, scoped workload auth and verified migrations baseline, with Directus as the default.

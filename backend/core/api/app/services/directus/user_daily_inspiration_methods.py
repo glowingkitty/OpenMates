@@ -16,7 +16,7 @@ from typing import List, Dict, Any, Optional, TYPE_CHECKING
 
 import httpx
 
-from backend.core.api.app.services.inspiration_data_client import read_user_inspirations
+from backend.core.api.app.services.inspiration_data_client import read_user_inspirations, write_inspiration_count
 
 if TYPE_CHECKING:
     from backend.core.api.app.services.directus.directus import DirectusService
@@ -59,9 +59,11 @@ class UserDailyInspirationMethods:
 
     def __init__(
         self, directus_service_instance: "DirectusService", reader: httpx.AsyncClient | None = None,
+        opened_writer: httpx.AsyncClient | None = None,
     ) -> None:
         self.directus_service = directus_service_instance
         self._reader = reader
+        self._opened_writer = opened_writer
 
     # ──────────────────────────────────────────────────────────────────────────
     # Write operations (called by POST /v1/daily-inspirations)
@@ -169,6 +171,17 @@ class UserDailyInspirationMethods:
         Returns True on success, False on failure.
         """
         hashed_user_id = _hash_user_id(user_id)
+        if self._opened_writer is not None:
+            return await write_inspiration_count(
+                self._opened_writer, "/internal/v1/user-inspirations/open",
+                {
+                    "owner_hash": hashed_user_id,
+                    "daily_inspiration_id": daily_inspiration_id,
+                    "opened_chat_id": opened_chat_id,
+                    "updated_at": int(time.time()),
+                },
+                "updated", 1,
+            ) == 1
         try:
             existing = await self._get_by_inspiration_id(daily_inspiration_id, hashed_user_id)
             if not existing:

@@ -20,6 +20,7 @@ from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_data_client,
     create_inspiration_pool_writer,
     create_inspiration_write_client,
+    create_user_inspirations_open_writer,
     create_user_inspirations_reader,
 )
 from backend.core.directus.setup import setup_schemas
@@ -76,8 +77,9 @@ class DirectusRead:
         response.raise_for_status()
         return True
 
-    async def update_item(self, name: str, item_id: str, payload: dict, *, admin_required: bool) -> dict:
-        assert name == POOL_COLLECTION and admin_required
+    async def update_item(self, name: str, item_id: str, payload: dict, *, admin_required: bool = False) -> dict:
+        assert name in {POOL_COLLECTION, USER_COLLECTION}
+        assert admin_required == (name == POOL_COLLECTION)
         response = await self.client.patch(f"/items/{name}/{item_id}", json=payload)
         response.raise_for_status()
         return response.json()["data"]
@@ -442,6 +444,52 @@ async def verify_user_inspirations(directus: DirectusRead, public_reader: httpx.
         assert (await private_reader.post(path, json={**request, "owner_hash": "*"})).status_code == 422
         assert (await private_reader.post(path, json={**request, "limit": 31})).status_code == 422
         assert (await private_reader.get(INTERNAL_PATH, params={"date": DAY, "language": "en"})).status_code == 401
+        await verify_user_opened(adapter, directus, private_reader)
+
+
+async def verify_user_opened(adapter, directus: DirectusRead, reader: httpx.AsyncClient) -> None:
+    """Compare state updates while checking owner scope and preserved ciphertext."""
+    os.environ["OPENMATES_USER_INSPIRATIONS_OPEN_BACKEND"] = "rust"
+    writer = create_user_inspirations_open_writer()
+    assert writer is not None
+    old = adapter(directus)
+    owner, other_owner = OWNER_IDS[1], OWNER_IDS[0]
+    original_rows = await old.get_user_inspirations(owner)
+    original = original_rows[-1]
+    assert original["is_opened"] is False
+    row_id, inspiration_id = original["id"], original["daily_inspiration_id"]
+    chat_id = hashlib.sha256(b"fixture-opened-chat").hexdigest()
+
+    assert await old.mark_opened(owner, inspiration_id, chat_id)
+    assert await old.mark_opened(owner, inspiration_id)
+    expected = (await old.get_user_inspirations(owner))[-1]
+    assert expected["is_opened"] is True and expected["opened_chat_id"] == chat_id
+    await directus.update_item(USER_COLLECTION, row_id, {"is_opened": False, "opened_chat_id": None})
+
+    async with writer:
+        new = adapter(None, reader, writer)
+        assert await new.mark_opened(other_owner, inspiration_id, "wrong-owner-chat") is False
+        assert (await new.get_user_inspirations(owner))[-1]["is_opened"] is False
+        assert await new.mark_opened(owner, inspiration_id, chat_id)
+        assert await new.mark_opened(owner, inspiration_id)
+        actual = (await new.get_user_inspirations(owner))[-1]
+        assert actual["updated_at"] >= expected["updated_at"]
+        assert {k: v for k, v in actual.items() if k != "updated_at"} == {
+            k: v for k, v in expected.items() if k != "updated_at"
+        }
+        assert actual["encrypted_phrase"] == original["encrypted_phrase"]
+        assert await new.mark_opened(owner, "missing-inspiration", chat_id) is False
+        path = "/internal/v1/user-inspirations/open"
+        params = {
+            "owner_hash": original["hashed_user_id"],
+            "daily_inspiration_id": inspiration_id,
+            "updated_at": expected["updated_at"],
+        }
+        assert (await reader.post(path, json=params)).status_code == 401
+        assert (await writer.post(path, json={**params, "encrypted_phrase": "different"})).status_code == 422
+        assert (await writer.post(
+            "/internal/v1/user-inspirations/list", json={"owner_hash": original["hashed_user_id"], "limit": 1}
+        )).status_code == 401
 
 
 async def compare(output_file: Path, directus_pid: int, rust_pid: int) -> None:

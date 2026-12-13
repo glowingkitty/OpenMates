@@ -69,13 +69,7 @@ async fn list(
 ) -> Result<Json<Vec<EncryptedInspiration>>, StatusCode> {
     state.authorize(&headers)?;
     let Json(selection) = body.map_err(|rejection| rejection.status())?;
-    if selection.owner_hash.len() != 64
-        || !selection
-            .owner_hash
-            .bytes()
-            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-        || !(1..=MAX_RECORDS).contains(&selection.limit)
-    {
+    if !valid_owner_hash(&selection.owner_hash) || !(1..=MAX_RECORDS).contains(&selection.limit) {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
     }
 
@@ -108,4 +102,12 @@ async fn list(
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(Json(rows))
+}
+
+/// Accept the lowercase SHA-256 representation already used by the Python adapters.
+pub(crate) fn valid_owner_hash(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }

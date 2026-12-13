@@ -52,6 +52,7 @@ from backend.core.api.app.services.inspiration_data_client import (
     create_inspiration_data_client,
     create_inspiration_pool_writer,
     create_inspiration_write_client,
+    create_user_inspirations_open_writer,
     create_user_inspirations_reader,
 )
 from backend.core.api.app.services.directus.reminder_methods import ReminderMethods  # Reminder CRUD (source of truth)
@@ -205,7 +206,10 @@ class DirectusService:
         self.health_event = HealthEventMethods(self) # Initialize HealthEventMethods for historical health tracking
 
         self._user_inspirations_reader = create_user_inspirations_reader()
-        self.user_daily_inspiration = UserDailyInspirationMethods(self, self._user_inspirations_reader)
+        self._user_inspirations_open_writer = create_user_inspirations_open_writer()
+        self.user_daily_inspiration = UserDailyInspirationMethods(
+            self, self._user_inspirations_reader, self._user_inspirations_open_writer,
+        )
         self._inspiration_data_client = create_inspiration_data_client()
         self._inspiration_write_client = create_inspiration_write_client()
         self._inspiration_audit_client = create_inspiration_audit_client()
@@ -239,6 +243,8 @@ class DirectusService:
             await self._inspiration_pool_writer.aclose()
         if self._user_inspirations_reader is not None:
             await self._user_inspirations_reader.aclose()
+        if self._user_inspirations_open_writer is not None:
+            await self._user_inspirations_open_writer.aclose()
         await self._client.aclose()
         logger.info("DirectusService httpx client closed.")
         if self._owns_cache_service and self.cache is not None:

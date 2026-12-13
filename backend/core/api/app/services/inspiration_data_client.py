@@ -46,6 +46,13 @@ def create_user_inspirations_reader() -> httpx.AsyncClient | None:
     )
 
 
+def create_user_inspirations_open_writer() -> httpx.AsyncClient | None:
+    """Provision the separate credential for opened-state metadata updates."""
+    return _create_client(
+        "OPENMATES_USER_INSPIRATIONS_OPEN_BACKEND", "OPENMATES_DATA_USER_INSPIRATIONS_OPEN_TOKEN"
+    )
+
+
 def _create_client(switch: str, credential: str) -> httpx.AsyncClient | None:
     backend = os.getenv(switch, "directus")
     if backend == "directus":
