@@ -1,0 +1,48 @@
+---
+title: "Fast Project edit (on dev only, not in production)"
+---
+flowchart TD
+  F["<b>Project focus turned on</b><br/>Cloud workspace for the<br/>Project starts in the background"]
+  F --> W["<b>After your first edit</b><br/>Server keeps in memory: your rights,<br/>workspace link, last AI setup (8 min idle)"]
+  W --> T["<b>You type</b><br/>Browser checks for private data"]
+  T --> S(["<b>0 s · You press Send</b><br/>Fast start only if you name<br/>the file, e.g. index.html"])
+
+  S --> E1
+  S --> A1
+  subgraph AI["AI lane (starts early)"]
+    direction TB
+    E1["Read the file and<br/>chat history<br/><i>≈0.2 s</i>"]
+    E2["Model starts writing<br/>(remembered setup + your words)<br/><i>first words ≈0.5 s later</i>"]
+    E1 --> E2
+  end
+  subgraph SAFE["Safety lane (same time)"]
+    direction TB
+    A1["🔒 Save your message encrypted,<br/>check permission<br/><i>≈0.3 s</i>"]
+    A2["Browser sends<br/>Project details"]
+    A3["🔒 Jev safety check<br/><i>≈0.1 s once started&nbsp;</i>"]
+    A4["🔒 Re-check rights,<br/>Project, credits<br/><i>≈0.06 s</i>"]
+    A1 --> A2 --> A3
+    A1 --> A4
+  end
+
+  E2 --> P["<b>≈1.3–1.7 s · First change visible</b><br/>Live diff, marked pending<br/>(display only, nothing saved;<br/>may appear before checks finish)"]
+  E2 --> J
+  A3 --> J
+  A4 --> J
+  J["🔒 <b>Gate:</b> all checks passed, and<br/>early call matches the real request?"]
+  J -- "no" --> X["Remove preview.<br/>Blocked: stop, save nothing.<br/>Mismatch: ask model again"]
+  J -- "yes" --> C["🔒 Apply edit in the workspace<br/>and encrypt the new version<br/>(server cannot overwrite a newer one)"]
+  P -.-> C
+  C --> D["<b>≈2.6–3.3 s · Saved</b><br/>Diff card in the chat"]
+  D --> B["Then: charge credits,<br/>mark reply finished,<br/>ready for your next edit"]
+
+  classDef ai fill:#e3f0ff,stroke:#2f6fd0,color:#111
+  classDef screen fill:#e6f7e6,stroke:#2e8b3d,color:#111
+  classDef sec fill:#fff1d6,stroke:#c62828,stroke-width:4px,color:#111
+  classDef plain fill:#f2f2f2,stroke:#888,color:#111
+  class E1,E2 ai
+  class P,D screen
+  class A1,A3,A4,J,C sec
+  class F,W,T,S,A2,X,B plain
+  style AI fill:#f3f8ff,stroke:#2f6fd0,stroke-width:2px
+  style SAFE fill:#fffaf0,stroke:#d08a00,stroke-width:2px
