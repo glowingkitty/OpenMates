@@ -23,7 +23,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 0 |
 | CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 33 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 50 |
-| REST API | 5 | 2 | 34 | 16 | 31 | 15 | 0 | 1 | 1 | 29 |
+| REST API | 5 | 2 | 34 | 16 | 32 | 14 | 0 | 1 | 1 | 29 |
 | npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 61 |
 | PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 62 |
 
@@ -136,7 +136,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Create flyers and slides focus mode | wip | planned |  | wip | ? | ? | ? | ? | | | |
 | [Diagrams](#diagrams) | impl | impl |  | wip | wip | — | impl | wip | on | on | untagged-main |
 | [Docs](#docs) | partial 2/5 | impl |  | — | — | not run 0/1 | impl | impl | on | on | v0.5.0-alpha |
-| [Electronics](#electronics) | not run 0/1 | impl |  | impl | impl | impl | impl | impl | on | on | v0.11.0-alpha |
+| [Electronics](#electronics) | not run 0/1 | impl |  | impl | impl | not run 0/5 | impl | impl | on | on | v0.11.0-alpha |
 | [Events](#events) | **FAIL** 3/16 | partial 1/13 |  | impl | impl | **FAIL** 11/13 | impl | impl | on | on | v0.5.0-alpha |
 | [File](#file) | impl | impl |  | wip | impl | — | impl | wip | on | on | v0.19.0 |
 | [Finance](#finance) | impl | impl |  | impl | impl | impl | impl | impl | on | on | v0.19.0 |
@@ -1467,9 +1467,9 @@ Create documents, reports, articles & more.
 ### Electronics
 <a id="electronics"></a>
 
-Electronic component search is currently unavailable.
+Look up exact electronic parts, search a parts catalog and price a BOM with stock and price breaks, served by operator-installed providers.
 
-- Specifications: none, so no cell can be derived from assertions
+- Specifications: [feature.electronics-component-search](../../specifications/features/electronics-component-search/specification.yml) (draft) · 4 assertion(s)
 - Apps: `electronics`
 - Flags: `app:electronics` · dev on · prod on · release v0.11.0-alpha
 
@@ -1479,9 +1479,9 @@ Electronic component search is currently unavailable.
 |---|---|---|---|
 | Web | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | [skill-electronics-search-components.spec.ts](../../frontend/apps/web_app/tests/skill-electronics-search-components.spec.ts) |
 | Apple | impl | — | — |
-| CLI | impl | — | — |
+| CLI | impl | 0 pass · 0 fail · 0 not run · 4 no test | — |
 | TUI | impl | — | — |
-| REST API | impl | — | — |
+| REST API | not run 0/5 | 0 pass · 0 fail · 3 not run · 2 no test | [test_electronics_search_components_request.py](../../backend/tests/test_electronics_search_components_request.py)<br>[skill-electronics-search-components.spec.ts](../../frontend/apps/web_app/tests/skill-electronics-search-components.spec.ts)<br>1 unit test file(s), e.g. [test_electronics_search_components_request.py](../../backend/tests/test_electronics_search_components_request.py) |
 | npm SDK | impl | — | — |
 | PyPI SDK | impl | — | — |
 

@@ -845,6 +845,14 @@ specifications:
     fingerprint: 399369f86ecd0f32747ac624f8041c4835e524cc425cc42d35c373e1b2bfb9da
     required_applies_to:
     - gui.web
+  feature.electronics-component-search:
+    version: 1
+    status: draft
+    path: features/electronics-component-search
+    fingerprint: d0532e938b2611169a3b9478cab8f0cda105844d8e9634b628c9a83fb1e3a784
+    required_applies_to:
+    - rest_api
+    - cli
   feature.embed-user-edits:
     version: 1
     status: draft
@@ -11351,6 +11359,38 @@ assertions:
     fingerprint: a40b8f42419e393050f4a22f12463b71288e793f04bcdb5daa1f7a2e7e06f620
     required_applies_to:
     - gui.web
+  electronics-component-search.request-modes:
+    specification: feature.electronics-component-search@1
+    specification_id: feature.electronics-component-search
+    type: behavior
+    fingerprint: a58a6bd4206ec0420f830e3a0fc69141984a4809a73ddf36c984ad2ae284c869
+    required_applies_to:
+    - rest_api
+    - cli
+  electronics-component-search.provider-routing:
+    specification: feature.electronics-component-search@1
+    specification_id: feature.electronics-component-search
+    type: behavior
+    fingerprint: f07ca783dbe6a8a992e2bcba65f61ea55ac98bc80b5ec776ef95af57a1107132
+    required_applies_to:
+    - rest_api
+    - cli
+  electronics-component-search.part-results:
+    specification: feature.electronics-component-search@1
+    specification_id: feature.electronics-component-search
+    type: behavior
+    fingerprint: f6a2b3e827f978d30e4a3d9b984b1b9b4b95499f0113ffb710c0555bb51a8b71
+    required_applies_to:
+    - rest_api
+    - cli
+  electronics-component-search.cli-price-bom:
+    specification: feature.electronics-component-search@1
+    specification_id: feature.electronics-component-search
+    type: behavior
+    fingerprint: a17114b858cf40dd43a023174ac47a8b758c5a5241264b72390dc7aff7254f84
+    required_applies_to:
+    - rest_api
+    - cli
   embed-user-edits.history.one-per-embed:
     specification: feature.embed-user-edits@1
     specification_id: feature.embed-user-edits

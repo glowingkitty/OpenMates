@@ -2432,6 +2432,17 @@
       ]
     },
     {
+      "long": "boards",
+      "arity": "value",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/electronics_bom_cmd.rs"
+        }
+      ]
+    },
+    {
       "long": "body",
       "arity": "value",
       "repeatable": true,
@@ -7331,6 +7342,17 @@
           "path": "frontend/packages/openmates-cli/src/generated/appSkills.ts",
           "line": 1,
           "symbol": "APP_SKILL_METADATA:videos/generate"
+        }
+      ]
+    },
+    {
+      "long": "in-stock-only",
+      "arity": "switch",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/electronics_bom_cmd.rs"
         }
       ]
     },
@@ -14318,6 +14340,17 @@
         {
           "path": "frontend/packages/openmates-cli/src/benchmark.ts",
           "line": 666
+        }
+      ]
+    },
+    {
+      "long": "parts",
+      "arity": "value",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/electronics_bom_cmd.rs"
         }
       ]
     },
@@ -24135,6 +24168,49 @@
       "gaps": [
         "Differential-verified against the npm CLI (cli-native-apps.spec.ts): exit code, normalized JSON stdout and stderr class match. Differential-verified against the npm CLI on the isolated CI backend (cli-native-apps.spec.ts): exit code, normalized JSON stdout and stderr class match. Linux dev and macOS platform verification remains open.",
         "Formatting, option variants, and complete protocol parity require validation."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "apps",
+        "electronics",
+        "price-bom"
+      ],
+      "summary": "Price a bill of materials (CSV, TSV or text, or inline parts) with the electronics component search",
+      "usages": [
+        "apps electronics price-bom --file <bom.csv> [--boards <n>] [--in-stock-only] [--json]",
+        "apps electronics price-bom --parts \"RP2350B:1,C2040:4\" [--boards <n>] [--in-stock-only] [--json]"
+      ],
+      "positionals": [],
+      "flags": [
+        "api-key",
+        "api-url",
+        "boards",
+        "file",
+        "help",
+        "in-stock-only",
+        "json",
+        "parts",
+        "profile"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/electronics_bom_cmd.rs"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "cli.electronics_bom_cmd.execute",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/cli/electronics_bom_cmd.rs"
+      },
+      "gaps": [
+        "Native-only command: parsing, merging, request batching and price-break pricing live in the shared core (client::electronics_bom). No npm CLI counterpart yet."
       ],
       "platforms": {
         "linux": "not_verified",
@@ -68258,9 +68334,9 @@
     "Remote command protection is Linux-specific; unsupported hosts must fail closed."
   ],
   "coverage": {
-    "command_patterns": 790,
-    "flags": 697,
-    "native_handlers_partial": 785,
+    "command_patterns": 791,
+    "flags": 701,
+    "native_handlers_partial": 786,
     "unsupported": 5,
     "feature_complete": false
   },

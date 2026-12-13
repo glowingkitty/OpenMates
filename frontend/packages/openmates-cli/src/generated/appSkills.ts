@@ -1958,7 +1958,7 @@ export const APP_SKILL_METADATA = [
             "basic": true
           },
           "type": "array",
-          "description": "Component search requests. Use one request per distinct power rail or component category.\n",
+          "description": "Component search requests. Each request does one of three things: look up exact parts (part_numbers, for example a whole BOM of up to 60 parts), search the catalog by keyword (query with optional category, package, basic_only and in_stock_only), or design a power converter for one rail (category power_converters with the input voltage range, output voltage and output current).\n",
           "items": {
             "type": "object",
             "properties": {
@@ -1968,43 +1968,90 @@ export const APP_SKILL_METADATA = [
                 },
                 "description": "Optional caller-supplied ID for correlating responses."
               },
+              "part_numbers": {
+                "x-ui": {
+                  "basic": true
+                },
+                "type": "array",
+                "maxItems": 60,
+                "items": {
+                  "type": "string"
+                },
+                "description": "Exact parts to look up: distributor part numbers such as C2040 or manufacturer part numbers such as RP2350B. Returns stock, price breaks and the unit price at quantity per part.\n"
+              },
+              "query": {
+                "x-ui": {
+                  "basic": true
+                },
+                "type": "string",
+                "description": "Keyword search, for example \"16 channel analog multiplexer\" or \"LDO 3.3V 500mA SOT-23\".\n"
+              },
               "category": {
                 "x-ui": {
                   "basic": true
                 },
                 "type": "string",
-                "enum": [
-                  "power_converters"
-                ],
-                "description": "Component category. Currently only power_converters is supported."
+                "description": "Optional category filter for a keyword search, for example microcontrollers, analog_switches, voltage_references or nor_flash. Use power_converters with the voltage and current fields to get power converter designs.\n"
+              },
+              "package": {
+                "x-ui": {
+                  "basic": false
+                },
+                "type": "string",
+                "description": "Optional package filter for a keyword search, for example SOT-23 or TSSOP-16."
+              },
+              "basic_only": {
+                "x-ui": {
+                  "basic": false
+                },
+                "type": "boolean",
+                "default": false,
+                "description": "Only return parts in the assembler's basic parts library (no extended-part setup fee)."
+              },
+              "in_stock_only": {
+                "x-ui": {
+                  "basic": false
+                },
+                "type": "boolean",
+                "default": false,
+                "description": "Only return parts that are currently in stock."
+              },
+              "quantity": {
+                "x-ui": {
+                  "basic": true
+                },
+                "type": "integer",
+                "minimum": 1,
+                "default": 1,
+                "description": "Quantity per part used to pick the price break for the quoted unit and extended price."
               },
               "input_voltage_min": {
                 "x-ui": {
-                  "basic": true
+                  "basic": false
                 },
                 "type": "number",
-                "description": "Minimum input voltage in volts. For fixed input voltage, use the same value as input_voltage_max."
+                "description": "Power converters only. Minimum input voltage in volts; for a fixed input use the same value as input_voltage_max."
               },
               "input_voltage_max": {
                 "x-ui": {
-                  "basic": true
+                  "basic": false
                 },
                 "type": "number",
-                "description": "Maximum input voltage in volts. For fixed input voltage, use the same value as input_voltage_min."
+                "description": "Power converters only. Maximum input voltage in volts."
               },
               "output_voltage": {
                 "x-ui": {
-                  "basic": true
+                  "basic": false
                 },
                 "type": "number",
-                "description": "Target output voltage in volts."
+                "description": "Power converters only. Target output voltage in volts."
               },
               "output_current_max": {
                 "x-ui": {
-                  "basic": true
+                  "basic": false
                 },
                 "type": "number",
-                "description": "Maximum output current in amps."
+                "description": "Power converters only. Maximum output current in amps."
               },
               "supply_type": {
                 "x-ui": {
@@ -2016,7 +2063,7 @@ export const APP_SKILL_METADATA = [
                   "ac"
                 ],
                 "default": "dc",
-                "description": "dc for DC/DC converters, ac for AC/DC converters."
+                "description": "Power converters only. dc for DC/DC converters, ac for AC/DC converters."
               },
               "isolated": {
                 "x-ui": {
@@ -2024,7 +2071,7 @@ export const APP_SKILL_METADATA = [
                 },
                 "type": "boolean",
                 "default": false,
-                "description": "Whether the design should be isolated."
+                "description": "Power converters only. Whether the design should be isolated."
               },
               "ambient_temp_c": {
                 "x-ui": {
@@ -2032,7 +2079,7 @@ export const APP_SKILL_METADATA = [
                 },
                 "type": "number",
                 "default": 30,
-                "description": "Maximum ambient temperature in degrees Celsius."
+                "description": "Power converters only. Maximum ambient temperature in degrees Celsius."
               },
               "optimization": {
                 "x-ui": {
@@ -2046,24 +2093,16 @@ export const APP_SKILL_METADATA = [
                   "small_footprint"
                 ],
                 "default": "balanced",
-                "description": "Optimization goal for component ranking."
+                "description": "Power converters only. Optimization goal for ranking designs."
               },
               "max_results": {
                 "x-ui": {
                   "basic": false
                 },
                 "type": "integer",
-                "default": 10,
-                "description": "Maximum number of candidate components to return."
+                "description": "Maximum results: candidates per looked-up part (default 3) or search results (default 10), at most 20.\n"
               }
-            },
-            "required": [
-              "category",
-              "input_voltage_min",
-              "input_voltage_max",
-              "output_voltage",
-              "output_current_max"
-            ]
+            }
           }
         }
       },

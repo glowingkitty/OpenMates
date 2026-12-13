@@ -1366,11 +1366,22 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
   'description': 'This capability is currently unavailable because no permitted provider is '
                  'configured.',
   'description_key': 'electronics.search_components.description',
-  'schema': {'properties': {'requests': {'description': 'Component search requests. Use one '
-                                                        'request per distinct power rail or '
-                                                        'component category.\n',
+  'schema': {'properties': {'requests': {'description': 'Component search requests. Each request '
+                                                        'does one of three things: look up exact '
+                                                        'parts (part_numbers, for example a whole '
+                                                        'BOM of up to 60 parts), search the '
+                                                        'catalog by keyword (query with optional '
+                                                        'category, package, basic_only and '
+                                                        'in_stock_only), or design a power '
+                                                        'converter for one rail (category '
+                                                        'power_converters with the input voltage '
+                                                        'range, output voltage and output '
+                                                        'current).\n',
                                          'items': {'properties': {'ambient_temp_c': {'default': 30,
-                                                                                     'description': 'Maximum '
+                                                                                     'description': 'Power '
+                                                                                                    'converters '
+                                                                                                    'only. '
+                                                                                                    'Maximum '
                                                                                                     'ambient '
                                                                                                     'temperature '
                                                                                                     'in '
@@ -1378,14 +1389,49 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                                     'Celsius.',
                                                                                      'type': 'number',
                                                                                      'x-ui': {'basic': False}},
-                                                                  'category': {'description': 'Component '
-                                                                                              'category. '
-                                                                                              'Currently '
-                                                                                              'only '
+                                                                  'basic_only': {'default': False,
+                                                                                 'description': 'Only '
+                                                                                                'return '
+                                                                                                'parts '
+                                                                                                'in '
+                                                                                                'the '
+                                                                                                "assembler's "
+                                                                                                'basic '
+                                                                                                'parts '
+                                                                                                'library '
+                                                                                                '(no '
+                                                                                                'extended-part '
+                                                                                                'setup '
+                                                                                                'fee).',
+                                                                                 'type': 'boolean',
+                                                                                 'x-ui': {'basic': False}},
+                                                                  'category': {'description': 'Optional '
+                                                                                              'category '
+                                                                                              'filter '
+                                                                                              'for '
+                                                                                              'a '
+                                                                                              'keyword '
+                                                                                              'search, '
+                                                                                              'for '
+                                                                                              'example '
+                                                                                              'microcontrollers, '
+                                                                                              'analog_switches, '
+                                                                                              'voltage_references '
+                                                                                              'or '
+                                                                                              'nor_flash. '
+                                                                                              'Use '
                                                                                               'power_converters '
-                                                                                              'is '
-                                                                                              'supported.',
-                                                                               'enum': ['power_converters'],
+                                                                                              'with '
+                                                                                              'the '
+                                                                                              'voltage '
+                                                                                              'and '
+                                                                                              'current '
+                                                                                              'fields '
+                                                                                              'to '
+                                                                                              'get '
+                                                                                              'power '
+                                                                                              'converter '
+                                                                                              'designs.\n',
                                                                                'type': 'string',
                                                                                'x-ui': {'basic': True}},
                                                                   'id': {'description': 'Optional '
@@ -1394,32 +1440,39 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                         'correlating '
                                                                                         'responses.',
                                                                          'x-ui': {'basic': False}},
-                                                                  'input_voltage_max': {'description': 'Maximum '
+                                                                  'in_stock_only': {'default': False,
+                                                                                    'description': 'Only '
+                                                                                                   'return '
+                                                                                                   'parts '
+                                                                                                   'that '
+                                                                                                   'are '
+                                                                                                   'currently '
+                                                                                                   'in '
+                                                                                                   'stock.',
+                                                                                    'type': 'boolean',
+                                                                                    'x-ui': {'basic': False}},
+                                                                  'input_voltage_max': {'description': 'Power '
+                                                                                                       'converters '
+                                                                                                       'only. '
+                                                                                                       'Maximum '
                                                                                                        'input '
                                                                                                        'voltage '
                                                                                                        'in '
-                                                                                                       'volts. '
-                                                                                                       'For '
-                                                                                                       'fixed '
-                                                                                                       'input '
-                                                                                                       'voltage, '
-                                                                                                       'use '
-                                                                                                       'the '
-                                                                                                       'same '
-                                                                                                       'value '
-                                                                                                       'as '
-                                                                                                       'input_voltage_min.',
+                                                                                                       'volts.',
                                                                                         'type': 'number',
-                                                                                        'x-ui': {'basic': True}},
-                                                                  'input_voltage_min': {'description': 'Minimum '
+                                                                                        'x-ui': {'basic': False}},
+                                                                  'input_voltage_min': {'description': 'Power '
+                                                                                                       'converters '
+                                                                                                       'only. '
+                                                                                                       'Minimum '
                                                                                                        'input '
                                                                                                        'voltage '
                                                                                                        'in '
-                                                                                                       'volts. '
-                                                                                                       'For '
+                                                                                                       'volts; '
+                                                                                                       'for '
+                                                                                                       'a '
                                                                                                        'fixed '
                                                                                                        'input '
-                                                                                                       'voltage, '
                                                                                                        'use '
                                                                                                        'the '
                                                                                                        'same '
@@ -1427,9 +1480,12 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                                        'as '
                                                                                                        'input_voltage_max.',
                                                                                         'type': 'number',
-                                                                                        'x-ui': {'basic': True}},
+                                                                                        'x-ui': {'basic': False}},
                                                                   'isolated': {'default': False,
-                                                                               'description': 'Whether '
+                                                                               'description': 'Power '
+                                                                                              'converters '
+                                                                                              'only. '
+                                                                                              'Whether '
                                                                                               'the '
                                                                                               'design '
                                                                                               'should '
@@ -1437,44 +1493,147 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                               'isolated.',
                                                                                'type': 'boolean',
                                                                                'x-ui': {'basic': False}},
-                                                                  'max_results': {'default': 10,
-                                                                                  'description': 'Maximum '
-                                                                                                 'number '
-                                                                                                 'of '
-                                                                                                 'candidate '
-                                                                                                 'components '
-                                                                                                 'to '
-                                                                                                 'return.',
+                                                                  'max_results': {'description': 'Maximum '
+                                                                                                 'results: '
+                                                                                                 'candidates '
+                                                                                                 'per '
+                                                                                                 'looked-up '
+                                                                                                 'part '
+                                                                                                 '(default '
+                                                                                                 '3) '
+                                                                                                 'or '
+                                                                                                 'search '
+                                                                                                 'results '
+                                                                                                 '(default '
+                                                                                                 '10), '
+                                                                                                 'at '
+                                                                                                 'most '
+                                                                                                 '20.\n',
                                                                                   'type': 'integer',
                                                                                   'x-ui': {'basic': False}},
                                                                   'optimization': {'default': 'balanced',
-                                                                                   'description': 'Optimization '
+                                                                                   'description': 'Power '
+                                                                                                  'converters '
+                                                                                                  'only. '
+                                                                                                  'Optimization '
                                                                                                   'goal '
                                                                                                   'for '
-                                                                                                  'component '
-                                                                                                  'ranking.',
+                                                                                                  'ranking '
+                                                                                                  'designs.',
                                                                                    'enum': ['balanced',
                                                                                             'low_cost',
                                                                                             'high_efficiency',
                                                                                             'small_footprint'],
                                                                                    'type': 'string',
                                                                                    'x-ui': {'basic': False}},
-                                                                  'output_current_max': {'description': 'Maximum '
+                                                                  'output_current_max': {'description': 'Power '
+                                                                                                        'converters '
+                                                                                                        'only. '
+                                                                                                        'Maximum '
                                                                                                         'output '
                                                                                                         'current '
                                                                                                         'in '
                                                                                                         'amps.',
                                                                                          'type': 'number',
-                                                                                         'x-ui': {'basic': True}},
-                                                                  'output_voltage': {'description': 'Target '
+                                                                                         'x-ui': {'basic': False}},
+                                                                  'output_voltage': {'description': 'Power '
+                                                                                                    'converters '
+                                                                                                    'only. '
+                                                                                                    'Target '
                                                                                                     'output '
                                                                                                     'voltage '
                                                                                                     'in '
                                                                                                     'volts.',
                                                                                      'type': 'number',
-                                                                                     'x-ui': {'basic': True}},
+                                                                                     'x-ui': {'basic': False}},
+                                                                  'package': {'description': 'Optional '
+                                                                                             'package '
+                                                                                             'filter '
+                                                                                             'for '
+                                                                                             'a '
+                                                                                             'keyword '
+                                                                                             'search, '
+                                                                                             'for '
+                                                                                             'example '
+                                                                                             'SOT-23 '
+                                                                                             'or '
+                                                                                             'TSSOP-16.',
+                                                                              'type': 'string',
+                                                                              'x-ui': {'basic': False}},
+                                                                  'part_numbers': {'description': 'Exact '
+                                                                                                  'parts '
+                                                                                                  'to '
+                                                                                                  'look '
+                                                                                                  'up: '
+                                                                                                  'distributor '
+                                                                                                  'part '
+                                                                                                  'numbers '
+                                                                                                  'such '
+                                                                                                  'as '
+                                                                                                  'C2040 '
+                                                                                                  'or '
+                                                                                                  'manufacturer '
+                                                                                                  'part '
+                                                                                                  'numbers '
+                                                                                                  'such '
+                                                                                                  'as '
+                                                                                                  'RP2350B. '
+                                                                                                  'Returns '
+                                                                                                  'stock, '
+                                                                                                  'price '
+                                                                                                  'breaks '
+                                                                                                  'and '
+                                                                                                  'the '
+                                                                                                  'unit '
+                                                                                                  'price '
+                                                                                                  'at '
+                                                                                                  'quantity '
+                                                                                                  'per '
+                                                                                                  'part.\n',
+                                                                                   'items': {'type': 'string'},
+                                                                                   'maxItems': 60,
+                                                                                   'type': 'array',
+                                                                                   'x-ui': {'basic': True}},
+                                                                  'quantity': {'default': 1,
+                                                                               'description': 'Quantity '
+                                                                                              'per '
+                                                                                              'part '
+                                                                                              'used '
+                                                                                              'to '
+                                                                                              'pick '
+                                                                                              'the '
+                                                                                              'price '
+                                                                                              'break '
+                                                                                              'for '
+                                                                                              'the '
+                                                                                              'quoted '
+                                                                                              'unit '
+                                                                                              'and '
+                                                                                              'extended '
+                                                                                              'price.',
+                                                                               'minimum': 1,
+                                                                               'type': 'integer',
+                                                                               'x-ui': {'basic': True}},
+                                                                  'query': {'description': 'Keyword '
+                                                                                           'search, '
+                                                                                           'for '
+                                                                                           'example '
+                                                                                           '"16 '
+                                                                                           'channel '
+                                                                                           'analog '
+                                                                                           'multiplexer" '
+                                                                                           'or '
+                                                                                           '"LDO '
+                                                                                           '3.3V '
+                                                                                           '500mA '
+                                                                                           'SOT-23".\n',
+                                                                            'type': 'string',
+                                                                            'x-ui': {'basic': True}},
                                                                   'supply_type': {'default': 'dc',
-                                                                                  'description': 'dc '
+                                                                                  'description': 'Power '
+                                                                                                 'converters '
+                                                                                                 'only. '
+                                                                                                 'dc '
                                                                                                  'for '
                                                                                                  'DC/DC '
                                                                                                  'converters, '
@@ -1486,11 +1645,6 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                                                                                            'ac'],
                                                                                   'type': 'string',
                                                                                   'x-ui': {'basic': False}}},
-                                                   'required': ['category',
-                                                                'input_voltage_min',
-                                                                'input_voltage_max',
-                                                                'output_voltage',
-                                                                'output_current_max'],
                                                    'type': 'object'},
                                          'type': 'array',
                                          'x-ui': {'basic': True}}},

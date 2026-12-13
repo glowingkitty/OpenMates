@@ -101,6 +101,8 @@ pub mod chat_file_download;
 pub mod chat_export;
 /// Shared rules of `apps design embroidery` (settings, prompt, results).
 pub mod design_embroidery;
+/// BOM parsing, request planning and pricing for `apps electronics price-bom`.
+pub mod electronics_bom;
 pub mod assistant_speech;
 pub mod embed_version;
 pub mod embed_write;

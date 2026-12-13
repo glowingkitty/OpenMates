@@ -5,6 +5,7 @@ mod apps_metadata;
 mod apps_run;
 mod audio_transcribe;
 mod code_run_cmd;
+mod electronics_bom_cmd;
 mod generated_files;
 pub use apps_run::execute_sdk_apps;
 mod chat_file_save;

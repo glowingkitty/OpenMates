@@ -851,20 +851,21 @@ features:
   - id: electronics
     name: "Electronics"
     kind: app
-    description: "Electronic component search is currently unavailable."
-    specifications: []
+    description: "Look up exact electronic parts, search a parts catalog and price a BOM with stock and price breaks, served by operator-installed providers."
+    specifications: [feature.electronics-component-search]
     apps: [electronics]
     release: v0.11.0-alpha
     surfaces: {web: implemented, apple: implemented, cli: implemented, tui: implemented, rest_api: implemented, sdk_npm: implemented, sdk_pypi: implemented}
     evidence:
       apple: "apple/OpenMates/Sources/EmbedType electronics-pcb-schematic/component, DevPCBSchematicActionsFixture"
-      cli: "openmates apps electronics search_components"
+      cli: "openmates apps electronics search_components; openmates apps electronics price-bom"
       tui: "generic app skill via /apps, /app-run, /app-skill (ui/apps.rs) and generic embed rendering (ui/embeds.rs)"
       rest_api: "POST /v1/apps/{app}/skills/{skill} generic skill route (apps_api.py); skills in backend/apps/electronics/skills"
       sdk_npm: "src/generated/appSkills.ts apps.electronics (generic skill call)"
       sdk_pypi: "generated/app_skills.py apps.electronics (generic skill call)"
     key_tests:
       web: [frontend/apps/web_app/tests/skill-electronics-search-components.spec.ts]
+      rest_api: [backend/tests/test_electronics_search_components_request.py]
   - id: events
     name: "Events"
     kind: app

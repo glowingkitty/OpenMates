@@ -199,19 +199,19 @@ capabilities:
   has_fixture: false
   rust:
     status: partial
-    api_symbols: 4675
+    api_symbols: 4713
     conformance: false
     gaps: 20
   npm:
     status: partial
     api_symbols: 17
     conformance: false
-    gaps: 15
+    gaps: 16
   python:
     status: partial
     api_symbols: 18
     conformance: false
-    gaps: 14
+    gaps: 15
   spec_assertions: *id001
 - id: session.native-boundary.v1
   domain: auth

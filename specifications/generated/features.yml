@@ -50,8 +50,8 @@ summary:
       tested: 2
       partial: 34
       failing: 16
-      not_run: 31
-      implemented: 15
+      not_run: 32
+      implemented: 14
       planned: 1
       unverified: 1
       not_planned: 29
@@ -13349,8 +13349,12 @@ features:
 - id: electronics
   name: Electronics
   kind: app
-  description: Electronic component search is currently unavailable.
-  specifications: []
+  description: Look up exact electronic parts, search a parts catalog and price a BOM with stock and price breaks, served
+    by operator-installed providers.
+  specifications:
+  - id: feature.electronics-component-search
+    status: draft
+    path: specifications/features/electronics-component-search
   apps:
   - electronics
   product_features: []
@@ -13360,7 +13364,7 @@ features:
     - app:electronics
     dev: enabled
     prod: enabled
-  assertions: 0
+  assertions: 4
   surfaces:
     web:
       status: not_run
@@ -13404,10 +13408,10 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 0
-        counted: 0
+        missing: 4
+        counted: 4
       key_tests: []
-      evidence: openmates apps electronics search_components
+      evidence: openmates apps electronics search_components; openmates apps electronics price-bom
       e2e_tests: []
       key_unit_tests: []
       unit_test_files: 0
@@ -13427,20 +13431,23 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     rest_api:
-      status: implemented
-      source: intent
+      status: not_run
+      source: tests
       intent: implemented
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
-        missing: 0
-        counted: 0
-      key_tests: []
+        not_run: 3
+        missing: 2
+        counted: 5
+      key_tests:
+      - backend/tests/test_electronics_search_components_request.py
       evidence: POST /v1/apps/{app}/skills/{skill} generic skill route (apps_api.py); skills in backend/apps/electronics/skills
-      e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+      e2e_tests:
+      - frontend/apps/web_app/tests/skill-electronics-search-components.spec.ts
+      key_unit_tests:
+      - backend/tests/test_electronics_search_components_request.py
+      unit_test_files: 1
     sdk_npm:
       status: implemented
       source: intent

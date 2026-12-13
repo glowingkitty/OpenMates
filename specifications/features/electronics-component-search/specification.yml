@@ -1,0 +1,134 @@
+schema_version: 1
+id: feature.electronics-component-search
+version: 1
+status: draft
+title: Electronics Component Search
+summary: The Electronics app's search_components skill looks up exact parts, searches a parts catalog by keyword
+  and asks for power converter designs. It has no built-in provider; operator-installed providers answer it. The
+  native CLI prices a bill of materials with it.
+
+inherits:
+  - feature.instance-app-packages@1
+
+scope:
+  includes:
+  - Request validation for the three request modes (part lookup, keyword search, power converter design).
+  - The result fields an installed parts provider returns and the server passes through.
+  - "`openmates apps electronics price-bom`: BOM parsing, per-part pricing at the order quantity, stock and
+    missing-part reporting, totals and JSON output."
+  excludes:
+  - A built-in provider in the OpenMates repository or the official cloud service.
+  - Ordering, carts or checkout with any supplier.
+  - New embed types or UI changes; part results reuse the existing electronics component embed.
+
+models:
+  SearchComponentsRequestItem:
+    part_numbers: {type: array, items: string, nullable: true, constraints: {max_items: 60, trimmed: true,
+      deduplicated_case_insensitive: true}}
+    query: {type: string, nullable: true}
+    category: {type: string, nullable: true, constraints: {free_text: true, power_converters_selects_design_mode: true}}
+    package: {type: string, nullable: true}
+    basic_only: {type: boolean, default: false}
+    in_stock_only: {type: boolean, default: false}
+    quantity: {type: integer, default: 1, constraints: {min: 1}}
+    max_results: {type: integer, nullable: true, constraints: {min: 1, max: 20}}
+    power_fields: {type: object, nullable: true, constraints: {input_voltage_min_max_output_voltage_current_required_for_design_mode: true}}
+  ElectronicPartResult:
+    requested_part_number: {type: string, nullable: true}
+    supplier_part_number: {type: string, required: true}
+    part_number: {type: string, required: true, constraints: {manufacturer_part_number: true}}
+    manufacturer: {type: string, nullable: true}
+    package: {type: string, nullable: true}
+    library_type: {type: enum, values: [basic, preferred, extended]}
+    stock: {type: integer, required: true}
+    currency: {type: string, required: true}
+    price_breaks: {type: array, items: {min_qty: integer, max_qty: integer_or_null, unit_price_usd: number}}
+    unit_price_usd: {type: number, nullable: true}
+    extended_price_usd: {type: number, nullable: true}
+    datasheet_url: {type: url, nullable: true}
+    match: {type: enum, values: [exact, packaging_variant, orderable_variant], nullable: true}
+    data_source: {type: string, required: true}
+  BomPriceReport:
+    boards: {type: integer, required: true}
+    currency: {type: string, required: true}
+    lines: {type: array, items: bom_line, constraints: {status_values: [ok, variant, insufficient_stock, out_of_stock,
+      missing]}}
+    totals: {type: object, required: true}
+    missing: {type: array, items: string}
+    out_of_stock: {type: array, items: string}
+    errors: {type: array, items: string, constraints: {lookup_errors_of_failed_request_groups: true}}
+
+assertions:
+- id: electronics-component-search.request-modes
+  type: behavior
+  must: Every search_components request item is exactly one mode. With part_numbers it is a part lookup (blank
+    entries removed, duplicates merged case-insensitively, at most 60 parts); with a query it is a keyword search
+    whose category, package, basic_only and in_stock_only fields filter results; otherwise it is a power converter
+    design and needs input_voltage_min, input_voltage_max, output_voltage and output_current_max with the minimum
+    input not above the maximum. A request that fits no mode, asks for more than 20 results or a quantity below 1 is
+    rejected before any provider runs.
+  depends_on:
+  - models.SearchComponentsRequestItem
+  - examples.requests
+- id: electronics-component-search.provider-routing
+  type: behavior
+  must: search_components has no built-in provider and uses the generic skill.requests@1 contract. Every installed
+    provider receives every validated request item and answers with no results for modes it does not serve, so a
+    part lookup never fails because a power design provider is installed, and the reverse. Without an installed
+    provider the skill stays unavailable with error code provider_unavailable.
+  depends_on:
+  - models.SearchComponentsRequestItem
+  - examples.routing
+- id: electronics-component-search.part-results
+  type: behavior
+  must: A part result names the supplier part number and the manufacturer part number, the package, the assembler
+    library type (basic, preferred or extended), current stock, the currency, all price breaks and the unit and
+    extended price at the requested quantity, a datasheet link when known, how the result matched the requested part
+    (exact, packaging variant or orderable variant) and which data source answered. A requested part without a
+    match produces no result rather than a guessed part.
+  depends_on:
+  - models.ElectronicPartResult
+  - examples.results
+- id: electronics-component-search.cli-price-bom
+  type: behavior
+  must: "`openmates apps electronics price-bom` reads a BOM file (CSV or TSV with a header, or plain lines of part and
+    quantity) or inline --parts, merges duplicate parts, multiplies the quantity per board by --boards, looks the
+    parts up with search_components in batches and prices each part at its total quantity from its price breaks.
+    It reports per line the matched part, package, library type, stock, quantity, unit and extended price and a
+    status (ok, variant, insufficient_stock, out_of_stock, missing), then totals for the order and per board, and
+    lists missing and out-of-stock parts. Lookup errors of failed request groups are reported next to the
+    lines instead of being shown only as missing parts, and the command fails when no part result came back and
+    the skill reported an error. --json prints the same report as one JSON object."
+  depends_on:
+  - models.BomPriceReport
+  - examples.cli
+
+applies_to:
+  rest_api:
+    required: true
+    role: Existing direct skill route validates request items; no new routes.
+  cli:
+    required: true
+    role: "`openmates apps electronics search_components` and `openmates apps electronics price-bom`."
+  sdks:
+    required: false
+    implementations:
+      npm:
+        required: false
+      pip:
+        required: false
+  gui:
+    required: false
+    implementations:
+      web:
+        required: false
+      apple:
+        required: false
+
+examples:
+  file: examples.yml
+  required_groups:
+  - requests
+  - routing
+  - results
+  - cli

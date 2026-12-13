@@ -9,7 +9,7 @@
     {
       "path": "assets/cli-command-catalog.json",
       "source": "config/cli-command-catalog.json",
-      "sha256": "98a857ac6907aa39a16cbd3f2a191625d2d36e1e72dbd78bd68d5f034bb1f7f2"
+      "sha256": "1470ea5413767e59c4e0090ed584ed0df247ece2033d1727178508617ac071ae"
     },
     {
       "path": "assets/example-chat-index.json",
@@ -74,7 +74,7 @@
     {
       "path": "assets/selfhost/core/docker-compose.selfhost.yml",
       "source": "backend/core/docker-compose.selfhost.yml",
-      "sha256": "77f6c8c4494f856cb8c94af46218514f0b0eead2309d58922b5bdec1a81fa7b9"
+      "sha256": "a06099b04485af2474619b9d4baf4317e50dac299c61f9f88b7a621dfad63994"
     },
     {
       "path": "assets/selfhost/core/monitoring/alertmanager/alertmanager.yml",
