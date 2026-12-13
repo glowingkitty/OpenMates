@@ -2640,8 +2640,6 @@ struct ChatView: View {
         if shouldKeepTopAligned {
             proxy.scrollTo("scroll-top", anchor: .top)
             NativeSyncPerfLog.info("phase=chatScrollRestore chat=\(chatId.prefix(8)) mode=publicTop messages=\(viewModel.messages.count)")
-        } else if viewModel.startsAtNewestCoreTail {
-            proxy.scrollTo("scroll-bottom", anchor: .bottom)
         } else if let targetId, hasTargetMessage {
             proxy.scrollTo(targetId, anchor: UnitPoint(x: 0.5, y: 0.12))
             NativeSyncPerfLog.info("phase=chatScrollRestore chat=\(chatId.prefix(8)) mode=saved message=\(targetId.prefix(8)) messages=\(viewModel.messages.count)")

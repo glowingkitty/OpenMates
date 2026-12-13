@@ -183,6 +183,17 @@ assertions:
     rows remain hidden until their account and workspace access is established.
   depends_on:
   - examples.startup_useful_content
+- id: chat-navigation.startup.apple-explicit-open
+  type: behavior
+  must: >-
+    On an ordinary launch, iPhone, iPad and Mac show the start screen or chat
+    list with no conversation selected. The last opened chat may appear as a
+    selectable entry. A chat opens when the user selects it in that session
+    or explicitly opens a target through a notification tap, deep link, Siri
+    or a Shortcut. The split view leaves its chat detail unselected until
+    one of these actions supplies a chat.
+  depends_on:
+  - examples.apple_explicit_launch
 - id: chat-navigation.open.local-first-coherent
   type: behavior
   must: Selecting a saved chat atomically replaces the welcome or previous-chat surface
@@ -298,6 +309,7 @@ examples:
   - draft_only_targets
   - empty_shells
   - startup_useful_content
+  - apple_explicit_launch
   - local_first_chat_open
   - visible_embed_previews
   - nested_projects

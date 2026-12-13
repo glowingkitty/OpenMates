@@ -2173,7 +2173,8 @@ features:
 - id: chat-navigation
   name: Chat Navigation
   kind: core
-  description: Sidebar chat navigation with running chats first and nested Project navigation.
+  description: Sidebar chat navigation with running chats first and nested Project navigation. On iPhone, iPad and Mac, opening
+    a chat requires a selection or an explicit launch target.
   specifications:
   - id: feature.chat-navigation
     status: draft
@@ -2185,7 +2186,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 15
+  assertions: 16
   surfaces:
     web:
       status: failing
@@ -2195,8 +2196,8 @@ features:
         passing: 5
         failing: 4
         not_run: 4
-        missing: 2
-        counted: 15
+        missing: 3
+        counted: 16
       failing_tests:
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts › groups saved chats, navigates deep folders and reveals
         running descendants globally
@@ -2230,11 +2231,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 8
+        passing: 9
         failing: 0
         not_run: 0
         missing: 7
-        counted: 15
+        counted: 16
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatFlowParityUITests.swift
@@ -2266,8 +2267,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 9
-        counted: 15
+        missing: 10
+        counted: 16
       key_tests: []
       e2e_tests: []
       key_unit_tests:

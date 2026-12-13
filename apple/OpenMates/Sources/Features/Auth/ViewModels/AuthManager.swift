@@ -877,14 +877,16 @@ final class AuthManager: ObservableObject {
     /// session. Returns `true` when a fixture decided the state.
     private func applyUITestFixtureIfRequested() -> Bool {
         #if DEBUG
-        let isWindowDraftFixture = ProcessInfo.processInfo.arguments.contains("--ui-test-window-drafts")
+        let arguments = ProcessInfo.processInfo.arguments
+        let isWindowDraftFixture = arguments.contains("--ui-test-window-drafts")
         if isWindowDraftFixture, state == .authenticated, currentUser?.id == "ui-test-window-drafts-user" { return true }
         if Self.isSyntheticOfflineFixture {
             let user = UserProfile(
                 id: isWindowDraftFixture ? "ui-test-window-drafts-user" : "ui-test-chat-navigation-user",
                 username: isWindowDraftFixture ? "ui-test-window-drafts" : "ui-test-chat-navigation",
                 email: nil, credits: 0, language: "en", darkmode: nil, timezone: "UTC",
-                lastOpened: "ui-test-regular-chat", profileImageUrl: nil, isAdmin: false,
+                lastOpened: arguments.contains("--ui-test-launch-with-chat-history")
+                    ? "ui-test-current-chat" : "ui-test-regular-chat", profileImageUrl: nil, isAdmin: false,
                 encryptedKey: nil, keyIv: nil, salt: nil, userEmailSalt: nil, encryptedSettings: nil,
                 autoDeleteChatsAfterDays: nil, pushNotificationEnabled: nil, emailNotificationsEnabled: nil,
                 emailNotificationPreferences: nil, backupReminderIntervalDays: nil,

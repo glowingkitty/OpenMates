@@ -90,11 +90,6 @@ enum CoreChatOpenOutcome: Equatable {
     case noCore
 }
 
-struct CoreStartupChatSelection: Equatable {
-    let chatID: String
-    let request: UInt64
-}
-
 @MainActor
 final class CoreChatWindow {
     /// The app's window; attached to the app's core by `launch()`. Unit tests
@@ -130,13 +125,8 @@ final class CoreChatWindow {
     private(set) var mappedMessageCount = 0
     /// What changed, in event order; the chat view model applies it.
     let changes = PassthroughSubject<CoreChatWindowChange, Never>()
-    let startupSelections = PassthroughSubject<CoreStartupChatSelection, Never>()
-    let unavailableStartupChats = PassthroughSubject<String, Never>()
-    let deliberateOpenSettled = PassthroughSubject<Void, Never>()
     let deliberateOpenStarted = PassthroughSubject<Void, Never>()
     let deliberateOpenFinished = PassthroughSubject<Void, Never>()
-    private(set) var startupSelection: CoreStartupChatSelection?
-    private var startupRequest: UInt64?
 
     var isAttached: Bool { session != nil }
 
@@ -189,7 +179,6 @@ final class CoreChatWindow {
     /// then asks the core.
     @discardableResult
     func begin(chatId: String) -> UInt64 {
-        stopStartupSelection()
         #if DEBUG
         pendingDeliberateOpenStartedUptimeMS = nil
         updateStartupTimings { $0 = .init() }
@@ -205,43 +194,6 @@ final class CoreChatWindow {
         olderPagePending = false
         openedAt = NativeSyncPerfLog.now()
         return openRequest
-    }
-
-    /// Reserves a request that can accept a scoped choice made by the core.
-    func beginStartupSelection() -> UInt64? {
-        guard chatId == nil, startupRequest == nil else { return nil }
-        nextRequest &+= 1
-        openRequest = nextRequest
-        startupRequest = openRequest
-        openedAt = NativeSyncPerfLog.now()
-        return openRequest
-    }
-
-    /// The initial local paint and the authoritative network read share a request.
-    func resumeStartup() async -> [String] {
-        guard let session, let request = beginStartupSelection() else { return [] }
-        do {
-            try await session.perform { core, cancellation in
-                try await core.paintStartupChat(request: request, cancellation: cancellation)
-            }
-            guard !Task.isCancelled, startupRequest == request else { return [] }
-            return try await session.perform { core, cancellation in
-                try await core.resumeStartupChat(request: request, cancellation: cancellation)
-            }
-        } catch {
-            NativeSyncPerfLog.warning("phase=core.window.startup outcome=\(CoreSession.errorClass(error))")
-            return []
-        }
-    }
-
-    func stopStartupSelection() {
-        startupRequest = nil
-        startupSelection = nil
-    }
-
-    func adoptedStartupRequest(for id: String) -> UInt64? {
-        guard startupSelection?.chatID == id, chatId == id else { return nil }
-        return startupSelection?.request
     }
 
     /// A request id for a core action on the open window (send, edit, retry,
@@ -289,7 +241,6 @@ final class CoreChatWindow {
                 "phase=core.window.open outcome=ok windows=\(windowsSinceOpen) ms=\(NativeSyncPerfLog.ms(since: started))")
             if request == openRequest {
                 lastError = nil
-                deliberateOpenSettled.send(())
                 #if DEBUG
                 if measureStartupWindow {
                     updateStartupTimings {
@@ -341,7 +292,6 @@ final class CoreChatWindow {
     func close(request: UInt64, expectedChatId: String? = nil) async {
         guard request == openRequest, let chatId,
               expectedChatId == nil || expectedChatId == chatId else { return }
-        stopStartupSelection()
         resetWindow()
         self.chatId = nil
         changes.send(.cleared)
@@ -352,40 +302,19 @@ final class CoreChatWindow {
     func apply(_ event: ViewEventRecord) {
         switch event {
         case .chatWindow(let request, let window):
-            if startupRequest == request {
-                if chatId != window.chatId {
-                    resetWindow()
-                    chatId = window.chatId
-                    windowsSinceOpen = 0
-                }
-                replace(request: request, window: window)
-                let selection = CoreStartupChatSelection(chatID: window.chatId, request: request)
-                if startupSelection != selection {
-                    startupSelection = selection
-                    startupSelections.send(selection)
-                }
-            } else {
-                replace(request: request, window: window)
-            }
+            replace(request: request, window: window)
         case .messageUpdated(let request, let chatId, let message):
             update(request: request, chatId: chatId, record: message)
         case .chatUnavailable(let chatId):
             guard chatId == self.chatId else { return }
-            let removesStartupSelection = startupSelection?.chatID == chatId
             resetWindow()
             changes.send(.unavailable(chatId: chatId))
-            if removesStartupSelection {
-                startupSelection = nil
-                self.chatId = nil
-                unavailableStartupChats.send(chatId)
-            }
         case .chatOpenFailed(let request, let chatId, let error):
             guard request == openRequest, chatId == self.chatId else { return }
             openFailure = error
         case .session(let session):
             switch session {
             case .signedOut, .expired, .accessDenied:
-                stopStartupSelection()
                 guard chatId != nil else { return }
                 resetWindow()
                 chatId = nil

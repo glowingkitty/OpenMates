@@ -333,8 +333,17 @@ assertions:
     depends_on: [models.SyncStatusResponse, examples.startup_readiness]
   - id: sync.startup.bounded-phases
     type: invariant
-    must: The shared startup path prioritizes the account's last genuinely opened saved chat in the admitted workspace across devices. Paint any authorized cached tail immediately and check for the latest messages before starting bulk history work. A new selection takes priority over automatic work. The next ten distinct genuinely opened chats follow in descending open order. Prepare their encrypted conversations for offline use on terminal, web and Apple, paging older text after the foreground is readable. A completed offline chat can reopen and traverse its saved messages with the network disconnected. Persist partial progress and resume only missing work. Automatic reads never update open order. Legacy clients retain the twenty-parent Phase 1b ceiling. Preserve the snapshot-before-cursor boundary for reconciliation.
-    depends_on: [models.StartupLimits, models.SyncFeedCursor]
+    must: >-
+      The shared startup path prioritizes the account's last genuinely opened saved chat in the admitted workspace
+      across devices. A surface that resumes that chat shows its authorized cached tail immediately and checks
+      for the latest messages. On iPhone, iPad and Mac, startup publishes the chat list and prepares offline
+      history in the background. Opening a transcript requires a user selection or an explicit launch target.
+      A new selection takes priority over automatic work. The next ten distinct genuinely opened chats follow
+      in descending open order. Prepare their encrypted conversations for offline use on terminal, web and
+      Apple. A completed offline chat can reopen and traverse its saved messages with the network disconnected.
+      Persist partial progress and resume only missing work. Automatic reads never update open order. Legacy
+      clients retain the twenty-parent Phase 1b ceiling. Preserve the snapshot-before-cursor boundary for reconciliation.
+    depends_on: [models.StartupLimits, models.SyncFeedCursor, examples.opened_and_edited]
   - id: sync.startup.recent-metadata-cap
     type: invariant
     must: Startup and reconnect do not request or index an older-history metadata expansion after the recent 100-chat window. The chat workspace shows the total account count even when more than 100 chats exist. Older history stays on the server. Exact reads are allowed for the cross-device offline set, a user selection or pending user work without expanding the automatic sidebar window. Web startup unwraps keys only for the recent window. An authorized older chat or incoming background update resolves its key on demand. Logout and workspace switches invalidate outstanding key loads, and incoming writes preserve existing wrapped-key conflict checks.

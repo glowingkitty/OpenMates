@@ -9,7 +9,7 @@
 // Specification: specifications/features/apple-controls/specification.yml
 // Assertions: apple-controls.availability, apple-controls.quick-actions, apple-controls.workflow, apple-controls.project, apple-controls.private-cache
 // Specification: specifications/features/chat-navigation/specification.yml
-// Assertions: chat-navigation.projects.nested-readable, chat-navigation.activity.global-running, chat-navigation.projects.organize, chat-navigation.open.local-first-coherent
+// Assertions: chat-navigation.projects.nested-readable, chat-navigation.activity.global-running, chat-navigation.projects.organize, chat-navigation.open.local-first-coherent, chat-navigation.startup.apple-explicit-open
 // Specification: specifications/features/auth/specification.yml
 // Assertions: auth.session.lifecycle, auth.session.authoritative-enforcement, auth.session.isolation
 // Specification: specifications/features/notifications/specification.yml
@@ -436,8 +436,6 @@ struct MainAppView: View {
     @State private var didApplyLaunchCommand = false
     @State private var shellSwipeTarget: ShellSwipeTarget?
     @State private var shellDragOffset: CGFloat = 0
-    @State private var startupAutomaticallySelectedChatID: String?
-    @State private var startupNavigationSuperseded = false
     @State private var visibleUserChatLimit = Self.initialUserChatLimit
     @State private var lastActiveSidebarSelection: ChatSidebarDisplayPolicy.RetainedSelection?
     @State private var syncProcessingTask: Task<Void, Never>?
@@ -1323,11 +1321,6 @@ struct MainAppView: View {
             Task { await flushQueuedNotificationReplies() }
         }
         .onChange(of: selectedChatId, selectedChatDidChange)
-        .onReceive(CoreChatWindow.shared.startupSelections, perform: applyStartupChatSelection)
-        .onReceive(CoreChatWindow.shared.unavailableStartupChats) { id in
-            guard selectedChatId == id, startupAutomaticallySelectedChatID == id else { return }
-            selectedChatId = nil
-        }
         .onChange(of: showNewChat, showNewChatDidChange)
         .onChange(of: showSettings, showSettingsDidChange)
         .onReceive(OfflineAIModelPackPresentation.shared.settingsRequests) { _ in
@@ -1827,28 +1820,6 @@ struct MainAppView: View {
         ))
     }
 
-    private func applyStartupChatSelection(_ selection: CoreStartupChatSelection) {
-        #if DEBUG
-        guard !isChatNavigationUITestEnabled,
-              !ProcessInfo.processInfo.arguments.contains("--ui-test-start-new-chat") else { return }
-        #endif
-        guard !startupNavigationSuperseded, didBootstrapAuthenticatedSession, isAuthenticated,
-              appSession.ownsSharedSync(windowRuntimeID), selectedWorkspace == .chat,
-              selectedChatId == nil || selectedChatId == startupAutomaticallySelectedChatID,
-              teamContext.hasRestoredInitialSelection, coreChatList.coreTeamID == teamContext.teamID,
-              deepLinkHandler.pendingChatId == nil, deepLinkHandler.pendingActiveChatsWidgetLink == nil,
-              pushManager.pendingChatId == nil, !showAuthSheet else { return }
-        startupAutomaticallySelectedChatID = selection.chatID
-        selectedChatId = selection.chatID
-        showNewChat = false
-    }
-
-    private func interruptStartupChatSelection() {
-        startupNavigationSuperseded = true
-        startupAutomaticallySelectedChatID = nil
-        coreChatList.interruptStartupNavigation()
-    }
-
     private func selectedChatDidChange(_ oldValue: String?, _ chatId: String?) {
         if let chatId, RetiredIntroChatPolicy.excludes(chatId) {
             selectedChatId = nil; showNewChat = true; pendingHistoryPresentationChatID = nil
@@ -1864,18 +1835,15 @@ struct MainAppView: View {
         #endif
         ChatHistoryPresentationInterruption.invalidate(pendingChatID: &pendingHistoryPresentationChatID,
             generation: &historyPresentationGeneration, selectedChatID: chatId)
-        let automaticStartup = (chatId ?? oldValue) != nil &&
-            (chatId ?? oldValue) == startupAutomaticallySelectedChatID
-        if automaticStartup, chatId == nil { startupAutomaticallySelectedChatID = nil }
-        if oldValue != chatId, !automaticStartup {
-            interruptStartupChatSelection()
+        if oldValue != chatId {
+            coreChatList.pauseBackgroundHistoryPreparation()
             syncBridge?.foregroundDidNavigate()
             foregroundWorkspaceDidNavigate()
         }
         if let chatId {
             lastActiveSidebarSelection = .init(chatID: chatId, scope: sidebarAccountScope)
         }
-        if !automaticStartup, let chatId, let accountId = authManager.currentUser?.id,
+        if let chatId, let accountId = authManager.currentUser?.id,
            let chat = chatStore.chat(for: chatId), WelcomeScreenState.isContinuationEligible(chat, draftPreview: DraftService.shared.displayDraftPreviews[chat.id]) {
             authManager.updateLastOpened(chatId, accountId: accountId)
         }
@@ -1959,6 +1927,8 @@ struct MainAppView: View {
         invalidateDailyInspirationContext()
         pushManager.invalidateRegistration()
         resetWorkspaceState()
+        selectedChatId = nil
+        showNewChat = false
         // A cached authenticated identity can change without changing AuthState.
         // Clear only this window's old work; AuthManager already reset the shared
         // account runtime before activating the new OfflineStore scope.
@@ -1966,8 +1936,6 @@ struct MainAppView: View {
         let generation = authenticatedRuntimeGeneration
         let scope = OfflineStore.shared.scopeGeneration
         didBootstrapAuthenticatedSession = false
-        startupNavigationSuperseded = false
-        startupAutomaticallySelectedChatID = nil
         syncProcessingTask?.cancel()
         syncProcessingTask = nil
         backgroundSyncFlushTask?.cancel()
@@ -2396,7 +2364,7 @@ struct MainAppView: View {
     }
 
     private func openNewChatScreen() {
-        interruptStartupChatSelection()
+        coreChatList.pauseBackgroundHistoryPreparation()
         newChatPrefillText = nil
         resumeNewChatScreen()
         freshNewChatRequest += 1
@@ -2425,7 +2393,7 @@ struct MainAppView: View {
     }
 
     private func closeChatToWorkspaceLanding() {
-        interruptStartupChatSelection()
+        coreChatList.pauseBackgroundHistoryPreparation()
         #if os(macOS)
         // A close previously inherited both shell route animations. AppKit
         // flushed and remeasured the outgoing selectable transcript inside the
@@ -2510,7 +2478,7 @@ struct MainAppView: View {
     }
 
     private func selectWorkspace(_ workspace: WorkspaceDestination, loadContent: Bool = true) {
-        interruptStartupChatSelection()
+        coreChatList.pauseBackgroundHistoryPreparation()
         widgetRunningChatsOnly = false
         cancelPendingWidgetNavigation()
         foregroundWorkspaceDidNavigate()
@@ -2967,8 +2935,6 @@ struct MainAppView: View {
         traceNativeStartupSync("phase=startupReset markerWasComplete=\(appSession.isInitialSyncComplete)")
         authenticatedRuntimeGeneration = UUID()
         didBootstrapAuthenticatedSession = false
-        startupNavigationSuperseded = false
-        startupAutomaticallySelectedChatID = nil
         appSession.isInitialSyncComplete = false
         syncProcessingTask?.cancel()
         syncProcessingTask = nil
@@ -3097,22 +3063,12 @@ struct MainAppView: View {
             do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
         }
         guard isCurrent() else { return }
-        let promoted = await anonymousFreeUsage.promoteAnonymousChats(
+        _ = await anonymousFreeUsage.promoteAnonymousChats(
             chatStore: chatStore,
             wsManager: wsManager,
             userId: userId,
             isCurrent: isCurrent
         )
-        guard isCurrent() else { return }
-        #if DEBUG
-        let shouldPreserveNewChat = ProcessInfo.processInfo.arguments.contains("--ui-test-start-new-chat")
-        #else
-        let shouldPreserveNewChat = false
-        #endif
-        if let first = promoted.first, !shouldPreserveNewChat {
-            selectedChatId = first
-            showNewChat = false
-        }
     }
 
     private func applyPendingQuickActionIfNeeded() {
@@ -4209,7 +4165,7 @@ struct MainAppView: View {
     /// Track the slide separately from the shared core's selected-chat read.
     /// The legacy Swift history inputs are prepared after the slide settles.
     private func presentChatRoute(_ chatID: String) {
-        interruptStartupChatSelection()
+        coreChatList.pauseBackgroundHistoryPreparation()
         guard !RetiredIntroChatPolicy.excludes(chatID) else {
             selectedChatId = nil; showNewChat = true; pendingHistoryPresentationChatID = nil
             return
@@ -5059,8 +5015,10 @@ struct MainAppView: View {
         }
         DraftService.shared.seedUITestDraftPreview(chatId: "ui-test-draft-chat", preview: draftPreview)
         totalChatCount = seededChats.filter { !isEmptyShellChat($0) }.count
-        selectedChatId = currentChatID
-        showNewChat = false
+        if !ProcessInfo.processInfo.arguments.contains("--ui-test-launch-with-chat-history") {
+            selectedChatId = currentChatID
+            showNewChat = false
+        }
         // Session validation may have opened reauthentication while fixture
         // key/draft setup awaited. Seeding cached rows must preserve that route.
         if ProcessInfo.processInfo.arguments.contains("--ui-test-stale-composer-focus") { chatInputFocusRequest = 1 }
@@ -5227,8 +5185,6 @@ struct MainAppView: View {
             chatStore.clearInMemory()
         }
         totalChatCount = chatStore.chats.filter { isVisibleUserChat($0) }.count
-        selectedChatId = nil
-        showNewChat = false
         visibleUserChatLimit = Self.initialUserChatLimit
         lastActiveSidebarSelection = nil
         loadDemoChats()
@@ -5255,7 +5211,6 @@ struct MainAppView: View {
             pushManager.refreshRegistration()
         }
         appSession.configureDraftsIfNeeded()
-        if let selection = CoreChatWindow.shared.startupSelection { applyStartupChatSelection(selection) }
 
         if isWindowDraftUITestEnabled {
             appSession.isInitialSyncComplete = true

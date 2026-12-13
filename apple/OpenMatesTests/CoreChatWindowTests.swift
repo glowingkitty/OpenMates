@@ -45,9 +45,9 @@ final class CoreChatWindowTests: XCTestCase {
 
     @MainActor
     // contract-test: supporting surface=gui.apple assertions=sync.status.startup-window-ready,chat-navigation.startup.useful-content
-    func testAutomaticStartupReplaysFirstServerPageToLateProbeSubscriber() throws {
+    func testSelectedWindowReplaysFirstServerPageToLateProbeSubscriber() throws {
         let window = CoreChatWindow(measureStartupWindow: true)
-        let request = try XCTUnwrap(window.beginStartupSelection())
+        let request = window.begin(chatId: Self.chatID)
         let message = Self.message("synthetic")
         window.apply(.chatWindow(request: request, window: Self.window([], source: .firstPage)))
         XCTAssertNil(window.benchmarkChanges.value.firstServerPage)
@@ -112,86 +112,23 @@ final class CoreChatWindowTests: XCTestCase {
             refreshing: source == .cached, piiRestoration: .pageLocal)
     }
 
-    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.useful-content,chat-navigation.open.local-first-coherent
+    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.apple-explicit-open
     @MainActor
-    func testStartupWindowCanAdvanceFromCachedChoiceToRemoteChoiceWithoutASecondOpen() throws {
+    func testUnrequestedWindowCannotSelectAChat() throws {
         let (window, session) = try makeWindow()
-        let startup = try XCTUnwrap(window.beginStartupSelection())
-        session.events.send(.chatWindow(request: startup, window: Self.window(
+        session.events.send(.chatWindow(request: 1, window: Self.window(
             [Self.message("cached")], source: .cached)))
-        XCTAssertEqual(window.startupSelection?.chatID, Self.chatID)
-        XCTAssertEqual(window.adoptedStartupRequest(for: Self.chatID), startup)
-        XCTAssertEqual(window.messages.map(\.id), ["cached"])
-
-        session.events.send(.chatWindow(request: startup, window: Self.window(
-            [Self.message("remote")], chatId: Self.otherChatID, source: .firstPage)))
-        XCTAssertEqual(window.startupSelection?.chatID, Self.otherChatID)
-        XCTAssertNil(window.adoptedStartupRequest(for: Self.chatID))
-        XCTAssertEqual(window.adoptedStartupRequest(for: Self.otherChatID), startup)
-        XCTAssertEqual(window.messages.map(\.id), ["remote"])
-    }
-
-    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.useful-content,chat-navigation.open.local-first-coherent
-    @MainActor
-    func testAdoptedStartupWindowPaintsInlinePreviewBeforeLegacyHydration() async throws {
-        let (window, session) = try makeWindow()
-        let request = try XCTUnwrap(window.beginStartupSelection())
-        let preview = EmbedRefRecord(id: "preview", kind: "sheets-sheet", appId: "sheets", skillId: "sheet",
-                                     title: "Budget", description: "", status: "finished", dataJson: "{\"rows\":3}")
-        session.events.send(.chatWindow(request: request, window: Self.window(
-            [Self.message("cached", embeds: [preview])], source: .cached)))
-        let model = ChatViewModel(coreWindow: window)
-        let foreign = Chat(id: Self.otherChatID, title: "Other Chat", lastMessageAt: nil, createdAt: "",
-                           updatedAt: nil, isArchived: nil, isPinned: nil, appId: nil,
-                           encryptedTitle: nil, encryptedChatKey: nil)
-        var paintedBeforeHydration = false
-        let subscription = model.$messages.sink { rows in
-            guard let cached = rows.first, cached.id == "cached" else { return }
-            XCTAssertEqual(model.chat?.id, Self.chatID)
-            XCTAssertEqual((cached.embedRefs?.first?.data?["rows"]?.value as? NSNumber)?.intValue, 3)
-            paintedBeforeHydration = model.coreBinding.waitsForAdoptedHeader
-                && model.coreBinding.hydratedEmbedIDs.isEmpty
-        }
-
-        let opened = await model.openThroughCore(id: Self.chatID, initialChat: foreign, initialEmbeds: [],
-                                                 generation: model.loadGeneration)
-        XCTAssertTrue(opened)
-        XCTAssertTrue(paintedBeforeHydration)
-        XCTAssertEqual(model.coreBinding.request, request)
-        XCTAssertEqual(model.coreBinding.hydratedEmbedIDs, ["preview"])
-        XCTAssertFalse(model.coreBinding.waitsForAdoptedHeader)
-        withExtendedLifetime(subscription) {}
-    }
-
-    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.useful-content,chat-navigation.open.local-first-coherent
-    @MainActor
-    func testLateStartupWindowCannotReplaceAnExplicitSelection() throws {
-        let (window, session) = try makeWindow()
-        let startup = try XCTUnwrap(window.beginStartupSelection())
-        let explicit = window.begin(chatId: Self.otherChatID)
-        session.events.send(.chatWindow(request: startup, window: Self.window([Self.message("late")])))
-        XCTAssertNil(window.startupSelection)
-        XCTAssertEqual(window.chatId, Self.otherChatID)
-        XCTAssertEqual(window.openRequest, explicit)
-        XCTAssertTrue(window.messages.isEmpty)
-    }
-
-    // contract-test: supporting surface=gui.apple assertions=chat-navigation.startup.useful-content,chat-navigation.open.local-first-coherent
-    @MainActor
-    func testStartupDenialClearsThePreviouslyPaintedWindow() throws {
-        let (window, session) = try makeWindow()
-        let startup = try XCTUnwrap(window.beginStartupSelection())
-        session.events.send(.chatWindow(request: startup, window: Self.window(
-            [Self.message("cached")], source: .cached)))
-        var unavailable: String?
-        let observation = window.unavailableStartupChats.sink { unavailable = $0 }
-        defer { observation.cancel() }
-
-        session.events.send(.chatUnavailable(chatId: Self.chatID))
-        XCTAssertEqual(unavailable, Self.chatID)
-        XCTAssertNil(window.startupSelection)
         XCTAssertNil(window.chatId)
         XCTAssertTrue(window.messages.isEmpty)
+
+        let request = window.begin(chatId: Self.otherChatID)
+        session.events.send(.chatWindow(request: request, window: Self.window([Self.message("late")])))
+        XCTAssertEqual(window.chatId, Self.otherChatID)
+        XCTAssertTrue(window.messages.isEmpty)
+
+        session.events.send(.chatWindow(request: request, window: Self.window(
+            [Self.message("selected")], chatId: Self.otherChatID)))
+        XCTAssertEqual(window.messages.map(\.id), ["selected"])
     }
 
     // contract-test: supporting surface=gui.apple assertions=client-core.viewmodel.capability-contract,client-core.shell.allowed-responsibilities

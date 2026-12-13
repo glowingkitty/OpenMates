@@ -94,6 +94,7 @@ IPAD_TYPED_SEND_SPEC = (
 IPAD_UI_SPECS = (
     IPAD_TYPED_SEND_SPEC,
     "OpenMatesUITests/WebCardRendererParityUITests",
+    "OpenMatesUITests/ChatFlowRealAccountUITests/testSplitViewLaunchLeavesRecentChatClosedUntilTapped",
 )
 
 
@@ -129,6 +130,9 @@ MAC_STARTUP_BENCHMARK_SPECS = {
     spec.replace("OpenMatesUITests/", "OpenMatesMacUITests/", 1)
     for spec in STARTUP_BENCHMARK_SPECS
 }
+MAC_LAUNCH_NAVIGATION_SPEC = (
+    "OpenMatesMacUITests/ChatFlowRealAccountUITests/testSplitViewLaunchLeavesRecentChatClosedUntilTapped"
+)
 REALISTIC_CHAT_OPEN_BENCHMARK = "OpenMatesUITests/RealisticChatOpenBenchUITests"
 PERSONAL_CREDENTIAL_KEYS = tuple(
     f"OPENMATES_PERSONAL_TEST_ACOUNT_{suffix}" for suffix in ("EMAIL", "PASSWORD", "OTP_KEY")
@@ -293,7 +297,7 @@ def validate_specs(mode: str, specs: list[str]) -> list[str]:
             raise ValueError("apple-unit target 'all' cannot be combined with others")
         return list(specs)
     if mode == "apple-ui":
-        if startup_benchmark_platform(specs) == "macOS":
+        if startup_benchmark_platform(specs) == "macOS" or specs == [MAC_LAUNCH_NAVIGATION_SPEC]:
             return list(specs)
         if not is_ipad_ui(specs) and any(is_ipad_ui([spec]) for spec in specs if isinstance(spec, str)):
             raise ValueError("iPad simulator tests require their own simulator lane")
@@ -384,11 +388,13 @@ def xcode_plan(
         for spec in only
     )
     mac_startup = startup_platform == "macOS"
+    mac_navigation = mode == "apple-ui" and specs == [MAC_LAUNCH_NAVIGATION_SPEC]
+    mac_ui = mac_startup or mac_navigation
     allowance = STARTUP_TEST_ALLOWANCE_SECONDS if startup_platform else TEST_ALLOWANCE_SECONDS
     watch = mode == "apple-ui" and is_watch_ui(specs)
-    scheme = scheme_override or ("OpenMates_macOS" if mac_startup else WATCH_SCHEME if watch else "OpenMates_iOS")
+    scheme = scheme_override or ("OpenMates_macOS" if mac_ui else WATCH_SCHEME if watch else "OpenMates_iOS")
     destination = destination_override or (
-        "platform=macOS" if mac_startup
+        "platform=macOS" if mac_ui
         else watch_destination() if watch
         else f"platform=iOS Simulator,name={IPAD_SIMULATOR}" if mode == "apple-ui" and is_ipad_ui(specs)
         else f"platform=iOS Simulator,name={SIMULATOR}"
@@ -401,7 +407,7 @@ def xcode_plan(
         "-clonedSourcePackagesDirPath", str(results / "SourcePackages"),
         "-skipPackagePluginValidation", "-skipMacroValidation",
     ]
-    if mac_startup or destination == "platform=macOS":
+    if destination == "platform=macOS":
         shared += ["-configuration", "Debug"]
     # The script phases (OpenMatesCore, LocalModelBridge) run cargo and read repository
     # files, which Xcode's script sandbox denies; the TestFlight build passes the same override.
@@ -442,7 +448,7 @@ def xcode_plan(
     ]
     steps: list[Step] = [] if xctestrun else [(BUILD_STEP, build, {}, "")]
     products = results / "DerivedData" / "Build" / "Products"
-    if mac_startup or (batch and not build_only and destination == "platform=macOS"):
+    if mac_ui or (batch and not build_only and destination == "platform=macOS"):
         steps.append((
             SIGN_MAC_STARTUP_STEP,
             [

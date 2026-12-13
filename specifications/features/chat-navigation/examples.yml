@@ -89,6 +89,17 @@ startup_useful_content:
   given: The web or Apple app opens for a visitor who is signed out.
   when: The workspace first appears.
   then: The default example chats are already available in the workspace.
+apple_explicit_launch:
+- id: relaunch-after-viewing-a-chat
+  assertion_ids: [chat-navigation.startup.apple-explicit-open]
+  given: The last chat viewed on iPhone, iPad or Mac was Kitchen renovation.
+  when: The user quits the app and launches it from its icon.
+  then: The start screen or chat list appears with no selected chat. Tapping Kitchen renovation opens it.
+- id: launch-with-an-explicit-target
+  assertion_ids: [chat-navigation.startup.apple-explicit-open]
+  given: The app is closed and the user has access to Garden plans.
+  when: The user taps its notification or deep link, or asks Siri or a Shortcut to open the chat.
+  then: The app opens Garden plans.
 local_first_chat_open:
 - id: begin-opening-at-selection
   assertion_ids: [chat-navigation.open.local-first-coherent]

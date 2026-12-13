@@ -161,7 +161,7 @@ specifications:
     version: 3
     status: draft
     path: architecture/sync
-    fingerprint: 90c726f91daeb82abd543d9deb8a02fe48d2d05b8bb0853d62badcb77fe300d9
+    fingerprint: 87c550cf6017dbdd8d2308f0ca379555a719894a9bced91859890622cad67629
     required_applies_to:
     - rest_api
     - cli
@@ -710,7 +710,7 @@ specifications:
     version: 5
     status: draft
     path: features/chat-navigation
-    fingerprint: ffc1f34938e68c919ffd130e6f53d724973281504927b433ebd2dc864e291cd6
+    fingerprint: ad54834929264cdd345c921ba1cd07a302d6e1ddd295e61804406a1c2136c46f
     required_applies_to:
     - cli
     - gui.web
@@ -3312,7 +3312,7 @@ assertions:
     specification: architecture.sync@3
     specification_id: architecture.sync
     type: invariant
-    fingerprint: ad28ce7c692faf1f3b1abfcb1c00303b2d41fb55f24cee6265613ae94a34391a
+    fingerprint: 67af59a065cc325a5ad4de35a0eb7906eca39ba46ec42b6ce3011d3010c2f61d
     required_applies_to:
     - rest_api
     - cli
@@ -3334,7 +3334,7 @@ assertions:
     specification: architecture.sync@3
     specification_id: architecture.sync
     type: behavior
-    fingerprint: e3c34de2dd679519b5a1e25ed67e9c9bbeff193faee629287a6a41cdc91d967e
+    fingerprint: 2b54de612f13abd19b545c6479350749661bc79d7a95d7b543f12ec7f039954c
     required_applies_to:
     - rest_api
     - cli
@@ -9996,7 +9996,7 @@ assertions:
     specification: feature.chat-navigation@5
     specification_id: feature.chat-navigation
     type: behavior
-    fingerprint: 6a3927e95f4bd9a476618804c0728a5ce46535d99147af505018b8c1971a38e8
+    fingerprint: cf1493c1de0ae6ea204a0d43c3d2c0d0d1af91e888f39de9159b74b5fff4077a
     required_applies_to:
     - cli
     - gui.web
@@ -10042,6 +10042,15 @@ assertions:
     specification_id: feature.chat-navigation
     type: behavior
     fingerprint: 92ef8960e6094be7232a9776ada63eeb6fd1cf4d379e3629f5c2f48a350d7637
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  chat-navigation.startup.apple-explicit-open:
+    specification: feature.chat-navigation@5
+    specification_id: feature.chat-navigation
+    type: behavior
+    fingerprint: 97fc560419ae19138756b3acac704e611596f1c895f1c4e95c6aea0b9ec5625d
     required_applies_to:
     - cli
     - gui.web

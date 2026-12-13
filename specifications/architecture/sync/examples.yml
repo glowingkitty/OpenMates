@@ -92,15 +92,15 @@ recent_metadata_cap:
 
 opened_and_edited:
   - id: last-opened-on-a-different-device
-    assertion_ids: [sync.startup.opened-offline-and-archive]
+    assertion_ids: [sync.startup.bounded-phases, sync.startup.opened-offline-and-archive]
     given: A phone last opened Kitchen renovation. Another conversation was edited later. The laptop has an older cached copy of Kitchen renovation and access to 2,000 chats.
     when: The laptop starts, shows the cached rows and reconnects.
-    then: Kitchen renovation shows its cached tail and receives the newest messages first. The next ten distinct opened conversations become available offline. The sidebar lists the 100 most recently edited chats and the total of 2,000. A user selection takes priority. If a message changes while the laptop is offline, its replacement connection refreshes that chat before continuing with the other saved histories.
+    then: The Mac shows the start screen and cached rows with no chat selected. Kitchen renovation is first in the background offline history queue, followed by the next ten distinct opened conversations. The sidebar lists the 100 most recently edited chats and the total of 2,000. A user selection takes priority. If a message changes while the laptop is offline, its replacement connection refreshes that chat before continuing with the other saved histories.
   - id: browse-with-bounded-offline-storage
     assertion_ids: [sync.startup.opened-offline-and-archive]
     given: A Mac has 100 locally retained saved conversations and an unsent draft.
     when: The user requests more sidebar entries, opens an older conversation and relaunches.
-    then: One request returns at most 20 more headers. Only the selected conversation loads. The oldest eligible local download can be evicted while the recent offline set and unsent draft survive. The evicted conversation remains accessible from the server.
+    then: One request returns at most 20 more headers. The older conversation opens when selected, and the Mac returns to the start screen on relaunch. The oldest eligible local download can be evicted while the recent offline set and unsent draft survive. The evicted conversation remains accessible from the server.
 
 deletion_authority:
   - id: partial-window-retains-local-chats
