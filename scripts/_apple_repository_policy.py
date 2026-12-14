@@ -23,6 +23,15 @@ SUPERSEDED_STOP = 'e30e581ca54143adb3705cf158dd7444'
 SUPERSEDED_TASK = 'codex:01a07d2c-3fd1-7152-b623-52782c73de4c'
 ORIGINS = {'OpenMates': 'https://github.com/glowingkitty/OpenMates.git',
            'openmates-marketing': 'https://github.com/glowingkitty/openmates-marketing.git'}
+# Stops the owner cleared by name after reading what caused them. One ID each:
+# a later stop of the same task latches again.
+OWNER_CLEARED_STOPS = {
+    'fe82eea5e6f54cb59b58ebac177a235f': {
+        'source': 'owner typed the approval into the Claude Code chat working on the fix, 14 Dec 2026',
+        'decision': 'Path check refused the SSD build folder; nothing was deleted.',
+        'manual_deletion_performed': False,
+    },
+}
 
 
 class ScopeError(ValueError):

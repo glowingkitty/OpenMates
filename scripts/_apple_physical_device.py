@@ -344,7 +344,7 @@ def run(root: Path, request: dict) -> None:
         # worktree registrations first. `prune` only drops entries whose folder is already gone.
         run_checked([*git, "worktree", "prune"], root, env, log, 60)
         run_checked([*git, "worktree", "add", "--detach", str(source), commit], root, env, log, 240)
-    policy.require_descendant(source, [root])
+    policy.require_descendant(source, [root, *EXTRA_ROOTS])
     policy.canonical_directory(source)
     identity = command([*git, "rev-parse", "HEAD"], source, env)
     if identity.returncode or identity.stdout.decode().strip() != commit:
@@ -391,7 +391,7 @@ def run(root: Path, request: dict) -> None:
         print("stage=build_signed_ios_app", flush=True)
         run_checked([*xcode, "build"], source, env, log, 3600)
         app = derived / "Build" / "Products" / "Debug-iphoneos" / "OpenMates.app"
-        policy.require_descendant(app, [root])
+        policy.require_descendant(app, [root, *EXTRA_ROOTS])
         service = app / "PlugIns" / "OpenMatesNotificationService.appex" / "Info.plist"
         if not service.is_file():
             raise ValueError("The built iOS app is missing its notification service extension")

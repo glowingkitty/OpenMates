@@ -20,7 +20,8 @@ import sys
 import time
 import uuid
 import zlib
-from _apple_repository_policy import POLICY_VERSION, AUTHORITY, SUPERSEDED_STOP, SUPERSEDED_TASK
+from _apple_repository_policy import (POLICY_VERSION, AUTHORITY, OWNER_CLEARED_STOPS, SUPERSEDED_STOP,
+                                     SUPERSEDED_TASK)
 
 STATE_PATH = Path.home() / '.local/state/openmates/apple-no-delete.sqlite3'
 STOP_EXIT_CODE = 77
@@ -187,6 +188,18 @@ class StopStore:
                         connection.execute('INSERT OR IGNORE INTO policy_transitions VALUES (?, ?)',
                                            (SUPERSEDED_STOP, json.dumps(transition)))
                         return None
+            if row is not None:
+                record = json.loads(row[0])
+                cleared = record.get('id') if isinstance(record, dict) else None
+                if cleared in OWNER_CLEARED_STOPS:
+                    transition = {'authority': OWNER_CLEARED_STOPS[cleared], 'cleared_record': record,
+                                  'transition': 'owner_cleared'}
+                    connection.execute('INSERT OR IGNORE INTO policy_transitions VALUES (?, ?)',
+                                       (cleared, json.dumps(transition)))
+                    # Keep the record under its own key so a new stop can latch this task again.
+                    connection.execute('UPDATE stops SET task = task || ? WHERE record=?',
+                                       ('::cleared::' + cleared, row[0]))
+                    return None
         if row is None:
             return None
         record = json.loads(row[0])

@@ -399,3 +399,22 @@ def test_release_helper_finds_pnpm_outside_the_login_path(tmp_path, monkeypatch)
 def test_release_command_fits_one_ssh_argument(guard):
     # Linux refuses one argument over 128 KiB (E2BIG); the helper travels as one ssh argument.
     assert len(guard.release_command().encode()) < 128 * 1024
+
+
+def test_owner_cleared_stop_is_kept_and_a_new_stop_latches_again(guard, monkeypatch):
+    with pytest.raises(guard.MacDeletionStop):
+        guard.block('first refusal')
+    first = guard.active_stop()
+    monkeypatch.setattr(guard, 'OWNER_CLEARED_STOPS', {first['id']: {'decision': 'test'}})
+    assert guard.active_stop() is None
+    with guard.StopStore(guard.STATE_PATH).connect() as connection:
+        assert len(connection.execute('SELECT record FROM stops').fetchall()) == 1
+    with pytest.raises(guard.MacDeletionStop):
+        guard.block('second refusal')
+    assert guard.active_stop()['reason'] == 'second refusal'
+
+
+def test_physical_device_checks_accept_the_configured_build_folder():
+    helper = (Path(__file__).resolve().parents[1] / '_apple_physical_device.py').read_text()
+    for checked in ('source', 'app'):
+        assert f'policy.require_descendant({checked}, [root, *EXTRA_ROOTS])' in helper
