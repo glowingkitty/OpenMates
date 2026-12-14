@@ -41,6 +41,24 @@ async def test_sticky_owner_and_activation_are_fenced():
 
 
 @pytest.mark.asyncio
+async def test_a_new_activation_takes_over_the_route_of_an_older_one():
+    """Focus switched off and on: the older activation's idle lease never blocks the new session."""
+    async with FakeRedis() as redis:
+        directory = warm.WarmProjectSessionDirectory(redis)
+        earlier = scope()
+        stale = warm.WarmProjectLease.create(address(), earlier)
+        assert await directory.claim(earlier, stale)
+        reactivated = replace(earlier, activation_id=uuid4())
+        fresh = warm.WarmProjectLease.create(address(), reactivated)
+        assert await directory.claim(reactivated, fresh)
+        assert await directory.locate(reactivated) == fresh
+        # The older session can neither release nor signal the new lease.
+        assert not await directory.release(earlier, stale)
+        assert not await directory.notify(earlier, stale, uuid4(), uuid4(), uuid4())
+        assert await directory.locate(reactivated) == fresh
+
+
+@pytest.mark.asyncio
 async def test_worker_and_host_capacity_are_enforced_independently():
     async with FakeRedis() as redis:
         directory = warm.WarmProjectSessionDirectory(redis)

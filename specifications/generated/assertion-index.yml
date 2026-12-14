@@ -138756,7 +138756,7 @@ assertions:
     direct_tests:
     - &id17549
       path: backend/tests/test_project_write_authorization.py
-      line: 762
+      line: 763
       name: test_focus_activation_route_returns_no_plaintext_instruction
       surface: rest_api
     - &id17552
@@ -138789,17 +138789,17 @@ assertions:
     supporting_tests:
     - &id17547
       path: backend/tests/test_project_write_authorization.py
-      line: 515
+      line: 516
       name: test_write_gate_requires_same_chat_and_project_active_focus
       surface: rest_api
     - &id17548
       path: backend/tests/test_project_write_authorization.py
-      line: 627
+      line: 628
       name: test_consumed_approval_is_idempotent_only_for_same_operation_and_digest
       surface: rest_api
     - &id17550
       path: backend/tests/test_project_write_authorization.py
-      line: 982
+      line: 987
       name: test_write_decision_reads_together_and_the_first_failing_check_still_decides
       surface: rest_api
     - &id17551
@@ -139624,17 +139624,17 @@ assertions:
       surface: rest_api
     - &id17659
       path: backend/tests/test_project_write_authorization.py
-      line: 262
+      line: 263
       name: test_private_base_instruction_revision_change_cannot_reuse_cached_content
       surface: rest_api
     - &id17660
       path: backend/tests/test_project_write_authorization.py
-      line: 377
+      line: 378
       name: test_cancel_after_automatic_write_revokes_only_its_activation
       surface: rest_api
     - &id17661
       path: backend/tests/test_project_write_authorization.py
-      line: 420
+      line: 421
       name: test_off_consumes_pending_countdown_without_recreating_authority
       surface: rest_api
     tests:
@@ -139965,12 +139965,12 @@ assertions:
       surface: gui.apple
     - &id17701
       path: backend/tests/test_project_write_authorization.py
-      line: 355
+      line: 356
       name: test_cancel_while_permissions_awaited_cannot_write_project_authority
       surface: rest_api
     - &id17702
       path: backend/tests/test_project_write_authorization.py
-      line: 408
+      line: 409
       name: test_old_countdown_cannot_overwrite_new_explicit_project_binding
       surface: rest_api
     - &id17708
@@ -141413,17 +141413,17 @@ assertions:
       surface: rest_api
     - &id17885
       path: backend/tests/test_project_write_authorization.py
-      line: 184
+      line: 185
       name: test_private_specialist_requires_live_project_and_current_item_revision
       surface: rest_api
     - &id17886
       path: backend/tests/test_project_write_authorization.py
-      line: 277
+      line: 278
       name: test_focus_reads_start_together_but_revalidate_latest_authority
       surface: rest_api
     - &id17887
       path: backend/tests/test_project_write_authorization.py
-      line: 396
+      line: 397
       name: test_accepted_automatic_project_remains_authoritative_for_later_turns
       surface: rest_api
     - &id17890
@@ -147833,7 +147833,7 @@ assertions:
     supporting_tests:
     - &id18642
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 176
+      line: 196
       name: times warm Haiku edits of an open Project file through the encrypted saved
         revision
       surface: gui.web
@@ -169945,7 +169945,7 @@ assertions:
       surface: gui.web
     - &id21455
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 176
+      line: 196
       name: times warm Haiku edits of an open Project file through the encrypted saved
         revision
       surface: gui.web
@@ -171030,12 +171030,12 @@ assertions:
     supporting_tests:
     - &id21573
       path: backend/tests/test_project_write_authorization.py
-      line: 559
+      line: 560
       name: test_current_policy_and_exact_approval_are_rechecked_at_commit
       surface: rest_api
     - &id21574
       path: backend/tests/test_project_write_authorization.py
-      line: 627
+      line: 628
       name: test_consumed_approval_is_idempotent_only_for_same_operation_and_digest
       surface: rest_api
     - &id21575
@@ -171314,17 +171314,17 @@ assertions:
     direct_tests:
     - &id21610
       path: backend/tests/test_project_write_authorization.py
-      line: 464
+      line: 465
       name: test_project_create_requires_explicit_policy_and_encrypted_default_focus
       surface: rest_api
     - &id21613
       path: backend/tests/test_project_write_authorization.py
-      line: 723
+      line: 724
       name: test_settings_missing_state_and_explicit_setup_contract
       surface: rest_api
     - &id21615
       path: backend/tests/test_project_write_authorization.py
-      line: 822
+      line: 823
       name: test_project_create_persists_required_settings_before_success
       surface: rest_api
     - &id21617
@@ -171358,27 +171358,27 @@ assertions:
       surface: rest_api
     - &id21609
       path: backend/tests/test_project_write_authorization.py
-      line: 50
+      line: 51
       name: test_deferred_project_policy_stays_unselected_in_response
       surface: rest_api
     - &id21611
       path: backend/tests/test_project_write_authorization.py
-      line: 477
+      line: 478
       name: test_chat_organization_defers_policy_without_enabling_file_work
       surface: rest_api
     - &id21612
       path: backend/tests/test_project_write_authorization.py
-      line: 489
+      line: 490
       name: test_only_new_chat_organization_settings_allow_deferred_policy
       surface: rest_api
     - &id21614
       path: backend/tests/test_project_write_authorization.py
-      line: 784
+      line: 785
       name: test_directus_settings_hashes_focus_and_preserves_omitted_ciphertext
       surface: rest_api
     - &id21616
       path: backend/tests/test_project_write_authorization.py
-      line: 880
+      line: 881
       name: test_project_create_rolls_back_when_settings_cannot_be_persisted
       surface: rest_api
     - &id21618
@@ -171522,12 +171522,12 @@ assertions:
       surface: rest_api
     - &id21632
       path: backend/tests/test_project_write_authorization.py
-      line: 559
+      line: 560
       name: test_current_policy_and_exact_approval_are_rechecked_at_commit
       surface: rest_api
     - &id21633
       path: backend/tests/test_project_write_authorization.py
-      line: 671
+      line: 672
       name: test_team_role_and_missing_policy_changes_fail_closed
       surface: rest_api
     - &id21634
@@ -171656,12 +171656,12 @@ assertions:
     direct_tests:
     - &id21655
       path: backend/tests/test_project_write_authorization.py
-      line: 723
+      line: 724
       name: test_settings_missing_state_and_explicit_setup_contract
       surface: rest_api
     - &id21657
       path: backend/tests/test_project_write_authorization.py
-      line: 822
+      line: 823
       name: test_project_create_persists_required_settings_before_success
       surface: rest_api
     supporting_tests:
@@ -171697,7 +171697,7 @@ assertions:
       surface: rest_api
     - &id21656
       path: backend/tests/test_project_write_authorization.py
-      line: 784
+      line: 785
       name: test_directus_settings_hashes_focus_and_preserves_omitted_ciphertext
       surface: rest_api
     tests:
@@ -171730,12 +171730,12 @@ assertions:
     direct_tests:
     - &id21663
       path: backend/tests/test_project_write_authorization.py
-      line: 464
+      line: 465
       name: test_project_create_requires_explicit_policy_and_encrypted_default_focus
       surface: rest_api
     - &id21665
       path: backend/tests/test_project_write_authorization.py
-      line: 822
+      line: 823
       name: test_project_create_persists_required_settings_before_success
       surface: rest_api
     - &id21667
@@ -171778,12 +171778,12 @@ assertions:
       surface: rest_api
     - &id21664
       path: backend/tests/test_project_write_authorization.py
-      line: 477
+      line: 478
       name: test_chat_organization_defers_policy_without_enabling_file_work
       surface: rest_api
     - &id21666
       path: backend/tests/test_project_write_authorization.py
-      line: 880
+      line: 881
       name: test_project_create_rolls_back_when_settings_cannot_be_persisted
       surface: rest_api
     - &id21668
@@ -171992,17 +171992,17 @@ assertions:
     supporting_tests:
     - &id21691
       path: backend/tests/test_project_write_authorization.py
-      line: 262
+      line: 263
       name: test_private_base_instruction_revision_change_cannot_reuse_cached_content
       surface: rest_api
     - &id21692
       path: backend/tests/test_project_write_authorization.py
-      line: 277
+      line: 278
       name: test_focus_reads_start_together_but_revalidate_latest_authority
       surface: rest_api
     - &id21693
       path: backend/tests/test_project_write_authorization.py
-      line: 320
+      line: 321
       name: test_focus_read_preserves_unexpected_settings_failure
       surface: rest_api
     - &id21694
@@ -172465,27 +172465,27 @@ assertions:
       surface: rest_api
     - &id21760
       path: backend/tests/test_project_write_authorization.py
-      line: 355
+      line: 356
       name: test_cancel_while_permissions_awaited_cannot_write_project_authority
       surface: rest_api
     - &id21761
       path: backend/tests/test_project_write_authorization.py
-      line: 377
+      line: 378
       name: test_cancel_after_automatic_write_revokes_only_its_activation
       surface: rest_api
     - &id21762
       path: backend/tests/test_project_write_authorization.py
-      line: 396
+      line: 397
       name: test_accepted_automatic_project_remains_authoritative_for_later_turns
       surface: rest_api
     - &id21763
       path: backend/tests/test_project_write_authorization.py
-      line: 408
+      line: 409
       name: test_old_countdown_cannot_overwrite_new_explicit_project_binding
       surface: rest_api
     - &id21764
       path: backend/tests/test_project_write_authorization.py
-      line: 420
+      line: 421
       name: test_off_consumes_pending_countdown_without_recreating_authority
       surface: rest_api
     - &id21778
@@ -172717,7 +172717,7 @@ assertions:
       surface: rest_api
     - &id21791
       path: backend/tests/test_project_write_authorization.py
-      line: 762
+      line: 763
       name: test_focus_activation_route_returns_no_plaintext_instruction
       surface: rest_api
     - &id21793
@@ -172822,17 +172822,17 @@ assertions:
       surface: gui.web
     - &id21789
       path: backend/tests/test_project_write_authorization.py
-      line: 515
+      line: 516
       name: test_write_gate_requires_same_chat_and_project_active_focus
       surface: rest_api
     - &id21790
       path: backend/tests/test_project_write_authorization.py
-      line: 671
+      line: 672
       name: test_team_role_and_missing_policy_changes_fail_closed
       surface: rest_api
     - &id21792
       path: backend/tests/test_project_write_authorization.py
-      line: 982
+      line: 987
       name: test_write_decision_reads_together_and_the_first_failing_check_still_decides
       surface: rest_api
     - &id21794
@@ -173812,17 +173812,17 @@ assertions:
       surface: rest_api
     - &id21926
       path: backend/tests/test_project_write_authorization.py
-      line: 439
+      line: 440
       name: test_encrypted_item_metadata_patch_preserves_folder_and_rejects_changed_revision
       surface: rest_api
     - &id21927
       path: backend/tests/test_project_write_authorization.py
-      line: 912
+      line: 913
       name: test_prepared_personal_inventory_requires_live_scope_and_matching_ciphertext
       surface: rest_api
     - &id21928
       path: backend/tests/test_project_write_authorization.py
-      line: 959
+      line: 964
       name: test_unavailable_inventory_reads_cannot_validate_an_empty_snapshot
       surface: rest_api
     - &id21931
@@ -174475,7 +174475,7 @@ assertions:
     current_direct_proof: false
   projects.sandbox.lifetime:
     specification: feature.projects@2
-    fingerprint: 492be2a656f5a1c3bf7e9b0d7859e980377f0a1f93814d9b4dfc72d55f1ccf7f
+    fingerprint: 5c2090e778fcf5c57a697aca18c0277e2faa3adaf5eb7aa0ad09520bca82d783
     direct_tests:
     - &id22010
       path: backend/tests/test_e2b_project_sandbox_listing.py
@@ -174621,7 +174621,7 @@ assertions:
       surface: gui.web
     - &id22034
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 176
+      line: 196
       name: times warm Haiku edits of an open Project file through the encrypted saved
         revision
       surface: gui.web
@@ -175042,7 +175042,7 @@ assertions:
     supporting_tests:
     - &id22080
       path: backend/tests/test_project_write_authorization.py
-      line: 439
+      line: 440
       name: test_encrypted_item_metadata_patch_preserves_folder_and_rejects_changed_revision
       surface: rest_api
     tests:
@@ -177469,7 +177469,7 @@ assertions:
       surface: gui.web
     - &id22386
       path: backend/tests/test_project_write_authorization.py
-      line: 912
+      line: 913
       name: test_prepared_personal_inventory_requires_live_scope_and_matching_ciphertext
       surface: rest_api
     - &id22389
@@ -178770,7 +178770,7 @@ assertions:
     current_direct_proof: false
   projects.agentic.warm-edit-pipeline:
     specification: feature.projects@2
-    fingerprint: 036c34c6fd7be5c7f96fb0adb721d185924231b44f7d3187e96b492b95181e53
+    fingerprint: 7965a1de58e77eeff00d2ee9370a5864edd8f30bcbe8864f9de04e556372f85c
     direct_tests:
     - &id22555
       path: backend/core/directus/extensions/chat-recovery-transaction/test/saved_admission.test.js
@@ -179012,7 +179012,7 @@ assertions:
       surface: rest_api
     - &id22602
       path: backend/tests/test_project_write_authorization.py
-      line: 971
+      line: 976
       name: test_a_focus_change_invalidates_warm_sessions_kept_rights
       surface: rest_api
     - &id22603
@@ -179233,7 +179233,7 @@ assertions:
       surface: cli
     - &id22646
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 176
+      line: 196
       name: times warm Haiku edits of an open Project file through the encrypted saved
         revision
       surface: gui.web
@@ -179539,7 +179539,7 @@ assertions:
       surface: rest_api
     - &id22663
       path: frontend/apps/web_app/tests/real-inference-warm-project-edit.spec.ts
-      line: 176
+      line: 196
       name: times warm Haiku edits of an open Project file through the encrypted saved
         revision
       surface: gui.web

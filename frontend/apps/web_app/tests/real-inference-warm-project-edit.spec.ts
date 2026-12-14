@@ -59,7 +59,7 @@ type Sample = {
 type Phase = { phase: string; afterClickMs: number };
 
 const HAIKU = /@ai-model:claude-haiku-5-5(?::anthropic)?(?=\s|$)/;
-type WarmTurn = { text: string; title?: string; quick?: boolean; natural?: boolean };
+type WarmTurn = { text: string; title?: string; quick?: boolean; natural?: boolean; afterActivation?: boolean };
 const WARM_TURNS: WarmTurn[] = [
 	...['Evening menu', 'Weekly recipes', 'Meal plan', 'Sunday dinner'].map(title =>
 		({ text: `Change the heading in index.html to "${title}".`, title })),
@@ -75,6 +75,26 @@ const SERVER_FINAL_MARKS = ['warm_session_released', 'stream_final_chunk'];
 const TYPING_DELAY_MS = 45;
 const PAUSE_BEFORE_SEND_MS = 500;
 const CHAT_CODE_CARD = '[data-testid="embed-preview"][data-app-id="code"]';
+
+// The first edit in a newly activated Project chat (its own sandbox does not exist yet).
+const AFTER_ACTIVATION_TURN: WarmTurn = {
+	text: 'Change the heading in index.html to "Harvest dinner".', title: 'Harvest dinner', afterActivation: true,
+};
+
+/** A new chat of the Project: its composer carries the Project mention that activates the focus on send. */
+async function openProjectChat(page: Page, projectId: string): Promise<void> {
+	await page.goto(`/projects/${encodeURIComponent(projectId)}`, { waitUntil: 'domcontentloaded' });
+	await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 60_000 });
+	await page.getByTestId('project-tab-folders').click();
+	await page.getByTestId('project-folder-create-menu-button').click();
+	await page.getByTestId('project-create-chat').click();
+	await page.getByTestId('message-field').click();
+	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 30_000 });
+	const access = page.getByTestId('message-editor').getByTestId('project-access-chip');
+	await expect(access).toBeVisible({ timeout: 30_000 });
+	if (await access.getAttribute('data-project-access-mode') === 'read') await access.click();
+	await expect(access).toHaveAttribute('data-project-access-mode', 'read_write');
+}
 
 async function sendHaiku(page: Page, text: string, quick = false): Promise<number> {
 	await focusMessageEditor(page.getByTestId('message-editor'));
@@ -174,7 +194,7 @@ function joinTimeline(click: number, browser: Record<string, number | null | und
 
 // contract-test: supporting surface=gui.web assertions=projects.sandbox.write-back,projects.files.hosted-ciphertext-commit,live-collab.code.hosted-project-files,projects.agentic.warm-edit-pipeline,projects.agentic.edit-latency-timeline
 test('times warm Haiku edits of an open Project file through the encrypted saved revision', async ({ page }: { page: Page }) => {
-	// Stack setup plus one cold and six warm turns must fit the CI job cap.
+	// Stack setup plus one cold and six warm turns, then an activation turn and its first edit, must fit the CI job cap.
 	test.setTimeout(900_000);
 	requireRealInference('Warm Project edit timing', process.env.PLAYWRIGHT_TEST_BASE_URL);
 	const account = getTestAccount();
@@ -297,17 +317,7 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		expect(projectId).toMatch(/^[a-f0-9-]{36}$/);
 
 		// The pairing above already signed this browser in.
-		await page.goto(`/projects/${encodeURIComponent(projectId)}`, { waitUntil: 'domcontentloaded' });
-		await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 60_000 });
-		await page.getByTestId('project-tab-folders').click();
-		await page.getByTestId('project-folder-create-menu-button').click();
-		await page.getByTestId('project-create-chat').click();
-		await page.getByTestId('message-field').click();
-		await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 30_000 });
-		const access = page.getByTestId('message-editor').getByTestId('project-access-chip');
-		await expect(access).toBeVisible({ timeout: 30_000 });
-		if (await access.getAttribute('data-project-access-mode') === 'read') await access.click();
-		await expect(access).toHaveAttribute('data-project-access-mode', 'read_write');
+		await openProjectChat(page, projectId);
 		await page.evaluate(() => {
 			document.addEventListener('click', event => {
 				if (event.target instanceof Element && event.target.closest('[data-testid="composer-send-button"]')) {
@@ -365,76 +375,91 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 
 		let confirmedInventories = 0;
 		let timelinesWithModel = 0;
-		for (const [offset, turn] of WARM_TURNS.entries()) {
-			const index = offset + 1;
-			const title = turn.title;
-			const editor = viewer.getByTestId('code-editor-textarea');
-			const before = await editor.textContent();
-			sample = { click: 0, contextSent: {}, contextAcknowledged: {} };
-			// A natural sentence names no new text: any change of the open file counts as shown.
-			const shown = (title
-				? editor.filter({ hasText: title }).waitFor({ state: 'visible', timeout: 60_000 })
-				: expect.poll(() => editor.textContent(), { timeout: 60_000 }).not.toBe(before))
-				.then(() => Date.now(), () => null);
-			sample.click = await sendHaiku(page, turn.text, turn.quick);
-			await expect.poll(() => sample?.revisionVisible, { timeout: 90_000,
-				message: `warm edit ${index} saves an encrypted Project revision` }).toBeTruthy()
-				.catch(async error => { await logStall(index); throw error; });
-			const phases = await prepPhases(page);
-			const confirmedInventory = Boolean(sample.admittedInventoryRevision
-				&& (sample.admittedInventoryRevision === sample.offeredInventoryRevision
-					|| phases.some(mark => mark.phase === 'project_inventory_verified')));
-			if (confirmedInventory) {
-				confirmedInventories += 1;
-				expect(sample.inventoryVerifyRequests ?? 0, 'admission confirmation replaces the verification GET').toBe(0);
-			}
-			const fileShown = await shown;
-			const previewAt = await filePage.evaluate(({ target, click }) =>
-				(window as Window & { __projectPreviewObservations?: Array<{ text: string; at: number }> })
-					.__projectPreviewObservations?.find(entry => entry.at >= click && (target === null || entry.text.includes(target)))
-					?.at ?? null,
-			{ target: title ?? null, click: sample.click });
-			const at = (value?: number | null) => (value ? value - sample!.click : null);
-			const card = await replyCardTimes(page);
-			console.log('[warm-project-edit]', JSON.stringify({
-				clickToFirstCardMs: at(card.cardAt), clickToFirstVisibleTitleMs: at(card.titleAt),
-				index, natural: turn.natural ?? false, quick: turn.quick ?? false,
-				confirmedFocus: sample.confirmedFocus ?? false, confirmedInventory,
-				inventoryVerifyRequests: sample.inventoryVerifyRequests ?? 0,
-				clickToWireMs: at(sample.wire), clickToAdmissionMs: at(sample.admission),
-				clickToRoutingContextMs: at(sample.contextSent.routing), clickToDetailsContextMs: at(sample.contextSent.details),
-				clickToDetailsAckMs: at(sample.contextAcknowledged.details),
-				previewMs: at(previewAt), clickToFileDisplayedMs: at(fileShown),
-				clickToDurableRevisionEventMs: at(sample.revisionVisible), prepPhases: phases,
-			}));
-			expect(fileShown, 'the already-open Project file receives the assistant edit').not.toBeNull();
-			if (title) {
-				expect(previewAt, 'a pending authorized edit appears in the open editor').not.toBeNull();
-				expect(previewAt!, 'the pending change appears before the saved editor contents').toBeLessThan(fileShown!);
-			}
-			await expect(filePage.getByTestId('project-edit-preview')).toHaveCount(0);
-			await waitForAssistantMessage(page, { timeout: 60_000 });
-			const reply = page.getByTestId('message-assistant').last();
-			if (title) await expect(reply).toContainText(new RegExp(`Updated index[.]html[.]|${title}`, 'i'), { timeout: 60_000 });
-			await expect(reply).toHaveAttribute('data-streaming', 'false', { timeout: 60_000 });
-
-			// Step 0 of the latency plan: browser and server marks of this turn on one clock.
-			const server = sample.turn ? await serverMarks(page, apiUrl, sample.turn) : {};
-			if ('model_request' in server) timelinesWithModel += 1;
-			console.log('[turn-timeline]', JSON.stringify({
-				index, turn: sample.turn, natural: turn.natural ?? false, quick: turn.quick ?? false,
-				timeline: joinTimeline(sample.click, {
-					browser_wire: sample.wire, browser_admission_ack: sample.admission,
-					browser_context_routing_sent: sample.contextSent.routing,
-					browser_context_details_sent: sample.contextSent.details,
-					browser_context_details_ack: sample.contextAcknowledged.details,
-					browser_first_stream_frame: sample.firstStreamFrame, browser_card: card.cardAt,
-					browser_card_title: card.titleAt, browser_editor_preview: previewAt,
-					browser_commit_sent: sample.commitSent, browser_revision_committed: sample.revisionVisible,
-					browser_editor_saved: fileShown, browser_final_stream_frame: sample.finalStreamFrame,
-				}, server),
-			}));
+		const measureEdit = async (index: number, turn: WarmTurn) => {
+		const title = turn.title;
+		const editor = viewer.getByTestId('code-editor-textarea');
+		const before = await editor.textContent();
+		sample = { click: 0, contextSent: {}, contextAcknowledged: {} };
+		// A natural sentence names no new text: any change of the open file counts as shown.
+		const shown = (title
+			? editor.filter({ hasText: title }).waitFor({ state: 'visible', timeout: 60_000 })
+			: expect.poll(() => editor.textContent(), { timeout: 60_000 }).not.toBe(before))
+			.then(() => Date.now(), () => null);
+		sample.click = await sendHaiku(page, turn.text, turn.quick);
+		await expect.poll(() => sample?.revisionVisible, { timeout: 90_000,
+			message: `warm edit ${index} saves an encrypted Project revision` }).toBeTruthy()
+			.catch(async error => { await logStall(index); throw error; });
+		const phases = await prepPhases(page);
+		const confirmedInventory = Boolean(sample.admittedInventoryRevision
+			&& (sample.admittedInventoryRevision === sample.offeredInventoryRevision
+				|| phases.some(mark => mark.phase === 'project_inventory_verified')));
+		if (confirmedInventory) {
+			confirmedInventories += 1;
+			expect(sample.inventoryVerifyRequests ?? 0, 'admission confirmation replaces the verification GET').toBe(0);
 		}
+		const fileShown = await shown;
+		const previewAt = await filePage.evaluate(({ target, click }) =>
+			(window as Window & { __projectPreviewObservations?: Array<{ text: string; at: number }> })
+				.__projectPreviewObservations?.find(entry => entry.at >= click && (target === null || entry.text.includes(target)))
+				?.at ?? null,
+		{ target: title ?? null, click: sample.click });
+		const at = (value?: number | null) => (value ? value - sample!.click : null);
+		const card = await replyCardTimes(page);
+		console.log('[warm-project-edit]', JSON.stringify({
+			clickToFirstCardMs: at(card.cardAt), clickToFirstVisibleTitleMs: at(card.titleAt),
+			index, natural: turn.natural ?? false, quick: turn.quick ?? false, afterActivation: turn.afterActivation ?? false,
+			confirmedFocus: sample.confirmedFocus ?? false, confirmedInventory,
+			inventoryVerifyRequests: sample.inventoryVerifyRequests ?? 0,
+			clickToWireMs: at(sample.wire), clickToAdmissionMs: at(sample.admission),
+			clickToRoutingContextMs: at(sample.contextSent.routing), clickToDetailsContextMs: at(sample.contextSent.details),
+			clickToDetailsAckMs: at(sample.contextAcknowledged.details),
+			previewMs: at(previewAt), clickToFileDisplayedMs: at(fileShown),
+			clickToDurableRevisionEventMs: at(sample.revisionVisible), prepPhases: phases,
+		}));
+		expect(fileShown, 'the already-open Project file receives the assistant edit').not.toBeNull();
+		if (title) {
+			expect(previewAt, 'a pending authorized edit appears in the open editor').not.toBeNull();
+			expect(previewAt!, 'the pending change appears before the saved editor contents').toBeLessThan(fileShown!);
+		}
+		await expect(filePage.getByTestId('project-edit-preview')).toHaveCount(0);
+		await waitForAssistantMessage(page, { timeout: 60_000 });
+		const reply = page.getByTestId('message-assistant').last();
+		if (title) await expect(reply).toContainText(new RegExp(`Updated index[.]html[.]|${title}`, 'i'), { timeout: 60_000 });
+		await expect(reply).toHaveAttribute('data-streaming', 'false', { timeout: 60_000 });
+
+		// Step 0 of the latency plan: browser and server marks of this turn on one clock.
+		const server = sample.turn ? await serverMarks(page, apiUrl, sample.turn) : {};
+		if ('model_request' in server) timelinesWithModel += 1;
+		console.log('[turn-timeline]', JSON.stringify({
+			index, turn: sample.turn, natural: turn.natural ?? false, quick: turn.quick ?? false,
+			afterActivation: turn.afterActivation ?? false,
+			timeline: joinTimeline(sample.click, {
+				browser_wire: sample.wire, browser_admission_ack: sample.admission,
+				browser_context_routing_sent: sample.contextSent.routing,
+				browser_context_details_sent: sample.contextSent.details,
+				browser_context_details_ack: sample.contextAcknowledged.details,
+				browser_first_stream_frame: sample.firstStreamFrame, browser_card: card.cardAt,
+				browser_card_title: card.titleAt, browser_editor_preview: previewAt,
+				browser_commit_sent: sample.commitSent, browser_revision_committed: sample.revisionVisible,
+				browser_editor_saved: fileShown, browser_final_stream_frame: sample.finalStreamFrame,
+			}, server),
+		}));
+		};
+		for (const [offset, turn] of WARM_TURNS.entries()) await measureEdit(offset + 1, turn);
+
+		// First edit after activation: a new chat of the same Project activates the focus with a first
+		// message that touches no file, so this chat's sandbox does not exist yet. The edit session warms
+		// in the background (after that turn and when the chat reads its focus); the first edit is then
+		// typed at human speed and must show as fast as a warm one.
+		await openProjectChat(page, projectId);
+		chatId = '';
+		sample = { click: 0, contextSent: {}, contextAcknowledged: {} };
+		sample.click = await sendHaiku(page, 'Hello! In one sentence, say what you can help me with in this Project. Do not change any files.');
+		await waitForAssistantMessage(page, { timeout: 120_000 });
+		await expect(page.getByTestId('message-assistant').last()).toHaveAttribute('data-streaming', 'false', { timeout: 120_000 });
+		console.log('[warm-project-edit]', JSON.stringify({ index: WARM_TURNS.length + 1, activation: true,
+			clickToFinalStreamFrameMs: sample.finalStreamFrame ? sample.finalStreamFrame - sample.click : null }));
+		await measureEdit(WARM_TURNS.length + 2, AFTER_ACTIVATION_TURN);
 		expect(timelinesWithModel, 'the server turn timeline joins model marks to warm turns').toBeGreaterThan(0);
 		await viewer.screenshot({ path: test.info().outputPath('final-live-project-editor.png') });
 		expect(confirmedInventories, 'at least one warm save consumes the exact acknowledgement inventory').toBeGreaterThan(0);

@@ -21,10 +21,15 @@ _CLAIM = """
 local now = redis.call('TIME')
 local ms = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000)
 local old = redis.call('GET', KEYS[1])
-if old and old ~= ARGV[1] then return 0 end
+-- Another live lease of the same activation keeps the route. A lease of another
+-- activation yields: callers claim only right after verifying the live focus (a new
+-- retention, or a renewal after a turn that passed that check), so the claimer's
+-- activation is the current one and the older lease can never serve a turn again.
+if old and old ~= ARGV[1] and string.match(old, '^[^:]*:[^:]*:([^:]*):') == ARGV[5] then return 0 end
 for i = 2, 3 do
     redis.call('ZREMRANGEBYSCORE', KEYS[i], '-inf', ms)
-    if not old and redis.call('ZCARD', KEYS[i]) >= tonumber(ARGV[i + 1]) then return 0 end
+    if old ~= ARGV[1] and not redis.call('ZSCORE', KEYS[i], KEYS[1])
+            and redis.call('ZCARD', KEYS[i]) >= tonumber(ARGV[i + 1]) then return 0 end
 end
 redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 for i = 2, 3 do
@@ -121,7 +126,7 @@ class WarmProjectSessionDirectory:
             return False
         return bool(await self.redis.eval(
             _CLAIM, 3, *self._keys(scope, lease.address), lease.record,
-            _IDLE_MS, _MAX_PER_HOST, WARM_PROJECT_MAX_PER_WORKER,
+            _IDLE_MS, _MAX_PER_HOST, WARM_PROJECT_MAX_PER_WORKER, lease.activation_id.hex,
         ))
 
     async def locate(self, scope: WarmProjectScope) -> WarmProjectLease | None:

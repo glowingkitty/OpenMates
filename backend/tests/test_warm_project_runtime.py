@@ -44,8 +44,8 @@ async def test_runtime_retains_only_live_already_keyed_personal_sandbox(monkeypa
     if scenario == "keyed":
         service._sandbox.prepare_warm_attach.assert_awaited_once()
         service._worker.retain.assert_awaited_once()
-        retained_scope, resources, rights = service._worker.retain.await_args.args
-        assert retained_scope == scope
+        retained_scope, resources, rights, seed = service._worker.retain.await_args.args
+        assert retained_scope == scope and seed is None
         # The retained rights carry the rows this check authorized, for the exact live entry.
         assert rights.focus_rows == (
             runtime.focus_read_key(str(scope.owner_id), str(scope.chat_id), live), project, settings)
@@ -55,6 +55,61 @@ async def test_runtime_retains_only_live_already_keyed_personal_sandbox(monkeypa
         service._worker.retain.assert_not_awaited()
         if scenario != "cold":
             service._sandbox.prepare_warm_attach.assert_not_awaited()
+    # Without warm-up a turn's retention never starts a sandbox or asks for the key.
+    service._sandbox.ensure_ready.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", ["no_sandbox", "prepare_only", "no_files", "revoked", "device_unavailable"])
+async def test_warm_up_prepares_a_keyed_sandbox_only_for_a_live_consented_focus(monkeypatch, scenario):
+    """Warm-up at activation or chat open: same checks, then the first operation's own setup."""
+    scope = WarmProjectScope(uuid4(), uuid4(), uuid4(), uuid4())
+    service = runtime.WarmProjectRuntime(WarmWorkerAddress(uuid4(), uuid4()))
+    service._worker = AsyncMock()
+    service._worker.directory.locate.return_value = None
+    service._worker.retain.return_value = True
+    service._cache = AsyncMock()
+    service._directus = AsyncMock()
+    service._directus.project.list_sources.return_value = []
+    service._directus.project.has_hosted_file.return_value = scenario != "no_files"
+    service._sandbox = AsyncMock()
+    # No keyed sandbox yet; after the setup the attach finds the keyed one.
+    service._sandbox.prepare_warm_attach.side_effect = [None, SimpleNamespace()]
+    if scenario == "device_unavailable":
+        service._sandbox.ensure_ready.side_effect = runtime_unavailable()
+    live = {"activation_id": str(scope.activation_id), "project_id": str(scope.project_id),
+            "focus_id": "focus", "instruction_revision": "revision-1"}
+    monkeypatch.setattr(runtime.ProjectWriteAuthorizationService, "get_active_focus_with_project",
+                        AsyncMock(return_value=(live, {"project_id": str(scope.project_id)}, {"id": "settings"})))
+    service._cache.get.return_value = dict(live)
+    monkeypatch.setattr(runtime, "read_rights_epoch", AsyncMock(return_value=("1", "2")))
+    monkeypatch.setattr(runtime, "sandbox_applies_to_project", AsyncMock(return_value=scenario != "revoked"))
+
+    if scenario == "device_unavailable":
+        with pytest.raises(type(runtime_unavailable())):
+            await service._offer(scope, warm_up=True)
+    else:
+        # prepare_only: a turn still runs in the chat and retains the session itself afterwards.
+        await service._offer(scope, warm_up=True, keep=scenario != "prepare_only")
+
+    if scenario == "prepare_only":
+        service._sandbox.ensure_ready.assert_awaited_once()
+        service._worker.retain.assert_not_awaited()
+    elif scenario == "no_sandbox":
+        service._sandbox.ensure_ready.assert_awaited_once()
+        assert service._sandbox.ensure_ready.await_args.kwargs["team_id"] is None
+        service._worker.retain.assert_awaited_once()
+        await service._worker.retain.await_args.args[1].aclose()
+    else:
+        service._worker.retain.assert_not_awaited()
+        if scenario in {"no_files", "revoked"}:
+            service._sandbox.ensure_ready.assert_not_awaited()
+
+
+def runtime_unavailable():
+    from backend.core.api.app.services.project_sandbox_service import ProjectSandboxUnavailable
+
+    return ProjectSandboxUnavailable("no_device")
 
 
 def test_runtime_requires_dev_feature_flag_and_stable_host_identity(monkeypatch):

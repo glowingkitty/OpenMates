@@ -621,7 +621,9 @@ assertions:
   - examples.project_sandbox_media
 - id: projects.sandbox.lifetime
   type: privacy
-  must: Activating hosted Project focus starts a sandbox in the background without requesting the key. After about 8 to 10
+  must: Activating hosted Project focus starts a sandbox in the background. Where warm edit sessions run, activating the
+    focus or opening a chat with it also asks one of the user's devices for the Project key through the ordinary grant,
+    so the file index is loaded before the first edit; without a device answer nothing is keyed. After about 8 to 10
     idle minutes, a checkpoint-capable sandbox encrypts its loaded working state with a key derived from the Project key
     and is deleted with its key and plaintext. OpenMates keeps one current encrypted checkpoint. The bounded bundle can
     retain committed text, extracted PDF pages, previously fetched media and a bounded npm installation matching the
@@ -932,6 +934,18 @@ assertions:
     refused turn never reaches the model or main processing. On the same socket, a sent turn's own context frames are handled
     before slower side frames the client sent just ahead of them, never before the turn itself. The model call starts at once from the warm session with the
     authorized read of the file in context, and the diff streams into the existing diff card as the model writes it.
+    The warm session is prepared before the first edit. When a Personal Project focus is activated, or a client reads a
+    chat's active focus (every client does so when it opens a Project chat), the server asks an AI worker in the
+    background, at most once per focus every 30 seconds and never while a session is live, to verify the live focus,
+    upload consent and sources, start or restore the sandbox with the same device key grant and checkpoint restore a
+    first file operation uses, load the Project's file index and retain the session; while a turn runs in the chat (an activation sent with
+    the first message) it only prepares that sandbox, and the turn retains the session when it ends, primed with its own
+    prompt and request; nothing waits for it, and a failed
+    warm-up leaves the first edit on the ordinary path. An ordinary Project turn records its first model call's options
+    and its request for the session retained after it; they are kept only when the rights checked at retention read the
+    same epochs and focus identity. Each session's held prompt and request are measured and capped at 2 MiB (a larger
+    request is dropped), and the session closes, releasing its sandbox connections and held state, after the ordinary
+    idle timeout.
     The Jev decision runs in parallel and stays the decision model; output streams before its verdict. If it blocks
     the request (or the decision fails), the stream stops at once, what was shown is replaced with its message, the
     cards it created are emptied, and nothing is written or saved. Streaming to the screen is not applying; a file is

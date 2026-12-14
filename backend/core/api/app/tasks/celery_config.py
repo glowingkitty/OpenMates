@@ -210,6 +210,7 @@ TASK_CONFIG = [
     {'name': 'app_ai', 'module': 'backend.apps.ai.tasks.chat_orchestration_interpretation_task'},
     {'name': 'app_ai', 'module': 'backend.apps.ai.tasks.runtime_health_probe_task'},
     {'name': 'app_ai', 'module': 'backend.apps.ai.tasks.focus_mode_auto_confirm_task'},
+    {'name': 'app_ai', 'module': 'backend.apps.ai.tasks.warm_project_session_task'},
     {'name': 'app_ai_routing', 'module': 'backend.apps.ai.tasks.stage_one_task'},
     {'name': 'app_ai_routing', 'module': 'backend.apps.ai.tasks.focus_mode_auto_confirm_task'},
     {'name': 'app_code',    'module': 'backend.apps.web.tasks'},  # Browse shares the existing E2B execution worker
@@ -1237,6 +1238,7 @@ task_routes = {
     "apps.ai.tasks.skill_ask": {'queue': 'app_ai'},
     "apps.ai.tasks.stage_one": {'queue': 'app_ai_routing'},
     "apps.audio.tasks.assistant_speech_segment": {'queue': SPEECH_SEGMENT_QUEUE},
+    "apps.ai.tasks.warm_project_session": {'queue': 'app_ai'},
     "runtime_health.worker_probe": {'queue': 'app_ai'},
     "runtime_health.chat_plumbing_probe": {'queue': 'app_ai'},
     "runtime_health.scheduler_heartbeat": {'queue': 'health_check'},
@@ -1308,6 +1310,7 @@ _EXPLICIT_TASK_ROUTES = {
     "apps.ai.tasks.focus_mode_auto_confirm": "app_ai_routing",
     "apps.ai.tasks.expire_focus_authority": "app_ai_routing",
     "apps.ai.tasks.chat_orchestration_interpretation": "app_ai",
+    "apps.ai.tasks.warm_project_session": "app_ai",
     "runtime_health.worker_probe": "app_ai",
     "runtime_health.chat_plumbing_probe": "app_ai",
     "runtime_health.scheduler_heartbeat": "health_check",

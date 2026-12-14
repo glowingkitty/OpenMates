@@ -17,6 +17,7 @@ scope:
   - "Step 4: session-resident server state: rights, context, the file and the cached prompt kept in worker memory per session with event invalidation; the session is released before billing and metadata."
   - "Step 5: the model request starts with the admission; tokens stream from the first one; the write waits for admission, Jev and every write check; a block or failed admission withdraws what was shown and writes nothing."
   - "Step 6: every turn with an active focus and a live session uses the session; Jev runs beside the stream for these turns and still gates every write."
+  - "Warm at activation (owner, 13 Dec, receipt 1c22e1da209a374f): activating a Project focus or opening a chat with it warms the session in the background (rights, sandbox with the device key grant, file index; the activation turn seeds the prompt and request); it closes at the idle timeout, its held state is measured and capped, and the CI benchmark measures the first edit after activation."
   out:
   - Production rollout of the warm transport (proposal step 7, its own Plan).
   - Any visible UI change without owner approval on /dev/preview.

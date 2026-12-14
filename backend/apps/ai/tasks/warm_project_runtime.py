@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from threading import Thread
 from uuid import UUID, uuid4
 
@@ -19,10 +20,12 @@ from backend.core.api.app.services.project_sandbox_service import ProjectSandbox
 from backend.core.api.app.services.focus_read_memo import focus_read_key
 from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights, read_rights_epoch
 from backend.core.api.app.services.project_warm_session_directory import (
+    WARM_PROJECT_MAX_PER_WORKER,
     WarmProjectScope,
     WarmProjectSessionDirectory,
     WarmWorkerAddress,
 )
+from backend.core.api.app.services.project_warm_state import WarmSessionSeed
 from backend.core.api.app.services.project_warm_turn_dispatch import WarmProjectTurnDispatch
 from backend.core.api.app.services.project_warm_turn_envelope import WarmProjectTurnEnvelope
 from backend.core.api.app.services.project_warm_worker import WarmProjectWorker
@@ -46,6 +49,7 @@ class WarmProjectRuntime:
         self._directus: DirectusService | None = None
         self._sandbox: ProjectSandboxService | None = None
         self._background: set[asyncio.Task[None]] = set()
+        self._offering: set[str] = set()
         self._thread = Thread(target=self._run, name="warm-project-listener", daemon=True)
 
     def start(self) -> None:
@@ -62,33 +66,53 @@ class WarmProjectRuntime:
                 return
             self._thread.join(timeout=2)
 
-    def offer(self, scope: WarmProjectScope) -> None:
-        """Try to retain an already-keyed sandbox after an ordinary Project turn."""
+    def offer(self, scope: WarmProjectScope, seed: WarmSessionSeed | None = None, *,
+              warm_up: bool = False, keep: bool = True) -> None:
+        """Try to retain the scope's sandbox in a warm session, without blocking the caller.
+
+        After an ordinary Project turn the seed carries that turn's prompt and
+        request. ``warm_up`` (focus activation, a Project chat opened, or a turn
+        that left no keyed sandbox) also starts or restores the sandbox and asks
+        the user's device for the Project key, exactly as a first file operation
+        would, so the first edit finds the session ready. ``keep=False`` only
+        prepares that sandbox: a turn still running in the chat retains the
+        session itself when it ends and then attaches at once.
+        """
         loop = self._loop
         if loop is None:
             return
         try:
-            loop.call_soon_threadsafe(self._start_offer, scope)
+            loop.call_soon_threadsafe(self._start_offer, scope, seed, warm_up, keep)
         except RuntimeError:
             return
 
-    def _start_offer(self, scope: WarmProjectScope) -> None:
-        if self._stop is None or self._stop.is_set() or self._background:
+    def _start_offer(self, scope: WarmProjectScope, seed: WarmSessionSeed | None, warm_up: bool, keep: bool) -> None:
+        # A preparation in flight never hides the retention that follows its turn.
+        key = f"{scope.key}:{'keep' if keep else 'prepare'}"
+        if (self._stop is None or self._stop.is_set() or key in self._offering
+                or len(self._background) >= WARM_PROJECT_MAX_PER_WORKER):
             return
-        task = asyncio.create_task(self._offer(scope))
+        task = asyncio.create_task(self._offer(scope, seed, warm_up, keep))
         self._background.add(task)
-        task.add_done_callback(self._finish_offer)
+        self._offering.add(key)
+        task.add_done_callback(lambda done: self._finish_offer(done, key))
 
-    def _finish_offer(self, task: asyncio.Task[None]) -> None:
+    def _finish_offer(self, task: asyncio.Task[None], key: str) -> None:
         self._background.discard(task)
+        self._offering.discard(key)
         if not task.cancelled() and (error := task.exception()) is not None:
             logger.info("Warm Project retention unavailable (%s)", type(error).__name__)
 
-    async def _offer(self, scope: WarmProjectScope) -> None:
+    async def _offer(self, scope: WarmProjectScope, seed: WarmSessionSeed | None = None,
+                     warm_up: bool = False, keep: bool = True) -> None:
         if self._worker is None or self._cache is None or self._directus is None or self._sandbox is None:
             return
         if await self._worker.directory.locate(scope) is not None:
+            # Warmed at activation or chat open before this turn's seed existed.
+            if seed is not None and self._worker.adopt_seed(scope, seed):
+                logger.info("[project_edit] stage=warm_session_offer warm_up=%s retained=live seeded=True", warm_up)
             return
+        started = time.monotonic()
         user, chat, project = str(scope.owner_id), str(scope.chat_id), str(scope.project_id)
         # Epochs first: a revoking write bumps after it commits, so the checks
         # below can only pair with an older epoch, never a newer one.
@@ -110,22 +134,35 @@ class WarmProjectRuntime:
         if not allowed or any(source.get("status") != "revoked" for source in sources):
             return
         resources = ProjectDaemonConnections()
-        retained = False
+        retained, attached = False, None
+        trace = str(scope.activation_id)
         try:
             async with resources.activate():
                 attached = await self._sandbox.prepare_warm_attach(
-                    user_id=user, chat_id=chat, project_id=project, trace_id=str(scope.activation_id),
+                    user_id=user, chat_id=chat, project_id=project, trace_id=trace,
                 )
-            if attached:
+                if (attached is None and warm_up
+                        and await self._directus.project.has_hosted_file(project, user, team_id=None)):
+                    # Same consent, device grant and checkpoint restore as a first file operation.
+                    await self._sandbox.ensure_ready(
+                        user_id=user, chat_id=chat, project_id=project, team_id=None, trace_id=trace,
+                    )
+                    attached = await self._sandbox.prepare_warm_attach(
+                        user_id=user, chat_id=chat, project_id=project, trace_id=trace,
+                    )
+            if attached and keep:
                 identity = _personal_focus_identity(focus)
                 rows = (focus_read_key(user, chat, entry), authorized[1], authorized[2]) if (
                     isinstance(entry, dict) and entry.get("project_id") == project
                     and _personal_focus_identity(entry) == identity) else None
                 rights = WarmProjectRights(epoch, identity, rows) if epoch is not None and identity else None
-                retained = await self._worker.retain(scope, resources, rights)
+                retained = await self._worker.retain(scope, resources, rights, seed)
         finally:
             if not retained:
                 await resources.aclose()
+            logger.info("[project_edit] stage=warm_session_offer warm_up=%s keep=%s prepared=%s retained=%s "
+                        "seeded=%s elapsed_ms=%d", warm_up, keep, bool(attached), retained,
+                        seed is not None and seed.prompt is not None, int((time.monotonic() - started) * 1000))
 
     def _run(self) -> None:
         try:
@@ -215,7 +252,16 @@ def stop_warm_project_runtime() -> None:
         _runtime = None
 
 
-def retain_project_scope(scope: WarmProjectScope) -> None:
-    """Offer an eligible Project without waiting on the worker listener."""
+def retain_project_scope(scope: WarmProjectScope, seed: WarmSessionSeed | None = None) -> None:
+    """Offer an eligible Project after its turn without waiting on the worker listener."""
     if _runtime is not None:
-        _runtime.offer(scope)
+        _runtime.offer(scope, seed, warm_up=True)
+
+
+def warm_project_scope(scope: WarmProjectScope, *, keep: bool = True) -> None:
+    """Prepare a focused Project's warm session ahead of its first edit (background).
+
+    ``keep=False``: prepare only the keyed sandbox while a turn runs in the chat.
+    """
+    if _runtime is not None:
+        _runtime.offer(scope, warm_up=True, keep=keep)

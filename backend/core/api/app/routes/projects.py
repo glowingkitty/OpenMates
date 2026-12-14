@@ -1605,10 +1605,17 @@ async def activate_project_focus(
         _raise_project_authorization_error(exc)
     from backend.core.api.app.services.project_sandbox_service import prewarm_focused_project
 
+    from backend.core.api.app.services.project_warm_activation import request_warm_project_session
+
     background_tasks.add_task(
         prewarm_focused_project, user_id=current_user.id, chat_id=body.chat_id, focus=binding,
         cache_service=request.app.state.cache_service, directus_service=directus_service,
         secrets_manager=getattr(request.app.state, "secrets_manager", None),
+    )
+    # Warm the edit session too (key grant, file index, rights) so the first edit is fast.
+    background_tasks.add_task(
+        request_warm_project_session, request.app.state.cache_service,
+        user_id=current_user.id, chat_id=body.chat_id, focus=binding,
     )
     return {"focus": safe_project_focus_projection(binding)}
 
@@ -1619,22 +1626,34 @@ async def activate_project_focus(
 @limiter.limit("300/minute")
 async def get_current_project_focus(
     request: Request,
+    background_tasks: BackgroundTasks,
     chat_id: str = Query(..., min_length=1, max_length=128),
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
     include_inventory: bool = False,
     inventory_revision: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
 ) -> Dict[str, Any]:
-    """First-party session read of current Focus and optional encrypted Personal inventory."""
+    """First-party session read of current Focus and optional encrypted Personal inventory.
+
+    Clients read this when they open a chat, so an active Personal focus also
+    starts a debounced background warm-up of its edit session (never awaited here).
+    """
+    from backend.core.api.app.services.project_warm_activation import request_warm_project_session
+
     authorization = ProjectWriteAuthorizationService(directus_service, request.app.state.cache_service)
     user_id = current_user.id
     if not (include_inventory or inventory_revision):
         binding = await authorization.get_active_focus(user_id=user_id, chat_id=chat_id)
+        if binding:
+            background_tasks.add_task(request_warm_project_session, request.app.state.cache_service,
+                                      user_id=user_id, chat_id=chat_id, focus=binding)
         return {"focus": safe_project_focus_projection(binding) if binding else None}
     authorized = await authorization.get_active_focus_with_project(user_id=user_id, chat_id=chat_id)
     if not authorized:
         return {"focus": None}
     binding, project, settings = authorized
+    background_tasks.add_task(request_warm_project_session, request.app.state.cache_service,
+                              user_id=user_id, chat_id=chat_id, focus=binding)
     focus = safe_project_focus_projection(binding)
     inventory = await read_personal_focus_inventory(directus_service, user_id, focus, project, settings)
     if inventory is None:

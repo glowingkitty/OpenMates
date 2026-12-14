@@ -20,6 +20,7 @@ from backend.core.api.app.services.project_warm_session_directory import (
 )
 from backend.core.api.app.services.project_warm_prime import parse_prime_signal
 from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights
+from backend.core.api.app.services.project_warm_state import WarmSessionSeed, bound_held_state
 from backend.core.api.app.services.project_warm_turn_envelope import WarmProjectTurn
 
 
@@ -93,9 +94,13 @@ class WarmProjectWorker:
 
     async def retain(
         self, scope: WarmProjectScope, resources: WarmProjectResources,
-        rights: WarmProjectRights | None = None,
+        rights: WarmProjectRights | None = None, seed: WarmSessionSeed | None = None,
     ) -> bool:
-        """Adopt resources for a verified scope. The caller owns them on failure."""
+        """Adopt resources for a verified scope. The caller owns them on failure.
+
+        A seed's prompt and request are kept only when its rights match the
+        rights just verified for this session (same epochs and focus identity).
+        """
         retained = len(self._sessions) + len(self._retaining) + len(self._cleanup)
         if (self._closing or retained >= WARM_PROJECT_MAX_PER_WORKER
                 or scope.key in self._sessions or scope.key in self._retaining):
@@ -109,11 +114,29 @@ class WarmProjectWorker:
                 await self.directory.release(scope, lease)
                 return False
             session = WarmProjectSession(scope, lease, resources, rights=rights)
+            if seed is not None and rights is not None and seed.rights == WarmProjectRights(rights.epoch, rights.focus):
+                session.prompt, session.last_request = seed.prompt, seed.request
             self._sessions[scope.key] = session
+            bound_held_state(session, sessions=len(self._sessions), event="retained")
             self._schedule_expiry(session)
             return True
         finally:
             self._retaining.remove(scope.key)
+
+    def adopt_seed(self, scope: WarmProjectScope, seed: WarmSessionSeed) -> bool:
+        """Give an idle unprimed session (retained at activation or chat open) a turn's prompt and request.
+
+        Kept only under the same rule as at retention: the seed's rights read the
+        same epochs and focus identity the session verified.
+        """
+        session = self._sessions.get(scope.key)
+        if (session is None or session.busy or session.retired or session.prompt is not None
+                or session.rights is None or seed.prompt is None
+                or seed.rights != WarmProjectRights(session.rights.epoch, session.rights.focus)):
+            return False
+        session.prompt, session.last_request = seed.prompt, seed.request
+        bound_held_state(session, sessions=len(self._sessions), event="seeded")
+        return True
 
     def _schedule_expiry(self, session: WarmProjectSession) -> None:
         session.idle_timer = asyncio.get_running_loop().call_later(
@@ -144,7 +167,8 @@ class WarmProjectWorker:
         self._sessions.pop(session.scope.key)
         if session.idle_timer is not None:
             session.idle_timer.cancel()
-        primed, session.primed, session.last_request = session.primed, None, None
+        primed, session.primed, session.last_request, session.prompt = session.primed, None, None, None
+        bound_held_state(session, sessions=len(self._sessions), event="closed")
         try:
             if primed is not None:
                 await primed[1].close()
@@ -195,6 +219,7 @@ class WarmProjectWorker:
                         and await self.directory.claim(session.scope, session.lease))
         finally:
             if retained and not self._closing:
+                bound_held_state(session, sessions=len(self._sessions), event="turn_settled")
                 self._schedule_expiry(session)
             else:
                 await self._drop(session)

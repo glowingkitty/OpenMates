@@ -5977,6 +5977,7 @@ def process_ai_skill_ask_task(
     )
 
     retained_scope = saved_project_scope(request_data) if warm_project_transport_enabled() else None
+    warm_seed = None
 
     warm_fallback = (
         WarmBrokerFallbackClaim()
@@ -6136,6 +6137,10 @@ def process_ai_skill_ask_task(
         if warm_fallback is None:
             self.update_state(state='PROGRESS', meta={'step': 'preprocessing', 'status': 'started'})
 
+        if retained_scope is not None:
+            from backend.apps.ai.tasks.warm_project_seed import attach_warm_seed
+
+            warm_seed = loop.run_until_complete(attach_warm_seed(request_data))
         task_result_dict = loop.run_until_complete(
             _async_process_ai_skill_ask_task(
                 task_id,
@@ -6231,7 +6236,7 @@ def process_ai_skill_ask_task(
             if retained_scope is not None and task_result_dict.get("status") == "completed":
                 from backend.apps.ai.tasks.warm_project_runtime import retain_project_scope
 
-                retain_project_scope(retained_scope)
+                retain_project_scope(retained_scope, warm_seed)
             return task_result_dict
         else: # Should not happen if _async_process_ai_skill_ask_task always returns a dict
             logger.error(f"[Task ID: {task_id}] Async helper returned unexpected type: {type(task_result_dict)}")

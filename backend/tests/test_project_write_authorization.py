@@ -32,6 +32,7 @@ from backend.core.api.app.routes.projects import (  # noqa: E402
     update_project_settings,
     move_item_to_folder,
 )
+from backend.core.api.app.services.project_warm_activation import request_warm_project_session  # noqa: E402
 from backend.core.api.app.services.directus.project_methods import ProjectMethods, hash_id  # noqa: E402
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError  # noqa: E402
 from backend.core.api.app.services.project_write_authorization_service import (  # noqa: E402
@@ -924,11 +925,15 @@ async def test_prepared_personal_inventory_requires_live_scope_and_matching_ciph
     )
     directus.project.get_project.reset_mock()
     directus.project.get_project_settings.reset_mock()
+    background = BackgroundTasks()
     arguments = dict(
         request=make_request(cache, "GET"), chat_id="chat-a",
         current_user=SimpleNamespace(id="user-1"), directus_service=directus,
+        background_tasks=background,
     )
     prepared = await get_current_project_focus(**arguments, include_inventory=True)
+    # Reading the live focus (a Project chat opening) asks for the edit session to warm in the background.
+    assert [task.func for task in background.tasks] == [request_warm_project_session]
     assert prepared["inventory"]["project"]["encrypted_name"] == "cipher-name"
     assert prepared["inventory"]["settings"]["encrypted_settings"] == "cipher-settings-v1"
     assert prepared["inventory"]["items"] == [item]

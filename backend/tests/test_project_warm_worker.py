@@ -96,3 +96,87 @@ async def test_idle_deadline_removes_handles_and_lease(monkeypatch):
         await receiver.aclose()
         assert await directory.locate(project) is None
         assert not await receiver.receive(signal(project, lease, WarmProjectTurn(uuid4(), uuid4(), uuid4())))
+
+
+class HeldRequest:
+    """Stands in for an admitted request: only its serialized size matters here."""
+
+    def __init__(self, size):
+        self.size = size
+
+    def model_dump_json(self):
+        return "x" * self.size
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", ["same_rights", "epoch_moved", "focus_changed", "oversized_request"])
+async def test_seed_from_a_turn_is_kept_only_for_the_same_rights_and_within_the_memory_cap(scenario):
+    from types import SimpleNamespace
+
+    from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights
+    from backend.core.api.app.services.project_warm_state import WARM_PROJECT_MAX_STATE_BYTES, WarmSessionSeed
+
+    async def run(session, turn):
+        return True
+
+    identity = ("project", "activation", "focus", "revision-1")
+    verified = WarmProjectRights(("1", "2"), identity, ("entry", {}, {}))
+    seed_rights = {
+        "epoch_moved": WarmProjectRights(("1", "1"), identity),
+        "focus_changed": WarmProjectRights(("1", "2"), ("project", "other", "focus", "revision-1")),
+    }.get(scenario, WarmProjectRights(("1", "2"), identity))
+    prompt = SimpleNamespace(options={"system_prompt": "You are a helpful assistant.", "model_id": "model"})
+    request = HeldRequest(WARM_PROJECT_MAX_STATE_BYTES + 1 if scenario == "oversized_request" else 2048)
+    async with FakeRedis() as redis:
+        receiver = worker.WarmProjectWorker(WarmProjectSessionDirectory(redis), WarmWorkerAddress(uuid4(), uuid4()), run)
+        project = scope()
+        assert await receiver.retain(project, RetainedResources(), verified,
+                                     WarmSessionSeed(seed_rights, prompt, request))
+        session = receiver._sessions[project.key]
+        if scenario == "same_rights":
+            assert session.prompt is prompt and session.last_request is request
+        elif scenario == "oversized_request":
+            # The request is dropped to stay within the cap; the small prompt stays.
+            assert session.prompt is prompt and session.last_request is None
+        else:
+            assert session.prompt is None and session.last_request is None
+        await receiver.aclose()
+        # A closed session holds nothing.
+        assert session.prompt is None and session.last_request is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scenario", ["same_rights", "epoch_moved", "already_seeded"])
+async def test_a_session_warmed_before_its_first_turn_adopts_that_turns_seed(scenario):
+    """Warmed at chat open, then the activation turn finishes: its seed primes the live session."""
+    from types import SimpleNamespace
+
+    from backend.core.api.app.services.project_warm_rights_epoch import WarmProjectRights
+    from backend.core.api.app.services.project_warm_state import WarmSessionSeed
+
+    async def run(session, turn):
+        return True
+
+    identity = ("project", "activation", "focus", "revision-1")
+    verified = WarmProjectRights(("1", "2"), identity, ("entry", {}, {}))
+    earlier = SimpleNamespace(options={"model_id": "earlier"})
+    prompt = SimpleNamespace(options={"system_prompt": "You are a helpful assistant.", "model_id": "model"})
+    request = HeldRequest(2048)
+    seed_epoch = ("1", "1") if scenario == "epoch_moved" else ("1", "2")
+    async with FakeRedis() as redis:
+        receiver = worker.WarmProjectWorker(WarmProjectSessionDirectory(redis), WarmWorkerAddress(uuid4(), uuid4()), run)
+        project = scope()
+        initial = WarmSessionSeed(WarmProjectRights(("1", "2"), identity), earlier) if scenario == "already_seeded" else None
+        assert await receiver.retain(project, RetainedResources(), verified, initial)
+        adopted = receiver.adopt_seed(project, WarmSessionSeed(WarmProjectRights(seed_epoch, identity), prompt, request))
+        session = receiver._sessions[project.key]
+        assert adopted is (scenario == "same_rights")
+        if scenario == "same_rights":
+            assert session.prompt is prompt and session.last_request is request
+        elif scenario == "already_seeded":
+            assert session.prompt is earlier and session.last_request is None
+        else:
+            assert session.prompt is None and session.last_request is None
+        # No session for another scope: nothing to adopt into.
+        assert not receiver.adopt_seed(scope(), WarmSessionSeed(verified, prompt, request))
+        await receiver.aclose()
