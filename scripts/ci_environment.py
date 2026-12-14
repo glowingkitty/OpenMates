@@ -411,7 +411,9 @@ def verify_web_voice_services(services: dict, mode: str | None = None) -> bool:
     """Limit the WSS opt-in to the API and workers that synthesize live speech."""
     speech = benchmark.speech_worker(mode)
     required = {"api", speech}
-    if mode == "baseline":
+    # Live calls synthesize inside the inference task, so the AI worker needs the
+    # tunnel both without a benchmark layout and in the baseline one.
+    if mode in (None, "baseline"):
         required.add("ai-worker")
     if mode:
         split = "0" if mode == "baseline" else "1"
@@ -1973,7 +1975,8 @@ def compose_profile(
             ]
             services["speech-worker"] = speech_worker
             provider_services.append(speech_worker)
-            for service in (api, speech_worker):
+            # Live-call speech is synthesized inside the inference task.
+            for service in (api, speech_worker, services["ai-worker"]):
                 service["environment"].update(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
                 )
