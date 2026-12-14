@@ -79,7 +79,7 @@ const SCENARIOS: Scenario[] = [
   { slug: 'capital', question: 'What is the capital of France?', heard: /capital of France/i,
     answer: /Paris/i, videos: false },
   // The German voice of the call speech provider, from a recorded German question.
-  { slug: 'capital-german', question: 'Was ist die Hauptstadt von Frankreich?', heard: /Hauptstadt von Frankreich/i,
+  { slug: 'capital-german', question: 'Was ist die Hauptstadt von Frankreich? Antworte bitte in drei Sätzen.', heard: /Hauptstadt von Frankreich/i,
     answer: /Paris/i, videos: false },
   // F74ES: production has Projects switched off, so every Project route answers 404
   // FEATURE_DISABLED. A spoken turn must still be sent and answered aloud.

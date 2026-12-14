@@ -43,7 +43,7 @@ API_CONTAINER = "api"
 # Keep in sync with SCENARIOS in the spec (slug -> spoken question).
 SCENARIOS = {
     "capital": "What is the capital of France?",
-    "capital-german": "Was ist die Hauptstadt von Frankreich?",
+    "capital-german": "Was ist die Hauptstadt von Frankreich? Antworte bitte in drei Sätzen.",
     "production-features": "What is the capital of France?",
     "black-hole": "How does a black hole work? Show me a video example.",
     "memory": "Which employer should I mention in my cover letter? Use my saved job application profile memory.",
@@ -112,7 +112,7 @@ def generate_speech(directory: Path, slug: str) -> dict[str, float]:
              str(directory / "capital-german.wav")],
             check=True, timeout=30,
         )
-        return {slug: 1.6}
+        return {slug: 4.0}
     spoken = SCENARIOS[slug]
     segments = [(spoken, 90)] if isinstance(spoken, str) else spoken
     frames, params, seconds = b"", None, 0.0
