@@ -28,7 +28,8 @@ MAX_GENERATE_CHARACTERS = 2000
 MAX_EVENT_BYTES = 1024 * 1024
 # The MP3 encoder holds back about a quarter second until more input arrives.
 # Silence after each flushed request releases the clause's last word.
-FLUSH_PADDING = b"\x00\x00" * (SAMPLE_RATE // 4)
+FLUSH_PADDING_MS = 250
+FLUSH_PADDING = b"\x00\x00" * (SAMPLE_RATE * FLUSH_PADDING_MS // 1000)
 ENCODER_COMMAND = (
     "ffmpeg", "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer",
     "-probesize", "32", "-analyzeduration", "0", "-f", "s16le", "-ar", str(SAMPLE_RATE),
@@ -49,12 +50,22 @@ class AssemblyAIRealtimeError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class AssemblyAIWordTimings:
+    """Spoken words with start times on the whole turn's audio, for highlighting."""
+
+    chars: tuple[str, ...] = field(repr=False)
+    char_start_times_ms: tuple[float, ...]
+    char_durations_ms: tuple[float, ...]
+    timebase: str = "turn"
+
+
+@dataclass(frozen=True)
 class AssemblyAIRealtimeEvent:
     audio_bytes: bytes = field(default=b"", repr=False)
     final: bool = False
     # Exact submitted characters whose audio is complete (set after a flush).
     covered_characters: int | None = None
-    alignment: None = None
+    alignment: AssemblyAIWordTimings | None = None
 
 
 def _error_code(message: dict[str, Any]) -> str:
@@ -83,6 +94,7 @@ class AssemblyAIRealtimeSession:
         self._tasks: list[asyncio.Task] = []
         self._events: asyncio.Queue[AssemblyAIRealtimeEvent | AssemblyAIRealtimeError] = asyncio.Queue()
         self._flush_marks: list[int] = []
+        self._padding_before: dict[Any, int] = {}
         self.submitted_characters = 0
 
     async def _credentials(self) -> str:
@@ -98,7 +110,7 @@ class AssemblyAIRealtimeSession:
     async def open(self) -> None:
         key = await self._credentials()
         query = {"voice_id": self._voice_id, "model_id": ASSEMBLYAI_TTS_MODEL,
-                 "sample_rate": SAMPLE_RATE, "encoding": "pcm_s16le", "word_boundaries": "false"}
+                 "sample_rate": SAMPLE_RATE, "encoding": "pcm_s16le", "word_boundaries": "true"}
         if self._language:
             query["language"] = self._language
         url = (os.getenv("ASSEMBLYAI_TTS_URL") or ASSEMBLYAI_TTS_URL) + "?" + urlencode(query)
@@ -137,6 +149,27 @@ class AssemblyAIRealtimeSession:
             raise AssemblyAIRealtimeError("invalid_event")
         return value
 
+    def _word_timings(self, value: dict[str, Any]) -> AssemblyAIWordTimings | None:
+        """Place one request's word times on the turn's audio, including added padding.
+
+        Times arrive in milliseconds on the provider's continuous session audio,
+        which lacks the silence appended after each earlier flush here.
+        """
+        padding_ms = self._padding_before.get(value.get("flush_id"))
+        words = value.get("words")
+        if padding_ms is None or not isinstance(words, list):
+            return None
+        rows = [(row["word"], row["start"], row["end"]) for row in words
+                if isinstance(row, dict) and isinstance(row.get("word"), str)
+                and isinstance(row.get("start"), int) and isinstance(row.get("end"), int)
+                and row["end"] > row["start"]]
+        if not rows:
+            return None
+        return AssemblyAIWordTimings(
+            chars=tuple(word for word, _, _ in rows),
+            char_start_times_ms=tuple(start + padding_ms for _, start, _ in rows),
+            char_durations_ms=tuple(end - start for _, start, end in rows))
+
     async def _pump_socket(self) -> None:
         assert self._socket is not None and self._encoder is not None and self._encoder.stdin
         pipe = self._encoder.stdin
@@ -148,12 +181,17 @@ class AssemblyAIRealtimeSession:
                     pipe.write(base64.b64decode(str(value.get("audio") or ""), validate=True))
                     await pipe.drain()
                 elif kind == "FlushDone":
+                    self._padding_before[value.get("flush_id")] = len(self._padding_before) * FLUSH_PADDING_MS
                     pipe.write(FLUSH_PADDING)
                     await pipe.drain()
                     index = value.get("flush_id")
                     if isinstance(index, int) and 0 <= index < len(self._flush_marks):
                         self._events.put_nowait(AssemblyAIRealtimeEvent(
                             covered_characters=self._flush_marks[index]))
+                elif kind == "WordBoundaries":
+                    timings = self._word_timings(value)
+                    if timings is not None:
+                        self._events.put_nowait(AssemblyAIRealtimeEvent(alignment=timings))
                 elif kind == "Termination":
                     pipe.close()
                     return

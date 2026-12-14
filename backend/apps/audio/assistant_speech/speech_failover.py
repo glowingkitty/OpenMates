@@ -11,7 +11,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 from typing import Any
 
@@ -23,6 +23,7 @@ FAILURE_COOLDOWN_SECONDS = 30.0
 logger = logging.getLogger(__name__)
 # What a provider session raises for connection, protocol and configuration failures.
 PROVIDER_ERRORS = (OSError, RuntimeError, TimeoutError, ValueError)
+MP3_BYTES_PER_MS = 16
 # Provider name -> monotonic time until which this process tries it last.
 _cooldown_until: dict[str, float] = {}
 
@@ -62,6 +63,7 @@ class FailoverSpeechSession:
         self._awaiting_since: float | None = None
         # Replay bookkeeping: offset the active provider started at, and what it has voiced.
         self._base = self._aligned = self._covered = self._sent_at_audio = 0
+        self._yielded = self._audio_before = 0
 
     @property
     def submitted_characters(self) -> int:
@@ -120,6 +122,7 @@ class FailoverSpeechSession:
                 await self._connect()
                 self._generation += 1
                 self._base, self._aligned = offset, 0
+                self._audio_before = self._yielded
                 self._covered = self._sent_at_audio = offset
                 try:
                     pending = self._text[offset:]
@@ -194,11 +197,18 @@ class FailoverSpeechSession:
                         await self._switch(generation, error)
                         break
                     if event.audio_bytes:
+                        self._yielded += len(event.audio_bytes)
                         self._awaiting_since = None
                         self._sent_at_audio = len(self._text)
                     alignment = getattr(event, "alignment", None)
                     if alignment is not None:
-                        self._aligned += len(alignment.chars)
+                        if getattr(alignment, "timebase", "") != "turn":
+                            self._aligned += len(alignment.chars)
+                        elif self._audio_before:
+                            # Words are timed from this provider's first audio; earlier audio precedes it.
+                            shift = self._audio_before // MP3_BYTES_PER_MS
+                            alignment = replace(alignment, char_start_times_ms=tuple(
+                                start + shift for start in alignment.char_start_times_ms))
                     covered = getattr(event, "covered_characters", None)
                     if covered is not None:
                         self._covered = self._base + covered

@@ -6,6 +6,7 @@ import pytest
 
 from backend.apps.audio.assistant_speech import speech_failover, speech_providers
 from backend.apps.audio.assistant_speech.voice_profiles import ASSISTANT_VOICE_PROVIDER_IDS
+from backend.shared.providers.assemblyai.realtime import AssemblyAIRealtimeSession
 
 
 class ProviderError(RuntimeError):
@@ -108,3 +109,13 @@ def test_order_is_configurable_and_every_mate_has_matching_voices(monkeypatch):
     for key in ASSISTANT_VOICE_PROVIDER_IDS:
         assert speech_providers.assemblyai_voice(key, "de-DE")[1] == "german"
         assert speech_providers.assemblyai_voice(key, "en")[1] == "english"
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+def test_assemblyai_word_times_include_padding_between_flushes():
+    session = AssemblyAIRealtimeSession(voice_id="aai-selena", language="english")
+    session._padding_before = {0: 0, 1: 250}
+    timings = session._word_timings({"flush_id": 1, "words": [
+        {"word": "It", "start": 2000, "end": 2100}, {"word": "-", "start": 2100, "end": 2100}]})
+    assert (timings.chars, timings.char_start_times_ms, timings.timebase) == (("It",), (2250,), "turn")
+    assert session._word_timings({"flush_id": 7, "words": []}) is None

@@ -13,10 +13,14 @@ Official API, checked 2026-12-14:
   (base64 PCM), `FlushDone`, `Termination`, `Error`.
 - The socket has no MP3 output, so a per-turn ffmpeg process encodes PCM to the
   44.1 kHz mono 128 kbit/s MP3 that call playback already uses.
-- No word timing is used: calls spoken by AssemblyAI have no word highlighting.
 
 ## Provider order
 
 `VOICE_CALL_TTS_PROVIDERS` sets the order (default `assemblyai,elevenlabs`); put
 `elevenlabs` first to make it primary, then recreate the AI worker. Failover
 rules: `backend/apps/audio/assistant_speech/speech_failover.py`.
+
+Word highlighting: the adapter requests `word_boundaries` and receives one
+`WordBoundaries` message per flush, after that flush's audio. Times are
+milliseconds on the session's audio; the adapter adds the silence it appends
+between flushes.

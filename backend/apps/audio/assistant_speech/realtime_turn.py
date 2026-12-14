@@ -350,8 +350,11 @@ class RealtimeSpeechTurn:
             return []
         chars, starts = alignment.chars, alignment.char_start_times_ms
         ends = [start + duration for start, duration in zip(starts, alignment.char_durations_ms)]
+        # "turn" times already count from the turn's first audio; other events restart at 0.
+        absolute = getattr(alignment, "timebase", "") == "turn"
         if self._alignment_timeline_ms is None:
             self._alignment_timeline_ms = (self._audio_bytes - self._event_audio_bytes) / MP3_BYTES_PER_MS
+        base = 0 if absolute else self._alignment_timeline_ms
         source, cursor, rows = self._spoken_source, self._alignment_cursor, []
         for char, start in zip(chars, starts):
             position = source.find(char, cursor, cursor + 64)
@@ -362,11 +365,12 @@ class RealtimeSpeechTurn:
                     continue
                 if not source[index].isspace() and (index == 0 or source[index - 1].isspace()):
                     if index == position and len(rows) < MAX_WORD_STARTS_PER_EVENT:
-                        rows.append([self._alignment_words, int(self._alignment_timeline_ms + start)])
+                        rows.append([self._alignment_words, int(base + start)])
                     self._alignment_words = min(self._alignment_words + 1, 65_535)
             cursor = position + len(char)
         self._alignment_cursor = cursor
-        self._alignment_timeline_ms += max(ends, default=0)
+        if not absolute:
+            self._alignment_timeline_ms += max(ends, default=0)
         return rows
 
     async def _watch_authority(self) -> None:
