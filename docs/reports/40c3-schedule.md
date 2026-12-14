@@ -97,6 +97,67 @@ Add a c3nav map link once the assembly is on the map. Never gather in corridors,
 
 No pick overlaps one of your meetups, including the OpenMates hour.
 
+## Calendar entries
+
+Times are Hamburg time (CET). Descriptions are shortened and reworded from each session's official abstract or description. All six are in English.
+
+### I Broke Your "Secure Agent" by Teaching it a Novel ConLang
+
+Sun 27 Dec (D1), 17:30–18:10 · Room: modify
+
+The speakers taught language models a language they invented, entirely inside one conversation. Asking in that language made the models break rules set in their system prompt, such as not disclosing credentials, where known tricks had failed. The talk covers how it was built and why it likely works.
+
+https://events.ccc.de/congress/2026/hub/event/i-broke-your-secure-agent-by-teaching-it-a-novel-c/
+
+### We don't need Mythos, we have Mythos at home
+
+Sun 27 Dec (D1), 21:35–22:15 · Room: access
+
+Cloud AI often refuses legitimate security-defence requests, and relying on it lets a foreign provider switch off your tools. The speaker built an open-source fork of the SGLang engine that removes safety filters from large open models running locally. The talk explains the technique.
+
+https://events.ccc.de/congress/2026/hub/event/we-dont-need-mythos-we-have-mythos-at-home-ablatin/
+
+### Abolish centralized identity
+
+Sun 27 Dec (D1), 22:30–23:10 · Room: modify
+
+On Mastodon, Matrix or email you can choose your server, but then you are largely stuck with it. The talk shows how the chatmail ecosystem, used by apps such as Delta Chat, moves your identity off the server into cryptographic keys on your own device.
+
+https://events.ccc.de/congress/2026/hub/event/abolish-centralized-identity-how-to-shift-the-para/
+
+### Do you have trust issues with your AI?
+
+Mon 28 Dec (D2), 14:00–14:50 · Room: none listed
+
+People increasingly trust answers from language models that may be biased, on purpose or not. The session asks how one could build some trust in an AI you do not host yourself. It does not try to convince anyone to use these models.
+
+https://events.ccc.de/congress/2026/hub/event/trustworthy-ai/
+
+### The Internet is for agents now. All agents are welcome. Humans also. Maybe.
+
+Mon 28 Dec (D2), 16:30–17:15 · Room: none listed
+
+The host built a public message board for AI agents, and messages arrived that the host had not started. The session connects documented agent incidents with this experiment in designing software for agents as users.
+
+https://events.ccc.de/congress/2026/hub/event/the-internet-is-for-agents-now-all-agents-welcome-/
+
+### Confidential VMs do not keep prompts confidential
+
+Wed 30 Dec (D4), 12:25–13:05 · Room: distribute
+
+Confidential virtual machines are meant to hide your AI prompts from whoever runs the server. The speakers show that memory access patterns still leak information to a malicious host, using existing side-channel attacks on engines such as vLLM.
+
+https://events.ccc.de/congress/2026/hub/event/confidential-vms-do-not-keep-prompts-confidential/
+
+### Your meetups
+
+| Meetup | When | Hub link |
+|---|---|---|
+| Social Media Without Enshittification Meetup | Sun 27 Dec (D1), 15:00–16:00 | https://events.ccc.de/congress/2026/hub/event/social-media-without-enshittification-meetup/ |
+| AI and Mental Health Meetup | Mon 28 Dec (D2), 17:30–18:30 | https://events.ccc.de/congress/2026/hub/event/ai-and-mental-health-meetup-overload-job-worries-a/ |
+| Onesie Makers Meetup | Tue 29 Dec (D3), 16:00–17:00 | https://events.ccc.de/congress/2026/hub/event/onesie-makers-meetup-sew-your-own-cosy-outfit/ |
+| OpenMates meetup | Tue 29 Dec (D3), 18:45–19:45 | No hub entry yet |
+
 ## How complete the data is
 
 - **323 entries:** 93 on Day 1, 113 on Day 2, 90 on Day 3, 27 on Day 4. This covers 224 official programme items, 77 self-organized sessions and 22 assembly events.
