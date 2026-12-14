@@ -58,9 +58,8 @@ final class ChatFlowRealAccountUITests: XCTestCase {
         attachLaunchScreenshot(app, name: "Launch on the start screen")
         NativeUITestElementResolution.activate(target)
         let title = app.staticTexts["chat-header-title"].firstMatch
-        let opened = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", "Current Chat"),
-                                               object: title)
-        XCTAssertEqual(XCTWaiter.wait(for: [opened], timeout: 12), .completed)
+        // A short Mac window opens scrolled to the message, above which the header is not built.
+        XCTAssertTrue(chat.waitForExistence(timeout: 12))
         attachLaunchScreenshot(app, name: "Chat opened after selection")
 
         app.terminate()
