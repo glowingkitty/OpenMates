@@ -580,6 +580,10 @@ def sign_macos_startup_app(root: Path, app: Path) -> None:
         del info["OpenMatesKeychainAccessGroup"]
         info_path.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
 
+    # Signing the app fails while embedded code is unsigned (onnxruntime ships so).
+    for library in sorted((contents / "Frameworks").glob("*")):
+        subprocess.run(["codesign", "--force", "--sign", "-", str(library)], check=True)
+
     for extension in sorted((contents / "PlugIns").glob("*.appex")):
         subprocess.run(
             ["codesign", "--force", "--sign", "-", "--entitlements", str(extension_entitlements), str(extension)],

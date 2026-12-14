@@ -263,6 +263,8 @@ def test_private_mac_signing_replaces_profile_bound_app_signature(tmp_path, monk
     contents = app / "Contents"
     extension = contents / "PlugIns" / "Share.appex"
     extension.mkdir(parents=True)
+    framework = contents / "Frameworks" / "onnxruntime.framework"
+    framework.mkdir(parents=True)
     plist = contents / "Info.plist"
     plist.write_bytes(plistlib.dumps({
         "CFBundleIdentifier": "org.openmates.app",
@@ -274,8 +276,9 @@ def test_private_mac_signing_replaces_profile_bound_app_signature(tmp_path, monk
     ci_apple.sign_macos_startup_app(root, app)
 
     assert plistlib.loads(plist.read_bytes()) == {"CFBundleIdentifier": "org.openmates.app"}
-    assert [Path(arguments[-1]) for arguments, _ in calls] == [extension, app, app]
-    for arguments, check in calls[:2]:
+    assert [Path(arguments[-1]) for arguments, _ in calls] == [framework, extension, app, app]
+    assert calls[0] == (["codesign", "--force", "--sign", "-", str(framework)], True)
+    for arguments, check in calls[1:3]:
         assert check and arguments[:5] == ["codesign", "--force", "--sign", "-", "--entitlements"]
         entitlements = plistlib.loads(Path(arguments[5]).read_bytes())
         assert "com.apple.security.application-groups" not in entitlements
