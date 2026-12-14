@@ -651,7 +651,7 @@ specifications:
     version: 11
     status: approved
     path: features/assistant-response-speech
-    fingerprint: 23fb7ba08042af4cf63b46763cd461cf269c5cc300afb86309afe8a5b3a93c43
+    fingerprint: a860b1845da3b34044b6828c00364fc1e25ed08a5164d264e12af97429587a67
     required_applies_to:
     - rest_api
     - cli
@@ -8782,7 +8782,7 @@ assertions:
     specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: security
-    fingerprint: df81f58bef71378db68ab31acc22e6b66a8a867068dd116e9dc68fcecfb3082e
+    fingerprint: 176c0b005333b83994c56d140ce5befe6f53f622aa33538b70217a45d55c43dd
     required_applies_to:
     - rest_api
     - cli
@@ -8858,11 +8858,21 @@ assertions:
     - cli
     - gui.web
     - gui.apple
+  assistant-speech.voice.call-provider-failover:
+    specification: feature.assistant-response-speech@11
+    specification_id: feature.assistant-response-speech
+    type: behavior
+    fingerprint: 8e990d208d0cf495240f3d7df77f43a638b63cfaff4d7c4357d096494ac18a63
+    required_applies_to:
+    - rest_api
+    - cli
+    - gui.web
+    - gui.apple
   assistant-speech.playback.live-call-streaming:
     specification: feature.assistant-response-speech@11
     specification_id: feature.assistant-response-speech
     type: behavior
-    fingerprint: 2f3f7fffaee590450c6804a01a35792788c9137fdf7fb44f35ddb301a0edd53b
+    fingerprint: 0e7647d248a75311328a0b74a8c1cbb16ab35086f671293b0d8fa31a7fa13853
     required_applies_to:
     - rest_api
     - cli

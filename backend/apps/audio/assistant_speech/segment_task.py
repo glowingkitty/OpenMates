@@ -266,8 +266,9 @@ async def _async_generate_assistant_speech_segment(task: BaseServiceTask, argume
                 "voice_id": str(profile.elevenlabs_request()["voice_id"]), "model": profile.model,
             }
             if profile.version == 3 and live_mock_audio is None:
-                from backend.apps.audio.assistant_speech.realtime_turn import ElevenRealtimeFiniteClient
-                client = ElevenRealtimeFiniteClient(secrets_manager=task._secrets_manager)
+                from backend.apps.audio.assistant_speech.realtime_turn import CallSpeechFiniteClient
+                client = CallSpeechFiniteClient(secrets_manager=task._secrets_manager, profile=profile,
+                                                language=str(arguments.get("language") or ""))
             completion = await generate_live_speech(
                 client=client, text=text, **live_request,
                 context={

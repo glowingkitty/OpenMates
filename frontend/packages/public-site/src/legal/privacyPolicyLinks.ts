@@ -50,6 +50,7 @@ export const privacyPolicyLinks = {
 
   // Group D2 — Audio generation and text-to-speech
   elevenLabs: "https://elevenlabs.io/privacy-policy", // verified 2026-08-09
+  assemblyAI: "https://www.assemblyai.com/legal/privacy-policy", // verified 2026-12-14
 
   // Group E — 3D model generation
   hi3d: "https://docs.hi3d.ai/en/api/resources/privacy-policy", // verified 2026-07-11

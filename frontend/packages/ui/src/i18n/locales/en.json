@@ -15602,6 +15602,14 @@
           "description": {
             "text": "These providers are used for audio generation or text-to-speech skills and for spoken assistant replies during voice calls. If you use none of these features, none of your data is shared with them."
           },
+          "assemblyai": {
+            "heading": {
+              "text": "AssemblyAI (voice call speech)"
+            },
+            "description": {
+              "text": "During voice calls, AssemblyAI may generate the spoken assistant replies, either as the selected speech provider or as a fallback. It receives speakable assistant reply text and curated voice and language settings at its EU speech endpoint. Microphone audio is not sent to AssemblyAI. Generated call audio is streamed transiently and is not saved as an OpenMates audio asset. AssemblyAI may retain API request data under its own policies."
+            }
+          },
           "elevenlabs": {
             "heading": {
               "text": "ElevenLabs (sound effects and text-to-speech)"

@@ -256,7 +256,8 @@ class ElevenLabsRealtimeSession:
                 key: shape(alignment_fields[key]) for key in ("chars", "char_start_times_ms", "char_durations_ms")
                 if key in alignment_fields}
         if any(value.get(key) is not None for key in ("error", "error_message")):
-            raise ElevenLabsRealtimeError("provider_error")
+            quota = any(value.get(key) == "quota_exceeded" for key in ("error", "error_message"))
+            raise ElevenLabsRealtimeError("quota_exceeded" if quota else "provider_error")
         for flag in ("is_final", "is_final_audio_for_turn"):
             if flag in value and type(value[flag]) is not bool:
                 raise ElevenLabsRealtimeError("invalid_event")

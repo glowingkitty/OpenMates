@@ -37,7 +37,7 @@ scope:
     - User-selectable or cloned voices, raw provider voice IDs, and impersonation of real people.
     - Reading raw JSON, protocol fences, raw URLs, code syntax, or complete table markup aloud by default.
     - A general-purpose LLM rewrite, compression, or cleanup pass before text-to-speech generation.
-    - Browser speech synthesis or another provider as a silent fallback.
+    - Browser speech synthesis, or an unlisted provider, as a silent fallback (live calls fail over only between the configured call speech providers).
     - Outside active live calls, relaying partial provider audio bytes to clients before a complete encrypted segment asset is ready.
     - Anonymous or developer-API generation, public npm or pip SDK generation, and direct public access to private encrypted chat speech assets.
     - Changing the explicit user-invoked audio.speak app-skill contract.
@@ -380,7 +380,7 @@ assertions:
     type: security
     must: >-
       Outside live calls, provider-backed assistant speech uses each mate's product-curated, versioned
-      Voxtral TTS 3 preset with version-2 profiles. Live calls use product-curated, versioned Eleven v4 Turbo voices without exposing provider identifiers; routing never silently substitutes a provider. Existing
+      Voxtral TTS 3 preset with version-2 profiles. Live calls use product-curated, versioned voices without exposing provider identifiers; outside the call speech failover in assistant-speech.voice.call-provider-failover, routing never silently substitutes a provider. Existing
       version-1 queued work and ready assets retain their original provider and model without a silent fallback;
       the explicit audio.speak skill keeps Eleven v3 as its default high-quality model.
       On supported Apple targets, verified installed optional Supertonic3 assets are
@@ -430,6 +430,15 @@ assertions:
     type: behavior
     must: Outside an active voice call, playback starts only after the current segment is fully generated, encrypted, stored, and ready, without waiting for the complete response or later paragraph files, and partial provider audio is never relayed to the client. Active voice-call prose may use the progressive playback exception below. Web playback retains 1.25 times source speed with pitch preservation, visible ordered waiting, and automatic continuation.
     depends_on: [models.SpeechManifest.ordered_segment_ids, models.PlaybackQueue]
+  - id: assistant-speech.voice.call-provider-failover
+    type: behavior
+    must: >-
+      Live-call speech uses an operator-ordered provider list (VOICE_CALL_TTS_PROVIDERS, default AssemblyAI
+      TTS-1 then ElevenLabs v4 Turbo). When the active provider cannot connect, errors, reports exhausted quota or
+      returns no audio within a few seconds of flushed text, the next provider takes over and receives the text
+      not yet voiced, so the call does not stay silent. Each Mate keeps a curated voice of matching gender per
+      provider, in English and German. A provider with exhausted quota is tried last for some minutes. Replayed
+      text is billed once, at the unchanged call speech rate. Only released speakable prose reaches either provider.
   - id: assistant-speech.playback.live-call-streaming
     type: behavior
     must: >-
@@ -442,8 +451,8 @@ assertions:
       confirmations remain ordered and never overlap useful speech. Call speech is never persisted, uploaded,
       logged, cached for replay or converted into a generated audio embed; normal encrypted text and rich
       content remain authoritative, with only minimal content-free operational and billing metadata. Missing
-      chunks, provider failure, hangup, interruption, invalidation or lost ownership stop playback and reject
-      late audio without automatic paid reconnect or synthesis retry. Input completion, provider completion
+      chunks, failure of every call speech provider, hangup, interruption, invalidation or lost ownership stop playback and reject
+      late audio without automatic paid reconnect or retry on the same provider. Input completion, provider completion
       and audible playback end are distinct. Validated conservative timing may establish partial heard
       clauses; unknown partial timing records an explicit empty heard boundary. Mark every clause heard only
       after successful provider completion, sealed semantic membership and native playback end; failed,

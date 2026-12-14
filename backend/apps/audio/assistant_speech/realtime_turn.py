@@ -43,6 +43,7 @@ _PROVIDER_FAILURE_CODES = frozenset({
     "invalid_configuration", "invalid_event", "invalid_input", "invalid_state",
     "keepalive_failed", "provider_error", "receive_timeout", "send_failed",
     "session_timeout", "transport_failed", "truncated_stream", "unexpected_final",
+    "quota_exceeded", "all_providers_failed",
 })
 _SPEECH_FAILURE_CODES = {
     "Speech safeguard denied": "safeguard_denied",
@@ -597,10 +598,9 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
     def provider_factory() -> Any:
         if mock_audio is not None:
             return _ReplayTurnSession(mock_audio)
-        from backend.shared.providers.elevenlabs.realtime import ElevenLabsRealtimeSession
-        request = profile.elevenlabs_request()
-        return ElevenLabsRealtimeSession(
-            voice_id=str(request["voice_id"]), secrets_manager=secrets_manager,
+        from backend.apps.audio.assistant_speech.speech_providers import create_call_speech_session
+        return create_call_speech_session(
+            profile=profile, language=str(metadata.get("language") or ""), secrets_manager=secrets_manager,
             max_session_seconds=MAX_TURN_SECONDS, max_input_characters=MAX_TURN_CHARACTERS,
             max_audio_bytes=MAX_TURN_AUDIO_BYTES,
         )
@@ -637,17 +637,19 @@ def create_realtime_speech_turn(*, metadata: Mapping[str, object], user_id: str,
     return owner
 
 
-class ElevenRealtimeFiniteClient:
-    """Use v4 for the existing finite waiting prelude, with no saved audio."""
+class CallSpeechFiniteClient:
+    """The finite waiting prelude of a call, with provider failover and no saved audio."""
 
-    def __init__(self, *, secrets_manager: Any) -> None:
-        self._secrets_manager = secrets_manager
+    def __init__(self, *, secrets_manager: Any, profile: Any, language: str | None = None) -> None:
+        self._secrets_manager, self._profile, self._language = secrets_manager, profile, language
 
     async def stream_text_to_speech(self, *, text: str, voice_id: str, model: str):
-        from backend.shared.providers.elevenlabs.realtime import ElevenLabsRealtimeSession
-        provider = ElevenLabsRealtimeSession(voice_id=voice_id, secrets_manager=self._secrets_manager,
-                                            max_input_characters=MAX_TURN_CHARACTERS,
-                                            max_audio_bytes=4 * 1024 * 1024)
+        from backend.apps.audio.assistant_speech.speech_providers import create_call_speech_session
+        provider = create_call_speech_session(
+            profile=self._profile, language=self._language, secrets_manager=self._secrets_manager,
+            max_session_seconds=MAX_TURN_SECONDS, max_input_characters=MAX_TURN_CHARACTERS,
+            max_audio_bytes=4 * 1024 * 1024,
+        )
         try:
             await provider.open()
             await provider.append_text(text)

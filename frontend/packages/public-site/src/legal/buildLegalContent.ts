@@ -333,6 +333,7 @@ export function buildPrivacyPolicyContent(
   lines.push(t("legal.privacy.providers.audio_generation.description"));
   lines.push("");
   renderProvider("legal.privacy.providers.audio_generation.elevenlabs", privacyPolicyLinks.elevenLabs);
+  renderProvider("legal.privacy.providers.audio_generation.assemblyai", privacyPolicyLinks.assemblyAI);
 
   // Group E — 3D model generation
   lines.push(`### ${t("legal.privacy.providers.model_generation_v2.heading")}`);

@@ -15405,6 +15405,14 @@
           "description": {
             "text": "Diese Anbieter werden für Skills zur Audioerzeugung oder Text-zu-Sprache sowie für gesprochene Assistentenantworten während Sprachanrufen verwendet. Wenn du keine dieser Funktionen nutzt, werden keine deiner Daten mit ihnen geteilt."
           },
+          "assemblyai": {
+            "heading": {
+              "text": "AssemblyAI (Sprache in Sprachanrufen)"
+            },
+            "description": {
+              "text": "Während Sprachanrufen kann AssemblyAI die gesprochenen Antworten erzeugen, entweder als gewählter Sprachanbieter oder als Ersatz. AssemblyAI erhält dafür vorlesbaren Assistententext sowie kuratierte Stimm- und Spracheinstellungen an seinem EU-Endpunkt. Mikrofon-Audio wird nicht an AssemblyAI gesendet. Erzeugtes Anrufaudio wird nur vorübergehend gestreamt und nicht als OpenMates-Audiodatei gespeichert. AssemblyAI kann API-Anfragedaten gemäß eigenen Richtlinien speichern."
+            }
+          },
           "elevenlabs": {
             "heading": {
               "text": "ElevenLabs (Soundeffekte und Text-zu-Sprache)"

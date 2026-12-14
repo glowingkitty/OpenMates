@@ -11,7 +11,7 @@ async def test_waiting_prelude_uses_v4_live_adapter_and_never_uploads(live_worke
     case.arguments.update(kind="waiting_confirmation", sequence=-1, voice_profile_version=3)
     case.row.update(kind="waiting_confirmation", sequence=-1, voice_profile_version=3)
     monkeypatch.setattr(case.module, "resolve_assistant_voice_profile", resolve_assistant_voice_profile)
-    monkeypatch.setattr(realtime_turn, "ElevenRealtimeFiniteClient", case.client_factory)
+    monkeypatch.setattr(realtime_turn, "CallSpeechFiniteClient", case.client_factory)
     result = await case.module._async_generate_assistant_speech_segment(case.task, case.arguments)
     assert result["status"] == "ready" and result["sequence"] == -1
     assert case.stream_calls[0]["model"] == "eleven_v4_turbo"

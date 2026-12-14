@@ -139,7 +139,8 @@ class Forwarder(socketserver.BaseRequestHandler):
 
 
 
-CODEX_WEB_VOICE_HOSTS = CODEX_REAL_INFERENCE_HOSTS | {"api.mistral.ai", "api.elevenlabs.io"}
+CODEX_WEB_VOICE_HOSTS = CODEX_REAL_INFERENCE_HOSTS | {"api.mistral.ai", "api.elevenlabs.io",
+                                                  "tts.eu.assemblyai.com"}
 
 
 class Gateway(socketserver.ThreadingTCPServer):
