@@ -4,7 +4,7 @@ Hamburg, 27–30 December 2026 (Day 1 to Day 4). Data as of 14 December 2026, 15
 
 ## Recommendation
 
-**Put the OpenMates meetup on Day 3, 18:45–19:45, and leave Onesie Makers where it is (Day 3, 16:00). No swap is needed.**
+**OpenMates meetup confirmed: Day 3, 18:45–19:45, and leave Onesie Makers where it is (Day 3, 16:00). No swap is needed.**
 
 - No hall talk is scheduled in that hour: the talks end at 18:45 and start again at 19:45. At the same time there are only two Späti music/comedy slots and a game of Blood on the Clocktower.
 - No other AI, privacy, self-hosting or open-source session overlaps it.
@@ -12,7 +12,7 @@ Hamburg, 27–30 December 2026 (Day 1 to Day 4). Data as of 14 December 2026, 15
 
 Risks: it is dinner time, and new self-organized sessions will still be added. Check again on Day 0.
 
-**Also to do:** your three published meetups all have the room listed as **TBD**. Book rooms when booking opens a few days before the congress, and create the OpenMates session in the hub.
+**Also to do:** your three published meetups have no location yet, and the OpenMates session still needs a hub entry. See "Where to meet" below.
 
 ## Your days
 
@@ -21,7 +21,7 @@ Risks: it is dinner time, and new self-organized sessions will still be added. C
 | 1 (27 Dec) | 15:00–16:00 | Social Media Without Enshittification | None. The related talk on decentralized identity is at 22:30. |
 | 2 (28 Dec) | 17:30–18:30 | AI and Mental Health | No direct one. The Digital Omnibus workshop (EU data law) overlaps from 18:00. |
 | 3 (29 Dec) | 16:00–17:00 | Onesie Makers | None. No sewing or craft session overlaps. |
-| 3 (29 Dec) | **18:45–19:45** | **OpenMates (proposed)** | None. |
+| 3 (29 Dec) | **18:45–19:45** | **OpenMates (confirmed)** | None. |
 
 Related sessions just before the mental health meetup, useful for inviting people: "Do you have trust issues with your AI?" (14:00) and "The Internet is for agents now" (16:30). There is also a German exchange on AI in software development, listed at 15:00, but its host says that time is a placeholder. Check that it does not move onto 17:30.
 
@@ -32,6 +32,39 @@ Related sessions just before the mental health meetup, useful for inviting peopl
 | Day 3, 16:00, Onesie moves to Day 4 (your current idea) | Works, as nothing on AI or privacy overlaps. But it forces Onesie onto the short last day. If you do this, 12:00–13:00 is a good Onesie slot. |
 | Day 3, 17:00–18:00 | Second half overlaps "Haunted by Design" (data brokers and AI, 17:30). |
 | Day 4, any time before closing | Not recommended. Privacy tools (11:55) and private AI inference (12:25) compete for exactly your audience, and people are leaving. |
+
+## Where to meet
+
+**Use one meeting point for all four: the xHain assembly.** Ask xHain first. Gather there, and move to a quieter spot together if it is loud.
+
+| Meetup | Meet | If it does not work |
+|---|---|---|
+| Social Media (D1 15:00) | xHain | polyproto assembly: a "cozy" space for federated software, a good topic match. Ask them. |
+| AI and Mental Health (D2 17:30) | Gather at xHain, then find a quiet corner | Bits & Bäume habitat, which lists a "cozy living room lounge" |
+| Onesie Makers (D3 16:00) | xHain ("textiles" is one of its tags) | Komona habitat |
+| OpenMates (D3 18:45) | xHain | Bits & Bäume habitat (open-source crowd, has a hack center) |
+
+**Ask xHain** (one message covers it):
+
+- May I use your assembly as the meeting point for four one-hour meetups over three days?
+- How big is it this year, and is there a corner that stays reasonably quiet?
+- Can you add the meetups under an xHain room in the hub? The hub guide says entries without a room are currently left out of the iOS and Android schedule apps.
+
+I found nothing public on the size or noise level of the xHain area, no rule on hosting several meetups, and nothing at all on "Exine". My own guess for planning, not data: 10–25 people for Social Media, 10–20 for Mental Health, 5–15 each for Onesie and OpenMates.
+
+**What others do.** Of the 77 self-organized sessions, about three quarters have no location or some form of "TBD". Most of the rest name an assembly or a landmark. The Social Media, Mental Health and Onesie entries are currently "TBD".
+
+**Hub location text** (free text):
+
+> Meet at the xHain assembly (look for the glowing XHAIN letters). We may move somewhere quieter together.
+
+Add a c3nav map link once the assembly is on the map. Never gather in corridors, stairs or escape routes.
+
+**Fallback** if xHain says no: "Meet at the entrance of the <habitat> habitat, look for the sign <meetup name>". Bring a small paper sign, wait 10 minutes, then pick a spot together.
+
+**Rooms.** You told me there is no room selection or booking. The hub's guide still says self-organized sessions can pick a spot in three workrooms from around 17 December, and 39C3 had such rooms. The guide may be out of date. This plan does not depend on them; a quick look on the 17th settles it.
+
+**Flyer: yes, one "Meetups by GlowingKitty" flyer for all four.** For each: name, day and date, time, one line on the topic. Once, at the bottom: "Meet at the xHain assembly" (print this only after xHain agrees), a QR code to the hub entries, and "Check the hub for changes".
 
 ## Picks
 
@@ -62,7 +95,7 @@ Related sessions just before the mental health meetup, useful for inviting peopl
 | D4 11:55 | access | Model Citizens Need Privacy Tools | Legal threats to privacy software | Overlaps the next one by 30 min |
 | ★ D4 12:25 | distribute | Confidential VMs do not keep prompts confidential | Limits of "private" AI inference; directly relevant to OpenMates | See above |
 
-No pick overlaps one of your meetups, including the proposed OpenMates hour.
+No pick overlaps one of your meetups, including the OpenMates hour.
 
 ## How complete the data is
 
