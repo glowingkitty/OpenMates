@@ -6198,18 +6198,28 @@ struct MainAppView: View {
         }
     }
 
+    // A named function, not a local closure: the closure form crashes the Swift 6.4.2
+    // (Xcode 27.2) optimiser in SemanticARCOpts during Release archives.
+    private static func containsFinalizedMessage(_ messages: [Message], id: String) -> Bool {
+        for message in messages where message.id == id && message.isStreaming != true {
+            if message.content?.isEmpty == false || message.encryptedContent?.isEmpty == false {
+                return true
+            }
+        }
+        return false
+    }
+
     private func applyNewChatMessage(_ payload: NewChatMessagePayload) async {
         guard authManager.hasNetworkAuthority else { return }
         let authority = authManager.networkAuthority?.generation
         let scope = OfflineStore.shared.scopeGeneration
         let team = teamContext.snapshot
         let account = authManager.currentUser?.id
-        let isFinalized: (Message) -> Bool = {
-            $0.id == payload.messageId && $0.isStreaming != true &&
-                ($0.content?.isEmpty == false || $0.encryptedContent?.isEmpty == false)
-        }
-        let hadMessage = chatStore.messages(for: payload.chatId).contains(where: isFinalized)
-            || OfflineStore.shared.loadMessages(chatId: payload.chatId).contains(where: isFinalized)
+        let hadMessage = Self.containsFinalizedMessage(
+            chatStore.messages(for: payload.chatId), id: payload.messageId
+        ) || Self.containsFinalizedMessage(
+            OfflineStore.shared.loadMessages(chatId: payload.chatId), id: payload.messageId
+        )
         await loadChatKeyIfNeeded(chatId: payload.chatId, encryptedChatKey: payload.encryptedChatKey)
         guard authManager.hasNetworkAuthority, authority == authManager.networkAuthority?.generation,
               scope == OfflineStore.shared.scopeGeneration, teamContext.isCurrent(team),
