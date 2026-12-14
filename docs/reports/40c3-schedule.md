@@ -12,7 +12,7 @@ Hamburg, 27–30 December 2026 (Day 1 to Day 4). Data as of 14 December 2026, 15
 
 Risks: it is dinner time, and new self-organized sessions will still be added. Check again on Day 0.
 
-**Also to do:** your three published meetups have no location yet, and the OpenMates session still needs a hub entry. See "Where to meet" below.
+**Update:** the OpenMates meetup is now published on the hub with the xHain Assembly as its location: https://events.ccc.de/congress/2026/hub/event/openmates-meetup-privacy-first-ai-teammates-for-co/
 
 ## Your days
 
@@ -156,7 +156,7 @@ https://events.ccc.de/congress/2026/hub/event/confidential-vms-do-not-keep-promp
 | Social Media Without Enshittification Meetup | Sun 27 Dec (D1), 15:00–16:00 | https://events.ccc.de/congress/2026/hub/event/social-media-without-enshittification-meetup/ |
 | AI and Mental Health Meetup | Mon 28 Dec (D2), 17:30–18:30 | https://events.ccc.de/congress/2026/hub/event/ai-and-mental-health-meetup-overload-job-worries-a/ |
 | Onesie Makers Meetup | Tue 29 Dec (D3), 16:00–17:00 | https://events.ccc.de/congress/2026/hub/event/onesie-makers-meetup-sew-your-own-cosy-outfit/ |
-| OpenMates meetup | Tue 29 Dec (D3), 18:45–19:45 | No hub entry yet |
+| OpenMates meetup | Tue 29 Dec (D3), 18:45–19:45 | https://events.ccc.de/congress/2026/hub/event/openmates-meetup-privacy-first-ai-teammates-for-co/ |
 
 ## How complete the data is
 
@@ -201,7 +201,7 @@ The matching proposal for the second app is deliberately not in this public repo
 
 ## All sessions, quick lookup
 
-All 324 entries, as of 14 December 2026, 17:00 UTC (one more than in the counts above: "OpenMates Meetup - Privacy first AI teammates for coding, work & learning" on Day 3 was added since), sorted by start time (Hamburg time). Entries shortly after midnight are listed under the evening before. Descriptions are the opening of each official text, in English where published and otherwise in German. Search the page for a title.
+All 324 entries, as of 14 December 2026, 17:00 UTC (one more than in the counts above: your own entry "OpenMates Meetup - Privacy first AI teammates for coding, work & learning" on Day 3 was added since), sorted by start time (Hamburg time). Entries shortly after midnight are listed under the evening before. Descriptions are the opening of each official text, in English where published and otherwise in German. Search the page for a title.
 
 
 ### Day 1, Sunday 27 December
