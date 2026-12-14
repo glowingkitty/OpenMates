@@ -25,6 +25,7 @@ route:
   routes:
     # Bounded dev drills use short intervals and explicit labels. The verifier
     # always resolves them and production execution is rejected by the CLI.
+    # URGENT_DISCORD_ROUTE_START
     - match:
         drill: "true"
         severity: critical
@@ -35,6 +36,7 @@ route:
       group_interval: 1s
       repeat_interval: 1h
       continue: true
+    # URGENT_DISCORD_ROUTE_END
     - match:
         drill: "true"
         severity: critical
