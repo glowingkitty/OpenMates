@@ -80,10 +80,8 @@ services:
       ADMIN_EMAIL: ${DATABASE_ADMIN_EMAIL}
       ADMIN_PASSWORD: ${DATABASE_ADMIN_PASSWORD}
       DB_CLIENT: pg
-      # Two Directus processes share one Redis bus; see
-      # docs/architecture/infrastructure/directus-processes.md.
-      PM2_INSTANCES: ${DIRECTUS_PROCESSES:-2}
       DB_HOST: cms-database
+      PM2_INSTANCES: ${DIRECTUS_PROCESSES:-2}
       DB_PORT: '5432'
       DB_DATABASE: ${DATABASE_NAME}
       DB_USER: ${DATABASE_USERNAME}

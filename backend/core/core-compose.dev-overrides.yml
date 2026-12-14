@@ -43,6 +43,10 @@ services:
     # The cached dev image also includes the non-root startup script.
     user: node
     command: [/usr/local/bin/openmates-directus-start]
+    environment:
+      # The server runs two Directus processes on one Redis bus; see
+      # docs/architecture/infrastructure/directus-processes.md.
+      PM2_INSTANCES: ${DIRECTUS_PROCESSES:-2}
     volumes:
       - ./directus/uploads:/directus/uploads
   cms-setup:
