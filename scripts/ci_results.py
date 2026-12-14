@@ -158,7 +158,7 @@ def green_e2e_source_and_egress_verified(
     if protected_profile == "codex-real-web-voice" and (
         environment.get("real_inference_profile") != protected_profile
         or environment.get("provider_egress") != "real-inference-allowlist"
-        or environment.get("real_inference_providers") != ["elevenlabs", "inception_labs", "mistral_ai", "typesafe"]
+        or environment.get("real_inference_providers") != ["assemblyai", "elevenlabs", "inception_labs", "mistral_ai", "typesafe"]
         or (
             benchmark_mode is None
             and environment["services"].get("speech-worker", {}).get("running") is not True

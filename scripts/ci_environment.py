@@ -343,6 +343,7 @@ SCOPED_PROOF_FILES = {
     CODEX_WEB_VOICE_SPEC: ("signed-in-voice-with-audio.webm", "real-web-voice-timing.json"),
 }
 CODEX_WEB_VOICE_PROVIDERS = {
+    "assemblyai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_ASSEMBLYAI_API_KEY"),
     "inception_labs": ("api_key", "OPENMATES_CODEX_WEB_VOICE_INCEPTION_LABS_API_KEY"),
     "typesafe": ("api_key", "OPENMATES_CODEX_WEB_VOICE_TYPESAFE_API_KEY"),
     "mistral_ai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_MISTRAL_AI_API_KEY"),

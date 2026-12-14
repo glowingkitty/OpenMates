@@ -28,17 +28,18 @@ import re
 import subprocess
 import sys
 
-NAME = re.compile(r"^OPENMATES_REAL_[A-Z0-9_]{2,60}$")
+NAME = re.compile(r"^OPENMATES_(REAL|CODEX_WEB_VOICE)_[A-Z0-9_]{2,60}$")
 PROVIDER = re.compile(r"^[a-z0-9_]{2,40}$")
 FIELD = re.compile(r"^[a-z0-9_]{2,40}$")
 ENVIRONMENTS = {"real-inference", "codex-real-inference", "codex-web-voice"}
 READ_SECRET = """
-import asyncio, sys
+import asyncio, os, sys
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 async def main():
     manager = SecretsManager()
     await manager.initialize()
-    value = await manager.get_secret("kv/data/providers/{provider}", "{field}")
+    value = (await manager.get_secret("kv/data/providers/{provider}", "{field}")
+             or os.getenv("SECRET__{env_name}"))
     if not value:
         sys.exit("empty")
     sys.stdout.write(value)
@@ -53,7 +54,8 @@ class SyncError(RuntimeError):
 def read_dev_key(provider: str, field: str) -> str:
     if not PROVIDER.fullmatch(provider) or not FIELD.fullmatch(field):
         raise SyncError("invalid provider or field name")
-    code = READ_SECRET.format(provider=provider, field=field)
+    code = READ_SECRET.format(provider=provider, field=field,
+                              env_name=f"{provider}__{field}".upper())
     result = subprocess.run(["docker", "exec", "-i", "api", "python", "-c", code],
                             capture_output=True, text=True, timeout=60, check=False)
     if result.returncode != 0 or not result.stdout.strip():
