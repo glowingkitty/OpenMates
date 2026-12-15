@@ -15,7 +15,11 @@ from backend.core.api.app.services.directus.chat_model_preference_methods import
     create_chat_preference_writer,
     hash_user_id,
 )
-from backend.core.api.app.services.chat_recovery_service import ChatRecoveryProtocolError
+from backend.core.api.app.services.chat_recovery_service import (
+    ChatRecoveryProtocolError,
+    ChatRecoveryService,
+    create_chat_cleanup_writer,
+)
 
 PATH = "/internal/v1/chat-model-preferences/get"
 WRITE_PATH = "/internal/v1/chat-model-preferences/upsert"
@@ -128,6 +132,7 @@ async def verify_preference_writes(
         assert await new.get_preference(OWNER, payload["chat_id"]) == await old.get_preference(OWNER, payload["chat_id"])
         assert (await writer.post(WRITE_PATH, json={**payload, "expected_preference_v": 3})).json()["preference_v"] == 4
         await verify_real_cleanup(directus, reader, writer, ciphertext)
+        await verify_cleanup_switch(directus, writer)
 
 
 async def verify_real_cleanup(
@@ -157,3 +162,53 @@ async def verify_real_cleanup(
     else:
         raise AssertionError("A fenced account reached preference persistence")
     assert await service.get_preference(fenced_owner, chat_id) is None
+
+
+async def verify_cleanup_switch(directus: httpx.AsyncClient, preference_writer: httpx.AsyncClient) -> None:
+    """Compare the real extension and Rust gate with the same Postgres fixtures."""
+    os.environ["OPENMATES_CHAT_CLEANUP_BACKEND"] = "rust"
+    writer = create_chat_cleanup_writer()
+    assert writer is not None
+    legacy = ChatRecoveryService(DirectusPreferences(directus))
+    backend = DirectusPreferences(directus)
+    backend._chat_cleanup_writer = writer
+    switched = ChatRecoveryService(backend)
+    operation = "update_call_cleanup_candidate"
+    payload = {"protocol_version": 1, "hashed_user_id": hash_user_id(OWNER), "mode": "disqualify"}
+    async with writer:
+        chat_id = "bbbbbbbb-7777-4000-8000-000000000010"
+        chat_hash = hashlib.sha256(chat_id.encode()).hexdigest()
+        for data in ({**payload, "chat_id": chat_id}, {**payload, "hashed_chat_id": chat_hash}):
+            assert (await legacy.execute(operation, data)) == (await switched.execute(operation, data)) == {
+                "disqualified": True,
+            }
+        cases = [
+            ({**payload, "chat_id": chat_id, "hashed_user_id": hash_user_id(MEMBER)}, 404, "chat_not_found"),
+            ({**payload, "chat_id": chat_id, "hashed_user_id": hash_user_id("fixture-fenced-preference-owner")},
+             409, "account_recovery_fenced"),
+            ({**payload, "chat_id": chat_id, "hashed_chat_id": chat_hash}, 400, "invalid_cleanup_scope"),
+        ]
+        deleted_chat = "bbbbbbbb-7777-4000-8000-000000000015"
+        response = await directus.post("/items/chat_recovery_chat_deletion_fences", json={
+            "id": deleted_chat, "chat_id": deleted_chat, "hashed_user_id": hash_user_id(OWNER),
+            "fenced_at": "2026-01-03T00:00:00Z",
+        })
+        response.raise_for_status()
+        cases.append(({**payload, "chat_id": deleted_chat}, 404, "chat_not_found"))
+        team_chat = "bbbbbbbb-7777-4000-8000-000000000016"
+        response = await directus.post("/items/chats", json={
+            "id": team_chat, "hashed_user_id": hash_user_id(OWNER), "hashed_team_id": hash_user_id("fixture-team"),
+        })
+        response.raise_for_status()
+        for service in (legacy, switched):
+            assert (await service.execute(operation, {**payload, "chat_id": team_chat})) == {"disqualified": False}
+        for data, status, code in cases:
+            for service in (legacy, switched):
+                try:
+                    await service.execute(operation, data)
+                except ChatRecoveryProtocolError as error:
+                    assert (error.status_code, error.code) == (status, code)
+                else:
+                    raise AssertionError(f"Cleanup should have returned {code}")
+        denied = await preference_writer.post("/internal/v1/chat-cleanup/disqualify", json=payload)
+        assert denied.status_code == 401

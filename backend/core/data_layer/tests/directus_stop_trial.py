@@ -4,6 +4,7 @@ import asyncio
 from contextlib import AsyncExitStack
 from datetime import datetime, timezone
 import os
+from types import SimpleNamespace
 
 from backend.core.api.app.services.directus.analytics_methods import (
     AnalyticsMethods,
@@ -17,7 +18,9 @@ from backend.core.api.app.services.directus.app_analytics_rollup_methods import 
 from backend.core.api.app.services.directus.chat_model_preference_methods import (
     ChatModelPreferenceMethods,
     create_chat_preference_reader,
+    create_chat_preference_writer,
 )
+from backend.core.api.app.services.chat_recovery_service import create_chat_cleanup_writer
 from backend.core.api.app.services.directus.health_event_methods import (
     HealthEventMethods,
     create_health_event_reader,
@@ -53,6 +56,7 @@ async def stop_trial() -> None:
         "HEALTH_EVENTS_READ", "HEALTH_EVENTS_WRITE", "ONBOARDING_WRITE",
         "ANALYTICS_READ", "ANALYTICS_WRITE", "ANALYTICS_ROLLUP",
         "CHAT_PREFERENCES_READ", "UPLOAD_IMAGE_INDEX",
+        "CHAT_PREFERENCES_WRITE", "CHAT_CLEANUP",
     ):
         os.environ[f"OPENMATES_{switch}_BACKEND"] = "rust"
 
@@ -130,6 +134,20 @@ async def stop_trial() -> None:
         assert await uploads.is_owned_image(embed_id=UPLOAD_IMAGE, user_id=UPLOAD_OWNER)
         assert not await uploads.is_owned_image(embed_id=UPLOAD_IMAGE, user_id="isolated-other-owner")
         print("Private reads: restored an owner-scoped chat preference and classified an owned image.")
+
+        cleanup = SimpleNamespace(_chat_cleanup_writer=await open_client(create_chat_cleanup_writer))
+        preferences = ChatModelPreferenceMethods(
+            cleanup, await open_client(create_chat_preference_reader),
+            await open_client(create_chat_preference_writer),
+        )
+        new_chat = "bbbbbbbb-7777-4000-8000-000000000022"
+        stored = await preferences.upsert_preference(
+            user_id=PREFERENCE_OWNER, chat_id=new_chat, expected_preference_v=0,
+            encrypted_selected_ai_model=saved["encrypted_selected_ai_model"],
+        )
+        assert stored["preference_v"] == 1
+        assert await preferences.get_preference(PREFERENCE_OWNER, new_chat) == stored
+        print("Private writes: disqualified empty-call cleanup and saved an encrypted preference.")
 
 
 if __name__ == "__main__":

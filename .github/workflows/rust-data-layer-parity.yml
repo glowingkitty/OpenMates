@@ -47,6 +47,7 @@ on:
       - "backend/core/directus/schemas/reminders.yml"
       - "backend/core/directus/schemas/user_chat_preferences.yml"
       - "backend/core/directus/extensions/chat-recovery-transaction/src/**"
+      - "backend/core/api/app/services/chat_recovery_service.py"
       - "backend/core/directus/schemas/upload_files.yml"
       - "backend/tests/test_health_event_*.py"
 
@@ -103,6 +104,7 @@ jobs:
       OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL: postgres://user_existence_reader:local_fixture_user_existence_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL: postgres://chat_preferences_reader:local_fixture_chat_preferences_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_PREFERENCES_WRITE_DATABASE_URL: postgres://chat_preferences_writer:local_fixture_chat_preferences_writer_password@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_CLEANUP_DATABASE_URL: postgres://chat_cleanup_writer:local_fixture_chat_cleanup_password@127.0.0.1:5432/directus
       OPENMATES_DATA_UPLOAD_IMAGE_INDEX_DATABASE_URL: postgres://upload_image_reader:local_fixture_upload_image_password@127.0.0.1:5432/directus
       PYTHONPATH: .
     steps:
@@ -201,6 +203,7 @@ jobs:
           CREATE ROLE user_existence_reader LOGIN PASSWORD 'local_fixture_user_existence_password';
           CREATE ROLE chat_preferences_reader LOGIN PASSWORD 'local_fixture_chat_preferences_password';
           CREATE ROLE chat_preferences_writer LOGIN PASSWORD 'local_fixture_chat_preferences_writer_password';
+          CREATE ROLE chat_cleanup_writer LOGIN PASSWORD 'local_fixture_chat_cleanup_password';
           CREATE ROLE upload_image_reader LOGIN PASSWORD 'local_fixture_upload_image_password';
           REVOKE CREATE ON SCHEMA public FROM PUBLIC;
           GRANT om_data_inspirations_read TO inspirations_reader;
@@ -239,6 +242,10 @@ jobs:
             < backend/core/data_layer/migrations/0004_chat_preference_writer.sql
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
             -c 'GRANT om_data_chat_preferences_write TO chat_preferences_writer'
+          docker exec -i "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 --single-transaction -f - \
+            < backend/core/data_layer/migrations/0005_chat_cleanup_gate.sql
+          docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 \
+            -c 'GRANT om_data_chat_cleanup_disqualify TO chat_cleanup_writer'
           docker exec "$DB_CONTAINER" psql -U directus -d directus -v ON_ERROR_STOP=1 -Atc \
             "SELECT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'SELECT')
                     AND NOT has_table_privilege('inspirations_reader', 'daily_inspiration_defaults', 'UPDATE')
@@ -340,7 +347,12 @@ jobs:
                     AND NOT has_column_privilege('chat_preferences_writer', 'user_chat_preferences', 'hashed_user_id', 'UPDATE')
                     AND NOT has_column_privilege('chat_preferences_writer', 'user_chat_preferences', 'chat_id', 'UPDATE')
                     AND NOT has_table_privilege('chat_preferences_writer', 'user_chat_preferences', 'DELETE')
-                    AND NOT has_table_privilege('chat_preferences_writer', 'directus_users', 'SELECT')" | grep -Fx t
+                    AND NOT has_table_privilege('chat_preferences_writer', 'directus_users', 'SELECT')
+                    AND has_function_privilege('chat_cleanup_writer', 'public.openmates_lock_chat_cleanup_scope(uuid,text)', 'EXECUTE')
+                    AND NOT has_function_privilege('chat_preferences_writer', 'public.openmates_lock_chat_cleanup_scope(uuid,text)', 'EXECUTE')
+                    AND NOT has_column_privilege('chat_cleanup_writer', 'chats', 'id', 'UPDATE')
+                    AND NOT has_column_privilege('chat_cleanup_writer', 'chats', 'encrypted_title', 'SELECT')
+                    AND NOT has_table_privilege('chat_cleanup_writer', 'chat_call_cleanup_candidates', 'DELETE')" | grep -Fx t
       - name: Compare both application adapters on the same database
         run: |
           export OPENMATES_DATA_INSPIRATIONS_TOKEN="$(openssl rand -hex 32)"
@@ -365,6 +377,7 @@ jobs:
           export OPENMATES_DATA_USER_EXISTENCE_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_CHAT_PREFERENCES_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN="$(openssl rand -hex 32)"
+          export OPENMATES_DATA_CHAT_CLEANUP_TOKEN="$(openssl rand -hex 32)"
           export OPENMATES_DATA_UPLOAD_IMAGE_INDEX_TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_INSPIRATIONS_WRITE_TOKEN"
@@ -388,6 +401,7 @@ jobs:
           echo "::add-mask::$OPENMATES_DATA_USER_EXISTENCE_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_CHAT_PREFERENCES_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN"
+          echo "::add-mask::$OPENMATES_DATA_CHAT_CLEANUP_TOKEN"
           echo "::add-mask::$OPENMATES_DATA_UPLOAD_IMAGE_INDEX_TOKEN"
           docker run --detach --name parity-data --network host --read-only --cap-drop=ALL \
             --security-opt=no-new-privileges -e OPENMATES_DATA_BIND=127.0.0.1:8073 \
@@ -413,6 +427,7 @@ jobs:
             -e OPENMATES_DATA_USER_EXISTENCE_TOKEN -e OPENMATES_DATA_USER_EXISTENCE_DATABASE_URL \
             -e OPENMATES_DATA_CHAT_PREFERENCES_TOKEN -e OPENMATES_DATA_CHAT_PREFERENCES_DATABASE_URL \
             -e OPENMATES_DATA_CHAT_PREFERENCES_WRITE_TOKEN -e OPENMATES_DATA_CHAT_PREFERENCES_WRITE_DATABASE_URL \
+            -e OPENMATES_DATA_CHAT_CLEANUP_TOKEN -e OPENMATES_DATA_CHAT_CLEANUP_DATABASE_URL \
             -e OPENMATES_DATA_UPLOAD_IMAGE_INDEX_TOKEN -e OPENMATES_DATA_UPLOAD_IMAGE_INDEX_DATABASE_URL \
             openmates-data-parity:local
           if ! curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 2 --fail --silent \

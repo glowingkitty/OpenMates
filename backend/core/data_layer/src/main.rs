@@ -4,6 +4,7 @@
 
 mod app_analytics;
 mod app_analytics_rollup;
+mod chat_cleanup_gate;
 mod chat_model_preferences;
 mod health_event_write;
 mod health_events;
@@ -352,6 +353,11 @@ async fn run() -> Result<(), StartupError> {
         )?;
         let pool = postgres::connect_write_workload(&url).await?;
         router = router.merge(chat_model_preferences::writer(pool, token));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_CHAT_CLEANUP_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_CHAT_CLEANUP_TOKEN", &mut workload_tokens)?;
+        let pool = postgres::connect_write_workload(&url).await?;
+        router = router.merge(chat_cleanup_gate::router(pool, token));
     }
     if workload_tokens.is_empty() {
         return Err(StartupError::NoWorkloads);

@@ -724,6 +724,10 @@ phase_3:
       source: b6476bf70a1a664101ff5d24bc61525a030b7a37
       github_run: 49117177525
       observed: Both architectures returned byte-identical ciphertext and versions for the same owner and chat, isolated owners and denied unrelated credentials.
+    chat_model_preference_writes:
+      source: 5e45cb3c3eed4b909ab7691617c98bb1eeb2e80a
+      github_run: 49444875180
+      observed: Both architectures passed same-database ciphertext and version checks, competing creates, and writes through the real cleanup extension with a fenced account rejected.
     private_reads_with_cms_stopped:
       source: 8017cec16ef08797e420b6e5e485e13163c8888b
       github_run: 49118320073
@@ -1010,8 +1014,20 @@ phase_3:
     safeguards: >-
       The Rust writer checks the client ciphertext format, locks the row scoped
       to the owner and chat, and uses the existing unique index for concurrent
-      creation. The old adapter can read the committed row. The recovery
-      extension must still be running for writes.
+      creation. The old adapter can read the committed row. The cleanup
+      operation must succeed through either selected backend before a write.
+  chat_cleanup_disqualification:
+    switch: OPENMATES_CHAT_CLEANUP_BACKEND
+    operations: [Disqualify the existing chat cleanup candidate before a durable mutation.]
+    authorization: >-
+      An independent private credential. The repository takes the same account
+      and chat locks in the same order and honors deletion, account and candidate
+      fences. The database helper can lock the chat row and returns only the
+      scope result. The workload role cannot read chat content or change chat rows.
+    safeguards: >-
+      Team or direct-chat scope still returns a no-op. The Python adapter retains
+      the existing extension for voice start and finish and the rest of the
+      recovery protocol.
   upload_image_index:
     switch: OPENMATES_UPLOAD_IMAGE_INDEX_BACKEND
     operations: [Classify an uploaded file as an image for a caller who owns the embed.]
