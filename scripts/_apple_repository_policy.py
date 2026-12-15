@@ -31,6 +31,11 @@ OWNER_CLEARED_STOPS = {
         'decision': 'Path check refused the SSD build folder; nothing was deleted.',
         'manual_deletion_performed': False,
     },
+    'a49bd8598b5c4a2bb8eae454431bceeb': {
+        'source': 'owner approved this stop through the authenticated dev connector, 15 Dec 2026',
+        'decision': 'The verified SSD build root was rejected before the device check; no deletion was needed.',
+        'manual_deletion_performed': False,
+    },
 }
 
 
