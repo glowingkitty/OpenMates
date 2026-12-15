@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { parse as parseYaml } from "yaml";
+import { isSeq, parse as parseYaml, parseDocument } from "yaml";
 
 // Use dynamic imports to avoid ESM .js extension resolution issues with
 // --experimental-strip-types. tsx handles this automatically, but we use
@@ -214,6 +214,14 @@ describe("runtime metrics bind mount", () => {
   });
 });
 
+function readComposeDocument(file: string) {
+  // These assertions inspect declarations, so they do not need to expand
+  // shared worker anchors across the entire Compose document.
+  const document = parseDocument(readFileSync(new URL(file, import.meta.url), "utf-8"));
+  assert.deepEqual(document.errors, [], file);
+  return document;
+}
+
 describe("image-mode Prometheus configuration", () => {
   it("installs local scrape jobs and rules while preserving operator files", () => {
     const installPath = mkdtempSync(join(tmpdir(), "openmates-prometheus-"));
@@ -227,16 +235,25 @@ describe("image-mode Prometheus configuration", () => {
       assert.equal(managed.remote_write, undefined);
       assert.ok(managed.scrape_configs.some((job: { job_name: string }) => job.job_name === "api"));
       assert.ok(managed.scrape_configs.some((job: { job_name: string }) => job.job_name === "celery-core-worker"));
-      const compose = parseYaml(readFileSync(new URL("../templates/core/docker-compose.selfhost.yml", import.meta.url), "utf-8"));
-      for (const job of managed.scrape_configs as Array<{ job_name: string; static_configs: Array<{ targets: string[] }> }>) {
-        for (const config of job.static_configs) {
-          for (const target of config.targets) {
-            const [service, port] = target.split(":");
-            if (service === "localhost") continue;
-            assert.ok(compose.services[service], `unknown image-mode scrape service ${service}`);
-            if (job.job_name.startsWith("celery-")) {
-              assert.equal(port, compose.services[service].environment.CELERY_METRICS_PORT, target);
-            }
+      const compose = readComposeDocument("../templates/core/docker-compose.selfhost.yml");
+      for (const job of managed.scrape_configs as Array<{
+        job_name: string;
+        static_configs?: Array<{ targets: string[] }>;
+        dns_sd_configs?: Array<{ names: string[]; port: number }>;
+      }>) {
+        const staticTargets = (job.static_configs ?? []).flatMap(({ targets }) =>
+          targets.map((target) => target.split(":")),
+        );
+        const dnsTargets = (job.dns_sd_configs ?? []).flatMap(({ names, port }) =>
+          names.map((name) => [name, String(port)]),
+        );
+        const targets = [...staticTargets, ...dnsTargets];
+        assert.ok(targets.length > 0, `no image-mode scrape targets for ${job.job_name}`);
+        for (const [service, port] of targets) {
+          if (service === "localhost") continue;
+          assert.ok(compose.hasIn(["services", service]), `unknown image-mode scrape service ${service}`);
+          if (job.job_name.startsWith("celery-")) {
+            assert.equal(port, compose.getIn(["services", service, "environment", "CELERY_METRICS_PORT"]), `${service}:${port}`);
           }
         }
       }
@@ -257,9 +274,9 @@ describe("image-mode Prometheus configuration", () => {
       "../../../../backend/core/docker-compose.selfhost.yml",
       "../../../../backend/core/docker-compose.yml",
     ]) {
-      const compose = parseYaml(readFileSync(new URL(file, import.meta.url), "utf-8"));
+      const compose = readComposeDocument(file);
       for (const [service, port] of Object.entries(expected)) {
-        assert.equal(compose.services[service].environment.CELERY_METRICS_PORT, port, `${file}: ${service}`);
+        assert.equal(compose.getIn(["services", service, "environment", "CELERY_METRICS_PORT"]), port, `${file}: ${service}`);
       }
     }
   });
@@ -305,8 +322,10 @@ describe("server health loopback", () => {
         const template = role === "upload" ? "../templates/upload/docker-compose.yml"
           : role === "preview" ? "../templates/preview/docker-compose.preview.yml"
             : "../templates/core/docker-compose.selfhost.yml";
-        const compose = parseYaml(readFileSync(new URL(template, import.meta.url), "utf-8"));
-        assert.ok(compose.services[service].ports.includes(`127.0.0.1:${port}:${port}`));
+        const compose = readComposeDocument(template);
+        const ports = compose.getIn(["services", service, "ports"], true);
+        assert.ok(isSeq(ports), `${template}: ${service} ports must be a sequence`);
+        assert.ok(ports.items.some((_, index) => ports.get(index) === `127.0.0.1:${port}:${port}`));
         await waitForServerHealth(installPath, role, { checkWebApp: false });
         assert.equal(calls.at(-1), `http://127.0.0.1:${port}/health`);
         assert.deepEqual(planServerRuntime({ role }).healthChecks, [`http://127.0.0.1:${port}/health`]);

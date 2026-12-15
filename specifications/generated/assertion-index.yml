@@ -14094,12 +14094,12 @@ assertions:
       surface: cli
     - &id1782
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1833
+      line: 1852
       name: activates self-host email only with an admin recipient and available service
       surface: cli
     - &id1783
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1873
+      line: 1892
       name: renders idempotent digest and stale-watchdog systemd plans
       surface: cli
     supporting_tests: []
@@ -14131,7 +14131,7 @@ assertions:
       surface: cli
     - &id1786
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1833
+      line: 1852
       name: activates self-host email only with an admin recipient and available service
       surface: cli
     supporting_tests: []
@@ -14171,7 +14171,7 @@ assertions:
     direct_tests:
     - &id1788
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1899
+      line: 1918
       name: detects stale reports once and recovers after a fresh accepted report
       surface: cli
     supporting_tests: []
@@ -14416,22 +14416,22 @@ assertions:
       surface: cli
     - &id1826
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1873
+      line: 1892
       name: renders idempotent digest and stale-watchdog systemd plans
       surface: cli
     - &id1827
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1899
+      line: 1918
       name: detects stale reports once and recovers after a fresh accepted report
       surface: cli
     - &id1828
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1921
+      line: 1940
       name: keeps per-channel accepted and failed receipts without destinations
       surface: cli
     - &id1829
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2261
+      line: 2280
       name: labels alerts with server identity and actionable check details
       surface: cli
     supporting_tests:
@@ -14654,17 +14654,17 @@ assertions:
       surface: cli
     - &id1853
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1833
+      line: 1852
       name: activates self-host email only with an admin recipient and available service
       surface: cli
     - &id1854
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1921
+      line: 1940
       name: keeps per-channel accepted and failed receipts without destinations
       surface: cli
     - &id1855
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2261
+      line: 2280
       name: labels alerts with server identity and actionable check details
       surface: cli
     supporting_tests: []
@@ -15658,17 +15658,17 @@ assertions:
     direct_tests:
     - &id1921
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1955
+      line: 1974
       name: renders released update metadata and prefers release provenance
       surface: cli
     - &id1922
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1990
+      line: 2009
       name: falls back from pull request to commit and source provenance
       surface: cli
     - &id1923
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1999
+      line: 2018
       name: degrades missing and exhausted email delivery without persisting destinations
       surface: cli
     supporting_tests: []
@@ -15690,23 +15690,23 @@ assertions:
     direct_tests:
     - &id1924
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2011
+      line: 2030
       name: reuses one idempotency identity across bounded delivery retries
       surface: cli
     - &id1925
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2035
+      line: 2054
       name: writes update receipts atomically, fails closed on corruption, and excludes
         concurrent updates
       surface: cli
     - &id1926
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2066
+      line: 2085
       name: reuses fresh pending receipts and blocks expired or corrupt recovery
       surface: cli
     - &id1927
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2161
+      line: 2180
       name: enforces one durable three-attempt budget across process recovery
       surface: cli
     supporting_tests: []
@@ -15730,7 +15730,7 @@ assertions:
     direct_tests:
     - &id1928
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 2035
+      line: 2054
       name: writes update receipts atomically, fails closed on corruption, and excludes
         concurrent updates
       surface: cli
@@ -15877,12 +15877,12 @@ assertions:
     direct_tests:
     - &id1942
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1955
+      line: 1974
       name: renders released update metadata and prefers release provenance
       surface: cli
     - &id1943
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1999
+      line: 2018
       name: degrades missing and exhausted email delivery without persisting destinations
       surface: cli
     supporting_tests: []
@@ -27348,17 +27348,17 @@ assertions:
       surface: cli
     - &id3478
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1694
+      line: 1713
       name: warns once, escalates storage after one hour, and resolves once
       surface: cli
     - &id3479
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1733
+      line: 1752
       name: preserves every simultaneous warning critical and recovery event
       surface: cli
     - &id3480
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1765
+      line: 1784
       name: does not infer a storage outage when a required baseline prevents the
         optional probe
       surface: cli
@@ -27395,7 +27395,7 @@ assertions:
       surface: cli
     - &id3483
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1722
+      line: 1741
       name: does not open a storage incident when storage is intentionally unconfigured
       surface: cli
     supporting_tests: []
@@ -27437,7 +27437,7 @@ assertions:
       surface: rest_api
     - &id3488
       path: frontend/packages/openmates-cli/tests/server.test.ts
-      line: 1694
+      line: 1713
       name: warns once, escalates storage after one hour, and resolves once
       surface: cli
     supporting_tests: []
